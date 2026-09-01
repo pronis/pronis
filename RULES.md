@@ -10,7 +10,8 @@ conductor tasks commit as evidence, always).
   on branch `evolve`, already created. Sequential lane — one engine task at a time.
   Its own `CLAUDE.md` carries the test gate; `PATCHES.md` is the ledger: every edit
   to an upstream file is its own commit with a ledger row, opt-in behind a flag,
-  default preserving upstream behavior, tests proving both sides.
+  default preserving upstream behavior, tests proving both sides. The ledger is
+  untracked there — see the public-repo rule below.
 - **Sidecars — one repo each**, at `~/Documents/GitHub/`: `hai-surface`,
   `hai-context`, `hai-senses`, `hai-voice`, `hai-texting`, `hai-research`,
   `hai-hands`. Commit directly on `main` — no branches, no worktrees. Never touch
@@ -109,11 +110,15 @@ conductor tasks commit as evidence, always).
   this is what it means.)
 - **The engine fork is a PUBLIC repo** (`github.com/Hurleveur/EvolveJarvis`), so
   nothing describing HAI OS itself — lanes, batches, roadmap, threat model — belongs
-  in it. Commit only code, tests, and the `PATCHES.md` row for the patch you landed.
+  in it. Commit only code and tests there. Since 2026-09-01 `PATCHES.md` and
+  `PROGRESS.md` are in its `.gitignore`: append to both as usual, never commit them,
+  never `git add -f` them. Being ignored, they do not dirty the tree and do not fail
+  the gate; they stay on disk for the next task and the batch report to read.
   Do not create `BATCH.md` or `THREAT_MODEL.md` there; those live in this repo.
-  `PROGRESS.md` is the one exception: append and commit it there exactly as above —
-  a tracked file left unstaged would fail the gate's dirty check — and it is stripped
-  from the branch before anything is pushed.
+- **No real name goes into the public fork** — not a client, not a person. A fixture,
+  a docstring, a test id or a guild name that carries one is a leak the gate does not
+  catch. Use the placeholders already there: `alex`, `sam`, `Testing Guild`. The same
+  goes for file names: the invariant suite is `tests/security/test_security_invariants.py`.
 - Never write outside the repo you were given. Reading other repos is fine.
 
 ## Tool notes (verified RUN-26)
