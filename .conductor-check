@@ -17,7 +17,15 @@ rc=$?
 set -e
 if [ "$rc" = 5 ]; then echo "OK: no tests collected yet in$dirs"; exit 0; fi
 [ "$rc" = 0 ] || exit "$rc"
-if [ -n "$(git status --porcelain)" ]; then
-  echo "FAIL: the gate left the tree dirty — $(git status --porcelain | head -3 | tr '\n' ' ')"; exit 1
+# A task's sandbox bind-mounts /dev/null over denied dotfiles, so `git status`
+# inside one reports untracked entries the runner never sees. Drop char devices,
+# and directories holding nothing else (an empty dir is already invisible to
+# git), so a task can run this gate itself as RULES.md requires.
+dirty=$(git status --porcelain -uall | while IFS= read -r line; do
+  p=${line#???}
+  [ -c "$p" ] || printf '%s\n' "$line"
+done)
+if [ -n "$dirty" ]; then
+  echo "FAIL: the gate left the tree dirty — $(printf '%s\n' "$dirty" | head -3 | tr '\n' ' ')"; exit 1
 fi
 echo "OK: pytest$dirs"
