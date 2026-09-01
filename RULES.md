@@ -1,0 +1,116 @@
+# HAI OS build week — shared rules for conductor tasks
+
+Every task in the Conductor.md "HAI OS week" block reads this first. These rules
+override older repo notes for the week (including "don't worry about committing" —
+conductor tasks commit as evidence, always).
+
+## Repos, branches, worktrees
+
+- **EvolveJarvis** (engine fork): work in the worktree `~/Documents/GitHub/.wt/evolve`
+  on branch `evolve`, already created. Sequential lane — one engine task at a time.
+  Its own `CLAUDE.md` carries the test gate; `PATCHES.md` is the ledger: every edit
+  to an upstream file is its own commit with a ledger row, opt-in behind a flag,
+  default preserving upstream behavior, tests proving both sides.
+- **Sidecars — one repo each**, at `~/Documents/GitHub/`: `hai-surface`,
+  `hai-context`, `hai-senses`, `hai-voice`, `hai-texting`, `hai-research`,
+  `hai-hands`. Commit directly on `main` — no branches, no worktrees. Never touch
+  a repo your task does not name; that is what makes parallel tasks safe.
+- **hai-os** (this repo) is the composition root: these rules, `machine/` (contract
+  tests, hardware profiles, evals, runbooks, policy, review dir), `background/`, the
+  installer, one-command boot, `SYSTEM.md`, the week report. Commit on `main`.
+  `~/Documents/GitHub/nexus` is the archived v0.3 prototype — read-only source
+  material; nothing new lands there, and its `AGENTS.md` startup order (ports
+  18789/3001/3002, `core/src.gateway`) describes the old architecture, not this one.
+- **texting privacy rule**: parsers are built and tested on synthetic fixtures
+  only. No task ever opens, greps, or samples a real export or anything under the
+  vault's `Data Mining/` — the first real-corpus run is the owner's, from the runbook.
+- **No pushes.** Commit locally; the owner reviews and pushes. Merging lane branches
+  to `main` also waits for his review day.
+
+## Contracts
+
+- The specs are frozen contracts: `~/Documents/vault/Work/Plans/HAI OS Fabric
+  Specs.md` (Spec 1 surface, Spec 2 senses, Spec 3 connectors) and the Fabric section
+  of `HAI OS Blueprint.md` (same dir). Exactly one task (surface A1) may edit exactly
+  one paragraph of Spec 1 ("Open before building"). Any other spec change you think
+  you need: stop, report blocked with the reason. Lanes integrate over the contracts
+  at runtime, not over imports across lane dirs.
+- Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses
+  ingest `:18702`. The v0.3 prototype's `18789/3001/3002` stay untouched.
+
+## Checks — nothing is done without one
+
+- Every repo carries an executable `.conductor-check` at its root; conductor runs it
+  after each task's commit and reverts the commit when it fails. Run it yourself
+  before committing — `./.conductor-check` — and quote its closing line.
+- EvolveJarvis: `.conductor-check` = ruff on src/ and tests/ + the CLAUDE.md pytest
+  gate with a pass-count floor (`FLOOR=8073`). Adding tests raises the count; a task
+  that adds tests may raise `FLOOR` in the same commit, never lower it.
+- Sidecars (hai-*): `.conductor-check` expects `pyproject.toml` with a committed
+  `uv.lock`, `.venv/` ignored, tests under `tests/`; it runs `uv sync --locked`,
+  `ruff check .`, `pytest tests`. The first task in a repo creates that layout and
+  commits the lock; a missing lock fails the gate.
+- hai-os: python under `machine/`, `background/`, `memory/` is run by the evolve
+  worktree's venv (`~/Documents/GitHub/.wt/evolve/.venv/bin/python -m pytest`), so
+  it may depend on stdlib, openjarvis, pytest and pytest-asyncio only. Tests drive
+  fakes in-process — a sandboxed child cannot reach a server started outside its
+  own call (own network namespace), so never test against a separately-launched
+  server.
+- Browser checks: headless only, throwaway profile, killed in the same call. GUI
+  windows only under `xvfb-run`. Nothing may open a window, tab, or notification on
+  the real desktop.
+- The GPU works (driver 580, RTX 4050, 6 GB) but nothing may depend on it:
+  everything must pass CPU-only. Allowed downloads, all user-local, no sudo: llama.cpp source; one
+  test GGUF ≤ 2 GB (Qwen3 0.6B instruct or similar) into `~/Documents/models/`;
+  faster-whisper distil/small and Kokoro weights for the voice lane; the opencode
+  release binary; python/npm deps a lane's tests need. Anything bigger or stranger:
+  blocked, report.
+- GUI verification: `xvfb-run` + xprop/xdotool for native windows, headless chromium
+  for pages. The real display is never touched.
+
+## Standing principles
+
+- **Reuse before building.** Before writing a mechanism, check the Blueprint's
+  Alternatives for that slot and the specs — the field already did the R&D.
+  Building fresh what a named existing tool provides is a wrong answer, not
+  extra credit.
+- **Context economy.** Everything you write that an AI will later load —
+  configs, skills, docs, generated instructions — is as small and clear as it
+  can be: clarity only, no reasoning, no filler. Reasoning goes in commit
+  messages and ADRs.
+- **Simplicity is judged at the owner's surface.** A feature that adds a knob,
+  a file, or a concept the owner must learn is wrong unless it removes one.
+  The bar is one command, one config file, one status page; power lives
+  behind that surface, never on it.
+- **One escalation contract.** Escalation appears in three lanes — R4 owns the
+  verdict (can / learn-first / escalate, mechanical), E7's router hook only
+  consumes that verdict, B7's cloud upstream is transport only. No lane
+  invents its own escalation decision logic; if the verdict shape must change,
+  report blocked instead of forking it.
+
+## Hard stops — report blocked instead of improvising
+
+- A credential, login, QR pairing, or live API key is needed → blocked. Never copy a
+  secret out of any file.
+- The check fails and a retry with a real fix fails again → stop, report exactly
+  what you did and what failed. No third blind attempt.
+- The task needs a decision the spec does not answer → blocked, name the decision.
+- sudo → never; report instead. anneal-memory → never touch it.
+
+## Progress trail
+
+- End every task by appending one line to `PROGRESS.md` at the root of the repo
+  you worked in (create with a `# Progress` heading if missing, then append-only):
+  `- <YYYY-MM-DD> <lane> | <task title> | <done/blocked> | <one-sentence result> | <commit hash>`
+  (The vault is read-only from a task's sandbox — verified RUN-26; conductor's own
+  activity log covers the vault trail. Where an older task line says "vault line",
+  this is what it means.)
+- Never write outside the repo you were given. Reading other repos is fine.
+
+## Tool notes (verified RUN-26)
+
+- snap `uv` cannot run inside a task's sandbox; use the standalone
+  `~/.local/bin/uv` (installed 2026-08-31). In EvolveJarvis the built venv is also
+  usable directly: `.venv/bin/pytest ...` from the worktree (same args as the gate).
+- `bwrap` cannot exec inside a task's sandbox — do not design tests around
+  nested sandboxing.
