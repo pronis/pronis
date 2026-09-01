@@ -107,12 +107,13 @@ conductor tasks commit as evidence, always).
   (The vault is read-only from a task's sandbox — verified RUN-26; conductor's own
   activity log covers the vault trail. Where an older task line says "vault line",
   this is what it means.)
-- **The engine fork is a PUBLIC repo** (`github.com/Hurleveur/EvolveJarvis`). In that
-  lane `PROGRESS.md`, `BATCH.md` and `THREAT_MODEL.md` are gitignored on purpose:
-  append to `PROGRESS.md` as above, but never `git add` it and never commit it — the
-  durable trail is conductor's activity log and the private `hai-os` repo. Nothing
-  describing HAI OS itself — lanes, batches, roadmap, threat model — is committed
-  there; only code, tests, and the `PATCHES.md` row for the patch you landed.
+- **The engine fork is a PUBLIC repo** (`github.com/Hurleveur/EvolveJarvis`), so
+  nothing describing HAI OS itself — lanes, batches, roadmap, threat model — belongs
+  in it. Commit only code, tests, and the `PATCHES.md` row for the patch you landed.
+  Do not create `BATCH.md` or `THREAT_MODEL.md` there; those live in this repo.
+  `PROGRESS.md` is the one exception: append and commit it there exactly as above —
+  a tracked file left unstaged would fail the gate's dirty check — and it is stripped
+  from the branch before anything is pushed.
 - Never write outside the repo you were given. Reading other repos is fine.
 
 ## Tool notes (verified RUN-26)
