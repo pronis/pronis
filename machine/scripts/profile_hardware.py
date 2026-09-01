@@ -164,6 +164,16 @@ def main():
             plan_data = None
 
     parts.append("## Presets\n")
+    # llmfit's throughput figures are heuristics, not measurements, and the owner
+    # assessed the tool as unreliable for exactly this before (2026-09-01). Nothing
+    # should size a lane off this table until a real model has been timed on the box.
+    parts.append(
+        "**Estimates, not measurements.** Every tok/s below is llmfit's heuristic — "
+        "the tool has been judged unreliable for this on this machine, and the CPU-tier "
+        "row in particular reads implausibly fast. Treat the ranking as a shortlist to "
+        "test, never as a number to design against; replace a row with a timed run "
+        "(llama.cpp, real GGUF, real prompt) before anything depends on it.\n"
+    )
     parts.append(presets_table(data_default, data_cpu, plan_data))
 
     OUT.write_text("\n".join(parts) + "\n")
