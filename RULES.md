@@ -24,8 +24,10 @@ conductor tasks commit as evidence, always).
 - **texting privacy rule**: parsers are built and tested on synthetic fixtures
   only. No task ever opens, greps, or samples a real export or anything under the
   vault's `Data Mining/` — the first real-corpus run is the owner's, from the runbook.
-- **No pushes.** Commit locally; the owner reviews and pushes. Merging lane branches
-  to `main` also waits for his review day.
+- **No pushes from a task.** Commit locally. Conductor itself pushes a repo when
+  its batch gate (or the week report) passes — so never leave a commit you would
+  not want on the remote; merging `evolve` into the fork's `main` waits for
+  the owner's review day.
 
 ## Contracts
 
