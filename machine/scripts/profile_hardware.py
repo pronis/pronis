@@ -87,12 +87,11 @@ def tiiny_cell(plan_data):
 def presets_table(gpu_data, cpu_data, plan_data):
     rows = [
         (
-            "This box — CPU tier, now (nvidia-smi driver call failing; see GPU section above)",
+            "This box — CPU tier (no GPU offload)",
             best_candidate(cpu_data),
         ),
         (
-            "This box — GPU tier, once the driver call works (RTX 4050; llmfit's own "
-            "hardware detection already sees it independent of nvidia-smi)",
+            "This box — GPU tier (RTX 4050, 6 GB)",
             best_candidate(gpu_data),
         ),
         (
@@ -119,6 +118,13 @@ def main():
     parts.append(section_tool("inxi", ["inxi", "-Fz"]))
 
     parts.append("## GPU\n")
+    # nvidia-smi cannot reach the driver from inside a conductor task's sandbox and
+    # exits 9 there; on the real desktop it answers. Regenerate unsandboxed for a
+    # profile that describes the machine rather than the sandbox.
+    parts.append(
+        "`nvidia-smi` exits 9 inside a sandboxed agent task even though the driver is "
+        "healthy — regenerate this file unsandboxed if the section below shows that failure.\n"
+    )
     parts.append(section_tool("nvidia-smi", ["nvidia-smi"]))
 
     parts.append("## Memory\n")

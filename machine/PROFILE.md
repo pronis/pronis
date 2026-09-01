@@ -1,6 +1,6 @@
 # Hardware profile
 
-Generated 2026-09-01 17:53 UTC by `machine/scripts/profile_hardware.py`. Every value below is quoted from a command run at generation time, failures included.
+Generated 2026-09-01 18:04 UTC by `machine/scripts/profile_hardware.py`. Every value below is quoted from a command run at generation time, failures included.
 
 ## Detection tools
 
@@ -14,12 +14,33 @@ not installed — skipped.
 
 ## GPU
 
+`nvidia-smi` exits 9 inside a sandboxed agent task even though the driver is healthy — regenerate this file unsandboxed if the section below shows that failure.
+
 ### nvidia-smi
 
-`$ nvidia-smi` — exit 9
+`$ nvidia-smi` — ok
 
 ```
-NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. Make sure that the latest NVIDIA driver is installed and running.
+Tue Sep  1 20:04:48 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.173.02             Driver Version: 580.173.02     CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 4050 ...    Off |   00000000:01:00.0 Off |                  N/A |
+| N/A   50C    P3             12W /   35W |      14MiB /   6141MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    0   N/A  N/A            2376      G   /usr/lib/xorg/Xorg                        4MiB |
++-----------------------------------------------------------------------------------------+
 ```
 
 ## Memory
@@ -30,8 +51,8 @@ NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. Ma
 
 ```
 total        used        free      shared  buff/cache   available
-Mem:            15Gi       8.2Gi       2.5Gi       1.1Gi       5.9Gi       7.0Gi
-Swap:          8.0Gi       3.3Gi       4.7Gi
+Mem:            15Gi        10Gi       462Mi       492Mi       5.5Gi       5.1Gi
+Swap:          8.0Gi       3.7Gi       4.3Gi
 ```
 
 ## Disk
@@ -66,7 +87,7 @@ Thread(s) per core:                      2
 Core(s) per socket:                      14
 Socket(s):                               1
 Stepping:                                2
-CPU(s) scaling MHz:                      37%
+CPU(s) scaling MHz:                      71%
 CPU max MHz:                             5000.0000
 CPU min MHz:                             400.0000
 BogoMIPS:                                5836.80
@@ -111,62 +132,54 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
     {
       "best_quant": "Q4_K_M",
       "category": "General",
-      "context_length": 131072,
-      "disk_size_gb": 12.48,
-      "estimated_tps": 61.3,
+      "context_length": 163840,
+      "disk_size_gb": 9.11,
+      "estimated_tps": 101.9,
       "fit_level": "Good",
       "gguf_sources": [
         {
-          "provider": "unsloth",
-          "repo": "unsloth/gpt-oss-20b-GGUF"
-        },
-        {
-          "provider": "ggml-org",
-          "repo": "ggml-org/gpt-oss-20b-GGUF"
-        },
-        {
           "provider": "mradermacher",
-          "repo": "mradermacher/gpt-oss-20b-GGUF"
+          "repo": "mradermacher/DeepSeek-V2-Lite-GGUF"
         }
       ],
       "installed": false,
       "is_moe": true,
       "license": null,
-      "memory_available_gb": 8.0,
-      "memory_required_gb": 1.38,
-      "moe_offloaded_gb": 9.66,
-      "name": "openai/gpt-oss-20b",
+      "memory_available_gb": 6.0,
+      "memory_required_gb": 0.83,
+      "moe_offloaded_gb": 7.3,
+      "name": "deepseek-ai/DeepSeek-V2-Lite",
       "notes": [
-        "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
-        "MoE: 4/32 experts active in VRAM (1.4 GB) at Q2_K",
-        "Inactive experts offloaded to system RAM (6.2 GB)",
-        "Baseline estimated speed: 61.3 tok/s"
+        "Context capped at 8192 tokens for estimation (model supports up to 163840; use --max-context to override)",
+        "MoE: 6/64 experts active in VRAM (0.8 GB) at Q2_K",
+        "Inactive experts offloaded to system RAM (4.7 GB)",
+        "Baseline estimated speed: 101.9 tok/s"
       ],
-      "parameter_count": "21.5B",
-      "params_b": 21.51,
-      "provider": "openai",
+      "parameter_count": "15.7B",
+      "params_b": 15.71,
+      "provider": "DeepSeek",
       "release_date": null,
       "run_mode": "MoE",
       "runtime": "llama.cpp",
       "runtime_label": "llama.cpp",
-      "score": 88.9,
+      "score": 86.7,
       "score_components": {
         "context": 100.0,
-        "fit": 73.8,
-        "quality": 84.0,
+        "fit": 71.0,
+        "quality": 80.0,
         "speed": 100.0
       },
-      "total_memory_gb": 11.04,
+      "total_memory_gb": 8.13,
       "use_case": "General purpose",
-      "utilization_pct": 17.2
+      "utilization_pct": 13.8
     },
     {
-      "best_quant": "Q6_K",
+      "best_quant": "Q4_K_M",
       "category": "General",
       "context_length": 128000,
-      "disk_size_gb": 6.67,
-      "estimated_tps": 153.3,
-      "fit_level": "Perfect",
+      "disk_size_gb": 4.84,
+      "estimated_tps": 185.5,
+      "fit_level": "Good",
       "gguf_sources": [
         {
           "provider": "unsloth",
@@ -176,7 +189,7 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
       "installed": false,
       "is_moe": true,
       "license": null,
-      "memory_available_gb": 8.0,
+      "memory_available_gb": 6.0,
       "memory_required_gb": 4.3,
       "moe_offloaded_gb": null,
       "name": "LiquidAI/LFM2-8B-A1B",
@@ -184,8 +197,7 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
         "Context capped at 8192 tokens for estimation (model supports up to 128000; use --max-context to override)",
         "GPU: model loaded into VRAM",
         "MoE: all 32 experts loaded in VRAM (optimal)",
-        "Best quantization for hardware: Q6_K (model default: Q4_K_M)",
-        "Baseline estimated speed: 153.3 tok/s"
+        "Baseline estimated speed: 185.5 tok/s"
       ],
       "parameter_count": "8.3B",
       "params_b": 8.34,
@@ -194,155 +206,156 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
       "run_mode": "GPU",
       "runtime": "llama.cpp",
       "runtime_label": "llama.cpp",
-      "score": 88.3,
+      "score": 86.5,
       "score_components": {
         "context": 100.0,
         "fit": 100.0,
-        "quality": 74.0,
+        "quality": 70.0,
         "speed": 100.0
       },
       "total_memory_gb": 4.3,
       "use_case": "General purpose text generation",
-      "utilization_pct": 53.8
-    },
-    {
-      "best_quant": "Q5_K_M",
-      "category": "General",
-      "context_length": 8192,
-      "disk_size_gb": 6.37,
-      "estimated_tps": 324.2,
-      "fit_level": "Good",
-      "gguf_sources": [
-        {
-          "provider": "mradermacher",
-          "repo": "mradermacher/academic-ds-9B-GGUF"
-        }
-      ],
-      "installed": false,
-      "is_moe": true,
-      "license": null,
-      "memory_available_gb": 8.0,
-      "memory_required_gb": 4.8,
-      "moe_offloaded_gb": null,
-      "name": "ByteDance-Seed/academic-ds-9B",
-      "notes": [
-        "GPU: model loaded into VRAM",
-        "MoE: all 256 experts loaded in VRAM (optimal)",
-        "Best quantization for hardware: Q5_K_M (model default: Q4_K_M)",
-        "Baseline estimated speed: 324.2 tok/s"
-      ],
-      "parameter_count": "9.4B",
-      "params_b": 9.37,
-      "provider": "bytedance-seed",
-      "release_date": null,
-      "run_mode": "GPU",
-      "runtime": "llama.cpp",
-      "runtime_label": "llama.cpp",
-      "score": 87.9,
-      "score_components": {
-        "context": 100.0,
-        "fit": 100.0,
-        "quality": 73.0,
-        "speed": 100.0
-      },
-      "total_memory_gb": 4.8,
-      "use_case": "General purpose",
-      "utilization_pct": 60.0
-    },
-    {
-      "best_quant": "AWQ-4bit",
-      "category": "General",
-      "context_length": 40960,
-      "disk_size_gb": 4.1,
-      "estimated_tps": 35.5,
-      "fit_level": "Perfect",
-      "gguf_sources": [],
-      "installed": false,
-      "is_moe": false,
-      "license": null,
-      "memory_available_gb": 8.0,
-      "memory_required_gb": 5.13,
-      "moe_offloaded_gb": null,
-      "name": "Qwen/Qwen3-8B-AWQ",
-      "notes": [
-        "Context capped at 8192 tokens for estimation (model supports up to 40960; use --max-context to override)",
-        "Insufficient VRAM and system RAM",
-        "Need 4.2 GB VRAM or 4.6 GB system RAM",
-        "Baseline estimated speed: 35.5 tok/s"
-      ],
-      "parameter_count": "8.2B",
-      "params_b": 8.19,
-      "provider": "Alibaba",
-      "release_date": null,
-      "run_mode": "GPU",
-      "runtime": "vLLM",
-      "runtime_label": "vLLM",
-      "score": 84.9,
-      "score_components": {
-        "context": 100.0,
-        "fit": 100.0,
-        "quality": 74.0,
-        "speed": 88.6
-      },
-      "total_memory_gb": 5.13,
-      "use_case": "General purpose",
-      "utilization_pct": 64.2
+      "utilization_pct": 71.7
     },
     {
       "best_quant": "AWQ-4bit",
       "category": "General",
       "context_length": 262144,
       "disk_size_gb": 7.37,
-      "estimated_tps": 287.5,
-      "fit_level": "Marginal",
+      "estimated_tps": 230.0,
+      "fit_level": "Good",
       "gguf_sources": [],
       "installed": false,
       "is_moe": true,
       "license": null,
-      "memory_available_gb": 8.0,
-      "memory_required_gb": 7.5,
-      "moe_offloaded_gb": null,
+      "memory_available_gb": 6.0,
+      "memory_required_gb": 0.5,
+      "moe_offloaded_gb": 6.39,
       "name": "cyankiwi/Qwen3-Next-80B-A3B-Thinking-AWQ-4bit",
       "notes": [
         "Context capped at 8192 tokens for estimation (model supports up to 262144; use --max-context to override)",
-        "GPU: model loaded into VRAM",
-        "MoE: all 512 experts loaded in VRAM (optimal)",
-        "Baseline estimated speed: 287.5 tok/s"
+        "MoE: 10/512 experts active in VRAM (0.5 GB) at Q2_K",
+        "Inactive experts offloaded to system RAM (4.7 GB)",
+        "Baseline estimated speed: 230.0 tok/s"
       ],
       "parameter_count": "14.7B",
       "params_b": 14.74,
       "provider": "cyankiwi",
       "release_date": null,
-      "run_mode": "GPU",
+      "run_mode": "MoE",
       "runtime": "vLLM",
       "runtime_label": "vLLM",
-      "score": 84.0,
+      "score": 86.5,
       "score_components": {
         "context": 100.0,
-        "fit": 50.0,
+        "fit": 66.7,
         "quality": 81.0,
         "speed": 100.0
       },
-      "total_memory_gb": 7.5,
+      "total_memory_gb": 6.89,
       "use_case": "General purpose",
-      "utilization_pct": 93.8
+      "utilization_pct": 8.3
+    },
+    {
+      "best_quant": "Q4_K_M",
+      "category": "General",
+      "context_length": 8192,
+      "disk_size_gb": 8.3,
+      "estimated_tps": 137.2,
+      "fit_level": "Good",
+      "gguf_sources": [],
+      "installed": false,
+      "is_moe": true,
+      "license": null,
+      "memory_available_gb": 6.0,
+      "memory_required_gb": 0.61,
+      "moe_offloaded_gb": 6.86,
+      "name": "Qwen/Qwen1.5-MoE-A2.7B",
+      "notes": [
+        "MoE: 4/60 experts active in VRAM (0.6 GB) at Q2_K",
+        "Inactive experts offloaded to system RAM (4.4 GB)",
+        "Baseline estimated speed: 137.2 tok/s"
+      ],
+      "parameter_count": "14.3B",
+      "params_b": 14.32,
+      "provider": "Alibaba",
+      "release_date": null,
+      "run_mode": "MoE",
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 85.8,
+      "score_components": {
+        "context": 100.0,
+        "fit": 68.2,
+        "quality": 79.0,
+        "speed": 100.0
+      },
+      "total_memory_gb": 7.47,
+      "use_case": "General purpose",
+      "utilization_pct": 10.3
+    },
+    {
+      "best_quant": "Q4_K_M",
+      "category": "General",
+      "context_length": 40960,
+      "disk_size_gb": 9.04,
+      "estimated_tps": 130.6,
+      "fit_level": "Good",
+      "gguf_sources": [],
+      "installed": false,
+      "is_moe": true,
+      "license": null,
+      "memory_available_gb": 6.0,
+      "memory_required_gb": 0.65,
+      "moe_offloaded_gb": 7.5,
+      "name": "nvidia/Qwen3-30B-A3B-NVFP4",
+      "notes": [
+        "Context capped at 8192 tokens for estimation (model supports up to 40960; use --max-context to override)",
+        "MoE: 8/128 experts active in VRAM (0.6 GB) at Q2_K",
+        "Inactive experts offloaded to system RAM (4.8 GB)",
+        "Baseline estimated speed: 130.6 tok/s"
+      ],
+      "parameter_count": "15.6B",
+      "params_b": 15.58,
+      "provider": "nvidia",
+      "release_date": null,
+      "run_mode": "MoE",
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 85.8,
+      "score_components": {
+        "context": 100.0,
+        "fit": 68.6,
+        "quality": 79.0,
+        "speed": 100.0
+      },
+      "total_memory_gb": 8.14,
+      "use_case": "General purpose",
+      "utilization_pct": 10.8
     }
   ],
   "system": {
-    "available_ram_gb": 7.01,
+    "available_ram_gb": 5.09,
     "backend": "CUDA",
     "cpu_cores": 20,
     "cpu_name": "13th Gen Intel(R) Core(TM) i7-13700H",
     "gpu_count": 1,
-    "gpu_name": "GeForce RTX 4050 Max-Q / Mobile",
-    "gpu_vram_gb": 8.0,
+    "gpu_name": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "gpu_vram_gb": 6.0,
     "gpus": [
       {
         "backend": "CUDA",
         "count": 1,
-        "name": "GeForce RTX 4050 Max-Q / Mobile",
+        "name": "NVIDIA GeForce RTX 4050 Laptop GPU",
         "unified_memory": false,
-        "vram_gb": 8.0
+        "vram_gb": 6.0
+      },
+      {
+        "backend": "Vulkan",
+        "count": 1,
+        "name": "Intel(R) Iris(R) Xe Graphics (RPL-P)",
+        "unified_memory": false,
+        "vram_gb": null
       }
     ],
     "has_gpu": true,
@@ -355,11 +368,11 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
 
 | model | score | fit | run_mode | tok/s est. |
 |---|---|---|---|---|
-| openai/gpt-oss-20b | 88.9 | Good | MoE | 61.3 |
-| LiquidAI/LFM2-8B-A1B | 88.3 | Perfect | GPU | 153.3 |
-| ByteDance-Seed/academic-ds-9B | 87.9 | Good | GPU | 324.2 |
-| Qwen/Qwen3-8B-AWQ | 84.9 | Perfect | GPU | 35.5 |
-| cyankiwi/Qwen3-Next-80B-A3B-Thinking-AWQ-4bit | 84.0 | Marginal | GPU | 287.5 |
+| deepseek-ai/DeepSeek-V2-Lite | 86.7 | Good | MoE | 101.9 |
+| LiquidAI/LFM2-8B-A1B | 86.5 | Good | GPU | 185.5 |
+| cyankiwi/Qwen3-Next-80B-A3B-Thinking-AWQ-4bit | 86.5 | Good | MoE | 230.0 |
+| Qwen/Qwen1.5-MoE-A2.7B | 85.8 | Good | MoE | 137.2 |
+| nvidia/Qwen3-30B-A3B-NVFP4 | 85.8 | Good | MoE | 130.6 |
 
 ## llmfit candidates — this box, CPU-only (`--memory 0`)
 
@@ -371,12 +384,52 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
 {
   "models": [
     {
-      "best_quant": "Q5_K_M",
+      "best_quant": "Q4_K_M",
+      "category": "General",
+      "context_length": 262144,
+      "disk_size_gb": 3.7,
+      "estimated_tps": 273.7,
+      "fit_level": "Good",
+      "gguf_sources": [],
+      "installed": false,
+      "is_moe": true,
+      "license": null,
+      "memory_available_gb": 5.24,
+      "memory_required_gb": 3.6,
+      "moe_offloaded_gb": null,
+      "name": "apolo13x/Qwen3.5-35B-A3B-quantized.w4a16",
+      "notes": [
+        "Context capped at 8192 tokens for estimation (model supports up to 262144; use --max-context to override)",
+        "MoE: insufficient VRAM for expert offloading",
+        "Spilling entire model to system RAM",
+        "Performance will be significantly reduced",
+        "Baseline estimated speed: 273.7 tok/s"
+      ],
+      "parameter_count": "6.4B",
+      "params_b": 6.38,
+      "provider": "apolo13x",
+      "release_date": null,
+      "run_mode": "CPU+GPU",
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 80.7,
+      "score_components": {
+        "context": 100.0,
+        "fit": 100.0,
+        "quality": 57.0,
+        "speed": 100.0
+      },
+      "total_memory_gb": 3.6,
+      "use_case": "General purpose",
+      "utilization_pct": 68.7
+    },
+    {
+      "best_quant": "Q3_K_M",
       "category": "General",
       "context_length": 128000,
-      "disk_size_gb": 5.67,
-      "estimated_tps": 80.7,
-      "fit_level": "Good",
+      "disk_size_gb": 4.0,
+      "estimated_tps": 100.8,
+      "fit_level": "Marginal",
       "gguf_sources": [
         {
           "provider": "unsloth",
@@ -386,7 +439,7 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
       "installed": false,
       "is_moe": true,
       "license": null,
-      "memory_available_gb": 7.49,
+      "memory_available_gb": 5.24,
       "memory_required_gb": 4.7,
       "moe_offloaded_gb": null,
       "name": "LiquidAI/LFM2-8B-A1B",
@@ -395,8 +448,8 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
         "MoE: insufficient VRAM for expert offloading",
         "Spilling entire model to system RAM",
         "Performance will be significantly reduced",
-        "Best quantization for hardware: Q5_K_M (model default: Q4_K_M)",
-        "Baseline estimated speed: 80.7 tok/s"
+        "Best quantization for hardware: Q3_K_M (model default: Q4_K_M)",
+        "Baseline estimated speed: 100.8 tok/s"
       ],
       "parameter_count": "8.3B",
       "params_b": 8.34,
@@ -405,152 +458,16 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
       "run_mode": "CPU+GPU",
       "runtime": "llama.cpp",
       "runtime_label": "llama.cpp",
-      "score": 87.9,
+      "score": 80.7,
       "score_components": {
         "context": 100.0,
-        "fit": 100.0,
-        "quality": 73.0,
+        "fit": 70.0,
+        "quality": 67.0,
         "speed": 100.0
       },
       "total_memory_gb": 4.7,
       "use_case": "General purpose text generation",
-      "utilization_pct": 62.7
-    },
-    {
-      "best_quant": "Q5_K_M",
-      "category": "General",
-      "context_length": 8192,
-      "disk_size_gb": 6.37,
-      "estimated_tps": 162.1,
-      "fit_level": "Good",
-      "gguf_sources": [
-        {
-          "provider": "mradermacher",
-          "repo": "mradermacher/academic-ds-9B-GGUF"
-        }
-      ],
-      "installed": false,
-      "is_moe": true,
-      "license": null,
-      "memory_available_gb": 7.49,
-      "memory_required_gb": 5.2,
-      "moe_offloaded_gb": null,
-      "name": "ByteDance-Seed/academic-ds-9B",
-      "notes": [
-        "MoE: insufficient VRAM for expert offloading",
-        "Spilling entire model to system RAM",
-        "Performance will be significantly reduced",
-        "Best quantization for hardware: Q5_K_M (model default: Q4_K_M)",
-        "Baseline estimated speed: 162.1 tok/s"
-      ],
-      "parameter_count": "9.4B",
-      "params_b": 9.37,
-      "provider": "bytedance-seed",
-      "release_date": null,
-      "run_mode": "CPU+GPU",
-      "runtime": "llama.cpp",
-      "runtime_label": "llama.cpp",
-      "score": 87.9,
-      "score_components": {
-        "context": 100.0,
-        "fit": 100.0,
-        "quality": 73.0,
-        "speed": 100.0
-      },
-      "total_memory_gb": 5.2,
-      "use_case": "General purpose",
-      "utilization_pct": 69.4
-    },
-    {
-      "best_quant": "Q6_K",
-      "category": "General",
-      "context_length": 262144,
-      "disk_size_gb": 5.1,
-      "estimated_tps": 226.1,
-      "fit_level": "Good",
-      "gguf_sources": [],
-      "installed": false,
-      "is_moe": true,
-      "license": null,
-      "memory_available_gb": 7.49,
-      "memory_required_gb": 3.6,
-      "moe_offloaded_gb": null,
-      "name": "apolo13x/Qwen3.5-35B-A3B-quantized.w4a16",
-      "notes": [
-        "Context capped at 8192 tokens for estimation (model supports up to 262144; use --max-context to override)",
-        "MoE: insufficient VRAM for expert offloading",
-        "Spilling entire model to system RAM",
-        "Performance will be significantly reduced",
-        "Best quantization for hardware: Q6_K (model default: Q4_K_M)",
-        "Baseline estimated speed: 226.1 tok/s"
-      ],
-      "parameter_count": "6.4B",
-      "params_b": 6.38,
-      "provider": "apolo13x",
-      "release_date": null,
-      "run_mode": "CPU+GPU",
-      "runtime": "llama.cpp",
-      "runtime_label": "llama.cpp",
-      "score": 82.2,
-      "score_components": {
-        "context": 100.0,
-        "fit": 98.4,
-        "quality": 61.0,
-        "speed": 100.0
-      },
-      "total_memory_gb": 3.6,
-      "use_case": "General purpose",
-      "utilization_pct": 48.0
-    },
-    {
-      "best_quant": "Q6_K",
-      "category": "General",
-      "context_length": 131072,
-      "disk_size_gb": 5.55,
-      "estimated_tps": 119.1,
-      "fit_level": "Good",
-      "gguf_sources": [
-        {
-          "provider": "unsloth",
-          "repo": "unsloth/granite-4.0-h-tiny-GGUF"
-        },
-        {
-          "provider": "mradermacher",
-          "repo": "mradermacher/granite-4.0-h-tiny-GGUF"
-        }
-      ],
-      "installed": false,
-      "is_moe": true,
-      "license": null,
-      "memory_available_gb": 7.49,
-      "memory_required_gb": 3.9,
-      "moe_offloaded_gb": null,
-      "name": "ibm-granite/granite-4.0-h-tiny",
-      "notes": [
-        "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
-        "MoE: insufficient VRAM for expert offloading",
-        "Spilling entire model to system RAM",
-        "Performance will be significantly reduced",
-        "Best quantization for hardware: Q6_K (model default: Q4_K_M)",
-        "Baseline estimated speed: 119.1 tok/s"
-      ],
-      "parameter_count": "6.9B",
-      "params_b": 6.94,
-      "provider": "ibm-granite",
-      "release_date": "2025-09-16",
-      "run_mode": "CPU+GPU",
-      "runtime": "llama.cpp",
-      "runtime_label": "llama.cpp",
-      "score": 81.6,
-      "score_components": {
-        "context": 100.0,
-        "fit": 100.0,
-        "quality": 59.0,
-        "speed": 100.0
-      },
-      "total_memory_gb": 3.9,
-      "use_case": "Lightweight, edge deployment",
-      "utilization_pct": 52.0
+      "utilization_pct": 89.7
     },
     {
       "best_quant": "Q8_0",
@@ -568,7 +485,7 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
       "installed": false,
       "is_moe": true,
       "license": null,
-      "memory_available_gb": 7.49,
+      "memory_available_gb": 5.24,
       "memory_required_gb": 1.9,
       "moe_offloaded_gb": null,
       "name": "ibm-research/PowerMoE-3b",
@@ -586,33 +503,128 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
       "run_mode": "CPU+GPU",
       "runtime": "llama.cpp",
       "runtime_label": "llama.cpp",
-      "score": 79.0,
+      "score": 80.4,
       "score_components": {
         "context": 100.0,
-        "fit": 80.3,
+        "fit": 89.0,
         "quality": 60.0,
         "speed": 100.0
       },
       "total_memory_gb": 1.9,
       "use_case": "General purpose",
-      "utilization_pct": 25.4
+      "utilization_pct": 36.3
+    },
+    {
+      "best_quant": "Q4_K_M",
+      "category": "General",
+      "context_length": 131072,
+      "disk_size_gb": 4.02,
+      "estimated_tps": 144.2,
+      "fit_level": "Good",
+      "gguf_sources": [
+        {
+          "provider": "unsloth",
+          "repo": "unsloth/granite-4.0-h-tiny-GGUF"
+        },
+        {
+          "provider": "mradermacher",
+          "repo": "mradermacher/granite-4.0-h-tiny-GGUF"
+        }
+      ],
+      "installed": false,
+      "is_moe": true,
+      "license": null,
+      "memory_available_gb": 5.24,
+      "memory_required_gb": 3.9,
+      "moe_offloaded_gb": null,
+      "name": "ibm-granite/granite-4.0-h-tiny",
+      "notes": [
+        "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
+        "MoE: insufficient VRAM for expert offloading",
+        "Spilling entire model to system RAM",
+        "Performance will be significantly reduced",
+        "Baseline estimated speed: 144.2 tok/s"
+      ],
+      "parameter_count": "6.9B",
+      "params_b": 6.94,
+      "provider": "ibm-granite",
+      "release_date": "2025-09-16",
+      "run_mode": "CPU+GPU",
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 79.8,
+      "score_components": {
+        "context": 100.0,
+        "fit": 100.0,
+        "quality": 55.0,
+        "speed": 100.0
+      },
+      "total_memory_gb": 3.9,
+      "use_case": "Lightweight, edge deployment",
+      "utilization_pct": 74.4
+    },
+    {
+      "best_quant": "Q8_0",
+      "category": "General",
+      "context_length": 4096,
+      "disk_size_gb": 3.18,
+      "estimated_tps": 31.9,
+      "fit_level": "Good",
+      "gguf_sources": [],
+      "installed": false,
+      "is_moe": false,
+      "license": null,
+      "memory_available_gb": 5.24,
+      "memory_required_gb": 3.78,
+      "moe_offloaded_gb": null,
+      "name": "google/paligemma2-3b-mix-224",
+      "notes": [
+        "GPU: insufficient VRAM, spilling to system RAM",
+        "Performance will be significantly reduced",
+        "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+        "Baseline estimated speed: 31.9 tok/s"
+      ],
+      "parameter_count": "3.0B",
+      "params_b": 3.03,
+      "provider": "Google",
+      "release_date": null,
+      "run_mode": "CPU+GPU",
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 76.4,
+      "score_components": {
+        "context": 100.0,
+        "fit": 100.0,
+        "quality": 61.0,
+        "speed": 79.8
+      },
+      "total_memory_gb": 3.78,
+      "use_case": "General purpose",
+      "utilization_pct": 72.2
     }
   ],
   "system": {
-    "available_ram_gb": 7.49,
+    "available_ram_gb": 5.24,
     "backend": "CUDA",
     "cpu_cores": 20,
     "cpu_name": "13th Gen Intel(R) Core(TM) i7-13700H",
     "gpu_count": 1,
-    "gpu_name": "GeForce RTX 4050 Max-Q / Mobile",
+    "gpu_name": "NVIDIA GeForce RTX 4050 Laptop GPU",
     "gpu_vram_gb": 0.0,
     "gpus": [
       {
         "backend": "CUDA",
         "count": 1,
-        "name": "GeForce RTX 4050 Max-Q / Mobile",
+        "name": "NVIDIA GeForce RTX 4050 Laptop GPU",
         "unified_memory": false,
         "vram_gb": 0.0
+      },
+      {
+        "backend": "Vulkan",
+        "count": 1,
+        "name": "Intel(R) Iris(R) Xe Graphics (RPL-P)",
+        "unified_memory": false,
+        "vram_gb": null
       }
     ],
     "has_gpu": true,
@@ -625,11 +637,11 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
 
 | model | score | fit | run_mode | tok/s est. |
 |---|---|---|---|---|
-| LiquidAI/LFM2-8B-A1B | 87.9 | Good | CPU+GPU | 80.7 |
-| ByteDance-Seed/academic-ds-9B | 87.9 | Good | CPU+GPU | 162.1 |
-| apolo13x/Qwen3.5-35B-A3B-quantized.w4a16 | 82.2 | Good | CPU+GPU | 226.1 |
-| ibm-granite/granite-4.0-h-tiny | 81.6 | Good | CPU+GPU | 119.1 |
-| ibm-research/PowerMoE-3b | 79.0 | Good | CPU+GPU | 119.5 |
+| apolo13x/Qwen3.5-35B-A3B-quantized.w4a16 | 80.7 | Good | CPU+GPU | 273.7 |
+| LiquidAI/LFM2-8B-A1B | 80.7 | Marginal | CPU+GPU | 100.8 |
+| ibm-research/PowerMoE-3b | 80.4 | Good | CPU+GPU | 119.5 |
+| ibm-granite/granite-4.0-h-tiny | 79.8 | Good | CPU+GPU | 144.2 |
+| google/paligemma2-3b-mix-224 | 76.4 | Good | CPU+GPU | 31.9 |
 
 ## llmfit plan — Qwen/Qwen3.5-27B on Tiiny AI Pocket Lab (80G unified RAM, 12-core ARM, no discrete GPU)
 
@@ -744,6 +756,6 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
 
 | Tier | Top candidate |
 |---|---|
-| This box — CPU tier, now (nvidia-smi driver call failing; see GPU section above) | LiquidAI/LFM2-8B-A1B (Good, ~80.7 tok/s) |
-| This box — GPU tier, once the driver call works (RTX 4050; llmfit's own hardware detection already sees it independent of nvidia-smi) | openai/gpt-oss-20b (Good, ~61.3 tok/s) |
+| This box — CPU tier (no GPU offload) | apolo13x/Qwen3.5-35B-A3B-quantized.w4a16 (Good, ~273.7 tok/s) |
+| This box — GPU tier (RTX 4050, 6 GB) | deepseek-ai/DeepSeek-V2-Lite (Good, ~101.9 tok/s) |
 | Tiiny AI Pocket Lab tier — 80GB unified LPDDR5X, 12-core ARM, ~190 TOPS NPU | Qwen/Qwen3.5-27B — Marginal fit, CpuOnly, ~3.19 tok/s (llmfit cpu_only heuristic; the device's ~190 TOPS NPU is not modeled, so this is a floor, not a ceiling) |
