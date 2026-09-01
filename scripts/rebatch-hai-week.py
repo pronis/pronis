@@ -21,7 +21,7 @@ BATCH_HEAD = re.compile(r"^#### Batch \d+ — |^#### Not for conductor")
 
 R = "~/Documents/GitHub/"
 GATE_COMMON = (
-    "Read hai-os RULES.md first. The batch above is finished when this passes, not before. "
+    "Read ~/Documents/GitHub/hai-os/RULES.md first. The batch above is finished when this passes, not before. "
     "(1) Run this repo's full gate (`./.conductor-check`) and quote its closing line verbatim. "
     "(2) Read PROGRESS.md; for every task of this batch marked done, re-run the observable its own line "
     "names (the test file, the benchmark, the command) and confirm it holds NOW, after every later commit — "
