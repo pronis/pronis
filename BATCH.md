@@ -195,3 +195,156 @@ recipe, baseline, sandbox tool notes, scratch-file ignore — docs/chore only).
 3. **Whether to extend the invariant suite to #10/#11** before treating the
    approval-policy and credential-audit layers as load-bearing for later
    batches, or accept their own patch-local test files as sufficient.
+
+## Batch 2 — Engine wiring (2026-09-02)
+
+Ran in the PUBLIC EvolveJarvis fork (`~/Documents/GitHub/.wt/evolve`, branch
+`evolve`), so this repo carries the report instead of the fork, per RULES.md.
+Range checked is `a703d5fe..evolve` (`a703d5fe` = where Batch 1 ended,
+published 2026-09-02) — ten commits, `evolve` now at `67e3ebb7`, already
+pushed to `origin/evolve` (the fork's own gate task did the push by hand
+after a conductor-side reporting bug was fixed, "guard clean" per its own
+leak check; `git status --porcelain` and `origin/evolve..evolve` are both
+empty at the time of this report).
+
+Gate: the fork's own Batch 2 gate task re-ran `./.conductor-check` and
+quoted its closing line verbatim:
+
+```
+FAIL: failures above
+```
+
+preceded by `7 failed, 8443 passed, 63 skipped, 269 warnings in 32.98s`
+(ruff leg: `All checks passed!`). All 7 are in the three sandbox-only classes
+this fork's `CLAUDE.md` names (`/sys/class/powercap` permission denial ×5,
+`whatsapp_baileys` npm install on a read-only fs, a live-network reach in
+`test_web_search`), none in a file this batch touched. 8443 + 7 = 8450 ≥
+FLOOR 8449 (raised from 8337 across the batch's ten commits). As in Batch 1,
+this does not certify a green gate — RULES.md reserves the unsandboxed
+pass count for the owner.
+
+### What landed
+
+| commit | patch/hand | what |
+|---|---|---|
+| `c2764a0e` | #12 | Agent SSE lifecycle events (`server.stream_events`, default off): the `stream:true` server-agent branch now routes through `stream_bridge.create_agent_stream` (previously dead code, no caller in `src/`), interleaving `agent_turn_start/inference_start/inference_end/tool_call_start/tool_call_end` with content chunks for a tool-bearing turn; `agent_manager_routes.py:1421`'s hand-rolled duplicate event names are NOT removable by this — that loop has no `BaseAgent`/`EventBus` turn, it drives the engine inline so `/v1/approvals` keeps being served mid-tool-call. 4 tests, floor 8341. |
+| `88c556e1` | docs | Rewrote a stale sandbox-failure count in the fork's `CLAUDE.md` into the three named classes instead of a number that had already rotted false-low. No code, no ledger row. |
+| `37ef89cc` | #13 (Conductor "E15") | Plugin modules (`[plugins] modules = []`, default empty = upstream): `SystemBuilder._build` imports each named module once before any registry lookup, the hook an out-of-tree `@ChannelRegistry.register`/etc. needs to be reachable at all — nothing in `src/` imported an external module before this. Import failure = startup warning, never a crash; `jarvis doctor` gains a "Plugin modules" row, omitted when none configured. 8 tests, floor 8349. |
+| `ac6da58e` | #6 (Conductor "E7") | Router made real (`learning.routing.enabled`, default off): the agent tick used to hand `select_model` `available_models=[the model it had already chosen]` and swallow every policy error with a bare `except: pass`; now the real candidate list comes from config / `llmfit recommend --json` / every configured model, and skills carry `model:`/`tier:`/`escalate_to:` with a one-shot escalation retry on first-step failure. 27 tests, floor 8376. |
+| `ac11a09f` | #7 (Conductor "E8") | `jarvis mcp serve` stdio entrypoint: `MCPServer.serve_stdio()` loops stdin lines through the existing `handle()` dispatcher, one JSON-RPC response per non-notification request. 1 test (real subprocess handshake + `list_tools` + `call_tool` over stdio), floor 8377. |
+| `e3daf8a7` | #8 (Conductor "E9") | ACP client (new module, no upstream file touched): bidirectional JSON-RPC over stdio, `session/new` passes the core's MCP servers, `session/update` publishes `TOOL_CALL_*`/`TRACE_STEP`/`AGENT_TURN_*` on the event bus, `session/request_permission` bridges into `ApprovalStore` as a blocking `PendingAction` (timeout/deny reject, a remembered rule answers without parking, agent only ever sees `*_once`). 13 tests over a fake stdio agent — **no real ACP agent driven yet**, floor 8390. |
+| `88fc90be` | #14 policy (Conductor "**E10**") | ACP permission policy + `jarvis acp`: maps ACP tool kind (and, for `execute`, the command via patch #10's `classify_command`) onto the same read/write/network/install/destructive classes and tiers `shell_exec` uses, decided by the same `[security.approval_policy]` bar table — one escalation table, not a second one. **Reached a real agent**: driven through the E9 client against `omp acp` (oh-my-pi 17.3.5, `@oh-my-pi/pi-coding-agent`) backed by a real local llama.cpp endpoint (`Qwen3-0.6B-Q8_0.gguf`, 251s on CPU) — full `initialize` → `session/new` → `session/prompt` → `"PONG"` turn. 38 tests, floor 8428. |
+| `6544be80` | #8 fix, in `acp/policy.py` (Conductor "**E14**") | Claude Code through `@zed-industries/claude-code-acp` 0.16.2. **Reached a real agent**: live handshake, `session/new`, two real prompts, and a `session/request_permission` round-trip answered deny-then-allow (deny left the victim file, allow deleted it) against the actual Claude Code CLI (needed `CLAUDECODE` unset and `CLAUDE_CODE_EXECUTABLE` pointed at the native `claude` binary — the SDK's bundled `cli.js` exits silently rc=0 in-sandbox). Found and fixed a real defect this way: the adapter sends no `toolCall.kind` on a permission request, so `classify_request` now takes the stricter of the kind class and the `rawInput.command` class, closing a hole where a kindless `rm` was auto-approvable as a plain write at the interactive bar. 7 tests (6 offline + 1 real handshake, skipped when the adapter is off PATH), floor 8434. Live cost ~$0.09 (one measured $0.0875 Opus `claude -p` probe to prove auth; three further sessions pinned to Haiku, cost not separately visible — the adapter returns no `usage` on `session/prompt`). |
+| `cb3ba5bd` | tests only (Conductor "**E11**") | dsh (`@deepseek-ai/dsh` 0.1.1-rc.2) ACP interop probe. **Fell back to the fake agent — never reached dsh's own ACP surface at all.** Blocked before a handshake: the `acp` profile composes but nothing in the tree starts it (`@deepseek-ai/dsh-acp`'s package.json declares no `dsh.bundle`, so the plugin installer adds it as an inert dependency); the package that would actually run it, `@deepseek-ai/dsh-acp-demo`, cannot be installed at all — a genuine 404 on `registry.npmjs.org` for two of its own dependencies, confirmed with plain `curl`, not a sandbox artifact. `tests/acp/test_dsh_harness.py` documents this and carries a handshake/session/permission test gated on `OPENJARVIS_DSH_ACP_CMD` (unset here → skipped), verified against the repo's fake stdio agent. No `PATCHES.md` row (no `src/` file changed), floor unchanged (skipped test doesn't raise it). |
+| `67e3ebb7` | #9 | Streaming speech/TTS backends (additive, no flag): `transcribe_stream`/`synthesize_stream` on the ABCs default to one yield of the batch result, so every existing backend is unchanged; `FasterWhisperBackend` and `KokoroTTSBackend` get native incremental paths, `play_wav(blocking=False)` + `stop_playback()` make barge-in expressible for the first time. "Register V1's pipeline pieces as backends" had nothing to register (`hai-voice` is still a README, V1 is parked) — the two pieces that pipeline would use were made streaming backends instead. 15 tests, floor 8434 → 8449. |
+
+**E10, E11, E14 — plainly:** E10 (oh-my-pi/omp) and E14 (Claude Code via
+`claude-code-acp`) each drove a real external agent process end to end,
+including a live permission round-trip. E11 (dsh) never got that far — no
+dsh command answers ACP `initialize` in this environment, so its tests
+exercise only the fake stdio agent, with the real blocker documented rather
+than a dialect invented to fill the gap. The batch gate's own integration
+check (item 4 below) is a fourth, separate data point and it fell back too.
+
+### Integration check (the fork's own Batch 2 gate task)
+
+Driving one session from the E9 client through E10's policy inside a task
+sandbox **could not reach the real `omp`**: `omp acp` dies before
+`initialize` with `SQLiteError: attempt to write a readonly database` (its
+state DB under `$HOME` sits outside the sandbox's write set), and the local
+llama.cpp endpoint E10 used sits in a different network namespace. The gate
+task fell back to the fake stdio agent, which the task's own instructions
+allow, and got a clean deny → allow → bar-auto-approve sequence:
+
+```
+handshake: 1 fake-acp-agent session: sess-1
+parked: type=acp_tool_call tier=high key='acp_tool_call:delete:Delete build/' class=destructive
+deny round-trip  -> end_turn 'refused:reject'
+parked: type=acp_tool_call tier=high key='acp_tool_call:delete:Delete build/' class=destructive
+allow round-trip -> end_turn 'ran:allow'
+bar auto-approve -> end_turn 'ran:allow' parked: 0
+```
+
+The gate task's confirmation that patch #6's escalation hook (Conductor
+"E7") only consumes the verdict shape RULES.md's "one escalation contract"
+names, and invents none of its own, is recorded in its transcript but the
+copy on disk in `Conductor.md` is cut off mid-report ("…[clipped at 4000
+chars]") before that line — not re-verified independently by this report.
+
+Every other Batch 2 observable was re-run by the gate task at HEAD
+`67e3ebb7` and held: SSE lifecycle (4 passed), plugin modules + doctor (5 +
+15 passed), router/skill binding (27 passed), mcp stdio (1 passed, real
+subprocess), ACP client (16 passed), E10 policy + `jarvis acp` (28 + 7
+passed), E14 claude-code-acp dialect (7 passed, including the live-adapter
+handshake — the adapter was on PATH in that run), dsh harness (1 passed
+against the fake agent, skip confirmed without the env var), voice
+streaming (15 passed). Whole `tests/acp/`: 58 passed, 1 skipped.
+
+### Unverified, and why
+
+- **The gate did not close green in any sandbox run** — same structural
+  limit as Batch 1; RULES.md reserves the deciding unsandboxed pass count
+  for the owner.
+- **No sandboxed task can drive the real `omp` or `claude-code-acp` end to
+  end** — both E10 and E14's live runs happened inside those tasks' own
+  sandboxes at the time (a local llama.cpp endpoint for E10, live
+  `api.anthropic.com` egress for E14, both within that task's allowed
+  network list); the later gate task's sandbox could reach neither, so the
+  fake-agent fallback in the integration check is a sandbox artifact, not a
+  regression in either hand.
+- **E11 (dsh) is a genuine external blocker**, not a gap in this batch's
+  work: two of `@deepseek-ai/dsh-acp-demo`'s own dependencies 404 from
+  `registry.npmjs.org` today. Re-check `test_dsh_harness.py`'s skip reason
+  once upstream publishes them rather than re-deriving the investigation.
+- **The escalation-hook confirmation** (gate item 4, second half) is not
+  independently verified here — the source transcript is truncated, see
+  above.
+- **This report is a read of `PROGRESS.md`/`PATCHES.md`/`git log`/
+  `Conductor.md` plus the fork's own gate output**, not a fresh re-run of
+  every test file the way this section's "holds" table implies for the gate
+  task itself.
+
+### What later batches may rely on
+
+- **`acp/policy.py` is the one ACP escalation table** — E10's class/tier
+  mapping plus #10's `classify_command`, reused unchanged by E14's fix. A
+  later hand (dsh or otherwise) that reaches a live `initialize` should wire
+  through the same policy, not invent a second one.
+- **A kindless permission request is classified by its command, not
+  assumed safe.** `claude-code-acp` proved this isn't hypothetical — a real
+  adapter sends no `kind` on `execute`-shaped requests. Any future ACP
+  dialect table entry should record whether `kind` is present before
+  trusting it.
+- **`[plugins] modules`  (`37ef89cc`) is now the load-bearing hook for every
+  sidecar's in-process registration** — a channel/memory backend/tool a
+  sidecar registers via its own `@Registry.register` decorator is reachable
+  through the normal builder path only if its module is named there.
+- **The router (`ac6da58e`) only reaches tools that expose `set_model`** —
+  today that's `LLMTool` alone; a broader model binding needs
+  `resolve_agent_tools` reworked, out of scope for this batch.
+- **`jarvis mcp serve` (`ac11a09f`) and `jarvis acp run`/`jarvis acp agents`
+  (from E10) are both real CLI entry points now** — a later batch wiring an
+  external tool server or hand into HAI OS should use these rather than
+  building a new launcher.
+- All landed flags in this batch (`server.stream_events`,
+  `learning.routing.enabled`, `[plugins] modules`, `[acp.permissions]`) are
+  **default off**, same pattern as Batch 1 — a later batch turning one on
+  for HAI OS is a config change, not a code change.
+
+### Decisions only the owner can take
+
+1. **Run the gate unsandboxed and confirm the real pass count** against
+   FLOOR 8449 — no task sandbox can produce this, per RULES.md.
+2. **Whether `E11`/dsh stays blocked or gets revisited** once
+   `@deepseek-ai/dsh-acp-demo`'s missing npm dependencies are published —
+   nothing to build until then.
+3. **Whether to extend the security invariant suite (Batch 1's
+   `tests/security/test_hai_invariants.py`) to cover the ACP permission
+   policy** (E10/E14's `acp/policy.py`) the same way it covers patches
+   #2–#5, given it is now the enforcement point for two live external
+   agents.
+4. **`THREAT_MODEL.md` (this repo) still cites only patches #2–#5** — it
+   does not yet describe the ACP hand as a trust boundary (an external
+   agent process, permission-gated the same as a local tool call). Whether
+   that belongs in the threat model or is out of scope for the week is a
+   scope call, not a task's.
