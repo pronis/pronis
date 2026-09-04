@@ -20,3 +20,34 @@ apart unnoticed. Two things the builder does that the constitution only
 describes: MEMORY is dropped for an unknown sender (`private_session`), while
 USER is still loaded — whether the builder should drop USER too is a fork
 decision, not made here.
+
+## Seeding (`seed.py`, `proposals/SEEDING.md`)
+
+The PRD's "alignment seeding" candidate: SOUL.md/USER.md are drafted from the
+owner's *already-stated* working rules, never invented from observed
+behaviour, and never from the private vault. `seed.py` reads exactly two
+files RULES.md allows for this — `~/.claude/CLAUDE.md` and
+`~/.claude/skills/personal-writing-style/SKILL.md` — and extracts named
+sections as verbatim quotes, each carrying its `source:line`. Its output is
+`proposals/SEEDING.md`, the evidence behind the short "## Seeding" pointer
+each draft carries; it stays a separate file so its full quotes never count
+against the system-prompt budgets above. `test_seed.py` checks the citation
+contract, not byte-equality against either live source file.
+
+## Habit diary (`habit_diary.py`)
+
+Spec 5: "repeated overrides of the same kind graduate into a principle" —
+`background/dream_tick.py` (BG1) already carries the state for this
+(`TickState.graduated_principles`, a suppression clock) but nothing that
+decides *when*. `habit_diary.py` is that decision: an append-only JSONL log
+of correction/override patterns; a pattern becomes a graduation candidate
+once it clears **both** an occurrence floor and a day-span floor
+(`[habit_diary]` in `config.example.toml` — never a literal in code, so one
+chatty session or one repeated same-minute typo can't graduate); a candidate
+is staged, never installed, through the same `MemoryPolicy` gate BG1 already
+uses for every other model-authored write, so it lands on the same 30-day
+suppression clock (`memory_policy.SUPPRESSION_DAYS`) as everything else the
+loop stages. `habit_listing_page` is the visible listing Spec 5 requires for
+habits — approaching-graduation candidates and staged proposals, both dated,
+readable in a minute. `test_habit_diary.py` covers both floors independently
+and the graduation-thresholds contract.

@@ -13,3 +13,10 @@ soul_max_chars = 8000    # upstream default 4000 fits a one-line SOUL, not a con
 memory_max_chars = 2500
 user_max_chars = 3000    # upstream default 1500
 truncation_strategy = "head_tail"
+
+[habit_diary]
+# Spec 5: a habit graduates only after both floors clear — occurrences alone
+# would graduate one chatty session, days alone would graduate one repeated
+# typo. Read by habit_diary.GraduationConfig.from_toml; not a literal in code.
+min_occurrences = 3
+min_days = 7

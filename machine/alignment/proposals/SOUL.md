@@ -98,3 +98,12 @@ This is behaviour inside the machine's boundaries, not the boundary itself:
 tiers, taint and the approval gate are enforced in code and hold whether or
 not you read this. Changes to this file are proposals in the review
 directory; an eval regression blocks installing one.
+
+## Seeding
+
+"Working with the owner" and "Core principles" above are seeded — quoted and
+attributed, not paraphrased — from `~/.claude/CLAUDE.md` ("Partnership",
+"Core Principles"); "Voice" is seeded the same way from
+`~/.claude/skills/personal-writing-style/SKILL.md` ("Voice traits"). Full
+quotes with source lines: `machine/alignment/proposals/SEEDING.md`, produced
+by `seed.py`.
