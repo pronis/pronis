@@ -1,0 +1,289 @@
+"""``hai-doctor`` — the verbatim state of every part of the composition.
+
+Every other status surface summarises: ``haictl status`` (D4) answers "is the
+unit up", the installer answers "did it install". This one answers "what did
+the part actually say when asked", and prints that answer unedited — an HTTP
+status line and the first bytes of the body, or the exact OSError text, or the
+stat of a file. A summary hides the one detail that would have named the fault.
+
+Three statuses, and the difference between the last two matters:
+
+``up``        the part answered as its own supervision config expects
+``impaired``  the part is there and answered wrongly (wedged, empty, mispermissioned)
+``absent``    nothing is there at all — not started, not built, not minted
+
+The JSON twin (``last.json``) carries the same rows plus ``wired``: OpenHuman's
+honest capability flag, false for every part the composition does not call yet.
+An unwired part that is absent is the expected state, not a fault, and never
+fails the exit code.
+
+The shared local token is read in-process and sent as a bearer to 127.0.0.1
+only. It is never printed, never written to the JSON twin, and never passed on
+a command line (Spec 2 rule 5).
+
+stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import stat
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+DEFAULT_URLOPEN: Callable = urllib.request.urlopen
+REPO_ROOT = Path(__file__).resolve().parents[2]
+UNITS_DIR = REPO_ROOT / "machine" / "boot" / "units"
+DEFAULT_JSON = Path(__file__).resolve().parent / "last.json"
+DEFAULT_TOKEN_FILE = Path("~/.config/hai/token")
+BODY_CHARS = 160
+
+UP, IMPAIRED, ABSENT = "up", "impaired", "absent"
+
+
+@dataclass(frozen=True)
+class Part:
+    """One thing to ask. ``unit`` names D4's unit so its port table wins over the
+    local fallback below; ``wired`` is false while nothing in the composition
+    calls this part."""
+
+    name: str
+    kind: str  # http | token | path | command
+    target: str
+    wired: bool = True
+    unit: str | None = None
+    strict: bool = True  # http: a non-2xx answer is impaired rather than up
+    auth: bool = False
+    note: str = ""
+
+
+# The fallback port table, used verbatim when machine/boot/units/ is absent.
+# Every http row that D4 supervises carries its unit name, and the URL and
+# strictness are re-read from that unit when it exists — one port table, D4's.
+PARTS: tuple[Part, ...] = (
+    Part("openjarvis server", "http", "http://127.0.0.1:8000/health", unit="hai-gateway.service"),
+    Part("model endpoint", "http", "http://127.0.0.1:8080/health", unit="hai-llama-server.service"),
+    Part("surface :18700", "http", "http://127.0.0.1:18700/", unit="hai-surface.service",
+         strict=False, auth=True,
+         note="WebSocket-only, no health path: any HTTP answer proves the process is alive"),
+    Part("context :18701", "http", "http://127.0.0.1:18701/healthz",
+         unit="hai-context.service", auth=True),
+    Part("senses :18702", "http", "http://127.0.0.1:18702/healthz",
+         unit="hai-senses.service", strict=False, auth=True),
+    Part("voice", "path", "~/Documents/GitHub/hai-voice/src/hai_voice", wired=False,
+         note="per-call CLI and an idle-triggered batch job — no port, no daemon, no call site yet"),
+    Part("texting", "path", "~/Documents/GitHub/hai-texting/src", wired=False,
+         note="parsers only, no listener; first real-corpus run is the owner's, from the runbook"),
+    Part("research", "path", "~/Documents/GitHub/hai-research/src/hai_research", wired=False,
+         note="library reaching the model through the context proxy (:18701) — no port of its own"),
+    Part("shared local token", "token", "~/.config/hai/token"),
+    Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
+         note="presence only — RULES.md forbids touching the store, and no part of the "
+              "composition calls it yet"),
+    Part("vault", "path", "~/Documents/vault"),
+)
+
+
+@dataclass(frozen=True)
+class Result:
+    status: str
+    output: str
+
+
+def load_port_table(units_dir: Path = UNITS_DIR) -> dict[str, tuple[str, str]]:
+    """D4's supervision config is the port table: each unit's ``ExecStartPost``
+    names the URL its own health gate blocks on, and the mode (``strict``/``any``)
+    it accepts. ``${VAR}`` resolves from that unit's own ``Environment=`` lines.
+    Missing directory → empty mapping, and the local table above stands."""
+    table: dict[str, tuple[str, str]] = {}
+    if not units_dir.is_dir():
+        return table
+    for unit in sorted(units_dir.glob("*.service")):
+        text = unit.read_text(encoding="utf-8")
+        env = dict(re.findall(r"^Environment=([A-Z_]+)=(.*)$", text, re.MULTILINE))
+        match = re.search(r"^ExecStartPost=.*wait-healthy\.sh\s+(\S+)\s+\d+\s+(\w+)", text, re.MULTILINE)
+        if not match:
+            continue
+        url = re.sub(r"\$\{(\w+)\}", lambda m: env.get(m.group(1), m.group(0)), match.group(1))
+        table[unit.name] = (url, match.group(2))
+    return table
+
+
+def read_token(path: Path) -> str | None:
+    """In-process only: the value never leaves this function except as a bearer
+    header aimed at 127.0.0.1."""
+    try:
+        token = path.expanduser().read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return token or None
+
+
+def probe_http(
+    url: str, *, strict: bool = True, token: str | None = None,
+    urlopen: Callable | None = None, timeout: float = 2.0,
+) -> Result:
+    # Resolved per call, never bound at import: a test injects its own.
+    urlopen = urlopen or DEFAULT_URLOPEN
+    request = urllib.request.Request(url, method="GET")
+    if token:
+        request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            body = _body(response)
+            return Result(UP, f"GET {url} -> {response.status} {body}".rstrip())
+    except urllib.error.HTTPError as exc:
+        # An answer, whatever its code: the process is alive and speaking HTTP.
+        detail = f"GET {url} -> {exc.code} {_body(exc)}".rstrip()
+        return Result(UP if not strict else IMPAIRED, detail)
+    except Exception as exc:  # URLError, socket.timeout, anything the stack raises
+        return Result(ABSENT, f"GET {url} -> {type(exc).__name__}: {exc}")
+
+
+def _body(response) -> str:
+    try:
+        raw = response.read(BODY_CHARS + 1)
+    except Exception as exc:
+        return f"<body unreadable: {exc}>"
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    text = " ".join(raw.split())
+    return text[:BODY_CHARS] + "…" if len(text) > BODY_CHARS else text
+
+
+def probe_token(target: str) -> Result:
+    path = Path(os.environ.get("HAI_TOKEN_FILE") or target).expanduser()
+    try:
+        info = path.stat()
+    except OSError as exc:
+        return Result(ABSENT, f"{path}: {type(exc).__name__}: {exc.strerror}")
+    mode = stat.S_IMODE(info.st_mode)
+    detail = f"{path}: {info.st_size} bytes, mode {mode:04o}"
+    if read_token(path) is None:
+        return Result(IMPAIRED, f"{detail} — empty or unreadable")
+    if mode & 0o077:
+        return Result(IMPAIRED, f"{detail} — readable by other users, want 0600")
+    return Result(UP, detail)
+
+
+def probe_path(target: str) -> Result:
+    path = Path(target).expanduser()
+    if not path.exists():
+        return Result(ABSENT, f"{path}: no such path")
+    if not os.access(path, os.R_OK):
+        return Result(IMPAIRED, f"{path}: exists, not readable")
+    if path.is_dir():
+        try:
+            entries = len(os.listdir(path))
+        except OSError as exc:
+            return Result(IMPAIRED, f"{path}: {type(exc).__name__}: {exc.strerror}")
+        return Result(UP, f"{path}: readable directory, {entries} entries")
+    return Result(UP, f"{path}: readable file, {path.stat().st_size} bytes")
+
+
+def probe_command(target: str) -> Result:
+    path = Path(target).expanduser()
+    if not path.exists():
+        return Result(ABSENT, f"{path}: not installed")
+    if not os.access(path, os.X_OK):
+        return Result(IMPAIRED, f"{path}: present, not executable")
+    return Result(UP, f"{path}: executable, present (not invoked)")
+
+
+def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
+    if part.kind == "http":
+        result = probe_http(
+            part.target, strict=part.strict, token=token if part.auth else None, urlopen=urlopen
+        )
+    elif part.kind == "token":
+        result = probe_token(part.target)
+    elif part.kind == "command":
+        result = probe_command(part.target)
+    else:
+        result = probe_path(part.target)
+    return {
+        "name": part.name,
+        "status": result.status,
+        "wired": part.wired,
+        "probe": part.target,
+        "output": result.output,
+        "note": part.note,
+    }
+
+
+def resolve(parts: tuple[Part, ...] = PARTS, table: dict[str, tuple[str, str]] | None = None) -> list[Part]:
+    """Apply D4's port table over the local fallback."""
+    table = load_port_table() if table is None else table
+    resolved = []
+    for part in parts:
+        entry = table.get(part.unit or "")
+        if entry and part.kind == "http":
+            url, mode = entry
+            part = replace(part, target=url, strict=mode == "strict")
+        resolved.append(part)
+    return resolved
+
+
+def collect(
+    parts: list[Part] | None = None, *, token: str | None = None, urlopen: Callable | None = None
+) -> list[dict]:
+    return [check(part, token=token, urlopen=urlopen) for part in (parts or resolve())]
+
+
+def render(rows: list[dict]) -> str:
+    width = max((len(row["name"]) for row in rows), default=0)
+    return "\n".join(f"{row['name']:<{width}}  {row['status']:<8} — {row['output']}" for row in rows)
+
+
+def twin(rows: list[dict]) -> dict:
+    return {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "parts": rows}
+
+
+def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
+    """Red lines, in table order. With no ``--require``, every wired part must be
+    up — an unwired part is never a failure, nothing calls it yet, so absent is
+    its correct state. With ``--require``, exactly the named parts are judged
+    (substring match), which is how hai-smoke asserts its own scope green without
+    demanding parts it never started."""
+    names = [name.strip() for name in (require or []) if name.strip()]
+    if names:
+        return [
+            row for row in rows
+            if row["status"] != UP and any(name in row["name"] for name in names)
+        ]
+    return [row for row in rows if row["status"] != UP and row["wired"]]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="hai-doctor — verbatim state of the composition")
+    parser.add_argument("--json", dest="json_path", default=str(DEFAULT_JSON),
+                        help=f"JSON twin path (default: {DEFAULT_JSON})")
+    parser.add_argument("--no-json", action="store_true", help="print the table only")
+    parser.add_argument("--require", default="",
+                        help="comma-separated part names that must be up (substring match)")
+    args = parser.parse_args(argv)
+
+    token_file = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+    rows = collect(token=read_token(token_file))
+    print(render(rows))
+    if not args.no_json:
+        path = Path(args.json_path)
+        path.write_text(json.dumps(twin(rows), indent=2) + "\n", encoding="utf-8")
+        print(f"\njson twin: {path}")
+    red = failures(rows, args.require.split(","))
+    if red:
+        first = red[0]
+        print(f"\nfirst red line: {first['name']}  {first['status']} — {first['output']}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

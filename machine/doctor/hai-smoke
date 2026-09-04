@@ -1,0 +1,84 @@
+#!/bin/sh
+# hai-smoke — does the composition actually come up from its own repos?
+#
+# A fresh venv in a temp dir, the networked sidecars installed from their
+# checkouts, a throwaway token, every process started, then hai-doctor asked
+# whether the parts answer. Nothing here touches the owner's installed state:
+# no ~/.config/hai/token, no ~/.local, no systemd unit enabled, and every
+# process started is killed on the way out.
+#
+#   machine/doctor/hai-smoke              # start each sidecar directly (default)
+#   machine/doctor/hai-smoke --systemd    # boot via D4's units — review day only
+#
+# --systemd is not the default on purpose: `systemctl --user` talks to the
+# owner's live session bus, which an unattended task must never do.
+set -eu
+unset DISPLAY WAYLAND_DISPLAY
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPOS="${HAI_REPOS:-$HOME/Documents/GitHub}"
+SIDECARS="hai-context hai-surface hai-senses"
+REQUIRE="context,senses,surface"
+MODE=direct
+[ "${1:-}" = "--systemd" ] && MODE=systemd
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/hai-smoke.XXXXXX")"
+pids=""
+cleanup() {
+  for pid in $pids; do kill "$pid" 2>/dev/null || true; done
+  rm -rf "$work"
+}
+trap cleanup EXIT INT TERM
+
+fail() { echo "hai-smoke: FAIL — $1" >&2; exit 1; }
+
+# A port already in use would make the doctor green on someone else's process.
+# python3, not /dev/tcp: this runs under dash, which has no such device.
+busy=$(python3 -c 'import socket,sys
+print(" ".join(str(p) for p in (18700, 18701, 18702)
+      if socket.socket().connect_ex(("127.0.0.1", p)) == 0))')
+[ -z "$busy" ] || fail "already listening on: $busy — stop it, or run this on an idle box"
+
+umask 077
+python3 -c 'import secrets;print(secrets.token_hex(32))' > "$work/token"
+export HAI_TOKEN_FILE="$work/token"
+# Every byte of state the sidecars write goes in the temp dir too — a smoke run
+# must never land in the owner's ~/.local/share/hai or ~/.local/state.
+export HAI_CONTEXT_DB="$work/context.sqlite3"
+export HAI_SENSES_QUEUE="$work/senses-queue"
+export HAI_SURFACE_SESSION_LOG="$work/surface-session.jsonl"
+export PIP_CACHE_DIR="$work/pip-cache"
+
+echo "hai-smoke: venv in $work"
+python3 -m venv "$work/venv" || fail "python3 -m venv failed"
+for repo in $SIDECARS; do
+  [ -d "$REPOS/$repo" ] || fail "sidecar repo missing: $REPOS/$repo"
+  echo "hai-smoke: installing $repo"
+  "$work/venv/bin/pip" install --quiet --disable-pip-version-check "$REPOS/$repo" \
+    || fail "pip install $repo failed (network? see the output above)"
+done
+
+if [ "$MODE" = systemd ]; then
+  "$HERE/../boot/install.sh"
+  systemctl --user start hai.target || fail "systemctl --user start hai.target failed"
+else
+  for repo in $SIDECARS; do
+    bin="$work/venv/bin/$repo"
+    [ -x "$bin" ] || fail "$repo installed but has no console script at $bin"
+    "$bin" > "$work/$repo.log" 2>&1 &
+    pids="$pids $!"
+  done
+  # D4 owns waiting for a port to answer; reuse it rather than re-rolling the loop.
+  sh "$HERE/../boot/wait-healthy.sh" http://127.0.0.1:18701/healthz 30 strict \
+    || fail "hai-context never answered — $(tail -n 3 "$work/hai-context.log" | tr '\n' ' ')"
+  sh "$HERE/../boot/wait-healthy.sh" http://127.0.0.1:18702/healthz 30 any \
+    || fail "hai-senses never answered — $(tail -n 3 "$work/hai-senses.log" | tr '\n' ' ')"
+  sh "$HERE/../boot/wait-healthy.sh" http://127.0.0.1:18700/ 30 any \
+    || fail "hai-surface never answered — $(tail -n 3 "$work/hai-surface.log" | tr '\n' ' ')"
+fi
+
+echo "hai-smoke: doctor"
+"$HERE/hai-doctor" --require "$REQUIRE" --json "$work/doctor.json" || {
+  fail "the doctor found a red line above"
+}
+echo "hai-smoke: OK — $REQUIRE all up"

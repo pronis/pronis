@@ -1,0 +1,314 @@
+"""hai-doctor against fakes: every status of every probe kind, and the two
+things the output must never contain — a summary, or the shared token."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import urllib.error
+from pathlib import Path
+
+import doctor
+import pytest
+
+
+class FakeResponse:
+    def __init__(self, status: int, body: bytes = b""):
+        self.status = status
+        self._body = io.BytesIO(body)
+
+    def read(self, size: int = -1) -> bytes:
+        return self._body.read(size)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def urlopen_returning(status: int, body: bytes = b"", *, seen: list | None = None):
+    def _urlopen(request, timeout=None):
+        if seen is not None:
+            seen.append(request)
+        return FakeResponse(status, body)
+
+    return _urlopen
+
+
+def urlopen_raising(exc: BaseException):
+    def _urlopen(request, timeout=None):
+        raise exc
+
+    return _urlopen
+
+
+# --- http probe: up / impaired / absent ------------------------------------
+
+
+def test_http_up_prints_status_and_body_verbatim():
+    result = doctor.probe_http(
+        "http://127.0.0.1:18701/healthz", urlopen=urlopen_returning(200, b'{"status":"ok"}')
+    )
+    assert result.status == doctor.UP
+    assert result.output == 'GET http://127.0.0.1:18701/healthz -> 200 {"status":"ok"}'
+
+
+def test_http_non_2xx_is_impaired_when_strict():
+    result = doctor.probe_http(
+        "http://127.0.0.1:8080/health",
+        urlopen=urlopen_raising(
+            urllib.error.HTTPError("http://127.0.0.1:8080/health", 503, "loading model", {}, None)
+        ),
+    )
+    assert result.status == doctor.IMPAIRED
+    assert "503" in result.output
+
+
+def test_http_non_2xx_is_up_when_not_strict():
+    """The surface speaks WebSocket only: a 4xx to a plain GET still proves it is alive."""
+    result = doctor.probe_http(
+        "http://127.0.0.1:18700/",
+        strict=False,
+        urlopen=urlopen_raising(
+            urllib.error.HTTPError("http://127.0.0.1:18700/", 426, "Upgrade Required", {}, None)
+        ),
+    )
+    assert result.status == doctor.UP
+    assert "426" in result.output
+
+
+def test_http_refused_is_absent_with_the_exact_error():
+    result = doctor.probe_http(
+        "http://127.0.0.1:18702/healthz",
+        urlopen=urlopen_raising(urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))),
+    )
+    assert result.status == doctor.ABSENT
+    assert "Connection refused" in result.output
+
+
+def test_http_body_is_truncated_not_summarised():
+    result = doctor.probe_http("http://x/", urlopen=urlopen_returning(200, b"y" * 500))
+    assert result.output.endswith("…")
+    assert "y" * doctor.BODY_CHARS in result.output
+
+
+def test_bearer_sent_only_when_the_part_authenticates():
+    seen: list = []
+    doctor.check(
+        doctor.Part("context", "http", "http://127.0.0.1:18701/healthz", auth=True),
+        token="s3cret",
+        urlopen=urlopen_returning(200, b"ok", seen=seen),
+    )
+    doctor.check(
+        doctor.Part("model", "http", "http://127.0.0.1:8080/health"),
+        token="s3cret",
+        urlopen=urlopen_returning(200, b"ok", seen=seen),
+    )
+    assert seen[0].get_header("Authorization") == "Bearer s3cret"
+    assert seen[1].get_header("Authorization") is None
+
+
+# --- token probe -----------------------------------------------------------
+
+
+def test_token_missing_is_absent(tmp_path, monkeypatch):
+    monkeypatch.delenv("HAI_TOKEN_FILE", raising=False)
+    result = doctor.probe_token(str(tmp_path / "token"))
+    assert result.status == doctor.ABSENT
+
+
+def test_token_empty_is_impaired(tmp_path, monkeypatch):
+    monkeypatch.delenv("HAI_TOKEN_FILE", raising=False)
+    path = tmp_path / "token"
+    path.write_text("\n")
+    path.chmod(0o600)
+    result = doctor.probe_token(str(path))
+    assert result.status == doctor.IMPAIRED
+    assert "empty" in result.output
+
+
+def test_token_world_readable_is_impaired(tmp_path, monkeypatch):
+    monkeypatch.delenv("HAI_TOKEN_FILE", raising=False)
+    path = tmp_path / "token"
+    path.write_text("deadbeef")
+    path.chmod(0o644)
+    result = doctor.probe_token(str(path))
+    assert result.status == doctor.IMPAIRED
+    assert "want 0600" in result.output
+
+
+def test_token_ok_and_never_printed(tmp_path, monkeypatch):
+    path = tmp_path / "token"
+    path.write_text("deadbeefdeadbeef")
+    path.chmod(0o600)
+    monkeypatch.setenv("HAI_TOKEN_FILE", str(path))
+    result = doctor.probe_token("~/.config/hai/token")
+    assert result.status == doctor.UP
+    assert "deadbeef" not in result.output
+    assert "16 bytes, mode 0600" in result.output
+
+
+# --- path and command probes ----------------------------------------------
+
+
+def test_path_missing_is_absent(tmp_path):
+    assert doctor.probe_path(str(tmp_path / "nope")).status == doctor.ABSENT
+
+
+def test_path_unreadable_is_impaired(tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip("root reads any mode")
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    closed.chmod(0o000)
+    try:
+        assert doctor.probe_path(str(closed)).status == doctor.IMPAIRED
+    finally:
+        closed.chmod(0o700)
+
+
+def test_path_readable_dir_counts_entries_without_reading_them(tmp_path):
+    (tmp_path / "a.md").write_text("secret note body")
+    result = doctor.probe_path(str(tmp_path))
+    assert result.status == doctor.UP
+    assert "1 entries" in result.output
+    assert "secret note body" not in result.output
+
+
+def test_command_states(tmp_path):
+    assert doctor.probe_command(str(tmp_path / "nope")).status == doctor.ABSENT
+    plain = tmp_path / "plain"
+    plain.write_text("")
+    plain.chmod(0o600)
+    assert doctor.probe_command(str(plain)).status == doctor.IMPAIRED
+    plain.chmod(0o700)
+    result = doctor.probe_command(str(plain))
+    assert result.status == doctor.UP
+    assert "not invoked" in result.output
+
+
+# --- D4's port table -------------------------------------------------------
+
+
+def test_port_table_read_from_d4_units():
+    table = doctor.load_port_table()
+    assert table["hai-context.service"] == ("http://127.0.0.1:18701/healthz", "strict")
+    assert table["hai-surface.service"] == ("http://127.0.0.1:18700/", "any")
+
+
+def test_port_table_resolves_environment_substitution(tmp_path):
+    unit = tmp_path / "hai-llama-server.service"
+    unit.write_text(
+        "[Service]\nEnvironment=LLAMA_PORT=9099\n"
+        "ExecStartPost=/bin/sh wait-healthy.sh http://127.0.0.1:${LLAMA_PORT}/health 30 strict\n"
+    )
+    assert doctor.load_port_table(tmp_path)["hai-llama-server.service"] == (
+        "http://127.0.0.1:9099/health",
+        "strict",
+    )
+
+
+def test_port_table_absent_falls_back_to_the_local_table(tmp_path):
+    assert doctor.load_port_table(tmp_path / "gone") == {}
+    parts = {part.name: part for part in doctor.resolve(table={})}
+    assert parts["context :18701"].target == "http://127.0.0.1:18701/healthz"
+
+
+def test_d4_table_overrides_the_local_one():
+    parts = {
+        part.name: part
+        for part in doctor.resolve(table={"hai-context.service": ("http://127.0.0.1:1/healthz", "any")})
+    }
+    assert parts["context :18701"].target == "http://127.0.0.1:1/healthz"
+    assert parts["context :18701"].strict is False
+
+
+# --- table, twin, exit code ------------------------------------------------
+
+
+def fake_parts() -> list[doctor.Part]:
+    return [
+        doctor.Part("context :18701", "http", "http://127.0.0.1:18701/healthz", auth=True),
+        doctor.Part("voice", "path", "/nonexistent/voice", wired=False, note="no daemon"),
+    ]
+
+
+def test_render_is_one_line_per_part_with_the_probe_output():
+    rows = doctor.collect(fake_parts(), urlopen=urlopen_returning(200, b"ok"))
+    lines = doctor.render(rows).splitlines()
+    assert lines[0].startswith("context :18701")
+    assert "up" in lines[0] and "-> 200 ok" in lines[0]
+    assert lines[1].split("—")[0].strip().endswith("absent")
+
+
+def test_twin_carries_wired_false_for_parts_with_no_call_site():
+    rows = doctor.collect(fake_parts(), urlopen=urlopen_returning(200, b"ok"))
+    wired = {row["name"]: row["wired"] for row in rows}
+    assert wired == {"context :18701": True, "voice": False}
+
+
+def test_real_table_marks_every_unwired_part():
+    unwired = {part.name for part in doctor.PARTS if not part.wired}
+    assert unwired == {"voice", "texting", "research", "anneal mcp"}
+
+
+def test_absent_unwired_part_is_not_a_failure():
+    rows = doctor.collect(fake_parts(), urlopen=urlopen_returning(200, b"ok"))
+    assert doctor.failures(rows) == []
+
+
+def test_wired_part_down_is_the_first_red_line():
+    rows = doctor.collect(
+        fake_parts(), urlopen=urlopen_raising(urllib.error.URLError("refused"))
+    )
+    red = doctor.failures(rows)
+    assert [row["name"] for row in red] == ["context :18701"]
+
+
+def test_require_judges_exactly_the_named_parts():
+    rows = doctor.collect(fake_parts(), urlopen=urlopen_returning(200, b"ok"))
+    assert doctor.failures(rows, ["voice"])[0]["name"] == "voice"
+    assert doctor.failures(rows, ["context"]) == []
+
+
+def test_main_writes_the_twin_and_returns_zero(tmp_path, monkeypatch, capsys):
+    out = tmp_path / "last.json"
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    monkeypatch.setattr(doctor, "DEFAULT_URLOPEN", urlopen_returning(200, b"ok"))
+    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_returning(200, b"ok"))
+    monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
+    assert doctor.main(["--json", str(out)]) == 0
+    twin = json.loads(out.read_text())
+    assert [part["name"] for part in twin["parts"]] == ["context :18701", "voice"]
+    assert twin["generated_at"]
+    assert "json twin" in capsys.readouterr().out
+
+
+def test_main_returns_one_and_names_the_first_red_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_raising(urllib.error.URLError("refused")))
+    monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
+    assert doctor.main(["--no-json"]) == 1
+    assert "first red line: context :18701" in capsys.readouterr().out
+
+
+def test_main_never_prints_the_token(tmp_path, monkeypatch, capsys):
+    token = tmp_path / "token"
+    token.write_text("t0kenvalue")
+    token.chmod(0o600)
+    monkeypatch.setenv("HAI_TOKEN_FILE", str(token))
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts() + [
+        doctor.Part("shared local token", "token", str(token))
+    ])
+    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_returning(200, b"ok"))
+    out = tmp_path / "last.json"
+    doctor.main(["--json", str(out)])
+    assert "t0kenvalue" not in capsys.readouterr().out
+    assert "t0kenvalue" not in out.read_text()
+
+
+def test_entrypoint_is_executable():
+    assert os.access(Path(__file__).with_name("hai-doctor"), os.X_OK)
+    assert os.access(Path(__file__).with_name("hai-smoke"), os.X_OK)
