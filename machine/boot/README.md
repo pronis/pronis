@@ -10,10 +10,10 @@ shows up the same as a stopped one.
 ## Prerequisites
 
 - `~/.config/hai/token` must exist and be non-empty before `hai-context`,
-  `hai-surface` or `hai-senses` will start — each reads it at startup and
-  refuses loud if it's missing (`read_token` in each sidecar's `config.py`).
-  Minting it is a one-time step, not part of this task:
-  `mkdir -p ~/.config/hai && umask 077 && openssl rand -hex 32 > ~/.config/hai/token`.
+  `hai-surface`, `hai-senses` or `hai-gateway` will start — each reads it at
+  startup and refuses loud if it's missing (`read_token` in each sidecar's
+  `config.py`; the gateway unit exports it as `LLAMACPP_API_KEY`).
+  `machine/install/install.sh` mints it, along with everything else below.
 - `~/Documents/GitHub/llama.cpp/build/bin/llama-server` must be built (B5's
   recipe, `machine/TIINY.md`) — its unit's `ConditionPathExists` skips it
   cleanly, not as a failure, until then.
@@ -58,13 +58,12 @@ service's own port so a process that starts but never opens it fails the
 unit — combined with the restart policy, that is the health check, not just
 a log line.
 
-**Not decided here**: whether `jarvis serve`'s own model backend should point
-at `hai-context`'s proxy (`:18701`) instead of `llama-server` directly
-(`:8080`) is the same open wiring item `TIINY.md` §4 already named for the
-cloud tier — `ServerConfig`'s engine backend defaults to `:8080` today, so
-that is the dependency encoded here; making the context proxy sit *in front*
-of every request is a config change for whoever picks the routing, not a
-boot-layer decision.
+**Decided by the installer, not here**: `jarvis serve` reaches the model
+through `hai-context` (`:18701`), not `llama-server` (`:8080`) directly —
+`machine/install/install.sh` writes that `[engine.llamacpp] host` into
+`~/.openjarvis/config.toml`, so this unit `Wants=`/`After=` the proxy and
+carries the token the proxy demands. The routing is a config change, as
+`TIINY.md` §4 said; the boot layer only follows it.
 
 ## Two services with no unit — a documented gap, not an oversight
 

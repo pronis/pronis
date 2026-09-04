@@ -1,0 +1,165 @@
+#!/bin/sh
+# hai-install — the one command that turns a fresh Ubuntu user account into a
+# HAI OS box. No sudo: everything it writes is under $HOME.
+#
+#   machine/install/install.sh --dry-run   # print every action, execute none
+#   machine/install/install.sh             # do it
+#
+# What it leaves behind, and nothing else the owner must learn:
+#
+#   one command   this script
+#   one config    ~/.config/hai/token, the shared local secret, plus the engine
+#                 file ~/.openjarvis/config.toml it writes for you
+#   one status    machine/doctor/hai-doctor, run last and printed here
+#
+# Idempotent: a second run re-syncs the same locked dependencies and reports
+# "unchanged" for the token, the engine config and the units.
+set -eu
+unset DISPLAY WAYLAND_DISPLAY
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+
+# Where the checkouts live, where they come from, and the interpreter every one
+# of them is built against. 3.12 is inside every repo's requires-python.
+REPOS="${HAI_REPOS:-$HOME/Documents/GitHub}"
+GIT_BASE="${HAI_GIT_BASE:-https://github.com/Hurleveur}"
+PYTHON_PIN="${HAI_PYTHON:-3.12}"
+
+# "<directory>:<branch>", the engine first — the sidecars are peers.
+REPO_LIST="EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main
+hai-voice:main hai-texting:main hai-research:main hai-hands:main"
+
+TOKEN="$HOME/.config/hai/token"
+ENGINE_CONFIG="$HOME/.openjarvis/config.toml"
+PROXY="http://127.0.0.1:18701"
+
+DRY=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY=1 ;;
+    -h|--help) sed -n '2,16p' "$0" | cut -c3- ; exit 0 ;;
+    *) echo "hai-install: unknown option: $arg (try --help)" >&2; exit 2 ;;
+  esac
+done
+
+step() { echo; echo "== $*"; }
+note() { echo "   $*"; }
+fail() { echo "hai-install: FAIL — $*" >&2; exit 1; }
+
+# Every mutating action goes through run(): one string, printed either way, and
+# executed only when this is not a dry run. Nothing else in this script writes.
+run() {
+  if [ "$DRY" = 1 ]; then
+    echo "   would: $1"
+  else
+    echo "   + $1"
+    sh -c "$1" || fail "command failed: $1"
+  fi
+}
+
+[ "$DRY" = 1 ] && echo "hai-install: DRY RUN — nothing below is executed"
+echo "hai-install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai"
+
+# --------------------------------------------------------------------------
+step "1/6  tools"
+command -v git >/dev/null || fail "git is not installed (apt install git — needs an admin)"
+command -v python3 >/dev/null || fail "python3 is not installed"
+note "git      $(git --version)"
+note "python3  $(python3 --version 2>&1)"
+UV="$(command -v uv || true)"
+if [ -z "$UV" ] && [ -x "$HOME/.local/bin/uv" ]; then UV="$HOME/.local/bin/uv"; fi
+if [ -n "$UV" ]; then
+  note "uv       $("$UV" --version 2>&1) at $UV"
+else
+  note "uv is missing — installing it user-locally (no sudo, lands in ~/.local/bin)"
+  run "curl -LsSf https://astral.sh/uv/install.sh | sh"
+  UV="$HOME/.local/bin/uv"
+fi
+
+# --------------------------------------------------------------------------
+step "2/6  repositories"
+for entry in $REPO_LIST; do
+  name="${entry%%:*}"; branch="${entry#*:}"; dir="$REPOS/$name"
+  if [ ! -d "$dir/.git" ]; then
+    run "git clone --branch $branch $GIT_BASE/$name.git $dir"
+  elif ! git -C "$dir" remote get-url origin >/dev/null 2>&1; then
+    # The checkouts on the owner's boxes are carried by Syncthing and have no
+    # remote to fetch from — their content is already whatever the other box has.
+    note "$name has no origin remote (Syncthing checkout) — left as is"
+  else
+    run "git -C $dir fetch --quiet origin $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet origin/$branch"
+  fi
+done
+
+# --------------------------------------------------------------------------
+step "3/6  dependencies (uv sync --locked, python $PYTHON_PIN)"
+note "--locked: the committed uv.lock decides every version, never the resolver"
+for entry in $REPO_LIST; do
+  name="${entry%%:*}"; dir="$REPOS/$name"
+  if [ "$DRY" = 0 ] && [ ! -f "$dir/pyproject.toml" ]; then
+    fail "$dir has no pyproject.toml — step 2 did not produce a checkout"
+  fi
+  run "cd $dir && $UV sync --locked --python $PYTHON_PIN"
+done
+
+# --------------------------------------------------------------------------
+step "4/6  shared local token"
+note "one secret file, mode 0600, minted once and never rotated by a re-run"
+if [ -s "$TOKEN" ]; then
+  note "$TOKEN exists and is non-empty — unchanged"
+else
+  run "mkdir -p $(dirname "$TOKEN")"
+  # Written by python under umask 077 so the bytes are never on a command line
+  # and the file is never briefly world-readable (Spec 2 rule 5).
+  run "umask 077 && python3 -c 'import secrets,sys;sys.stdout.write(secrets.token_hex(32))' > $TOKEN"
+  run "chmod 600 $TOKEN"
+fi
+note "every sidecar reads this path by default (HAI_TOKEN_FILE overrides it);"
+note "the gateway unit exports it as LLAMACPP_API_KEY so the engine can pass it on"
+
+# --------------------------------------------------------------------------
+step "5/6  systemd --user units + engine config"
+run "sh $ROOT/machine/boot/install.sh"
+
+if [ ! -f "$ENGINE_CONFIG" ]; then
+  run "mkdir -p $(dirname "$ENGINE_CONFIG")"
+  # hai-context/examples/config.toml is where this block comes from; only the
+  # hop itself is written here, so the file stays one screen for a cold reader.
+  run "cat > $ENGINE_CONFIG <<'TOML'
+# OpenJarvis engine config, written by hai-os/machine/install/install.sh.
+# The hop is: OpenJarvis -> hai-context ($PROXY) -> llama-server (:8080).
+# Pointing the engine host at the proxy is the whole integration: the proxy
+# authenticates the call, records the exchange verbatim and keeps the scroll.
+# Everything else it can do (cloud escalation, privacy mode) is documented in
+# hai-context/examples/config.toml.
+
+[engine.llamacpp]
+host = \"$PROXY\"
+TOML"
+elif grep -q '18701' "$ENGINE_CONFIG" 2>/dev/null; then
+  note "$ENGINE_CONFIG already points the engine at $PROXY — unchanged"
+else
+  note "$ENGINE_CONFIG exists and does not name the proxy — not overwritten."
+  note "Add this to it by hand, then re-run:"
+  note "    [engine.llamacpp]"
+  note "    host = \"$PROXY\""
+fi
+
+# --------------------------------------------------------------------------
+step "6/6  hai-doctor"
+if [ "$DRY" = 1 ]; then
+  echo "   would: $ROOT/machine/doctor/hai-doctor"
+  echo
+  echo "hai-install: dry run complete — nothing was written"
+  exit 0
+fi
+# Red lines here are expected on a first install: nothing is started yet, and
+# starting it is the owner's call, not the installer's. The doctor's own exit
+# code is reported, never inherited.
+"$ROOT/machine/doctor/hai-doctor" || note "(doctor found red lines — expected until the target is started)"
+
+echo
+echo "hai-install: done"
+echo "  start:   systemctl --user enable --now hai.target"
+echo "  status:  $ROOT/machine/doctor/hai-doctor"

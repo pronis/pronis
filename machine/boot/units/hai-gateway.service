@@ -1,13 +1,19 @@
 [Unit]
 Description=HAI OS gateway (EvolveJarvis, jarvis serve, :8000)
-After=hai-llama-server.service
-Wants=hai-llama-server.service
+After=hai-llama-server.service hai-context.service
+Wants=hai-llama-server.service hai-context.service
 PartOf=hai.target
+# The installer points the engine at the context proxy, and that port refuses
+# every unauthenticated call — so the shared token has to exist here too.
+ConditionPathExists=%h/.config/hai/token
 
 [Service]
 Type=exec
 WorkingDirectory=%h/Documents/GitHub/EvolveJarvis
-ExecStart=%h/Documents/GitHub/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000
+# LlamaCppEngineConfig has no api_key field: the engine reads the bearer for
+# its base_url from LLAMACPP_API_KEY. Read from the one token file at start —
+# an assignment, never an argument, so the secret is never in argv.
+ExecStart=/bin/sh -c 'export LLAMACPP_API_KEY="$(cat %h/.config/hai/token)"; exec %h/Documents/GitHub/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000'
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:8000/health 30 strict
 Restart=on-failure
 RestartSec=2
