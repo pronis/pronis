@@ -1,0 +1,40 @@
+# SYSTEM.md — the HAI OS map
+
+One page, the whole composition. Every repo below sits at
+`~/Documents/GitHub/<repo>` and is gated by its own `<repo>/.conductor-check`.
+Ports are the ones RULES.md fixes; `127.0.0.1` only. Budget: 1500 tokens
+(`machine/system/system_map.py`, chars/4 — the same lint shape as hai-research's
+`vetter.size_violation`).
+
+| repo | port | contract | how it enters OpenJarvis | decisions |
+| --- | --- | --- | --- | --- |
+| `EvolveJarvis` | 8000 | the core (`jarvis serve`), fork of OpenJarvis on branch `evolve` | — it *is* the core | `PATCHES.md` (untracked, per RULES.md); `hai-os/BATCH.md` engine batches |
+| `hai-context` | 18701 | OpenAI `/v1`; Spec 2 rule 5 token; Spec 4 rule 2 egress fence | engine `[engine.llamacpp] host = "http://127.0.0.1:18701"`, plus `[plugins] modules = ["hai_context.memory.plugin"]` → `MemoryRegistry` key `anneal` | `hai-context/BATCH.md` |
+| `hai-surface` | 18700 | Spec 1 (AG-UI over WS) | client only — reads `/v1/agents/events`, relays `/v1/chat/completions`; no plugin | `hai-surface/BATCH.md`; `machine/SPEC1-OPEN-ITEMS.md` |
+| `hai-senses` | 18702 | Spec 2 (ingest, EXTERNAL taint at the door) | `[plugins] modules = ["hai_senses.plugin", "matrix.plugin"]` → `ChannelRegistry` keys `senses`, `matrix-nio` | `hai-senses/BATCH.md` |
+| `hai-hands` | — | Spec 3b (desktop control) | MCP server, stdio: `{"command": "uv", "args": ["run", "--directory", "<repo>", "hai-hands"]}`; input tools carry `destructiveHint` | `hai-hands/BATCH.md` |
+| `hai-texting` | — | Spec 4 (messaging corpus) | `KnowledgeStore` rows `texting:<platform>` through the fork's `ObsidianConnector` + `IngestionPipeline` | `hai-texting/BATCH.md`; `hai-texting/RUNBOOK.md` |
+| `hai-research` | — | Spec 5 (LLM-Wiki, learn-before-do) | `KnowledgeStore` rows `research:<topic>`; models only via `:18701`; fresh agents via the gateway's `/v1/managed-agents` | `hai-research/BATCH.md` |
+| `hai-voice` | — | OpenAI `/v1/chat/completions`; Blueprint slot 10 | per-turn CLI against the gateway; idle job `voice-transcribe` in `background/jobs.toml` | `hai-voice/BATCH.md` |
+| `hai-os` | — | composition root: contract tests, boot, doctor, installer, policy, evals, constitution | writes the engine config and `[plugins]` list (`machine/install/install.sh`); `machine/boot/units/*` bring the set up under `hai.target` | `BATCH.md`; `machine/THREAT_MODEL.md`; `machine/*.md` runbooks |
+| `hai-os/background` | — | Blueprint slot 13 (the operator) | `dream.toml` is an operator OpenJarvis's own `TaskScheduler` runs; `jobs.toml` runs off `hai-scheduler.timer` | `background/README.md`; `PROGRESS.md` BG lines |
+| `hai-os/memory` | — | Spec 5 guards a/b — instruction-grade memory policy | consumed in-process by `background/dream_tick.py`'s reflection pass | `PROGRESS.md` "Memory W2" |
+
+Not a repo: `llama.cpp` at `~/Documents/GitHub/llama.cpp` serves the local model
+on `:8080` and is `hai-context`'s upstream (`HAI_CONTEXT_UPSTREAM`). The default
+model is Nemotron 3 Nano (RULES.md). `~/Documents/GitHub/nexus` is the archived
+v0.3 prototype — read-only, never extended.
+
+## How to change one of them
+
+1. Read that repo's `docs/ARCHITECTURE.md` — the same template everywhere
+   (`hai-os/docs/ARCHITECTURE.md`): what it owns, its seams, what breaks it.
+2. Read the decisions cell above before proposing a different shape; the
+   alternatives were already weighed there.
+3. A contract change (Spec 1–5) is not a repo's to make — RULES.md, "Contracts".
+4. Land it with that repo's `.conductor-check`, then one `PROGRESS.md` line.
+
+`machine/system/system_map.py index` puts this page and every
+`docs/ARCHITECTURE.md` into OpenJarvis's `KnowledgeStore` under provenance
+`system:<repo>`, so the system can answer "how do I change X" about itself.
+Boot order, health URLs and live state: `machine/boot/units/`, `hai-doctor`.
