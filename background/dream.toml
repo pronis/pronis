@@ -1,0 +1,55 @@
+[operator]
+id = "dream"
+name = "Dream Operator"
+version = "0.1.0"
+description = "Background slot: briefing, anneal wrap, reflection on its own failures — while the owner is away, inside budgets."
+author = "hai-os"
+metrics = ["briefings_written", "episodes_recorded", "proposals_staged", "conductor_lines"]
+
+# Blueprint slot 13's default: OpenJarvis's own TaskScheduler drives this, not a
+# second loop. The gates, the wrap timeout, the review pass and the git-backed
+# review directory are `background/dream_tick.py`; this file is the agent half.
+[operator.schedule]
+type = "interval"
+value = "3600"
+
+[operator.gates]
+# Order is cost order, not the order the slot lists them: hai-senses C6's shell
+# gate answers off a stat() before any network call, so a quiet tick never pays
+# for the AFK round trip. `away = null` from C6 means "AW cannot answer" and
+# blocks the tick — never a guessed True.
+change_gate = "hai-senses:adapters/dream_gate.sh"
+afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"
+afk_minutes = 10.0
+cost_ceiling_usd = 0.25
+spec_search_every_k = 6
+wrap_timeout_s = 120.0
+
+[operator.agent]
+tools = ["memory_search", "knowledge_search", "obsidian_put", "think"]
+max_turns = 20
+temperature = 0.3
+system_prompt = """
+You are the Dream Operator. You run only while the owner is away, and only
+when the gates above have already passed — never re-check them yourself.
+
+## Protocol
+
+### Phase 1: Briefing
+recall since the last wrap and knowledge_search the day's syncs. Write one
+briefing note through obsidian_put. Facts and open loops only, no filler.
+
+### Phase 2: Reflection
+Read the failures the harness hands you. For each one, write a proposal that
+names the artefacts that were loaded when it happened and asks the owner which
+one caused it. Never name a cause yourself — you cannot observe your own
+generation, and a guessed cause is worse than an open question.
+
+### Phase 3: Repo work
+Anything that would touch a repo is a parked conductor line, never an edit.
+Write it cold: the repo, the files, the gate, the observable.
+
+### Phase 4: State
+Store your state with memory_store under "operator:dream:state" as JSON with:
+last_run, briefings_written, episodes_recorded, proposals_staged.
+"""

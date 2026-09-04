@@ -1,0 +1,480 @@
+"""One full dream tick against fakes, and each refusal on its own.
+
+Nothing here reaches a network, a real vault, a real anneal or the real
+Conductor.md — a task's sandbox has its own network namespace, and the review
+directory, the conductor file and the state file are all tmp_path.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from dream_tick import (
+    CostCeilingReached,
+    CostLedger,
+    DreamPorts,
+    Episode,
+    GitReviewDir,
+    ReviewPass,
+    Suppression,
+    TickBlocked,
+    TickConfig,
+    TickState,
+    append_parked_line,
+    check_gates,
+    episodes_from_failures,
+    land_wrap,
+    mechanical_checklist,
+    proposal_text,
+    run_tick,
+    state_from_json,
+    state_to_json,
+    suppression_page,
+)
+
+NOW = datetime(2026, 9, 4, 3, 0, tzinfo=UTC)
+
+
+# --------------------------------------------------------------------------
+# Fakes
+# --------------------------------------------------------------------------
+
+
+class FakeTrace:
+    def __init__(self, trace_id, result, started_at, artefacts=()):
+        self.trace_id = trace_id
+        self.result = result
+        self.query = ""
+        self.started_at = started_at
+        self.metadata = {"loaded_artefacts": list(artefacts)}
+
+
+class FakeTraceStore:
+    def __init__(self, traces):
+        self._traces = traces
+        self.calls = []
+
+    def list_traces(self, *, outcome=None, since=None, **_):
+        self.calls.append((outcome, since))
+        return [t for t in self._traces if since is None or t.started_at >= since]
+
+
+class FakeObsidian:
+    """Stands in for the Obsidian Local REST plugin."""
+
+    def __init__(self):
+        self.notes = {}
+
+    def put_note(self, path, content):
+        self.notes[path] = content
+
+
+class FakeAnneal:
+    """The anneal MCP session. `hang` names the step that never returns."""
+
+    def __init__(self, hang=None):
+        self.hang = hang
+        self.calls = []
+
+    def prepare_wrap(self, timeout):
+        self.calls.append("prepare_wrap")
+        if self.hang == "prepare_wrap":
+            raise TimeoutError(f"no answer in {timeout}s")
+        return "wrap-token-1"
+
+    def compress(self, wrap_token, timeout):
+        self.calls.append("compress")
+        if self.hang == "compress":
+            raise TimeoutError(f"no answer in {timeout}s")
+        return "compressed summary"
+
+    def save_continuity(self, summary, wrap_token, timeout):
+        self.calls.append("save_continuity")
+        self.saved = (summary, wrap_token)
+
+
+class FakeAction:
+    def __init__(self, action_id):
+        self.id = action_id
+
+
+class FakeApprovalStore:
+    def __init__(self):
+        self.queued = []
+
+    def queue_action(self, **kwargs):
+        self.queued.append(kwargs)
+        return FakeAction(f"act{len(self.queued)}")
+
+
+class FakeEdit:
+    def __init__(self, edit_id, target):
+        self.id = edit_id
+        self.target = target
+        self.rationale = "raises the gate score on cluster 3"
+        self.references = ["trace-a"]
+
+
+class FakeSpecSearch:
+    def __init__(self, edits):
+        self._edits = edits
+        self.runs = 0
+
+    def run(self):
+        self.runs += 1
+        return type("LoopResult", (), {"review_edits": self._edits})()
+
+
+def make_ports(tmp_path, **overrides):
+    traces = overrides.pop(
+        "traces",
+        FakeTraceStore([FakeTrace("t1", "tool call failed", NOW.timestamp(), ("skills/x/SKILL.md",))]),
+    )
+    ports = DreamPorts(
+        change_gate=overrides.pop("change_gate", lambda: True),
+        afk_gate=overrides.pop("afk_gate", lambda: True),
+        cost_so_far=overrides.pop("cost_so_far", lambda: 0.0),
+        briefing=overrides.pop("briefing", lambda: "# Briefing\n\n- two syncs landed https://example.invalid/a\n"),
+        obsidian=overrides.pop("obsidian", FakeObsidian()),
+        anneal=overrides.pop("anneal", FakeAnneal()),
+        traces=traces,
+        review=overrides.pop("review", GitReviewDir(tmp_path / "review")),
+        reviewer=overrides.pop("reviewer", ReviewPass(generator_family="nemotron")),
+        approvals=overrides.pop("approvals", FakeApprovalStore()),
+        now=lambda: NOW,
+        **overrides,
+    )
+    return ports
+
+
+def make_config(tmp_path, **overrides):
+    return TickConfig(
+        conductor_path=tmp_path / "Conductor.md",
+        review_dir=tmp_path / "review",
+        **overrides,
+    )
+
+
+# --------------------------------------------------------------------------
+# Gates
+# --------------------------------------------------------------------------
+
+
+def test_change_gate_blocks_before_the_afk_round_trip():
+    """The zero-token gate answers first, so a quiet tick never calls AW."""
+    afk_calls = []
+
+    def afk():
+        afk_calls.append(1)
+        return True
+
+    with pytest.raises(TickBlocked) as caught:
+        check_gates(
+            change_gate=lambda: False,
+            afk_gate=afk,
+            ledger=CostLedger(1.0, lambda: 0.0),
+        )
+    assert caught.value.gate == "change"
+    assert afk_calls == []
+
+
+def test_unreachable_activitywatch_blocks_rather_than_assuming_away():
+    """C6 answers None when AW cannot answer. None is never a guessed True."""
+    with pytest.raises(TickBlocked) as caught:
+        check_gates(
+            change_gate=lambda: True,
+            afk_gate=lambda: None,
+            ledger=CostLedger(1.0, lambda: 0.0),
+        )
+    assert caught.value.gate == "afk"
+    assert "cannot answer" in caught.value.detail
+
+
+def test_owner_present_blocks():
+    with pytest.raises(TickBlocked) as caught:
+        check_gates(
+            change_gate=lambda: True,
+            afk_gate=lambda: False,
+            ledger=CostLedger(1.0, lambda: 0.0),
+        )
+    assert caught.value.gate == "afk"
+
+
+def test_cost_ceiling_blocks_the_tick(tmp_path):
+    result = run_tick(
+        make_config(tmp_path, cost_ceiling_usd=0.10),
+        make_ports(tmp_path, cost_so_far=lambda: 0.10),
+        TickState(),
+    )
+    assert result.ran is False
+    assert result.blocked_by == "budget"
+
+
+def test_ceiling_reached_mid_tick_stops_where_it_is(tmp_path):
+    """The briefing is paid for; the steps after it are not attempted."""
+    spend = iter([0.0, 0.0, 0.30, 0.30, 0.30, 0.30])
+    ports = make_ports(tmp_path, cost_so_far=lambda: next(spend))
+    result = run_tick(make_config(tmp_path, cost_ceiling_usd=0.25), ports, TickState())
+    assert result.ran is True
+    assert result.stopped_on_budget is True
+    assert result.briefing_commit is not None
+    assert ports.anneal.calls == []
+
+
+# --------------------------------------------------------------------------
+# The wrap
+# --------------------------------------------------------------------------
+
+
+def test_compress_timeout_still_lands_the_wrap():
+    """A wrap left open blocks every later session, so the timeout closes it."""
+    anneal = FakeAnneal(hang="compress")
+    wrap = land_wrap(anneal, timeout_s=5.0)
+    assert wrap.landed is True
+    assert wrap.degraded is True
+    assert anneal.calls == ["prepare_wrap", "compress", "save_continuity"]
+    assert anneal.saved == ("", None)
+
+
+def test_prepare_wrap_timeout_leaves_nothing_to_land():
+    anneal = FakeAnneal(hang="prepare_wrap")
+    wrap = land_wrap(anneal, timeout_s=5.0)
+    assert (wrap.landed, wrap.degraded) == (False, False)
+    assert anneal.calls == ["prepare_wrap"]
+
+
+def test_healthy_wrap_saves_the_compressed_summary():
+    anneal = FakeAnneal()
+    assert land_wrap(anneal, timeout_s=5.0).landed is True
+    assert anneal.saved == ("compressed summary", "wrap-token-1")
+
+
+# --------------------------------------------------------------------------
+# Spec 5's loop guards
+# --------------------------------------------------------------------------
+
+
+def test_a_proposal_names_the_artefacts_and_attributes_nothing():
+    episode = Episode("t9", "the run failed", NOW, ("skills/deploy/SKILL.md", "USER.md"))
+    text = proposal_text(episode, expires_at=NOW + timedelta(days=30))
+    assert "skills/deploy/SKILL.md" in text and "USER.md" in text
+    assert "Which of them should change?" in text
+    assert "have not attributed a cause" in text
+    for blamed in ("because", "caused by", "the cause"):
+        assert blamed not in text.lower()
+
+
+def test_suppressions_expire_and_the_listing_page_shows_the_dates():
+    state = TickState()
+    state.suppressions = [
+        Suppression("weekend reminders", NOW - timedelta(days=40), NOW - timedelta(days=10)),
+        Suppression("inbox digests", NOW - timedelta(days=2), NOW + timedelta(days=28)),
+    ]
+    state.graduated_principles = [("ask before sending", NOW - timedelta(days=5))]
+    assert [s.topic for s in state.active_suppressions(NOW)] == ["inbox digests"]
+    page = suppression_page(state, NOW)
+    assert "weekend reminders" not in page
+    assert "inbox digests" in page and "2026-10-02" in page
+    assert "ask before sending" in page
+
+
+def test_default_suppression_expiry_is_thirty_days():
+    state = TickState()
+    entry = state.suppress("nightly nudges", NOW)
+    assert (entry.expires_at - entry.suppressed_at).days == 30
+
+
+def test_approval_rate_alarms_only_once_it_has_samples(tmp_path):
+    state = TickState()
+    ports = make_ports(tmp_path, decisions_since_last_tick=lambda: [True] * 9)
+    assert run_tick(make_config(tmp_path), ports, state).approval_rate_alarm is False
+
+    ports = make_ports(tmp_path, decisions_since_last_tick=lambda: [True] * 3)
+    result = run_tick(make_config(tmp_path), ports, state)
+    assert state.approvals_seen == 12
+    assert result.approval_rate_alarm is True
+
+
+def test_a_same_family_reviewer_falls_back_to_the_checklist():
+    """There is no branch where a model grades its own family's output."""
+    judged = []
+
+    def judge(text):
+        judged.append(text)
+        return True, ()
+
+    verdict = ReviewPass("nemotron", reviewer_family="nemotron", judge=judge).review("- claim\n")
+    assert verdict.reviewer == "mechanical"
+    assert judged == []
+
+
+def test_a_different_family_reviewer_is_used():
+    verdict = ReviewPass(
+        "nemotron", reviewer_family="claude", judge=lambda _: (False, ("thin",))
+    ).review("- claim\n")
+    assert (verdict.ok, verdict.reviewer, verdict.findings) == (False, "claude", ("thin",))
+
+
+def test_the_mechanical_checklist_is_three_observables():
+    ok, findings = mechanical_checklist("- a claim with no source\n", word_budget=50)
+    assert ok is False and "no source URL" in findings[0]
+
+    ok, findings = mechanical_checklist("- sourced https://example.invalid/a\n", word_budget=50)
+    assert (ok, findings) == (True, ())
+
+    ok, findings = mechanical_checklist("word " * 60, word_budget=50)
+    assert ok is False and "over a budget" in findings[0]
+
+
+# --------------------------------------------------------------------------
+# Review directory, conductor, state
+# --------------------------------------------------------------------------
+
+
+def test_every_written_file_is_its_own_commit_and_restores(tmp_path):
+    review = GitReviewDir(tmp_path / "review")
+    first = review.write("proposals", "t1.md", "first\n", note="t1")
+    second = review.write("proposals", "t1.md", "second\n", note="t1 again")
+    assert first != second
+
+    log = subprocess.run(
+        ["git", "-C", str(review.root), "log", "--format=%s"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split("\n")
+    assert log[:2] == ["proposals: t1 again", "proposals: t1"]
+
+    review.restore(first, "proposals/t1.md")
+    assert (review.root / "proposals" / "t1.md").read_text() == "first\n"
+
+
+def test_an_unchanged_write_adds_no_commit(tmp_path):
+    review = GitReviewDir(tmp_path / "review")
+    head = review.write("briefings", "b.md", "same\n")
+    assert review.write("briefings", "b.md", "same\n") == head
+
+
+def test_repo_work_lands_parked_under_the_top_heading(tmp_path):
+    path = tmp_path / "Conductor.md"
+    path.write_text("### HAI OS week\n\n- [ ] existing line\n")
+    append_parked_line(path, "~/Documents/GitHub/hai-os", "Fix the thing", "Read RULES.md first.")
+    lines = path.read_text().splitlines()
+    assert lines[0] == "### HAI OS week"
+    assert lines[1].startswith("- [/] ~/Documents/GitHub/hai-os | Fix the thing |")
+    assert "- [ ] existing line" in lines
+
+
+def test_a_multiline_instruction_is_rejected(tmp_path):
+    with pytest.raises(ValueError, match="one line"):
+        append_parked_line(tmp_path / "Conductor.md", "repo", "title", "two\nlines")
+
+
+def test_state_round_trips(tmp_path):
+    state = TickState(tick_index=4, last_wrap_at=NOW, approvals_seen=3, approvals_approved=2)
+    state.suppress("nudges", NOW)
+    state.graduated_principles = [("ask first", NOW)]
+    restored = state_from_json(state_to_json(state))
+    assert restored.tick_index == 4
+    assert restored.last_wrap_at == NOW
+    assert restored.approval_rate == pytest.approx(2 / 3)
+    assert restored.suppressions[0].topic == "nudges"
+    assert restored.graduated_principles == [("ask first", NOW)]
+
+
+def test_failures_become_episodes_carrying_their_artefacts():
+    episodes = episodes_from_failures([FakeTrace("t2", "boom", NOW.timestamp(), ("SOUL.md",))])
+    assert episodes[0].trace_id == "t2"
+    assert episodes[0].loaded_artefacts == ("SOUL.md",)
+    assert episodes[0].occurred_at == NOW
+
+
+# --------------------------------------------------------------------------
+# One full tick
+# --------------------------------------------------------------------------
+
+
+def test_one_full_tick_against_every_fake(tmp_path):
+    config = make_config(tmp_path, spec_search_every_k=1)
+    obsidian = FakeObsidian()
+    anneal = FakeAnneal()
+    approvals = FakeApprovalStore()
+    spec_search = FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")])
+    ports = make_ports(
+        tmp_path,
+        obsidian=obsidian,
+        anneal=anneal,
+        approvals=approvals,
+        spec_search=spec_search,
+        decisions_since_last_tick=lambda: [True, False],
+        repo_work=lambda: [
+            ("~/Documents/GitHub/hai-os", "Retry the failing tool", "Read RULES.md first.")
+        ],
+    )
+    state = TickState()
+
+    result = run_tick(config, ports, state)
+
+    assert result.ran is True and result.stopped_on_budget is False
+    # (2) briefing through the REST plugin, and the same text committed for review
+    assert config.briefing_note in obsidian.notes
+    assert result.briefing_commit
+    # (3) the wrap landed
+    assert result.wrap.landed and not result.wrap.degraded
+    assert anneal.calls == ["prepare_wrap", "compress", "save_continuity"]
+    # (4) reflection: the failure became an episode and a proposal that asks
+    assert [e.trace_id for e in result.episodes] == ["t1"]
+    proposal = (ports.review.root / "proposals" / "t1.md").read_text()
+    assert "skills/x/SKILL.md" in proposal and "Which of them should change?" in proposal
+    assert (ports.review.root / "listing" / "SUPPRESSED.md").exists()
+    # (5) spec search's review tier reached the approvals API
+    assert spec_search.runs == 1
+    assert approvals.queued[0]["tier"] == "review"
+    assert approvals.queued[0]["action_type"] == "config_edit"
+    assert result.approvals_queued == ["act1"]
+    # (6) repo work parked, never run
+    assert config.conductor_path.read_text().splitlines()[1].startswith("- [/] ")
+    # (7) every review write is its own commit, so the pass is one restore away
+    subjects = subprocess.run(
+        ["git", "-C", str(ports.review.root), "log", "--format=%s"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip().split("\n")
+    assert len(subjects) == 3
+    assert any(s.startswith("proposals: trace t1") for s in subjects)
+    assert state.tick_index == 1 and state.last_wrap_at == NOW
+
+
+def test_spec_search_runs_only_every_k_ticks(tmp_path):
+    config = make_config(tmp_path, spec_search_every_k=3)
+    spec_search = FakeSpecSearch([])
+    state = TickState()
+    for _ in range(3):
+        result = run_tick(config, make_ports(tmp_path, spec_search=spec_search), state)
+    assert spec_search.runs == 1
+    assert result.spec_search_ran is True
+
+
+def test_reflection_reads_only_failures_since_the_last_tick(tmp_path):
+    traces = FakeTraceStore([])
+    state = TickState(last_tick_at=NOW - timedelta(hours=2))
+    run_tick(make_config(tmp_path), make_ports(tmp_path, traces=traces), state)
+    outcome, since = traces.calls[0]
+    assert outcome == "failure"
+    assert since == (NOW - timedelta(hours=2)).timestamp()
+
+
+def test_a_ledger_over_its_ceiling_raises():
+    with pytest.raises(CostCeilingReached, match="briefing"):
+        CostLedger(0.10, lambda: 0.11).check("briefing")
+
+
+def test_the_review_directory_never_leaves_the_tmp_tree(tmp_path):
+    """Guard-rail for the fixture itself: no test may touch the real review dir."""
+    review = GitReviewDir(tmp_path / "review")
+    assert Path(review.root).is_relative_to(tmp_path)

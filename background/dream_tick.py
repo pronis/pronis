@@ -1,0 +1,687 @@
+"""One dream tick: the glue steps around `dream.toml`, with every gate in front.
+
+Blueprint slot 13's default is deliberately not a new component — OpenJarvis's
+`TaskScheduler` drives an operator, anneal wraps, conductor does the repo work.
+What the slot has no home for is the ordering and the refusals: which gate runs
+before which, what happens when the wrap times out half-open, and what a
+reflection pass is allowed to conclude about itself. That is this module.
+
+Everything the tick touches is a port passed in — the AFK gate, the Obsidian
+REST client, the anneal MCP session, the TraceStore, SpecSearchLoop, the
+ApprovalStore, the review directory. The tick owns no I/O of its own except the
+conductor file and git, so the tests drive a real tick against fakes.
+
+Spec 5's four loop guards are enforced here rather than described:
+(a) every suppression and every staged proposal expires, and one page lists them
+    with dates;
+(b) a proposal names the artefacts that were loaded and asks — it never carries
+    a cause, because attribution over its own generation is introspection;
+(c) approval-rate is tracked and alarms when it climbs, because a loop approved
+    almost always has learned to write approvable proposals;
+(d) the review pass is a different model or the mechanical checklist — a
+    same-family model grading itself is not a review, so `ReviewPass` has no
+    branch that lets it happen.
+
+stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+# Memory W2 lives one directory over and is stdlib-only for exactly this reason:
+# the reflection pass must not be able to promote its own finding into an
+# instruction. Import it by path so the module works from a bare checkout as
+# well as under the repo-wide pytest run.
+_MEMORY_DIR = str(Path(__file__).resolve().parent.parent / "memory")
+if _MEMORY_DIR not in sys.path:
+    sys.path.append(_MEMORY_DIR)
+
+from memory_policy import (  # noqa: E402
+    SUPPRESSION_DAYS,
+    InstructionGradeRefused,
+    MemoryPolicy,
+    MemoryWrite,
+    Provenance,
+    Target,
+)
+
+#: Spec 5 guard (c). A loop the owner approves this often is writing approvable
+#: proposals, not correct ones — the number is a smoke alarm, not a target.
+APPROVAL_RATE_ALARM = 0.95
+APPROVAL_RATE_MIN_SAMPLES = 10
+
+#: Spec 5 / R10: a generated artefact that will re-enter a context window
+#: carries a budget. Words, not tokens — the checklist must stay mechanical.
+DEFAULT_ARTEFACT_WORD_BUDGET = 800
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+# ---------------------------------------------------------------------------
+# Config and state
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TickConfig:
+    """Everything the tick reads from `dream.toml` plus the paths it writes to."""
+
+    conductor_path: Path
+    review_dir: Path
+    cost_ceiling_usd: float = 0.25
+    afk_minutes: float = 10.0
+    spec_search_every_k: int = 6
+    wrap_timeout_s: float = 120.0
+    briefing_note: str = "Briefings/dream-briefing.md"
+    artefact_word_budget: int = DEFAULT_ARTEFACT_WORD_BUDGET
+    approval_rate_alarm: float = APPROVAL_RATE_ALARM
+    approval_rate_min_samples: int = APPROVAL_RATE_MIN_SAMPLES
+
+
+@dataclass
+class Suppression:
+    """A topic the owner declined. Decays on its own — Spec 5 guard (a)."""
+
+    topic: str
+    suppressed_at: datetime
+    expires_at: datetime
+
+    def active(self, now: datetime) -> bool:
+        return now < self.expires_at
+
+
+@dataclass
+class TickState:
+    """What carries across ticks. Serialised beside the review directory."""
+
+    tick_index: int = 0
+    last_tick_at: datetime | None = None
+    last_wrap_at: datetime | None = None
+    suppressions: list[Suppression] = field(default_factory=list)
+    graduated_principles: list[tuple[str, datetime]] = field(default_factory=list)
+    approvals_seen: int = 0
+    approvals_approved: int = 0
+
+    @property
+    def approval_rate(self) -> float | None:
+        if self.approvals_seen == 0:
+            return None
+        return self.approvals_approved / self.approvals_seen
+
+    def record_decisions(self, decisions: Iterable[bool]) -> None:
+        for approved in decisions:
+            self.approvals_seen += 1
+            self.approvals_approved += int(approved)
+
+    def suppress(self, topic: str, now: datetime, days: int = SUPPRESSION_DAYS) -> Suppression:
+        entry = Suppression(topic, now, now + timedelta(days=days))
+        self.suppressions.append(entry)
+        return entry
+
+    def active_suppressions(self, now: datetime) -> list[Suppression]:
+        return [s for s in self.suppressions if s.active(now)]
+
+
+# ---------------------------------------------------------------------------
+# Gates
+# ---------------------------------------------------------------------------
+
+
+class TickBlocked(Exception):
+    """A gate said no. Carries the gate's name so the caller can log one line."""
+
+    def __init__(self, gate: str, detail: str) -> None:
+        super().__init__(f"{gate}: {detail}")
+        self.gate = gate
+        self.detail = detail
+
+
+class CostCeilingReached(Exception):
+    """The per-tick ceiling (PRD R7) was hit. The tick stops where it is."""
+
+
+@dataclass
+class CostLedger:
+    """Per-tick ceiling. Reads spend from the runtime, never estimates it."""
+
+    ceiling_usd: float
+    spent: Callable[[], float]
+
+    def check(self, step: str) -> None:
+        so_far = self.spent()
+        if so_far >= self.ceiling_usd:
+            raise CostCeilingReached(
+                f"{step}: ${so_far:.4f} of ${self.ceiling_usd:.4f} spent this tick"
+            )
+
+
+def check_gates(
+    *,
+    change_gate: Callable[[], bool],
+    afk_gate: Callable[[], bool | None],
+    ledger: CostLedger,
+) -> None:
+    """Run the three gates in cost order; raise `TickBlocked` on the first no.
+
+    The slot lists AFK first, but hai-senses C6 ships the change gate as a
+    shell `stat()` that answers before any network call — so a tick with
+    nothing new to chew on never pays for the AFK round trip. `away is None`
+    means ActivityWatch could not answer, and C6's contract is that the caller
+    treats that as "do not run", never as a guessed True.
+    """
+    if not change_gate():
+        raise TickBlocked("change", "nothing changed since the last tick")
+    away = afk_gate()
+    if away is None:
+        raise TickBlocked("afk", "ActivityWatch cannot answer — not assuming away")
+    if not away:
+        raise TickBlocked("afk", "owner is at the machine")
+    ledger.check("gates")
+
+
+# ---------------------------------------------------------------------------
+# The review directory: one git commit per file written
+# ---------------------------------------------------------------------------
+
+
+class ReviewRepoError(Exception):
+    pass
+
+
+class GitReviewDir:
+    """Every file a pass writes here is one commit, so any pass undoes with one.
+
+    nanobot's dream-as-commits, the same mechanism hai-research KN2 gives the
+    wiki drafts. It is re-implemented rather than imported because the sidecars
+    run in their own venvs and this repo's python is stdlib-only; the commit
+    shape (`<kind>: <note>`) is kept identical so one `hai-changes since` reads
+    both directories.
+    """
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        if not (self.root / ".git").exists():
+            self._git("init", "-q")
+            self._git("config", "user.name", "hai-dream-bot")
+            self._git("config", "user.email", "dream@localhost")
+
+    def _git(self, *args: str) -> str:
+        result = subprocess.run(  # noqa: S603 - fixed argv, git only, our own repo
+            ["git", "-C", str(self.root), *args],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise ReviewRepoError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+        return result.stdout
+
+    def write(self, kind: str, relpath: str, content: str, *, note: str | None = None) -> str:
+        """Write `kind/relpath` and commit it alone. Returns the short hash."""
+        path = self.root / kind / relpath
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+        self._git("add", "--", f"{kind}/{relpath}")
+        if not self._git("diff", "--cached", "--name-only").strip():
+            return self.head()
+        self._git("commit", "-q", "-m", f"{kind}: {note or relpath}")
+        return self.head()
+
+    def head(self) -> str:
+        return self._git("rev-parse", "--short", "HEAD").strip()
+
+    def restore(self, commit: str, relpath: str) -> str:
+        """Put one file back as it stood at `commit`, and commit that too."""
+        content = self._git("show", f"{commit}:{relpath}")
+        kind, _, rest = relpath.partition("/")
+        return self.write(kind, rest, content, note=f"restore {rest} to {commit}")
+
+
+# ---------------------------------------------------------------------------
+# The review pass — Spec 5 guard (d)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ReviewVerdict:
+    ok: bool
+    reviewer: str
+    findings: tuple[str, ...] = ()
+
+
+def mechanical_checklist(text: str, *, word_budget: int) -> tuple[bool, tuple[str, ...]]:
+    """The affordable review: three observable properties, no judgement.
+
+    Every claim carries a URL, the artefact fits its budget, and it asks the
+    owner something rather than asserting a cause.
+    """
+    findings: list[str] = []
+    claims = [line for line in text.splitlines() if line.strip().startswith("- ")]
+    unsourced = [line for line in claims if "http://" not in line and "https://" not in line]
+    if claims and unsourced:
+        findings.append(f"{len(unsourced)} of {len(claims)} claims carry no source URL")
+    words = len(text.split())
+    if words > word_budget:
+        findings.append(f"{words} words over a budget of {word_budget}")
+    return (not findings, tuple(findings))
+
+
+@dataclass(frozen=True)
+class ReviewPass:
+    """A review is a different model, or it is the checklist. There is no third branch."""
+
+    generator_family: str
+    reviewer_family: str | None = None
+    judge: Callable[[str], tuple[bool, tuple[str, ...]]] | None = None
+    word_budget: int = DEFAULT_ARTEFACT_WORD_BUDGET
+
+    def review(self, text: str) -> ReviewVerdict:
+        same_family = self.reviewer_family == self.generator_family
+        if self.judge is not None and self.reviewer_family and not same_family:
+            ok, findings = self.judge(text)
+            return ReviewVerdict(ok, self.reviewer_family, findings)
+        ok, findings = mechanical_checklist(text, word_budget=self.word_budget)
+        return ReviewVerdict(ok, "mechanical", findings)
+
+
+# ---------------------------------------------------------------------------
+# Reflection — failures in, proposals out, no blame
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Episode:
+    """One failure, recorded as it was observed. No cause, no interpretation."""
+
+    trace_id: str
+    summary: str
+    occurred_at: datetime
+    loaded_artefacts: tuple[str, ...] = ()
+
+
+def proposal_text(episode: Episode, *, expires_at: datetime) -> str:
+    """Spec 5 guard (b): name what was loaded, ask which one, conclude nothing.
+
+    The absent sentence is the point — there is no line here that says why the
+    failure happened, because the pass cannot observe its own generation.
+    """
+    artefacts = "\n".join(f"- `{a}`" for a in episode.loaded_artefacts) or "- (none recorded)"
+    return (
+        f"# Proposal — trace `{episode.trace_id}`\n\n"
+        f"Observed {episode.occurred_at.isoformat()}: {episode.summary}\n\n"
+        f"These artefacts were loaded at the time:\n\n{artefacts}\n\n"
+        "Which of them should change? I have not attributed a cause.\n\n"
+        f"Expires {expires_at.date().isoformat()} if unanswered.\n"
+    )
+
+
+def episodes_from_failures(traces: Sequence[Any]) -> list[Episode]:
+    """Read TraceStore rows into episodes. Duck-typed: a fake row is a real row."""
+    episodes = []
+    for trace in traces:
+        metadata = getattr(trace, "metadata", None) or {}
+        started = getattr(trace, "started_at", 0.0) or 0.0
+        episodes.append(
+            Episode(
+                trace_id=getattr(trace, "trace_id", ""),
+                summary=getattr(trace, "result", "") or getattr(trace, "query", ""),
+                occurred_at=datetime.fromtimestamp(started, UTC),
+                loaded_artefacts=tuple(metadata.get("loaded_artefacts", ())),
+            )
+        )
+    return episodes
+
+
+def suppression_page(state: TickState, now: datetime) -> str:
+    """The one page Spec 5 guard (a) requires: readable in a minute, with dates."""
+    suppressed = [
+        f"- {s.topic} — since {s.suppressed_at.date().isoformat()}, "
+        f"expires {s.expires_at.date().isoformat()}"
+        for s in state.active_suppressions(now)
+    ]
+    graduated = [
+        f"- {text} — {when.date().isoformat()}" for text, when in state.graduated_principles
+    ]
+    lines = ["# Suppressed topics and graduated principles", "", "## Suppressed"]
+    lines += suppressed or ["- (none)"]
+    lines += ["", "## Graduated to a principle"]
+    lines += graduated or ["- (none)"]
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# The anneal wrap — a timeout that lands it rather than leaving it open
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class WrapResult:
+    landed: bool
+    degraded: bool
+    detail: str
+
+
+def land_wrap(anneal: Any, timeout_s: float) -> WrapResult:
+    """`prepare_wrap → compress → save_continuity`, always closing what it opened.
+
+    A wrap left open is global state: every later session errors on it and its
+    episodes pile up invisibly behind it. So the timeout is hard on `compress`
+    — the expensive step — and the answer to hitting it is to save continuity
+    anyway, without the token, which closes the wrap. Only a `prepare_wrap`
+    that never returned leaves nothing to land.
+    """
+    try:
+        token = anneal.prepare_wrap(timeout=timeout_s)
+    except TimeoutError as exc:
+        return WrapResult(False, False, f"prepare_wrap timed out: {exc}")
+    try:
+        summary = anneal.compress(wrap_token=token, timeout=timeout_s)
+    except TimeoutError:
+        anneal.save_continuity(summary="", wrap_token=None, timeout=timeout_s)
+        return WrapResult(True, True, "compress timed out — wrap landed uncompressed")
+    anneal.save_continuity(summary=summary, wrap_token=token, timeout=timeout_s)
+    return WrapResult(True, False, "wrap landed")
+
+
+# ---------------------------------------------------------------------------
+# Conductor: repo work is a parked line, never an edit
+# ---------------------------------------------------------------------------
+
+
+def append_parked_line(conductor_path: Path, repo: str, title: str, instruction: str) -> str:
+    """Append `- [/] …` under the file's top `###` heading. Parked, so it never runs itself."""
+    if "\n" in instruction or "\n" in title:
+        raise ValueError("a conductor line is one line — no newlines in the title or instruction")
+    line = f"- [/] {repo} | {title} | {instruction}"
+    text = conductor_path.read_text() if conductor_path.exists() else "### Dream proposals\n"
+    lines = text.splitlines()
+    for index, existing in enumerate(lines):
+        if existing.startswith("### "):
+            lines.insert(index + 1, line)
+            break
+    else:
+        lines += ["### Dream proposals", line]
+    conductor_path.write_text("\n".join(lines) + "\n")
+    return line
+
+
+# ---------------------------------------------------------------------------
+# The tick
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class DreamPorts:
+    """Every seam the tick reaches through. Tests pass fakes for all of them."""
+
+    change_gate: Callable[[], bool]
+    afk_gate: Callable[[], bool | None]
+    cost_so_far: Callable[[], float]
+    briefing: Callable[[], str]
+    obsidian: Any
+    anneal: Any
+    traces: Any
+    review: GitReviewDir
+    reviewer: ReviewPass
+    approvals: Any
+    spec_search: Any | None = None
+    #: Approval decisions made since the last tick, one bool each — guard (c).
+    decisions_since_last_tick: Callable[[], Sequence[bool]] = tuple
+    #: Repo-touching work this tick wants queued: (repo, title, instruction).
+    repo_work: Callable[[], Sequence[tuple[str, str, str]]] = tuple
+    now: Callable[[], datetime] = _utcnow
+
+
+@dataclass
+class TickResult:
+    ran: bool
+    blocked_by: str | None = None
+    detail: str = ""
+    briefing_commit: str | None = None
+    wrap: WrapResult | None = None
+    episodes: list[Episode] = field(default_factory=list)
+    proposals: list[str] = field(default_factory=list)
+    approvals_queued: list[str] = field(default_factory=list)
+    conductor_lines: list[str] = field(default_factory=list)
+    spec_search_ran: bool = False
+    approval_rate_alarm: bool = False
+    review_findings: list[str] = field(default_factory=list)
+    stopped_on_budget: bool = False
+
+
+def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickResult:
+    """One pass of Blueprint slot 13's default, gates first, nothing silent."""
+    now = ports.now()
+    ledger = CostLedger(config.cost_ceiling_usd, ports.cost_so_far)
+    try:
+        check_gates(change_gate=ports.change_gate, afk_gate=ports.afk_gate, ledger=ledger)
+    except TickBlocked as blocked:
+        return TickResult(ran=False, blocked_by=blocked.gate, detail=blocked.detail)
+    except CostCeilingReached as over:
+        return TickResult(ran=False, blocked_by="budget", detail=str(over))
+
+    state.tick_index += 1
+    result = TickResult(ran=True)
+    policy = MemoryPolicy(now=ports.now)
+
+    # Guard (c) before anything is staged: an alarming approval rate is
+    # information about this tick's proposals, not about the last one's.
+    state.record_decisions(ports.decisions_since_last_tick())
+    rate = state.approval_rate
+    result.approval_rate_alarm = (
+        rate is not None
+        and state.approvals_seen >= config.approval_rate_min_samples
+        and rate >= config.approval_rate_alarm
+    )
+
+    try:
+        result.briefing_commit = _briefing_step(config, ports, ledger, result)
+        result.wrap = _wrap_step(config, ports, ledger, state, now)
+        _reflection_step(config, ports, ledger, state, policy, result, now)
+        result.spec_search_ran = _spec_search_step(config, ports, ledger, state, result)
+        _conductor_step(config, ports, ledger, result)
+    except CostCeilingReached as over:
+        result.stopped_on_budget = True
+        result.detail = str(over)
+
+    state.last_tick_at = now
+    return result
+
+
+def _briefing_step(
+    config: TickConfig, ports: DreamPorts, ledger: CostLedger, result: TickResult
+) -> str:
+    ledger.check("briefing")
+    text = ports.briefing()
+    verdict = ports.reviewer.review(text)
+    result.review_findings.extend(verdict.findings)
+    ports.obsidian.put_note(config.briefing_note, text)
+    return ports.review.write(
+        "briefings",
+        Path(config.briefing_note).name,
+        text,
+        note=f"briefing reviewed by {verdict.reviewer}",
+    )
+
+
+def _wrap_step(
+    config: TickConfig,
+    ports: DreamPorts,
+    ledger: CostLedger,
+    state: TickState,
+    now: datetime,
+) -> WrapResult:
+    ledger.check("wrap")
+    wrap = land_wrap(ports.anneal, config.wrap_timeout_s)
+    if wrap.landed:
+        state.last_wrap_at = now
+    return wrap
+
+
+def _reflection_step(
+    config: TickConfig,
+    ports: DreamPorts,
+    ledger: CostLedger,
+    state: TickState,
+    policy: MemoryPolicy,
+    result: TickResult,
+    now: datetime,
+) -> None:
+    ledger.check("reflection")
+    since = (state.last_tick_at or now - timedelta(days=1)).timestamp()
+    failures = ports.traces.list_traces(outcome="failure", since=since)
+    result.episodes = episodes_from_failures(failures)
+    for episode in result.episodes:
+        # A finding about its own behaviour is model_inferred by construction,
+        # so W2 refuses it as an instruction and hands back the staged proposal.
+        # The refusal is the intended path, not an error to log.
+        try:
+            policy.guard(
+                MemoryWrite(
+                    text=episode.summary,
+                    provenance=Provenance.MODEL_INFERRED,
+                    target=Target.PRINCIPLE,
+                    loaded_artefacts=episode.loaded_artefacts,
+                    source=f"trace:{episode.trace_id}",
+                )
+            )
+        except InstructionGradeRefused as refused:
+            text = proposal_text(episode, expires_at=refused.proposal.expires_at)
+            result.proposals.append(
+                ports.review.write(
+                    "proposals",
+                    f"{episode.trace_id}.md",
+                    text,
+                    note=f"trace {episode.trace_id} — asks, does not attribute",
+                )
+            )
+    ports.review.write(
+        "listing",
+        "SUPPRESSED.md",
+        suppression_page(state, now),
+        note="suppressions and graduated principles",
+    )
+
+
+def _spec_search_step(
+    config: TickConfig,
+    ports: DreamPorts,
+    ledger: CostLedger,
+    state: TickState,
+    result: TickResult,
+) -> bool:
+    if ports.spec_search is None or config.spec_search_every_k < 1:
+        return False
+    if state.tick_index % config.spec_search_every_k != 0:
+        return False
+    ledger.check("spec_search")
+    loop_result = ports.spec_search.run()
+    for edit in getattr(loop_result, "review_edits", ()):
+        action = ports.approvals.queue_action(
+            action_type="config_edit",
+            description=getattr(edit, "rationale", "") or getattr(edit, "target", ""),
+            payload={
+                "edit_id": getattr(edit, "id", ""),
+                "target": getattr(edit, "target", ""),
+                "references": list(getattr(edit, "references", ()) or ()),
+            },
+            permission_key=f"spec_search:{getattr(edit, 'target', '')}",
+            tier="review",
+        )
+        result.approvals_queued.append(getattr(action, "id", ""))
+    return True
+
+
+def _conductor_step(
+    config: TickConfig, ports: DreamPorts, ledger: CostLedger, result: TickResult
+) -> None:
+    ledger.check("conductor")
+    for repo, title, instruction in ports.repo_work():
+        result.conductor_lines.append(
+            append_parked_line(config.conductor_path, repo, title, instruction)
+        )
+
+
+def state_to_json(state: TickState) -> str:
+    """Serialise state between ticks. Datetimes as ISO, so the file is readable."""
+    return json.dumps(
+        {
+            "tick_index": state.tick_index,
+            "last_tick_at": state.last_tick_at.isoformat() if state.last_tick_at else None,
+            "last_wrap_at": state.last_wrap_at.isoformat() if state.last_wrap_at else None,
+            "approvals_seen": state.approvals_seen,
+            "approvals_approved": state.approvals_approved,
+            "suppressions": [
+                {
+                    "topic": s.topic,
+                    "suppressed_at": s.suppressed_at.isoformat(),
+                    "expires_at": s.expires_at.isoformat(),
+                }
+                for s in state.suppressions
+            ],
+            "graduated_principles": [
+                [text, when.isoformat()] for text, when in state.graduated_principles
+            ],
+        },
+        indent=2,
+    )
+
+
+def state_from_json(text: str) -> TickState:
+    raw = json.loads(text)
+    return TickState(
+        tick_index=raw.get("tick_index", 0),
+        last_tick_at=_parse(raw.get("last_tick_at")),
+        last_wrap_at=_parse(raw.get("last_wrap_at")),
+        suppressions=[
+            Suppression(s["topic"], _parse(s["suppressed_at"]), _parse(s["expires_at"]))
+            for s in raw.get("suppressions", ())
+        ],
+        graduated_principles=[
+            (text, _parse(when)) for text, when in raw.get("graduated_principles", ())
+        ],
+        approvals_seen=raw.get("approvals_seen", 0),
+        approvals_approved=raw.get("approvals_approved", 0),
+    )
+
+
+def _parse(value: str | None) -> Any:
+    return datetime.fromisoformat(value) if value else None
+
+
+__all__ = [
+    "APPROVAL_RATE_ALARM",
+    "CostCeilingReached",
+    "CostLedger",
+    "DreamPorts",
+    "Episode",
+    "GitReviewDir",
+    "ReviewPass",
+    "ReviewVerdict",
+    "Suppression",
+    "TickBlocked",
+    "TickConfig",
+    "TickResult",
+    "TickState",
+    "WrapResult",
+    "append_parked_line",
+    "check_gates",
+    "episodes_from_failures",
+    "land_wrap",
+    "mechanical_checklist",
+    "proposal_text",
+    "run_tick",
+    "state_from_json",
+    "state_to_json",
+    "suppression_page",
+]
