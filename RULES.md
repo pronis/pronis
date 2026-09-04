@@ -77,6 +77,12 @@ conductor tasks commit as evidence, always).
   faster-whisper distil/small and Kokoro weights for the voice lane; the opencode
   release binary; python/npm deps a lane's tests need. Anything bigger or stranger:
   blocked, report.
+- **Default local model (decided 2026-09-04): Nemotron 3 Nano** — the 4B edge
+  variant as the runs-anywhere default, Nano Omni where vision+voice are needed;
+  NOT Gemma 26B (most machines cannot run it) and NOT Qwen 27B. Test everything
+  against it at the model-testing phase (D2, AL1). The ≤2 GB test GGUF above is
+  plumbing only. No nomic-embed fallback for generation — `nomic-embed-text` is
+  the embedding model, a separate role.
 - GUI verification: `xvfb-run` + xprop/xdotool for native windows, headless chromium
   for pages. The real display is never touched.
 
