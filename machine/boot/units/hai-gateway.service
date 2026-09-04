@@ -1,0 +1,16 @@
+[Unit]
+Description=HAI OS gateway (EvolveJarvis, jarvis serve, :8000)
+After=hai-llama-server.service
+Wants=hai-llama-server.service
+PartOf=hai.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/Documents/GitHub/EvolveJarvis
+ExecStart=%h/Documents/GitHub/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:8000/health 30 strict
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=hai.target

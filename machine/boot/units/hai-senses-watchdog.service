@@ -1,0 +1,15 @@
+[Unit]
+Description=HAI OS senses adapter: file watchdog
+After=hai-senses.service
+Requires=hai-senses.service
+PartOf=hai-senses.service hai.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/Documents/GitHub/hai-senses
+ExecStart=%h/Documents/GitHub/hai-senses/.venv/bin/python -m adapters.watchdog
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=hai.target

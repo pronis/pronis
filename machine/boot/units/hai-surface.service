@@ -1,0 +1,19 @@
+[Unit]
+Description=HAI OS surface gateway (hai-surface, AG-UI, :18700)
+ConditionPathExists=%h/.config/hai/token
+After=hai-gateway.service
+Wants=hai-gateway.service
+PartOf=hai.target
+
+[Service]
+Type=exec
+ExecStart=%h/Documents/GitHub/hai-surface/.venv/bin/hai-surface
+# No dedicated health path (WebSocket-only, README confirms none) — "any" only
+# proves the port accepts a connection and speaks HTTP back (a plain GET gets
+# a 4xx from a WS-only endpoint, which still means the process is alive).
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18700/ 20 any
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=hai.target
