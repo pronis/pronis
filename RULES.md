@@ -6,8 +6,15 @@ conductor tasks commit as evidence, always).
 
 ## Repos, branches, worktrees
 
-- **EvolveJarvis** (engine fork): work in the worktree `~/Documents/GitHub/.wt/evolve`
-  on branch `evolve`, already created. Sequential lane — one engine task at a time.
+- **EvolveJarvis** (engine fork): work in `~/Documents/GitHub/EvolveJarvis` on branch
+  `evolve`, which is the branch checked out there. Sequential lane — one engine task
+  at a time. There is no worktree: the `~/Documents/GitHub/.wt/evolve` worktree was
+  dropped 2026-09-04 when the repo went off GitHub and became a Syncthing folder —
+  its per-checkout state lived inside the synced `.git` while its working directory
+  sat outside every synced folder, which cannot be coherent across the two boxes.
+  `main` still tracks upstream and is a strict ancestor of `evolve`; fast-forward it
+  without switching branches — `git fetch upstream && git update-ref refs/heads/main
+  upstream/main`. Never check out `main` and leave it checked out.
   Its own `CLAUDE.md` carries the test gate; `PATCHES.md` is the ledger: every edit
   to an upstream file is its own commit with a ledger row, opt-in behind a flag,
   default preserving upstream behavior, tests proving both sides. The ledger is
@@ -53,8 +60,8 @@ conductor tasks commit as evidence, always).
   `uv.lock`, `.venv/` ignored, tests under `tests/`; it runs `uv sync --locked`,
   `ruff check .`, `pytest tests`. The first task in a repo creates that layout and
   commits the lock; a missing lock fails the gate.
-- hai-os: python under `machine/`, `background/`, `memory/` is run by the evolve
-  worktree's venv (`~/Documents/GitHub/.wt/evolve/.venv/bin/python -m pytest`), so
+- hai-os: python under `machine/`, `background/`, `memory/` is run by EvolveJarvis's
+  venv (`~/Documents/GitHub/EvolveJarvis/.venv/bin/python -m pytest`), so
   it may depend on stdlib, openjarvis, pytest and pytest-asyncio only. Tests drive
   fakes in-process — a sandboxed child cannot reach a server started outside its
   own call (own network namespace), so never test against a separately-launched

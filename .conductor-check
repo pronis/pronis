@@ -5,7 +5,7 @@
 set -eu
 unset DISPLAY WAYLAND_DISPLAY
 cd "$(dirname "$0")"
-PY="$HOME/Documents/GitHub/.wt/evolve/.venv/bin/python"
+PY="$HOME/Documents/GitHub/EvolveJarvis/.venv/bin/python"
 [ -x "$PY" ] || { echo "FAIL: evolve venv missing at $PY"; exit 1; }
 dirs=""
 for d in machine background memory; do [ -d "$d" ] && dirs="$dirs $d"; done
