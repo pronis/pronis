@@ -54,7 +54,9 @@ conductor tasks commit as evidence, always).
   after each task's commit and reverts the commit when it fails. Run it yourself
   before committing — `./.conductor-check` — and quote its closing line.
 - EvolveJarvis: `.conductor-check` = ruff on src/ and tests/ + the CLAUDE.md pytest
-  gate with a pass-count floor (`FLOOR=8073`). Adding tests raises the count; a task
+  gate with a pass-count floor. Read the current `FLOOR=` out of `.conductor-check`
+  rather than trusting a number quoted here — it was `8073` when this line was
+  written and is `8449` as of 2026-09-04. Adding tests raises the count; a task
   that adds tests may raise `FLOOR` in the same commit, never lower it.
 - Sidecars (hai-*): `.conductor-check` expects `pyproject.toml` with a committed
   `uv.lock`, `.venv/` ignored, tests under `tests/`; it runs `uv sync --locked`,
