@@ -17,13 +17,22 @@ value = "3600"
 # Order is cost order, not the order the slot lists them: hai-senses C6's shell
 # gate answers off a stat() before any network call, so a quiet tick never pays
 # for the AFK round trip. `away = null` from C6 means "AW cannot answer" and
-# blocks the tick — never a guessed True.
+# blocks the tick — never a guessed True. battery_gate/signed_in_gate are the
+# same shape of cheap local read (upower/loginctl) and run beside change_gate,
+# before the AFK round trip.
 change_gate = "hai-senses:adapters/dream_gate.sh"
+battery_gate = "upower"
+signed_in_gate = "loginctl"
 afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"
 afk_minutes = 10.0
+# R7/R9: one dial instead of a per-limit slider set. cost_ceiling_usd here
+# matches background/trust.py's TRUST_TABLE[assistant].per_tick_ceiling_usd —
+# change the dial, not this number, when the owner's trust level changes.
+dial = "assistant"
 cost_ceiling_usd = 0.25
 spec_search_every_k = 6
 wrap_timeout_s = 120.0
+trigger = "cron"
 
 [operator.agent]
 tools = ["memory_search", "knowledge_search", "obsidian_put", "think"]

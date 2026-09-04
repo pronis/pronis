@@ -52,6 +52,15 @@ from memory_policy import (  # noqa: E402
     Provenance,
     Target,
 )
+from trust import (  # noqa: E402
+    SOFT_BUDGET_RATIO,
+    Dial,
+    TriggerKind,
+    budget_for,
+    cap_proactive_items,
+    daily_budget_mode,
+    should_report,
+)
 
 #: Spec 5 guard (c). A loop the owner approves this often is writing approvable
 #: proposals, not correct ones — the number is a smoke alarm, not a target.
@@ -86,6 +95,18 @@ class TickConfig:
     artefact_word_budget: int = DEFAULT_ARTEFACT_WORD_BUDGET
     approval_rate_alarm: float = APPROVAL_RATE_ALARM
     approval_rate_min_samples: int = APPROVAL_RATE_MIN_SAMPLES
+    #: R7/R9's single owner-facing knob. `cost_ceiling_usd` above stays the
+    #: field the ledger actually reads; `from_dial` is what fills it so no
+    #: caller has to know the table.
+    dial: Dial = Dial.ASSISTANT
+    daily_token_soft_ratio: float = SOFT_BUDGET_RATIO
+
+    @classmethod
+    def from_dial(cls, dial: Dial, *, conductor_path: Path, review_dir: Path, **overrides: Any) -> "TickConfig":
+        """The one config path R7/R9 asks for: set the dial, get every ceiling."""
+        budget = budget_for(dial)
+        overrides.setdefault("cost_ceiling_usd", budget.per_tick_ceiling_usd)
+        return cls(conductor_path=conductor_path, review_dir=review_dir, dial=dial, **overrides)
 
 
 @dataclass
@@ -165,22 +186,42 @@ class CostLedger:
             )
 
 
+def _default_true() -> bool:
+    return True
+
+
 def check_gates(
     *,
     change_gate: Callable[[], bool],
     afk_gate: Callable[[], bool | None],
     ledger: CostLedger,
+    battery_gate: Callable[[], bool | None] = _default_true,
+    signed_in_gate: Callable[[], bool | None] = _default_true,
 ) -> None:
-    """Run the three gates in cost order; raise `TickBlocked` on the first no.
+    """Run the gates in cost order; raise `TickBlocked` on the first no.
 
     The slot lists AFK first, but hai-senses C6 ships the change gate as a
     shell `stat()` that answers before any network call — so a tick with
-    nothing new to chew on never pays for the AFK round trip. `away is None`
-    means ActivityWatch could not answer, and C6's contract is that the caller
-    treats that as "do not run", never as a guessed True.
+    nothing new to chew on never pays for the AFK round trip. `battery_gate`
+    (upower) and `signed_in_gate` (loginctl) are the same shape of cheap local
+    read, so they run beside the change gate, before AFK's round trip.
+    `away is None` means ActivityWatch could not answer, and the same
+    "unknown blocks, never a guessed yes" contract applies to all three
+    bool | None ports here — a gate that cannot answer is not a gate that
+    said yes.
     """
     if not change_gate():
         raise TickBlocked("change", "nothing changed since the last tick")
+    on_ac_power = battery_gate()
+    if on_ac_power is None:
+        raise TickBlocked("battery", "power state unknown — not assuming AC")
+    if not on_ac_power:
+        raise TickBlocked("battery", "running on battery")
+    signed_in = signed_in_gate()
+    if signed_in is None:
+        raise TickBlocked("signed_in", "session state unknown — not assuming signed in")
+    if not signed_in:
+        raise TickBlocked("signed_in", "no session is logged in")
     away = afk_gate()
     if away is None:
         raise TickBlocked("afk", "ActivityWatch cannot answer — not assuming away")
@@ -440,6 +481,14 @@ class DreamPorts:
     #: Repo-touching work this tick wants queued: (repo, title, instruction).
     repo_work: Callable[[], Sequence[tuple[str, str, str]]] = tuple
     now: Callable[[], datetime] = _utcnow
+    #: upower, faked in tests. True = on AC (or no battery); see check_gates.
+    battery_gate: Callable[[], bool | None] = _default_true
+    #: loginctl, faked in tests. True = a session is logged in.
+    signed_in_gate: Callable[[], bool | None] = _default_true
+    #: Tokens spent today, read from the runtime — never estimated.
+    daily_tokens_spent: Callable[[], float] = float
+    #: nanobot's split (R9): cron always reports, heartbeat only when actionable.
+    trigger: TriggerKind = TriggerKind.CRON
 
 
 @dataclass
@@ -457,6 +506,12 @@ class TickResult:
     approval_rate_alarm: bool = False
     review_findings: list[str] = field(default_factory=list)
     stopped_on_budget: bool = False
+    #: R7/R9 soft daily line crossed — the caller should run the cheaper/terser model.
+    terse_mode: bool = False
+    #: R9's one-proactive-item cap trimmed this many unprompted items this tick.
+    proactive_items_dropped: int = 0
+    #: nanobot's split: whether this tick actually speaks to the owner.
+    reported: bool = True
 
 
 def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickResult:
@@ -464,14 +519,31 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
     now = ports.now()
     ledger = CostLedger(config.cost_ceiling_usd, ports.cost_so_far)
     try:
-        check_gates(change_gate=ports.change_gate, afk_gate=ports.afk_gate, ledger=ledger)
+        check_gates(
+            change_gate=ports.change_gate,
+            afk_gate=ports.afk_gate,
+            ledger=ledger,
+            battery_gate=ports.battery_gate,
+            signed_in_gate=ports.signed_in_gate,
+        )
     except TickBlocked as blocked:
         return TickResult(ran=False, blocked_by=blocked.gate, detail=blocked.detail)
     except CostCeilingReached as over:
         return TickResult(ran=False, blocked_by="budget", detail=str(over))
 
+    budget = budget_for(config.dial)
+    daily_mode = daily_budget_mode(
+        ports.daily_tokens_spent(), budget, soft_ratio=config.daily_token_soft_ratio
+    )
+    if daily_mode == "blocked":
+        return TickResult(
+            ran=False,
+            blocked_by="daily_budget",
+            detail=f"{ports.daily_tokens_spent():.0f} of {budget.daily_tokens} daily tokens spent",
+        )
+
     state.tick_index += 1
-    result = TickResult(ran=True)
+    result = TickResult(ran=True, terse_mode=(daily_mode == "terse"))
     policy = MemoryPolicy(now=ports.now)
 
     # Guard (c) before anything is staged: an alarming approval rate is
@@ -493,6 +565,15 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
     except CostCeilingReached as over:
         result.stopped_on_budget = True
         result.detail = str(over)
+
+    # R9: cap what reaches the owner unprompted, never what the review dir
+    # already committed — proposals and repo-work lines are the unprompted
+    # surface; queued approvals are answered on request, not surfaced.
+    proactive = result.proposals + result.conductor_lines
+    _, result.proactive_items_dropped = cap_proactive_items(proactive, budget)
+    result.reported = should_report(
+        ports.trigger, actionable=bool(proactive or result.review_findings)
+    )
 
     state.last_tick_at = now
     return result
@@ -585,6 +666,8 @@ def _spec_search_step(
     if state.tick_index % config.spec_search_every_k != 0:
         return False
     ledger.check("spec_search")
+    tier = "review"
+    auto_approve = budget_for(config.dial).auto_approves(tier)
     loop_result = ports.spec_search.run()
     for edit in getattr(loop_result, "review_edits", ()):
         action = ports.approvals.queue_action(
@@ -596,7 +679,8 @@ def _spec_search_step(
                 "references": list(getattr(edit, "references", ()) or ()),
             },
             permission_key=f"spec_search:{getattr(edit, 'target', '')}",
-            tier="review",
+            tier=tier,
+            auto_approve=auto_approve,
         )
         result.approvals_queued.append(getattr(action, "id", ""))
     return True

@@ -35,6 +35,7 @@ from dream_tick import (
     state_to_json,
     suppression_page,
 )
+from trust import Dial, TriggerKind, budget_for
 
 NOW = datetime(2026, 9, 4, 3, 0, tzinfo=UTC)
 
@@ -204,6 +205,64 @@ def test_owner_present_blocks():
     assert caught.value.gate == "afk"
 
 
+def test_battery_gate_blocks_before_the_afk_round_trip():
+    """Same cheap-first ordering as change: a local upower read beats the AW round trip."""
+    afk_calls = []
+
+    def afk():
+        afk_calls.append(1)
+        return True
+
+    with pytest.raises(TickBlocked) as caught:
+        check_gates(
+            change_gate=lambda: True,
+            afk_gate=afk,
+            ledger=CostLedger(1.0, lambda: 0.0),
+            battery_gate=lambda: False,
+        )
+    assert caught.value.gate == "battery"
+    assert afk_calls == []
+
+
+def test_battery_gate_unknown_blocks_rather_than_assuming_ac():
+    with pytest.raises(TickBlocked) as caught:
+        check_gates(
+            change_gate=lambda: True,
+            afk_gate=lambda: True,
+            ledger=CostLedger(1.0, lambda: 0.0),
+            battery_gate=lambda: None,
+        )
+    assert caught.value.gate == "battery"
+    assert "not assuming AC" in caught.value.detail
+
+
+def test_signed_in_gate_blocks_when_no_session_is_logged_in():
+    with pytest.raises(TickBlocked) as caught:
+        check_gates(
+            change_gate=lambda: True,
+            afk_gate=lambda: True,
+            ledger=CostLedger(1.0, lambda: 0.0),
+            signed_in_gate=lambda: False,
+        )
+    assert caught.value.gate == "signed_in"
+
+
+def test_signed_in_gate_unknown_blocks_rather_than_assuming_signed_in():
+    with pytest.raises(TickBlocked) as caught:
+        check_gates(
+            change_gate=lambda: True,
+            afk_gate=lambda: True,
+            ledger=CostLedger(1.0, lambda: 0.0),
+            signed_in_gate=lambda: None,
+        )
+    assert caught.value.gate == "signed_in"
+
+
+def test_default_gates_preserve_the_pre_r9_behaviour():
+    """battery_gate and signed_in_gate default to a pass, so an old caller is unaffected."""
+    check_gates(change_gate=lambda: True, afk_gate=lambda: True, ledger=CostLedger(1.0, lambda: 0.0))
+
+
 def test_cost_ceiling_blocks_the_tick(tmp_path):
     result = run_tick(
         make_config(tmp_path, cost_ceiling_usd=0.10),
@@ -223,6 +282,114 @@ def test_ceiling_reached_mid_tick_stops_where_it_is(tmp_path):
     assert result.stopped_on_budget is True
     assert result.briefing_commit is not None
     assert ports.anneal.calls == []
+
+
+# --------------------------------------------------------------------------
+# R7/R9: the trust dial, the daily soft line, proactive items, reporting
+# --------------------------------------------------------------------------
+
+
+def test_from_dial_fills_the_per_tick_ceiling_from_the_table(tmp_path):
+    config = TickConfig.from_dial(
+        Dial.OBSERVER, conductor_path=tmp_path / "Conductor.md", review_dir=tmp_path / "review"
+    )
+    assert config.cost_ceiling_usd == budget_for(Dial.OBSERVER).per_tick_ceiling_usd
+    assert config.dial is Dial.OBSERVER
+
+
+def test_daily_budget_hard_stop_blocks_before_any_step_runs(tmp_path):
+    config = make_config(tmp_path, dial=Dial.OBSERVER)
+    ports = make_ports(tmp_path, daily_tokens_spent=lambda: budget_for(Dial.OBSERVER).daily_tokens)
+    result = run_tick(config, ports, TickState())
+    assert result.ran is False
+    assert result.blocked_by == "daily_budget"
+
+
+def test_crossing_the_soft_daily_line_sets_terse_mode_without_blocking(tmp_path):
+    budget = budget_for(Dial.ASSISTANT)
+    config = make_config(tmp_path, dial=Dial.ASSISTANT)
+    ports = make_ports(tmp_path, daily_tokens_spent=lambda: budget.daily_tokens * 0.9)
+    result = run_tick(config, ports, TickState())
+    assert result.ran is True
+    assert result.terse_mode is True
+
+
+def test_under_the_soft_line_is_not_terse(tmp_path):
+    budget = budget_for(Dial.ASSISTANT)
+    config = make_config(tmp_path, dial=Dial.ASSISTANT)
+    ports = make_ports(tmp_path, daily_tokens_spent=lambda: budget.daily_tokens * 0.1)
+    result = run_tick(config, ports, TickState())
+    assert result.terse_mode is False
+
+
+def test_proactive_items_are_capped_at_one_even_with_a_proposal_and_a_repo_line(tmp_path):
+    """Assistant's table entry allows one; a proposal plus a conductor line is two."""
+    config = make_config(tmp_path, dial=Dial.ASSISTANT)
+    ports = make_ports(
+        tmp_path,
+        repo_work=lambda: [("~/Documents/GitHub/hai-os", "Retry it", "Read RULES.md first.")],
+    )
+    result = run_tick(config, ports, TickState())
+    assert len(result.proposals) == 1 and len(result.conductor_lines) == 1
+    assert result.proactive_items_dropped == 1
+
+
+def test_observer_dial_drops_every_proactive_item(tmp_path):
+    config = make_config(tmp_path, dial=Dial.OBSERVER)
+    ports = make_ports(tmp_path)
+    result = run_tick(config, ports, TickState())
+    assert len(result.proposals) == 1
+    assert result.proactive_items_dropped == 1
+
+
+def test_heartbeat_stays_quiet_with_nothing_actionable(tmp_path):
+    config = make_config(tmp_path)
+    ports = make_ports(
+        tmp_path,
+        trigger=TriggerKind.HEARTBEAT,
+        traces=FakeTraceStore([]),
+        reviewer=ReviewPass(generator_family="nemotron"),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.episodes == []
+    assert result.reported is False
+
+
+def test_heartbeat_speaks_once_there_is_a_proposal(tmp_path):
+    config = make_config(tmp_path)
+    ports = make_ports(tmp_path, trigger=TriggerKind.HEARTBEAT)
+    result = run_tick(config, ports, TickState())
+    assert result.proposals
+    assert result.reported is True
+
+
+def test_cron_reports_even_with_nothing_actionable(tmp_path):
+    config = make_config(tmp_path)
+    ports = make_ports(tmp_path, trigger=TriggerKind.CRON, traces=FakeTraceStore([]))
+    result = run_tick(config, ports, TickState())
+    assert result.reported is True
+
+
+def test_spec_search_auto_approve_follows_the_dial(tmp_path):
+    config = make_config(tmp_path, dial=Dial.PARTNER, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+    )
+    run_tick(config, ports, TickState())
+    assert approvals.queued[0]["auto_approve"] is True
+
+    config = make_config(tmp_path, dial=Dial.ASSISTANT, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+    )
+    run_tick(config, ports, TickState())
+    assert approvals.queued[0]["auto_approve"] is False
 
 
 # --------------------------------------------------------------------------
