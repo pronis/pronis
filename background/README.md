@@ -50,12 +50,29 @@ switch to a cheaper model. `TriggerKind` (`heartbeat` / `cron`, on
 heartbeat only when the tick actually has a proposal, a repo-work line, or a
 review finding to show (nanobot's split).
 
-## BG3
+## BG3 — the job manifest (`jobs.toml`, `runner.py`)
 
-BG3 has not landed (its conductor line is parked), so the tick is registered by
-`dream.toml`'s own schedule. When BG3's `jobs.toml` exists this becomes one
-manifest entry and the schedule block comes out — one registration mechanism,
-not two:
+`jobs.toml` is the general registration mechanism BG1 (dream-tick, hardcoded
+into `dream.toml`'s schedule) had no sibling for. Each entry names a job id,
+its owning repo, an entrypoint relative to that repo, a trigger
+(`idle` / `cron` / `event`), and which of BG2's gates it needs
+(`afk`, `change`, `battery`, `signed-in`, `soft-budget`).
+
+`runner.py` reads the manifest; for each `idle` job it calls
+`check_job_gates`, which reuses `dream_tick.check_gates` and
+`trust.daily_budget_mode` rather than reimplementing their `bool | None`
+contract — no job gets to invent its own gate logic. On a pass it
+subprocess-invokes `<repo>/<entrypoint>` inside that repo's own venv
+(falling back to the current interpreter when no `.venv` exists) and never
+imports the job's code, so a job's real dependencies (hai-voice V2's
+onnx-asr) never touch this directory's stdlib-only environment. `cron`/
+`event` jobs run ungated by `run_job` — their own trigger mechanism owns
+when they fire.
+
+`dream.toml`'s own `[operator.schedule]` block still registers dream-tick
+directly; folding it into `jobs.toml` as the `dream-tick` entry below is a
+follow-up, not part of this landing, since dream-tick runs in-process
+through OpenJarvis's `TaskScheduler` rather than as a standalone script today.
 
 ```toml
 [jobs.dream-tick]
@@ -63,4 +80,10 @@ repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/dream_tick.py"
 trigger = "idle"
 gates = ["afk", "change", "soft-budget"]
+
+[jobs.voice-transcribe]
+repo = "hai-voice"
+entrypoint = "scripts/transcribe_queue.py"
+trigger = "idle"
+gates = ["afk", "battery", "soft-budget"]
 ```

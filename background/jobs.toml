@@ -1,0 +1,20 @@
+# BG3: the job manifest `runner.py` reads. Registering a job here — even one
+# whose entrypoint needs real dependencies `background/`'s stdlib-only
+# environment can never hold, like hai-voice's onnx-asr — never touches
+# runner.py or duplicates BG1's gate-calls (dream_tick.check_gates,
+# trust.daily_budget_mode). `repo` is a name resolved under
+# `~/Documents/GitHub/` or an absolute/`~`-rooted path; `entrypoint` is
+# relative to `repo`. Gate names: "afk", "change", "battery", "signed-in",
+# "soft-budget" — see runner.py's `check_job_gates`.
+
+[jobs.dream-tick]
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/dream_tick.py"
+trigger = "idle"
+gates = ["afk", "change", "soft-budget"]
+
+[jobs.voice-transcribe]
+repo = "hai-voice"
+entrypoint = "scripts/transcribe_queue.py"
+trigger = "idle"
+gates = ["afk", "battery", "soft-budget"]
