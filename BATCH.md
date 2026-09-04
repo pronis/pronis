@@ -348,3 +348,187 @@ streaming (15 passed). Whole `tests/acp/`: 58 passed, 1 skipped.
    agent process, permission-gated the same as a local tool call). Whether
    that belongs in the threat model or is out of scope for the week is a
    scope call, not a task's.
+
+## Batch 3 — machine, memory and background lanes (2026-09-04)
+
+Gate: `./.conductor-check` closes with `OK: pytest machine background memory`
+(273 passed in 3.79s, EvolveJarvis venv). Run again after the one fix below:
+same closing line.
+
+### What landed
+
+| commit | what |
+|---|---|
+| `fe77129` | `memory/memory_policy.py` — W2's provenance gate on instruction-grade memory |
+| `61525ee` | `background/dream.toml` + `dream_tick.py` — BG1, the dream operator |
+| `65399e2` | `background/trust.py` — R7/R9 trust dial, soft daily budget, battery/signed-out gates |
+| `3c34db9` | `background/jobs.toml` + `runner.py` — BG3, the job manifest |
+| `0c15491` | `machine/policy/hooks_policy.py` — P1, the layered `hooks.json` evaluator |
+| `60b28f9` | `machine/evals/` — eval harness for Blueprint slot 12 item 3 |
+| `c051dc4` | `machine/alignment/proposals/{SOUL,USER}.md` — AL2 |
+| `37ba91e` | `machine/alignment/{seed,habit_diary}.py` — AL3 seeding + habit diary |
+| `6977a96` | `machine/BACKUP-RESTORE.md` — D3 |
+| `73ecc58` | `machine/TIINY.md` — D2 |
+| `64e7e7c` | `machine/boot/` units + `haictl.py` — D4 |
+| `feb4583` | `machine/doctor/` — D5, `hai-doctor` + `hai-smoke` |
+| `7bfd914` | `machine/install/install.sh` — D6, one-command installer |
+| `f82b2a4` | `SYSTEM.md`, `docs/ARCHITECTURE.md`, `machine/system/system_map.py` |
+| `153560c` | `machine/self-change/` — KN4 skill + `propose-change.py` |
+| this commit | contract-test fallback path fix; this report |
+
+### Re-verified after every later commit
+
+Every observable below was re-run at HEAD `153560c`, i.e. after all fifteen
+commits, not at the commit that wrote it.
+
+- **W2 memory policy — holds.** `pytest memory` → `27 passed in 0.02s`.
+- **BG1 dream operator — holds.** `pytest background/test_dream_tick.py` →
+  `41 passed in 0.69s` (the file has grown with R7/R9's additions since BG1
+  wrote 26).
+- **R7/R9 trust dial — holds.** `pytest background/test_trust.py` →
+  `7 passed in 0.01s`, and the dial reaches the tick: a `Dial.PARTNER` tick
+  below runs at `ceiling=1.00`, off `TickConfig.from_dial`, with no ceiling
+  passed by hand.
+- **BG3 job manifest — holds.** `pytest background/test_runner.py` →
+  `11 passed in 0.09s`.
+- **P1 hooks evaluator — holds.** `pytest machine/policy/test_hooks_policy.py`
+  → `12 passed in 0.63s`.
+- **Eval harness — holds.** `pytest machine/evals/test_evals.py` →
+  `12 passed in 1.54s` (1.5s is the scripted `http.server` endpoint, not mocks).
+- **AL2 SOUL/USER drafts — holds.** `pytest machine/alignment/test_alignment.py`
+  → `5 passed in 0.07s`, against the fork's real `SystemPromptBuilder`.
+- **AL3 seeding + habit diary — holds.** `test_seed.py` `8 passed in 0.01s`,
+  `test_habit_diary.py` `8 passed in 0.01s`.
+- **D4 boot units + haictl — holds.** `pytest machine/boot/test_haictl.py` →
+  `15 passed in 0.01s`.
+- **D5 doctor + smoke — holds, including the real run.**
+  `pytest machine/doctor/test_doctor.py` → `28 passed in 0.03s`, and
+  `./machine/doctor/hai-smoke` re-run on this box closes with
+  `hai-smoke: OK — context,senses,surface all up` in 11s — `context :18701 up
+  — GET http://127.0.0.1:18701/healthz -> 200 ok`, `senses :18702 up — …
+  200 {"ok": true, "pending": 0}`, `surface :18700 up — … 426 Failed to open a
+  WebSocket connection` (the WS server answering an HTTP GET, which is the
+  probe's up condition).
+- **D6 installer — holds.** `pytest machine/install/test_install.py` →
+  `6 passed in 0.59s`; `bash machine/install/install.sh --dry-run` prints all
+  six steps and closes `hai-install: dry run complete — nothing was written`,
+  with `git status --porcelain` empty after it.
+- **SYSTEM.md map — holds.** `pytest machine/system/test_system_map.py` →
+  `32 passed in 0.11s`; `system_map.py check` exits 0 and prints the eleven-row
+  table with every port matching RULES.md.
+- **KN4 self-change — holds.** `pytest machine/self-change/test_propose_change.py`
+  → `16 passed in 0.03s`; `propose-change.py --self-check` exits 0 printing the
+  parked line; and hai-research's real gate re-run against
+  `hai_research.vetter.vet(SKILL.md, {propose-change.py})` returns clean at 947
+  tokens of a 2500 budget.
+- **D2 and D3 are docs-only** (`machine/TIINY.md`, `machine/BACKUP-RESTORE.md`);
+  both files are present and the gate they named (`.conductor-check`) passes.
+- **Contract tests still green against evolve HEAD.**
+  `pytest machine/contracts` → `45 passed in 0.26s`, with `openjarvis`
+  resolving to `~/Documents/GitHub/EvolveJarvis/src/openjarvis/__init__.py` at
+  fork HEAD `9a58a09d` — the state of the engine after batches 1–2.
+
+Two bookkeeping numbers in `PROGRESS.md` do not reconcile, and are recorded
+rather than corrected: R7/R9's line claims "34 new tests" where its own
+98 → 120 gate delta is 22, and AL3's claims "21 new tests" where its 160 → 176
+delta is 16. The test files themselves pass; only the counts in the prose are
+inflated.
+
+### Fix in this commit
+
+`machine/contracts/conftest.py` fell back to
+`~/Documents/GitHub/.wt/evolve/src` when `openjarvis` is not importable — the
+worktree RULES.md records as dropped on 2026-09-04. That directory still exists
+on disk as an orphan copy (byte-identical to the live fork's `src` today,
+`diff -rq -x __pycache__` empty), so the fallback would silently test a frozen
+tree the day the engine lane commits again. Repointed at
+`~/Documents/GitHub/EvolveJarvis/src`. The gate never took that branch — the
+venv's editable install answers first — so no result above changes.
+
+### Integration check across the batch
+
+- **One BG1 tick, all fakes, W2 + R7/R9 in the loop — runs.** A `Dial.PARTNER`
+  tick driven off `TickConfig.from_dial` with the test fakes: gates pass in
+  cost order, `ran=True blocked=None ceiling=1.00`; the wrap lands
+  (`WrapResult(landed=True, degraded=False)`); the briefing is written and
+  committed to the review dir (3 commits in it); the reflection pass produces
+  1 staged proposal through W2's `MemoryPolicy` and installs no
+  instruction-grade cell; `spec_search` runs and queues 1 approval; the
+  conductor file receives exactly `- [/] hai-os | tighten the doctor probe |
+  one line, gate must pass`, parked; R9's cap drops 1 proactive item; the
+  approval-rate alarm fires on 12 consecutive approvals.
+- **P1's hooks are not in that loop.** `dream_tick.py` imports `memory_policy`
+  and `trust`; it does not import `hooks_policy`, and there is no seam in the
+  tick where a hook verdict is consulted. That matches P1's own scope (it was
+  built as the call shape for E1's callback and E12's policy, "zero engine
+  changes") — it is a gap between components, not a regression. Driven by hand
+  over the tick's own output, the evaluator decides correctly: the tick's
+  conductor-append command → `allow (layer=project)`, a vault write →
+  `deny (layer=project)`. Wiring the tick's shell-shaped actions through
+  `hooks_policy.evaluate` is a one-seam change nobody has been asked for yet.
+- **`hai-doctor` runs and its JSON twin parses.** Eleven parts, one line each;
+  `json.load(machine/doctor/last.json)` gives `['generated_at', 'parts']` with
+  11 parts. Exit 1 here because the five networked parts answer
+  `Connection refused` — a task sandbox has its own network namespace, so that
+  reading is about the sandbox and not about the box. `hai-smoke`, which starts
+  the sidecars inside its own call, gets all three up.
+- **`install.sh --dry-run` prints and writes nothing** (above), including the
+  correct "has no origin remote (Syncthing checkout) — left as is" for all
+  eight repos and the "config exists and does not name the proxy — not
+  overwritten" branch.
+
+### Unverified, and why
+
+- **No systemd unit has ever been started.** `systemd-analyze verify` cannot
+  run in a task sandbox and `systemctl --user` would touch the owner's live
+  session bus, so D4's nine units are lint-unchecked and unbooted;
+  `hai-doctor` exiting 0 against a fully booted box remains a review-day step.
+- **`install.sh` has never run for real against the owner's `$HOME`** — only
+  its dry run and `test_install.py`'s fake-`$HOME` run.
+- **`hai-doctor`'s five networked probes are untested against live services**
+  from here, for the network-namespace reason above.
+- **The eval harness has never been run against a real model.** Its tests drive
+  a scripted `http.server`; the Nemotron 3 Nano runs RULES.md pins for D2/AL1
+  have not happened.
+- **AL2/AL3's SOUL, USER and SEEDING drafts are proposals only** — nothing was
+  installed into `~/.openjarvis`, and no habit diary has real entries.
+- **`background/runner.py` has never run a real job**; `dream-tick` has never
+  run against the real anneal, Obsidian or ActivityWatch.
+
+### What later batches may rely on
+
+- **The tick's port shape is settled**: every seam is a callable passed into
+  `DreamPorts`, and a gate that cannot answer returns `None`, which blocks.
+  Any new gate a later lane adds should be `Callable[[], bool | None]` and go
+  through `check_gates`, not around it.
+- **`TickConfig.from_dial(dial, …)` is the one place a ceiling comes from** —
+  no later caller should pass `cost_ceiling_usd` by hand.
+- **W2's `MemoryPolicy` is the only path to instruction-grade memory**, and it
+  is stdlib-only precisely so a background pass can import it. Refusals arrive
+  as a staged, 30-day-expiring proposal, not an exception to swallow.
+- **`hooks_policy.evaluate(Action, LayerPaths)` is the whole policy call**, and
+  it works on any command string — a later lane wiring the engine, the tick or
+  a sidecar to owner policy should call it rather than re-reading `hooks.json`.
+- **`SYSTEM.md` + `system_map.py index` is the map of record**, and
+  `docs/ARCHITECTURE.md` is the template each sidecar fills in its own gate
+  task. A batch that adds a component updates `SYSTEM.md` in the same commit.
+- **`hai-doctor --require <parts>` is the composition's readiness check** —
+  a later boot or installer step should call it rather than probing ports.
+
+### Decisions only the owner can take
+
+1. **Whether BG1's tick should consult P1's hooks policy before its
+   shell-shaped actions** (the conductor append, the review-dir git commits).
+   It is a small seam, but it changes what an unattended tick is allowed to do
+   without asking, which is a trust-boundary call.
+2. **First real boot**: run `machine/boot/install.sh`, `systemctl --user start
+   hai.target`, then `hai-doctor` on the live session — nothing in the batch
+   can do it, and everything in D4/D5/D6 stays theory until it happens.
+3. **Whether `install.sh` may write `~/.openjarvis/config.toml`** when a config
+   already exists naming another host. Today it refuses and prints two lines to
+   paste; that is the safe default, not necessarily the wanted one.
+4. **Which model backs the evals and the tick** — RULES.md pins Nemotron 3 Nano
+   as the default, and Tiiny's own model is still open (D2). Until one is
+   chosen and pulled, `machine/evals/run.py` has nothing to score.
+5. **Whether the eval harness needs a judge model** rather than the fixed
+   keyword match its README names as the open decision.
