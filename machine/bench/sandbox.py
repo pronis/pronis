@@ -1,0 +1,106 @@
+"""The shared bwrap runner: a writable repo copy, nothing of his mounted beside it.
+
+Lifted from conductor's recipe (`conductor.py` `SANDBOX` / `ALLOWED_DOMAINS`),
+which confines a child's writes to one repo and gates its network to an
+allowlist. Two honest limits carried over from the research note:
+
+- bwrap itself cannot filter egress by host — `--unshare-net` is all or nothing.
+  An allowlist therefore means "network is open at the namespace layer, and the
+  list is handed to the proxy the child is pointed at"; the protection that
+  actually holds is the mount set, which contains no credential to steal.
+- bwrap cannot nest, so nothing here execs under a conductor task's own sandbox.
+  Tests assert the argv this builds; live execution belongs to the unsandboxed
+  runtime (`RULES.md`, "Tool notes").
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Iterable, Mapping, Sequence
+
+# Merged-/usr layout (this box, Ubuntu): the toolchain is one read-only bind and
+# four symlinks, so the argv does not vary with the host it is built on.
+RO_BIND = ("/usr", "/etc")
+SYMLINK = (("usr/bin", "/bin"), ("usr/sbin", "/sbin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64"))
+# Never in the mount set, at any depth. The benchmark replays his own prompts
+# against other vendors' models; a transcript's repo path is attacker-adjacent
+# input, so the refusal is checked rather than assumed.
+DENIED = (
+    ".claude",
+    ".claude-conductor",
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".config",
+    "Documents/vault",
+    "Documents/company-vault",
+    "Documents/ingram",
+    "Documents/GitHub/sandbox-office-vault",
+)
+SANDBOX_ROOT = "/repo"
+
+
+class SandboxRefused(Exception):
+    """The requested mount set would expose something that must never be inside."""
+
+
+def denied_root(path: Path) -> str | None:
+    """The `DENIED` entry `path` sits in, if any — named, never a bare bool."""
+    resolved = Path(path).expanduser().resolve()
+    home = Path.home().resolve()
+    for name in DENIED:
+        root = home / name
+        if resolved == root or root in resolved.parents:
+            return str(root)
+    return None
+
+
+def bwrap_argv(
+    cmd: Sequence[str],
+    repo_copy: Path,
+    egress_allowlist: Iterable[str] = (),
+    *,
+    env: Mapping[str, str] | None = None,
+) -> list[str]:
+    """The argv that runs `cmd` over a writable `repo_copy` and nothing else."""
+    repo_copy = Path(repo_copy).expanduser().resolve()
+    exposed = denied_root(repo_copy)
+    if exposed:
+        raise SandboxRefused(f"{repo_copy} is inside {exposed}, which is never mounted")
+    allowlist = [host for host in egress_allowlist]
+
+    argv = ["bwrap", "--die-with-parent", "--new-session"]
+    for ns in ("user", "ipc", "pid", "uts", "cgroup"):
+        argv += [f"--unshare-{ns}"]
+    if not allowlist:
+        argv += ["--unshare-net"]
+    argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    for path in RO_BIND:
+        argv += ["--ro-bind", path, path]
+    for target, link in SYMLINK:
+        argv += ["--symlink", target, link]
+    argv += ["--bind", str(repo_copy), SANDBOX_ROOT, "--chdir", SANDBOX_ROOT]
+    argv += ["--clearenv", "--setenv", "PATH", "/usr/bin:/bin:/usr/sbin:/sbin"]
+    # HOME on the tmpfs: the child gets a writable home that is discarded with
+    # the sandbox, instead of a bind of the real one.
+    argv += ["--setenv", "HOME", "/tmp"]
+    if allowlist:
+        # Read by the egress proxy the child is pointed at, not by bwrap.
+        argv += ["--setenv", "HAI_BENCH_EGRESS_ALLOWLIST", ",".join(allowlist)]
+    for key, value in sorted((env or {}).items()):
+        argv += ["--setenv", key, value]
+    return argv + ["--", *cmd]
+
+
+def bwrap_run(
+    cmd: Sequence[str],
+    repo_copy: Path,
+    egress_allowlist: Iterable[str] = (),
+    *,
+    env: Mapping[str, str] | None = None,
+    timeout: int | None = None,
+) -> subprocess.CompletedProcess:
+    """Run `cmd` under bwrap. Unsandboxed callers only — bwrap cannot nest."""
+    argv = bwrap_argv(cmd, repo_copy, egress_allowlist, env=env)
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
