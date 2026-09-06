@@ -49,12 +49,19 @@ class SandboxRefused(Exception):
 
 
 def denied_root(path: Path) -> str | None:
-    """The `DENIED` entry `path` sits in, if any — named, never a bare bool."""
+    """The `DENIED` entry `path` sits in or over, if any — named, never a bare bool.
+
+    `root.resolve()` follows a symlinked denied dir (e.g. a stow/chezmoi
+    `~/.config -> ~/dotfiles/config`) to the same real path `resolved` already
+    followed. `resolved in root.parents` catches the reverse containment: a
+    requested path that is an ancestor of a denied root would still mount that
+    root at some depth once bound.
+    """
     resolved = Path(path).expanduser().resolve()
     home = Path.home().resolve()
     for name in DENIED:
-        root = home / name
-        if resolved == root or root in resolved.parents:
+        root = (home / name).resolve()
+        if resolved == root or root in resolved.parents or resolved in root.parents:
             return str(root)
     return None
 
@@ -70,7 +77,7 @@ def bwrap_argv(
     repo_copy = Path(repo_copy).expanduser().resolve()
     exposed = denied_root(repo_copy)
     if exposed:
-        raise SandboxRefused(f"{repo_copy} is inside {exposed}, which is never mounted")
+        raise SandboxRefused(f"{repo_copy} is inside or over {exposed}, which is never mounted")
     allowlist = [host for host in egress_allowlist]
 
     argv = ["bwrap", "--die-with-parent", "--new-session"]
