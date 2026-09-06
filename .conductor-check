@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 PY="$HOME/Documents/GitHub/EvolveJarvis/.venv/bin/python"
 [ -x "$PY" ] || { echo "FAIL: evolve venv missing at $PY"; exit 1; }
 "$PY" -c 'import pytest' 2>/dev/null || { echo "FAIL: $PY has no pytest — repair with: uv pip install --python \"$PY\" 'pytest>=8' 'pytest-asyncio>=0.24'"; exit 1; }
-"$PY" -c 'import openjarvis' 2>/dev/null || { echo "FAIL: $PY has no openjarvis — repair with: uv pip install --python \"$PY\" 'pytest>=8' 'pytest-asyncio>=0.24'"; exit 1; }
+"$PY" -c 'import openjarvis' 2>/dev/null || { echo "FAIL: $PY has no openjarvis — repair with: uv pip install --python \"$PY\" -e \"$HOME/Documents/GitHub/EvolveJarvis\""; exit 1; }
 dirs=""
 for d in machine background memory; do [ -d "$d" ] && dirs="$dirs $d"; done
 if [ -z "$dirs" ]; then echo "OK: no python dirs yet — nothing to gate"; exit 0; fi
