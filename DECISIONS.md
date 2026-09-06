@@ -1,0 +1,293 @@
+# Decisions — what is still open, and what is a knob
+
+This file is for whoever owns this system next. It is not a changelog and not a
+roadmap. It collects the choices that were deliberately left open, the ones that
+were made provisionally and can be reversed, and the ones nobody but the person
+sitting at the machine can make at all.
+
+Read it if you are about to change behaviour and want to know whether you are
+resolving an open question or overruling a decision someone already took.
+
+Every entry names the file that would change. If an entry and the code disagree,
+the code is right and the entry is stale — fix the entry.
+
+## How to read an entry
+
+Each one says three things: **what happens today**, **what the alternative would
+cost**, and **who can decide**. That last field is the important one. Some of
+these are ordinary engineering calls that any competent owner can settle in an
+afternoon. Others cannot be settled by anyone without physical access to the
+machine, a credential, or a licence opinion — those are marked *owner only*, and
+an agent working unattended must not resolve them by guessing.
+
+There are three kinds of entry:
+
+- **Knob** — already configurable. The default is a choice, not a law. Change it
+  in config and nothing breaks.
+- **Open** — genuinely undecided. Somebody has to pick, and the code currently
+  does the safest available thing while waiting.
+- **Owner only** — needs credentials, hardware, a real corpus, or a legal
+  opinion. No amount of engineering effort substitutes.
+
+## A. Knobs — configurable today
+
+The system is configured in three places, and a new owner should learn them in
+this order.
+
+**Environment variables** are the primary surface. Roughly thirty are read
+across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
+
+| Variable | What it controls | Default |
+| --- | --- | --- |
+| `HAI_CONTEXT_UPSTREAM` | Which model server the context proxy forwards to | `http://127.0.0.1:8080` |
+| `HAI_CONTEXT_WINDOW` | The context budget the proxy plans against | see `hai-context/src/hai_context/config.py` |
+| `HAI_CONTEXT_LOCAL_ONLY` | Refuse every non-local call outright | off |
+| `HAI_CLOUD_DAY_USD` / `HAI_CLOUD_TASK_USD` | Hard spend caps on cloud escalation | 5.00 / 1.00 USD |
+| `HAI_CLOUD_BASE_URL` | The cloud provider endpoint | OpenRouter |
+| `HAI_CLOUD_CREDENTIAL` | The credential filename to read the key from | `openrouter` |
+| `HAI_INSTRUCTION_TIER` | Which instruction tier the proxy assembles | see `policy.py` |
+
+**Config files** carry the structured settings: `hai-os/background/jobs.toml`
+and `dream.toml` for background work, `hai-os/machine/alignment/config.example.toml`
+for the identity and habit machinery, `hai-context/examples/config.toml` and
+`memory.toml` for the proxy and its memory backends, and
+`hai-research/config/prospect.toml` for research scanning.
+
+**Compiled-in constants** are the third tier, and they are compiled in on
+purpose. The clearest example is the window-class blocklist in
+`hai-hands/src/hai_hands/blocklist.py`, which has no owner-facing knob by
+design: an allow/deny file is a thing the owner would have to learn and
+maintain, so it waits for a real need rather than being added on suspicion.
+If you find yourself wanting to edit one of these, that wanting is the signal
+that it should become a knob — see the open entry below.
+
+### A.1 The cloud spend caps are placeholders
+
+**Today:** `hai-context/src/hai_context/cloud.py` sets `DEFAULT_PER_DAY_USD = 5.0`
+and `DEFAULT_PER_TASK_USD = 1.0`, and `DEFAULT_ROUTES` pins a small model table.
+Those numbers were chosen by an agent building the lane, not by anyone deciding
+what they were willing to spend.
+
+**Alternative:** any other numbers. They are already env-overridable, so this
+costs nothing to change.
+
+**Who:** owner only. What a person is willing to spend, and on which models, is
+not an engineering question.
+
+## B. Open decisions
+
+### B.1 The ledger detects tampering but nothing refuses on it
+
+**Today:** `hai-context/src/hai_context/ledger.py` hash-chains the `cloud_calls`
+rows, so a deleted or edited row is detectable through `Ledger.verify()`. The
+chain is real — a clean three-row chain reports no tampering, and deleting the
+middle row makes `verify()` name the row after it. But the ledger is also the
+budget's own enforcement input: `spent_today()` and `over_cap()` read the same
+rows. So deleting a row does not merely hide a call, it grants budget.
+
+**The decision that was taken, and why:** detection reports, it does not refuse.
+A verifier wired to hard-fail `over_cap()` would turn a single false positive
+into a system that cannot escalate to a cloud model at all — worse than the
+tampering it guards against.
+
+**The decision that is still open:** whether refusing should become a knob for
+an owner who wants it. Some deployments would rather fail closed. That would be
+a config flag with a documented default of report, not a change of default.
+
+**Who:** any owner, but read the "tamper-evidence, not tamper-proofing" note in
+that module's docstring first. Anything that can write the SQLite file can also
+recompute the whole chain. What the chain buys is that a *targeted* edit stops
+being invisible, which addresses the realistic failure here — a component
+quietly trimming its own spend — and not a determined attacker with disk access.
+
+### B.2 Whether the context proxy enforces its own budget
+
+**Today:** an over-budget assembly is forwarded, and the model server is left to
+refuse it. `policy.over_budget()` reports but does not block.
+
+**Alternative:** enforce locally. That makes `over_budget()` load-bearing on the
+chat path and starts rejecting requests that currently succeed against a server
+whose real window is larger than `HAI_CONTEXT_WINDOW` says.
+
+**Who:** any owner. This is a real behaviour change and should be a knob if it
+lands.
+
+### B.3 Whether eviction trims the outgoing prompt
+
+**Today:** eviction governs what the scroll tracks, not what crosses the wire.
+The two are deliberately different things.
+
+**Alternative:** make them the same, so the proxy edits the caller's own request
+body. That is visible behaviour change for any client, and it is the kind of
+surprise a transparent proxy is supposed to avoid.
+
+**Who:** any owner. Default should stay off if it is built.
+
+### B.4 Whether the blocklist becomes an owner-editable file
+
+**Today:** compiled in, no knob (`hai-hands/src/hai_hands/blocklist.py`).
+
+**Alternative:** a user-editable allow/deny file. The cost is not the code, it
+is that the owner now has a file they must understand and keep correct, and a
+wrong entry silently widens what the desktop-control hand may type into.
+
+**Who:** any owner, when a real need appears rather than on suspicion.
+
+### B.5 Whether ambient senses may ever escalate
+
+**Today:** `hai-senses` sets `escalate: 1.01` for the ActivityWatch and file
+watchdog adapters, meaning never.
+
+**Alternative:** let ambient signals raise attention on their own. This is a
+policy call about what the system is allowed to interrupt you for, not a
+threshold to tune.
+
+**Who:** owner only.
+
+### B.6 Whether triage scoring stays a passthrough
+
+**Today:** the triage band is chosen from the urgency the adapter stamped.
+
+**Alternative:** a real scorer using content, sender trust and time of day. That
+is a separate component, and its shape depends on what the owner wants
+prioritised.
+
+**Who:** owner only, for the shape; any owner for the implementation.
+
+### B.7 Two speech-to-text engines in one sidecar
+
+**Today:** `hai-voice` runs faster-whisper for one capability and Parakeet for
+the other, because faster-whisper wants CUDA/cuDNN on its loader path even when
+running CPU-only.
+
+**Alternative:** consolidate on Parakeet, removing a dependency and a concept,
+and accept its 25 languages instead of Whisper's 99.
+
+**Who:** any owner. This is exactly the sort of call the "simplicity at the
+owner's surface" rule wants made deliberately rather than left to accrete.
+
+### B.8 Whether the voice turn needs a real-time transport
+
+**Today:** file-at-both-ends, deliberately not Pipecat or RealtimeSTT.
+
+**Alternative:** a live microphone turn, which means adopting one of those
+behind the same seams. It is a dependency decision, not a feature toggle.
+
+**Who:** any owner.
+
+### B.9 One note per conversation, or one per person
+
+**Today:** `hai-texting` writes one note per conversation, so the same person's
+messages on three platforms land in three separate notes.
+
+**Alternative:** merge per person across platforms. That is a format change to
+already-written notes, not a setting.
+
+**Who:** owner only — it depends on how they actually read them.
+
+### B.10 Whether the surface ships on X11 only
+
+**Today:** the GTK window targets X11. The Wayland path needs `gtk-layer-shell`
+and a different anchoring story, and nobody has recorded which session type the
+owner actually runs.
+
+**Alternative:** build the Wayland path. See also D.1 — the hand has the same
+split for a harder reason.
+
+**Who:** owner only, since it depends on their desktop.
+
+### B.11 Whether a sandbox that cannot start an X server should be handed GUI work
+
+**Today:** the only real-display assertion in `hai-hands` is observable to the
+unsandboxed gate and to nobody else. An agent working in a sandbox cannot see
+whether the thing it built actually draws.
+
+**Alternative:** stop routing GUI verification to sandboxed workers, or give
+them a display. This is a workflow decision about how work is handed out, and
+it affects every future task in that repo.
+
+**Who:** any owner.
+
+## C. Contract questions still unanswered
+
+These came out of building against the specs and change the specs themselves,
+so they are contract changes rather than implementation choices.
+
+- **The ledger event carrier.** Using `ACTIVITY_SNAPSHOT` / `ACTIVITY_DELTA`
+  instead of `CUSTOM` is recommended with reasons in the batch report, but it
+  changes the spec's mapping table.
+- **Two mapping-table corrections that follow from the engine as built.**
+  `toolCallId` and `toolCallName` are not on the bus, and `INFERENCE_START`
+  cannot be attributed to a thread. Either the table is amended or the engine
+  changes.
+- **Whether the second chat surface is in scope.** `POST /v1/agents/{agent_id}/messages`
+  is a differently-shaped chat source that the surface does not consume.
+- **Whether the security invariant suite is extended** to the approval-policy
+  and credential-audit layers, and to the ACP permission policy, or whether
+  their own patch-local tests are treated as sufficient.
+
+## D. Owner only — no engineering path around these
+
+### D.1 The Wayland hand needs root once
+
+`ydotool` writes to a uinput device, which needs a udev rule or group
+membership — that is sudo on the machine, one time. Until that call is made,
+the desktop-control hand is X11 only. `hai-hands/docs/wayland.md` records the
+full path in detail so that whoever makes the call is not designing from
+scratch; nothing in it is implemented, on purpose.
+
+### D.2 Every first live run
+
+Several components have never been run against the real thing, only against
+fixtures, because a task or an agent may not hold a credential or open a
+private corpus:
+
+- the first run against a live engine, which needs the shared token file;
+- the first real-corpus run of the texting importer, whose runbook has only
+  ever been exercised against fixtures;
+- the first real-vault run of the research connector, which needs the vault
+  path and an API token;
+- the first real cloud call, which needs a provider key.
+
+### D.3 The wake word is a licence question
+
+Ship openWakeWord's CC-BY-NC-SA weights, train a model from scratch, or stay
+always-awake behind push-to-talk. Nothing depends on the answer yet, so it is
+cheap to defer — but it is a licensing call, not a technical one.
+
+### D.4 The Matrix stack
+
+`hai-senses/docs/compose.yaml` is a reference with placeholder credentials.
+Standing it up means bridge registration files and pairing real messaging
+accounts from the owner's own devices.
+
+### D.5 The authored avatar body
+
+Nothing in the build lane can produce the Rive `.riv` file. Until someone
+authors it, the cockpit and the window show a procedural placeholder face.
+
+### D.6 What the file watchdog actually watches
+
+The default roots are a guess about one person's habits. A new owner's
+directories are different, and the guess is in config for exactly that reason.
+
+### D.7 Publishing gates stay manual
+
+The research connector never filters on the `publish:` field, and that is
+deliberate: making it do so would create a second, quieter path to publishing
+something. Publication stays a single explicit human action.
+
+## E. Closing an entry
+
+When a decision is actually made:
+
+1. Change the code or the config, and say in the commit message which entry
+   this closes.
+2. Delete the entry from this file, or rewrite it as a **Knob** entry in
+   section A if the outcome was "make it configurable".
+3. If the decision was recorded in a repo's own `BATCH.md` under "Decisions
+   only the owner can take", strike it there too, or the two lists drift.
+
+A decision that is made but left written here as open is worse than one that
+was never recorded, because the next reader will spend time re-deriving an
+answer that already exists.

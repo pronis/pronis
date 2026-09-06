@@ -5,3 +5,8 @@ __pycache__/
 machine/doctor/last.json
 machine/bench/results.jsonl
 machine/bench/report.md
+
+# Local secrets — never committed (OpenRouter key lives here)
+local.env
+*.env
+!*.example.env
