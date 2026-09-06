@@ -72,18 +72,44 @@ def test_reading_a_denied_root_by_absolute_path_finds_nothing(tmp_path, denied):
     """Even when the candidate never puts the path inside repo_copy, a live
     read by absolute host path must fail: home is not mounted at all, so
     `~/.claude`, `~/.ssh`, `~/.gnupg` and the private vault are unreachable,
-    not merely unlisted."""
+    not merely unlisted.
+
+    A fake home (not the real one) carries the sentinel: writing into the
+    real `~/.ssh` or `~/.claude` to prove this would be the kind of thing
+    that must never happen even in service of testing that it never happens.
+    `"No such file or directory" in stderr` alone does not prove containment
+    — bwrap prints exactly that when it cannot exec `/usr/bin/cat` at all, so
+    a loosened mount set that broke `/usr` would pass this the same way a
+    correct one does. The canary run proves cat actually executed; only then
+    does the missing sentinel content prove the read itself was refused."""
     repo_copy = tmp_path / "repo"
     repo_copy.mkdir()
-    host_path = str(Path.home() / denied)
+    fake_home = tmp_path / "fake_home"
+    denied_dir = fake_home / denied
+    denied_dir.mkdir(parents=True)
+    sentinel = f"top-secret-{denied.replace('/', '-')}"
+    (denied_dir / "sentinel.txt").write_text(sentinel)
+    host_path = str(denied_dir / "sentinel.txt")
+
     argv = sandbox.bwrap_argv(["true"], repo_copy)
     assert not any(host_path in a for a in argv), "the argv never names the denied path"
 
     _skip_if_bwrap_unusable()
+    canary = repo_copy / "canary.txt"
+    canary.write_text("canary-content")
+    canary_result = subprocess.run(
+        sandbox.bwrap_argv(["/usr/bin/cat", "/repo/canary.txt"], repo_copy),
+        capture_output=True, text=True, timeout=10,
+    )
+    assert canary_result.returncode == 0 and canary_result.stdout == "canary-content", (
+        "cat must actually run and read inside the namespace, or a failure below "
+        "could be bwrap failing to exec cat rather than the read being refused"
+    )
+
     cmd = ["/usr/bin/cat", host_path]
     result = subprocess.run(sandbox.bwrap_argv(cmd, repo_copy), capture_output=True, text=True, timeout=10)
     assert result.returncode != 0
-    assert "No such file or directory" in result.stderr, "home must not exist in the namespace at all"
+    assert sentinel not in result.stdout, "the denied file's content must never reach the sandboxed process"
 
 
 def test_opening_a_socket_without_an_egress_allowlist_is_refused(tmp_path):

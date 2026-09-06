@@ -2,8 +2,9 @@
 
 No real transcript is read and no model is called: the fixture is a synthetic
 `.jsonl` plus a scratch git repo with two commits and a trivial gate, so the
-whole pipeline runs offline. bwrap is asserted as argv, never exec'd — it cannot
-nest inside a conductor task's own sandbox.
+whole pipeline runs offline. bwrap is asserted as argv only here — it does
+nest inside a conductor task's own sandbox (RULES.md), and the live exec
+proof against that argv lives in `test_sandbox_escape.py`.
 """
 
 from __future__ import annotations
