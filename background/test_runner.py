@@ -8,16 +8,20 @@ from __future__ import annotations
 
 import sys
 import textwrap
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from runner import (
+    DEFAULT_REPOS_BASE,
     GatePorts,
     Job,
     JobManifestError,
     check_job_gates,
     load_jobs,
+    parse_duration,
+    run_all,
     run_job,
 )
 from trust import Dial
@@ -79,6 +83,22 @@ def test_unknown_trigger_is_rejected(tmp_path):
         load_jobs(manifest, repos_base=tmp_path)
 
 
+def test_cron_trigger_is_rejected_with_a_migration_hint(tmp_path):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.bad]
+        repo = "hai-os"
+        entrypoint = "run.py"
+        trigger = "cron"
+        """,
+    )
+    with pytest.raises(JobManifestError, match="cron") as excinfo:
+        load_jobs(manifest, repos_base=tmp_path)
+    assert "idle" in str(excinfo.value)
+    assert "min_interval" in str(excinfo.value)
+
+
 def test_missing_field_is_rejected(tmp_path):
     manifest = _write_manifest(
         tmp_path,
@@ -128,10 +148,17 @@ def test_gate_pass_invokes_the_entrypoint(tmp_path):
     assert marker.read_text() == "ran"
 
 
-def test_non_idle_trigger_runs_without_gating(tmp_path):
+def test_event_trigger_is_gated_identically_to_idle(tmp_path):
     job, marker = _entrypoint_job(tmp_path, trigger="event", gates=("afk",))
-    ports = GatePorts(afk=lambda: False)  # would block an idle job
+    ports = GatePorts(afk=lambda: False)  # blocks an idle job, and now an event one too
     ran = run_job(job, ports)
+    assert ran is False
+    assert not marker.exists()
+
+
+def test_event_trigger_with_no_gates_declared_runs_ungated(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="event", gates=())
+    ran = run_job(job, GatePorts(afk=lambda: False))
     assert ran is True
     assert marker.read_text() == "ran"
 
@@ -158,3 +185,129 @@ def test_falls_back_to_the_running_interpreter_when_no_venv_exists(tmp_path):
     assert ran is True
     assert sys.executable  # sanity: interpreter used to run this test exists
     assert marker.exists()
+
+
+# ---------------------------------------------------------------------------
+# min_interval: parsing, the cadence floor, and the last-run store
+
+
+def test_parse_duration_supports_the_documented_units():
+    assert parse_duration("7d") == timedelta(days=7)
+    assert parse_duration("12h") == timedelta(hours=12)
+    assert parse_duration("30m") == timedelta(minutes=30)
+    assert parse_duration("45s") == timedelta(seconds=45)
+
+
+def test_parse_duration_rejects_garbage():
+    with pytest.raises(JobManifestError, match="bad duration"):
+        parse_duration("weekly")
+
+
+def test_manifest_min_interval_is_parsed(tmp_path):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.cadenced]
+        repo = "hai-os"
+        entrypoint = "run.py"
+        trigger = "idle"
+        min_interval = "7d"
+        """,
+    )
+    jobs = load_jobs(manifest, repos_base=tmp_path)
+    assert jobs[0].min_interval == timedelta(days=7)
+
+
+def test_manifest_bad_min_interval_is_rejected(tmp_path):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.cadenced]
+        repo = "hai-os"
+        entrypoint = "run.py"
+        trigger = "idle"
+        min_interval = "weekly"
+        """,
+    )
+    with pytest.raises(JobManifestError, match="cadenced"):
+        load_jobs(manifest, repos_base=tmp_path)
+
+
+def test_job_within_min_interval_is_skipped(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
+    job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})
+    now = datetime(2026, 9, 6, tzinfo=UTC)
+    last_run = now - timedelta(days=1)
+    ran = run_job(job, GatePorts(), last_run=last_run, now=now)
+    assert ran is False
+    assert not marker.exists()
+
+
+def test_job_past_min_interval_runs(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
+    job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})
+    now = datetime(2026, 9, 6, tzinfo=UTC)
+    last_run = now - timedelta(days=8)
+    ran = run_job(job, GatePorts(), last_run=last_run, now=now)
+    assert ran is True
+    assert marker.read_text() == "ran"
+
+
+def test_job_with_min_interval_and_no_prior_run_runs(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
+    job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})
+    ran = run_job(job, GatePorts(), last_run=None)
+    assert ran is True
+    assert marker.read_text() == "ran"
+
+
+def test_run_all_persists_last_run_and_skips_the_next_call_inside_the_floor(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
+    job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})
+    store_path = tmp_path / "jobs_last_run.json"
+    clock_values = iter(
+        [datetime(2026, 9, 6, tzinfo=UTC), datetime(2026, 9, 6, 1, tzinfo=UTC)]
+    )
+
+    first = run_all([job], GatePorts(), store_path=store_path, clock=lambda: next(clock_values))
+    assert first == {"fake": True}
+    assert marker.exists()
+    assert store_path.exists()
+
+    marker.unlink()
+    second = run_all([job], GatePorts(), store_path=store_path, clock=lambda: next(clock_values))
+    assert second == {"fake": False}
+    assert not marker.exists()
+
+
+def test_run_all_recovers_from_a_torn_last_run_store(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
+    job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})
+    store_path = tmp_path / "jobs_last_run.json"
+    store_path.write_text('{"fake": "2026-09-0')  # a write cut off mid-flush
+
+    ran = run_all([job], GatePorts(), store_path=store_path, clock=lambda: datetime(2026, 9, 6, tzinfo=UTC))
+    assert ran == {"fake": True}
+    assert marker.exists()
+
+    # the store now holds a clean write and gates the very next call
+    marker.unlink()
+    ran_again = run_all(
+        [job], GatePorts(), store_path=store_path, clock=lambda: datetime(2026, 9, 6, 1, tzinfo=UTC)
+    )
+    assert ran_again == {"fake": False}
+    assert not marker.exists()
+
+
+def test_existing_jobs_toml_still_loads_and_behaves_as_before():
+    """The regression that matters: the real manifest, unchanged, still parses
+    to idle-triggered jobs with no cadence floor and the same gates."""
+    manifest = Path(__file__).with_name("jobs.toml")
+    jobs = {job.id: job for job in load_jobs(manifest)}
+    assert jobs["dream-tick"].trigger == "idle"
+    assert jobs["dream-tick"].gates == ("afk", "change", "soft-budget")
+    assert jobs["dream-tick"].min_interval is None
+    assert jobs["dream-tick"].repo == DEFAULT_REPOS_BASE / "hai-os"
+    assert jobs["voice-transcribe"].trigger == "idle"
+    assert jobs["voice-transcribe"].gates == ("afk", "battery", "soft-budget")
+    assert jobs["voice-transcribe"].min_interval is None

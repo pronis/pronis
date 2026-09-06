@@ -8,35 +8,61 @@ stdlib-only environment can never hold even in principle — reuse that
 substrate without copying its gate-calls inline.
 
 `jobs.toml` names jobs: id, owning repo, entrypoint (relative to that
-repo), trigger, and which BG2 gates it needs. `run_job` here checks those
-gates once per idle job and, on a pass, subprocess-invokes the entrypoint
-inside the job's own repo and venv — it never imports the job's code, so
-the job's real dependencies never touch this environment.
+repo), trigger, which BG2 gates it needs, and an optional `min_interval`
+cadence floor. `run_job` here checks those gates — regardless of trigger,
+since the trigger only decides when a job is offered — and, on a pass,
+subprocess-invokes the entrypoint inside the job's own repo and venv — it
+never imports the job's code, so the job's real dependencies never touch
+this environment.
 
 stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
 import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dream_tick import CostLedger, TickBlocked, check_gates
 from trust import Dial, budget_for, daily_budget_mode
 
 #: A manifest entry naming anything else fails to load, loud, rather than
-#: silently never firing.
-KNOWN_TRIGGERS = frozenset({"idle", "cron", "event"})
+#: silently never firing. Supported shape is "idle" (gated, offered whenever
+#: the gates pass) plus "event"; cadence lives in a job's own `min_interval`,
+#: not in a third trigger.
+KNOWN_TRIGGERS = frozenset({"idle", "event"})
 
 DEFAULT_REPOS_BASE = Path("~/Documents/GitHub").expanduser()
+
+_DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+_DURATION_RE = re.compile(r"^(\d+)([smhd])$")
 
 
 class JobManifestError(Exception):
     """`jobs.toml` named something `runner.py` does not know how to run."""
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def parse_duration(value: str) -> timedelta:
+    """Parse a duration like `"7d"` or `"12h"` — one integer, one unit, no
+    stdlib dependency pulled in for it."""
+    match = _DURATION_RE.match(value.strip())
+    if not match:
+        raise JobManifestError(
+            f"bad duration {value!r}, expected e.g. '7d', '12h', '30m', '45s'"
+        )
+    amount, unit = match.groups()
+    return timedelta(seconds=int(amount) * _DURATION_UNITS[unit])
 
 
 @dataclass(frozen=True)
@@ -46,6 +72,7 @@ class Job:
     entrypoint: str
     trigger: str
     gates: tuple[str, ...] = ()
+    min_interval: timedelta | None = None
 
     @property
     def script(self) -> Path:
@@ -64,6 +91,11 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
         try:
             trigger = entry["trigger"]
             if trigger not in KNOWN_TRIGGERS:
+                if trigger == "cron":
+                    raise JobManifestError(
+                        f"{job_id}: trigger \"cron\" was removed — the supported "
+                        f"shape is \"idle\" plus a `min_interval` for cadence"
+                    )
                 raise JobManifestError(
                     f"{job_id}: unknown trigger {trigger!r}, "
                     f"expected one of {sorted(KNOWN_TRIGGERS)}"
@@ -72,6 +104,13 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
             repo = Path(repo_field).expanduser()
             if not repo.is_absolute():
                 repo = repos_base / repo_field
+            min_interval_raw = entry.get("min_interval")
+            min_interval = None
+            if min_interval_raw is not None:
+                try:
+                    min_interval = parse_duration(min_interval_raw)
+                except JobManifestError as bad_duration:
+                    raise JobManifestError(f"{job_id}: {bad_duration}") from bad_duration
             jobs.append(
                 Job(
                     id=job_id,
@@ -79,6 +118,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     entrypoint=entry["entrypoint"],
                     trigger=trigger,
                     gates=tuple(entry.get("gates", ())),
+                    min_interval=min_interval,
                 )
             )
         except KeyError as missing:
@@ -105,10 +145,19 @@ class GatePorts:
     dial: Dial = Dial.ASSISTANT
 
 
-def check_job_gates(job: Job, ports: GatePorts) -> None:
-    """Run only the gates `job.gates` names, reusing `check_gates` and
-    `daily_budget_mode` (BG2) rather than reimplementing their contract
-    per job. Raises `TickBlocked` on the first gate that says no.
+def check_job_gates(
+    job: Job,
+    ports: GatePorts,
+    *,
+    last_run: datetime | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Run the gates `job.gates` names plus the `min_interval` cadence floor,
+    reusing `check_gates` and `daily_budget_mode` (BG2) rather than
+    reimplementing their contract per job. Raises `TickBlocked` on the first
+    gate that says no. Gates apply the same way regardless of `job.trigger` —
+    the trigger decides when a job is offered, the gates decide whether it
+    runs; a job that declares none runs ungated, by its author's own choice.
     """
     wanted = set(job.gates)
     ledger = CostLedger(ceiling_usd=1.0, spent=lambda: 0.0)
@@ -123,24 +172,86 @@ def check_job_gates(job: Job, ports: GatePorts) -> None:
         budget = budget_for(ports.dial)
         if daily_budget_mode(ports.daily_tokens_spent(), budget) == "blocked":
             raise TickBlocked("soft-budget", "daily token budget exhausted")
+    if job.min_interval is not None and last_run is not None:
+        current = now if now is not None else _utcnow()
+        elapsed = current - last_run
+        if elapsed < job.min_interval:
+            raise TickBlocked(
+                "min-interval", f"last ran {elapsed} ago, floor is {job.min_interval}"
+            )
 
 
-def run_job(job: Job, ports: GatePorts) -> bool:
-    """Gate an idle job, then subprocess its entrypoint. Never imports the
-    job's code. Returns whether the entrypoint ran.
+def run_job(
+    job: Job,
+    ports: GatePorts,
+    *,
+    last_run: datetime | None = None,
+    now: datetime | None = None,
+) -> bool:
+    """Gate the job, then subprocess its entrypoint. Never imports the job's
+    code. Returns whether the entrypoint ran.
     """
-    if job.trigger == "idle":
-        try:
-            check_job_gates(job, ports)
-        except TickBlocked:
-            return False
+    try:
+        check_job_gates(job, ports, last_run=last_run, now=now)
+    except TickBlocked:
+        return False
     python = job.venv_python if job.venv_python.exists() else Path(sys.executable)
     subprocess.run([str(python), str(job.script)], check=True, cwd=job.repo)  # noqa: S603
     return True
 
 
-def run_all(jobs: list[Job], ports: GatePorts) -> dict[str, bool]:
-    return {job.id: run_job(job, ports) for job in jobs}
+def _load_last_run(store_path: Path) -> dict[str, datetime]:
+    """A store that cannot be parsed (missing, empty, torn by a write that
+    landed mid-way) is read as "no history" rather than raising — the next
+    successful write replaces it whole.
+    """
+    if not store_path.exists():
+        return {}
+    try:
+        raw = json.loads(store_path.read_text())
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        return {}
+    last_run: dict[str, datetime] = {}
+    for job_id, iso in raw.items():
+        try:
+            last_run[job_id] = datetime.fromisoformat(iso)
+        except (TypeError, ValueError):
+            continue
+    return last_run
+
+
+def _write_last_run(store_path: Path, last_run: dict[str, datetime]) -> None:
+    """Temp file plus rename: the timer fires every 300s, so a write torn by
+    a kill or a crash must never leave the store itself half-written."""
+    payload = {job_id: when.isoformat() for job_id, when in last_run.items()}
+    tmp_path = store_path.with_name(store_path.name + ".tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2, sort_keys=True))
+    tmp_path.replace(store_path)
+
+
+def run_all(
+    jobs: list[Job],
+    ports: GatePorts,
+    *,
+    store_path: Path | None = None,
+    clock: Callable[[], datetime] = _utcnow,
+) -> dict[str, bool]:
+    """Run every job, enforcing each one's `min_interval` against a last-run
+    store persisted at `store_path` (skipped entirely when not given, e.g. in
+    tests that don't exercise cadence)."""
+    last_run = _load_last_run(store_path) if store_path is not None else {}
+    results: dict[str, bool] = {}
+    ran_with_interval = False
+    for job in jobs:
+        now = clock()
+        ran = run_job(job, ports, last_run=last_run.get(job.id), now=now)
+        results[job.id] = ran
+        if ran and job.min_interval is not None:
+            last_run[job.id] = now
+            ran_with_interval = True
+    if store_path is not None and ran_with_interval:
+        _write_last_run(store_path, last_run)
+    return results
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -152,7 +263,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     jobs = load_jobs(args.manifest)
-    for job_id, ran in run_all(jobs, GatePorts()).items():
+    store_path = args.manifest.with_name("jobs_last_run.json")
+    for job_id, ran in run_all(jobs, GatePorts(), store_path=store_path).items():
         print(f"{job_id}: {'ran' if ran else 'skipped'}")
     return 0
 
@@ -170,6 +282,7 @@ __all__ = [
     "check_job_gates",
     "load_jobs",
     "main",
+    "parse_duration",
     "run_all",
     "run_job",
 ]

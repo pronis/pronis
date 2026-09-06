@@ -55,19 +55,38 @@ review finding to show (nanobot's split).
 `jobs.toml` is the general registration mechanism BG1 (dream-tick, hardcoded
 into `dream.toml`'s schedule) had no sibling for. Each entry names a job id,
 its owning repo, an entrypoint relative to that repo, a trigger
-(`idle` / `cron` / `event`), and which of BG2's gates it needs
-(`afk`, `change`, `battery`, `signed-in`, `soft-budget`).
+(`idle` / `event`), which of BG2's gates it needs
+(`afk`, `change`, `battery`, `signed-in`, `soft-budget`), and an optional
+`min_interval` cadence floor (`"7d"`, `"12h"` — one integer, one unit).
 
-`runner.py` reads the manifest; for each `idle` job it calls
+There is no `cron` trigger. It loaded cleanly but `run_job` gated only
+`idle` jobs, so a `cron` entry would have skipped every AFK/battery/budget
+check and gone straight to `subprocess.run` — a hole in the gate, not a
+feature. Decided 2026-09-05: no scheduler was built to replace it; a job
+that needs a floor instead of an event declares `trigger = "idle"` plus
+`min_interval`, and `load_jobs` rejects `trigger = "cron"` outright, naming
+the replacement in the error.
+
+`runner.py` gates every job — `idle` and `event` alike — by calling
 `check_job_gates`, which reuses `dream_tick.check_gates` and
 `trust.daily_budget_mode` rather than reimplementing their `bool | None`
-contract — no job gets to invent its own gate logic. On a pass it
-subprocess-invokes `<repo>/<entrypoint>` inside that repo's own venv
+contract, then checks `min_interval` against a last-run store. The trigger
+decides *when* a job is offered; the gates (declared per job, possibly none)
+decide *whether* it runs — a job that names no gates runs ungated by its
+author's own choice, not by accident of which trigger it picked. On a pass
+it subprocess-invokes `<repo>/<entrypoint>` inside that repo's own venv
 (falling back to the current interpreter when no `.venv` exists) and never
 imports the job's code, so a job's real dependencies (hai-voice V2's
-onnx-asr) never touch this directory's stdlib-only environment. `cron`/
-`event` jobs run ungated by `run_job` — their own trigger mechanism owns
-when they fire.
+onnx-asr) never touch this directory's stdlib-only environment.
+
+A job with `min_interval` is checked against `jobs_last_run.json`, written
+beside the manifest it was loaded from. `run_all` reads it once, skips a job
+whose last run is inside its floor (reported the same way any other gate
+failure is — a skip, with a reason), and rewrites the file after a run,
+atomically (temp file plus rename) since the timer fires every 300 seconds
+and a torn write would lose every job's history, not just one. A store that
+fails to parse (missing, empty, torn) is read as "no history" rather than
+raised — the next successful write replaces it whole.
 
 `dream.toml`'s own `[operator.schedule]` block still registers dream-tick
 directly; folding it into `jobs.toml` as the `dream-tick` entry below is a
