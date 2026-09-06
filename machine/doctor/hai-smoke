@@ -23,6 +23,7 @@ set -eu
 unset DISPLAY WAYLAND_DISPLAY
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/reap.sh"
 REPOS="${HAI_REPOS:-$HOME/Documents/GitHub}"
 SIDECARS="hai-context hai-surface hai-senses"
 REQUIRE="context,senses,surface"
@@ -39,7 +40,7 @@ GATEWAY_PORT=8000
 work="$(mktemp -d "${TMPDIR:-/tmp}/hai-smoke.XXXXXX")"
 pids=""
 cleanup() {
-  for pid in $pids; do kill "$pid" 2>/dev/null || true; done
+  reap "$pids"
   rm -rf "$work"
 }
 trap cleanup EXIT INT TERM

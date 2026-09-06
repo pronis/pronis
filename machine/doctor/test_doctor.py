@@ -6,6 +6,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
+import time
 import urllib.error
 from pathlib import Path
 
@@ -345,3 +347,35 @@ def test_main_never_prints_the_token(tmp_path, monkeypatch, capsys):
 def test_entrypoint_is_executable():
     assert os.access(Path(__file__).with_name("hai-doctor"), os.X_OK)
     assert os.access(Path(__file__).with_name("hai-smoke"), os.X_OK)
+
+
+# --- reap.sh: TERM, wait, escalate to KILL ---------------------------------
+
+
+def test_reap_kills_a_process_that_ignores_term():
+    """The leak this guards: hai-smoke's old cleanup() sent one TERM, never
+    waited, and rm -rf'd the work dir underneath whatever hadn't exited —
+    measured live against `jarvis serve`, still alive 202s after the trap."""
+    reap_sh = Path(__file__).with_name("reap.sh")
+    proc = subprocess.Popen(
+        ["sh", "-c", 'trap "" TERM; sleep 60'], start_new_session=True
+    )
+    try:
+        subprocess.run(
+            ["sh", "-c", f". '{reap_sh}' && reap '{proc.pid}' 2"],
+            check=True,
+            timeout=10,
+        )
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and proc.poll() is None:
+            time.sleep(0.1)
+        assert proc.poll() is not None, "process ignoring TERM was not reaped"
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, 9)
+        else:
+            try:
+                os.killpg(proc.pid, 9)
+            except ProcessLookupError:
+                pass
+        proc.wait()
