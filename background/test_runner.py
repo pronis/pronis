@@ -6,6 +6,7 @@ tmp_path job pointed at a throwaway entrypoint script.
 
 from __future__ import annotations
 
+import json
 import sys
 import textwrap
 from datetime import UTC, datetime, timedelta
@@ -18,6 +19,7 @@ from runner import (
     GatePorts,
     Job,
     JobManifestError,
+    JobRunError,
     check_job_gates,
     load_jobs,
     parse_duration,
@@ -278,6 +280,50 @@ def test_run_all_persists_last_run_and_skips_the_next_call_inside_the_floor(tmp_
     second = run_all([job], GatePorts(), store_path=store_path, clock=lambda: next(clock_values))
     assert second == {"fake": False}
     assert not marker.exists()
+
+
+def test_run_all_isolates_a_failing_job_and_still_runs_and_persists_the_rest(tmp_path):
+    """runner.py:198-200's `subprocess.run(..., check=True)` inside `run_job`
+    used to unwind straight out of `run_all` on the first `CalledProcessError`,
+    so a broken job stopped every job after it AND kept `_write_last_run`
+    (runner.py:253) from ever running -- losing the min_interval floor for
+    jobs that DID run in the same pass. First of three jobs is broken: the
+    other two must still run and their timestamps must still land in the
+    store."""
+
+    def make_job(name: str, *, exit_code: int) -> tuple[Job, Path]:
+        repo = tmp_path / name
+        repo.mkdir()
+        marker = repo / "marker.txt"
+        script = repo / "entry.py"
+        script.write_text(
+            "from pathlib import Path\n"
+            f"Path({str(marker)!r}).write_text('ran')\n"
+            f"raise SystemExit({exit_code})\n"
+        )
+        job = Job(
+            id=name,
+            repo=repo,
+            entrypoint="entry.py",
+            trigger="idle",
+            min_interval=timedelta(days=7),
+        )
+        return job, marker
+
+    broken, _broken_marker = make_job("broken", exit_code=1)
+    ok_a, marker_a = make_job("ok-a", exit_code=0)
+    ok_b, marker_b = make_job("ok-b", exit_code=0)
+    store_path = tmp_path / "jobs_last_run.json"
+    now = datetime(2026, 9, 6, tzinfo=UTC)
+
+    with pytest.raises(JobRunError) as excinfo:
+        run_all([broken, ok_a, ok_b], GatePorts(), store_path=store_path, clock=lambda: now)
+
+    assert excinfo.value.results == {"broken": False, "ok-a": True, "ok-b": True}
+    assert set(excinfo.value.failures) == {"broken"}
+    assert marker_a.read_text() == "ran"
+    assert marker_b.read_text() == "ran"
+    assert set(json.loads(store_path.read_text())) == {"ok-a", "ok-b"}
 
 
 def test_run_all_recovers_from_a_torn_last_run_store(tmp_path):

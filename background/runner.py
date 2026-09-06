@@ -229,6 +229,22 @@ def _write_last_run(store_path: Path, last_run: dict[str, datetime]) -> None:
     tmp_path.replace(store_path)
 
 
+class JobRunError(Exception):
+    """One or more jobs exited non-zero. Raised only after every job has been
+    offered a turn and the last-run store is written, so a broken job neither
+    starves its siblings nor loses their cadence floor -- and still reaches
+    `main` as a failure so systemd sees a non-zero exit."""
+
+    def __init__(
+        self,
+        results: dict[str, bool],
+        failures: dict[str, subprocess.CalledProcessError],
+    ) -> None:
+        self.results = results
+        self.failures = failures
+        super().__init__("job(s) failed: " + ", ".join(sorted(failures)))
+
+
 def run_all(
     jobs: list[Job],
     ports: GatePorts,
@@ -238,19 +254,30 @@ def run_all(
 ) -> dict[str, bool]:
     """Run every job, enforcing each one's `min_interval` against a last-run
     store persisted at `store_path` (skipped entirely when not given, e.g. in
-    tests that don't exercise cadence)."""
+    tests that don't exercise cadence). A job whose entrypoint exits non-zero
+    is recorded and skipped over -- it must not stop the jobs after it from
+    running or keep their timestamps out of the store -- and is raised as a
+    `JobRunError` once the whole pass is done and persisted."""
     last_run = _load_last_run(store_path) if store_path is not None else {}
     results: dict[str, bool] = {}
+    failures: dict[str, subprocess.CalledProcessError] = {}
     ran_with_interval = False
     for job in jobs:
         now = clock()
-        ran = run_job(job, ports, last_run=last_run.get(job.id), now=now)
+        try:
+            ran = run_job(job, ports, last_run=last_run.get(job.id), now=now)
+        except subprocess.CalledProcessError as failed:
+            results[job.id] = False
+            failures[job.id] = failed
+            continue
         results[job.id] = ran
         if ran and job.min_interval is not None:
             last_run[job.id] = now
             ran_with_interval = True
     if store_path is not None and ran_with_interval:
         _write_last_run(store_path, last_run)
+    if failures:
+        raise JobRunError(results, failures)
     return results
 
 
@@ -264,7 +291,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     jobs = load_jobs(args.manifest)
     store_path = args.manifest.with_name("jobs_last_run.json")
-    for job_id, ran in run_all(jobs, GatePorts(), store_path=store_path).items():
+    try:
+        results = run_all(jobs, GatePorts(), store_path=store_path)
+    except JobRunError as failed_run:
+        for job_id, ran in failed_run.results.items():
+            status = "FAILED" if job_id in failed_run.failures else ("ran" if ran else "skipped")
+            print(f"{job_id}: {status}")
+        return 1
+    for job_id, ran in results.items():
         print(f"{job_id}: {'ran' if ran else 'skipped'}")
     return 0
 
@@ -279,6 +313,7 @@ __all__ = [
     "GatePorts",
     "Job",
     "JobManifestError",
+    "JobRunError",
     "check_job_gates",
     "load_jobs",
     "main",
