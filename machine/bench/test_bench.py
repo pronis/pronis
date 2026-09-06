@@ -19,7 +19,14 @@ import pytest
 import reconstruct as reconstruct_mod
 import run as bench_run
 import sandbox
-from candidate import AiderCandidate, CandidateResult, StubCandidate
+from candidate import (
+    AiderCandidate,
+    CandidateResult,
+    HarnessCandidate,
+    HarnessVariant,
+    StubCandidate,
+    parse_claude_result,
+)
 from reconstruct import reconstruct, reconstruct_turn, turns
 
 C1_TIME = "2026-01-01T10:00:00+00:00"
@@ -331,3 +338,68 @@ def test_the_default_candidate_is_wired_but_unexercised():
     os.environ.pop("OPENROUTER_API_KEY", None)
     with pytest.raises(RuntimeError, match="unset"):
         aider.run(Path("/nonexistent"), "do it")
+
+
+def test_harness_candidate_argv_mirrors_conductors_flags():
+    """The other axis from AiderCandidate: model fixed, harness varied — argv
+    asserted against a fake, exactly as AiderCandidate's is above; no test
+    execs `claude`."""
+    variant = HarnessVariant(
+        name="bare", model="claude-sonnet-5", settings={"sandbox": {"enabled": True}}
+    )
+    harness = HarnessCandidate(variant, max_budget_usd=1.5)
+    assert harness.name == "harness/bare@claude-sonnet-5"
+    argv = harness.argv("fix the bug")
+    assert argv[:3] == ["claude", "-p", "fix the bug"]
+    assert argv[argv.index("--permission-mode") + 1] == "auto"
+    assert argv[argv.index("--model") + 1] == "claude-sonnet-5"
+    assert argv[argv.index("--output-format") + 1] == "json"
+    assert argv[argv.index("--max-budget-usd") + 1] == "1.5"
+    assert json.loads(argv[argv.index("--settings") + 1]) == {"sandbox": {"enabled": True}}
+
+
+def test_harness_candidate_omits_settings_when_the_variant_names_none():
+    variant = HarnessVariant(name="bare", model="claude-sonnet-5")
+    argv = HarnessCandidate(variant).argv("do it")
+    assert "--settings" not in argv
+
+
+def test_a_variant_writes_claude_md_and_skills_into_the_copy_and_never_into_home(
+    tmp_path, monkeypatch
+):
+    """The invariant the task names: everything a variant changes lands inside
+    the repo copy — never `~/.claude`. `Path.home` is monkeypatched to an empty
+    tmp dir so "the real path" for this test is one we control, and the
+    assertion is that `write_into` never puts anything there."""
+    fake_home = tmp_path / "fakehome"
+    fake_home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+
+    skill_src = tmp_path / "skill-src"
+    skill_src.mkdir()
+    (skill_src / "SKILL.md").write_text("do the thing")
+
+    repo_copy = tmp_path / "copy"
+    repo_copy.mkdir()
+    variant = HarnessVariant(
+        name="v1", model="claude-sonnet-5", claude_md="# variant rules", skills={"my-skill": skill_src}
+    )
+    variant.write_into(repo_copy)
+
+    assert (repo_copy / "CLAUDE.md").read_text() == "# variant rules"
+    assert (repo_copy / ".claude" / "skills" / "my-skill" / "SKILL.md").read_text() == "do the thing"
+    assert not (fake_home / ".claude").exists(), "a variant must never write into ~/.claude"
+
+
+@pytest.mark.parametrize("stdout", ["", "not json", '{"total_cost_usd": 0.4, "num_turns":'])
+def test_a_budget_exhausted_or_killed_child_parses_without_raising(stdout):
+    result = parse_claude_result(stdout)
+    assert result == CandidateResult(cost_usd=0.0, turns=0, stdout=stdout)
+
+
+def test_a_clean_child_reads_cost_and_turns_the_way_conductor_does():
+    stdout = json.dumps({"total_cost_usd": 0.42, "num_turns": 7, "result": "done"})
+    result = parse_claude_result(stdout)
+    assert result.cost_usd == 0.42
+    assert result.turns == 7
+    assert result.stdout == stdout
