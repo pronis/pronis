@@ -6,9 +6,15 @@ The prompt is the `type:"user"` record whose `message.content` is a string — a
 tool result is also `type:"user"`, but carries content *blocks*, and there are an
 order of magnitude more of those than real prompts.
 
-Not in v1: the `file-history-snapshot` / `file-history-delta` records, which hold
-Claude Code's own per-message file backups and would recover uncommitted working
-state exactly, for turns where the time-derived SHA misses.
+On top of the time-derived SHA, `file-history-delta` records recover the
+uncommitted working state exactly: each one points at a per-message backup
+Claude Code kept under `~/.claude/file-history/<session-id>/<backupFileName>`,
+where `<session-id>` is the transcript's own filename stem. Collecting every
+delta before a turn's timestamp gives an overlay of `trackingPath -> content`
+to lay onto the time-derived start SHA. Backups are garbage-collected, so the
+overlay is not always complete — `fidelity` on `Reconstructed` says whether it
+was: `exact` (every tracked path resolved), `partial` (some backups gone), or
+`sha-only` (the transcript carried no file-history records at all).
 """
 
 from __future__ import annotations
@@ -19,11 +25,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+FILE_HISTORY_ROOT = Path.home() / ".claude" / "file-history"
+
 
 class Reconstructed(NamedTuple):
     start_sha: str
     prompt: str
     golden_commit: str | None
+    overlay: dict[str, bytes]
+    fidelity: str  # "exact" | "partial" | "sha-only"
 
 
 @dataclass(frozen=True)
@@ -34,6 +44,7 @@ class Turn:
     cwd: str
     branch: str
     session_id: str
+    transcript: Path
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -45,8 +56,9 @@ def _git(repo: Path, *args: str) -> str:
 
 def turns(transcript: Path) -> list[Turn]:
     """Every human prompt in the transcript, in order — tool results dropped."""
+    transcript = Path(transcript)
     found = []
-    for line in Path(transcript).read_text().splitlines():
+    for line in transcript.read_text().splitlines():
         line = line.strip()
         if not line:
             continue
@@ -67,13 +79,78 @@ def turns(transcript: Path) -> list[Turn]:
                 cwd=record.get("cwd", ""),
                 branch=record.get("gitBranch") or "HEAD",
                 session_id=record.get("sessionId", ""),
+                transcript=transcript,
             )
         )
     return found
 
 
-def reconstruct_turn(turn: Turn, repo: Path) -> Reconstructed:
-    """The start SHA before `turn` and the commit the session produced after it."""
+def _file_history_records(transcript: Path) -> list[dict]:
+    """Every `file-history-snapshot` / `file-history-delta` record, in file order."""
+    found = []
+    for line in Path(transcript).read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if record.get("type") in ("file-history-snapshot", "file-history-delta"):
+            found.append(record)
+    return found
+
+
+def safe_tracking_path(base: Path, tracking_path: str) -> Path:
+    """`tracking_path` resolved under `base`, refusing anything that would escape it."""
+    base = Path(base).resolve()
+    if Path(tracking_path).is_absolute():
+        raise ValueError(f"tracking path is absolute: {tracking_path}")
+    resolved = (base / tracking_path).resolve()
+    if resolved != base and base not in resolved.parents:
+        raise ValueError(f"tracking path escapes the repo copy: {tracking_path}")
+    return resolved
+
+
+def collect_overlay(
+    turn: Turn, *, file_history_root: Path | None = None
+) -> tuple[dict[str, bytes], str]:
+    """`trackingPath -> content` for every backup made before `turn`, plus fidelity.
+
+    Backups are read from the UNSANDBOXED caller's `~/.claude/file-history` (or
+    `file_history_root` in tests) — never mounted into any sandbox built later.
+    """
+    root = Path(file_history_root) if file_history_root is not None else FILE_HISTORY_ROOT
+    records = _file_history_records(turn.transcript)
+    if not records:
+        return {}, "sha-only"
+    session_dir = root / turn.session_id
+    latest: dict[str, dict] = {}
+    for record in records:
+        if record.get("type") != "file-history-delta":
+            continue
+        if record.get("timestamp", "") >= turn.timestamp:
+            continue
+        tracking_path = record.get("trackingPath")
+        if tracking_path:
+            latest[tracking_path] = record  # later records in file order win
+    overlay: dict[str, bytes] = {}
+    missing = False
+    for tracking_path, record in latest.items():
+        backup_name = (record.get("backup") or {}).get("backupFileName")
+        backup_path = session_dir / backup_name if backup_name else None
+        if not backup_path or not backup_path.is_file():
+            missing = True
+            continue
+        overlay[tracking_path] = backup_path.read_bytes()
+    return overlay, ("partial" if missing else "exact")
+
+
+def reconstruct_turn(
+    turn: Turn, repo: Path, *, file_history_root: Path | None = None
+) -> Reconstructed:
+    """The start SHA before `turn`, the commit the session produced after it, and
+    an overlay of any uncommitted working state `turn`'s own file-history recovers."""
     repo = Path(repo)
     # A detached checkout records the branch as "HEAD"; git reads that the same way.
     branch = turn.branch if turn.branch != "HEAD" else "HEAD"
@@ -83,17 +160,22 @@ def reconstruct_turn(turn: Turn, repo: Path) -> Reconstructed:
     # rev-list is newest-first, so the *earliest* commit after the turn is last.
     after = _git(repo, "rev-list", f"--since={turn.timestamp}", branch).splitlines()
     golden = after[-1].strip() if after else None
-    return Reconstructed(start_sha=start, prompt=turn.prompt, golden_commit=golden)
+    overlay, fidelity = collect_overlay(turn, file_history_root=file_history_root)
+    return Reconstructed(
+        start_sha=start, prompt=turn.prompt, golden_commit=golden, overlay=overlay, fidelity=fidelity
+    )
 
 
-def reconstruct(transcript: Path, repo: Path, *, turn_id: str | None = None) -> Reconstructed:
+def reconstruct(
+    transcript: Path, repo: Path, *, turn_id: str | None = None, file_history_root: Path | None = None
+) -> Reconstructed:
     """Pick a turn (by id, else the first prompt) and reconstruct it."""
     found = turns(transcript)
     if not found:
         raise ValueError(f"{transcript} holds no string-content user turn")
     if turn_id is None:
-        return reconstruct_turn(found[0], repo)
+        return reconstruct_turn(found[0], repo, file_history_root=file_history_root)
     for turn in found:
         if turn.turn_id == turn_id:
-            return reconstruct_turn(turn, repo)
+            return reconstruct_turn(turn, repo, file_history_root=file_history_root)
     raise ValueError(f"{transcript} holds no turn {turn_id}")

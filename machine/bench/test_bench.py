@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+import reconstruct as reconstruct_mod
 import run as bench_run
 import sandbox
 from candidate import AiderCandidate, StubCandidate
@@ -130,7 +131,97 @@ def test_a_candidate_that_changes_nothing_does_not_resolve(fixture, tmp_path, ca
     with capsys.disabled():
         print(f"unresolved row: {json.dumps(row, sort_keys=True)}")
     assert row["resolved"] is False
-    assert set(row) == {"model", "task_type", "repo", "turn_id", "resolved", "cost_usd", "turns", "ts"}
+    assert row["fidelity"] == "sha-only", "the fixture transcript carries no file-history records"
+    assert set(row) == {
+        "model", "task_type", "repo", "turn_id", "resolved", "fidelity", "cost_usd", "turns", "ts",
+    }
+
+
+def _history_turn(tmp_path, *, delta_records=None, session_id="sess-hist", turn_time=TURN_TIME):
+    """A repo at one commit plus a transcript whose sole turn carries `delta_records`."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True, capture_output=True)
+    (repo / "answer.txt").write_text("ANSWER=0\n")
+    start = _commit(repo, "start", C1_TIME)
+
+    transcript = tmp_path / "session.jsonl"
+    records = list(delta_records or []) + [
+        {
+            "type": "user",
+            "uuid": "turn-1",
+            "timestamp": turn_time,
+            "cwd": str(repo),
+            "gitBranch": "main",
+            "sessionId": session_id,
+            "message": {"content": "finish the edit"},
+        },
+    ]
+    transcript.write_text("".join(json.dumps(r) + "\n" for r in records))
+    turn = turns(transcript)[0]
+    return repo, start, turn
+
+
+def _delta(tracking_path, backup_file, when):
+    return {
+        "type": "file-history-delta",
+        "messageId": "m1",
+        "snapshotMessageId": "m0",
+        "trackingPath": tracking_path,
+        "backup": {"backupFileName": backup_file, "version": 1, "backupTime": when, "realParentDir": "x"},
+        "timestamp": when,
+    }
+
+
+def test_an_exact_overlay_recovers_uncommitted_state(tmp_path):
+    history_root = tmp_path / "file-history"
+    session_dir = history_root / "sess-hist"
+    session_dir.mkdir(parents=True)
+    (session_dir / "deadbeef@v1").write_text("ANSWER=uncommitted\n")
+
+    repo, start, turn = _history_turn(
+        tmp_path, delta_records=[_delta("answer.txt", "deadbeef@v1", C1_TIME)]
+    )
+    plan = reconstruct_turn(turn, repo, file_history_root=history_root)
+    assert plan.fidelity == "exact"
+    assert plan.overlay == {"answer.txt": b"ANSWER=uncommitted\n"}
+
+    copy = bench_run.checkout(repo, plan.start_sha, tmp_path / "copy", plan.overlay)
+    assert (copy / "answer.txt").read_text() == "ANSWER=uncommitted\n"
+
+
+def test_a_missing_backup_file_degrades_to_partial_and_still_runs(tmp_path):
+    history_root = tmp_path / "file-history"  # no session dir created — the backup is "gone"
+    repo, start, turn = _history_turn(
+        tmp_path, delta_records=[_delta("answer.txt", "gone@v1", C1_TIME)]
+    )
+    plan = reconstruct_turn(turn, repo, file_history_root=history_root)
+    assert plan.fidelity == "partial"
+    assert plan.overlay == {}
+    copy = bench_run.checkout(repo, plan.start_sha, tmp_path / "copy", plan.overlay)
+    assert (copy / "answer.txt").read_text() == "ANSWER=0\n", "falls back to the committed content"
+
+
+def test_no_file_history_records_is_sha_only_and_unchanged(tmp_path):
+    """The regression that matters: a transcript like every one before this change."""
+    repo, start, turn = _history_turn(tmp_path, delta_records=[])
+    plan = reconstruct_turn(turn, repo, file_history_root=tmp_path / "file-history")
+    assert plan.fidelity == "sha-only"
+    assert plan.overlay == {}
+    copy = bench_run.checkout(repo, plan.start_sha, tmp_path / "copy", plan.overlay)
+    assert (copy / "answer.txt").read_text() == "ANSWER=0\n"
+
+
+@pytest.mark.parametrize("bad_path", ["../evil.txt", "a/../../evil.txt", "/etc/passwd"])
+def test_a_traversal_or_absolute_tracking_path_is_refused(tmp_path, bad_path):
+    with pytest.raises(ValueError):
+        reconstruct_mod.safe_tracking_path(tmp_path, bad_path)
+
+
+def test_checkout_refuses_to_write_a_traversal_overlay_outside_the_copy(fixture, tmp_path):
+    with pytest.raises(ValueError):
+        bench_run.checkout(fixture["repo"], fixture["start"], tmp_path / "copy3", {"../evil.txt": b"pwned"})
+    assert not (tmp_path / "evil.txt").exists()
 
 
 def test_no_network_unless_a_host_is_allowlisted(tmp_path):

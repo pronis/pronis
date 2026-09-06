@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from candidate import Candidate, StubCandidate
-from reconstruct import Reconstructed, reconstruct_turn, turns
+from reconstruct import Reconstructed, reconstruct_turn, safe_tracking_path, turns
 
 RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
@@ -33,8 +33,12 @@ def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     )
 
 
-def checkout(repo: Path, start_sha: str, dest: Path) -> Path:
-    """A writable clone of `repo`, detached at `start_sha`."""
+def checkout(
+    repo: Path, start_sha: str, dest: Path, overlay: dict[str, bytes] | None = None
+) -> Path:
+    """A writable clone of `repo`, detached at `start_sha`, with `overlay` laid on
+    top — the uncommitted working state a turn's file-history recovers. Runs in the
+    unsandboxed parent, before any bwrap sandbox is built around `dest`."""
     subprocess.run(
         ["git", "clone", "--quiet", "--no-checkout", str(repo), str(dest)],
         capture_output=True,
@@ -42,6 +46,10 @@ def checkout(repo: Path, start_sha: str, dest: Path) -> Path:
         check=True,
     )
     _git(dest, "checkout", "--quiet", "--detach", start_sha)
+    for tracking_path, content in (overlay or {}).items():
+        target = safe_tracking_path(dest, tracking_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
     return dest
 
 
@@ -90,6 +98,7 @@ def bench(
     turn_id: str | None = None,
     results: Path = RESULTS,
     workdir: Path | None = None,
+    file_history_root: Path | None = None,
 ) -> dict:
     """Run one turn against one candidate and return the row that was stored."""
     found = turns(transcript)
@@ -98,10 +107,10 @@ def bench(
     turn = next((t for t in found if t.turn_id == turn_id), None) if turn_id else found[0]
     if turn is None:
         raise ValueError(f"{transcript} holds no turn {turn_id}")
-    plan: Reconstructed = reconstruct_turn(turn, repo)
+    plan: Reconstructed = reconstruct_turn(turn, repo, file_history_root=file_history_root)
 
     base = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="hai-bench-"))
-    copy = checkout(repo, plan.start_sha, base / "repo")
+    copy = checkout(repo, plan.start_sha, base / "repo", plan.overlay)
     result = candidate.run(copy, plan.prompt)
     resolved = score(copy, plan.golden_commit)
     return append_row(
@@ -111,6 +120,7 @@ def bench(
             "repo": str(Path(repo).resolve()),
             "turn_id": turn.turn_id,
             "resolved": resolved,
+            "fidelity": plan.fidelity,
             "cost_usd": result.cost_usd,
             "turns": result.turns,
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
