@@ -6,7 +6,10 @@ Two scripts, both stdlib-only, both runnable on a box with nothing started.
   **verbatim**: the HTTP status line and the first bytes of the body, the exact
   `OSError`, the stat of a file. Never a summary; a summary is exactly where the
   one detail that names the fault goes missing. Writes a JSON twin to
-  `machine/doctor/last.json` (gitignored — it is a run artifact).
+  `machine/doctor/last.json` by default (gitignored — it is a run artifact);
+  `HAI_DOCTOR_JSON` overrides the path, and `--json` wins over both — the same
+  convention as `HAI_TOKEN_FILE`, and how a test driving `install.sh` (which
+  invokes `hai-doctor` with no flag) keeps its run out of the live file.
 - `hai-smoke` — a fresh venv in a temp dir, the networked sidecars installed
   from their own repos, everything started, then `hai-doctor` asked whether they
   answer. Nothing it creates outlives the run.

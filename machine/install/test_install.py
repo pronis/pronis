@@ -44,7 +44,10 @@ def box(tmp_path: Path) -> dict:
                         '[ "${1:-}" = "--version" ] && echo "uv 0.0.0-stub"\nexit 0')
     stub(bin_dir, "systemctl", f'echo "systemctl $*" >> {calls}\nexit 0')
     env = dict(os.environ)
-    env.update(HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", HAI_REPOS=str(tmp_path / "repos"))
+    env.update(
+        HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", HAI_REPOS=str(tmp_path / "repos"),
+        HAI_DOCTOR_JSON=str(tmp_path / "doctor-last.json"),
+    )
     env.pop("HAI_TOKEN_FILE", None)
     return {"home": home, "env": env, "repos": tmp_path / "repos", "calls": calls}
 

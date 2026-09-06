@@ -263,8 +263,9 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="hai-doctor — verbatim state of the composition")
-    parser.add_argument("--json", dest="json_path", default=str(DEFAULT_JSON),
-                        help=f"JSON twin path (default: {DEFAULT_JSON})")
+    default_json = Path(os.environ.get("HAI_DOCTOR_JSON") or DEFAULT_JSON)
+    parser.add_argument("--json", dest="json_path", default=str(default_json),
+                        help=f"JSON twin path (default: {DEFAULT_JSON}; $HAI_DOCTOR_JSON overrides)")
     parser.add_argument("--no-json", action="store_true", help="print the table only")
     parser.add_argument("--require", default="",
                         help="comma-separated part names that must be up (substring match)")

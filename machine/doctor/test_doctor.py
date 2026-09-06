@@ -286,6 +286,39 @@ def test_main_writes_the_twin_and_returns_zero(tmp_path, monkeypatch, capsys):
     assert "json twin" in capsys.readouterr().out
 
 
+def test_env_override_redirects_the_default_json_path(tmp_path, monkeypatch, capsys):
+    """No ``--json`` given: ``HAI_DOCTOR_JSON`` must win over ``DEFAULT_JSON``, or
+    any unattended caller of ``main()`` with no flag (the installer's step 6,
+    a test driving it) overwrites the live last.json a real run produced."""
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    monkeypatch.setattr(doctor, "DEFAULT_URLOPEN", urlopen_returning(200, b"ok"))
+    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_returning(200, b"ok"))
+    monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
+    out = tmp_path / "doctor-last.json"
+    monkeypatch.setenv("HAI_DOCTOR_JSON", str(out))
+    before = doctor.DEFAULT_JSON.stat().st_mtime_ns if doctor.DEFAULT_JSON.exists() else None
+
+    assert doctor.main([]) == 0
+
+    assert [part["name"] for part in json.loads(out.read_text())["parts"]] == ["context :18701", "voice"]
+    after = doctor.DEFAULT_JSON.stat().st_mtime_ns if doctor.DEFAULT_JSON.exists() else None
+    assert before == after
+
+
+def test_cli_flag_still_wins_over_the_env_override(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    monkeypatch.setattr(doctor, "DEFAULT_URLOPEN", urlopen_returning(200, b"ok"))
+    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_returning(200, b"ok"))
+    monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
+    monkeypatch.setenv("HAI_DOCTOR_JSON", str(tmp_path / "env-path.json"))
+    flag_path = tmp_path / "flag-path.json"
+
+    assert doctor.main(["--json", str(flag_path)]) == 0
+
+    assert flag_path.exists()
+    assert not (tmp_path / "env-path.json").exists()
+
+
 def test_main_returns_one_and_names_the_first_red_line(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
     monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_raising(urllib.error.URLError("refused")))
