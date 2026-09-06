@@ -17,7 +17,7 @@ set +e
 "$PY" -m pytest -q -p no:cacheprovider $dirs
 rc=$?
 set -e
-if [ "$rc" = 5 ]; then echo "OK: no tests collected yet in$dirs"; exit 0; fi
+if [ "$rc" = 5 ]; then echo "FAIL: pytest collected nothing in$dirs (collection error, or a filter/conftest hid every test) - not the same as the dirs being absent"; exit 1; fi
 [ "$rc" = 0 ] || exit "$rc"
 # A task's sandbox bind-mounts /dev/null over denied dotfiles, so `git status`
 # inside one reports untracked entries the runner never sees. Drop char devices,
