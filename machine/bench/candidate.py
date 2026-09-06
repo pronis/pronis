@@ -148,11 +148,11 @@ class HarnessCandidate:
     environment, so — unlike conductor's plain `subprocess.Popen`, which has
     to filter them out by hand — nothing here needs to.
 
-    NOT IN SCOPE: bwrap cannot nest, so this runs under bench's own sandbox
-    (`bwrap_run`), called from an UNSANDBOXED parent only — a conductor task,
-    itself sandboxed, cannot execute it. No test may attempt a live `claude -p`
-    run; the argv and the written-out variant bundle are asserted against a
-    fake, exactly as `AiderCandidate` is left unexercised and argv-asserted.
+    NOT IN SCOPE: no test may attempt a live `claude -p` run — not because it
+    could not (bwrap nests fine, `README.md`) but because it would spend real
+    money and a real usage window on every gate. The argv and the written-out
+    variant bundle are asserted against a fake, exactly as `AiderCandidate` is
+    left unexercised and argv-asserted.
     """
 
     variant: HarnessVariant

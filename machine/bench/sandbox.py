@@ -2,15 +2,17 @@
 
 Lifted from conductor's recipe (`conductor.py` `SANDBOX` / `ALLOWED_DOMAINS`),
 which confines a child's writes to one repo and gates its network to an
-allowlist. Two honest limits carried over from the research note:
+allowlist. One honest limit carried over from the research note, and one
+correction to it:
 
 - bwrap itself cannot filter egress by host — `--unshare-net` is all or nothing.
   An allowlist therefore means "network is open at the namespace layer, and the
   list is handed to the proxy the child is pointed at"; the protection that
   actually holds is the mount set, which contains no credential to steal.
-- bwrap cannot nest, so nothing here execs under a conductor task's own sandbox.
-  Tests assert the argv this builds; live execution belongs to the unsandboxed
-  runtime (`RULES.md`, "Tool notes").
+- bwrap does nest — a conductor task's own sandbox runs this fine, measured
+  2026-09-06 (`README.md`). Tests still assert the argv this builds, because
+  that check has to hold where bwrap is simply absent; `test_sandbox_escape.py`
+  adds the live half beside it.
 """
 
 from __future__ import annotations
@@ -102,6 +104,6 @@ def bwrap_run(
     env: Mapping[str, str] | None = None,
     timeout: int | None = None,
 ) -> subprocess.CompletedProcess:
-    """Run `cmd` under bwrap. Unsandboxed callers only — bwrap cannot nest."""
+    """Run `cmd` under bwrap. Nests fine inside a task's own sandbox (`README.md`)."""
     argv = bwrap_argv(cmd, repo_copy, egress_allowlist, env=env)
     return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)

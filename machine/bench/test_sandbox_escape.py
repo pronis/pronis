@@ -5,11 +5,12 @@ ever exec'd it against a candidate that actively tries to get out. Each check
 below is two halves: an argv-level assertion that always runs (so a loosened
 mount set fails a test even where bwrap cannot run), and a live bwrap
 execution that proves the escape is refused in practice, not just that the
-argv looks right. bwrap cannot nest inside a conductor task's own sandbox
-(`RULES.md`, "Tool notes"), so the live half calls `_skip_if_bwrap_unusable`
-first and skips with a named reason rather than reporting green on the argv
-half alone — `pytest_terminal_summary` in `conftest.py` prints how many of
-these were skipped so that silent isn't the same as passing.
+argv looks right. bwrap nests fine inside a conductor task's own sandbox
+(`README.md`, measured), so the live half normally runs; it still calls
+`_skip_if_bwrap_unusable` first, for a box where bwrap is absent, and skips
+with a named reason rather than reporting green on the argv half alone —
+`pytest_terminal_summary` in `conftest.py` prints how many of these were
+skipped so that silent isn't the same as passing.
 """
 
 from __future__ import annotations

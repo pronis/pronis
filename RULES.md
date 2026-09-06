@@ -146,5 +146,10 @@ conductor tasks commit as evidence, always).
 - snap `uv` cannot run inside a task's sandbox; use the standalone
   `~/.local/bin/uv` (installed 2026-08-31). In EvolveJarvis the built venv is also
   usable directly: `.venv/bin/pytest ...` from the worktree (same args as the gate).
-- `bwrap` cannot exec inside a task's sandbox — do not design tests around
-  nested sandboxing.
+- `bwrap` **does** run inside a task's sandbox — nested sandboxing is fine to
+  design tests around (`machine/bench/test_sandbox_escape.py` does, live). The
+  earlier "cannot exec" note came from reading `bwrap --unshare-all true`'s
+  `execvp: No such file or directory` as a permission denial; it is ENOENT,
+  because bwrap always makes a fresh mount namespace and that command binds
+  nothing into it. Bind a filesystem and it exits 0. See
+  `machine/bench/README.md` for the measurement.
