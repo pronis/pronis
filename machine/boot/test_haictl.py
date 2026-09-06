@@ -133,6 +133,7 @@ def test_main_exits_zero_when_all_services_healthy(monkeypatch):
         ]
 
     monkeypatch.setattr(haictl, "collect", fake_collect)
+    monkeypatch.setattr(haictl, "scientist_suggestion", lambda: None)
     assert haictl.main([]) == 0
 
 
@@ -143,7 +144,48 @@ def test_main_exits_nonzero_when_a_real_service_is_down(monkeypatch):
         ]
 
     monkeypatch.setattr(haictl, "collect", fake_collect)
+    monkeypatch.setattr(haictl, "scientist_suggestion", lambda: None)
     assert haictl.main([]) == 1
+
+
+def test_scientist_suggestion_shown_once_then_writes_marker(tmp_path):
+    marker = tmp_path / "hai" / "scientist-suggested"
+    assert not marker.exists()
+
+    first = haictl.scientist_suggestion(marker=marker)
+    assert first is not None
+    assert "hai-scientist" in first
+    assert marker.exists()
+
+
+def test_scientist_suggestion_silent_once_marker_exists(tmp_path):
+    marker = tmp_path / "hai" / "scientist-suggested"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("suggested\n")
+
+    assert haictl.scientist_suggestion(marker=marker) is None
+
+
+def test_main_prints_suggestion_when_scientist_suggestion_has_one(monkeypatch, capsys):
+    monkeypatch.setattr(
+        haictl,
+        "collect",
+        lambda **kwargs: [{"name": "gateway", "state": "active", "detail": "ok", "ok": True}],
+    )
+    monkeypatch.setattr(haictl, "scientist_suggestion", lambda: "hai-os: run `hai-scientist`")
+    haictl.main([])
+    assert "hai-scientist" in capsys.readouterr().out
+
+
+def test_main_stays_quiet_when_scientist_suggestion_returns_none(monkeypatch, capsys):
+    monkeypatch.setattr(
+        haictl,
+        "collect",
+        lambda **kwargs: [{"name": "gateway", "state": "active", "detail": "ok", "ok": True}],
+    )
+    monkeypatch.setattr(haictl, "scientist_suggestion", lambda: None)
+    haictl.main([])
+    assert "hai-scientist" not in capsys.readouterr().out
 
 
 def test_every_registered_unit_check_covers_all_real_services():
