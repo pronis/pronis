@@ -1,0 +1,526 @@
+"""A plan file, the full matrix, and a report that refuses to name a winner it
+cannot see.
+
+`run.py`'s `bench()` is one turn against one candidate: one row. One row is not
+a result. A model run is nondeterministic, so a single run of variant A beating
+a single run of variant B is noise, and a harness that reports that as a finding
+will confidently recommend harness changes that do nothing.
+
+So a plan (TOML, the same house shape as `background/jobs.toml`: a `[plan]`
+table and one `[variants.<name>]` table per lane) names a task set built by
+`taskset.py`, the harness variants to compare, and a repeat count. `run_plan`
+executes the whole matrix of turns x variants x repeats, appending every row to
+`results.jsonl`, and `report()` reads those rows back.
+
+Two things make the report honest:
+
+- **The self-comparison lane.** On by default, the first variant is cloned under
+  a second name and run as its own competitor. It cannot be better than itself,
+  so whatever difference shows up between the two IS the noise floor of this
+  sample size. Any claimed difference at or below that floor is not a finding,
+  and the verdict says "no difference detectable at this sample size" instead of
+  naming a winner.
+- **Spread, not just the mean.** Every observable `run.py` records is reported as
+  n / mean / low / high, because a mean with no spread beside it hides exactly
+  the variance this file exists to measure.
+
+Resume is not a nicety: a matrix of real `claude -p` runs costs money and hours,
+and a killed one must not start from zero. Every row is stamped with the cell
+(plan, turn, variant, repeat) that produced it, so a rerun reads `results.jsonl`,
+skips the cells already in it, and runs only what is missing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Iterable, Mapping, Sequence
+
+from candidate import Candidate, HarnessCandidate, HarnessVariant
+from run import RESULTS, bench
+
+#: The observables `run.py` writes beside the gate. `resolved` is not here: it
+#: is the floor, reported as a pass rate, never averaged in with the rest.
+MEASURES = (
+    "cost_usd",
+    "turns",
+    "wall_clock_s",
+    "diff_files_touched",
+    "diff_lines_changed",
+    "file_overlap_precision",
+    "file_overlap_recall",
+)
+
+#: Suffix of the lane a plan clones for itself. It competes under its own name
+#: and is excluded from the ranking — a variant cannot beat itself.
+TWIN_SUFFIX = "-selfcheck"
+
+NO_DIFFERENCE = "no difference detectable at this sample size"
+
+
+class PlanError(Exception):
+    """The plan file named something this runner does not know how to run."""
+
+
+@dataclass(frozen=True)
+class Variant:
+    """One lane of the matrix: an X4 harness variant plus its lane name."""
+
+    name: str
+    model: str
+    claude_md: str | None = None
+    skills: Mapping[str, Path] = field(default_factory=dict)
+    settings: Mapping[str, object] | None = None
+    twin_of: str | None = None
+
+    def as_harness_variant(self) -> HarnessVariant:
+        return HarnessVariant(
+            name=self.name,
+            model=self.model,
+            claude_md=self.claude_md,
+            skills=dict(self.skills),
+            settings=self.settings,
+        )
+
+
+@dataclass(frozen=True)
+class Task:
+    """One gradeable turn out of a `taskset.py` task set."""
+
+    turn_id: str
+    repo: Path
+    transcript: Path
+    task_type: str = "code"
+
+
+@dataclass(frozen=True)
+class Plan:
+    name: str
+    taskset: Path
+    variants: tuple[Variant, ...]
+    repeats: int
+    results: Path
+    report: Path
+    max_tasks: int | None = None
+
+
+def _resolve(base: Path, value: str) -> Path:
+    """A plan's paths read relative to the plan file, `~` expanded."""
+    path = Path(value).expanduser()
+    return path if path.is_absolute() else (base / path).resolve()
+
+
+def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
+    unknown = set(table) - {"model", "claude_md", "skills", "settings"}
+    if unknown:
+        raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
+    model = table.get("model")
+    if not isinstance(model, str) or not model:
+        raise PlanError(f"variant {name!r} needs a `model`")
+    claude_md = table.get("claude_md")
+    if claude_md is not None and not isinstance(claude_md, str):
+        raise PlanError(f"variant {name!r}: `claude_md` must be a string")
+    skills_table = table.get("skills") or {}
+    if not isinstance(skills_table, dict):
+        raise PlanError(f"variant {name!r}: `skills` must be a table of name = path")
+    settings = table.get("settings")
+    if settings is not None and not isinstance(settings, dict):
+        raise PlanError(f"variant {name!r}: `settings` must be a table")
+    return Variant(
+        name=name,
+        model=model,
+        claude_md=claude_md,
+        skills={k: _resolve(base, str(v)) for k, v in skills_table.items()},
+        settings=settings,
+    )
+
+
+def load_plan(path: Path) -> Plan:
+    """Parse a plan file. Every path in it resolves against the plan's own dir."""
+    path = Path(path).resolve()
+    base = path.parent
+    try:
+        raw = tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as exc:
+        raise PlanError(f"{path} is not valid TOML: {exc}") from exc
+    head = raw.get("plan") or {}
+    variants_table = raw.get("variants") or {}
+    if not variants_table:
+        raise PlanError(f"{path} declares no [variants.<name>] table")
+    unknown = set(head) - {
+        "name", "taskset", "repeats", "results", "report", "self_comparison", "max_tasks"
+    }
+    if unknown:
+        raise PlanError(f"[plan] names unknown key(s): {sorted(unknown)}")
+    if "taskset" not in head:
+        raise PlanError("[plan] needs `taskset` — the JSON taskset.py writes")
+    repeats = head.get("repeats", 1)
+    if not isinstance(repeats, int) or repeats < 1:
+        raise PlanError(f"[plan] repeats must be an integer >= 1, got {repeats!r}")
+    max_tasks = head.get("max_tasks")
+    if max_tasks is not None and (not isinstance(max_tasks, int) or max_tasks < 1):
+        raise PlanError(f"[plan] max_tasks must be an integer >= 1, got {max_tasks!r}")
+
+    variants = [_variant(name, table, base) for name, table in variants_table.items()]
+    if head.get("self_comparison", True):
+        first = variants[0]
+        twin_name = f"{first.name}{TWIN_SUFFIX}"
+        if any(v.name == twin_name for v in variants):
+            raise PlanError(f"variant {twin_name!r} collides with the self-comparison lane")
+        variants.append(
+            Variant(
+                name=twin_name,
+                model=first.model,
+                claude_md=first.claude_md,
+                skills=first.skills,
+                settings=first.settings,
+                twin_of=first.name,
+            )
+        )
+    return Plan(
+        name=str(head.get("name") or path.stem),
+        taskset=_resolve(base, str(head["taskset"])),
+        variants=tuple(variants),
+        repeats=repeats,
+        results=_resolve(base, str(head.get("results", RESULTS.name))),
+        report=_resolve(base, str(head.get("report", "report.md"))),
+        max_tasks=max_tasks,
+    )
+
+
+def load_tasks(taskset: Path, *, limit: int | None = None) -> list[Task]:
+    """The `kept` turns of a `taskset.py` task set, in file order."""
+    data = json.loads(Path(taskset).read_text())
+    kept = data.get("kept", data if isinstance(data, list) else [])
+    tasks = []
+    for record in kept:
+        missing = {"turn_id", "repo", "transcript"} - set(record)
+        if missing:
+            raise PlanError(f"task set record lacks {sorted(missing)}; rebuild it with taskset.py")
+        tasks.append(
+            Task(
+                turn_id=record["turn_id"],
+                repo=Path(record["repo"]),
+                transcript=Path(record["transcript"]),
+                task_type=record.get("task_type", "code"),
+            )
+        )
+    return tasks[:limit] if limit else tasks
+
+
+def read_rows(results: Path) -> list[dict]:
+    """Every row in `results.jsonl`, skipping a torn last line — a killed run
+    can leave one, and it must not stop the rerun that resumes it."""
+    path = Path(results)
+    if not path.is_file():
+        return []
+    rows = []
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
+def cell(row: Mapping[str, object]) -> tuple:
+    return (row.get("plan"), row.get("turn_id"), row.get("variant"), row.get("repeat"))
+
+
+def plan_rows(plan: Plan, rows: Iterable[Mapping]) -> list[dict]:
+    """Only this plan's own rows — `results.jsonl` is shared with one-off
+    `bench()` runs and with every other plan ever run against it."""
+    names = {v.name for v in plan.variants}
+    return [dict(r) for r in rows if r.get("plan") == plan.name and r.get("variant") in names]
+
+
+def harness_candidate(variant: Variant) -> Candidate:
+    """The default: `claude -p` configured by the variant, model held fixed."""
+    return HarnessCandidate(variant.as_harness_variant())
+
+
+def run_plan(
+    plan: Plan,
+    *,
+    candidate_factory: Callable[[Variant], Candidate] = harness_candidate,
+    tasks: Sequence[Task] | None = None,
+    file_history_root: Path | None = None,
+    on_error: Callable[[Task, Variant, int, Exception], None] | None = None,
+) -> list[dict]:
+    """Run every missing cell of turns x variants x repeats; return this plan's
+    rows, the resumed ones included.
+
+    Repeat is the outer loop on purpose: a run killed part way through then holds
+    a complete pass over every turn and variant rather than an exhaustive study
+    of the first turn and nothing about the rest.
+    """
+    tasks = list(tasks) if tasks is not None else load_tasks(plan.taskset, limit=plan.max_tasks)
+    if not tasks:
+        raise PlanError(f"{plan.taskset} holds no gradeable turns")
+    done = {cell(r) for r in read_rows(plan.results)}
+    for repeat in range(plan.repeats):
+        for task in tasks:
+            for variant in plan.variants:
+                key = (plan.name, task.turn_id, variant.name, repeat)
+                if key in done:
+                    continue
+                try:
+                    bench(
+                        task.transcript,
+                        task.repo,
+                        candidate_factory(variant),
+                        task_type=task.task_type,
+                        turn_id=task.turn_id,
+                        results=plan.results,
+                        file_history_root=file_history_root,
+                        extra={"plan": plan.name, "variant": variant.name, "repeat": repeat},
+                    )
+                except Exception as exc:  # noqa: BLE001 - one dead cell must not kill the matrix
+                    # No row is written, so the next resume retries this cell.
+                    if on_error is not None:
+                        on_error(task, variant, repeat, exc)
+                    else:
+                        print(f"cell failed: {task.turn_id} {variant.name} #{repeat}: {exc}", file=sys.stderr)
+                done.add(key)
+    return plan_rows(plan, read_rows(plan.results))
+
+
+@dataclass(frozen=True)
+class Spread:
+    n: int
+    mean: float
+    low: float
+    high: float
+
+    @property
+    def spread(self) -> float:
+        return self.high - self.low
+
+
+def spread_of(values: Iterable[float | None]) -> Spread | None:
+    """None where nothing numeric was recorded — never a misleading 0.0."""
+    seen = [float(v) for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    if not seen:
+        return None
+    return Spread(n=len(seen), mean=sum(seen) / len(seen), low=min(seen), high=max(seen))
+
+
+@dataclass(frozen=True)
+class LaneSummary:
+    name: str
+    runs: int
+    passed: int
+    per_repeat_pass_rate: tuple[float, ...]
+    measures: Mapping[str, Spread | None]
+    twin_of: str | None = None
+
+    @property
+    def pass_rate(self) -> float:
+        return self.passed / self.runs if self.runs else 0.0
+
+
+def summarize(plan: Plan, rows: Sequence[Mapping]) -> dict[str, LaneSummary]:
+    by_variant: dict[str, list[Mapping]] = {v.name: [] for v in plan.variants}
+    for row in rows:
+        by_variant.setdefault(str(row.get("variant")), []).append(row)
+    twins = {v.name: v.twin_of for v in plan.variants}
+    summaries = {}
+    for name, lane in by_variant.items():
+        per_repeat = []
+        for repeat in sorted({r.get("repeat") for r in lane}, key=lambda x: (x is None, x)):
+            group = [r for r in lane if r.get("repeat") == repeat]
+            per_repeat.append(sum(1 for r in group if r.get("resolved")) / len(group))
+        summaries[name] = LaneSummary(
+            name=name,
+            runs=len(lane),
+            passed=sum(1 for r in lane if r.get("resolved")),
+            per_repeat_pass_rate=tuple(per_repeat),
+            measures={m: spread_of(r.get(m) for r in lane) for m in MEASURES},
+            twin_of=twins.get(name),
+        )
+    return summaries
+
+
+@dataclass(frozen=True)
+class NoiseFloor:
+    """What a single configuration's own run-to-run variation looks like. The
+    lane and its twin are the same configuration under two names, so every
+    difference between them — and every difference between repeats within
+    them — is noise by construction."""
+
+    pair: tuple[str, str] | None
+    pass_rate: float | None
+    measures: Mapping[str, float]
+    reason: str = ""
+
+
+def noise_floor(plan: Plan, summaries: Mapping[str, LaneSummary]) -> NoiseFloor:
+    twin = next((v for v in plan.variants if v.twin_of), None)
+    if twin is None:
+        return NoiseFloor(None, None, {}, "no self-comparison lane in this plan")
+    a, b = summaries.get(twin.twin_of), summaries.get(twin.name)
+    if a is None or b is None or not a.runs or not b.runs:
+        return NoiseFloor(None, None, {}, "the self-comparison lane produced no rows")
+    pooled = a.per_repeat_pass_rate + b.per_repeat_pass_rate
+    floor = max(
+        abs(a.pass_rate - b.pass_rate),
+        max(pooled) - min(pooled) if pooled else 0.0,
+    )
+    measures = {}
+    for name in MEASURES:
+        left, right = a.measures.get(name), b.measures.get(name)
+        if left is None or right is None:
+            continue
+        pooled_low = min(left.low, right.low)
+        pooled_high = max(left.high, right.high)
+        measures[name] = max(abs(left.mean - right.mean), pooled_high - pooled_low)
+    return NoiseFloor((a.name, b.name), floor, measures)
+
+
+def verdict(plan: Plan, summaries: Mapping[str, LaneSummary], floor: NoiseFloor) -> list[str]:
+    """Plain language, and it says nothing it cannot see at this sample size."""
+    ranked = sorted(
+        (s for s in summaries.values() if s.twin_of is None and s.runs),
+        key=lambda s: -s.pass_rate,
+    )
+    if not ranked:
+        return ["No rows: nothing ran."]
+    if floor.pass_rate is None:
+        return [
+            f"**No winner named.** {floor.reason}, so this run has no measurement of its own "
+            "noise. Any difference below could be run-to-run variation. Add "
+            "`self_comparison = true` to `[plan]` and rerun.",
+        ]
+    best = ranked[0]
+    lines = [
+        f"Noise floor, measured by running one configuration against itself "
+        f"(`{floor.pair[0]}` vs `{floor.pair[1]}`): **{floor.pass_rate:.2f}** on gate pass rate. "
+        f"A difference at or below that is not a finding.",
+        "",
+    ]
+    if len(ranked) == 1:
+        lines.append(
+            f"Only one variant competed (`{best.name}`, gate pass rate {best.pass_rate:.2f} over "
+            f"{best.runs} runs). Nothing to compare it to."
+        )
+        return lines
+    rival = ranked[1]
+    gap = best.pass_rate - rival.pass_rate
+    if gap > floor.pass_rate:
+        lines.append(
+            f"**`{best.name}` wins on the gate:** {best.pass_rate:.2f} against "
+            f"`{rival.name}`'s {rival.pass_rate:.2f}, a gap of {gap:.2f} — wider than the "
+            f"{floor.pass_rate:.2f} noise floor."
+        )
+    else:
+        lines.append(
+            f"**{NO_DIFFERENCE}.** The best lane (`{best.name}`, {best.pass_rate:.2f}) leads "
+            f"`{rival.name}` ({rival.pass_rate:.2f}) by {gap:.2f}, which is within the "
+            f"{floor.pass_rate:.2f} noise floor of one configuration against itself. "
+            f"{plan.repeats} repeat(s) cannot tell these apart; run more."
+        )
+    lines += [
+        "",
+        "Per measure, the floor pools every run of the self-comparison pair, so it also "
+        "carries the variation between different turns — deliberately conservative: it "
+        "refuses more differences than a repeat-only floor would, never fewer.",
+        "",
+    ]
+    for name in MEASURES:
+        rated = [s for s in ranked if s.measures.get(name) is not None]
+        if len(rated) < 2 or name not in floor.measures:
+            continue
+        low = min(rated, key=lambda s: s.measures[name].mean)
+        high = max(rated, key=lambda s: s.measures[name].mean)
+        gap = high.measures[name].mean - low.measures[name].mean
+        floor_m = floor.measures[name]
+        if gap > floor_m:
+            lines.append(
+                f"- `{name}`: `{low.name}` lowest at {low.measures[name].mean:.3f} vs "
+                f"`{high.name}` at {high.measures[name].mean:.3f} — gap {gap:.3f} exceeds the "
+                f"{floor_m:.3f} noise floor."
+            )
+        else:
+            lines.append(
+                f"- `{name}`: {NO_DIFFERENCE} — spread across lanes is {gap:.3f}, "
+                f"noise floor {floor_m:.3f}."
+            )
+    return lines
+
+
+def report(plan: Plan, rows: Sequence[Mapping]) -> str:
+    summaries = summarize(plan, rows)
+    floor = noise_floor(plan, summaries)
+    seen_turns = {r.get("turn_id") for r in rows}
+    expected = plan.repeats * len(plan.variants) * len(seen_turns)
+    out = [
+        f"# {plan.name}",
+        "",
+        f"{len(rows)} rows of an expected {expected} "
+        f"({len(seen_turns)} turn(s) x {len(plan.variants)} variant(s) "
+        f"x {plan.repeats} repeat(s)).",
+        "",
+        "## Gate pass rate",
+        "",
+        "| variant | runs | passed | pass rate | per-repeat |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for name in (v.name for v in plan.variants):
+        s = summaries.get(name)
+        if s is None or not s.runs:
+            out.append(f"| `{name}` | 0 | 0 | — | — |")
+            continue
+        label = f"`{name}`" + (f" (self-comparison lane for `{s.twin_of}`)" if s.twin_of else "")
+        per = ", ".join(f"{v:.2f}" for v in s.per_repeat_pass_rate) or "—"
+        out.append(f"| {label} | {s.runs} | {s.passed} | {s.pass_rate:.2f} | {per} |")
+    out += ["", "## Spread of every measure", "",
+            "Mean alone hides the variance this harness exists to measure, so low/high "
+            "and the spread between them are reported beside it.", "",
+            "| variant | measure | n | mean | low | high | spread |",
+            "| --- | --- | --- | --- | --- | --- | --- |"]
+    for name in (v.name for v in plan.variants):
+        s = summaries.get(name)
+        if s is None:
+            continue
+        for measure in MEASURES:
+            stat = s.measures.get(measure)
+            if stat is None:
+                out.append(f"| `{name}` | `{measure}` | 0 | — | — | — | — |")
+                continue
+            out.append(
+                f"| `{name}` | `{measure}` | {stat.n} | {stat.mean:.3f} | {stat.low:.3f} | "
+                f"{stat.high:.3f} | {stat.spread:.3f} |"
+            )
+    out += ["", "## Verdict", ""] + verdict(plan, summaries, floor) + [""]
+    return "\n".join(out)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("plan", type=Path, help="the plan TOML")
+    ap.add_argument(
+        "--report-only",
+        action="store_true",
+        help="re-render the report from results.jsonl without running any cell",
+    )
+    args = ap.parse_args(argv)
+    try:
+        plan = load_plan(args.plan)
+    except PlanError as exc:
+        print(f"bad plan: {exc}", file=sys.stderr)
+        return 2
+    rows = plan_rows(plan, read_rows(plan.results)) if args.report_only else run_plan(plan)
+    plan.report.parent.mkdir(parents=True, exist_ok=True)
+    plan.report.write_text(report(plan, rows))
+    print(f"{len(rows)} rows -> {plan.results}\nreport -> {plan.report}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

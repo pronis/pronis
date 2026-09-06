@@ -18,6 +18,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Mapping
 
 from candidate import Candidate, StubCandidate
 from reconstruct import Reconstructed, reconstruct_turn, safe_tracking_path, turns
@@ -122,7 +123,15 @@ def score(repo_copy: Path, golden_commit: str | None = None) -> bool:
 
 def append_row(row: dict, results: Path = RESULTS) -> dict:
     results.parent.mkdir(parents=True, exist_ok=True)
-    with results.open("a") as fh:
+    with results.open("a+") as fh:
+        # A run killed mid-write leaves a last line with no newline. Appending
+        # straight onto it would fuse the two and lose *both* rows, so the next
+        # writer closes it first — the torn half stays unreadable, the new row
+        # does not join it.
+        if fh.tell():
+            fh.seek(fh.tell() - 1)
+            if fh.read(1) != "\n":
+                fh.write("\n")
         fh.write(json.dumps(row, sort_keys=True) + "\n")
     return row
 
@@ -137,8 +146,12 @@ def bench(
     results: Path = RESULTS,
     workdir: Path | None = None,
     file_history_root: Path | None = None,
+    extra: Mapping[str, object] | None = None,
 ) -> dict:
-    """Run one turn against one candidate and return the row that was stored."""
+    """Run one turn against one candidate and return the row that was stored.
+
+    `extra` is merged into the row — `plan.py` stamps the matrix cell
+    (plan, variant, repeat) it ran, which is what a resume reads back."""
     found = turns(transcript)
     if not found:
         raise ValueError(f"{transcript} holds no string-content user turn")
@@ -175,6 +188,7 @@ def bench(
             "file_overlap_recall": recall,
             "tree_dirty": tree_dirty,
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            **(extra or {}),
         },
         results,
     )

@@ -153,6 +153,9 @@ def evaluate_turn(
     record = {
         "turn_id": turn.turn_id,
         "session_id": turn.session_id,
+        # plan.py replays a task set turn by turn, and `bench()` needs the file
+        # the turn came out of — a session id alone would have to be searched for.
+        "transcript": str(turn.transcript),
         "repo": str(repo),
         "start_sha": plan.start_sha,
         "golden_commit": plan.golden_commit,

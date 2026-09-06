@@ -1,0 +1,37 @@
+# The plan `plan.py` reads: which turns, which harness variants, how many times.
+# Same shape as `background/jobs.toml` — a head table plus one table per named
+# thing — so this system has one config language, not two.
+#
+# Paths resolve against this file's directory. `taskset` is the JSON
+# `taskset.py` writes; a task set built from real transcripts is never
+# committed, so this points at one you generate.
+
+[plan]
+name = "writing-code-skill"
+taskset = "taskset.json"
+# THE POINT OF THE FILE. One run of A beating one run of B is noise. Below ~3
+# the noise floor barely has room to show itself, and the verdict will say so.
+repeats = 3
+results = "results.jsonl"
+report = "report.md"
+# On by default: clones the first variant under `<name>-selfcheck` and runs it
+# as its own competitor. It cannot be better than itself, so the difference
+# between the two is this run's noise floor. Turn it off and the report refuses
+# to name any winner at all, because it has nothing to measure noise against.
+self_comparison = true
+# Optional cap on how many turns of the task set to run — a real matrix is
+# turns x variants x repeats live model runs, and that multiplies fast.
+max_tasks = 10
+
+# The model is held fixed across lanes; the harness is what varies.
+[variants.bare]
+model = "claude-sonnet-5"
+claude_md = ""
+
+[variants.with-skill]
+model = "claude-sonnet-5"
+claude_md = "Any code task runs the writing-code skill."
+skills = { writing-code = "~/.claude/skills/writing-code" }
+
+[variants.with-skill.settings]
+permissions = { defaultMode = "acceptEdits" }

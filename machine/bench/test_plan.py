@@ -1,0 +1,315 @@
+"""The matrix, the resume, and the one thing that makes the report worth reading:
+it refuses to call noise a result.
+
+Every candidate here is a stub. No model is called, nothing leaves the machine,
+and the stubs are deterministic — which is what lets a test assert that a real
+gap IS reported, that a zero gap is NOT, and that a gap smaller than a lane's own
+run-to-run variation is thrown away even though it looks like a difference.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+import plan as plan_mod
+import taskset as taskset_mod
+from candidate import CandidateResult
+from plan import (
+    NO_DIFFERENCE,
+    PlanError,
+    Plan,
+    cell,
+    load_plan,
+    load_tasks,
+    noise_floor,
+    plan_rows,
+    read_rows,
+    report,
+    run_plan,
+    summarize,
+)
+
+C1 = "2026-02-01T10:00:00+00:00"
+TURN1 = "2026-02-01T11:00:00+00:00"
+C2 = "2026-02-01T12:00:00+00:00"
+TURN2 = "2026-02-01T13:00:00+00:00"
+C3 = "2026-02-01T14:00:00+00:00"
+# Two files, so both turns start from a state the gate rejects.
+GATE = "#!/bin/sh\ngrep -q '^42$' a.txt && grep -q '^42$' b.txt\n"
+
+
+@dataclass
+class WriteStub:
+    """Writes a fixed answer into both files, or nothing at all. `passes` may be
+    a list, consumed one entry per run — a lane that is right on one repeat and
+    wrong on the next, which is what a nondeterministic model looks like."""
+
+    name: str
+    passes: bool | list[bool] = True
+    cost_usd: float = 1.0
+    calls: list[str] = field(default_factory=list)
+
+    def _next(self) -> bool:
+        if isinstance(self.passes, bool):
+            return self.passes
+        return self.passes[len(self.calls) % len(self.passes)]
+
+    def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
+        answer = self._next()
+        self.calls.append(prompt)
+        if answer:
+            (repo_copy / "a.txt").write_text("42\n")
+            (repo_copy / "b.txt").write_text("42\n")
+        return CandidateResult(cost_usd=self.cost_usd, turns=1)
+
+
+def _commit(repo: Path, message: str, when: str) -> str:
+    env = dict(os.environ, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", message],
+        check=True,
+        capture_output=True,
+        env=env,
+    )
+
+
+@pytest.fixture
+def bench_fixture(tmp_path):
+    """A repo with two gradeable turns, and the task set `taskset.py` builds
+    from them — the same JSON a plan file names."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True, capture_output=True)
+    gate = repo / ".conductor-check"
+    gate.write_text(GATE)
+    gate.chmod(0o755)
+    (repo / "a.txt").write_text("0\n")
+    (repo / "b.txt").write_text("0\n")
+    _commit(repo, "start", C1)
+    (repo / "a.txt").write_text("42\n")
+    _commit(repo, "half of it", C2)
+    (repo / "b.txt").write_text("42\n")
+    _commit(repo, "the rest", C3)
+
+    transcripts = tmp_path / "transcripts"
+    transcripts.mkdir()
+    records = [
+        {
+            "type": "user", "uuid": "turn-1", "timestamp": TURN1, "cwd": str(repo),
+            "gitBranch": "main", "sessionId": "sess-1", "message": {"content": "fix a"},
+        },
+        {
+            "type": "user", "uuid": "turn-2", "timestamp": TURN2, "cwd": str(repo),
+            "gitBranch": "main", "sessionId": "sess-1", "message": {"content": "fix b"},
+        },
+    ]
+    (transcripts / "sess-1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+
+    built = taskset_mod.build_taskset(transcripts)
+    assert len(built["kept"]) == 2, built["rejected"]
+    taskset_json = tmp_path / "taskset.json"
+    taskset_json.write_text(json.dumps(built))
+    return {"repo": repo, "taskset": taskset_json, "tmp": tmp_path}
+
+
+def _write_plan(tmp_path: Path, body: str, name: str = "plan.toml") -> Path:
+    path = tmp_path / name
+    path.write_text(body)
+    return path
+
+
+def _plan(bench_fixture, *, variants: str, repeats: int = 2, self_comparison: bool = False,
+          name: str = "p", filename: str = "plan.toml") -> Plan:
+    body = (
+        f"[plan]\nname = {name!r}\ntaskset = \"taskset.json\"\nrepeats = {repeats}\n"
+        f"results = \"results.jsonl\"\nreport = \"report.md\"\n"
+        f"self_comparison = {'true' if self_comparison else 'false'}\n\n{variants}"
+    )
+    return load_plan(_write_plan(bench_fixture["tmp"], body, filename))
+
+
+def _factory(stubs: dict[str, WriteStub]):
+    return lambda variant: stubs[variant.name]
+
+
+TWO_VARIANTS = (
+    '[variants.alpha]\nmodel = "m"\n\n[variants.beta]\nmodel = "m"\n'
+)
+
+
+def test_the_taskset_carries_the_transcript_a_plan_replays_from(bench_fixture):
+    tasks = load_tasks(bench_fixture["taskset"])
+    assert {t.turn_id for t in tasks} == {"turn-1", "turn-2"}
+    assert all(t.transcript.is_file() for t in tasks)
+
+
+def test_two_variants_two_turns_two_repeats_is_the_full_matrix(bench_fixture, capsys):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    cells = [cell(r) for r in rows]
+    with capsys.disabled():
+        print(f"\n{len(cells)} cells: {sorted(c[1:] for c in cells)}")
+    assert len(cells) == 8, "2 turns x 2 variants x 2 repeats"
+    assert len(set(cells)) == 8, "every cell distinct"
+    assert {c[1] for c in cells} == {"turn-1", "turn-2"}
+    assert {c[2] for c in cells} == {"alpha", "beta"}
+    assert {c[3] for c in cells} == {0, 1}
+    assert len(stubs["alpha"].calls) == 4
+
+
+def test_the_self_comparison_lane_is_added_by_default(bench_fixture):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, self_comparison=True)
+    names = [v.name for v in plan.variants]
+    assert names == ["alpha", "beta", "alpha-selfcheck"]
+    twin = plan.variants[-1]
+    assert twin.twin_of == "alpha" and twin.model == plan.variants[0].model
+
+
+def test_a_real_difference_between_stubs_is_reported_as_a_win(bench_fixture, capsys):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2, self_comparison=True)
+    stubs = {
+        "alpha": WriteStub("alpha", passes=True),
+        "alpha-selfcheck": WriteStub("alpha-selfcheck", passes=True),
+        "beta": WriteStub("beta", passes=False),
+    }
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    text = report(plan, rows)
+    with capsys.disabled():
+        print("\n" + text)
+    summaries = summarize(plan, rows)
+    assert summaries["alpha"].pass_rate == 1.0
+    assert summaries["beta"].pass_rate == 0.0
+    assert noise_floor(plan, summaries).pass_rate == 0.0
+    assert "`alpha` wins on the gate" in text
+    assert NO_DIFFERENCE not in text.split("## Verdict")[1].splitlines()[2]
+
+
+def test_two_identical_stubs_under_different_names_are_no_detectable_difference(
+    bench_fixture, capsys
+):
+    """The noise-floor test. Same behaviour, two names: whatever separates them
+    is the floor, and nothing at or below the floor may be called a finding."""
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2, self_comparison=True)
+    stubs = {name: WriteStub(name, passes=True) for name in ("alpha", "beta", "alpha-selfcheck")}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    text = report(plan, rows)
+    with capsys.disabled():
+        print("\n" + text)
+    assert NO_DIFFERENCE in text
+    assert "wins on the gate" not in text
+
+
+def test_a_gap_smaller_than_a_lanes_own_variation_is_not_a_finding(bench_fixture, capsys):
+    """The floor is not just the zero case. Here `beta` really does pass more
+    often than `alpha` — and the self-comparison lane swings wider than that gap
+    all by itself, so the report must still refuse to name a winner."""
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2, self_comparison=True)
+    # Run order is repeat -> turn -> variant, so each lane sees turn-1@r0,
+    # turn-2@r0, turn-1@r1, turn-2@r1: a lane that passes a whole repeat and
+    # fails the next one.
+    stubs = {
+        "alpha": WriteStub("alpha", passes=[True, True, False, False]),
+        "alpha-selfcheck": WriteStub("alpha-selfcheck", passes=[True, True, False, False]),
+        "beta": WriteStub("beta", passes=[True, True, True, False]),
+    }
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    summaries = summarize(plan, rows)
+    floor = noise_floor(plan, summaries)
+    text = report(plan, rows)
+    with capsys.disabled():
+        print(f"\nalpha={summaries['alpha'].pass_rate} beta={summaries['beta'].pass_rate} "
+              f"floor={floor.pass_rate}\n" + text)
+    assert summaries["beta"].pass_rate > summaries["alpha"].pass_rate
+    assert floor.pass_rate == 1.0, "a lane that swings 1.0 -> 0.0 between repeats"
+    assert NO_DIFFERENCE in text
+    assert "wins on the gate" not in text
+
+
+def test_a_killed_run_resumes_without_duplicating_rows(bench_fixture, capsys):
+    first = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1, filename="first.toml")
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    partial = run_plan(first, candidate_factory=_factory(stubs))
+    assert len(partial) == 4
+    # A run killed mid-write leaves a torn last line; the resume must read past it.
+    with first.results.open("a") as fh:
+        fh.write('{"schema": 2, "model": "harn')
+
+    resumed_plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2, filename="second.toml")
+    rows = run_plan(resumed_plan, candidate_factory=_factory(stubs))
+    cells = [cell(r) for r in rows]
+    with capsys.disabled():
+        print(f"\nfirst pass ran {len(partial)} cells, resume holds {len(cells)}")
+    assert len(cells) == 8 and len(set(cells)) == 8
+    assert len(stubs["alpha"].calls) == 4, "the resume re-ran only the missing cells"
+    assert [c for c in cells if c[3] == 0] == [c for c in [cell(r) for r in partial]]
+
+
+def test_only_this_plans_rows_are_reported(bench_fixture):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    run_plan(plan, candidate_factory=_factory({"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}))
+    with plan.results.open("a") as fh:
+        fh.write(json.dumps({"plan": "someone-elses", "variant": "alpha", "resolved": True}) + "\n")
+        fh.write(json.dumps({"model": "one-off bench() run", "resolved": True}) + "\n")
+    assert len(plan_rows(plan, read_rows(plan.results))) == 4
+
+
+def test_a_plan_without_a_self_comparison_lane_names_no_winner(bench_fixture, capsys):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1, self_comparison=False)
+    stubs = {"alpha": WriteStub("alpha", passes=True), "beta": WriteStub("beta", passes=False)}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    text = report(plan, rows)
+    with capsys.disabled():
+        print("\n" + text.split("## Verdict")[1])
+    assert "No winner named" in text
+    assert "wins on the gate" not in text
+
+
+def test_the_report_states_spread_not_only_the_mean(bench_fixture):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2, self_comparison=False)
+    stubs = {"alpha": WriteStub("alpha", cost_usd=2.0), "beta": WriteStub("beta", cost_usd=1.0)}
+    text = report(plan, run_plan(plan, candidate_factory=_factory(stubs)))
+    assert "| low | high | spread |" in text
+    assert "| `alpha` | `cost_usd` | 4 | 2.000 | 2.000 | 2.000 | 0.000 |" in text
+    assert "| `beta` | `cost_usd` | 4 | 1.000 | 1.000 | 1.000 | 0.000 |" in text
+
+
+def test_a_dead_cell_leaves_no_row_so_the_next_run_retries_it(bench_fixture):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+
+    class Exploding:
+        name = "boom"
+
+        def run(self, repo_copy, prompt):
+            raise RuntimeError("no API key")
+
+    seen = []
+    rows = run_plan(
+        plan,
+        candidate_factory=lambda v: Exploding() if v.name == "beta" else WriteStub(v.name),
+        on_error=lambda task, variant, repeat, exc: seen.append((variant.name, str(exc))),
+    )
+    assert len(rows) == 2 and {r["variant"] for r in rows} == {"alpha"}
+    assert [name for name, _ in seen] == ["beta", "beta"]
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        ('[plan]\ntaskset = "t.json"\n', "no [variants."),
+        ('[plan]\n[variants.a]\nmodel = "m"\n', "needs `taskset`"),
+        ('[plan]\ntaskset = "t.json"\nrepeats = 0\n[variants.a]\nmodel = "m"\n', "repeats"),
+        ('[plan]\ntaskset = "t.json"\n[variants.a]\nmdoel = "m"\n', "unknown key"),
+        ('[plan]\ntaskset = "t.json"\nnope = 1\n[variants.a]\nmodel = "m"\n', "unknown key"),
+    ],
+)
+def test_a_plan_that_cannot_be_run_fails_loud(tmp_path, body, message):
+    with pytest.raises(PlanError, match=message.replace("[", r"\[")):
+        load_plan(_write_plan(tmp_path, body))
