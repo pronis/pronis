@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ import pytest
 import reconstruct as reconstruct_mod
 import run as bench_run
 import sandbox
-from candidate import AiderCandidate, StubCandidate
+from candidate import AiderCandidate, CandidateResult, StubCandidate
 from reconstruct import reconstruct, reconstruct_turn, turns
 
 C1_TIME = "2026-01-01T10:00:00+00:00"
@@ -102,6 +103,13 @@ def test_the_start_state_is_the_state_before_the_turn(fixture, tmp_path):
     assert not bench_run.score(copy, fixture["golden"]), "the gate must fail before the work"
 
 
+ROW_KEYS = {
+    "schema", "model", "task_type", "repo", "turn_id", "resolved", "fidelity", "cost_usd", "turns",
+    "wall_clock_s", "diff_files_touched", "diff_lines_changed", "file_overlap_precision",
+    "file_overlap_recall", "tree_dirty", "ts",
+}
+
+
 def test_the_golden_patch_resolves(fixture, tmp_path, capsys):
     patch = bench_run.golden_patch(fixture["repo"], fixture["start"], fixture["golden"])
     results = tmp_path / "results.jsonl"
@@ -116,7 +124,49 @@ def test_the_golden_patch_resolves(fixture, tmp_path, capsys):
         print(f"\nresolved row: {json.dumps(row, sort_keys=True)}")
     assert row["resolved"] is True
     assert row["turn_id"] == "turn-1" and row["model"] == "stub/golden"
+    assert row["schema"] == 2
+    assert row["diff_files_touched"] == 1, "the golden patch touches exactly answer.txt"
+    assert row["file_overlap_precision"] == 1.0
+    assert row["file_overlap_recall"] == 1.0
+    assert row["wall_clock_s"] >= 0
     assert json.loads(results.read_text().splitlines()[-1]) == row
+
+
+def test_a_candidate_that_rewrites_an_unrelated_file_still_resolves_but_scores_lower_precision(
+    fixture, tmp_path, capsys
+):
+    """The case that proves file-overlap earns its place: two candidates both pass
+    the gate, but the one that also rewrote something unrelated is worse and a bare
+    `resolved` bool cannot tell them apart."""
+    patch = bench_run.golden_patch(fixture["repo"], fixture["start"], fixture["golden"])
+
+    @dataclass(frozen=True)
+    class NoisyCandidate:
+        patch: str
+        name: str = "stub/noisy"
+
+        def run(self, repo_copy, prompt):
+            subprocess.run(
+                ["git", "-C", str(repo_copy), "apply", "-"],
+                input=self.patch, text=True, capture_output=True, check=True,
+            )
+            (repo_copy / "unrelated.txt").write_text("noise\n")
+            return CandidateResult(cost_usd=0.0, turns=1)
+
+    results = tmp_path / "results.jsonl"
+    row = bench_run.bench(
+        fixture["transcript"],
+        fixture["repo"],
+        NoisyCandidate(patch),
+        results=results,
+        workdir=tmp_path / "w-noisy",
+    )
+    with capsys.disabled():
+        print(f"\nnoisy row: {json.dumps(row, sort_keys=True)}")
+    assert row["resolved"] is True, "the gate only checks answer.txt, so the noise does not fail it"
+    assert row["diff_files_touched"] == 2
+    assert row["file_overlap_precision"] == 0.5, "half of what it touched was unrelated to the golden diff"
+    assert row["file_overlap_recall"] == 1.0, "it still covered everything the golden diff needed"
 
 
 def test_a_candidate_that_changes_nothing_does_not_resolve(fixture, tmp_path, capsys):
@@ -132,9 +182,26 @@ def test_a_candidate_that_changes_nothing_does_not_resolve(fixture, tmp_path, ca
         print(f"unresolved row: {json.dumps(row, sort_keys=True)}")
     assert row["resolved"] is False
     assert row["fidelity"] == "sha-only", "the fixture transcript carries no file-history records"
-    assert set(row) == {
-        "model", "task_type", "repo", "turn_id", "resolved", "fidelity", "cost_usd", "turns", "ts",
+    assert set(row) == ROW_KEYS
+    assert row["diff_files_touched"] == 0
+    assert row["file_overlap_precision"] is None, "nothing touched, so precision is undefined not zero"
+    assert row["file_overlap_recall"] is None
+    assert row["tree_dirty"] is False
+
+
+def test_an_old_schema_row_is_still_parseable(tmp_path):
+    """v1 rows (no `schema`, no observables) sit in the same file as v2 rows —
+    a reader must not choke on either."""
+    results = tmp_path / "results.jsonl"
+    old_row = {
+        "model": "stub/v1", "task_type": "code", "repo": "/tmp/x", "turn_id": "t0",
+        "resolved": True, "fidelity": "exact", "cost_usd": 0.0, "turns": 1, "ts": "2026-01-01T00:00:00+00:00",
     }
+    results.write_text(json.dumps(old_row, sort_keys=True) + "\n")
+    bench_run.append_row({"schema": 2, "model": "stub/v2"}, results)
+    lines = [json.loads(line) for line in results.read_text().splitlines()]
+    assert lines[0] == old_row and "schema" not in lines[0]
+    assert lines[1]["schema"] == 2
 
 
 def _history_turn(tmp_path, *, delta_records=None, session_id="sess-hist", turn_time=TURN_TIME):

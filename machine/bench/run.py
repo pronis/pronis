@@ -15,6 +15,7 @@ import argparse
 import json
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,6 +26,9 @@ RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
 # The copy is scratch, so an identity is needed and none of his is used.
 GIT_ID = ["-c", "user.name=hai-bench", "-c", "user.email=bench@localhost"]
+# v1 wrote {model, task_type, repo, turn_id, resolved, fidelity, cost_usd, turns, ts}.
+# v2 adds the observables that rank passing variants instead of just gating them.
+SCHEMA = 2
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -58,6 +62,41 @@ def golden_patch(repo: Path, start_sha: str, golden_commit: str) -> str:
     return _git(repo, "diff", f"{start_sha}..{golden_commit}").stdout
 
 
+def _changed_files(repo: Path, commit: str) -> set[str]:
+    """Paths touched by `commit`, relative to its own parent."""
+    out = _git(repo, "show", "--name-only", "--pretty=format:", commit).stdout
+    return {line for line in out.split() if line}
+
+
+def _diff_stat(repo_copy: Path) -> tuple[set[str], int]:
+    """Files touched and total added+deleted lines in the copy's staged diff
+    against HEAD (the start SHA the copy was checked out at) — the candidate's
+    own change, before `score()`'s commit folds it into history."""
+    _git(repo_copy, "add", "-A")
+    out = _git(repo_copy, "diff", "--cached", "--numstat").stdout
+    files: set[str] = set()
+    lines = 0
+    for row in out.splitlines():
+        parts = row.split("\t")
+        if len(parts) != 3:
+            continue
+        added, removed, path = parts
+        files.add(path)
+        for count in (added, removed):
+            if count.isdigit():
+                lines += int(count)
+    return files, lines
+
+
+def _overlap(candidate_files: set[str], golden_files: set[str]) -> tuple[float | None, float | None]:
+    """Precision/recall of `candidate_files` against `golden_files` — `None` where
+    the denominator is empty rather than a misleading 0.0 or 1.0."""
+    if not candidate_files or not golden_files:
+        return None, None
+    hit = len(candidate_files & golden_files)
+    return hit / len(candidate_files), hit / len(golden_files)
+
+
 def score(repo_copy: Path, golden_commit: str | None = None) -> bool:
     """Did the end state pass? The repo's gate, else the golden commit's tests."""
     # A gate may guard against a dirty tree, so the candidate's work is committed
@@ -70,8 +109,7 @@ def score(repo_copy: Path, golden_commit: str | None = None) -> bool:
         return done.returncode == 0
     if not golden_commit:
         return False
-    changed = _git(repo_copy, "show", "--name-only", "--pretty=format:", golden_commit).stdout
-    tests = [p for p in changed.split() if "test" in Path(p).name and p.endswith(".py")]
+    tests = [p for p in _changed_files(repo_copy, golden_commit) if "test" in Path(p).name and p.endswith(".py")]
     if not tests:
         return False
     # SWE-bench's shape: the reference *tests* land on the candidate's end state.
@@ -111,10 +149,17 @@ def bench(
 
     base = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="hai-bench-"))
     copy = checkout(repo, plan.start_sha, base / "repo", plan.overlay)
+    started = time.monotonic()
     result = candidate.run(copy, plan.prompt)
+    wall_clock_s = time.monotonic() - started
+    candidate_files, diff_lines = _diff_stat(copy)
+    golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
+    precision, recall = _overlap(candidate_files, golden_files)
     resolved = score(copy, plan.golden_commit)
+    tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
     return append_row(
         {
+            "schema": SCHEMA,
             "model": candidate.name,
             "task_type": task_type,
             "repo": str(Path(repo).resolve()),
@@ -123,6 +168,12 @@ def bench(
             "fidelity": plan.fidelity,
             "cost_usd": result.cost_usd,
             "turns": result.turns,
+            "wall_clock_s": wall_clock_s,
+            "diff_files_touched": len(candidate_files),
+            "diff_lines_changed": diff_lines,
+            "file_overlap_precision": precision,
+            "file_overlap_recall": recall,
+            "tree_dirty": tree_dirty,
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         },
         results,
