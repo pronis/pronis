@@ -34,6 +34,12 @@ machine/boot/haictl.py status
 this stops being "commit as evidence" and starts touching the owner's running
 session.
 
+The first `haictl.py status` after install also prints a one-line suggestion
+to run `hai-scientist` (the interview, built in hai-research), gated on
+`~/.config/hai/scientist-suggested` so it shows exactly once; the interview
+stays invocable by hand any time after, marker or not, and is never
+auto-run or gated on here.
+
 ## The services, real entrypoints only
 
 | Unit | Runs | Port | Health |

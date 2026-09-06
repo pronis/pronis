@@ -7,20 +7,31 @@ daemon at all (see README.md), so they carry no unit and no health probe;
 listing them anyway, flagged, is the point of R12 — an unbuilt piece stays
 visible rather than dropping out of the picture.
 
+The first `status` after install also prints a one-line suggestion to run
+the `hai-scientist` interview (hai-research), gated on a marker file so it
+shows exactly once; the interview itself is never built or run from here,
+and stays invocable by hand at any time regardless of the marker.
+
 stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 DEFAULT_RUN: Callable = subprocess.run
 DEFAULT_URLOPEN: Callable = urllib.request.urlopen
+
+# Same state dir as the shared token (machine/doctor/doctor.py,
+# machine/install/install.sh) — one place, not a second convention.
+DEFAULT_SCIENTIST_MARKER = Path("~/.config/hai/scientist-suggested")
 
 
 @dataclass(frozen=True)
@@ -106,12 +117,29 @@ def render(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def scientist_suggestion(*, marker: Path = DEFAULT_SCIENTIST_MARKER) -> str | None:
+    """One-line nudge toward the `hai-scientist` interview, shown once. The
+    marker is the dismissal: present it here, write it, and every later call
+    (this status check or the interview itself, run any number of times by
+    hand) sees it and stays quiet. Never gates `hai-scientist` on anything —
+    it is always invocable, marker or not."""
+    marker = Path(os.environ.get("HAI_SCIENTIST_MARKER") or marker).expanduser()
+    if marker.exists():
+        return None
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("suggested\n")
+    return "hai-os: no profile yet — run `hai-scientist` when you have a minute (won't ask again; re-run it anytime)."
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="haictl — HAI OS composition status")
     parser.add_argument("command", choices=["status"], nargs="?", default="status")
     parser.parse_args(argv)
     rows = collect()
     print(render(rows))
+    suggestion = scientist_suggestion()
+    if suggestion:
+        print(suggestion)
     degraded = any(not row["ok"] and row["state"] != "n/a" for row in rows)
     return 1 if degraded else 0
 
@@ -120,4 +148,14 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["SERVICES", "ServiceCheck", "check_service", "collect", "main", "render", "systemctl_state", "probe_health"]
+__all__ = [
+    "SERVICES",
+    "ServiceCheck",
+    "check_service",
+    "collect",
+    "main",
+    "render",
+    "scientist_suggestion",
+    "systemctl_state",
+    "probe_health",
+]
