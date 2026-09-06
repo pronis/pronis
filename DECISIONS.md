@@ -250,6 +250,32 @@ and does need an administrator to install once. Note also that this box runs an
 X11 session (`XDG_SESSION_TYPE=x11`), so nothing needs the Wayland hand today —
 it matters only if the desktop session changes.
 
+### D.1b The accessibility dependency, resolved 2026-09-06
+
+This was an owner-only entry for a few hours and no longer is, so the
+resolution is recorded here rather than deleted — the pin below is not
+guessable and someone will otherwise widen it.
+
+The desktop-control hand can read the accessibility tree only if PyGObject is
+importable inside its virtual environment, and building PyGObject needs
+development headers that an administrator installs. Those are now installed
+(`libgirepository1.0-dev`, `libcairo2-dev`), and the outcome was then measured
+rather than assumed:
+
+- `pygobject==3.50.2` builds cleanly and `Atspi` version 2.52.0 imports
+  through it.
+- `pygobject==3.52.4` fails with `Dependency 'girepository-2.0' is required but
+  not found`. The 3.52 series moved to girepository-2.0, which Ubuntu 24.04
+  does not ship.
+- So the usable constraint is `pygobject>=3.50,<3.52`, and it will stay that
+  way until the distribution moves.
+
+One trap worth writing down: `libgirepository1.0-dev` provides
+`gobject-introspection-1.0.pc`, and there is no `girepository-1.0.pc` or
+`girepository-2.0.pc` on the system at all. A `pkg-config --exists
+girepository-1.0` check therefore reports the headers missing when they are
+present. Probe by building, not by pkg-config name.
+
 `hai-hands/docs/wayland.md` records the full path in detail so that whoever
 picks this up is not designing from scratch; nothing in it is implemented, on
 purpose.
