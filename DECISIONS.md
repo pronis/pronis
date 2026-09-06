@@ -39,7 +39,7 @@ across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
 
 | Variable | What it controls | Default |
 | --- | --- | --- |
-| `HAI_CONTEXT_UPSTREAM` | Which model server the context proxy forwards to | `http://127.0.0.1:8080` |
+| `HAI_CONTEXT_UPSTREAM` | Which model server the context proxy forwards to | `http://127.0.0.1:18703` — never a port OpenJarvis probes, or the engine discovers the backend and bypasses the proxy |
 | `HAI_CONTEXT_WINDOW` | The context budget the proxy plans against | see `hai-context/src/hai_context/config.py` |
 | `HAI_CONTEXT_LOCAL_ONLY` | Refuse every non-local call outright | off |
 | `HAI_CLOUD_DAY_USD` / `HAI_CLOUD_TASK_USD` | Hard spend caps on cloud escalation | 5.00 / 1.00 USD |
