@@ -19,8 +19,9 @@ import subprocess
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
-# Merged-/usr layout (this box, Ubuntu): the toolchain is one read-only bind and
-# four symlinks, so the argv does not vary with the host it is built on.
+# Merged-/usr layout (both his boxes — this one on Ubuntu, the other on Arch/
+# Omarchy — use it): the toolchain is one read-only bind and four symlinks, so
+# the argv does not vary with the host it is built on.
 RO_BIND = ("/usr", "/etc")
 SYMLINK = (("usr/bin", "/bin"), ("usr/sbin", "/sbin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64"))
 # Never in the mount set, at any depth. The benchmark replays his own prompts

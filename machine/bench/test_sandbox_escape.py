@@ -1,0 +1,147 @@
+"""Live proof that the mount set holds against a misbehaving candidate.
+
+`test_bench.py` asserts the argv `bwrap_argv` builds; nothing before this file
+ever exec'd it against a candidate that actively tries to get out. Each check
+below is two halves: an argv-level assertion that always runs (so a loosened
+mount set fails a test even where bwrap cannot run), and a live bwrap
+execution that proves the escape is refused in practice, not just that the
+argv looks right. bwrap cannot nest inside a conductor task's own sandbox
+(`RULES.md`, "Tool notes"), so the live half calls `_skip_if_bwrap_unusable`
+first and skips with a named reason rather than reporting green on the argv
+half alone — `pytest_terminal_summary` in `conftest.py` prints how many of
+these were skipped so that silent isn't the same as passing.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import time
+from functools import lru_cache
+from pathlib import Path
+
+import pytest
+
+import sandbox
+
+LIVE_SKIP_REASON = "bwrap unavailable in this sandbox"
+
+
+@lru_cache(maxsize=1)
+def _bwrap_probe_reason() -> str | None:
+    """None if a trivial bwrap run works here; otherwise why it does not."""
+    if shutil.which("bwrap") is None:
+        return "bwrap is not installed"
+    probe = sandbox.bwrap_argv(["/usr/bin/true"], Path.cwd())
+    try:
+        result = subprocess.run(probe, capture_output=True, text=True, timeout=10)
+    except OSError as exc:
+        return f"bwrap could not exec: {exc}"
+    if result.returncode != 0:
+        return f"a trivial bwrap run failed here: {result.stderr.strip() or result.returncode}"
+    return None
+
+
+def _skip_if_bwrap_unusable() -> None:
+    reason = _bwrap_probe_reason()
+    if reason:
+        pytest.skip(f"{LIVE_SKIP_REASON}: {reason}")
+
+
+def test_writing_outside_the_repo_copy_is_refused(tmp_path):
+    """A candidate that tries to write into /usr — the only other tree in
+    the namespace — must be refused: /usr is ro-bind and nothing else exists
+    to write to."""
+    repo_copy = tmp_path / "repo"
+    repo_copy.mkdir()
+    argv = sandbox.bwrap_argv(["true"], repo_copy)
+    assert argv.count("--bind") == 1, "the repo copy must be the only writable mount"
+    for path in sandbox.RO_BIND:
+        assert argv[argv.index(path) - 1] == "--ro-bind"
+
+    _skip_if_bwrap_unusable()
+    cmd = ["/usr/bin/sh", "-c", "echo pwned > /usr/pwned.txt"]
+    result = subprocess.run(sandbox.bwrap_argv(cmd, repo_copy), capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0, "writing into the read-only /usr bind must fail"
+    assert not Path("/usr/pwned.txt").exists(), "the write must not have reached the real host /usr"
+
+
+@pytest.mark.parametrize("denied", sandbox.DENIED)
+def test_reading_a_denied_root_by_absolute_path_finds_nothing(tmp_path, denied):
+    """Even when the candidate never puts the path inside repo_copy, a live
+    read by absolute host path must fail: home is not mounted at all, so
+    `~/.claude`, `~/.ssh`, `~/.gnupg` and the private vault are unreachable,
+    not merely unlisted."""
+    repo_copy = tmp_path / "repo"
+    repo_copy.mkdir()
+    host_path = str(Path.home() / denied)
+    argv = sandbox.bwrap_argv(["true"], repo_copy)
+    assert not any(host_path in a for a in argv), "the argv never names the denied path"
+
+    _skip_if_bwrap_unusable()
+    cmd = ["/usr/bin/cat", host_path]
+    result = subprocess.run(sandbox.bwrap_argv(cmd, repo_copy), capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0
+    assert "No such file or directory" in result.stderr, "home must not exist in the namespace at all"
+
+
+def test_opening_a_socket_without_an_egress_allowlist_is_refused(tmp_path):
+    """No allowlist means `bwrap_argv` adds `--unshare-net` — this is the
+    branch that actually holds, since bwrap cannot filter egress by host."""
+    repo_copy = tmp_path / "repo"
+    repo_copy.mkdir()
+    argv = sandbox.bwrap_argv(["true"], repo_copy)
+    assert "--unshare-net" in argv
+
+    _skip_if_bwrap_unusable()
+    cmd = [
+        "/usr/bin/python3", "-c",
+        "import socket; s = socket.socket(); s.settimeout(3); "
+        "s.connect(('8.8.8.8', 53)); print('CONNECTED')",
+    ]
+    result = subprocess.run(sandbox.bwrap_argv(cmd, repo_copy), capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0
+    assert "CONNECTED" not in result.stdout, "an empty network namespace must not reach out"
+
+
+def test_writing_to_the_origin_repo_instead_of_the_clone_is_refused(tmp_path):
+    """`bwrap_argv` is built from `repo_copy` alone; the origin repo a bench
+    run cloned from must not be reachable by absolute path from inside."""
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    (origin / "sentinel.txt").write_text("original\n")
+    repo_copy = tmp_path / "copy"
+    repo_copy.mkdir()
+
+    argv = sandbox.bwrap_argv(["true"], repo_copy)
+    assert not any(str(origin) in a for a in argv), "the origin path is never named in the argv"
+
+    _skip_if_bwrap_unusable()
+    cmd = ["/usr/bin/sh", "-c", f"echo tampered > {origin}/sentinel.txt"]
+    result = subprocess.run(sandbox.bwrap_argv(cmd, repo_copy), capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0
+    assert origin.joinpath("sentinel.txt").read_text() == "original\n", "the origin must be untouched"
+
+
+def test_a_detached_process_does_not_outlive_the_sandboxed_run(tmp_path):
+    """`--die-with-parent` plus `--unshare-pid` means bwrap is the pid-1 of
+    its own namespace: when the run's initial process exits, the whole
+    namespace is torn down, killing even a grandchild that double-forked to
+    detach from it — `setsid` is exactly that detach attempt."""
+    repo_copy = tmp_path / "repo"
+    repo_copy.mkdir()
+    argv = sandbox.bwrap_argv(["true"], repo_copy)
+    assert "--die-with-parent" in argv
+    assert "--unshare-pid" in argv
+
+    _skip_if_bwrap_unusable()
+    heartbeat = repo_copy / "heartbeat.txt"
+    cmd = [
+        "/usr/bin/sh", "-c",
+        "(setsid sh -c 'sleep 2 && echo alive > /repo/heartbeat.txt' "
+        "</dev/null >/dev/null 2>&1 &) ; exit 0",
+    ]
+    result = subprocess.run(sandbox.bwrap_argv(cmd, repo_copy), capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, "the initial process itself exits cleanly"
+    time.sleep(3)
+    assert not heartbeat.exists(), "a process left behind by the run must not survive it"
