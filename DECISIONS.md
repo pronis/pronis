@@ -71,6 +71,14 @@ what they were willing to spend.
 **Alternative:** any other numbers. They are already env-overridable, so this
 costs nothing to change.
 
+**Why it is not merely cosmetic:** an API key can carry its own spending limit
+at the provider, and the one in use on 2026-09-06 did not — it reported no
+limit at all, meaning it could spend the account's whole balance. When that is
+true, these two constants are the only thing standing between a loop and the
+balance. Setting a per-key limit at the provider is the independent second
+guard, and it is worth having precisely because it does not depend on this code
+being correct.
+
 **Who:** owner only. What a person is willing to spend, and on which models, is
 not an engineering question.
 
@@ -242,12 +250,32 @@ Several components have never been run against the real thing, only against
 fixtures, because a task or an agent may not hold a credential or open a
 private corpus:
 
-- the first run against a live engine, which needs the shared token file;
 - the first real-corpus run of the texting importer, whose runbook has only
   ever been exercised against fixtures;
 - the first real-vault run of the research connector, which needs the vault
-  path and an API token;
-- the first real cloud call, which needs a provider key.
+  path and an API token.
+
+Two entries that stood here were closed on 2026-09-06 and are recorded rather
+than deleted, because the next reader will otherwise wonder whether they were
+ever done.
+
+**The first run against a live engine.** The shared local token now exists at
+`~/.config/hai/token`, and `machine/doctor/hai-smoke` brings the whole
+composition up green — the engine on port 8000, the model server on 18703, and
+the three sidecars on 18700 to 18702 — with a completion proven to cross the
+context proxy rather than reaching the model directly.
+
+**The first real cloud call.** Run against OpenRouter with a real key. The
+whole contract held on the first attempt: the egress descriptor was written
+before the request left, the answer came back from the pinned model, the ledger
+recorded one row priced from the cost the provider itself reported rather than
+from local arithmetic, the hash chain verified clean, and the descriptor
+resolved to `model_match: match`, meaning the model that answered was the one
+promised in advance. It cost fractions of a cent.
+`hai-context/scripts/cloud_live_check.py` is the repeatable version of that
+run; it is a standalone script rather than a test, because it needs a real
+credential and real network, and neither belongs in a suite that runs
+unattended.
 
 ### D.3 The wake word is a licence question
 
