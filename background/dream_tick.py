@@ -58,6 +58,7 @@ from memory_policy import (  # noqa: E402
     MemoryPolicy,
     MemoryWrite,
     Provenance,
+    StagedProposal,
     Target,
 )
 from trust import (  # noqa: E402
@@ -143,6 +144,10 @@ class TickState:
     last_tick_at: datetime | None = None
     last_wrap_at: datetime | None = None
     suppressions: list[Suppression] = field(default_factory=list)
+    #: Spec 5 guard (a)'s other half: refused writes staged for the owner,
+    #: kept across ticks the same append-only way suppressions are, so a
+    #: proposal from three ticks ago still expires on its own clock.
+    staged_proposals: list[StagedProposal] = field(default_factory=list)
     graduated_principles: list[tuple[str, datetime]] = field(default_factory=list)
     approvals_seen: int = 0
     approvals_approved: int = 0
@@ -165,6 +170,9 @@ class TickState:
 
     def active_suppressions(self, now: datetime) -> list[Suppression]:
         return [s for s in self.suppressions if s.active(now)]
+
+    def active_staged_proposals(self, now: datetime) -> list[StagedProposal]:
+        return [p for p in self.staged_proposals if p.active(now)]
 
 
 # ---------------------------------------------------------------------------
@@ -404,11 +412,18 @@ def suppression_page(state: TickState, now: datetime) -> str:
         f"expires {s.expires_at.date().isoformat()}"
         for s in state.active_suppressions(now)
     ]
+    proposals = [
+        f"- {p.write.source or p.write.target.value} — staged "
+        f"{p.staged_at.date().isoformat()}, expires {p.expires_at.date().isoformat()}: {p.reason}"
+        for p in state.active_staged_proposals(now)
+    ]
     graduated = [
         f"- {text} — {when.date().isoformat()}" for text, when in state.graduated_principles
     ]
     lines = ["# Suppressed topics and graduated principles", "", "## Suppressed"]
     lines += suppressed or ["- (none)"]
+    lines += ["", "## Staged proposals"]
+    lines += proposals or ["- (none)"]
     lines += ["", "## Graduated to a principle"]
     lines += graduated or ["- (none)"]
     return "\n".join(lines) + "\n"
@@ -670,6 +685,7 @@ def _reflection_step(
                 )
             )
         except InstructionGradeRefused as refused:
+            state.staged_proposals.append(refused.proposal)
             text = proposal_text(episode, expires_at=refused.proposal.expires_at)
             result.proposals.append(
                 ports.review.write(
@@ -800,6 +816,20 @@ def state_to_json(state: TickState) -> str:
                 }
                 for s in state.suppressions
             ],
+            "staged_proposals": [
+                {
+                    "text": p.write.text,
+                    "provenance": p.write.provenance.value,
+                    "target": p.write.target.value,
+                    "decision_ref": p.write.decision_ref,
+                    "loaded_artefacts": list(p.write.loaded_artefacts),
+                    "source": p.write.source,
+                    "reason": p.reason,
+                    "staged_at": p.staged_at.isoformat(),
+                    "expires_at": p.expires_at.isoformat(),
+                }
+                for p in state.staged_proposals
+            ],
             "graduated_principles": [
                 [text, when.isoformat()] for text, when in state.graduated_principles
             ],
@@ -817,6 +847,22 @@ def state_from_json(text: str) -> TickState:
         suppressions=[
             Suppression(s["topic"], _parse(s["suppressed_at"]), _parse(s["expires_at"]))
             for s in raw.get("suppressions", ())
+        ],
+        staged_proposals=[
+            StagedProposal(
+                write=MemoryWrite(
+                    text=p["text"],
+                    provenance=Provenance(p["provenance"]),
+                    target=Target(p["target"]),
+                    decision_ref=p["decision_ref"],
+                    loaded_artefacts=tuple(p["loaded_artefacts"]),
+                    source=p["source"],
+                ),
+                reason=p["reason"],
+                staged_at=_parse(p["staged_at"]),
+                expires_at=_parse(p["expires_at"]),
+            )
+            for p in raw.get("staged_proposals", ())
         ],
         graduated_principles=[
             (text, _parse(when)) for text, when in raw.get("graduated_principles", ())

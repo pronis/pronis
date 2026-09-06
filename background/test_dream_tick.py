@@ -39,6 +39,7 @@ from dream_tick import (
     suppression_page,
 )
 from hooks_policy import LayerPaths
+from memory_policy import MemoryWrite, Provenance, StagedProposal, Target
 from trust import Dial, TriggerKind, budget_for
 
 NOW = datetime(2026, 9, 4, 3, 0, tzinfo=UTC)
@@ -632,6 +633,28 @@ def test_suppressions_expire_and_the_listing_page_shows_the_dates():
     assert "ask before sending" in page
 
 
+def _proposal(source: str, staged_at: datetime, expires_at: datetime) -> StagedProposal:
+    write = MemoryWrite(
+        text="reply in short sentences",
+        provenance=Provenance.MODEL_INFERRED,
+        target=Target.PRINCIPLE,
+        source=source,
+    )
+    return StagedProposal(write=write, reason="model_inferred may not become a principle", staged_at=staged_at, expires_at=expires_at)
+
+
+def test_staged_proposals_expire_and_the_listing_page_shows_the_dates():
+    state = TickState()
+    state.staged_proposals = [
+        _proposal("trace:t1", NOW - timedelta(days=40), NOW - timedelta(days=10)),
+        _proposal("trace:t2", NOW - timedelta(days=2), NOW + timedelta(days=28)),
+    ]
+    assert [p.write.source for p in state.active_staged_proposals(NOW)] == ["trace:t2"]
+    page = suppression_page(state, NOW)
+    assert "trace:t1" not in page
+    assert "trace:t2" in page and "2026-10-02" in page
+
+
 def test_default_suppression_expiry_is_thirty_days():
     state = TickState()
     entry = state.suppress("nightly nudges", NOW)
@@ -728,12 +751,15 @@ def test_state_round_trips(tmp_path):
     state = TickState(tick_index=4, last_wrap_at=NOW, approvals_seen=3, approvals_approved=2)
     state.suppress("nudges", NOW)
     state.graduated_principles = [("ask first", NOW)]
+    state.staged_proposals = [_proposal("trace:t3", NOW, NOW + timedelta(days=30))]
     restored = state_from_json(state_to_json(state))
     assert restored.tick_index == 4
     assert restored.last_wrap_at == NOW
     assert restored.approval_rate == pytest.approx(2 / 3)
     assert restored.suppressions[0].topic == "nudges"
     assert restored.graduated_principles == [("ask first", NOW)]
+    assert restored.staged_proposals[0].write.source == "trace:t3"
+    assert restored.staged_proposals[0].expires_at == NOW + timedelta(days=30)
 
 
 def test_failures_become_episodes_carrying_their_artefacts():

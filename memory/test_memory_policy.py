@@ -84,6 +84,10 @@ def test_staged_proposal_expires_and_names_what_was_loaded(policy: MemoryPolicy)
     assert proposal.expires_at - proposal.staged_at == timedelta(days=SUPPRESSION_DAYS)
     assert proposal.loaded_artefacts == ("SOUL.md", "skill:hai-research")
     assert not hasattr(proposal, "cause")
+    assert proposal.active(proposal.staged_at) is True
+    assert proposal.active(proposal.expires_at) is False
+    assert proposal.active(proposal.expires_at - timedelta(seconds=1)) is True
+    assert proposal.active(proposal.expires_at + timedelta(days=1)) is False
 
 
 def test_staging_survives_a_caller_that_swallows_the_refusal(policy: MemoryPolicy) -> None:

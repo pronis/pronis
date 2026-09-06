@@ -87,6 +87,9 @@ class StagedProposal:
     def loaded_artefacts(self) -> tuple[str, ...]:
         return self.write.loaded_artefacts
 
+    def active(self, now: datetime) -> bool:
+        return now < self.expires_at
+
 
 class InstructionGradeRefused(Exception):
     """Raised by `guard()` after the write has been staged instead."""
