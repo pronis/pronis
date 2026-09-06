@@ -43,7 +43,7 @@ class ServiceCheck:
 
 
 SERVICES: tuple[ServiceCheck, ...] = (
-    ServiceCheck("llama-server", "hai-llama-server.service", "http://127.0.0.1:8080/health"),
+    ServiceCheck("llama-server", "hai-llama-server.service", "http://127.0.0.1:18703/health"),
     ServiceCheck("context proxy", "hai-context.service", "http://127.0.0.1:18701/healthz"),
     ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/health"),
     ServiceCheck("surface gateway", "hai-surface.service", "http://127.0.0.1:18700/"),

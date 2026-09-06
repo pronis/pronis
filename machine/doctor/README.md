@@ -75,13 +75,14 @@ owner's live session bus, which an unattended task must never touch.
 ## A real run, verbatim
 
 `hai-smoke`, 2026-09-06, this box, sandboxed, llama.cpp already built and the
-EvolveJarvis venv already synced, nothing else running (18s):
+EvolveJarvis venv already synced, nothing else running (26s):
 
 ```
-hai-smoke: venv in /tmp/claude-1000/hai-smoke.HD1qb7
+hai-smoke: venv in /tmp/claude-1000/hai-smoke.TyqvPk
 hai-smoke: installing hai-context
 hai-smoke: installing hai-surface
 hai-smoke: installing hai-senses
+hai-smoke: completion on ~/Documents/models/Qwen3-0.6B-Q8_0.gguf crossed the proxy (0 -> 1 POSTs logged)
 hai-smoke: skip hai-hands — MCP server over stdio-per-client, no daemon
 hai-smoke: skip hai-voice — per-call CLI plus an idle-triggered batch job, no daemon
 hai-smoke: skip hai-texting — parsers only, no listener
@@ -90,18 +91,18 @@ hai-smoke: skip hai-os/background — hai-scheduler.service is a oneshot the .ti
 hai-smoke: skip hai-os/memory — in-process library consumed by background/dream_tick.py, no daemon
 hai-smoke: doctor
 openjarvis server   up       — GET http://127.0.0.1:8000/health -> 200 {"status":"ok"}
-model endpoint      up       — GET http://127.0.0.1:8080/health -> 200 {"status":"ok"}
+model endpoint      up       — GET http://127.0.0.1:18703/health -> 200 {"status":"ok"}
 surface :18700      up       — GET http://127.0.0.1:18700/ -> 426 Failed to open a WebSocket connection: invalid Connection header: close. You cannot access a WebSocket server directly with a browser. You need a WebSocket clie…
 context :18701      up       — GET http://127.0.0.1:18701/healthz -> 200 ok
 senses :18702       up       — GET http://127.0.0.1:18702/healthz -> 200 {"ok": true, "pending": 0}
 voice               up       — ~/Documents/GitHub/hai-voice/src/hai_voice: readable directory, 11 entries
 texting             up       — ~/Documents/GitHub/hai-texting/src: readable directory, 1 entries
 research            up       — ~/Documents/GitHub/hai-research/src/hai_research: readable directory, 22 entries
-shared local token  up       — /tmp/claude-1000/hai-smoke.HD1qb7/token: 65 bytes, mode 0600
+shared local token  up       — /tmp/claude-1000/hai-smoke.TyqvPk/token: 65 bytes, mode 0600
 anneal mcp          up       — ~/.local/bin/anneal-memory: executable, present (not invoked)
 vault               up       — ~/Documents/vault: readable directory, 38 entries
 
-json twin: /tmp/claude-1000/hai-smoke.HD1qb7/doctor.json
+json twin: /tmp/claude-1000/hai-smoke.TyqvPk/doctor.json
 hai-smoke: OK — context,senses,surface,model endpoint,openjarvis server all up
 ```
 
@@ -119,6 +120,18 @@ own default the gateway would start against the wrong engine. Either binary
 missing (not built yet — `machine/TIINY.md`'s recipe, or `uv sync --locked` in
 EvolveJarvis) is a named skip, not a failure, mirroring the
 `ConditionPathExists` skip-clean shape `hai-llama-server.service` itself uses.
+
+The `crossed the proxy` line is the one assertion a green board cannot fake.
+A completion that answers proves nothing about the hop — measured 2026-09-06,
+with `llama-server` on `:8080` the engine reached it directly and returned a
+valid completion while `hai-context` logged only `GET /v1/models`, so the
+context window, the ledger, KV slots and escalation were all skipped and every
+health check stayed green. `hai-smoke` therefore counts the
+`POST /v1/chat/completions` lines in the proxy's own access log around the
+request and fails when the count does not move; the backend port that keeps it
+true is `machine/contracts/test_engine_reaches_the_proxy.py`'s subject. Pointing
+`LLAMA_PORT` back at `8080` reproduces the bypass: `hai-smoke: FAIL — the
+completion never crossed hai-context (:18701)`.
 
 The remaining six components have no long-running daemon at all — `hai-hands`
 (stdio-per-client MCP), `hai-voice` (per-call CLI plus an idle batch job),

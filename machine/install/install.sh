@@ -128,7 +128,7 @@ if [ ! -f "$ENGINE_CONFIG" ]; then
   # hop itself is written here, so the file stays one screen for a cold reader.
   run "cat > $ENGINE_CONFIG <<'TOML'
 # OpenJarvis engine config, written by hai-os/machine/install/install.sh.
-# The hop is: OpenJarvis -> hai-context ($PROXY) -> llama-server (:8080).
+# The hop is: OpenJarvis -> hai-context ($PROXY) -> llama-server (:18703).
 # Pointing the engine host at the proxy is the whole integration: the proxy
 # authenticates the call, records the exchange verbatim and keeps the scroll.
 # Everything else it can do (cloud escalation, privacy mode) is documented in

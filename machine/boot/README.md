@@ -44,7 +44,7 @@ auto-run or gated on here.
 
 | Unit | Runs | Port | Health |
 |---|---|---|---|
-| `hai-llama-server.service` | `llama-server` (llama.cpp, built per `TIINY.md`) | `:8080` | `GET /health` |
+| `hai-llama-server.service` | `llama-server` (llama.cpp, built per `TIINY.md`) | `:18703` | `GET /health` |
 | `hai-context.service` | `hai-context` (context proxy) | `:18701` | `GET /healthz` |
 | `hai-gateway.service` | `jarvis serve` (EvolveJarvis) | `:8000` | `GET /health` |
 | `hai-surface.service` | `hai-surface` (AG-UI gateway) | `:18700` | plain reachability (WS-only, no health path) |
@@ -65,7 +65,7 @@ unit — combined with the restart policy, that is the health check, not just
 a log line.
 
 **Decided by the installer, not here**: `jarvis serve` reaches the model
-through `hai-context` (`:18701`), not `llama-server` (`:8080`) directly —
+through `hai-context` (`:18701`), not `llama-server` (`:18703`) directly —
 `machine/install/install.sh` writes that `[engine.llamacpp] host` into
 `~/.openjarvis/config.toml`, so this unit `Wants=`/`After=` the proxy and
 carries the token the proxy demands. The routing is a config change, as

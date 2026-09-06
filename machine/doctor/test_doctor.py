@@ -57,9 +57,9 @@ def test_http_up_prints_status_and_body_verbatim():
 
 def test_http_non_2xx_is_impaired_when_strict():
     result = doctor.probe_http(
-        "http://127.0.0.1:8080/health",
+        "http://127.0.0.1:18703/health",
         urlopen=urlopen_raising(
-            urllib.error.HTTPError("http://127.0.0.1:8080/health", 503, "loading model", {}, None)
+            urllib.error.HTTPError("http://127.0.0.1:18703/health", 503, "loading model", {}, None)
         ),
     )
     assert result.status == doctor.IMPAIRED
@@ -102,7 +102,7 @@ def test_bearer_sent_only_when_the_part_authenticates():
         urlopen=urlopen_returning(200, b"ok", seen=seen),
     )
     doctor.check(
-        doctor.Part("model", "http", "http://127.0.0.1:8080/health"),
+        doctor.Part("model", "http", "http://127.0.0.1:18703/health"),
         token="s3cret",
         urlopen=urlopen_returning(200, b"ok", seen=seen),
     )

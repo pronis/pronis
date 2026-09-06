@@ -6,8 +6,12 @@ PartOf=hai.target
 
 [Service]
 Type=exec
+# Not :8080: OpenJarvis's mlx engine defaults to http://localhost:8080, so
+# discovery finds llama-server there as a second engine and MultiEngine's
+# model map hands it the model — inference then skips hai-context entirely
+# (machine/contracts/test_engine_reaches_the_proxy.py).
 Environment=LLAMA_MODEL=%h/Documents/models/Qwen3-0.6B-Q8_0.gguf
-Environment=LLAMA_PORT=8080
+Environment=LLAMA_PORT=18703
 Environment=LLAMA_CTX_SIZE=8192
 ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_PORT" -c "$LLAMA_CTX_SIZE" -np 1 --slots -t "$(nproc)"'
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_PORT}/health 30 strict

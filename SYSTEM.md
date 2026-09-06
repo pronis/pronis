@@ -21,8 +21,9 @@ Ports are the ones RULES.md fixes; `127.0.0.1` only. Budget: 1500 tokens
 | `hai-os/memory` | — | Spec 5 guards a/b — instruction-grade memory policy | consumed in-process by `background/dream_tick.py`'s reflection pass | `PROGRESS.md` "Memory W2" |
 
 Not a repo: `llama.cpp` at `~/Documents/GitHub/llama.cpp` serves the local model
-on `:8080` and is `hai-context`'s upstream (`HAI_CONTEXT_UPSTREAM`). The default
-model is Nemotron 3 Nano (RULES.md). `~/Documents/GitHub/nexus` is the archived
+on `:18703` and is `hai-context`'s upstream (`HAI_CONTEXT_UPSTREAM`) — never on a
+port OpenJarvis probes by default (`:8080` is `mlx`'s, and discovery there routes
+inference around the proxy). The default model is Nemotron 3 Nano (RULES.md). `~/Documents/GitHub/nexus` is the archived
 v0.3 prototype — read-only, never extended.
 
 ## How to change one of them

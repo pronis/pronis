@@ -9,6 +9,8 @@ PartOf=hai.target
 
 [Service]
 Type=exec
+# The proxy's own default upstream is :8080; the backend unit moved off it.
+Environment=HAI_CONTEXT_UPSTREAM=http://127.0.0.1:18703
 ExecStart=%h/Documents/GitHub/hai-context/.venv/bin/hai-context
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18701/healthz 20 strict
 Restart=on-failure

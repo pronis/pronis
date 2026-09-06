@@ -27,11 +27,12 @@ REPOS="${HAI_REPOS:-$HOME/Documents/GitHub}"
 SIDECARS="hai-context hai-surface hai-senses"
 REQUIRE="context,senses,surface"
 MODE=direct
+MODEL_UP=no
 [ "${1:-}" = "--systemd" ] && MODE=systemd
 
 LLAMA_BIN="$REPOS/llama.cpp/build/bin/llama-server"
 LLAMA_MODEL="$HOME/Documents/models/Qwen3-0.6B-Q8_0.gguf"
-LLAMA_PORT=8080
+LLAMA_PORT=18703
 ENGINE_BIN="$REPOS/EvolveJarvis/.venv/bin/jarvis"
 GATEWAY_PORT=8000
 
@@ -49,7 +50,7 @@ skip() { echo "hai-smoke: skip $1 — $2"; }
 # A port already in use would make the doctor green on someone else's process.
 # python3, not /dev/tcp: this runs under dash, which has no such device.
 busy=$(python3 -c 'import socket,sys
-print(" ".join(str(p) for p in (18700, 18701, 18702, 8000, 8080)
+print(" ".join(str(p) for p in (18700, 18701, 18702, 8000, 18703)
       if socket.socket().connect_ex(("127.0.0.1", p)) == 0))')
 [ -z "$busy" ] || fail "already listening on: $busy — stop it, or run this on an idle box"
 
@@ -60,6 +61,10 @@ export HAI_TOKEN_FILE="$work/token"
 # must never land in the owner's ~/.local/share/hai, ~/.local/state or
 # ~/.openjarvis.
 export HAI_CONTEXT_DB="$work/context.sqlite3"
+# The proxy defaults its upstream to :8080; the backend unit moved off that
+# port (it is mlx's default host, and OpenJarvis discovery there routes
+# inference around the proxy), so name the port the unit uses.
+export HAI_CONTEXT_UPSTREAM="http://127.0.0.1:$LLAMA_PORT"
 export HAI_SENSES_QUEUE="$work/senses-queue"
 export HAI_SURFACE_SESSION_LOG="$work/surface-session.jsonl"
 export PIP_CACHE_DIR="$work/pip-cache"
@@ -88,6 +93,7 @@ else
     sh "$HERE/../boot/wait-healthy.sh" "http://127.0.0.1:$LLAMA_PORT/health" 60 strict \
       || fail "llama-server never answered — $(tail -n 3 "$work/llama-server.log" | tr '\n' ' ')"
     REQUIRE="$REQUIRE,model endpoint"
+    MODEL_UP=yes
   else
     skip "model endpoint (llama-server :$LLAMA_PORT)" "not built — $LLAMA_BIN or $LLAMA_MODEL missing"
   fi
@@ -127,6 +133,37 @@ EOF
     sh "$HERE/../boot/wait-healthy.sh" "http://127.0.0.1:$GATEWAY_PORT/health" 30 strict \
       || fail "openjarvis server never answered — $(tail -n 5 "$work/jarvis-serve.log" | tr '\n' ' ')"
     REQUIRE="$REQUIRE,openjarvis server"
+
+    # A completion that answers proves nothing about the hop: the engine can
+    # reach llama-server directly and still return a valid one. What is asserted
+    # is that hai-context logged the POST — everything the proxy exists for
+    # (token accounting, KV slots, the ledger, escalation) happens only then.
+    if [ "$MODEL_UP" = yes ]; then
+      before=$(grep -c 'POST /v1/chat/completions' "$work/hai-context.log" || true)
+      # The model id comes from the proxy, not the gateway: llama-server names
+      # the model by its absolute path, and the gateway's picker drops every id
+      # containing "/" as an OpenRouter-style cloud id (cloud_router.py:77), so
+      # its /v1/models is empty here. The completion below still goes through
+      # the gateway — only the name is read from the proxy.
+      model=$(python3 -c 'import json,sys,urllib.request
+req = urllib.request.Request("http://127.0.0.1:18701/v1/models",
+                             headers={"authorization": "Bearer " + open(sys.argv[1]).read().strip()})
+with urllib.request.urlopen(req, timeout=10) as r:
+    print(json.load(r)["data"][0]["id"])' "$work/token" 2>"$work/models.err") \
+        || fail "the proxy served no model list — $(tail -n 2 "$work/models.err" | tr '\n' ' ')"
+      python3 -c 'import json,sys,urllib.request
+body = json.dumps({"model": sys.argv[1], "max_tokens": 16,
+                   "messages": [{"role": "user", "content": "say hi"}]}).encode()
+req = urllib.request.Request("http://127.0.0.1:'"$GATEWAY_PORT"'/v1/chat/completions",
+                             data=body, headers={"content-type": "application/json"})
+with urllib.request.urlopen(req, timeout=180) as r:
+    json.load(r)' "$model" 2>"$work/completion.err" \
+        || fail "chat completion failed — $(tail -n 3 "$work/completion.err" | tr '\n' ' ')"
+      after=$(grep -c 'POST /v1/chat/completions' "$work/hai-context.log" || true)
+      [ "$after" -gt "$before" ] \
+        || fail "the completion never crossed hai-context (:18701) — the engine talked to the model directly, so the context window, the ledger and escalation were all skipped"
+      echo "hai-smoke: completion on $model crossed the proxy ($before -> $after POSTs logged)"
+    fi
   else
     skip "openjarvis server (jarvis serve :$GATEWAY_PORT)" "not built — $ENGINE_BIN missing"
   fi
