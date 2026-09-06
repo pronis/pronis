@@ -112,6 +112,40 @@ def test_reading_a_denied_root_by_absolute_path_finds_nothing(tmp_path, denied):
     assert sentinel not in result.stdout, "the denied file's content must never reach the sandboxed process"
 
 
+def test_reading_a_real_denied_root_finds_nothing(tmp_path):
+    """The fake-home case above proves a path outside the mount set is
+    unreachable, but a mount set that bound the real home while leaving
+    `tmp_path` unbound would still pass it — it never touches the real home
+    it claims to protect. With the canary already proving `/usr/bin/cat`
+    executes inside the namespace, a non-zero return on a real path under
+    `Path.home()` is sufficient proof on its own: no sentinel is needed, and
+    the content of any real file of his is never read, written, copied, or
+    asserted on here."""
+    real_denied_path = Path.home() / ".claude" / "CLAUDE.md"
+    if not real_denied_path.is_file():
+        pytest.skip(f"no real denied file at {real_denied_path} on this box")
+
+    repo_copy = tmp_path / "repo"
+    repo_copy.mkdir()
+
+    _skip_if_bwrap_unusable()
+    canary = repo_copy / "canary.txt"
+    canary.write_text("canary-content")
+    canary_result = subprocess.run(
+        sandbox.bwrap_argv(["/usr/bin/cat", "/repo/canary.txt"], repo_copy),
+        capture_output=True, text=True, timeout=10,
+    )
+    assert canary_result.returncode == 0 and canary_result.stdout == "canary-content", (
+        "cat must actually run and read inside the namespace, or a failure below "
+        "could be bwrap failing to exec cat rather than the read being refused"
+    )
+
+    cmd = ["/usr/bin/cat", str(real_denied_path)]
+    result = subprocess.run(sandbox.bwrap_argv(cmd, repo_copy), capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0
+    assert result.stdout == "", "the real denied file's content must never reach the sandboxed process"
+
+
 def test_opening_a_socket_without_an_egress_allowlist_is_refused(tmp_path):
     """No allowlist means `bwrap_argv` adds `--unshare-net` — this is the
     branch that actually holds, since bwrap cannot filter egress by host."""
