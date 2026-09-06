@@ -7,13 +7,16 @@ directory, the conductor file and the state file are all tmp_path.
 
 from __future__ import annotations
 
+import json
 import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from dream_tick import (
+    AUTO_APPROVE_EVENT,
     CostCeilingReached,
     CostLedger,
     DreamPorts,
@@ -35,6 +38,7 @@ from dream_tick import (
     state_to_json,
     suppression_page,
 )
+from hooks_policy import LayerPaths
 from trust import Dial, TriggerKind, budget_for
 
 NOW = datetime(2026, 9, 4, 3, 0, tzinfo=UTC)
@@ -418,6 +422,143 @@ def test_human_reviewed_edit_is_not_marked_auto_approved(tmp_path):
     result = run_tick(config, ports, TickState())
     assert result.approvals_queued == ["act1"]
     assert result.auto_approved == []
+
+
+# --------------------------------------------------------------------------
+# P1's hooks_policy in front of the dial
+# --------------------------------------------------------------------------
+
+
+def _hook_layer(tmp_path, verdict, *, matcher=None, name="project"):
+    """A real Cursor-shaped hook answering `verdict`, plus the layer file naming
+    it — the subprocess/stdio contract is the seam under test, so no mocks."""
+    script = tmp_path / f"{name}_hook.py"
+    script.write_text(
+        "import sys, json\n"
+        "json.loads(sys.stdin.read())\n"
+        f"print(json.dumps({{'permission': {verdict!r}}}))\n"
+    )
+    entry = {"command": f"{sys.executable} {script}"}
+    if matcher is not None:
+        entry["matcher"] = matcher
+    layer = tmp_path / f"{name}.json"
+    layer.write_text(
+        json.dumps({"version": 1, "hooks": {AUTO_APPROVE_EVENT: [entry]}})
+    )
+    return layer
+
+
+def test_a_policy_deny_blocks_an_action_the_dial_would_auto_approve(tmp_path):
+    """The dial says yes at `partner`; the hook says no; the action never happens."""
+    config = make_config(tmp_path, dial=Dial.PARTNER, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+        hook_layers=LayerPaths(project=_hook_layer(tmp_path, "deny")),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.policy_blocked == ["spec_search:agents.simple.system_prompt"]
+    assert approvals.queued == []
+    assert result.approvals_queued == []
+    assert result.auto_approved == []
+
+
+def test_the_same_edit_is_auto_approved_when_no_hook_denies_it(tmp_path):
+    """The control for the deny above: same dial, same edit, an allowing layer."""
+    config = make_config(tmp_path, dial=Dial.PARTNER, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+        hook_layers=LayerPaths(project=_hook_layer(tmp_path, "allow")),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.policy_blocked == []
+    assert approvals.queued[0]["auto_approve"] is True
+    assert result.auto_approved == ["act1"]
+
+
+def test_a_system_layer_deny_outranks_a_project_layer_allow(tmp_path):
+    """Strictest-wins across layers reaches the tick unchanged — a project file
+    cannot buy back what the system layer denied."""
+    config = make_config(tmp_path, dial=Dial.PARTNER, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+        hook_layers=LayerPaths(
+            system=_hook_layer(tmp_path, "deny", name="system"),
+            project=_hook_layer(tmp_path, "allow", name="project"),
+        ),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.policy_blocked == ["spec_search:agents.simple.system_prompt"]
+    assert approvals.queued == []
+
+
+def test_a_policy_ask_queues_the_edit_for_the_owner_instead(tmp_path):
+    """`ask` is not `deny`: the edit still reaches the queue, without the nod."""
+    config = make_config(tmp_path, dial=Dial.PARTNER, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+        hook_layers=LayerPaths(project=_hook_layer(tmp_path, "ask")),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.policy_asked == ["spec_search:agents.simple.system_prompt"]
+    assert approvals.queued[0]["auto_approve"] is False
+    assert result.auto_approved == []
+
+
+def test_a_matcher_scopes_the_deny_to_the_action_it_names(tmp_path):
+    """The permission key is the matcher subject, so a layer can deny one target."""
+    config = make_config(tmp_path, dial=Dial.PARTNER, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.tools")]),
+        hook_layers=LayerPaths(
+            project=_hook_layer(tmp_path, "deny", matcher="spec_search:agents.simple.system_prompt")
+        ),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.policy_blocked == []
+    assert result.auto_approved == ["act1"]
+
+
+def test_the_dial_alone_still_decides_when_no_layer_is_configured(tmp_path):
+    """Pre-P1 behaviour is the no-layers case, not a special branch."""
+    config = make_config(tmp_path, dial=Dial.PARTNER, spec_search_every_k=1)
+    ports = make_ports(
+        tmp_path,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.auto_approved == ["act1"]
+    assert result.policy_blocked == []
+
+
+def test_a_hook_is_not_consulted_for_an_edit_the_owner_will_see_anyway(tmp_path):
+    """`assistant` does not auto-approve `review`, so there is nothing to gate —
+    a deny does not remove the owner's own chance to approve it."""
+    config = make_config(tmp_path, dial=Dial.ASSISTANT, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+        hook_layers=LayerPaths(project=_hook_layer(tmp_path, "deny")),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.policy_blocked == []
+    assert approvals.queued[0]["auto_approve"] is False
 
 
 # --------------------------------------------------------------------------

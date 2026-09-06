@@ -44,6 +44,14 @@ _MEMORY_DIR = str(Path(__file__).resolve().parent.parent / "memory")
 if _MEMORY_DIR not in sys.path:
     sys.path.append(_MEMORY_DIR)
 
+# P1's policy seam, imported by path for the same reason: the tick may not take
+# an action the trust dial nods through without asking hooks_policy first.
+_POLICY_DIR = str(Path(__file__).resolve().parent.parent / "machine" / "policy")
+if _POLICY_DIR not in sys.path:
+    sys.path.append(_POLICY_DIR)
+
+from hooks_policy import Action as PolicyAction  # noqa: E402
+from hooks_policy import Decision, LayerPaths, Verdict, evaluate  # noqa: E402
 from memory_policy import (  # noqa: E402
     SUPPRESSION_DAYS,
     InstructionGradeRefused,
@@ -66,6 +74,12 @@ from trust import (  # noqa: E402
 #: proposals, not correct ones — the number is a smoke alarm, not a target.
 APPROVAL_RATE_ALARM = 0.95
 APPROVAL_RATE_MIN_SAMPLES = 10
+
+#: The hook event the tick evaluates before acting on the dial's own say-so.
+#: P1's `evaluate()` matches a hook's `matcher` against `payload["command"]`,
+#: so the action's permission key goes there — a layer file can then scope a
+#: rule to `spec_search:*` the way a Cursor layer scopes one to a shell command.
+AUTO_APPROVE_EVENT = "beforeAutoApprovedAction"
 
 #: Spec 5 / R10: a generated artefact that will re-enter a context window
 #: carries a budget. Words, not tokens — the checklist must stay mechanical.
@@ -489,6 +503,9 @@ class DreamPorts:
     daily_tokens_spent: Callable[[], float] = float
     #: nanobot's split (R9): cron always reports, heartbeat only when actionable.
     trigger: TriggerKind = TriggerKind.CRON
+    #: P1's three `hooks.json` layers. All absent is the pre-P1 tick: no hook
+    #: matches, `evaluate()` allows, the dial decides alone.
+    hook_layers: LayerPaths = field(default_factory=LayerPaths)
 
 
 @dataclass
@@ -509,6 +526,12 @@ class TickResult:
     #: past `queue_action`'s return value, so a nodded-through edit is not
     #: mistaken for one the owner actually reviewed.
     auto_approved: list[str] = field(default_factory=list)
+    #: Permission keys a hook denied. These actions were never queued at all —
+    #: a policy deny is not an approval the owner can still grant.
+    policy_blocked: list[str] = field(default_factory=list)
+    #: Permission keys a hook answered `ask` on: queued for the owner, with the
+    #: dial's auto-approval taken off them.
+    policy_asked: list[str] = field(default_factory=list)
     review_findings: list[str] = field(default_factory=list)
     stopped_on_budget: bool = False
     #: R7/R9 soft daily line crossed — the caller should run the cheaper/terser model.
@@ -672,18 +695,35 @@ def _spec_search_step(
         return False
     ledger.check("spec_search")
     tier = "review"
-    auto_approve = budget_for(config.dial).auto_approves(tier)
+    dial_auto_approves = budget_for(config.dial).auto_approves(tier)
     loop_result = ports.spec_search.run()
     for edit in getattr(loop_result, "review_edits", ()):
+        description = getattr(edit, "rationale", "") or getattr(edit, "target", "")
+        permission_key = f"spec_search:{getattr(edit, 'target', '')}"
+        auto_approve = dial_auto_approves
+        if dial_auto_approves:
+            decision = _hook_decision(
+                ports,
+                dial=config.dial,
+                permission_key=permission_key,
+                description=description,
+                tier=tier,
+            )
+            if decision.verdict is Verdict.DENY:
+                result.policy_blocked.append(permission_key)
+                continue
+            if decision.verdict is Verdict.ASK:
+                result.policy_asked.append(permission_key)
+                auto_approve = False
         action = ports.approvals.queue_action(
             action_type="config_edit",
-            description=getattr(edit, "rationale", "") or getattr(edit, "target", ""),
+            description=description,
             payload={
                 "edit_id": getattr(edit, "id", ""),
                 "target": getattr(edit, "target", ""),
                 "references": list(getattr(edit, "references", ()) or ()),
             },
-            permission_key=f"spec_search:{getattr(edit, 'target', '')}",
+            permission_key=permission_key,
             tier=tier,
             auto_approve=auto_approve,
         )
@@ -692,6 +732,32 @@ def _spec_search_step(
         if auto_approve:
             result.auto_approved.append(action_id)
     return True
+
+
+def _hook_decision(
+    ports: DreamPorts, *, dial: Dial, permission_key: str, description: str, tier: str
+) -> Decision:
+    """P1's `evaluate()` in front of an action the dial would nod through.
+
+    The hook layers are the only thing that may still stop it: the dial answers
+    "how much does the owner trust this loop", the layers answer "is this
+    particular action allowed at all", and the second question outranks the
+    first — a deny here drops the action whatever tier the dial auto-approves.
+    Only the auto-approved path consults them, because an action the owner will
+    see anyway already has the stricter gate in front of it.
+    """
+    return evaluate(
+        PolicyAction(
+            event=AUTO_APPROVE_EVENT,
+            payload={
+                "command": permission_key,
+                "tier": tier,
+                "description": description,
+                "dial": dial.value,
+            },
+        ),
+        ports.hook_layers,
+    )
 
 
 def _conductor_step(
@@ -753,6 +819,7 @@ def _parse(value: str | None) -> Any:
 
 __all__ = [
     "APPROVAL_RATE_ALARM",
+    "AUTO_APPROVE_EVENT",
     "CostCeilingReached",
     "CostLedger",
     "DreamPorts",

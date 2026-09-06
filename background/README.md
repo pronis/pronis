@@ -22,7 +22,8 @@ line, both read by `dream_tick.py` rather than reimplemented there.
 | `signed_in_gate` | loginctl (not yet wired to a real adapter) | `True` = a session is logged in, `False`/`None` block the same way |
 | `daily_tokens_spent` | the runtime's own token meter | tokens spent today, read not estimated — feeds the R9 soft/hard budget line |
 | `traces` | OpenJarvis `TraceStore` | `list_traces(outcome=…, since=…)` |
-| `spec_search` | OpenJarvis `SpecSearchLoop` | `run()`; `review`-tier edits bridge to `ApprovalStore`, `auto_approve` set from the trust dial |
+| `spec_search` | OpenJarvis `SpecSearchLoop` | `run()`; `review`-tier edits bridge to `ApprovalStore`, `auto_approve` set from the trust dial and then by policy |
+| `hook_layers` | `machine/policy/hooks_policy.py` (P1) | `LayerPaths(system=…, owner=…, project=…)`; all absent means no hook matches and the dial decides alone |
 | `approvals` | OpenJarvis `ApprovalStore` | `queue_action(action_type="config_edit", tier="review", auto_approve=…, …)` |
 | `obsidian` | Obsidian Local REST plugin | `put_note(path, content)` |
 | `anneal` | anneal-memory over MCP | `prepare_wrap` / `compress` / `save_continuity`, each taking `timeout` |
@@ -45,6 +46,27 @@ auto-approves that edit, with no human in the approvals queue. This is the
 dial working as designed, not a gap; `TickResult.auto_approved` names which
 queued actions this happened to, so a self-approved edit stays distinguishable
 from one the owner actually reviewed.
+
+## The policy layer over the dial (P1)
+
+The dial answers "how much does the owner trust this loop"; P1's `hooks.json`
+layers answer "is this particular action allowed at all", and the second
+question outranks the first. Before the tick takes an action the dial would
+auto-approve, `_spec_search_step` calls `hooks_policy.evaluate()` with the
+event `beforeAutoApprovedAction` and the action's permission key
+(`spec_search:<target>`) as `payload["command"]`, so a layer file matches on it
+the way a Cursor layer matches a shell command:
+
+- **deny** — the action is dropped, whatever tier the dial auto-approves. It is
+  never queued, because a policy deny is not an approval the owner can still
+  grant; its permission key lands in `TickResult.policy_blocked`.
+- **ask** — queued for the owner with the dial's auto-approval taken off it,
+  and listed in `TickResult.policy_asked`.
+- **allow**, or no hook at all — the dial's decision stands.
+
+Only the auto-approved path consults the layers: an edit the owner will see
+anyway already has the stricter gate in front of it, and a deny there would
+remove the owner's own chance to approve it.
 
 No dial ever exceeds one proactive item per tick — the table can only tighten
 that to zero, never loosen it. `TickConfig.from_dial(dial, …)` is the config
