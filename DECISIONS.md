@@ -238,11 +238,21 @@ so they are contract changes rather than implementation choices.
 
 ### D.1 The Wayland hand needs root once
 
-`ydotool` writes to a uinput device, which needs a udev rule or group
-membership — that is sudo on the machine, one time. Until that call is made,
-the desktop-control hand is X11 only. `hai-hands/docs/wayland.md` records the
-full path in detail so that whoever makes the call is not designing from
-scratch; nothing in it is implemented, on purpose.
+`ydotool` writes to a uinput device. The repos record this as needing a udev
+rule or group membership, and therefore sudo — but **that half is already
+satisfied on this machine, measured 2026-09-06**: `/dev/uinput` exists as
+`crw-rw---- root input`, the account is already in the `input` group, and
+opening the device for writing succeeds right now. So the permission is not the
+blocker anyone thought it was.
+
+What is still missing is the `ydotool` package itself, which is not installed
+and does need an administrator to install once. Note also that this box runs an
+X11 session (`XDG_SESSION_TYPE=x11`), so nothing needs the Wayland hand today —
+it matters only if the desktop session changes.
+
+`hai-hands/docs/wayland.md` records the full path in detail so that whoever
+picks this up is not designing from scratch; nothing in it is implemented, on
+purpose.
 
 ### D.2 Every first live run
 
