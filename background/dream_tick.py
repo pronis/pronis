@@ -589,18 +589,23 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
         result.wrap = _wrap_step(config, ports, ledger, state, now)
         _reflection_step(config, ports, ledger, state, policy, result, now)
         result.spec_search_ran = _spec_search_step(config, ports, ledger, state, result)
-        _conductor_step(config, ports, ledger, result)
+
+        # R9: cap before anything reaches disk, not after — proposals are
+        # already committed in full to the review dir as an audit trail, so
+        # only the kept subset comes back on `result`; `_conductor_step` then
+        # spends whatever capacity is left, so a dropped repo line is never
+        # parked to the real Conductor.md in the first place.
+        result.proposals, proposals_dropped = cap_proactive_items(result.proposals, budget)
+        remaining = budget.max_proactive_items - len(result.proposals)
+        conductor_dropped = _conductor_step(config, ports, ledger, result, remaining)
+        result.proactive_items_dropped = proposals_dropped + conductor_dropped
     except CostCeilingReached as over:
         result.stopped_on_budget = True
         result.detail = str(over)
 
-    # R9: cap what reaches the owner unprompted, never what the review dir
-    # already committed — proposals and repo-work lines are the unprompted
-    # surface; queued approvals are answered on request, not surfaced.
-    proactive = result.proposals + result.conductor_lines
-    _, result.proactive_items_dropped = cap_proactive_items(proactive, budget)
     result.reported = should_report(
-        ports.trigger, actionable=bool(proactive or result.review_findings)
+        ports.trigger,
+        actionable=bool(result.proposals or result.conductor_lines or result.review_findings),
     )
 
     state.last_tick_at = now
@@ -761,13 +766,21 @@ def _hook_decision(
 
 
 def _conductor_step(
-    config: TickConfig, ports: DreamPorts, ledger: CostLedger, result: TickResult
-) -> None:
+    config: TickConfig, ports: DreamPorts, ledger: CostLedger, result: TickResult, max_items: int
+) -> int:
+    """Write at most `max_items` parked lines; the rest are dropped, unwritten.
+
+    The cap has to land here, before `append_parked_line` runs, not on a copy
+    of its return value afterwards — a line already written to the real
+    Conductor.md is a side effect a dropped count cannot undo.
+    """
     ledger.check("conductor")
-    for repo, title, instruction in ports.repo_work():
+    repo_work = list(ports.repo_work())
+    for repo, title, instruction in repo_work[:max_items]:
         result.conductor_lines.append(
             append_parked_line(config.conductor_path, repo, title, instruction)
         )
+    return len(repo_work) - len(repo_work[:max_items])
 
 
 def state_to_json(state: TickState) -> str:

@@ -334,7 +334,7 @@ def test_proactive_items_are_capped_at_one_even_with_a_proposal_and_a_repo_line(
         repo_work=lambda: [("~/Documents/GitHub/hai-os", "Retry it", "Read RULES.md first.")],
     )
     result = run_tick(config, ports, TickState())
-    assert len(result.proposals) == 1 and len(result.conductor_lines) == 1
+    assert len(result.proposals) == 1 and len(result.conductor_lines) == 0
     assert result.proactive_items_dropped == 1
 
 
@@ -342,8 +342,22 @@ def test_observer_dial_drops_every_proactive_item(tmp_path):
     config = make_config(tmp_path, dial=Dial.OBSERVER)
     ports = make_ports(tmp_path)
     result = run_tick(config, ports, TickState())
-    assert len(result.proposals) == 1
+    assert len(result.proposals) == 0
     assert result.proactive_items_dropped == 1
+
+
+def test_observer_dial_never_appends_to_the_real_conductor_file(tmp_path):
+    """The cap used to run after `_conductor_step` had already written the
+    parked line to disk — the gate fired after the side effect it exists to
+    prevent. This drives a real Observer tick and reads the real file back."""
+    config = make_config(tmp_path, dial=Dial.OBSERVER)
+    config.conductor_path.write_text("### Dream proposals\n")
+    ports = make_ports(
+        tmp_path,
+        repo_work=lambda: [("~/Documents/GitHub/hai-os", "Retry it", "Read RULES.md first.")],
+    )
+    run_tick(config, ports, TickState())
+    assert config.conductor_path.read_text() == "### Dream proposals\n"
 
 
 def test_heartbeat_stays_quiet_with_nothing_actionable(tmp_path):
@@ -772,8 +786,10 @@ def test_one_full_tick_against_every_fake(tmp_path):
     assert approvals.queued[0]["tier"] == "review"
     assert approvals.queued[0]["action_type"] == "config_edit"
     assert result.approvals_queued == ["act1"]
-    # (6) repo work parked, never run
-    assert config.conductor_path.read_text().splitlines()[1].startswith("- [/] ")
+    # (6) R9 caps proactive items at one per tick; the proposal already
+    # claimed the slot, so the repo-work line is dropped, never parked
+    assert not config.conductor_path.exists()
+    assert result.proactive_items_dropped == 1
     # (7) every review write is its own commit, so the pass is one restore away
     subjects = subprocess.run(
         ["git", "-C", str(ports.review.root), "log", "--format=%s"],
