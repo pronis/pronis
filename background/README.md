@@ -112,4 +112,23 @@ repo = "hai-voice"
 entrypoint = "scripts/transcribe_queue.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
+
+[jobs.bench-slice]
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "machine/bench/bench_slice.py"
+trigger = "idle"
+gates = ["afk", "battery", "soft-budget"]
 ```
+
+`bench-slice` (`machine/bench/bench_slice.py`) is the idle home for X5's bench
+plan runner (`machine/bench/plan.py`): each tick runs the next unfinished cell
+of `machine/bench/plan.toml` — turn x variant x repeat — and exits, never the
+whole matrix, since `run_job` waits for its entrypoint and would otherwise
+block every other idle job behind it. Resume comes from `plan.py`'s own
+`results.jsonl`, not a second progress store. No plan is committed (a real one
+names a task set built from real transcripts), so until one exists at that
+path the job runs and spends nothing every tick. Cost per cell is capped by
+`HarnessCandidate.max_budget_usd` ($2.00 by default); a plan the size of
+`plan.example.toml` (10 turns x 3 variants incl. self-check x 3 repeats) is 90
+cells, so 90 ticks at up to $2.00 each in the worst case, far less in the
+typical one.

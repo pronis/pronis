@@ -252,6 +252,28 @@ def test_a_killed_run_resumes_without_duplicating_rows(bench_fixture, capsys):
     assert [c for c in cells if c[3] == 0] == [c for c in [cell(r) for r in partial]]
 
 
+def test_max_cells_runs_one_slice_and_leaves_the_rest_for_the_next_resume(bench_fixture, capsys):
+    """`slice.py`'s hook: a resumable, single-cell step rather than the whole
+    matrix — reusing resume (`done`) is what makes the second call pick up
+    exactly where the first left off, with no second progress store."""
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    factory = _factory(stubs)
+    first = run_plan(plan, candidate_factory=factory, max_cells=1)
+    with capsys.disabled():
+        print(f"\nfirst slice: {len(first)} rows")
+    assert len(first) == 1
+    assert len(stubs["alpha"].calls) + len(stubs["beta"].calls) == 1
+
+    second = run_plan(plan, candidate_factory=factory, max_cells=1)
+    assert len(second) == 2
+    assert len(stubs["alpha"].calls) + len(stubs["beta"].calls) == 2
+    assert len({cell(r) for r in second}) == 2, "the second slice ran a different cell, not the same one again"
+
+    full = run_plan(plan, candidate_factory=factory)
+    assert len(full) == 8, "an unbounded run finishes the rest of the matrix"
+
+
 def test_only_this_plans_rows_are_reported(bench_fixture):
     plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
     run_plan(plan, candidate_factory=_factory({"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}))

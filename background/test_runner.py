@@ -311,3 +311,27 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     assert jobs["voice-transcribe"].trigger == "idle"
     assert jobs["voice-transcribe"].gates == ("afk", "battery", "soft-budget")
     assert jobs["voice-transcribe"].min_interval is None
+    assert jobs["bench-slice"].trigger == "idle"
+    assert jobs["bench-slice"].gates == ("afk", "battery", "soft-budget")
+    assert jobs["bench-slice"].min_interval is None
+    assert jobs["bench-slice"].repo == DEFAULT_REPOS_BASE / "hai-os"
+    assert jobs["bench-slice"].entrypoint == "machine/bench/bench_slice.py"
+
+
+def test_bench_slice_gates_like_the_other_idle_jobs():
+    """Same manifest, same gate contract: AFK/battery/soft-budget block it
+    exactly as they block dream-tick and voice-transcribe — no special case
+    for the job that spends real money unattended."""
+    manifest = Path(__file__).with_name("jobs.toml")
+    job = {j.id: j for j in load_jobs(manifest)}["bench-slice"]
+    assert run_job(job, GatePorts(afk=lambda: False)) is False
+    assert run_job(job, GatePorts(battery=lambda: False)) is False
+
+
+def test_bench_slice_soft_budget_gate_stops_it_before_it_spends_anything(tmp_path):
+    """The daily budget is exhausted -> `run_job` never subprocesses the
+    entrypoint, so a slice cannot start a `claude -p` run past that ceiling."""
+    manifest = Path(__file__).with_name("jobs.toml")
+    job = {j.id: j for j in load_jobs(manifest)}["bench-slice"]
+    ports = GatePorts(daily_tokens_spent=lambda: 10**9, dial=Dial.OBSERVER)
+    assert run_job(job, ports) is False

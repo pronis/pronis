@@ -18,3 +18,11 @@ repo = "hai-voice"
 entrypoint = "scripts/transcribe_queue.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
+
+# X5's bench plan runner (machine/bench/plan.py), one cell of the matrix per
+# tick — machine/bench/bench_slice.py's own docstring has the cost model.
+[jobs.bench-slice]
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "machine/bench/bench_slice.py"
+trigger = "idle"
+gates = ["afk", "battery", "soft-budget"]

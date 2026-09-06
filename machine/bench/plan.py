@@ -252,6 +252,7 @@ def run_plan(
     tasks: Sequence[Task] | None = None,
     file_history_root: Path | None = None,
     on_error: Callable[[Task, Variant, int, Exception], None] | None = None,
+    max_cells: int | None = None,
 ) -> list[dict]:
     """Run every missing cell of turns x variants x repeats; return this plan's
     rows, the resumed ones included.
@@ -259,17 +260,26 @@ def run_plan(
     Repeat is the outer loop on purpose: a run killed part way through then holds
     a complete pass over every turn and variant rather than an exhaustive study
     of the first turn and nothing about the rest.
+
+    `max_cells` stops after that many cells actually run (skipped/already-done
+    cells don't count) rather than raising: the caller reads back however many
+    rows resulted. This is `slice.py`'s hook — one bench-slice invocation runs
+    one cell of a matrix that can otherwise be hours long, and resumes the rest
+    next time it's offered.
     """
     tasks = list(tasks) if tasks is not None else load_tasks(plan.taskset, limit=plan.max_tasks)
     if not tasks:
         raise PlanError(f"{plan.taskset} holds no gradeable turns")
     done = {cell(r) for r in read_rows(plan.results)}
+    ran = 0
     for repeat in range(plan.repeats):
         for task in tasks:
             for variant in plan.variants:
                 key = (plan.name, task.turn_id, variant.name, repeat)
                 if key in done:
                     continue
+                if max_cells is not None and ran >= max_cells:
+                    return plan_rows(plan, read_rows(plan.results))
                 try:
                     bench(
                         task.transcript,
@@ -288,6 +298,7 @@ def run_plan(
                     else:
                         print(f"cell failed: {task.turn_id} {variant.name} #{repeat}: {exc}", file=sys.stderr)
                 done.add(key)
+                ran += 1
     return plan_rows(plan, read_rows(plan.results))
 
 
