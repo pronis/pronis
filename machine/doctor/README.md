@@ -74,37 +74,59 @@ owner's live session bus, which an unattended task must never touch.
 
 ## A real run, verbatim
 
-`hai-smoke`, 2026-09-04, this box, sandboxed, nothing else running (12s):
+`hai-smoke`, 2026-09-06, this box, sandboxed, llama.cpp already built and the
+EvolveJarvis venv already synced, nothing else running (18s):
 
 ```
-hai-smoke: venv in /tmp/claude-1000/hai-smoke.yh4Tqj
+hai-smoke: venv in /tmp/claude-1000/hai-smoke.HD1qb7
 hai-smoke: installing hai-context
 hai-smoke: installing hai-surface
 hai-smoke: installing hai-senses
+hai-smoke: skip hai-hands — MCP server over stdio-per-client, no daemon
+hai-smoke: skip hai-voice — per-call CLI plus an idle-triggered batch job, no daemon
+hai-smoke: skip hai-texting — parsers only, no listener
+hai-smoke: skip hai-research — library reached through the context proxy, no port of its own
+hai-smoke: skip hai-os/background — hai-scheduler.service is a oneshot the .timer fires, not a daemon
+hai-smoke: skip hai-os/memory — in-process library consumed by background/dream_tick.py, no daemon
 hai-smoke: doctor
-openjarvis server   absent   — GET http://127.0.0.1:8000/health -> URLError: <urlopen error [Errno 111] Connection refused>
-model endpoint      absent   — GET http://127.0.0.1:8080/health -> URLError: <urlopen error [Errno 111] Connection refused>
+openjarvis server   up       — GET http://127.0.0.1:8000/health -> 200 {"status":"ok"}
+model endpoint      up       — GET http://127.0.0.1:8080/health -> 200 {"status":"ok"}
 surface :18700      up       — GET http://127.0.0.1:18700/ -> 426 Failed to open a WebSocket connection: invalid Connection header: close. You cannot access a WebSocket server directly with a browser. You need a WebSocket clie…
 context :18701      up       — GET http://127.0.0.1:18701/healthz -> 200 ok
 senses :18702       up       — GET http://127.0.0.1:18702/healthz -> 200 {"ok": true, "pending": 0}
 voice               up       — ~/Documents/GitHub/hai-voice/src/hai_voice: readable directory, 11 entries
 texting             up       — ~/Documents/GitHub/hai-texting/src: readable directory, 1 entries
-research            up       — ~/Documents/GitHub/hai-research/src/hai_research: readable directory, 20 entries
-shared local token  up       — /tmp/claude-1000/hai-smoke.yh4Tqj/token: 65 bytes, mode 0600
+research            up       — ~/Documents/GitHub/hai-research/src/hai_research: readable directory, 22 entries
+shared local token  up       — /tmp/claude-1000/hai-smoke.HD1qb7/token: 65 bytes, mode 0600
 anneal mcp          up       — ~/.local/bin/anneal-memory: executable, present (not invoked)
-vault               up       — ~/Documents/vault: readable directory, 39 entries
+vault               up       — ~/Documents/vault: readable directory, 38 entries
 
-json twin: /tmp/claude-1000/hai-smoke.yh4Tqj/doctor.json
-hai-smoke: OK — context,senses,surface all up
+json twin: /tmp/claude-1000/hai-smoke.HD1qb7/doctor.json
+hai-smoke: OK — context,senses,surface,model endpoint,openjarvis server all up
 ```
 
-The three sidecars are the whole of what a sandboxed run can prove: the
-openjarvis gateway and llama-server are not started by `hai-smoke` (llama.cpp is
-built by hand per `machine/TIINY.md`, and `jarvis serve` wants a model behind
-it), so they stay honestly `absent` in the table and outside `--require`. The
-first run of this script found a real defect and not a fake one — `hai-context`
-died on `OSError: [Errno 30] Read-only file system: '~/.local/share/hai'`, which
-is why every sidecar's state path is now redirected into the temp dir.
+All five parts that carry a long-running HTTP daemon come up from their own
+repos in this one run: the three sidecars (pip-installed into the smoke venv,
+as before) plus `llama-server` and `jarvis serve`, now started directly from
+their own already-built binary/venv — `llama.cpp/build/bin/llama-server` and
+`EvolveJarvis/.venv/bin/jarvis`, same paths D4's units exec — and waited on
+with the same `wait-healthy.sh` D4 already owns. `jarvis serve` is pointed at
+a throwaway `OPENJARVIS_HOME` and a config that names the context proxy as its
+`[engine.llamacpp]` host, and forced onto that engine with `-e llamacpp`:
+`recommend_engine()` picks by GPU vendor and returns `ollama` on this box, not
+the llamacpp-via-context-proxy contract SYSTEM.md documents, so left to its
+own default the gateway would start against the wrong engine. Either binary
+missing (not built yet — `machine/TIINY.md`'s recipe, or `uv sync --locked` in
+EvolveJarvis) is a named skip, not a failure, mirroring the
+`ConditionPathExists` skip-clean shape `hai-llama-server.service` itself uses.
+
+The remaining six components have no long-running daemon at all — `hai-hands`
+(stdio-per-client MCP), `hai-voice` (per-call CLI plus an idle batch job),
+`hai-texting` and `hai-research` (libraries, no listener), and
+`hai-os/background` / `hai-os/memory` (a oneshot behind a timer, and an
+in-process library) — so `hai-smoke` names each one with its reason instead of
+starting anything, the same honesty `hai-doctor`'s `wired: false` already
+carries for these rows.
 
 **On a real box**, after `machine/boot/install.sh` and `systemctl --user start
 hai.target`, `hai-doctor` with no arguments must exit `0`. Nothing inside a

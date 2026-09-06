@@ -7,7 +7,14 @@
 # no ~/.config/hai/token, no ~/.local, no systemd unit enabled, and every
 # process started is killed on the way out.
 #
-#   machine/doctor/hai-smoke              # start each sidecar directly (default)
+# The engine (EvolveJarvis's `jarvis serve`) and the model backend
+# (llama.cpp's `llama-server`) are not pip-installed sidecars — they are
+# built once, in place, per RULES.md — so they run from their own repo's own
+# binary/venv exactly as machine/boot/units/*.service does, same as the
+# --systemd path already does for the sidecars. Missing either (not built
+# yet) is a skip with a reason, never a silent drop and never a faked green.
+#
+#   machine/doctor/hai-smoke              # start each part directly (default)
 #   machine/doctor/hai-smoke --systemd    # boot via D4's units — review day only
 #
 # --systemd is not the default on purpose: `systemctl --user` talks to the
@@ -22,6 +29,12 @@ REQUIRE="context,senses,surface"
 MODE=direct
 [ "${1:-}" = "--systemd" ] && MODE=systemd
 
+LLAMA_BIN="$REPOS/llama.cpp/build/bin/llama-server"
+LLAMA_MODEL="$HOME/Documents/models/Qwen3-0.6B-Q8_0.gguf"
+LLAMA_PORT=8080
+ENGINE_BIN="$REPOS/EvolveJarvis/.venv/bin/jarvis"
+GATEWAY_PORT=8000
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/hai-smoke.XXXXXX")"
 pids=""
 cleanup() {
@@ -31,19 +44,21 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 fail() { echo "hai-smoke: FAIL — $1" >&2; exit 1; }
+skip() { echo "hai-smoke: skip $1 — $2"; }
 
 # A port already in use would make the doctor green on someone else's process.
 # python3, not /dev/tcp: this runs under dash, which has no such device.
 busy=$(python3 -c 'import socket,sys
-print(" ".join(str(p) for p in (18700, 18701, 18702)
+print(" ".join(str(p) for p in (18700, 18701, 18702, 8000, 8080)
       if socket.socket().connect_ex(("127.0.0.1", p)) == 0))')
 [ -z "$busy" ] || fail "already listening on: $busy — stop it, or run this on an idle box"
 
 umask 077
 python3 -c 'import secrets;print(secrets.token_hex(32))' > "$work/token"
 export HAI_TOKEN_FILE="$work/token"
-# Every byte of state the sidecars write goes in the temp dir too — a smoke run
-# must never land in the owner's ~/.local/share/hai or ~/.local/state.
+# Every byte of state every part writes goes in the temp dir too — a smoke run
+# must never land in the owner's ~/.local/share/hai, ~/.local/state or
+# ~/.openjarvis.
 export HAI_CONTEXT_DB="$work/context.sqlite3"
 export HAI_SENSES_QUEUE="$work/senses-queue"
 export HAI_SURFACE_SESSION_LOG="$work/surface-session.jsonl"
@@ -62,6 +77,21 @@ if [ "$MODE" = systemd ]; then
   "$HERE/../boot/install.sh"
   systemctl --user start hai.target || fail "systemctl --user start hai.target failed"
 else
+  # llama-server first — hai-gateway.service and hai-context.service both
+  # order After= it, same as here. B5/TIINY.md's recipe is what builds it;
+  # a box that hasn't run that recipe yet skips cleanly, same condition the
+  # unit itself gates on (ConditionPathExists).
+  if [ -x "$LLAMA_BIN" ] && [ -f "$LLAMA_MODEL" ]; then
+    "$LLAMA_BIN" -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_PORT" \
+      -c 8192 -np 1 --slots -t "$(nproc)" > "$work/llama-server.log" 2>&1 &
+    pids="$pids $!"
+    sh "$HERE/../boot/wait-healthy.sh" "http://127.0.0.1:$LLAMA_PORT/health" 60 strict \
+      || fail "llama-server never answered — $(tail -n 3 "$work/llama-server.log" | tr '\n' ' ')"
+    REQUIRE="$REQUIRE,model endpoint"
+  else
+    skip "model endpoint (llama-server :$LLAMA_PORT)" "not built — $LLAMA_BIN or $LLAMA_MODEL missing"
+  fi
+
   for repo in $SIDECARS; do
     bin="$work/venv/bin/$repo"
     [ -x "$bin" ] || fail "$repo installed but has no console script at $bin"
@@ -75,7 +105,44 @@ else
     || fail "hai-senses never answered — $(tail -n 3 "$work/hai-senses.log" | tr '\n' ' ')"
   sh "$HERE/../boot/wait-healthy.sh" http://127.0.0.1:18700/ 30 any \
     || fail "hai-surface never answered — $(tail -n 3 "$work/hai-surface.log" | tr '\n' ' ')"
+
+  # The engine, last — hai-surface.service itself orders After= it. Built by
+  # `uv sync --locked` in the EvolveJarvis checkout (RULES.md); missing on a
+  # box that hasn't run that yet, same skip-not-fail shape as the model above.
+  if [ -x "$ENGINE_BIN" ]; then
+    mkdir -p "$work/openjarvis-home"
+    cat > "$work/openjarvis-home/config.toml" <<EOF
+[engine.llamacpp]
+host = "http://127.0.0.1:18701"
+EOF
+    # recommend_engine() picks by GPU vendor and would choose "ollama" on this
+    # box, not the llamacpp-via-context-proxy contract SYSTEM.md documents —
+    # -e pins the engine this composition actually wires, same as the config
+    # section pins the host.
+    ( cd "$REPOS/EvolveJarvis" && \
+      OPENJARVIS_HOME="$work/openjarvis-home" LLAMACPP_API_KEY="$(cat "$work/token")" \
+      exec "$ENGINE_BIN" serve --host 127.0.0.1 --port "$GATEWAY_PORT" -e llamacpp \
+    ) > "$work/jarvis-serve.log" 2>&1 &
+    pids="$pids $!"
+    sh "$HERE/../boot/wait-healthy.sh" "http://127.0.0.1:$GATEWAY_PORT/health" 30 strict \
+      || fail "openjarvis server never answered — $(tail -n 5 "$work/jarvis-serve.log" | tr '\n' ' ')"
+    REQUIRE="$REQUIRE,openjarvis server"
+  else
+    skip "openjarvis server (jarvis serve :$GATEWAY_PORT)" "not built — $ENGINE_BIN missing"
+  fi
 fi
+
+# Parts with no long-running daemon to start — a per-call CLI, an idle-triggered
+# batch job, a library, or an MCP server spoken over stdio-per-client, never a
+# port to wait on. hai-doctor already carries the same call as wired:false
+# (never a red line, never silently dropped); named here too so the transcript
+# says it once for a human reading top to bottom.
+skip "hai-hands"        "MCP server over stdio-per-client, no daemon"
+skip "hai-voice"        "per-call CLI plus an idle-triggered batch job, no daemon"
+skip "hai-texting"      "parsers only, no listener"
+skip "hai-research"     "library reached through the context proxy, no port of its own"
+skip "hai-os/background" "hai-scheduler.service is a oneshot the .timer fires, not a daemon"
+skip "hai-os/memory"    "in-process library consumed by background/dream_tick.py, no daemon"
 
 echo "hai-smoke: doctor"
 "$HERE/hai-doctor" --require "$REQUIRE" --json "$work/doctor.json" || {
