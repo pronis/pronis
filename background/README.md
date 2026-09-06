@@ -39,6 +39,13 @@ live:
 | `assistant` | $0.25 | 150,000 | `info` | 1 |
 | `partner` | $1.00 | 750,000 | `info`, `review` | 1 |
 
+`review` is the tier `_spec_search_step` queues a `SpecSearchLoop` config edit
+under — so at `partner`, a background pass that rewrites its own configuration
+auto-approves that edit, with no human in the approvals queue. This is the
+dial working as designed, not a gap; `TickResult.auto_approved` names which
+queued actions this happened to, so a self-approved edit stays distinguishable
+from one the owner actually reviewed.
+
 No dial ever exceeds one proactive item per tick — the table can only tighten
 that to zero, never loosen it. `TickConfig.from_dial(dial, …)` is the config
 path that fills `cost_ceiling_usd` from the table; `run_tick` reads

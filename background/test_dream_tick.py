@@ -392,6 +392,34 @@ def test_spec_search_auto_approve_follows_the_dial(tmp_path):
     assert approvals.queued[0]["auto_approve"] is False
 
 
+def test_auto_approved_edit_is_marked_on_the_result(tmp_path):
+    """`partner` self-approves a config edit — that must stay visible downstream."""
+    config = make_config(tmp_path, dial=Dial.PARTNER, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.approvals_queued == ["act1"]
+    assert result.auto_approved == ["act1"]
+
+
+def test_human_reviewed_edit_is_not_marked_auto_approved(tmp_path):
+    """`assistant` still queues the same edit for a human — no self-approval to flag."""
+    config = make_config(tmp_path, dial=Dial.ASSISTANT, spec_search_every_k=1)
+    approvals = FakeApprovalStore()
+    ports = make_ports(
+        tmp_path,
+        approvals=approvals,
+        spec_search=FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")]),
+    )
+    result = run_tick(config, ports, TickState())
+    assert result.approvals_queued == ["act1"]
+    assert result.auto_approved == []
+
+
 # --------------------------------------------------------------------------
 # The wrap
 # --------------------------------------------------------------------------

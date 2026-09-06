@@ -504,6 +504,11 @@ class TickResult:
     conductor_lines: list[str] = field(default_factory=list)
     spec_search_ran: bool = False
     approval_rate_alarm: bool = False
+    #: Subset of `approvals_queued` this tick approved itself, per the trust
+    #: dial, with no human in the loop — the only place that fact survives
+    #: past `queue_action`'s return value, so a nodded-through edit is not
+    #: mistaken for one the owner actually reviewed.
+    auto_approved: list[str] = field(default_factory=list)
     review_findings: list[str] = field(default_factory=list)
     stopped_on_budget: bool = False
     #: R7/R9 soft daily line crossed — the caller should run the cheaper/terser model.
@@ -682,7 +687,10 @@ def _spec_search_step(
             tier=tier,
             auto_approve=auto_approve,
         )
-        result.approvals_queued.append(getattr(action, "id", ""))
+        action_id = getattr(action, "id", "")
+        result.approvals_queued.append(action_id)
+        if auto_approve:
+            result.auto_approved.append(action_id)
     return True
 
 
