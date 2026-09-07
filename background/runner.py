@@ -289,7 +289,11 @@ def main(argv: list[str] | None = None) -> int:
         "--manifest", type=Path, default=Path(__file__).with_name("jobs.toml")
     )
     args = parser.parse_args(argv)
-    jobs = load_jobs(args.manifest)
+    try:
+        jobs = load_jobs(args.manifest)
+    except JobManifestError as bad_manifest:
+        print(f"runner could not start: {bad_manifest}", file=sys.stderr)
+        return 2
     store_path = args.manifest.with_name("jobs_last_run.json")
     try:
         results = run_all(jobs, GatePorts(), store_path=store_path)
@@ -297,6 +301,7 @@ def main(argv: list[str] | None = None) -> int:
         for job_id, ran in failed_run.results.items():
             status = "FAILED" if job_id in failed_run.failures else ("ran" if ran else "skipped")
             print(f"{job_id}: {status}")
+        print(f"{len(failed_run.failures)} of {len(failed_run.results)} job(s) failed", file=sys.stderr)
         return 1
     for job_id, ran in results.items():
         print(f"{job_id}: {'ran' if ran else 'skipped'}")

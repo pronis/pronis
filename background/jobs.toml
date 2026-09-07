@@ -13,11 +13,12 @@ entrypoint = "background/dream_tick.py"
 trigger = "idle"
 gates = ["afk", "change", "soft-budget"]
 
-[jobs.voice-transcribe]
-repo = "hai-voice"
-entrypoint = "scripts/transcribe_queue.py"
-trigger = "idle"
-gates = ["afk", "battery", "soft-budget"]
+# voice-transcribe is not registered: hai-voice's transcribe_queue.py takes
+# no manifest-suppliable input today (`run_job` invokes an entrypoint as
+# `subprocess.run([python, script])`, no args, no env) and hard-requires a
+# vault, exiting with "no vault: pass --vault or set HAI_TEXTING_VAULT"
+# (measured on this box 2026-09-07, took hai-scheduler.service down with it).
+# Re-add once a manifest entry can supply either.
 
 # X5's bench plan runner (machine/bench/plan.py), one cell of the matrix per
 # tick — machine/bench/bench_slice.py's own docstring has the cost model.

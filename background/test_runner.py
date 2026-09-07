@@ -22,6 +22,7 @@ from runner import (
     JobRunError,
     check_job_gates,
     load_jobs,
+    main,
     parse_duration,
     run_all,
     run_job,
@@ -347,16 +348,19 @@ def test_run_all_recovers_from_a_torn_last_run_store(tmp_path):
 
 def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     """The regression that matters: the real manifest, unchanged, still parses
-    to idle-triggered jobs with no cadence floor and the same gates."""
+    to idle-triggered jobs with no cadence floor and the same gates.
+
+    voice-transcribe is deliberately absent: its entrypoint hard-requires a
+    vault (--vault or HAI_TEXTING_VAULT) that no manifest entry can supply
+    today, and registering it anyway takes hai-scheduler.service down with
+    every other job on the same tick (measured 2026-09-07)."""
     manifest = Path(__file__).with_name("jobs.toml")
     jobs = {job.id: job for job in load_jobs(manifest)}
     assert jobs["dream-tick"].trigger == "idle"
     assert jobs["dream-tick"].gates == ("afk", "change", "soft-budget")
     assert jobs["dream-tick"].min_interval is None
     assert jobs["dream-tick"].repo == DEFAULT_REPOS_BASE / "hai-os"
-    assert jobs["voice-transcribe"].trigger == "idle"
-    assert jobs["voice-transcribe"].gates == ("afk", "battery", "soft-budget")
-    assert jobs["voice-transcribe"].min_interval is None
+    assert "voice-transcribe" not in jobs
     assert jobs["bench-slice"].trigger == "idle"
     assert jobs["bench-slice"].gates == ("afk", "battery", "soft-budget")
     assert jobs["bench-slice"].min_interval is None
@@ -366,8 +370,8 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
 
 def test_bench_slice_gates_like_the_other_idle_jobs():
     """Same manifest, same gate contract: AFK/battery/soft-budget block it
-    exactly as they block dream-tick and voice-transcribe — no special case
-    for the job that spends real money unattended."""
+    exactly as they block dream-tick — no special case for the job that
+    spends real money unattended."""
     manifest = Path(__file__).with_name("jobs.toml")
     job = {j.id: j for j in load_jobs(manifest)}["bench-slice"]
     assert run_job(job, GatePorts(afk=lambda: False)) is False
@@ -381,3 +385,57 @@ def test_bench_slice_soft_budget_gate_stops_it_before_it_spends_anything(tmp_pat
     job = {j.id: j for j in load_jobs(manifest)}["bench-slice"]
     ports = GatePorts(daily_tokens_spent=lambda: 10**9, dial=Dial.OBSERVER)
     assert run_job(job, ports) is False
+
+
+# ---------------------------------------------------------------------------
+# main(): one failing job must read as "a job failed", never as "the runner
+# itself is broken" -- the two used to share exit code 1 and be
+# indistinguishable in the systemd journal.
+
+
+def _cli_manifest(tmp_path: Path, *, ok_exit: int, bad_exit: int) -> Path:
+    for name, exit_code in (("ok", ok_exit), ("bad", bad_exit)):
+        repo = tmp_path / name
+        repo.mkdir()
+        (repo / "entry.py").write_text(f"raise SystemExit({exit_code})\n")
+    return _write_manifest(
+        tmp_path,
+        f"""
+        [jobs.ok]
+        repo = "{(tmp_path / "ok").as_posix()}"
+        entrypoint = "entry.py"
+        trigger = "idle"
+
+        [jobs.bad]
+        repo = "{(tmp_path / "bad").as_posix()}"
+        entrypoint = "entry.py"
+        trigger = "idle"
+        """,
+    )
+
+
+def test_main_reports_a_job_failure_but_still_runs_and_reports_the_other(tmp_path, capsys):
+    manifest = _cli_manifest(tmp_path, ok_exit=0, bad_exit=1)
+    exit_code = main(["--manifest", str(manifest)])
+    out, err = capsys.readouterr()
+    assert exit_code == 1
+    assert "ok: ran" in out
+    assert "bad: FAILED" in out
+    assert "job(s) failed" in err
+
+
+def test_main_manifest_error_exits_with_a_different_code_than_a_job_failure(tmp_path, capsys):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.bad]
+        repo = "hai-os"
+        entrypoint = "run.py"
+        trigger = "whenever"
+        """,
+    )
+    exit_code = main(["--manifest", str(manifest)])
+    out, err = capsys.readouterr()
+    assert exit_code == 2
+    assert out == ""
+    assert "runner could not start" in err
