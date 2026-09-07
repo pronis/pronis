@@ -46,6 +46,13 @@ def urlopen_raising(exc: BaseException):
     return _urlopen
 
 
+def patch_urlopen(monkeypatch, stub):
+    """Patch both names doctor.py may call: DEFAULT_URLOPEN is bound at
+    import time, so patching only urllib.request.urlopen leaves it live."""
+    monkeypatch.setattr(doctor, "DEFAULT_URLOPEN", stub)
+    monkeypatch.setattr(doctor.urllib.request, "urlopen", stub)
+
+
 # --- http probe: up / impaired / absent ------------------------------------
 
 
@@ -278,8 +285,7 @@ def test_require_judges_exactly_the_named_parts():
 def test_main_writes_the_twin_and_returns_zero(tmp_path, monkeypatch, capsys):
     out = tmp_path / "last.json"
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
-    monkeypatch.setattr(doctor, "DEFAULT_URLOPEN", urlopen_returning(200, b"ok"))
-    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_returning(200, b"ok"))
+    patch_urlopen(monkeypatch, urlopen_returning(200, b"ok"))
     monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
     assert doctor.main(["--json", str(out)]) == 0
     twin = json.loads(out.read_text())
@@ -293,8 +299,7 @@ def test_env_override_redirects_the_default_json_path(tmp_path, monkeypatch, cap
     any unattended caller of ``main()`` with no flag (the installer's step 6,
     a test driving it) overwrites the live last.json a real run produced."""
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
-    monkeypatch.setattr(doctor, "DEFAULT_URLOPEN", urlopen_returning(200, b"ok"))
-    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_returning(200, b"ok"))
+    patch_urlopen(monkeypatch, urlopen_returning(200, b"ok"))
     monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
     out = tmp_path / "doctor-last.json"
     monkeypatch.setenv("HAI_DOCTOR_JSON", str(out))
@@ -309,8 +314,7 @@ def test_env_override_redirects_the_default_json_path(tmp_path, monkeypatch, cap
 
 def test_cli_flag_still_wins_over_the_env_override(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
-    monkeypatch.setattr(doctor, "DEFAULT_URLOPEN", urlopen_returning(200, b"ok"))
-    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_returning(200, b"ok"))
+    patch_urlopen(monkeypatch, urlopen_returning(200, b"ok"))
     monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
     monkeypatch.setenv("HAI_DOCTOR_JSON", str(tmp_path / "env-path.json"))
     flag_path = tmp_path / "flag-path.json"
@@ -323,7 +327,7 @@ def test_cli_flag_still_wins_over_the_env_override(tmp_path, monkeypatch, capsys
 
 def test_main_returns_one_and_names_the_first_red_line(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
-    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_raising(urllib.error.URLError("refused")))
+    patch_urlopen(monkeypatch, urlopen_raising(urllib.error.URLError("refused")))
     monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
     assert doctor.main(["--no-json"]) == 1
     assert "first red line: context :18701" in capsys.readouterr().out
@@ -337,7 +341,7 @@ def test_main_never_prints_the_token(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts() + [
         doctor.Part("shared local token", "token", str(token))
     ])
-    monkeypatch.setattr(doctor.urllib.request, "urlopen", urlopen_returning(200, b"ok"))
+    patch_urlopen(monkeypatch, urlopen_returning(200, b"ok"))
     out = tmp_path / "last.json"
     doctor.main(["--json", str(out)])
     assert "t0kenvalue" not in capsys.readouterr().out
