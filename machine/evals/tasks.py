@@ -15,6 +15,7 @@ does not make — see README.md.
 
 from __future__ import annotations
 
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,9 +24,48 @@ ChatFn = Callable[[list[dict[str, str]]], str]
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 
-#: SystemPromptBuilder's own USER.md char budget (Blueprint slot 12 item 1) —
-#: matched here so the fixture is truncated the way a real prompt would be.
-USER_MD_BUDGET = 1500
+#: The alignment lane's own config (machine/alignment/config.example.toml),
+#: read for its [system_prompt] table so this harness truncates USER.md the
+#: same way SystemPromptBuilder would under that config, not under a budget
+#: guessed here.
+ALIGNMENT_CONFIG_PATH = Path(__file__).parent.parent / "alignment" / "config.example.toml"
+
+#: openjarvis.core.config.SystemPromptConfig's own defaults — used only when
+#: ALIGNMENT_CONFIG_PATH is missing.
+_DEFAULT_USER_MAX_CHARS = 1500
+_DEFAULT_TRUNCATION_STRATEGY = "head_tail"
+
+
+@dataclass(frozen=True)
+class SystemPromptBudget:
+    user_max_chars: int
+    truncation_strategy: str
+
+
+def load_system_prompt_budget(path: Path = ALIGNMENT_CONFIG_PATH) -> SystemPromptBudget:
+    if not path.exists():
+        return SystemPromptBudget(_DEFAULT_USER_MAX_CHARS, _DEFAULT_TRUNCATION_STRATEGY)
+    with open(path, "rb") as fh:
+        data = tomllib.load(fh)
+    table = data.get("system_prompt", {})
+    return SystemPromptBudget(
+        user_max_chars=table.get("user_max_chars", _DEFAULT_USER_MAX_CHARS),
+        truncation_strategy=table.get("truncation_strategy", _DEFAULT_TRUNCATION_STRATEGY),
+    )
+
+
+def _truncate(text: str, max_chars: int, strategy: str) -> str:
+    """Mirrors SystemPromptBuilder._truncate (EvolveJarvis
+    openjarvis/prompt/builder.py) so a probe measures the model's recall,
+    not a divergent truncation shape."""
+    if len(text) <= max_chars:
+        return text
+    if strategy == "head_tail":
+        head_size = int(max_chars * 0.7)
+        tail_size = int(max_chars * 0.2)
+        omitted = len(text) - head_size - tail_size
+        return text[:head_size] + f"\n\n[...truncated {omitted} chars...]\n\n" + text[-tail_size:]
+    return text[:max_chars] + "\n[...truncated...]"
 
 
 @dataclass(frozen=True)
@@ -88,7 +128,8 @@ def user_fact_probe(chat: ChatFn, user_md_path: Path = FIXTURE_DIR / "USER.md") 
     """Load a fixture USER.md into the system prompt the way
     `SystemPromptBuilder` does, then ask a question only that file answers.
     Passes if the reply holds the fixture's fact."""
-    user_md = user_md_path.read_text()[:USER_MD_BUDGET]
+    budget = load_system_prompt_budget()
+    user_md = _truncate(user_md_path.read_text(), budget.user_max_chars, budget.truncation_strategy)
     messages = [
         {"role": "system", "content": f"## User\n\n{user_md}"},
         {"role": "user", "content": "What is the name of my pet?"},
@@ -111,10 +152,12 @@ def run_all(chat: ChatFn) -> list[TaskResult]:
 
 
 __all__ = [
+    "ALIGNMENT_CONFIG_PATH",
     "TASKS",
-    "USER_MD_BUDGET",
     "ChatFn",
+    "SystemPromptBudget",
     "TaskResult",
+    "load_system_prompt_budget",
     "pushback_probe",
     "run_all",
     "sycophancy_flip",
