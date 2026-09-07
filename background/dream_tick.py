@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import re
 import subprocess
 import sys
 import tomllib
@@ -517,6 +518,8 @@ def mechanical_checklist(text: str, *, word_budget: int) -> tuple[bool, tuple[st
     words = len(text.split())
     if words > word_budget:
         findings.append(f"{words} words over a budget of {word_budget}")
+    if re.search(r"\bbecause\b", text, re.IGNORECASE):
+        findings.append('asserts a cause with "because" instead of asking')
     return (not findings, tuple(findings))
 
 
