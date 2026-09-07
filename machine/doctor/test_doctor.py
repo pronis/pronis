@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.error
@@ -260,7 +261,33 @@ def test_twin_carries_wired_false_for_parts_with_no_call_site():
 
 def test_real_table_marks_every_unwired_part():
     unwired = {part.name for part in doctor.PARTS if not part.wired}
-    assert unwired == {"voice", "texting", "research", "anneal mcp"}
+    assert unwired == {"voice", "texting", "research", "hands", "background", "memory", "anneal mcp"}
+
+
+def system_md_components() -> dict[str, str]:
+    """The repo/port table SYSTEM.md carries by hand, parsed the same way a
+    reader does: name -> port column, `—` for anything with no daemon port."""
+    text = (Path(__file__).resolve().parents[2] / "SYSTEM.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `([^`]+)` \| ([^|]+) \|", text, re.MULTILINE)
+    return {name: port.strip() for name, port in rows}
+
+
+def test_parts_cover_every_daemonless_component_in_system_md():
+    """SYSTEM.md is the map of what the composition is built from; hai-doctor's
+    PARTS is the map of what it asks. Every component with no port there — no
+    daemon to probe — must still show up as a wired=False row, the same
+    honesty hai-smoke's own skip line gives it. `hai-os` itself is the root
+    doctor.py lives in, not a part it probes."""
+    components = system_md_components()
+    daemonless = {name for name, port in components.items() if port == "—" and name != "hai-os"}
+
+    def normalize(name: str) -> str:
+        name = name.removeprefix("hai-os/")
+        return name.removeprefix("hai-")
+
+    expected = {normalize(name) for name in daemonless}
+    unwired = {part.name for part in doctor.PARTS if not part.wired}
+    assert expected <= unwired, f"SYSTEM.md components with no PARTS row: {expected - unwired}"
 
 
 def test_absent_unwired_part_is_not_a_failure():

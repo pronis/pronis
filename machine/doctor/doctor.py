@@ -83,6 +83,12 @@ PARTS: tuple[Part, ...] = (
          note="parsers only, no listener; first real-corpus run is the owner's, from the runbook"),
     Part("research", "path", "~/Documents/GitHub/hai-research/src/hai_research", wired=False,
          note="library reaching the model through the context proxy (:18701) — no port of its own"),
+    Part("hands", "path", "~/Documents/GitHub/hai-hands/src/hai_hands", wired=False,
+         note="MCP server over stdio-per-client, no daemon"),
+    Part("background", "path", str(REPO_ROOT / "background"), wired=False,
+         note="hai-scheduler.service is a oneshot the .timer fires, not a daemon"),
+    Part("memory", "path", str(REPO_ROOT / "memory"), wired=False,
+         note="in-process library consumed by background/dream_tick.py, no daemon"),
     Part("shared local token", "token", "~/.config/hai/token"),
     Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
          note="presence only — RULES.md forbids touching the store, and no part of the "
