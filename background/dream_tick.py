@@ -626,22 +626,39 @@ def land_wrap(anneal: Any, timeout_s: float) -> WrapResult:
     """`prepare_wrap → compress → save_continuity`, always closing what it opened.
 
     A wrap left open is global state: every later session errors on it and its
-    episodes pile up invisibly behind it. So the timeout is hard on `compress`
-    — the expensive step — and the answer to hitting it is to save continuity
-    anyway, without the token, which closes the wrap. Only a `prepare_wrap`
-    that never returned leaves nothing to land.
+    episodes pile up invisibly behind it. So *any* failure past `prepare_wrap`
+    — not just a timeout — is degraded rather than left open: the `finally`
+    always calls `save_continuity`, without the token, which closes the wrap.
+    Only a `prepare_wrap` that never returned leaves nothing to land, and a
+    `save_continuity` that itself fails must not escape either, or the caller
+    (`run_tick`) aborts before reflection, spec-search and conductor ever run.
     """
     try:
         token = anneal.prepare_wrap(timeout=timeout_s)
-    except TimeoutError as exc:
-        return WrapResult(False, False, f"prepare_wrap timed out: {exc}")
+    except Exception as exc:
+        return WrapResult(False, False, f"prepare_wrap failed: {exc}")
+
+    summary = ""
+    degraded = True
+    detail = "wrap landed"
     try:
         summary = anneal.compress(wrap_token=token, timeout=timeout_s)
-    except TimeoutError:
-        anneal.save_continuity(summary="", wrap_token=None, timeout=timeout_s)
-        return WrapResult(True, True, "compress timed out — wrap landed uncompressed")
-    anneal.save_continuity(summary=summary, wrap_token=token, timeout=timeout_s)
-    return WrapResult(True, False, "wrap landed")
+        degraded = False
+    except TimeoutError as exc:
+        detail = f"compress timed out — wrap landed uncompressed: {exc}"
+    except Exception as exc:
+        detail = f"compress failed — wrap landed uncompressed: {exc}"
+    finally:
+        try:
+            anneal.save_continuity(
+                summary=summary, wrap_token=(None if degraded else token), timeout=timeout_s
+            )
+        except Exception as exc:
+            landed = False
+            detail = f"save_continuity failed: {exc}"
+        else:
+            landed = True
+    return WrapResult(landed, degraded, detail)
 
 
 # ---------------------------------------------------------------------------

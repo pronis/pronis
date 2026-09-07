@@ -96,6 +96,8 @@ class FakeAnneal:
         self.calls.append("compress")
         if self.hang == "compress":
             raise TimeoutError(f"no answer in {timeout}s")
+        if self.hang == "compress_error":
+            raise RuntimeError("anneal MCP session dropped")
         return "compressed summary"
 
     def save_continuity(self, summary, wrap_token, timeout):
@@ -589,6 +591,31 @@ def test_compress_timeout_still_lands_the_wrap():
     assert wrap.degraded is True
     assert anneal.calls == ["prepare_wrap", "compress", "save_continuity"]
     assert anneal.saved == ("", None)
+
+
+def test_compress_error_still_lands_the_wrap():
+    """Not every anneal failure is a timeout — the wrap still has to close."""
+    anneal = FakeAnneal(hang="compress_error")
+    wrap = land_wrap(anneal, timeout_s=5.0)
+    assert wrap.landed is True
+    assert wrap.degraded is True
+    assert anneal.calls == ["prepare_wrap", "compress", "save_continuity"]
+    assert anneal.saved == ("", None)
+
+
+def test_compress_error_does_not_abort_the_tick(tmp_path):
+    """A non-timeout anneal failure must not skip reflection, spec search, conductor."""
+    config = make_config(tmp_path, spec_search_every_k=1)
+    anneal = FakeAnneal(hang="compress_error")
+    spec_search = FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")])
+    ports = make_ports(tmp_path, anneal=anneal, spec_search=spec_search)
+
+    result = run_tick(config, ports, TickState())
+
+    assert result.ran is True and result.stopped_on_budget is False
+    assert result.wrap.landed is True and result.wrap.degraded is True
+    assert [e.trace_id for e in result.episodes] == ["t1"]
+    assert spec_search.runs == 1
 
 
 def test_prepare_wrap_timeout_leaves_nothing_to_land():
