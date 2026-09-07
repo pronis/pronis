@@ -34,11 +34,21 @@ One owner-facing knob, `Dial` (`observer` / `assistant` / `partner`), collapses
 what used to be four sliders — `TRUST_TABLE` is the only place the numbers
 live:
 
-| Dial | per-tick ceiling | daily tokens | auto-approves | max proactive items/tick |
-| --- | --- | --- | --- | --- |
-| `observer` | $0.05 | 20,000 | (none) | 0 |
-| `assistant` | $0.25 | 150,000 | `info` | 1 |
-| `partner` | $1.00 | 750,000 | `info`, `review` | 1 |
+| Dial | per-tick ceiling | daily tokens | auto-approves | max proactive items/tick | approval bars (interactive / autonomous / headless) |
+| --- | --- | --- | --- | --- | --- |
+| `observer` | $0.05 | 20,000 | (none) | 0 | write / none / none |
+| `assistant` | $0.25 | 150,000 | `info` | 1 | write / read / none |
+| `partner` | $1.00 | 750,000 | `info`, `review` | 1 | write / write / read |
+
+The last column is the same knob asked of the gateway rather than of this
+loop: the engine's own approval policy ranks a command none < read < write <
+network < destructive per execution context, and `security_toml(dial)` renders
+that row as the `[security.approval_policy]` and `[acp.permissions]` sections
+`machine/install/install.sh --trust` writes into `~/.openjarvis/config.toml`
+on a fresh config. `install` asks whatever the bar says, upstream's invariant,
+and `interactive` is `write` for every dial because that context is `jarvis
+ask` at a TTY with the owner present. The seam is pinned by
+`machine/contracts/test_approval_preset_reaches_the_gate.py`.
 
 `review` is the tier `_spec_search_step` queues a `SpecSearchLoop` config edit
 under — so at `partner`, a background pass that rewrites its own configuration
@@ -69,8 +79,8 @@ anyway already has the stricter gate in front of it, and a deny there would
 remove the owner's own chance to approve it.
 
 No dial ever exceeds one proactive item per tick — the table can only tighten
-that to zero, never loosen it. `TickConfig.from_dial(dial, …)` is the config
-path that fills `cost_ceiling_usd` from the table; `run_tick` reads
+that to zero, never loosen it. Any `TickConfig` fills `cost_ceiling_usd`
+from the table when no explicit ceiling is given, `from_dial(dial, …)` included; `run_tick` reads
 `daily_tokens_spent` against the same table to decide **normal** / **terse**
 (80% of the daily line, `SOFT_BUDGET_RATIO`) / **blocked** (mercury-agent's
 soft-then-hard shape) and sets `TickResult.terse_mode` for the caller to
