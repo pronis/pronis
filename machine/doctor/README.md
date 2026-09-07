@@ -118,7 +118,10 @@ owner's live session bus, which an unattended task must never touch.
 ## A real run, verbatim
 
 `hai-smoke`, 2026-09-06, this box, sandboxed, llama.cpp already built and the
-EvolveJarvis venv already synced, nothing else running (26s):
+EvolveJarvis venv already synced, nothing else running (26s). Its `voice`,
+`texting`, `research`, `anneal mcp` and `vault` lines are the pre-`b48edba`
+existence checks, kept as run: those five rows are the import/`--version`/
+`require` probes above since the next day.
 
 ```
 hai-smoke: venv in /tmp/claude-1000/hai-smoke.TyqvPk
