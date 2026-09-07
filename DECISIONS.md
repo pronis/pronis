@@ -51,7 +51,12 @@ across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
 and `dream.toml` for background work, `hai-os/machine/alignment/config.example.toml`
 for the identity and habit machinery, `hai-context/examples/config.toml` and
 `memory.toml` for the proxy and its memory backends, and
-`hai-research/config/prospect.toml` for research scanning.
+`hai-research/config/prospect.toml` for research scanning. The gateway's own
+`~/.openjarvis/config.toml` keeps upstream's defaults — including usage
+analytics ON, posting metadata to the OpenJarvis team's PostHog server — so a
+new install opts out there: `[analytics] enabled = false` (this box does;
+decided 2026-09-07 to leave the fork's default alone rather than diverge from
+upstream in a public repo).
 
 **Compiled-in constants** are the third tier, and they are compiled in on
 purpose. The clearest example is the window-class blocklist in
@@ -240,27 +245,11 @@ left focus alone.
 fall back to the application blocklist otherwise — how it behaved before the
 check existed. Wider reach, narrower guarantee.
 
-**Who:** any owner; it trades safety against usefulness, so it was not chosen
-unattended.
-
-### B.13 Whether the fork flips upstream's analytics default
-
-**Today:** OpenJarvis ships usage analytics ON by default, posting to a PostHog
-server the OpenJarvis team runs on AWS. Noticed 2026-09-07 because the gateway
-log kept printing upload failures — that server is unreachable from here, so
-nothing has ever left this machine. The events are metadata (session ended,
-first chat sent, a tool first used); the code claims no prompts, outputs, paths
-or addresses are included, not audited line by line. This install is opted out:
-`[analytics] enabled = false` in `~/.openjarvis/config.toml`, confirmed to
-reach the code by loading the config before and after; the old file is beside
-it as `config.toml.bak-analytics`.
-
-**Alternative:** change the default in the fork
-(`EvolveJarvis`, the analytics config class) so a fresh checkout or another
-machine starts opted out. A deliberate divergence from upstream in a public
-repo, which is why it was not made.
-
-**Who:** any owner.
+**Decided 2026-09-07 by the owner:** the alternative — refuse only on a
+positively identified password field, fall back to the blocklist when nothing
+reports focus; `A11yError` (bus reachable, query failed) stays a refusal. The
+hand is his alone for now, so reach wins. Queued for the runner in `hai-hands`;
+delete this entry when that commit lands.
 
 ### B.14 What to do about the shell tool's environment inheritance
 
@@ -286,56 +275,11 @@ takes no environment argument today, so its signature changes), stop preferring
 the Rust backend for shell commands, or accept it and keep secrets out of that
 process. Every fix is an upstream divergence in the public repo.
 
+**Deferred 2026-09-07 by the owner:** accepted for now — keep secrets out of
+that process. Reopen the day something secret has to enter the gateway's
+environment.
+
 **Who:** any owner.
-
-### B.15 Engine discovery enumerates every engine, not the configured ones
-
-**Today:** the gateway was found on 2026-09-07 holding a live TLS session to
-`integrate.api.nvidia.com` although the config names only local engines
-(llama.cpp through the proxy, Ollama). OpenJarvis discovers every engine it has
-code for, and its NVIDIA engine defaults to NVIDIA's hosted endpoint; on
-startup it lists that endpoint's models without credentials and merges ~80
-cloud names (Nemotron, Kimi, DeepSeek, Palmyra, …) into what the gateway
-believes it can serve. A request naming one would go to NVIDIA, bypassing
-hai-context entirely; only the local default model and the absent API key stood
-in the way — not tested, since testing means sending a prompt to a third party.
-**Closed narrowly the same day** with his approval:
-`~/.config/systemd/user/hai-gateway.service.d/nim.conf` sets
-`NIM_HOST=http://127.0.0.1:1`, so discovery fails instantly and locally
-(verified: no non-loopback gateway socket, `/health` ok).
-
-**The upstream fix landed the same day**: `EvolveJarvis` `a54e37d2` gates the
-`nim` probe in `discover_engines` on the two knobs `NIMEngine` already reads
-(`NIM_HOST`, `NIM_API_KEY`), so an unconfigured box never builds it and an
-explicit `get_engine(config, "nim")` still does. That is the alternative this
-entry held open, so nothing is queued for the runner any more.
-
-**What is left:** the drop-in and the fix now overlap the wrong way round.
-Setting `NIM_HOST` is what *satisfies* the new guard, so with `nim.conf` in
-place discovery still builds the engine and probes it — harmlessly, at
-`127.0.0.1:1`. Deleting `nim.conf` is strictly stronger: with neither knob set
-the probe never happens. It lives in `~/.config/systemd/user/`, outside every
-repo, so removing it and restarting the gateway is a step at the machine.
-
-**Who:** any owner, at the machine.
-
-### B.16 The senses drain policy was decided by a task, not by him
-
-**Today:** the line deciding when an incoming sense event counts as handled and
-may be discarded had been parked because it needed his judgement — the docs
-promised an event is discarded only once something processed it, the code
-discarded even when every handler failed, and the parked note warned a naive
-fix would let one broken handler jam the queue. A duplicate of the task sat
-unparked and ran on 2026-09-07. The outcome took neither reading: discarding
-now depends on a handler succeeding, attempts are counted, and an event that
-fails three times is dropped with a log line naming it. That honours the
-promise and cannot jam.
-
-**Alternative:** the simpler reading — correct the docs, keep discard-on-any-
-attempt. Cheap to reverse.
-
-**Who:** any owner; recorded because it was his to decide and was not decided
-by him.
 
 ## C. Contract questions still unanswered
 
@@ -446,18 +390,6 @@ cheap to defer — but it is a licensing call, not a technical one.
 Standing it up means bridge registration files and pairing real messaging
 accounts from the owner's own devices.
 
-### D.5 The authored avatar body
-
-Nothing in the build lane can produce the Rive `.riv` file. The procedural
-body is already the intended look, checked 2026-09-07 through hai-surface's own
-gate: the always-on window loads `avatar/index.html`, which draws the minimal
-nexus look — a dark orb in a glowing ring that changes colour with state, the
-state written underneath; no face, no `avatars.riv` in the repo (an earlier
-note describing one was wrong). `avatar/BODY-PLAN.md` records the 2026-09-05
-port and the nexus component it came from. The Rive path (`avatar/rive/`) is an
-optional second renderer waiting on a body authored in the Rive editor, which
-needs the Cadet plan at $9/month and cannot be done by an agent.
-
 ### D.6 What the file watchdog actually watches
 
 The default roots are a guess about one person's habits. A new owner's
@@ -480,15 +412,6 @@ the queue a reader.
 The research connector never filters on the `publish:` field, and that is
 deliberate: making it do so would create a second, quieter path to publishing
 something. Publication stays a single explicit human action.
-
-### D.8 Whether the composition starts at boot
-
-Since 2026-09-07 the whole composition runs under systemd on the real home and
-a request crosses gateway → proxy → llama server and back. The April
-`~/.openjarvis/config.toml` was the only blocker (engine now points at the
-proxy, model is one that exists on disk; kept beside it as
-`config.toml.bak-2026-09-07`). Nothing is enabled, so a reboot stops it.
-`systemctl --user enable hai.target` makes it permanent; his machine, his call.
 
 ### D.9 Whether the two sidecars get installed into the gateway's venv
 
@@ -521,10 +444,6 @@ per-request token counts from the llama server all along, and now sums them
 Nothing calls it, deliberately — wiring `daily_tokens_spent` to that endpoint
 is the go-live switch, parked `- [/]` in the conductor queue. Enabling the
 timer now costs nothing and buys nothing until that is wired.
-
-The research connector never filters on the `publish:` field, and that is
-deliberate: making it do so would create a second, quieter path to publishing
-something. Publication stays a single explicit human action.
 
 ## E. Closing an entry
 
