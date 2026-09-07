@@ -304,6 +304,15 @@ def test_from_dial_fills_the_per_tick_ceiling_from_the_table(tmp_path):
     assert config.dial is Dial.OBSERVER
 
 
+def test_dial_alone_sets_the_per_tick_ceiling_without_from_dial(tmp_path):
+    """The dial is the single source: building `TickConfig` directly (as
+    `make_config` does) must land on the table's ceiling, not the field's
+    plain default — a caller that names only `dial=OBSERVER` never gets
+    Assistant's 0.25."""
+    config = TickConfig(conductor_path=tmp_path / "Conductor.md", review_dir=tmp_path / "review", dial=Dial.OBSERVER)
+    assert config.cost_ceiling_usd == budget_for(Dial.OBSERVER).per_tick_ceiling_usd
+
+
 def test_daily_budget_hard_stop_blocks_before_any_step_runs(tmp_path):
     config = make_config(tmp_path, dial=Dial.OBSERVER)
     ports = make_ports(tmp_path, daily_tokens_spent=lambda: budget_for(Dial.OBSERVER).daily_tokens)
