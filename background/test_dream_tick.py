@@ -729,6 +729,12 @@ def test_the_mechanical_checklist_is_three_observables():
     ok, findings = mechanical_checklist("word " * 60, word_budget=50)
     assert ok is False and "over a budget" in findings[0]
 
+    ok, findings = mechanical_checklist(
+        "- sourced https://example.invalid/a\n\nThis failed because the config was wrong.\n",
+        word_budget=50,
+    )
+    assert ok is False and "because" in findings[0]
+
 
 # --------------------------------------------------------------------------
 # Review directory, conductor, state
