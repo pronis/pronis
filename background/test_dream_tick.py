@@ -736,6 +736,21 @@ def test_the_mechanical_checklist_is_three_observables():
     assert ok is False and "because" in findings[0]
 
 
+def test_the_mechanical_checklist_because_check_is_a_word_not_a_substring():
+    """"became" must not trip the because-clause check it sits inside."""
+    ok, findings = mechanical_checklist(
+        "- sourced https://example.invalid/a\n\nThe cluster became unreachable.\n",
+        word_budget=50,
+    )
+    assert (ok, findings) == (True, ())
+
+    ok, findings = mechanical_checklist(
+        "- sourced https://example.invalid/a\n\nSlow BECAUSE of a cold cache.\n",
+        word_budget=50,
+    )
+    assert ok is False and "because" in findings[0]
+
+
 # --------------------------------------------------------------------------
 # Review directory, conductor, state
 # --------------------------------------------------------------------------
