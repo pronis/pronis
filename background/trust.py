@@ -9,6 +9,15 @@ only place the four numbers are allowed to live. Nothing in `dream_tick.py`
 computes a budget number itself — it reads `TrustBudget` for whichever dial
 `TickConfig.dial` names.
 
+`approval_bars` is the same one question asked of the gateway lane: the
+engine's approval policy already ranks a command none < read < write <
+network < destructive per execution context, so the dial names the bar
+rather than adding a second escalation rule. `install` carries no field —
+it asks whatever the bar says, as a code invariant upstream. `interactive`
+is `write` for every dial because that context is `jarvis ask` at a TTY
+with the owner present, not a gateway lane; every gateway path defaults to
+autonomous.
+
 `max_proactive_items` never exceeds 1 for any dial: R9's "at most one
 proactive item per tick" is a hard invariant, not a per-dial choice — the
 table can only ever tighten it to zero (Observer), never loosen it past one.
@@ -38,6 +47,15 @@ class Dial(Enum):
     PARTNER = "partner"
 
 
+@dataclass(frozen=True)
+class ApprovalBars:
+    """Highest command class approved without asking, per execution context."""
+
+    interactive: str
+    autonomous: str
+    headless: str
+
+
 class TriggerKind(Enum):
     """nanobot's split: cron always runs and always reports; heartbeat runs
     often and stays quiet unless it has something actionable to say."""
@@ -55,6 +73,7 @@ class TrustBudget:
     daily_tokens: int
     auto_approve_tiers: frozenset[str]
     max_proactive_items: int
+    approval_bars: ApprovalBars
 
     def auto_approves(self, tier: str) -> bool:
         return tier in self.auto_approve_tiers
@@ -70,6 +89,9 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
         daily_tokens=20_000,
         auto_approve_tiers=frozenset(),
         max_proactive_items=0,
+        approval_bars=ApprovalBars(
+            interactive="write", autonomous="none", headless="none"
+        ),
     ),
     Dial.ASSISTANT: TrustBudget(
         dial=Dial.ASSISTANT,
@@ -77,6 +99,9 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
         daily_tokens=150_000,
         auto_approve_tiers=frozenset({"info"}),
         max_proactive_items=1,
+        approval_bars=ApprovalBars(
+            interactive="write", autonomous="read", headless="none"
+        ),
     ),
     Dial.PARTNER: TrustBudget(
         dial=Dial.PARTNER,
@@ -84,12 +109,37 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
         daily_tokens=750_000,
         auto_approve_tiers=frozenset({"info", "review"}),
         max_proactive_items=1,
+        approval_bars=ApprovalBars(
+            interactive="write", autonomous="write", headless="read"
+        ),
     ),
 }
 
 
 def budget_for(dial: Dial) -> TrustBudget:
     return TRUST_TABLE[dial]
+
+
+def security_toml(dial: Dial) -> str:
+    """The engine's `[security.approval_policy]` and `[acp.permissions]` for a dial.
+
+    One source for the installer: the dial's bars rendered as the two TOML
+    sections `~/.openjarvis/config.toml` needs, so the gateway classifies a
+    call instead of asking for every one. ACP requests are judged in the
+    autonomous context — an ACP agent is never the owner at a TTY.
+    """
+    bars = budget_for(dial).approval_bars
+    return (
+        "[security.approval_policy]\n"
+        "enabled = true\n"
+        f'interactive = "{bars.interactive}"\n'
+        f'autonomous = "{bars.autonomous}"\n'
+        f'headless = "{bars.headless}"\n'
+        "\n"
+        "[acp.permissions]\n"
+        "enabled = true\n"
+        'context = "autonomous"\n'
+    )
 
 
 def daily_budget_mode(
@@ -126,11 +176,13 @@ def should_report(trigger: TriggerKind, *, actionable: bool) -> bool:
 __all__ = [
     "SOFT_BUDGET_RATIO",
     "TRUST_TABLE",
+    "ApprovalBars",
     "Dial",
     "TriggerKind",
     "TrustBudget",
     "budget_for",
     "cap_proactive_items",
     "daily_budget_mode",
+    "security_toml",
     "should_report",
 ]

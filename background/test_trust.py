@@ -5,6 +5,8 @@ Pure functions, no fakes needed — dream_tick's own tests cover the wiring.
 
 from __future__ import annotations
 
+import tomllib
+
 from trust import (
     SOFT_BUDGET_RATIO,
     TRUST_TABLE,
@@ -13,6 +15,7 @@ from trust import (
     budget_for,
     cap_proactive_items,
     daily_budget_mode,
+    security_toml,
     should_report,
 )
 
@@ -72,3 +75,39 @@ def test_cron_always_reports_heartbeat_only_when_actionable():
     assert should_report(TriggerKind.CRON, actionable=True) is True
     assert should_report(TriggerKind.HEARTBEAT, actionable=False) is False
     assert should_report(TriggerKind.HEARTBEAT, actionable=True) is True
+
+
+def test_security_toml_parses_and_its_bars_are_the_dial_table():
+    expected = {
+        Dial.OBSERVER: ("write", "none", "none"),
+        Dial.ASSISTANT: ("write", "read", "none"),
+        Dial.PARTNER: ("write", "write", "read"),
+    }
+    for dial in Dial:
+        parsed = tomllib.loads(security_toml(dial))
+        policy = parsed["security"]["approval_policy"]
+        assert policy["enabled"] is True
+        interactive, autonomous, headless = expected[dial]
+        assert (policy["interactive"], policy["autonomous"], policy["headless"]) == (
+            interactive,
+            autonomous,
+            headless,
+        )
+        bars = budget_for(dial).approval_bars
+        assert (bars.interactive, bars.autonomous, bars.headless) == expected[dial]
+        # ACP requests are judged in the autonomous context, never as the owner at a TTY.
+        assert parsed["acp"]["permissions"] == {"enabled": True, "context": "autonomous"}
+
+
+def test_no_dial_lowers_the_bar_of_a_less_trusted_one():
+    try:
+        from openjarvis.security.approval_policy import CLASSES
+    except ImportError:  # gate venv absent — the order is the engine's, copied
+        CLASSES = ("read", "write", "network", "install", "destructive")
+    rank = {"none": -1, **{cls: i for i, cls in enumerate(CLASSES)}}
+    ladder = [Dial.OBSERVER, Dial.ASSISTANT, Dial.PARTNER]
+    assert set(ladder) == set(Dial)
+    for context in ("interactive", "autonomous", "headless"):
+        bars = [getattr(budget_for(dial).approval_bars, context) for dial in ladder]
+        ranks = [rank[bar] for bar in bars]
+        assert ranks == sorted(ranks), (context, bars)
