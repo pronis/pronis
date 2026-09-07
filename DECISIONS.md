@@ -232,36 +232,6 @@ it affects every future task in that repo.
 
 **Who:** any owner.
 
-### B.12 Whether the hand refuses to type when no focused control is reported
-
-**Today:** `hai-hands`' safety check (`src/hai_hands/server.py`, the `focused
-is None` branch, confirmed 2026-09-07) refuses to type whenever accessibility
-is on but nothing on screen reports which control holds the keyboard focus.
-Written to stop it typing a password into a field it cannot identify. The
-catch: most applications that never expose an accessibility tree — a terminal,
-for one — look exactly like that case, and accessibility *is* running on this
-desktop, so as written the hand would refuse a good deal of what is actually
-used once live. Not part of the running composition, so not urgent.
-
-Separately, the check had an ordering bug, fixed 2026-09-07 (`6686520`): it
-read the focus of the window it was about to leave rather than the one it was
-about to type into, so it could approve typing into a password box it had
-never looked at — reproduced live before the fix. The fix carries one
-unavoidable behaviour change: AT-SPI only reports the focused control of the
-window that holds focus right now, so the check must switch to the target
-first; a refusal now leaves focus moved to the target window, where before it
-left focus alone.
-
-**Alternative:** refuse only when a password field is positively identified and
-fall back to the application blocklist otherwise — how it behaved before the
-check existed. Wider reach, narrower guarantee.
-
-**Decided 2026-09-07 by the owner:** the alternative — refuse only on a
-positively identified password field, fall back to the blocklist when nothing
-reports focus; `A11yError` (bus reachable, query failed) stays a refusal. The
-hand is his alone for now, so reach wins. Queued for the runner in `hai-hands`;
-delete this entry when that commit lands.
-
 ### B.14 What to do about the shell tool's environment inheritance
 
 **Today:** OpenJarvis's shell tool runs commands through its compiled Rust

@@ -1,15 +1,23 @@
 # HAI OS — threat model
 
-Read against EvolveJarvis (private engine fork) worktree `~/Documents/GitHub/.wt/evolve`
-at `5c25bbf` (2026-09-01). Code pointers below cite `.wt/evolve/<path>:<line>` — that
-directory is a git worktree of the fork on branch `evolve`, so a reader with the fork
-checked out at that commit can follow every citation directly.
+Read on 2026-09-07 against the composition as it actually runs on this machine: the
+engine fork `~/Documents/GitHub/EvolveJarvis` at `3e850fd0` (branch `evolve`) and the
+sidecars at `~/Documents/GitHub/hai-*`. Code pointers cite `<repo>/<path>:<line>`
+relative to `~/Documents/GitHub`; the old citation root `.wt/evolve` is gone, dropped
+2026-09-04 when the fork left GitHub for Syncthing (`hai-os/RULES.md`).
+
+Two things changed the shape of this document since 2026-09-01. The gateway now runs
+as a service, so its *configuration* — not the code's defaults — decides what is
+enforced. And the sidecars that carry data off this box or bring the outside world
+onto it (`hai-context`, `hai-senses`, `hai-hands`) now have enforcement of their own,
+which belongs here beside the engine's.
 
 ## What this defends against
 
-HAI OS runs one owner's agents against channels (Discord, WhatsApp, …) and tools
-(shell, code interpreters, file writes, MCP servers) on the owner's own machine. The
-threats in scope are the ones that follow from that shape:
+HAI OS runs one owner's agents against channels (Discord, Matrix, …), ambient senses
+(a file watchdog, a window watcher), and tools (shell, code interpreters, file writes,
+MCP servers, a desktop-control hand) on the owner's own machine. The threats in scope
+follow from that shape:
 
 - **A message from someone who is not the owner** carrying an instruction the agent
   executes as if the owner had typed it (prompt injection via a channel message, a
@@ -17,195 +25,346 @@ threats in scope are the ones that follow from that shape:
 - **A tool result or connector sync bringing untrusted bytes into the same lane** the
   owner's own conversation runs in, and that lane later acting on them without the
   owner having seen them.
-- **An unattended background tick** (a scheduled agent, a queued channel reply) using
-  the same privileged sinks a live, owner-supervised session can use, with nobody
-  present to catch a bad call.
+- **An unattended background tick** (a scheduled agent, a queued channel reply, a
+  drained sense event) using the same privileged sinks a live, owner-supervised
+  session can use, with nobody present to catch a bad call.
 - **An MCP server the owner approved once** growing new tools after that approval and
   those tools becoming reachable without a fresh grant.
 - **A stranger on a channel reaching a code-execution sink** (`code_interpreter`,
   `repl`, `apply_patch`, a shell) at all, approved or not.
+- **The owner's own private material leaving the box** on a cloud escalation — vault
+  notes, messaging corpora, secrets pasted into a prompt.
+- **A component quietly spending more than it was budgeted**, or trimming its own
+  record of what it spent.
+- **An ambient signal becoming an agent turn.** A watchdog produces thousands of
+  events an hour; feeding them to a model unfiltered is both a cost failure and an
+  injection surface, since the payload is attacker-influenced text (a filename, a
+  window title).
 
 ## What this does not defend against
 
-- **The owner's own compromised machine.** Everything here runs as one OS user with
-  one set of file permissions; there is no sandboxing between HAI OS and the rest of
-  the box, and no defense against a kernel-level or root-level attacker.
+- **The owner's own compromised machine.** Everything runs as one OS user with one set
+  of file permissions; there is no sandboxing between HAI OS and the rest of the box,
+  and no defense against a kernel-level or root-level attacker.
+- **Anything in the gateway process's environment.** OpenJarvis's `shell_exec` runs
+  through a compiled Rust backend that hands its own environment straight to the child
+  — proven 2026-09-07 with a marker variable, and recorded upstream as skipped tests
+  rather than open bugs (`EvolveJarvis/tests/tools/test_shell_exec.py` ~154-170,
+  `skip(reason="Rust backend inherits parent env — no env isolation")`, with
+  neighbours for the missing timeout and the missing output truncation). A model
+  talked into running one command can read every variable the service started with.
+  Today that is only the shared local token, which authenticates to loopback services
+  only. Deferred by the owner 2026-09-07 (`hai-os/DECISIONS.md` B.14): the mitigation
+  is a rule, not code — **nothing secret may enter that process**.
 - **A supply-chain compromise of a dependency or MCP server binary itself.** The MCP
-  allow-list (#3) controls which *names* are callable, not whether the server behind
-  an approved name has been tampered with — that trust is placed once, at approval
-  time, in the operator who picked the server.
-- **Model-level manipulation that stays inside the taint/trust boundary.** A prompt
-  injection that convinces the model to do something with tools it is already
-  entitled to use (no gated sink, no taint mismatch) is not caught by anything below;
-  the injection scanner (`stamp_external`) flags and logs known patterns but never
-  blocks on its own — it is a signal for the approval prompt and the audit trail, not
-  a gate (`.wt/evolve/src/openjarvis/security/taint.py:186-223`).
+  allow-list controls which *names* are callable, not whether the server behind an
+  approved name has been tampered with — that trust is placed once, at approval time,
+  in the operator who picked the server.
+- **Model-level manipulation that stays inside the taint/trust boundary.** An
+  injection that convinces the model to use tools it is already entitled to use is not
+  caught by anything below; the scanner run by `stamp_external` flags and logs known
+  patterns but never blocks — a signal for the approval prompt and the audit trail,
+  not a gate (`EvolveJarvis/src/openjarvis/security/taint.py:171-223`).
 - **Confidentiality between the owner's own trusted contacts.** `trusted` and `owner`
-  are both full-privilege tiers here (`resolve_trust`,
-  `.wt/evolve/src/openjarvis/security/trust.py:70-74`); nothing separates what a
-  trusted contact can trigger from what the owner can.
+  are both full-privilege tiers (`resolve_trust`, `security/trust.py:61-75`).
+- **Data at rest.** Every boundary here governs what a *tool* may do and what crosses
+  the wire. Nothing encrypts the transcript store, the knowledge store, the cloud
+  ledger or the vault; file permissions are the OS's alone.
 - **Availability/DoS.** Rate limiting exists upstream (`SecurityConfig.rate_limit_*`,
-  `.wt/evolve/src/openjarvis/core/config.py:1454-1455`) but nothing in patches #2-#5
-  adds resilience against a flood of approval requests or tool calls; a determined
-  unknown sender can still make the owner's approval queue noisy.
+  `core/config.py:1531-1533`) but nothing added here makes the approval queue
+  resilient to a flood.
+
+## What is actually switched on, measured 2026-09-07
+
+The engine's security features are independent flags with independent defaults, and
+reading the code alone will mislead you about what this box enforces. Measured against
+the live `~/.openjarvis/config.toml` with `hai.target` enabled at boot and gateway,
+context and senses all `active`:
+
+| Feature | Default in code | On this box today |
+|---|---|---|
+| `security.enforce_tool_confirmation` | `True` (`core/config.py:1523`) | on (inherited — the config never names it) |
+| `security.approval_policy` | `enabled = False` (`:1455`) | **on**, `assistant` preset: interactive `write`, autonomous `read`, headless `none` |
+| `acp.permissions` | `enabled = False` (`:1490`) | **on**, `context = "autonomous"` |
+| `security.taint_tracking` | `False` (`:1527`) | **off** — absent from the config |
+| `channel.identity.enabled` | `False` (`:1401`) | **off** — absent from the config |
+
+So the approval boundary is live and the taint and trust-tier boundaries are not. Two
+consequences. First, the capability matrix below describes a configuration this box
+does not run: today every row collapses to upstream and the approval policy is the
+only thing between a model and a sink. Second, the preset arrived through the
+installer, not by hand — the trust dial (`hai-os/background/trust.py`, `TRUST_TABLE`
+at `:85`) renders the two TOML sections in `security_toml` (`:123-142`) and
+`machine/install/install.sh --trust` writes them into a config it creates fresh, only
+printing them for a config that already exists. The other two dial positions are in
+`hai-os/background/README.md:37-51`.
+
+The preset is inert unless four upstream facts hold, which is why
+`hai-os/machine/contracts/test_approval_preset_reaches_the_gate.py` pins them: the
+fragment names no `enforce_tool_confirmation`, so the policy is on only while
+upstream's default stays `True` — it is upstream's, not the fork's: `upstream/main`
+`core/config.py:1431` carries the same default (checked 2026-09-07) — (`is_policy_on`
+needs both, `security/approval_policy.py:239-243`); a renamed command class makes `threshold()`
+read a bar as unknown and silently return `none` (`:246-249`); `install` must go on
+never auto-approving (`auto_approved`, `:252-256`); and `autonomous` must stay in
+`CONTEXTS` (`:45`). An upstream sync can break any of them with no HAI OS test going
+red otherwise. Until today `load_config` never applied the `[acp]` table at all, so
+any `[acp.permissions]` override silently kept its defaults — fixed by `85be823e`.
 
 ## Capability matrix, per trust tier
 
-Tier is resolved once, at message entry, from `[channel.identity]`
-(`resolve_trust`, `.wt/evolve/src/openjarvis/security/trust.py:61-74`) and never
+This is the shape the mechanism takes when `channel.identity` and `taint_tracking` are
+on. **Neither is on today**, so read it as design, not as this box's behaviour.
+
+Tier is resolved once, at message entry, from `[channel.identity]` (`resolve_trust`,
+`security/trust.py:61-75`, reached only through `identity_config`, `:53-59`) and never
 recomputed downstream — a later owner message in the same lane clears a prior
-stranger's tier (verified by
-`tests/security/test_hai_invariants.py::TestStrangerNeverComputes::test_an_owner_message_clears_the_previous_stranger`).
-With `channel.identity.enabled = False` (the default,
-`.wt/evolve/src/openjarvis/core/config.py:1389`) no tier is ever resolved and every
-row below collapses to upstream (no gating at all).
+stranger's tier (`tests/security/test_security_invariants.py`,
+`TestStrangerNeverComputes`).
 
 | Sink class | owner | trusted | unknown |
 |---|---|---|---|
 | Read-only tools (search, memory read, `think`) | allow | allow | allow |
-| `EXTERNAL_SINKS` — `channel_send`, `shell_exec`, `file_write`, `git_tool` | allow (no taint on owner-authored content) | allow | needs approval if the *content* driving the call carries `EXTERNAL` taint (e.g. relaying a fetched page); the sender being `unknown` also stamps the message itself `EXTERNAL`, so in practice every call in this lane needs approval |
-| `UNTRUSTED_SINKS` — `code_interpreter`, `code_interpreter_docker`, `repl`, `apply_patch`, `docker_shell_exec` | allow | allow | closed outright unless approved — widened into the gated set on top of `EXTERNAL_SINKS` (`ToolExecutor.execute`, `.wt/evolve/src/openjarvis/tools/_stubs.py:355-357`) |
-| Persona memory (`MEMORY.md`) in the system prompt | included | included | dropped for the turn (`apply_private_session`, `.wt/evolve/src/openjarvis/security/trust.py:123-132`) |
-| MCP tools outside the agent's `mcp_tools` grant | n/a — grant is per-agent, not per-tier | n/a | n/a — see MCP allow-list below; this axis is orthogonal to trust tier |
+| `EXTERNAL_SINKS` — `channel_send`, `shell_exec`, `file_write`, `git_tool` (`taint.py:60-62`) | allow (no taint on owner-authored content) | allow | needs approval if the *content* driving the call carries `EXTERNAL` taint; an `unknown` sender also stamps the message itself `EXTERNAL` (`stamp_trust`, `trust.py:99-102`), so in practice every call in this lane needs approval |
+| `UNTRUSTED_SINKS` — `code_interpreter`, `code_interpreter_docker`, `repl`, `apply_patch`, `docker_shell_exec` (`trust.py:38-46`) | allow | allow | closed outright unless approved — widened into the gated set on top of `EXTERNAL_SINKS` (`ToolExecutor.execute`, `tools/_stubs.py:356-358`) |
+| Persona memory (`MEMORY.md`) in the system prompt | included | included | dropped for the turn (`apply_private_session`, `trust.py:123-132`) |
+| Answering someone else's parked approval | allowed | allowed | refused — a stranger's request is answered by the owner, never by the stranger (`answer_from_channel`, `approval_policy.py:307-320`) |
 
-Notes:
-- Tier only ever *widens* what needs an approval; it never grants a capability
-  upstream didn't already have. An `owner` or `trusted` message that carries no
-  taint runs exactly as it would with `channel.identity` off.
-- Even with a confirm callback wired and an approver answering, a stranger's call to
-  an `UNTRUSTED_SINKS` tool still requires that explicit approval — there is no path
-  where `unknown` reaches `code_interpreter` silently
-  (`TestStrangerNeverComputes::test_an_approval_is_the_only_way_in`).
-- `enforce_tool_confirmation` and `taint_tracking` are independent flags
-  (`.wt/evolve/src/openjarvis/core/config.py:1447,1450`); the matrix above assumes
-  both on, which is the combination the invariant suite exercises. With
-  `taint_tracking` off, taint-based gating in the table's second and third rows does
-  not apply — only `ToolSpec.requires_confirmation` on the tool itself still gates.
+Tier only ever *widens* what needs an approval; it never grants a capability upstream
+did not already have, and there is no path where `unknown` reaches `code_interpreter`
+silently. MCP grants are per-agent, not per-tier — that axis is orthogonal.
 
 ## Where the trust boundary sits
 
-Two boundaries, at two different points in the pipeline, doing different jobs:
+Three boundaries in the engine, listed in the order they matter on this box.
 
-**1. Taint at ingest — data is labelled the moment it enters the process, never
-re-derived.** Every entry point that brings content in from outside the owner's own
-keystrokes stamps it `EXTERNAL` and runs the injection scanner once, there, via the
-single `stamp_external` helper
-(`.wt/evolve/src/openjarvis/security/taint.py:171-223`):
+**1. Approval at the tool boundary — the one that is live.** `ApprovalGate.confirm`
+(`security/approval_gate.py:93-150`) is a blocking `confirm_callback`. Before parking
+anything it classifies the call: `classify_tool_call` (`:110`, implemented at
+`approval_policy.py:225-236`) reduces a shell command to read / write / network /
+install / destructive, taking the highest class across a pipe, an `&&` chain, a
+subshell or a `sudo`/`xargs`/`sh -c` wrapper (`classify_command`, `:100-106`,
+segment-by-segment at `:109-134`); a non-shell tool is judged by `TOOL_CLASSES`
+(`:48-51`) and is `write` unless listed. If the context's bar covers that class the
+call runs unasked (`approval_gate.py:121-122`); `install` never does, and a remembered
+"always allow" does not cover it either (`:114-118`). Otherwise the call parks as a
+`PendingAction` and the gate polls until `/v1/approvals` resolves it or the timeout
+expires — and **timeout is a denial** (`:146-150`), so an unattended agent can never
+outwait the owner. A gate that raises at all denies (`:93-98`).
 
-- A channel message: `system/core.py`'s `_on_channel_message`
-  (`.wt/evolve/src/openjarvis/system/core.py:246-257`), the server's
-  `ChannelBridge.handle_incoming` (`.wt/evolve/src/openjarvis/server/channel_bridge.py:159-165`),
-  and `ChannelAgent`'s own handler
-  (`.wt/evolve/src/openjarvis/agents/channel_agent.py:140-146`) — three call sites
-  because a channel message can enter through any of three wiring paths (the
-  system's own bus, the HTTP server's bridge, a managed `ChannelAgent`), and each
-  needs the stamp applied before the content reaches a tool.
-- A connector sync (RSS, etc.): `IngestionPipeline(taint_external=True)`
-  (`.wt/evolve/src/openjarvis/connectors/pipeline.py:194-199`), wired from the
-  connectors router by the `taint_tracking` flag
-  (`.wt/evolve/src/openjarvis/server/connectors_router.py:379`).
-- A non-local tool result (web/browser/MCP) inside the executor: stamped once the
-  result comes back, keyed off `tool.is_local` — false for every `MCPToolAdapter`
-  (`.wt/evolve/src/openjarvis/tools/mcp_adapter.py:29`) — so MCP output is always
-  external (`ToolExecutor.execute`, `.wt/evolve/src/openjarvis/tools/_stubs.py:463-473`).
-- A scheduled tick's queued message: the taint labels ride along in the
-  `agent_messages.taint` column (`.wt/evolve/src/openjarvis/agents/manager.py:134-135`,
-  write at `:592-606`, read at `:712-731`) so a tick started later still carries the
-  taint the bridge stamped at the moment the message actually arrived.
+`make_confirm_callback` (`:167-189`) is the single constructor, wired at every path
+that can run a tool: `cli/ask.py:413`, `cli/agent_cmd.py:845`,
+`server/agent_manager_routes.py:491`, the background lane's
+`AgentExecutor._execute_agent_tick` (`agents/executor.py:447-449`), and — new since
+this file was last written, and the one that matters now the gateway is a service —
+`system/builder.py:50-57`, which gives the served system's own lane the real gate
+whenever `is_policy_on` is true. Inside `ToolExecutor.execute` the gate is reached
+from two triggers that build the identical prompt string, so one `ApprovalGate` serves
+both: a taint violation on a gated sink (`tools/_stubs.py:356-384`) and a tool's own
+`ToolSpec.requires_confirmation` (`:388-403`), set on `code_interpreter`,
+`code_interpreter_docker`, `repl`, `shell_exec`, `docker_shell_exec`, `apply_patch`,
+`file_write`, `git_tool`, `channel_tools` and `agent_tools`. Everything the gate
+decides is heard by the `AuditLogger`, subscribed to the tool-call and approval events
+on the same bus (`security/audit.py:21-26,70-74`) — the approval trail and the
+tool-call trail are one stream, not two logs to reconcile.
 
-The running label lives on the `ToolExecutor` itself as a per-lane set
-(`self._taint`, `reset_taint`/`add_taint`,
-`.wt/evolve/src/openjarvis/tools/_stubs.py:220-241`) — one lane, one running taint,
-seeded at message entry and only ever widened within a turn, never narrowed. It is
-checked, and the gated-sink list built, inside `ToolExecutor.execute` itself
-(`.wt/evolve/src/openjarvis/tools/_stubs.py:343-383`) — there is exactly one place in
-the codebase that decides whether a call proceeds past the taint check.
+**2. Taint at ingest — built, correct, and switched off here.** Every entry point that
+brings in content from outside the owner's keystrokes stamps it `EXTERNAL` and runs the
+injection scanner once, there, via the single `stamp_external` helper
+(`security/taint.py:171-223`): a channel message through any of its three wiring paths
+(`system/core.py:247`, `server/channel_bridge.py:172`, `agents/channel_agent.py:164`),
+a connector sync (`connectors/pipeline.py:199`), and a non-local tool result inside the
+executor, keyed off `tool.is_local` — false for every `MCPToolAdapter`
+(`tools/mcp_adapter.py:29`), so MCP output is always external (`tools/_stubs.py:474-488`).
+A scheduled tick's queued message carries the labels in the `agent_messages.taint`
+column, so a tick started later still carries what the bridge stamped on arrival.
 
-**2. Approval at the tool boundary — the gate a taint or trust violation escalates
-into, not a separate mechanism.** `ApprovalGate.confirm`
-(`.wt/evolve/src/openjarvis/security/approval_gate.py:77-121`) is a blocking
-`confirm_callback`: it parks the call as a `PendingAction` on the `ApprovalStore`,
-polls until `/v1/approvals` resolves it
-(`.wt/evolve/src/openjarvis/server/approval_routes.py:59-71`) or the timeout expires,
-and **timeout is a denial** — `store.update_status(action.id, STATUS_EXPIRED)` then
-`return False`
-(`.wt/evolve/src/openjarvis/security/approval_gate.py:117-121`), so an unattended
-agent can never simply outwait the owner. `make_confirm_callback`
-(`.wt/evolve/src/openjarvis/security/approval_gate.py:124-137`) is the single
-constructor for this callback, and it is wired at every path that can run a tool,
-not just the interactive CLI: `cli/ask.py:409-411`, `cli/agent_cmd.py:840-842`,
-`server/agent_manager_routes.py:486-488` (the streaming HTTP path), and —
-load-bearing for the background lane — `AgentExecutor._execute_agent_tick`
-(`.wt/evolve/src/openjarvis/agents/executor.py:422-435`): a scheduled tick with no
-caller-supplied `confirm_callback` gets the real `ApprovalGate` when
-`enforce_tool_confirmation` is on, not upstream's silent "no callback means the tool
-just runs" default. Inside `ToolExecutor.execute`, the gate is reached from two
-independent triggers that both build the identical prompt string so one
-`ApprovalGate` instance serves both: a taint violation on a gated sink
-(`.wt/evolve/src/openjarvis/tools/_stubs.py:358-383`) and a tool's own
-`ToolSpec.requires_confirmation=True` (`.wt/evolve/src/openjarvis/tools/_stubs.py:386-403`,
-set on `code_interpreter`/`code_interpreter_docker`/`repl`/`file_write`/`apply_patch`/
-`docker_shell_exec`/`channel_tools` per the patch #2 ledger row). Everything the
-`ApprovalGate` decides is heard by the `AuditLogger`, which subscribes to
-`TOOL_CALL_START`/`END` and `APPROVAL_REQUESTED`/`RESOLVED`
-(`.wt/evolve/src/openjarvis/security/audit.py:21-26,70-74`) — the approval trail and
-the tool-call trail are the same audit stream, not two logs to reconcile.
+The running label lives on the `ToolExecutor` as a per-lane set (`self._taint`,
+`reset_taint`/`add_taint`, `tools/_stubs.py:224-241`) — one lane, one running taint,
+seeded at entry, only ever widened within a turn and never narrowed. It is checked,
+and the gated-sink list built, inside `ToolExecutor.execute` itself (`:344-384`): there
+is exactly one place that decides whether a call proceeds past the taint check. Every
+one of those sites is guarded by `taint_tracking` (`system/core.py:247`,
+`channel_bridge.py:167`, `_stubs.py:361,474`), which is off here — so today nothing is
+stamped and nothing is gated on a stamp.
 
-**MCP allow-list is a third, narrower boundary** on top of both: `config["mcp_tools"]`
-as a list is a fixed set resolved once
-(`.wt/evolve/src/openjarvis/agents/tool_resolver.py:448-473`) — a tool the server
-adds after the grant was written is filtered out at resolution and never reaches the
-`ToolExecutor` at all, so it is unreachable regardless of taint or trust
-(`TestMcpGrantIsAFixedSet::test_a_tool_registered_after_the_grant_stays_out`). The
-grant binds to the SHA-256 of the normalised server set
-(`mcp_servers_digest`, `.wt/evolve/src/openjarvis/agents/tool_resolver.py:65-80`); a
-changed server config makes the stored grant stale (`_mcp_grant_is_fresh`,
-`.wt/evolve/src/openjarvis/agents/tool_resolver.py:88-100`) and every MCP tool drops
-out until the grant is cleared and re-approved
-(`TestMcpGrantIsAFixedSet::test_a_changed_server_set_makes_the_grant_stale`).
+**3. The MCP allow-list**, narrower than both: `config["mcp_tools"]` as a list is a
+fixed set resolved once (`agents/tool_resolver.py:448-473`) — a tool the server adds
+after the grant was written is filtered out at resolution and never reaches the
+`ToolExecutor`. The grant binds to the SHA-256 of the normalised server set
+(`mcp_servers_digest`, `:65-80`); a changed server config makes the grant stale
+(`_mcp_grant_is_fresh`, `:88-100`) and every MCP tool drops out until it is re-approved.
+The allow-list activates only when `mcp_tools` is a list; absent or `True` is
+upstream's "every discovered tool".
 
-**All four flags default off or upstream-preserving** — `enforce_tool_confirmation`
-defaults `True` but was already the upstream default before this fork (row is a real
-enforcement of an existing upstream flag, not a new one);
-`taint_tracking` (`.wt/evolve/src/openjarvis/core/config.py:1450`) and
-`channel.identity.enabled` (`.wt/evolve/src/openjarvis/core/config.py:1389`) default
-`False`; the MCP allow-list only activates when `mcp_tools` is configured as a list
-(absent/`True` = upstream "every discovered tool"). `TestFlagsOffIsUpstream` in the
-invariant suite exercises every row above with the flags off and asserts the upstream
-behavior (nothing gated, nothing dropped, no callback wired).
+## The sidecars' own boundaries
 
-## Matrix hub — crown jewel, not built this week
+**hai-context is the egress fence** — every call that leaves this machine goes through
+it, and it is the only component that decides what may. `is_local`
+(`hai-context/src/hai_context/egress.py:80`) treats only `127.0.0.1`, `::1`,
+`localhost` and `0.0.0.0` as local (`:64`); a LAN address is egress on purpose, which
+is why a future second box must be named in `HAI_CONTEXT_LOCAL_ONLY_EXEMPT` (`:67`).
+`HAI_CONTEXT_LOCAL_ONLY=1` refuses every non-local destination at construction time
+(`Privacy.refuse`, `:109-119`), a non-loopback `HAI_CONTEXT_UPSTREAM` included
+(`app.py:336-339`). Four things then happen before a cloud call leaves, in this order,
+all before the socket opens:
 
-Not implemented yet, but the shape it will take makes it the single highest-value
-target in HAI OS once it exists, and the boundary above needs to already account for
-it: a Matrix homeserver bridging the owner's other messengers (WhatsApp, Discord,
-Signal, …) puts **every plaintext conversation across every bridged network into one
-database** on the owner's machine. Today, compromising HAI OS means compromising
-whatever one channel's own bridge exposes; a Matrix hub collapses that into one
-target whose breach is a breach of everything. Two consequences for the design
-already committed here, ahead of the hub landing:
+1. Retrieval drops anything provenance-tagged `texting:` or `vault:`
+   (`CLOUD_EXCLUDED_PROVENANCE`, `egress.py:39`), enforced by `ScrollStore.retrieve`
+   whose `exclude_provenance` argument is keyword-only with no default
+   (`scroll.py:484-494`) — an unfiltered cloud-bound retrieval is a `TypeError`, not a
+   leak. (The README says `vault:private`; the code excludes the whole `vault:` prefix.)
+2. Spend caps are checked (`Ledger.over_cap`, `ledger.py:373-397` — day, then month,
+   then task; `HAI_CLOUD_DAY_USD`/`HAI_CLOUD_TASK_USD` default 5.00/1.00 at
+   `cloud.py:34-35`). A breach returns HTTP 402 and sends nothing (`app.py:634-637`).
+3. Twelve secret and PII patterns are rewritten out of the body (`redact_secrets`,
+   `egress.py:178-184`). It rewrites and counts; it never blocks, and no caller treats
+   the count as a refusal.
+4. An `EgressDescriptor` — service, model asked for, pinned vs `auto` route, data
+   kinds, derived risk — is written to the ledger before the request goes (`describe`,
+   `:146-175`; `Ledger.record_egress`, `ledger.py:305-329`) and resolved against the
+   model that actually answered once the reply returns (`resolve_egress`, `:331-348`).
 
-- **Third-party bridge processes are themselves untrusted input sources**, no
-  different in kind from an MCP server — a bridge relays bytes it did not originate
-  and cannot itself vouch for, so every message crossing it must be stamped
-  `EXTERNAL` at the same `stamp_external` ingest point channels use today, not
-  treated as same-process/trusted because it arrived over a local bridge socket.
-- **The hub's own database becomes the single highest-value file on the box.** None
-  of patches #2-#5 protect data at rest — they gate what a *tool* may do with tainted
-  content and who may drive a *sink*, not who may read the hub's SQLite/Postgres file
-  directly off disk. That is out of scope for the taint/approval boundary as built
-  and needs its own control (encryption at rest, file permissions) before the hub
-  ships.
+The proxy authenticates every route with the shared local token (`auth.is_authorized`,
+`auth.py:27-31`, constant-time) and strips every credential header before forwarding
+(`app.py:298-305`). The `cloud_calls` ledger hash-chains its rows (`Ledger.record`,
+`ledger.py:212-250`) and `verify()` (`:252-295`) names the first row that fails to
+recompute and detects a truncated tail. **It detects; it does not refuse.** The only
+production call site is the `GET /v1/cloud/ledger` handler (`app.py:525`), which logs
+and reports; nothing branches on the result (`DECISIONS.md` B.1). The reasoning is
+worth carrying: those same rows are the budget's own input (`spent_today`,
+`ledger.py:358`), so a verifier wired to hard-fail would turn one false positive into a
+box that can never escalate. What the chain buys is that a *targeted* edit — a
+component quietly trimming its own spend — stops being invisible; anything that can
+write the SQLite file can still recompute the whole chain (`ledger.py:11-15`).
+
+**hai-senses is the door and the triage table.** Taint is stamped by the door and never
+read off the request: `SenseEvent.parse` (`hai-senses/src/hai_senses/event.py:28-45`)
+constructs the event without a `taint` argument, so it takes the class default
+`taint = "EXTERNAL"` (`:12,26`) — an adapter that sends `"taint": "TRUSTED"` still gets
+`EXTERNAL`. Auth is checked before the body is even read (`ingest.py:45-46`, before the
+`rfile.read` at `:55`), and the daemon refuses to start on a missing or empty token
+file rather than running open (`config.py:38-46`).
+
+The channel now scores before it delivers, which landed tonight (`e0538d6`). `_deliver`
+(`channel.py:177-202`) publishes the raw event on the bus, calls `_decide`, and
+**returns without waking any handler unless the decision is `react` or `escalate`**
+(`:192-193`); what does reach a handler is rewritten into one sentence by
+`agent_sentence` (`:304-313`), never the raw JSON. This closes a measured incident, not
+a hypothetical one: between 19:59 and 20:13 on 2026-09-07, with the channel live and
+this missing, upstream's bridge registered its chat handler on the connected channel
+and fed every drained watchdog event to the agent as a user turn — a JSON blob of a
+path and an mtime, ~30 s of local model each, reply discarded. After the fix, 377
+queued events drained with zero chat turns. Ambient sources cannot escalate themselves:
+`triage.py:29-32` gives `activitywatch` and `watchdog` an `escalate` threshold of
+`1.01` and urgency is validated into `[0.0, 1.0]` at the door (`event.py:38-41`), so the
+band is unreachable. Note the shape of that guarantee — it is a number in a table
+`SensesChannel` accepts as a constructor argument (`channel.py:65`), not a structural
+rule; nothing in `decide` enforces it independently of the numbers. The same feed was
+reporting an Obsidian plugin's own log directory as owner activity until the watchdog
+stopped descending into dot-directories (`adapters/watchdog.py:72-76`, `e7754fc`).
+
+**hai-hands is the desktop-control hand**, the one component whose sinks are physical.
+Every input tool routes through `_refuse_if_blocked`
+(`hai-hands/src/hai_hands/server.py:156-163`), which resolves the target window's
+`WM_CLASS` and refuses on a compiled-in blocklist of terminals, password managers and
+secure-input surfaces (`blocklist.py:11-103`, substring markers at `:89-101`). It fails
+closed: a window whose class cannot be resolved is refused (`:158-159`). There is no
+configuration knob, deliberately (`DECISIONS.md` B.4) — an allow/deny file is a thing
+the owner would have to learn and keep correct. All four input tools carry
+`destructiveHint` (`server.py:64-116`).
+
+`key_type` additionally checks the accessibility tree for a focused password field
+(`_refuse_if_password_focused`, `:165-193`), after focusing the target window — an
+ordering bug fixed today in `6686520`, since AT-SPI reports the focused control only
+for the window that currently holds focus, so the check had been inspecting the window
+it was about to leave. The rule for the no-focus case was **decided** by the owner on
+2026-09-07: refuse only on a positively identified password field, fall back to the
+blocklist when nothing reports which control has focus, while an `A11yError` (bus
+reachable, query failed) stays a refusal. The reason is reach — most applications that
+expose no accessibility tree, a terminal above all, are indistinguishable from that
+case. Landed the same evening as `319c067`: the no-focus branch now returns a note and
+the blocklist is the floor. `key_press` does not consult this guard at all, only the
+blocklist, so a paste into a password field is not caught.
+
+## Two defaults that pointed off this box
+
+Neither of the boundaries above would have caught either, which is why they are here.
+
+**Engine discovery reached NVIDIA.** `discover_engines` probed every registered engine
+key, and all of them default to a loopback host except NVIDIA NIM, whose default is
+`https://integrate.api.nvidia.com`. A purely local deployment therefore opened an
+unauthenticated TLS session to NVIDIA at startup and merged roughly eighty hosted model
+names into what the gateway advertised — inference that would then have routed around
+hai-context's fence entirely. Closed by `a54e37d2`: `_probe` builds `nim` only when
+`NIM_HOST` or `NIM_API_KEY` is set (`_nim_is_configured`, `engine/_discovery.py:37-48`,
+applied at `:156`), while an explicit `get_engine(config, "nim")` still works. Verified
+the same day with the `NIM_HOST` drop-in deleted and the gateway restarted: no
+non-loopback socket. The lesson generalises — a mechanism that enumerates everything
+registered will find whatever a dependency ships pointed at, and no egress fence
+downstream ever sees the call.
+
+**Usage analytics ship on.** Upstream posts usage metadata to the OpenJarvis project's
+own PostHog server by default. The fork keeps that default rather than diverging in a
+public repo; this install opts out in `~/.openjarvis/config.toml` (`[analytics] enabled
+= false`, decided 2026-09-07, now a knob in `DECISIONS.md` section A). A fresh install
+elsewhere is opted in until someone writes that line.
+
+## The background lane fails closed on money
+
+`runner.check_job_gates` builds real gates from `background/dream.toml` and refuses to
+start rather than falling back to a stand-in that always says yes (`43ae29e`). Until
+tonight the one gate with no meter — daily token spend — read unknown as "spent
+everything", so the budget dial could never open (the scheduler's journal shows the
+other gates closed too: `dream-tick: skipped (change)`, `bench-slice: skipped
+(battery)`). `592d98f` wires it to hai-context's `/v1/tokens/spent`
+(`hai-context/src/hai_context/app.py:555-568`, summing recorded `usage.total_tokens`
+off disk, `store.py:104-130`): `read_daily_tokens_spent` in
+`hai-os/background/runner.py` returns `float("inf")` on a missing token, a refused
+connection, a non-200 or an unusable body, and logs which. The property that change
+preserved, and that any later one must: an unreachable meter reads as spent, never as
+zero. Its first landing was reverted by the gate because one test had encoded "the
+budget gate is closed" without controlling why — true only while the meter was a stub,
+and false the moment the unsandboxed gate reached the live proxy.
+
+## Matrix hub — crown jewel, still not built
+
+`hai-senses/docs/compose.yaml` is a reference with placeholder credentials
+(`DECISIONS.md` D.4). The shape it will take makes it the highest-value target in HAI
+OS once it exists: a homeserver bridging the owner's other messengers puts **every
+plaintext conversation across every bridged network into one database** on this
+machine. Today, compromising HAI OS means compromising whatever one channel's bridge
+exposes; a hub collapses that into one target whose breach is a breach of everything.
+Two consequences for the design already committed:
+
+- **Third-party bridge processes are themselves untrusted input sources**, no different
+  in kind from an MCP server — a bridge relays bytes it did not originate and cannot
+  vouch for, so every message crossing it must be stamped `EXTERNAL` at the same ingest
+  point, not treated as trusted because it arrived over a local socket. hai-senses'
+  Matrix channel already does this unconditionally (`hai-senses/README.md:170-175`); its
+  `send()` is an `EXTERNAL_SINKS` sink whose approval is enforced at the engine's
+  tool-dispatch layer rather than in the channel — so it is enforced only while
+  `taint_tracking` is on, which today it is not.
+- **The hub's own database becomes the single highest-value file on the box**, and
+  nothing here protects data at rest. That needs its own control — encryption at rest,
+  file permissions — before the hub ships.
 
 ## Sources read
 
-- `~/Documents/GitHub/.wt/evolve` @ `5c25bbf` (2026-09-01), read-only:
-  `security/{taint,trust,approval_gate,audit}.py`, `tools/_stubs.py`
-  (`ToolExecutor`), `agents/tool_resolver.py`, `agents/{executor,manager,
-  channel_agent}.py`, `system/core.py`, `server/{channel_bridge,connectors_router,
-  agent_manager_routes,approval_routes}.py`, `connectors/pipeline.py`,
-  `cli/{ask,agent_cmd}.py`, `core/config.py`, `prompt/builder.py`,
-  `tools/mcp_adapter.py`, `tests/security/test_hai_invariants.py` (the contract
-  statement this document narrates).
-- `~/Documents/GitHub/.wt/evolve/PATCHES.md` — patch ledger rows #2-#5, landed
-  status and file list, as the index into the above.
+- `EvolveJarvis` @ `3e850fd0` (2026-09-07), read-only:
+  `src/openjarvis/security/{taint,trust,approval_gate,approval_policy,audit,scanner}.py`,
+  `tools/{_stubs,mcp_adapter}.py`, `agents/{tool_resolver,executor,channel_agent}.py`,
+  `system/{core,builder}.py`, `server/{channel_bridge,agent_manager_routes}.py`,
+  `connectors/pipeline.py`, `cli/{ask,agent_cmd}.py`, `core/config.py`,
+  `engine/_discovery.py`, `tests/tools/test_shell_exec.py`; commits `a54e37d2`,
+  `85be823e`, `eeefe1af`, `3e850fd0`.
+- `hai-context`: `README.md`, `src/hai_context/{egress,policy,cloud,ledger,auth,app,store,scroll,config}.py`.
+- `hai-senses`: `README.md`, `src/hai_senses/{channel,triage,ingest,event,auth,config}.py`,
+  `adapters/watchdog.py`.
+- `hai-hands`: `README.md`, `src/hai_hands/{server,blocklist,a11y}.py`.
+- `hai-os`: `DECISIONS.md`, `SYSTEM.md`, `RULES.md`, `README.md`, `PROGRESS.md`
+  (2026-09-05 to 2026-09-07), `background/{README.md,trust.py,runner.py}`,
+  `machine/contracts/test_approval_preset_reaches_the_gate.py`,
+  `machine/install/install.sh`.
+- Live state, 2026-09-07: `~/.openjarvis/config.toml`, and `systemctl --user`
+  enabled/active state for `hai.target`, gateway, context and senses.
