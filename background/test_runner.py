@@ -523,12 +523,17 @@ def test_main_manifest_error_exits_with_a_different_code_than_a_job_failure(tmp_
     assert "runner could not start" in err
 
 
-def test_main_skip_output_names_which_condition_stopped_the_job(tmp_path, capsys):
+def test_main_skip_output_names_which_condition_stopped_the_job(tmp_path, capsys, monkeypatch):
     """Before the fix both a budget-blocked job and a cadence-blocked job
     printed the same bare "skipped" -- indistinguishable in the journal
     (288 identical fires/day, measured 2026-09-07). Each now names its own
     gate: the soft-budget gate for one, the min_interval floor for the
     other."""
+    # No usable token -> read_daily_tokens_spent fails closed to inf without a
+    # request, same as GatePorts()'s old always-inf stand-in. Without this the
+    # real reader hits the live hai-context port outside this sandbox: it
+    # answers there, spend reads low, and the gate opens instead of blocking.
+    monkeypatch.setattr(runner, "TOKEN_FILE", tmp_path / "no-such-token")
     _write_dream_toml(tmp_path)
     budget_repo = tmp_path / "budget-job"
     budget_repo.mkdir()
