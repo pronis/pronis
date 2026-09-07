@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import tomllib
 
+import pytest
+from openjarvis.core.config import load_config
+
 from trust import (
     SOFT_BUDGET_RATIO,
     TRUST_TABLE,
@@ -97,6 +100,31 @@ def test_security_toml_parses_and_its_bars_are_the_dial_table():
         assert (bars.interactive, bars.autonomous, bars.headless) == expected[dial]
         # ACP requests are judged in the autonomous context, never as the owner at a TTY.
         assert parsed["acp"]["permissions"] == {"enabled": True, "context": "autonomous"}
+
+
+@pytest.mark.parametrize("dial", list(Dial))
+def test_security_toml_round_trips_through_the_real_config_loader(dial, tmp_path, monkeypatch):
+    """The 2026-09-07 bug: the fork's loader skipped the ``[acp]`` table, so
+    written permissions never reached ``cfg.acp`` even though the TOML itself
+    was correct. Load the printed TOML with the engine's own loader, not
+    tomllib, so a regression here is caught the way the bug actually hid.
+    """
+    monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "openjarvis-home"))
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(security_toml(dial), encoding="utf-8")
+
+    cfg = load_config(config_path)
+
+    bars = budget_for(dial).approval_bars
+    policy = cfg.security.approval_policy
+    assert policy.enabled is True
+    assert (policy.interactive, policy.autonomous, policy.headless) == (
+        bars.interactive,
+        bars.autonomous,
+        bars.headless,
+    )
+    assert cfg.acp.permissions.enabled is True
+    assert cfg.acp.permissions.context == "autonomous"
 
 
 def test_no_dial_lowers_the_bar_of_a_less_trusted_one():
