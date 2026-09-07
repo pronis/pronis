@@ -16,7 +16,7 @@ Ports are the ones RULES.md fixes; `127.0.0.1` only. Budget: 1500 tokens
 | `hai-texting` | — | Spec 4 (messaging corpus) | `KnowledgeStore` rows `texting:<platform>` through the fork's `ObsidianConnector` + `IngestionPipeline` | `hai-texting/BATCH.md`; `hai-texting/RUNBOOK.md` |
 | `hai-research` | — | Spec 5 (LLM-Wiki, learn-before-do) | `KnowledgeStore` rows `research:<topic>`; models only via `:18701`; fresh agents via the gateway's `/v1/managed-agents` | `hai-research/BATCH.md` |
 | `hai-voice` | — | OpenAI `/v1/chat/completions`; Blueprint slot 10 | per-turn CLI against the gateway; idle job `voice-transcribe` in `background/jobs.toml` | `hai-voice/BATCH.md` |
-| `hai-os` | — | composition root: contract tests, boot, doctor, installer, policy, evals, constitution | writes the engine config and `[plugins]` list (`machine/install/install.sh`); `machine/boot/units/*` bring the set up under `hai.target` | `BATCH.md`; `machine/THREAT_MODEL.md`; `machine/*.md` runbooks |
+| `hai-os` | — | composition root: contract tests, boot, doctor, installer, policy, evals, constitution | writes the engine config and `[plugins]` list on a fresh config, prints the list to paste in on an existing one (`machine/install/install.sh`); `machine/boot/units/*` bring the set up under `hai.target` | `BATCH.md`; `machine/THREAT_MODEL.md`; `machine/*.md` runbooks |
 | `hai-os/background` | — | Blueprint slot 13 (the operator) | `dream.toml` is an operator OpenJarvis's own `TaskScheduler` runs; `jobs.toml` runs off `hai-scheduler.timer` | `background/README.md`; `PROGRESS.md` BG lines |
 | `hai-os/memory` | — | Spec 5 guards a/b — instruction-grade memory policy | consumed in-process by `background/dream_tick.py`'s reflection pass | `PROGRESS.md` "Memory W2" |
 
