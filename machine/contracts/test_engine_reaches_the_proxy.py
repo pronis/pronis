@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -38,20 +39,21 @@ UNITS = Path(__file__).resolve().parents[1] / "boot" / "units"
 GATEWAY_UNIT = "hai-gateway.service"
 
 
-def _unit_ports() -> dict[str, int]:
+def _unit_ports() -> dict[str, set[int]]:
     """Every port a HAI unit is up on while the gateway runs its discovery."""
-    ports: dict[str, int] = {}
+    ports: dict[str, set[int]] = {}
     for unit in sorted(UNITS.glob("*.service")):
         if unit.name == GATEWAY_UNIT:
             continue
         text = unit.read_text()
         literal = re.findall(r"127\.0\.0\.1:(\d+)\b", text)
         env = dict(re.findall(r"^Environment=(\w+)=(\S+)$", text, re.M))
+        found_ports = ports.setdefault(unit.name, set())
         for found in literal:
-            ports[unit.name] = int(found)
+            found_ports.add(int(found))
         for name, value in env.items():
             if name.endswith("_PORT"):
-                ports[unit.name] = int(value)
+                found_ports.add(int(value))
     return ports
 
 
@@ -74,13 +76,40 @@ def test_no_hai_unit_sits_on_a_port_openjarvis_probes():
     probed = _openjarvis_default_ports()
     assert 8080 in probed, "engine defaults moved — re-read cli/serve.py before trusting this test"
     collisions = {
-        unit: (port, probed[port]) for unit, port in _unit_ports().items() if port in probed
+        unit: (port, probed[port])
+        for unit, ports in _unit_ports().items()
+        for port in ports
+        if port in probed
     }
     assert not collisions, (
         f"{collisions} — OpenJarvis discovery finds these as its own engines, and "
         "MultiEngine's last-writer-wins model map routes inference straight to them, "
         "around hai-context (:18701)"
     )
+
+
+def test_unit_with_two_ports_is_caught_as_a_collision(tmp_path, monkeypatch):
+    """Regression: _unit_ports used to assign into a dict[str, int], so a unit's
+    second port match overwrote its first. A unit whose *earlier* match collides
+    with a probed port and whose *later* match (e.g. its healthz literal) does
+    not would then lose the collision entirely — which is exactly how
+    hai-context's real :18703 upstream vanished behind its own :18701 healthz.
+    """
+    monkeypatch.setattr(sys.modules[__name__], "UNITS", tmp_path)
+    (tmp_path / "hai-fixture.service").write_text(
+        "[Service]\n"
+        "Environment=HAI_FIXTURE_UPSTREAM=http://127.0.0.1:8080\n"
+        "ExecStartPost=/bin/sh wait-healthy.sh http://127.0.0.1:19701/healthz 20 strict\n"
+    )
+    probed = _openjarvis_default_ports()
+    assert 8080 in probed, "engine defaults moved — re-read cli/serve.py before trusting this test"
+    collisions = {
+        unit: (port, probed[port])
+        for unit, ports in _unit_ports().items()
+        for port in ports
+        if port in probed
+    }
+    assert "hai-fixture.service" in collisions
 
 
 class _Recorder(BaseHTTPRequestHandler):
