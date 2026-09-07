@@ -404,8 +404,8 @@ live (a fresh watcher start: 36 genuine events in a minute, against 242,279
 before). The 134 MB was deleted on his decision, after checking nothing
 predated that morning: window and AFK rows were copies of ActivityWatch's own
 records, still intact for February, May and September; watcher rows were paths
-and timestamps only. The watcher stays stopped, not disabled, until D.9 gives
-the queue a reader.
+and timestamps only. The watcher stays stopped, not disabled, until the
+`[plugins]` + `[channel]` pair (D.9) actually reaches the owner's config.
 
 ### D.7 Publishing gates stay manual
 
@@ -413,22 +413,20 @@ The research connector never filters on the `publish:` field, and that is
 deliberate: making it do so would create a second, quieter path to publishing
 something. Publication stays a single explicit human action.
 
-### D.9 Whether the two sidecars get installed into the gateway's venv
+### D.9 Whether hai-context's memory plugin opens the owner's anneal-memory store or its own
 
-`SYSTEM.md` says hai-context's memory plugin and hai-senses' channel enter the
-gateway through a `[plugins] modules` list in `~/.openjarvis/config.toml`, and
-that `machine/install/install.sh` writes it. Measured 2026-09-07: the live
-config has nine sections and `plugins` is not one; the installer never wrote it
-(fixed since — it writes the list on a fresh config only); the running gateway,
-asked, answers that the channel bridge is not configured and lists no channels.
-This is why the senses queue only ever grows: its one consumer is never loaded.
-Behind that, neither module imports from the gateway's venv — they live in
-their own, and the unit sets no path. Installing them into the gateway venv is
-the obvious move and the one not made unattended: that venv has silently lost
-packages before, and when it did two repos had correct work reverted by their
-own gates. Two parts: whether the senses channel should be consumed yet at all,
-and if so whether the gateway venv gets the two packages or the unit is pointed
-at them another way.
+Closed except for one question. `[plugins] modules` alone did nothing for the
+senses channel — `serve` also needs `[channel] enabled = true` and
+`default_channel = "senses"`, or `_resolve_channel` returns `None`; both
+`install.sh` and `SYSTEM.md` now carry the pair. `matrix.plugin` stays out of
+`modules` until it moves under `hai-senses/src/`, where the gateway unit's
+`PYTHONPATH` drop-in (decided over installing the sidecar into that venv,
+which has silently lost packages before) can reach it. `hai_context.memory.plugin`
+stays out for a different reason: importing it starts a second `anneal-memory
+serve --stdio` against the shared store, and `HAI_ANNEAL_MCP_COMMAND` can just
+as easily point it at a store of its own. Whether hai's memory should be a
+second view onto the owner's store or a store of its own is the one question
+this decision still has open.
 
 ### D.10 Whether the background lane goes live
 

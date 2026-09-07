@@ -130,7 +130,11 @@ note "the gateway unit exports it as LLAMACPP_API_KEY so the engine can pass it 
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
 
-PLUGIN_MODULES='["hai_context.memory.plugin", "hai_senses.plugin", "matrix.plugin"]'
+# matrix.plugin lives at hai-senses/matrix/, outside src/, so the gateway's
+# PYTHONPATH drop-in can't reach it yet; hai_context.memory.plugin stays out
+# too — importing it would start a second anneal-memory serve --stdio on the
+# shared store, and DECISIONS.md D.9 hasn't said yet whose store it opens.
+PLUGIN_MODULES='["hai_senses.plugin"]'
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '
@@ -157,9 +161,15 @@ if [ ! -f "$ENGINE_CONFIG" ]; then
 host = \"$PROXY\"
 
 # hai-context and hai-senses register through OpenJarvis's plugin loader —
-# SYSTEM.md's how-it-enters cells for both name this module list.
+# SYSTEM.md's how-it-enters cells for both name this module list. modules
+# alone does nothing for the channel: serve() also needs [channel] below,
+# or _resolve_channel returns None and the senses queue never drains.
 [plugins]
 modules = $PLUGIN_MODULES
+
+[channel]
+enabled = true
+default_channel = \"senses\"
 TOML"
   # The file is ours, just created — append is completing it, not editing a
   # hand-maintained one, so this is the one case that writes unconditionally.
@@ -183,6 +193,15 @@ else
     note "Add this to it by hand, then re-run:"
     note "    [plugins]"
     note "    modules = $PLUGIN_MODULES"
+  fi
+  if grep -q '^\[channel\]' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already has a [channel] section — unchanged"
+  else
+    note "$ENGINE_CONFIG exists and has no [channel] section — not overwritten."
+    note "Add this to it by hand, then re-run:"
+    note "    [channel]"
+    note "    enabled = true"
+    note "    default_channel = \"senses\""
   fi
   if grep -q '^\[security\.approval_policy\]' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already has a [security.approval_policy] section — unchanged"
