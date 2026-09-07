@@ -155,6 +155,17 @@ watchdog adapters, meaning never.
 policy call about what the system is allowed to interrupt you for, not a
 threshold to tune.
 
+**Measured 2026-09-07, the first time the channel was live:** the bands were
+not in the path at all. Upstream's bridge registers its chat handler on any
+connected channel, so every drained watchdog event — urgency 0.1, a drop by
+the table above — reached the agent as a user message (the raw JSON payload),
+cost a ~30 s local model turn, and had its reply discarded; the scorer
+(`attach_triage`) had no caller on the served gateway. The channel is held off
+(`[channel] enabled = false` in the live config) until the queued hai-senses
+task makes `_deliver` score first and hand the agent only `react`/`escalate`
+decisions, as one sentence. That restores the bands as the gate this entry
+assumes; the entry itself stays his.
+
 **Who:** owner only.
 
 ### B.6 Whether triage scoring stays a passthrough
@@ -404,8 +415,9 @@ live (a fresh watcher start: 36 genuine events in a minute, against 242,279
 before). The 134 MB was deleted on his decision, after checking nothing
 predated that morning: window and AFK rows were copies of ActivityWatch's own
 records, still intact for February, May and September; watcher rows were paths
-and timestamps only. The watcher stays stopped, not disabled, until the
-`[plugins]` + `[channel]` pair (D.9) actually reaches the owner's config.
+and timestamps only. The watcher has run since 12:38 on 2026-09-07 (unit
+start time); the queue it feeds drained for the first time that evening, once
+the pair reached the live config (see B.5 for what that showed).
 
 ### D.7 Publishing gates stay manual
 
