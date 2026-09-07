@@ -212,13 +212,21 @@ def run_job(
     *,
     last_run: datetime | None = None,
     now: datetime | None = None,
+    on_blocked: Callable[[str], None] | None = None,
 ) -> bool:
     """Gate the job, then subprocess its entrypoint. Never imports the job's
     code. Returns whether the entrypoint ran.
+
+    `on_blocked`, if given, is called with the `TickBlocked.gate` name (a
+    real gate, or "min-interval" for the cadence floor) on a skip -- the
+    caller's way to learn *why* without changing this function's bool
+    contract, which a dozen call sites already assert `is True`/`is False`.
     """
     try:
         check_job_gates(job, ports, last_run=last_run, now=now)
-    except TickBlocked:
+    except TickBlocked as blocked:
+        if on_blocked is not None:
+            on_blocked(blocked.gate)
         return False
     python = job.venv_python if job.venv_python.exists() else Path(sys.executable)
     subprocess.run([str(python), str(job.script)], check=True, cwd=job.repo)  # noqa: S603
@@ -276,21 +284,33 @@ def run_all(
     *,
     store_path: Path | None = None,
     clock: Callable[[], datetime] = _utcnow,
+    skip_reasons: dict[str, str] | None = None,
 ) -> dict[str, bool]:
     """Run every job, enforcing each one's `min_interval` against a last-run
     store persisted at `store_path` (skipped entirely when not given, e.g. in
     tests that don't exercise cadence). A job whose entrypoint exits non-zero
     is recorded and skipped over -- it must not stop the jobs after it from
     running or keep their timestamps out of the store -- and is raised as a
-    `JobRunError` once the whole pass is done and persisted."""
+    `JobRunError` once the whole pass is done and persisted.
+
+    `skip_reasons`, if given, is filled in place with `job.id -> gate name`
+    for every job that did not run because a gate refused it -- the caller's
+    way to report why, without changing this function's `dict[str, bool]`
+    return, which existing callers compare with `==` against plain bools.
+    """
     last_run = _load_last_run(store_path) if store_path is not None else {}
     results: dict[str, bool] = {}
     failures: dict[str, subprocess.CalledProcessError] = {}
     ran_with_interval = False
     for job in jobs:
         now = clock()
+        on_blocked = (
+            (lambda gate, job_id=job.id: skip_reasons.__setitem__(job_id, gate))
+            if skip_reasons is not None
+            else None
+        )
         try:
-            ran = run_job(job, ports, last_run=last_run.get(job.id), now=now)
+            ran = run_job(job, ports, last_run=last_run.get(job.id), now=now, on_blocked=on_blocked)
         except subprocess.CalledProcessError as failed:
             results[job.id] = False
             failures[job.id] = failed
@@ -329,16 +349,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"runner could not start: {bad_gates}", file=sys.stderr)
         return 2
     store_path = args.manifest.with_name("jobs_last_run.json")
+    skip_reasons: dict[str, str] = {}
     try:
-        results = run_all(jobs, ports, store_path=store_path)
+        results = run_all(jobs, ports, store_path=store_path, skip_reasons=skip_reasons)
     except JobRunError as failed_run:
         for job_id, ran in failed_run.results.items():
-            status = "FAILED" if job_id in failed_run.failures else ("ran" if ran else "skipped")
+            if job_id in failed_run.failures:
+                status = "FAILED"
+            elif ran:
+                status = "ran"
+            else:
+                status = f"skipped ({skip_reasons.get(job_id, '?')})"
             print(f"{job_id}: {status}")
         print(f"{len(failed_run.failures)} of {len(failed_run.results)} job(s) failed", file=sys.stderr)
         return 1
     for job_id, ran in results.items():
-        print(f"{job_id}: {'ran' if ran else 'skipped'}")
+        status = "ran" if ran else f"skipped ({skip_reasons.get(job_id, '?')})"
+        print(f"{job_id}: {status}")
     return 0
 
 

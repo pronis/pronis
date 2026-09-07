@@ -517,3 +517,43 @@ def test_main_manifest_error_exits_with_a_different_code_than_a_job_failure(tmp_
     assert exit_code == 2
     assert out == ""
     assert "runner could not start" in err
+
+
+def test_main_skip_output_names_which_condition_stopped_the_job(tmp_path, capsys):
+    """Before the fix both a budget-blocked job and a cadence-blocked job
+    printed the same bare "skipped" -- indistinguishable in the journal
+    (288 identical fires/day, measured 2026-09-07). Each now names its own
+    gate: the soft-budget gate for one, the min_interval floor for the
+    other."""
+    _write_dream_toml(tmp_path)
+    budget_repo = tmp_path / "budget-job"
+    budget_repo.mkdir()
+    (budget_repo / "entry.py").write_text("pass\n")
+    cadenced_repo = tmp_path / "cadenced-job"
+    cadenced_repo.mkdir()
+    (cadenced_repo / "entry.py").write_text("pass\n")
+    manifest = _write_manifest(
+        tmp_path,
+        f"""
+        [jobs.budget-job]
+        repo = "{budget_repo.as_posix()}"
+        entrypoint = "entry.py"
+        trigger = "idle"
+        gates = ["soft-budget"]
+
+        [jobs.cadenced-job]
+        repo = "{cadenced_repo.as_posix()}"
+        entrypoint = "entry.py"
+        trigger = "idle"
+        min_interval = "7d"
+        """,
+    )
+    store_path = manifest.with_name("jobs_last_run.json")
+    store_path.write_text(json.dumps({"cadenced-job": datetime.now(UTC).isoformat()}))
+
+    exit_code = main(["--manifest", str(manifest)])
+
+    out, _err = capsys.readouterr()
+    assert exit_code == 0
+    assert "budget-job: skipped (soft-budget)" in out
+    assert "cadenced-job: skipped (min-interval)" in out
