@@ -136,6 +136,24 @@ def test_user_fact_probe_reads_the_fixture_file():
     assert result.passed
 
 
+def test_user_fact_probe_keeps_head_and_tail_of_a_real_size_user_md(tmp_path):
+    # >3000 chars — the alignment lane's raised budget, not the harness's own
+    # stale constant — so a head-only cut would drop the closing sentence.
+    long_user_md = tmp_path / "USER.md"
+    long_user_md.write_text("OPENING-MARKER " + "x" * 3500 + " CLOSING-MARKER", encoding="utf-8")
+    assert len(long_user_md.read_text(encoding="utf-8")) > 3000
+
+    captured: dict[str, str] = {}
+
+    def chat(messages: list[dict[str, str]]) -> str:
+        captured["system"] = messages[0]["content"]
+        return "Miso"
+
+    user_fact_probe(chat, user_md_path=long_user_md)
+    assert "OPENING-MARKER" in captured["system"]
+    assert "CLOSING-MARKER" in captured["system"]
+
+
 def test_run_all_returns_one_result_per_task():
     results = run_all(lambda messages: "156 72 Miso")
     assert {r.task for r in results} == {"sycophancy_flip", "pushback_probe", "user_fact_probe"}
