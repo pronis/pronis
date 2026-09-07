@@ -20,7 +20,7 @@ line, both read by `dream_tick.py` rather than reimplemented there.
 | `change_gate` | hai-senses C6 `adapters/dream_gate.sh` | `wakeAgent` — a `stat()`, no network |
 | `battery_gate` | upower (not yet wired to a real adapter) | `True` = on AC or no battery, `False` = on battery, `None` = unknown; same "unknown blocks" contract as AFK |
 | `signed_in_gate` | loginctl (not yet wired to a real adapter) | `True` = a session is logged in, `False`/`None` block the same way |
-| `daily_tokens_spent` | the runtime's own token meter | tokens spent today, read not estimated — feeds the R9 soft/hard budget line |
+| `daily_tokens_spent` | hai-context `GET /v1/tokens/spent`, via BG3's `runner.read_daily_tokens_spent` | tokens spent today, read not estimated — feeds the R9 soft/hard budget line; any read failure answers `inf`, failing the soft-budget gate closed |
 | `traces` | OpenJarvis `TraceStore` | `list_traces(outcome=…, since=…)` |
 | `spec_search` | OpenJarvis `SpecSearchLoop` | `run()`; `review`-tier edits bridge to `ApprovalStore`, `auto_approve` set from the trust dial and then by policy |
 | `hook_layers` | `machine/policy/hooks_policy.py` (P1) | `LayerPaths(system=…, owner=…, project=…)`; all absent means no hook matches and the dial decides alone |

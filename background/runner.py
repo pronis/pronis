@@ -21,16 +21,20 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
 import tomllib
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dream_tick import CostLedger, GateConfigError, TickBlocked, check_gates, load_gate_adapters
+from machine.doctor.doctor import DEFAULT_TOKEN_FILE, read_token
 from trust import Dial, budget_for, daily_budget_mode
 
 #: A manifest entry naming anything else fails to load, loud, rather than
@@ -128,6 +132,53 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
 
 _ALWAYS_TRUE: Callable[[], bool] = lambda: True  # noqa: E731
 
+#: hai-context's own token meter (README: "The token meter"), env-overridable
+#: the way `machine/doctor` overrides its own endpoints and token file.
+DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
+TOKEN_METER_URL = os.environ.get("HAI_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
+TOKEN_FILE = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+
+# Resolved per call, never bound at import: a test injects its own (mirrors
+# machine/doctor/doctor.py's DEFAULT_URLOPEN -- patching only
+# urllib.request.urlopen leaves this alias holding the real function).
+DEFAULT_URLOPEN: Callable = urllib.request.urlopen
+
+
+def read_daily_tokens_spent(*, urlopen: Callable | None = None, timeout: float = 2.0) -> float:
+    """GET hai-context's `/v1/tokens/spent` for today's real spend. The
+    soft-budget gate (`daily_budget_mode`) fails closed on an unreadable
+    meter -- unknown spend must read as "spent everything", never as
+    "spent nothing" -- so any failure here (no token, refused connection,
+    non-2xx, unparseable body, missing key) is logged once and answered
+    with `inf` rather than raised.
+    """
+    token = read_token(TOKEN_FILE)
+    if token is None:
+        print(f"daily_tokens_spent: no usable token at {TOKEN_FILE}, failing closed", file=sys.stderr)
+        return float("inf")
+    urlopen = urlopen or DEFAULT_URLOPEN
+    request = urllib.request.Request(TOKEN_METER_URL, method="GET")
+    request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            body = response.read()
+    except Exception as exc:  # HTTPError (incl. 401), URLError, socket.timeout
+        print(
+            f"daily_tokens_spent: {TOKEN_METER_URL} failed "
+            f"({type(exc).__name__}: {exc}), failing closed",
+            file=sys.stderr,
+        )
+        return float("inf")
+    try:
+        return float(json.loads(body)["tokens_spent"])
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        print(
+            f"daily_tokens_spent: {TOKEN_METER_URL} sent an unusable body "
+            f"({type(exc).__name__}: {exc}), failing closed",
+            file=sys.stderr,
+        )
+        return float("inf")
+
 
 @dataclass
 class GatePorts:
@@ -162,11 +213,7 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         afk=adapters.afk,
         battery=adapters.battery,
         signed_in=adapters.signed_in,
-        # No real daily token meter exists yet (background/README.md still
-        # lists it as unwired). Reading unknown spend as infinite fails the
-        # soft-budget gate closed; the always-`0.0` stand-in read it as never
-        # spent, which is the always-pass defect this function replaces.
-        daily_tokens_spent=lambda: float("inf"),
+        daily_tokens_spent=read_daily_tokens_spent,
     )
 
 
@@ -384,6 +431,7 @@ __all__ = [
     "load_jobs",
     "main",
     "parse_duration",
+    "read_daily_tokens_spent",
     "run_all",
     "run_job",
 ]

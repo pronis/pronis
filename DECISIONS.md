@@ -440,21 +440,6 @@ as easily point it at a store of its own. Whether hai's memory should be a
 second view onto the owner's store or a store of its own is the one question
 this decision still has open.
 
-### D.10 Whether the background lane goes live
-
-The scheduler has fired every five minutes and skipped both jobs every time;
-`jobs_last_run.json` has never existed. Since `43ae29e` (2026-09-07) it says
-why: the budget gate. The job runner used to hand every safety gate a stand-in
-that always said yes; it now builds the real ones from `dream.toml`, refuses to
-start if a job names a gate with no adapter, and the one gate with no meter —
-daily token spend — reads unknown as "spent everything", so it blocks on all
-three dials (checked). The meter is not missing data: hai-context has recorded
-per-request token counts from the llama server all along, and now sums them
-(`/v1/tokens/spent`; 2,571 for the day, cross-checked against the raw rows).
-Nothing calls it, deliberately — wiring `daily_tokens_spent` to that endpoint
-is the go-live switch, parked `- [/]` in the conductor queue. Enabling the
-timer now costs nothing and buys nothing until that is wired.
-
 ## E. Closing an entry
 
 When a decision is actually made:

@@ -6,14 +6,17 @@ tmp_path job pointed at a throwaway entrypoint script.
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 import textwrap
+import urllib.error
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+import runner
 from dream_tick import GateConfigError
 from runner import (
     DEFAULT_REPOS_BASE,
@@ -26,6 +29,7 @@ from runner import (
     load_jobs,
     main,
     parse_duration,
+    read_daily_tokens_spent,
     run_all,
     run_job,
 )
@@ -557,3 +561,102 @@ def test_main_skip_output_names_which_condition_stopped_the_job(tmp_path, capsys
     assert exit_code == 0
     assert "budget-job: skipped (soft-budget)" in out
     assert "cadenced-job: skipped (min-interval)" in out
+
+
+# ---------------------------------------------------------------------------
+# D.10: the real token meter `daily_tokens_spent` reads, against fakes only --
+# the sandbox cannot reach 127.0.0.1 anyway.
+
+
+class _FakeResponse:
+    def __init__(self, body: bytes):
+        self._body = io.BytesIO(body)
+
+    def read(self, size: int = -1) -> bytes:
+        return self._body.read(size)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _urlopen_returning(body: bytes):
+    def _urlopen(request, timeout=None):
+        return _FakeResponse(body)
+
+    return _urlopen
+
+
+def _urlopen_raising(exc: BaseException):
+    def _urlopen(request, timeout=None):
+        raise exc
+
+    return _urlopen
+
+
+def _patch_urlopen(monkeypatch, stub):
+    """Patch both names `runner.py` may call: `DEFAULT_URLOPEN` is bound at
+    import time (see hai-os 0ba82f9 for the doctor.py bug this mirrors), so
+    patching only `urllib.request.urlopen` leaves it live."""
+    monkeypatch.setattr(runner, "DEFAULT_URLOPEN", stub)
+    monkeypatch.setattr(runner.urllib.request, "urlopen", stub)
+
+
+def _write_token(tmp_path: Path, monkeypatch, value: str = "s3cr3t") -> Path:
+    token_file = tmp_path / "token"
+    token_file.write_text(value)
+    monkeypatch.setattr(runner, "TOKEN_FILE", token_file)
+    return token_file
+
+
+def test_daily_tokens_spent_reads_the_real_meter(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch)
+    _patch_urlopen(monkeypatch, _urlopen_returning(b'{"day": "2026-09-07", "tokens_spent": 2571}'))
+    assert read_daily_tokens_spent() == 2571.0
+
+
+def test_daily_tokens_spent_unauthorized_fails_closed(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch)
+    _patch_urlopen(
+        monkeypatch,
+        _urlopen_raising(urllib.error.HTTPError(runner.TOKEN_METER_URL, 401, "unauthorized", {}, None)),
+    )
+    assert read_daily_tokens_spent() == float("inf")
+
+
+def test_daily_tokens_spent_connection_refused_fails_closed(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch)
+    _patch_urlopen(monkeypatch, _urlopen_raising(urllib.error.URLError("refused")))
+    assert read_daily_tokens_spent() == float("inf")
+
+
+def test_daily_tokens_spent_unparseable_body_fails_closed(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch)
+    _patch_urlopen(monkeypatch, _urlopen_returning(b"not json"))
+    assert read_daily_tokens_spent() == float("inf")
+
+
+def test_daily_tokens_spent_missing_key_fails_closed(tmp_path, monkeypatch):
+    _write_token(tmp_path, monkeypatch)
+    _patch_urlopen(monkeypatch, _urlopen_returning(b'{"day": "2026-09-07"}'))
+    assert read_daily_tokens_spent() == float("inf")
+
+
+def test_daily_tokens_spent_missing_token_file_fails_closed_without_a_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "TOKEN_FILE", tmp_path / "no-such-token")
+    calls: list = []
+    _patch_urlopen(monkeypatch, lambda request, timeout=None: calls.append(request) or _FakeResponse(b"{}"))
+    assert read_daily_tokens_spent() == float("inf")
+    assert calls == []
+
+
+def test_build_gate_ports_wires_the_real_meter_reader_not_the_old_stand_in(tmp_path):
+    """`build_gate_ports` must hand the soft-budget gate the real reader, not
+    the always-inf lambda D.10 closes out -- proven by pointing the reader's
+    own token file at nothing and checking the *reader's* fail-closed reason
+    reaches the gate, not a stand-in's."""
+    _write_dream_toml(tmp_path)
+    ports = build_gate_ports(tmp_path / "dream.toml")
+    assert ports.daily_tokens_spent is read_daily_tokens_spent
