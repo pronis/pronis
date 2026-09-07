@@ -27,9 +27,11 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 
 from __future__ import annotations
 
+import fcntl
 import json
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -253,6 +255,185 @@ def check_gates(
 
 
 # ---------------------------------------------------------------------------
+# Gate adapters: turning `dream.toml`'s `[operator.gates]` specs into the real
+# callables `check_gates` and BG3's `runner.py` both take as ports. This is
+# the single place either one resolves a gate spec, so a job cannot end up
+# gated on a name with no real port behind it in one caller and a real one in
+# the other.
+# ---------------------------------------------------------------------------
+
+
+class GateConfigError(Exception):
+    """`dream.toml` names a gate spec this module does not know how to turn
+    into a real port. Refusing to start is the point -- the alternative is
+    silently falling back to an always-pass stand-in, which is the defect
+    this module exists to close."""
+
+
+def _run_gate_json(argv: Sequence[str], *, cwd: Path, timeout: float, key: str) -> Any:
+    """Subprocess a gate script and read one key from its JSON stdout.
+
+    Anything short of a clean exit-0 JSON answer is treated as "no" rather
+    than raised -- a script that crashed, hung, or printed garbage cannot
+    answer, and a gate that cannot answer is not a gate that said yes.
+    """
+    try:
+        result = subprocess.run(  # noqa: S603 - argv built from dream.toml's own config, not user input
+            list(argv), cwd=cwd, capture_output=True, text=True, timeout=timeout
+        )
+        if result.returncode != 0:
+            return None
+        return json.loads(result.stdout)[key]
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, KeyError, ValueError):
+        return None
+
+
+def _resolve_repo_path(spec: str, repos_base: Path) -> tuple[Path, str]:
+    """"hai-senses:adapters/dream_gate.sh" -> (repo dir, "adapters/dream_gate.sh")."""
+    repo_name, sep, rest = spec.partition(":")
+    if not sep or not repo_name or not rest:
+        raise GateConfigError(f"gate spec {spec!r} is not \"repo:path\"")
+    return repos_base / repo_name, rest
+
+
+def change_gate_from_spec(spec: str, repos_base: Path) -> Callable[[], bool]:
+    """`change_gate = "hai-senses:adapters/dream_gate.sh"` -> its `wakeAgent`
+    field. A script that can't run answers `False`, never a guessed `True`."""
+    repo, relpath = _resolve_repo_path(spec, repos_base)
+    script = repo / relpath
+
+    def gate() -> bool:
+        return bool(_run_gate_json([str(script)], cwd=repo, timeout=10.0, key="wakeAgent"))
+
+    return gate
+
+
+def afk_gate_from_spec(spec: str, repos_base: Path, minutes: float) -> Callable[[], bool | None]:
+    """`afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"`.
+
+    The function lives in hai-senses's own venv (it imports `hai_senses` and
+    `adapters.activitywatch`, neither stdlib), so this never imports it --
+    it subprocesses that repo's own `adapters/dream_gate.py --minutes N` CLI,
+    the same way `run_job` subprocesses a job entrypoint rather than
+    importing its code.
+    """
+    repo, dotted = _resolve_repo_path(spec, repos_base)
+    if not dotted.startswith("adapters.dream_gate"):
+        raise GateConfigError(f"unrecognised afk gate spec {spec!r}")
+    python = repo / ".venv" / "bin" / "python"
+    if not python.exists():
+        python = Path(sys.executable)
+
+    def gate() -> bool | None:
+        return _run_gate_json(
+            [str(python), "-m", "adapters.dream_gate", "--minutes", str(minutes)],
+            cwd=repo,
+            timeout=10.0,
+            key="away",
+        )
+
+    return gate
+
+
+def upower_battery_gate() -> Callable[[], bool | None]:
+    """No battery device (a desktop) reads as always-on-AC. `state:` other
+    than charging/fully-charged, or `upower` itself failing (unreachable
+    dbus, no binary), reads as unknown -- never a guessed True."""
+
+    def gate() -> bool | None:
+        try:
+            devices = subprocess.run(
+                ["upower", "-e"], capture_output=True, text=True, timeout=5.0  # noqa: S607
+            )
+            if devices.returncode != 0:
+                return None
+            batteries = [line.strip() for line in devices.stdout.splitlines() if "battery" in line.lower()]
+            if not batteries:
+                return True
+            info = subprocess.run(
+                ["upower", "-i", batteries[0]], capture_output=True, text=True, timeout=5.0  # noqa: S607, S603
+            )
+            if info.returncode != 0:
+                return None
+            for line in info.stdout.splitlines():
+                if line.strip().startswith("state:"):
+                    return line.split(":", 1)[1].strip() in {"charging", "fully-charged"}
+            return None
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    return gate
+
+
+def loginctl_signed_in_gate() -> Callable[[], bool | None]:
+    """Any listed session reads as signed in. `loginctl` failing (no bus,
+    no binary) reads as unknown, not "no session" -- the same unknown-blocks
+    contract as every other gate here."""
+
+    def gate() -> bool | None:
+        try:
+            result = subprocess.run(
+                ["loginctl", "list-sessions", "--no-legend"],  # noqa: S607
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+            )
+            if result.returncode != 0:
+                return None
+            return any(line.strip() for line in result.stdout.splitlines())
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    return gate
+
+
+@dataclass(frozen=True)
+class GateAdapters:
+    """The four `check_gates` callables, built for real from `dream.toml`."""
+
+    change: Callable[[], bool]
+    afk: Callable[[], bool | None]
+    battery: Callable[[], bool | None]
+    signed_in: Callable[[], bool | None]
+    afk_minutes: float
+
+
+def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapters:
+    """Read `[operator.gates]` and build the real callables it names.
+
+    A missing key or a spec this module doesn't recognise raises
+    `GateConfigError` rather than falling back to an always-pass stand-in --
+    a job cannot be "gated" on a name nothing backs.
+    """
+    try:
+        raw = tomllib.loads(dream_toml_path.read_text())
+    except OSError as unreadable:
+        raise GateConfigError(f"can't read {dream_toml_path}: {unreadable}") from unreadable
+    gates = raw.get("operator", {}).get("gates", {})
+    try:
+        change_spec = gates["change_gate"]
+        afk_spec = gates["afk_gate"]
+        battery_spec = gates["battery_gate"]
+        signed_in_spec = gates["signed_in_gate"]
+    except KeyError as missing:
+        raise GateConfigError(
+            f"{dream_toml_path} [operator.gates] missing {missing.args[0]!r}"
+        ) from missing
+    afk_minutes = float(gates.get("afk_minutes", 10.0))
+    if battery_spec != "upower":
+        raise GateConfigError(f"unrecognised battery gate spec {battery_spec!r}")
+    if signed_in_spec != "loginctl":
+        raise GateConfigError(f"unrecognised signed-in gate spec {signed_in_spec!r}")
+    return GateAdapters(
+        change=change_gate_from_spec(change_spec, repos_base),
+        afk=afk_gate_from_spec(afk_spec, repos_base, afk_minutes),
+        battery=upower_battery_gate(),
+        signed_in=loginctl_signed_in_gate(),
+        afk_minutes=afk_minutes,
+    )
+
+
+# ---------------------------------------------------------------------------
 # The review directory: one git commit per file written
 # ---------------------------------------------------------------------------
 
@@ -469,19 +650,34 @@ def land_wrap(anneal: Any, timeout_s: float) -> WrapResult:
 
 
 def append_parked_line(conductor_path: Path, repo: str, title: str, instruction: str) -> str:
-    """Append `- [/] …` under the file's top `###` heading. Parked, so it never runs itself."""
+    """Append `- [/] …` under the file's top `###` heading. Parked, so it never runs itself.
+
+    The conductor runner rewrites this same file, whole, after every task it
+    finishes -- a second read-then-write racing it would silently lose
+    whichever edit landed second. An exclusive `flock` held across both the
+    read and the write closes that: the runner's own rewrite and this append
+    can never interleave, only queue.
+    """
     if "\n" in instruction or "\n" in title:
         raise ValueError("a conductor line is one line — no newlines in the title or instruction")
     line = f"- [/] {repo} | {title} | {instruction}"
-    text = conductor_path.read_text() if conductor_path.exists() else "### Dream proposals\n"
-    lines = text.splitlines()
-    for index, existing in enumerate(lines):
-        if existing.startswith("### "):
-            lines.insert(index + 1, line)
-            break
-    else:
-        lines += ["### Dream proposals", line]
-    conductor_path.write_text("\n".join(lines) + "\n")
+    conductor_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(conductor_path, "a+", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            handle.seek(0)
+            lines = handle.read().splitlines()
+            for index, existing in enumerate(lines):
+                if existing.startswith("### "):
+                    lines.insert(index + 1, line)
+                    break
+            else:
+                lines += ["### Dream proposals", line]
+            handle.seek(0)
+            handle.truncate()
+            handle.write("\n".join(lines) + "\n")
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
     return line
 
 
@@ -876,6 +1072,127 @@ def _parse(value: str | None) -> Any:
     return datetime.fromisoformat(value) if value else None
 
 
+# ---------------------------------------------------------------------------
+# The entrypoint: `jobs.toml` names this file, and `run_job` subprocesses it
+# with no args, no env -- so this is the only place a real tick gets run.
+# ---------------------------------------------------------------------------
+
+DEFAULT_REPOS_BASE = Path("~/Documents/GitHub").expanduser()
+DEFAULT_REVIEW_DIR = Path("~/.local/state/hai-os/dream-review").expanduser()
+DEFAULT_CONDUCTOR_PATH = Path("~/Documents/vault/Conductor.md").expanduser()
+
+
+def _not_wired(name: str) -> Callable[[], Any]:
+    def raiser() -> Any:
+        raise RuntimeError(f"dream-tick has no real {name!r} port wired yet")
+
+    return raiser
+
+
+class _UnwiredPort:
+    """Stands in for a `DreamPorts` seam nothing in this repo builds a real
+    adapter for yet -- obsidian, anneal, traces, spec_search, approvals (see
+    `background/README.md`'s contract table). `run_tick` only reaches one of
+    these once every gate has already passed, so raising here turns "gates
+    passed, then silently nothing happened" into a loud non-zero exit
+    instead of a phantom success.
+    """
+
+    def __init__(self, name: str) -> None:
+        self._name = name
+
+    def __getattr__(self, attr: str) -> Any:
+        raise RuntimeError(f"dream-tick has no real {self._name!r} port wired yet")
+
+
+class _LazyReviewDir:
+    """Defers `GitReviewDir`'s `mkdir` + `git init` until the tick actually
+    writes something. A blocked tick never reaches `_briefing_step` and so
+    never needs a review directory -- creating one anyway on every gated-off
+    run would be a disk write with nothing to show for it, every 300 seconds.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+        self._real: GitReviewDir | None = None
+
+    def __getattr__(self, attr: str) -> Any:
+        if self._real is None:
+            self._real = GitReviewDir(self._root)
+        return getattr(self._real, attr)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run one dream tick the way `runner.run_job` invokes this file: python
+    plus this script's path, no other args, no env. Exit 0 means "a gate
+    correctly declined to run it"; exit non-zero means the entrypoint itself
+    could not do its job, so `run_job`'s `check=True` surfaces that as a job
+    failure rather than recording a phantom `ran: True`.
+    """
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run one dream tick, gated for real")
+    parser.add_argument("--dream-toml", type=Path, default=Path(__file__).with_name("dream.toml"))
+    parser.add_argument("--repos-base", type=Path, default=DEFAULT_REPOS_BASE)
+    parser.add_argument("--conductor-path", type=Path, default=DEFAULT_CONDUCTOR_PATH)
+    parser.add_argument("--review-dir", type=Path, default=DEFAULT_REVIEW_DIR)
+    args = parser.parse_args(argv)
+
+    try:
+        raw = tomllib.loads(args.dream_toml.read_text())
+        gate_cfg = raw["operator"]["gates"]
+        adapters = load_gate_adapters(args.dream_toml, repos_base=args.repos_base)
+        dial = Dial(gate_cfg["dial"])
+        config = TickConfig.from_dial(
+            dial,
+            conductor_path=args.conductor_path,
+            review_dir=args.review_dir,
+            cost_ceiling_usd=float(gate_cfg.get("cost_ceiling_usd", 0.25)),
+            afk_minutes=adapters.afk_minutes,
+            spec_search_every_k=int(gate_cfg.get("spec_search_every_k", 6)),
+            wrap_timeout_s=float(gate_cfg.get("wrap_timeout_s", 120.0)),
+        )
+        ports = DreamPorts(
+            change_gate=adapters.change,
+            afk_gate=adapters.afk,
+            battery_gate=adapters.battery,
+            signed_in_gate=adapters.signed_in,
+            # No real token meter exists yet (background/README.md still
+            # lists this as "the runtime's own token meter", unwired) --
+            # reading unknown spend as infinite fails the soft-budget line
+            # closed, rather than the always-`0.0` stand-in reading it as
+            # never spent.
+            daily_tokens_spent=lambda: float("inf"),
+            cost_so_far=_not_wired("cost_so_far"),
+            briefing=_not_wired("briefing"),
+            obsidian=_UnwiredPort("obsidian"),
+            anneal=_UnwiredPort("anneal"),
+            traces=_UnwiredPort("traces"),
+            review=_LazyReviewDir(args.review_dir),
+            reviewer=ReviewPass(generator_family="dream-tick-cli"),
+            approvals=_UnwiredPort("approvals"),
+        )
+    except (OSError, KeyError, ValueError, GateConfigError) as bad_config:
+        print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)
+        return 1
+
+    try:
+        result = run_tick(config, ports, TickState())
+    except RuntimeError as unwired:
+        print(f"dream-tick could not build its ports: {unwired}", file=sys.stderr)
+        return 1
+
+    if not result.ran:
+        print(f"dream-tick: blocked by {result.blocked_by} — {result.detail}")
+        return 0
+    print("dream-tick: ran (tick 1)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
 __all__ = [
     "APPROVAL_RATE_ALARM",
     "AUTO_APPROVE_EVENT",
@@ -883,6 +1200,8 @@ __all__ = [
     "CostLedger",
     "DreamPorts",
     "Episode",
+    "GateAdapters",
+    "GateConfigError",
     "GitReviewDir",
     "ReviewPass",
     "ReviewVerdict",
@@ -892,14 +1211,20 @@ __all__ = [
     "TickResult",
     "TickState",
     "WrapResult",
+    "afk_gate_from_spec",
     "append_parked_line",
+    "change_gate_from_spec",
     "check_gates",
     "episodes_from_failures",
     "land_wrap",
+    "load_gate_adapters",
+    "loginctl_signed_in_gate",
+    "main",
     "mechanical_checklist",
     "proposal_text",
     "run_tick",
     "state_from_json",
     "state_to_json",
     "suppression_page",
+    "upower_battery_gate",
 ]

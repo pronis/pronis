@@ -14,12 +14,14 @@ from pathlib import Path
 
 import pytest
 
+from dream_tick import GateConfigError
 from runner import (
     DEFAULT_REPOS_BASE,
     GatePorts,
     Job,
     JobManifestError,
     JobRunError,
+    build_gate_ports,
     check_job_gates,
     load_jobs,
     main,
@@ -393,11 +395,37 @@ def test_bench_slice_soft_budget_gate_stops_it_before_it_spends_anything(tmp_pat
 # indistinguishable in the systemd journal.
 
 
+def _write_dream_toml(tmp_path: Path, *, name: str = "dream.toml") -> Path:
+    """A `dream.toml` whose `[operator.gates]` resolves to real callables --
+    it never has to be *invoked* by a test that declares no gates, only
+    *resolved*, so the specs don't need a real hai-senses checkout behind
+    them."""
+    path = tmp_path / name
+    path.write_text(
+        textwrap.dedent(
+            """
+            [operator.gates]
+            change_gate = "fakerepo:adapters/change_gate.sh"
+            battery_gate = "upower"
+            signed_in_gate = "loginctl"
+            afk_gate = "fakerepo:adapters.dream_gate.away_for_at_least"
+            afk_minutes = 10.0
+            dial = "assistant"
+            cost_ceiling_usd = 0.25
+            spec_search_every_k = 6
+            wrap_timeout_s = 120.0
+            """
+        )
+    )
+    return path
+
+
 def _cli_manifest(tmp_path: Path, *, ok_exit: int, bad_exit: int) -> Path:
     for name, exit_code in (("ok", ok_exit), ("bad", bad_exit)):
         repo = tmp_path / name
         repo.mkdir()
         (repo / "entry.py").write_text(f"raise SystemExit({exit_code})\n")
+    _write_dream_toml(tmp_path)
     return _write_manifest(
         tmp_path,
         f"""
@@ -422,6 +450,56 @@ def test_main_reports_a_job_failure_but_still_runs_and_reports_the_other(tmp_pat
     assert "ok: ran" in out
     assert "bad: FAILED" in out
     assert "job(s) failed" in err
+
+
+def test_main_refuses_to_run_a_job_when_dream_toml_cannot_back_its_gates(tmp_path, capsys):
+    """Before the fix, `main()` called `run_all(jobs, GatePorts(), ...)` --
+    bare defaults where every field is an always-pass stand-in. A job
+    declaring real gates (afk, change, soft-budget, same as the real
+    dream-tick entry in jobs.toml) must never run gated by that stand-in: if
+    `dream.toml` can't supply real ports for them, `main()` refuses the
+    whole pass rather than silently falling back to `GatePorts()`."""
+    manifest = _write_manifest(
+        tmp_path,
+        f"""
+        [jobs.dream-tick]
+        repo = "{(tmp_path / "repo").as_posix()}"
+        entrypoint = "entry.py"
+        trigger = "idle"
+        gates = ["afk", "change", "soft-budget"]
+        """,
+    )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    marker = repo / "marker.txt"
+    (repo / "entry.py").write_text(f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran')\n")
+    # deliberately no dream.toml beside the manifest: no real port exists for
+    # the gates this job declares.
+
+    exit_code = main(["--manifest", str(manifest)])
+
+    out, err = capsys.readouterr()
+    assert exit_code == 2
+    assert not marker.exists()
+    assert "runner could not start" in err
+
+
+def test_build_gate_ports_refuses_a_gate_spec_it_does_not_recognise(tmp_path):
+    _write_dream_toml(tmp_path)
+    (tmp_path / "dream.toml").write_text(
+        textwrap.dedent(
+            """
+            [operator.gates]
+            change_gate = "fakerepo:adapters/change_gate.sh"
+            battery_gate = "acpi"
+            signed_in_gate = "loginctl"
+            afk_gate = "fakerepo:adapters.dream_gate.away_for_at_least"
+            afk_minutes = 10.0
+            """
+        )
+    )
+    with pytest.raises(GateConfigError, match="battery"):
+        build_gate_ports(tmp_path / "dream.toml")
 
 
 def test_main_manifest_error_exits_with_a_different_code_than_a_job_failure(tmp_path, capsys):

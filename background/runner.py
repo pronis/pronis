@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dream_tick import CostLedger, TickBlocked, check_gates
+from dream_tick import CostLedger, GateConfigError, TickBlocked, check_gates, load_gate_adapters
 from trust import Dial, budget_for, daily_budget_mode
 
 #: A manifest entry naming anything else fails to load, loud, rather than
@@ -143,6 +143,31 @@ class GatePorts:
     signed_in: Callable[[], bool | None] = _ALWAYS_TRUE
     daily_tokens_spent: Callable[[], float] = float
     dial: Dial = Dial.ASSISTANT
+
+
+def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> GatePorts:
+    """The real `GatePorts` production uses, built from `dream.toml`'s own
+    `[operator.gates]` config -- the same config the Dream Operator itself is
+    wired to, via `load_gate_adapters` (shared with `dream_tick.py`'s own
+    entrypoint so the two callers can never resolve a gate name two ways).
+
+    `GatePorts()`'s bare defaults (every gate `_ALWAYS_TRUE`) are for tests
+    that don't care about gating at all -- `main()` must never hand a real
+    job manifest to that stand-in, which is what let `dream-tick: ran` print
+    while the owner sat at the keyboard.
+    """
+    adapters = load_gate_adapters(dream_toml_path, repos_base=repos_base)
+    return GatePorts(
+        change=adapters.change,
+        afk=adapters.afk,
+        battery=adapters.battery,
+        signed_in=adapters.signed_in,
+        # No real daily token meter exists yet (background/README.md still
+        # lists it as unwired). Reading unknown spend as infinite fails the
+        # soft-budget gate closed; the always-`0.0` stand-in read it as never
+        # spent, which is the always-pass defect this function replaces.
+        daily_tokens_spent=lambda: float("inf"),
+    )
 
 
 def check_job_gates(
@@ -288,15 +313,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--manifest", type=Path, default=Path(__file__).with_name("jobs.toml")
     )
+    parser.add_argument(
+        "--dream-toml", type=Path, default=None,
+        help="defaults to dream.toml beside --manifest",
+    )
     args = parser.parse_args(argv)
+    dream_toml = args.dream_toml or args.manifest.with_name("dream.toml")
     try:
         jobs = load_jobs(args.manifest)
+        ports = build_gate_ports(dream_toml)
     except JobManifestError as bad_manifest:
         print(f"runner could not start: {bad_manifest}", file=sys.stderr)
         return 2
+    except GateConfigError as bad_gates:
+        print(f"runner could not start: {bad_gates}", file=sys.stderr)
+        return 2
     store_path = args.manifest.with_name("jobs_last_run.json")
     try:
-        results = run_all(jobs, GatePorts(), store_path=store_path)
+        results = run_all(jobs, ports, store_path=store_path)
     except JobRunError as failed_run:
         for job_id, ran in failed_run.results.items():
             status = "FAILED" if job_id in failed_run.failures else ("ran" if ran else "skipped")

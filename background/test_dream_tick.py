@@ -747,6 +747,61 @@ def test_a_multiline_instruction_is_rejected(tmp_path):
         append_parked_line(tmp_path / "Conductor.md", "repo", "title", "two\nlines")
 
 
+# ---------------------------------------------------------------------------
+# The entrypoint, subprocessed the way `runner.run_job` invokes it
+
+
+def test_entrypoint_run_the_way_run_job_does_blocks_and_exits_zero(tmp_path):
+    """`run_job` subprocesses a job's entrypoint as `[python, script]`,
+    cwd=repo, `check=True`. Before this file had a `__main__` guard, that
+    invocation silently imported the module and exited 0 without ever
+    running or printing anything -- `run_job` recorded `ran: True` for a
+    tick that never happened. Here `dream.toml`'s own `change_gate` points
+    at a script that answers `wakeAgent: false`, so a real gate -- not a
+    mock -- is what blocks it; `--dream-toml`/`--repos-base`/`--review-dir`
+    only pin down *which* config and state dir are real, they don't change
+    the subprocess shape `run_job` uses.
+    """
+    fake_repo = tmp_path / "fakerepo"
+    (fake_repo / "adapters").mkdir(parents=True)
+    change_script = fake_repo / "adapters" / "change_gate.sh"
+    change_script.write_text('#!/bin/sh\necho \'{"wakeAgent": false}\'\n')
+    change_script.chmod(0o755)
+    dream_toml = tmp_path / "dream.toml"
+    dream_toml.write_text(
+        "[operator.gates]\n"
+        'change_gate = "fakerepo:adapters/change_gate.sh"\n'
+        'battery_gate = "upower"\n'
+        'signed_in_gate = "loginctl"\n'
+        'afk_gate = "fakerepo:adapters.dream_gate.away_for_at_least"\n'
+        "afk_minutes = 10.0\n"
+        'dial = "assistant"\n'
+        "cost_ceiling_usd = 0.25\n"
+        "spec_search_every_k = 6\n"
+        "wrap_timeout_s = 120.0\n"
+    )
+    review_dir = tmp_path / "review"
+    script = Path(__file__).with_name("dream_tick.py")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--dream-toml", str(dream_toml),
+            "--repos-base", str(tmp_path),
+            "--review-dir", str(review_dir),
+        ],
+        cwd=script.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.returncode == 0
+    assert "dream-tick: blocked by change" in result.stdout
+    assert not review_dir.exists()  # a blocked tick never touches the review dir
+
+
 def test_state_round_trips(tmp_path):
     state = TickState(tick_index=4, last_wrap_at=NOW, approvals_seen=3, approvals_approved=2)
     state.suppress("nudges", NOW)
