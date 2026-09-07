@@ -304,11 +304,20 @@ in the way — not tested, since testing means sending a prompt to a third party
 `NIM_HOST=http://127.0.0.1:1`, so discovery fails instantly and locally
 (verified: no non-loopback gateway socket, `/health` ok).
 
-**Alternative (still open):** make discovery honour the config instead of
-enumerating everything — an upstream change in `EvolveJarvis`
-(`discover_engines`), queued for the runner.
+**The upstream fix landed the same day**: `EvolveJarvis` `a54e37d2` gates the
+`nim` probe in `discover_engines` on the two knobs `NIMEngine` already reads
+(`NIM_HOST`, `NIM_API_KEY`), so an unconfigured box never builds it and an
+explicit `get_engine(config, "nim")` still does. That is the alternative this
+entry held open, so nothing is queued for the runner any more.
 
-**Who:** any owner.
+**What is left:** the drop-in and the fix now overlap the wrong way round.
+Setting `NIM_HOST` is what *satisfies* the new guard, so with `nim.conf` in
+place discovery still builds the engine and probes it — harmlessly, at
+`127.0.0.1:1`. Deleting `nim.conf` is strictly stronger: with neither knob set
+the probe never happens. It lives in `~/.config/systemd/user/`, outside every
+repo, so removing it and restarting the gateway is a step at the machine.
+
+**Who:** any owner, at the machine.
 
 ### B.16 The senses drain policy was decided by a task, not by him
 
