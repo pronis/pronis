@@ -54,6 +54,26 @@ def test_rules_ports_are_all_claimed_by_a_component():
     assert set(sm.rules_ports().values()) <= claimed, "RULES.md fixes a port SYSTEM.md never lists"
 
 
+_FILE_ATTRIBUTION = re.compile(r"\(`([\w./-]+\.\w+)`\)")
+_BRACKET_KEY = re.compile(r"`(\[[^`]+?\])")
+
+
+@pytest.mark.parametrize("c", COMPONENTS, ids=lambda c: c.repo)
+def test_a_file_the_map_says_writes_a_key_actually_writes_it(c):
+    """A row's entry cell can name a file in parens as the one that does the
+    wiring — if it also names a bracketed config key, that file must contain it."""
+    file_match = _FILE_ATTRIBUTION.search(c.entry)
+    if not file_match:
+        pytest.skip(f"{c.repo}: entry names no file")
+    keys = _BRACKET_KEY.findall(c.entry)
+    assert keys, f"{c.repo}: entry attributes {file_match.group(1)} but names no config key"
+    target = c.path / file_match.group(1)
+    assert target.is_file(), f"{c.repo}: entry names {target}, which does not exist"
+    text = target.read_text()
+    for key in keys:
+        assert key in text, f"{c.repo}: {target.relative_to(sm.GITHUB)} never writes {key}"
+
+
 def test_the_architecture_template_is_where_the_page_says():
     template = sm.REPO / sm.ARCHITECTURE_REL
     assert template.is_file()

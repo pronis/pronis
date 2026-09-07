@@ -122,6 +122,8 @@ note "the gateway unit exports it as LLAMACPP_API_KEY so the engine can pass it 
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
 
+PLUGIN_MODULES='["hai_context.memory.plugin", "hai_senses.plugin", "matrix.plugin"]'
+
 if [ ! -f "$ENGINE_CONFIG" ]; then
   run "mkdir -p $(dirname "$ENGINE_CONFIG")"
   # hai-context/examples/config.toml is where this block comes from; only the
@@ -136,14 +138,29 @@ if [ ! -f "$ENGINE_CONFIG" ]; then
 
 [engine.llamacpp]
 host = \"$PROXY\"
+
+# hai-context and hai-senses register through OpenJarvis's plugin loader —
+# SYSTEM.md's how-it-enters cells for both name this module list.
+[plugins]
+modules = $PLUGIN_MODULES
 TOML"
-elif grep -q '18701' "$ENGINE_CONFIG" 2>/dev/null; then
-  note "$ENGINE_CONFIG already points the engine at $PROXY — unchanged"
 else
-  note "$ENGINE_CONFIG exists and does not name the proxy — not overwritten."
-  note "Add this to it by hand, then re-run:"
-  note "    [engine.llamacpp]"
-  note "    host = \"$PROXY\""
+  if grep -q '18701' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already points the engine at $PROXY — unchanged"
+  else
+    note "$ENGINE_CONFIG exists and does not name the proxy — not overwritten."
+    note "Add this to it by hand, then re-run:"
+    note "    [engine.llamacpp]"
+    note "    host = \"$PROXY\""
+  fi
+  if grep -q '^\[plugins\]' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already has a [plugins] section — unchanged"
+  else
+    note "$ENGINE_CONFIG exists and has no [plugins] section — not overwritten."
+    note "Add this to it by hand, then re-run:"
+    note "    [plugins]"
+    note "    modules = $PLUGIN_MODULES"
+  fi
 fi
 
 # --------------------------------------------------------------------------
