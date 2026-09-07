@@ -13,7 +13,8 @@ operator and its gates, the policy evaluator, the alignment evals and constituti
 - [`RULES.md`](RULES.md) — the rules every build-week task reads first.
 - [`machine/`](machine/) — contract tests, profiles, runbooks, policy, review dir.
 - [`machine/install/install.sh`](machine/install/install.sh) — the one command that
-  builds a box from a fresh account: repos, deps, token, units, engine config, doctor.
+  builds a box from a fresh account: repos, deps, token, units, engine config
+  (including the trust dial's approval bars, `--trust`), doctor.
 - [`scripts/rebatch-hai-week.py`](scripts/rebatch-hai-week.py) — regroups the
   conductor queue into batches (edits the private vault; run unsandboxed).
 - `.conductor-check` — the gate conductor runs after every task commit here.
