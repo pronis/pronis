@@ -216,6 +216,118 @@ it affects every future task in that repo.
 
 **Who:** any owner.
 
+### B.12 Whether the hand refuses to type when no focused control is reported
+
+**Today:** `hai-hands`' safety check (`src/hai_hands/server.py`, the `focused
+is None` branch, confirmed 2026-09-07) refuses to type whenever accessibility
+is on but nothing on screen reports which control holds the keyboard focus.
+Written to stop it typing a password into a field it cannot identify. The
+catch: most applications that never expose an accessibility tree — a terminal,
+for one — look exactly like that case, and accessibility *is* running on this
+desktop, so as written the hand would refuse a good deal of what is actually
+used once live. Not part of the running composition, so not urgent.
+
+Separately, the check had an ordering bug, fixed 2026-09-07 (`6686520`): it
+read the focus of the window it was about to leave rather than the one it was
+about to type into, so it could approve typing into a password box it had
+never looked at — reproduced live before the fix. The fix carries one
+unavoidable behaviour change: AT-SPI only reports the focused control of the
+window that holds focus right now, so the check must switch to the target
+first; a refusal now leaves focus moved to the target window, where before it
+left focus alone.
+
+**Alternative:** refuse only when a password field is positively identified and
+fall back to the application blocklist otherwise — how it behaved before the
+check existed. Wider reach, narrower guarantee.
+
+**Who:** any owner; it trades safety against usefulness, so it was not chosen
+unattended.
+
+### B.13 Whether the fork flips upstream's analytics default
+
+**Today:** OpenJarvis ships usage analytics ON by default, posting to a PostHog
+server the OpenJarvis team runs on AWS. Noticed 2026-09-07 because the gateway
+log kept printing upload failures — that server is unreachable from here, so
+nothing has ever left this machine. The events are metadata (session ended,
+first chat sent, a tool first used); the code claims no prompts, outputs, paths
+or addresses are included, not audited line by line. This install is opted out:
+`[analytics] enabled = false` in `~/.openjarvis/config.toml`, confirmed to
+reach the code by loading the config before and after; the old file is beside
+it as `config.toml.bak-analytics`.
+
+**Alternative:** change the default in the fork
+(`EvolveJarvis`, the analytics config class) so a fresh checkout or another
+machine starts opted out. A deliberate divergence from upstream in a public
+repo, which is why it was not made.
+
+**Who:** any owner.
+
+### B.14 What to do about the shell tool's environment inheritance
+
+**Today:** OpenJarvis's shell tool runs commands through its compiled Rust
+backend, which passes its own environment straight to the child — proven
+2026-09-07 with a marker variable, not read off the code. The repo *has* a test
+asserting the parent's variables are invisible to the child, marked skip with
+the reason `Rust backend inherits parent env — no env isolation`
+(`tests/tools/test_shell_exec.py`, around lines 154 and 168); three neighbours
+are skipped the same way, recording that the backend also has no timeout and
+does not truncate output. Known gaps written down as skipped tests rather than
+open bugs, so a green suite never mentions them. Why it matters: the gateway
+service starts with a token in its environment, so a command the model runs in
+that process can read it. Today that is only the local token the llama server
+uses, and the gateway listens on this machine only — but anything secret that
+ever enters that process is readable the same way, and a model talked into
+running a command is exactly the threat hai-context's taint and egress rules
+assume. One limit: not confirmed that the running agent offers the tool to a
+model, only that it registers whenever the tools package loads.
+
+**Alternative:** filter the environment before handing it over (the Rust call
+takes no environment argument today, so its signature changes), stop preferring
+the Rust backend for shell commands, or accept it and keep secrets out of that
+process. Every fix is an upstream divergence in the public repo.
+
+**Who:** any owner.
+
+### B.15 Engine discovery enumerates every engine, not the configured ones
+
+**Today:** the gateway was found on 2026-09-07 holding a live TLS session to
+`integrate.api.nvidia.com` although the config names only local engines
+(llama.cpp through the proxy, Ollama). OpenJarvis discovers every engine it has
+code for, and its NVIDIA engine defaults to NVIDIA's hosted endpoint; on
+startup it lists that endpoint's models without credentials and merges ~80
+cloud names (Nemotron, Kimi, DeepSeek, Palmyra, …) into what the gateway
+believes it can serve. A request naming one would go to NVIDIA, bypassing
+hai-context entirely; only the local default model and the absent API key stood
+in the way — not tested, since testing means sending a prompt to a third party.
+**Closed narrowly the same day** with his approval:
+`~/.config/systemd/user/hai-gateway.service.d/nim.conf` sets
+`NIM_HOST=http://127.0.0.1:1`, so discovery fails instantly and locally
+(verified: no non-loopback gateway socket, `/health` ok).
+
+**Alternative (still open):** make discovery honour the config instead of
+enumerating everything — an upstream change in `EvolveJarvis`
+(`discover_engines`), queued for the runner.
+
+**Who:** any owner.
+
+### B.16 The senses drain policy was decided by a task, not by him
+
+**Today:** the line deciding when an incoming sense event counts as handled and
+may be discarded had been parked because it needed his judgement — the docs
+promised an event is discarded only once something processed it, the code
+discarded even when every handler failed, and the parked note warned a naive
+fix would let one broken handler jam the queue. A duplicate of the task sat
+unparked and ran on 2026-09-07. The outcome took neither reading: discarding
+now depends on a handler succeeding, attempts are counted, and an event that
+fails three times is dropped with a log line naming it. That honours the
+promise and cannot jam.
+
+**Alternative:** the simpler reading — correct the docs, keep discard-on-any-
+attempt. Cheap to reverse.
+
+**Who:** any owner; recorded because it was his to decide and was not decided
+by him.
+
 ## C. Contract questions still unanswered
 
 These came out of building against the specs and change the specs themselves,
@@ -327,15 +439,79 @@ accounts from the owner's own devices.
 
 ### D.5 The authored avatar body
 
-Nothing in the build lane can produce the Rive `.riv` file. Until someone
-authors it, the cockpit and the window show a procedural placeholder face.
+Nothing in the build lane can produce the Rive `.riv` file. The procedural
+body is already the intended look, checked 2026-09-07 through hai-surface's own
+gate: the always-on window loads `avatar/index.html`, which draws the minimal
+nexus look — a dark orb in a glowing ring that changes colour with state, the
+state written underneath; no face, no `avatars.riv` in the repo (an earlier
+note describing one was wrong). `avatar/BODY-PLAN.md` records the 2026-09-05
+port and the nexus component it came from. The Rive path (`avatar/rive/`) is an
+optional second renderer waiting on a body authored in the Rive editor, which
+needs the Cadet plan at $9/month and cannot be done by an agent.
 
 ### D.6 What the file watchdog actually watches
 
 The default roots are a guess about one person's habits. A new owner's
 directories are different, and the guess is in config for exactly that reason.
+Decided for this box 2026-09-07: a tree under version control needs no mtime
+sweep, so `~/Documents/GitHub` left `DEFAULT_PATHS` (hai-senses `4963376`) and
+the live unit's `paths.conf` drop-in names the vault and Downloads only. The
+same day showed both senses feeds replayed history on a cold start (the window
+feed back to February, the watcher treating every file as new — 335,950 events
+in an hour, ~97/s, nothing reading them, 134 MB); both are fixed and measured
+live (a fresh watcher start: 36 genuine events in a minute, against 242,279
+before). The 134 MB was deleted on his decision, after checking nothing
+predated that morning: window and AFK rows were copies of ActivityWatch's own
+records, still intact for February, May and September; watcher rows were paths
+and timestamps only. The watcher stays stopped, not disabled, until D.9 gives
+the queue a reader.
 
 ### D.7 Publishing gates stay manual
+
+The research connector never filters on the `publish:` field, and that is
+deliberate: making it do so would create a second, quieter path to publishing
+something. Publication stays a single explicit human action.
+
+### D.8 Whether the composition starts at boot
+
+Since 2026-09-07 the whole composition runs under systemd on the real home and
+a request crosses gateway → proxy → llama server and back. The April
+`~/.openjarvis/config.toml` was the only blocker (engine now points at the
+proxy, model is one that exists on disk; kept beside it as
+`config.toml.bak-2026-09-07`). Nothing is enabled, so a reboot stops it.
+`systemctl --user enable hai.target` makes it permanent; his machine, his call.
+
+### D.9 Whether the two sidecars get installed into the gateway's venv
+
+`SYSTEM.md` says hai-context's memory plugin and hai-senses' channel enter the
+gateway through a `[plugins] modules` list in `~/.openjarvis/config.toml`, and
+that `machine/install/install.sh` writes it. Measured 2026-09-07: the live
+config has nine sections and `plugins` is not one; the installer never wrote it
+(fixed since — it writes the list on a fresh config only); the running gateway,
+asked, answers that the channel bridge is not configured and lists no channels.
+This is why the senses queue only ever grows: its one consumer is never loaded.
+Behind that, neither module imports from the gateway's venv — they live in
+their own, and the unit sets no path. Installing them into the gateway venv is
+the obvious move and the one not made unattended: that venv has silently lost
+packages before, and when it did two repos had correct work reverted by their
+own gates. Two parts: whether the senses channel should be consumed yet at all,
+and if so whether the gateway venv gets the two packages or the unit is pointed
+at them another way.
+
+### D.10 Whether the background lane goes live
+
+The scheduler has fired every five minutes and skipped both jobs every time;
+`jobs_last_run.json` has never existed. Since `43ae29e` (2026-09-07) it says
+why: the budget gate. The job runner used to hand every safety gate a stand-in
+that always said yes; it now builds the real ones from `dream.toml`, refuses to
+start if a job names a gate with no adapter, and the one gate with no meter —
+daily token spend — reads unknown as "spent everything", so it blocks on all
+three dials (checked). The meter is not missing data: hai-context has recorded
+per-request token counts from the llama server all along, and now sums them
+(`/v1/tokens/spent`; 2,571 for the day, cross-checked against the raw rows).
+Nothing calls it, deliberately — wiring `daily_tokens_spent` to that endpoint
+is the go-live switch, parked `- [/]` in the conductor queue. Enabling the
+timer now costs nothing and buys nothing until that is wired.
 
 The research connector never filters on the `publish:` field, and that is
 deliberate: making it do so would create a second, quieter path to publishing
