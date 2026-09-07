@@ -10,6 +10,7 @@ import re
 import subprocess
 import time
 import urllib.error
+from dataclasses import replace
 from pathlib import Path
 
 import doctor
@@ -187,16 +188,97 @@ def test_path_readable_dir_counts_entries_without_reading_them(tmp_path):
     assert "secret note body" not in result.output
 
 
-def test_command_states(tmp_path):
+def test_path_require_missing_is_impaired(tmp_path):
+    """A readable, populated directory is not proof of *this* directory — an
+    empty mktemp -d passes the plain readability check too. ``require`` names
+    something the real target must structurally contain."""
+    (tmp_path / "unrelated.md").write_text("x")
+    result = doctor.probe_path(str(tmp_path), require="AGENTS.md")
+    assert result.status == doctor.IMPAIRED
+    assert "AGENTS.md" in result.output
+
+
+def test_path_require_present_is_up(tmp_path):
+    (tmp_path / "AGENTS.md").write_text("x")
+    result = doctor.probe_path(str(tmp_path), require="AGENTS.md")
+    assert result.status == doctor.UP
+
+
+def test_command_missing_is_absent(tmp_path):
     assert doctor.probe_command(str(tmp_path / "nope")).status == doctor.ABSENT
+
+
+def test_command_not_executable_is_impaired(tmp_path):
     plain = tmp_path / "plain"
     plain.write_text("")
     plain.chmod(0o600)
     assert doctor.probe_command(str(plain)).status == doctor.IMPAIRED
-    plain.chmod(0o700)
-    result = doctor.probe_command(str(plain))
+
+
+def test_command_nonzero_exit_is_impaired(tmp_path):
+    """Present and executable is not proof it answers correctly — invoked and
+    read, same as the task requires: a version/help flag, exit status read."""
+    broken = tmp_path / "broken"
+    broken.write_text("#!/bin/sh\necho boom >&2\nexit 1\n")
+    broken.chmod(0o700)
+    result = doctor.probe_command(str(broken))
+    assert result.status == doctor.IMPAIRED
+    assert "boom" in result.output
+
+
+def test_command_success_reads_the_exit_status_and_output(tmp_path):
+    good = tmp_path / "good"
+    good.write_text("#!/bin/sh\necho fake-tool 1.0\nexit 0\n")
+    good.chmod(0o700)
+    result = doctor.probe_command(str(good))
     assert result.status == doctor.UP
-    assert "not invoked" in result.output
+    assert "fake-tool 1.0" in result.output
+
+
+# --- import probe: real code executing, not a directory listing -----------
+
+
+def test_import_probe_missing_dir_is_absent(tmp_path):
+    result = doctor.probe_import(str(tmp_path / "nope"), "greet", lambda mod: "unused")
+    assert result.status == doctor.ABSENT
+
+
+def test_import_probe_broken_module_is_impaired(tmp_path):
+    (tmp_path / "greet.py").write_text("def shout(\n")  # syntax error
+    result = doctor.probe_import(str(tmp_path), "greet", lambda mod: "unused")
+    assert result.status == doctor.IMPAIRED
+    assert "greet" in result.output
+
+
+def test_import_probe_call_failure_is_impaired(tmp_path):
+    (tmp_path / "greet.py").write_text("def shout(name):\n    raise ValueError('boom')\n")
+    result = doctor.probe_import(str(tmp_path), "greet", lambda mod: mod.shout("world"))
+    assert result.status == doctor.IMPAIRED
+    assert "boom" in result.output
+
+
+def test_import_probe_success_runs_the_real_function(tmp_path):
+    (tmp_path / "greet.py").write_text("def shout(name):\n    return f'HELLO {name.upper()}!'\n")
+    result = doctor.probe_import(str(tmp_path), "greet", lambda mod: mod.shout("world"))
+    assert result.status == doctor.UP
+    assert result.output == "HELLO WORLD!"
+
+
+def test_import_probe_drops_a_stale_cached_module(tmp_path):
+    """A directory-only check cannot tell a rebuilt sidecar from a stale one;
+    neither can an import that trusts ``sys.modules``. Two different ``src``
+    roots, same module name — the second call must see the second one's code,
+    not a cached copy of the first (this is what makes pointing a Part's path
+    at an empty mktemp -d a valid way to break the row in a live process)."""
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    (a / "greet.py").write_text("def shout(name):\n    return 'first'\n")
+    (b / "greet.py").write_text("def shout(name):\n    return 'second'\n")
+    first = doctor.probe_import(str(a), "greet", lambda mod: mod.shout("x"))
+    second = doctor.probe_import(str(b), "greet", lambda mod: mod.shout("x"))
+    assert first.output == "first"
+    assert second.output == "second"
 
 
 # --- D4's port table -------------------------------------------------------
@@ -262,6 +344,68 @@ def test_twin_carries_wired_false_for_parts_with_no_call_site():
 def test_real_table_marks_every_unwired_part():
     unwired = {part.name for part in doctor.PARTS if not part.wired}
     assert unwired == {"voice", "texting", "research", "hands", "background", "memory", "anneal mcp"}
+
+
+# --- five rows that used to pass no matter what was wrong -----------------
+#
+# voice, texting and research were `kind: "path"`, which only proves the
+# checkout exists; vault was the same, plus never checked it was *this*
+# vault; anneal mcp only proved the binary was executable, "not invoked".
+# Each is now checked against its real target on this box (skipping clean if
+# that target isn't checked out here), then broken exactly the way the task
+# describes — an empty mktemp -d, or a scratch broken binary — to prove the
+# row can actually go red.
+
+
+def _real_part(name: str) -> doctor.Part:
+    return next(part for part in doctor.PARTS if part.name == name)
+
+
+def _skip_unless_present(target: str) -> None:
+    if not Path(target).expanduser().exists():
+        pytest.skip(f"not checked out on this box: {target}")
+
+
+def test_voice_row_flips_to_impaired_when_its_src_dir_is_empty(tmp_path):
+    part = _real_part("voice")
+    _skip_unless_present(part.target)
+    assert doctor.check(part)["status"] == doctor.UP
+    assert doctor.check(replace(part, target=str(tmp_path)))["status"] == doctor.IMPAIRED
+
+
+def test_texting_row_flips_to_impaired_when_its_src_dir_is_empty(tmp_path):
+    part = _real_part("texting")
+    _skip_unless_present(part.target)
+    assert doctor.check(part)["status"] == doctor.UP
+    assert doctor.check(replace(part, target=str(tmp_path)))["status"] == doctor.IMPAIRED
+
+
+def test_research_row_flips_to_impaired_when_its_src_dir_is_empty(tmp_path):
+    part = _real_part("research")
+    _skip_unless_present(part.target)
+    assert doctor.check(part)["status"] == doctor.UP
+    assert doctor.check(replace(part, target=str(tmp_path)))["status"] == doctor.IMPAIRED
+
+
+def test_vault_row_flips_to_impaired_when_agents_md_is_missing(tmp_path):
+    part = _real_part("vault")
+    _skip_unless_present(part.target)
+    assert doctor.check(part)["status"] == doctor.UP
+    broken = doctor.check(replace(part, target=str(tmp_path)))
+    assert broken["status"] == doctor.IMPAIRED
+    assert "AGENTS.md" in broken["output"]
+
+
+def test_anneal_mcp_row_flips_to_impaired_on_a_broken_binary(tmp_path):
+    part = _real_part("anneal mcp")
+    _skip_unless_present(part.target)
+    assert doctor.check(part)["status"] == doctor.UP
+    broken = tmp_path / "anneal-memory"
+    broken.write_text("#!/bin/sh\necho boom >&2\nexit 1\n")
+    broken.chmod(0o700)
+    result = doctor.check(replace(part, target=str(broken)))
+    assert result["status"] == doctor.IMPAIRED
+    assert "boom" in result["output"]
 
 
 def system_md_components() -> dict[str, str]:

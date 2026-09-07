@@ -60,8 +60,48 @@ convention as every sidecar) and sent as `Authorization: Bearer` to `127.0.0.1`
 only, for the three ports that authenticate. It is never printed, never written
 to the JSON twin, and never passed on a command line (Spec 2 rule 5) — the token
 row reports size and mode, and flags anything looser than `0600` as `impaired`.
-`~/Documents/vault` is probed with `os.access` and an entry count: whether the
-vault is readable, never what is in it.
+`~/Documents/vault` is probed with `os.access`, an entry count, and
+`require="AGENTS.md"` — a directory that is readable but does not carry that
+file (the wrong path, or an empty stand-in) is `impaired`, never a false `up`.
+
+## voice / texting / research: import and call, not just "the directory exists"
+
+A readable directory proves the checkout is there, not that the package still
+imports or that its logic still does what it says. These three are `kind:
+"import"`: `probe_import` puts the sidecar's `src/` on `sys.path` (dropping any
+stale copy from `sys.modules` first, so a path that changed since the last
+import — a test's broken fixture, a reinstalled checkout — is never masked by a
+cached one), imports the module, and calls one cheap, pure, already-existing
+function against it — no hardware, no network, no model, no vault write:
+
+- `voice` — `hai_voice.frames()`, the stdlib-only PCM chunking `audio.py` exists
+  for.
+- `texting` — `hai_texting.resolve()`, the handle → display-name lookup.
+- `research` — `hai_research.wiki.grade()`, the mechanical evidence-grade rule
+  (`quoted` / `paraphrased` / `inferred`) `wiki.py`'s own docstring calls out as
+  "never a judgement" — deterministic on its three arguments, no fetch.
+
+A broken import, a raised exception, or a call that returns the wrong answer is
+`impaired`; the sidecar not checked out at all is still `absent`, the same skip
+shape as before.
+
+`anneal mcp` is `kind: "command"`: `probe_command` runs `anneal-memory
+--version` and reads the exit status (`RULES.md` still forbids touching the
+store — `--version` never opens it). A present-but-broken binary is `impaired`
+instead of the old "present, not invoked" `up`.
+
+Verified 2026-09-07, `machine/doctor/doctor.py` run directly (not `hai-smoke` —
+that loads a 639 MB model and starts five services), sandboxed, no HAI services
+running on this box (the five HTTP rows are correctly `absent` — connection
+refused — not the point of this excerpt):
+
+```
+voice               up       — hai_voice.frames(8 samples, size 4) -> 2 frames
+texting             up       — hai_texting.resolve('alice', {'alice': 'Alice A.'}) -> 'Alice A.'
+research            up       — hai_research.wiki.grade(url, quote, text-with-quote) -> 'quoted'
+anneal mcp          up       — ~/.local/bin/anneal-memory --version -> exit 0 anneal-memory 0.9.9
+vault               up       — ~/Documents/vault: readable directory, 39 entries
+```
 
 ## Running it
 
@@ -154,7 +194,11 @@ RULES.md) — it is a review-day step, same as D4's first boot.
 `test_doctor.py` drives every probe against injected fakes: each of `up`,
 `impaired` and `absent` for HTTP (including the WS-only endpoint whose `426` is
 *up*), the token file (missing, empty, world-readable, good), a path (missing,
-unreadable, readable) and a command; the bearer sent only to the parts that
-authenticate; D4's port table read, its `${VAR}` resolved, and the fallback used
-when the units directory is gone; the exit code with and without `--require`;
-and that neither the printed table nor the JSON twin ever contains the token.
+unreadable, readable, missing a required entry), a command (missing, not
+executable, a nonzero exit, a real invocation) and an import (missing
+directory, an import that raises, a call that raises or returns the wrong
+answer, and — against real `hai_voice`/`hai_texting`/`hai_research` fixtures —
+the genuine pass); the bearer sent only to the parts that authenticate; D4's
+port table read, its `${VAR}` resolved, and the fallback used when the units
+directory is gone; the exit code with and without `--require`; and that neither
+the printed table nor the JSON twin ever contains the token.

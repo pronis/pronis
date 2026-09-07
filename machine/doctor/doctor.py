@@ -27,10 +27,13 @@ stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import re
 import stat
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -55,13 +58,41 @@ class Part:
     calls this part."""
 
     name: str
-    kind: str  # http | token | path | command
+    kind: str  # http | token | path | command | import
     target: str
     wired: bool = True
     unit: str | None = None
     strict: bool = True  # http: a non-2xx answer is impaired rather than up
     auth: bool = False
     note: str = ""
+    require: str = ""  # path: a name that must exist directly under target
+    args: tuple[str, ...] = ("--version",)  # command: invoked, exit status read
+    module: str = ""  # import: dotted module imported with target on sys.path
+    call: Callable[[object], str] | None = None  # import: run against the module
+
+
+def _check_voice(mod) -> str:
+    """``frames`` is stdlib-only PCM chunking — real code, no hardware, no model."""
+    chunks = list(mod.frames([0, 1, 2, 3, 4, 5, 6, 7], 4))
+    if [list(c) for c in chunks] != [[0, 1, 2, 3], [4, 5, 6, 7]]:
+        raise AssertionError(f"frames(8 samples, size 4) -> {chunks!r}, want two 4-sample frames")
+    return f"hai_voice.frames(8 samples, size 4) -> {len(chunks)} frames"
+
+
+def _check_texting(mod) -> str:
+    """``resolve`` is the pure handle->display-name lookup identity.py exists for."""
+    name = mod.resolve("alice", {"alice": "Alice A."})
+    if name != "Alice A.":
+        raise AssertionError(f"resolve('alice', {{'alice': 'Alice A.'}}) -> {name!r}, want 'Alice A.'")
+    return f"hai_texting.resolve('alice', {{'alice': 'Alice A.'}}) -> {name!r}"
+
+
+def _check_research(mod) -> str:
+    """``grade`` is wiki.py's mechanical evidence grade — pure, no fetch, no LLM."""
+    grade = mod.grade("http://x", "abc", "xxx abc yyy")
+    if grade != "quoted":
+        raise AssertionError(f"grade(url, quote, text-with-quote) -> {grade!r}, want 'quoted'")
+    return f"hai_research.wiki.grade(url, quote, text-with-quote) -> {grade!r}"
 
 
 # The fallback port table, used verbatim when machine/boot/units/ is absent.
@@ -77,11 +108,14 @@ PARTS: tuple[Part, ...] = (
          unit="hai-context.service", auth=True),
     Part("senses :18702", "http", "http://127.0.0.1:18702/healthz",
          unit="hai-senses.service", strict=False, auth=True),
-    Part("voice", "path", "~/Documents/GitHub/hai-voice/src/hai_voice", wired=False,
+    Part("voice", "import", "~/Documents/GitHub/hai-voice/src", wired=False,
+         module="hai_voice", call=_check_voice,
          note="per-call CLI and an idle-triggered batch job — no port, no daemon, no call site yet"),
-    Part("texting", "path", "~/Documents/GitHub/hai-texting/src", wired=False,
+    Part("texting", "import", "~/Documents/GitHub/hai-texting/src", wired=False,
+         module="hai_texting", call=_check_texting,
          note="parsers only, no listener; first real-corpus run is the owner's, from the runbook"),
-    Part("research", "path", "~/Documents/GitHub/hai-research/src/hai_research", wired=False,
+    Part("research", "import", "~/Documents/GitHub/hai-research/src", wired=False,
+         module="hai_research.wiki", call=_check_research,
          note="library reaching the model through the context proxy (:18701) — no port of its own"),
     Part("hands", "path", "~/Documents/GitHub/hai-hands/src/hai_hands", wired=False,
          note="MCP server over stdio-per-client, no daemon"),
@@ -91,9 +125,9 @@ PARTS: tuple[Part, ...] = (
          note="in-process library consumed by background/dream_tick.py, no daemon"),
     Part("shared local token", "token", "~/.config/hai/token"),
     Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
-         note="presence only — RULES.md forbids touching the store, and no part of the "
+         note="version only — RULES.md forbids touching the store, and no part of the "
               "composition calls it yet"),
-    Part("vault", "path", "~/Documents/vault"),
+    Part("vault", "path", "~/Documents/vault", require="AGENTS.md"),
 )
 
 
@@ -179,7 +213,7 @@ def probe_token(target: str) -> Result:
     return Result(UP, detail)
 
 
-def probe_path(target: str) -> Result:
+def probe_path(target: str, *, require: str = "") -> Result:
     path = Path(target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: no such path")
@@ -190,17 +224,61 @@ def probe_path(target: str) -> Result:
             entries = len(os.listdir(path))
         except OSError as exc:
             return Result(IMPAIRED, f"{path}: {type(exc).__name__}: {exc.strerror}")
-        return Result(UP, f"{path}: readable directory, {entries} entries")
+        detail = f"{path}: readable directory, {entries} entries"
+        # A readable, populated directory proves nothing about *this* directory —
+        # an empty mktemp -d passes it too. `require` names something the real
+        # target must structurally contain, lost if the path pointed elsewhere.
+        if require and not (path / require).exists():
+            return Result(IMPAIRED, f"{detail}, missing required {require!r}")
+        return Result(UP, detail)
     return Result(UP, f"{path}: readable file, {path.stat().st_size} bytes")
 
 
-def probe_command(target: str) -> Result:
+def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeout: float = 5.0) -> Result:
     path = Path(target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: not installed")
     if not os.access(path, os.X_OK):
         return Result(IMPAIRED, f"{path}: present, not executable")
-    return Result(UP, f"{path}: executable, present (not invoked)")
+    cmd = f"{path} {' '.join(args)}"
+    try:
+        proc = subprocess.run(
+            [str(path), *args], capture_output=True, text=True, timeout=timeout
+        )
+    except Exception as exc:
+        return Result(IMPAIRED, f"{cmd} -> {type(exc).__name__}: {exc}")
+    first_line = next((line for line in (proc.stdout + proc.stderr).splitlines() if line.strip()), "")
+    if proc.returncode != 0:
+        return Result(IMPAIRED, f"{cmd} -> exit {proc.returncode} {first_line}".rstrip())
+    return Result(UP, f"{cmd} -> exit 0 {first_line}".rstrip())
+
+
+def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Result:
+    """Import ``module`` with ``src_dir`` on ``sys.path`` and run ``call`` against
+    it — real code executing, not a directory listing. Any already-imported copy
+    of the package is dropped first so a changed ``src_dir`` (a test pointing at a
+    broken fixture, or a reinstalled sidecar) is never masked by a stale import."""
+    path = Path(src_dir).expanduser()
+    if not path.is_dir():
+        return Result(ABSENT, f"{path}: no such directory")
+    root = str(path)
+    prefix = module.split(".")[0]
+    for name in [n for n in sys.modules if n == prefix or n.startswith(prefix + ".")]:
+        del sys.modules[name]
+    inserted = root not in sys.path
+    if inserted:
+        sys.path.insert(0, root)
+    try:
+        mod = importlib.import_module(module)
+    except Exception as exc:
+        return Result(IMPAIRED, f"import {module} from {root} failed — {type(exc).__name__}: {exc}")
+    finally:
+        if inserted:
+            sys.path.remove(root)
+    try:
+        return Result(UP, call(mod))
+    except Exception as exc:
+        return Result(IMPAIRED, f"{module} imported, check failed — {type(exc).__name__}: {exc}")
 
 
 def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
@@ -211,9 +289,11 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
     elif part.kind == "token":
         result = probe_token(part.target)
     elif part.kind == "command":
-        result = probe_command(part.target)
+        result = probe_command(part.target, args=part.args)
+    elif part.kind == "import":
+        result = probe_import(part.target, part.module, part.call)
     else:
-        result = probe_path(part.target)
+        result = probe_path(part.target, require=part.require)
     return {
         "name": part.name,
         "status": result.status,
