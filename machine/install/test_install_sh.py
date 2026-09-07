@@ -1,0 +1,31 @@
+"""install.sh's --trust flag: the printed TOML is trust.py's own
+security_toml, never a shell-side copy of the table.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+INSTALL = ROOT / "machine" / "install" / "install.sh"
+
+sys.path.insert(0, str(ROOT / "background"))
+from trust import Dial, budget_for  # noqa: E402
+
+
+def test_dry_run_trust_flag_prints_the_dials_own_approval_bars(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    env = dict(os.environ)
+    env["HOME"] = str(home)
+    result = subprocess.run(
+        ["sh", str(INSTALL), "--dry-run", "--trust", "observer"],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    bars = budget_for(Dial.OBSERVER).approval_bars
+    assert f'autonomous = "{bars.autonomous}"' in result.stdout
+    assert 'autonomous = "none"' in result.stdout

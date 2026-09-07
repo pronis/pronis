@@ -2,18 +2,18 @@
 # hai-install — the one command that turns a fresh Ubuntu user account into a
 # HAI OS box. No sudo: everything it writes is under $HOME.
 #
-#   machine/install/install.sh --dry-run   # print every action, execute none
-#   machine/install/install.sh             # do it
+#   machine/install/install.sh --dry-run                  # print, execute nothing
+#   machine/install/install.sh --trust observer|assistant|partner  # do it
+#   machine/install/install.sh                             # do it (--trust assistant)
+#
+# --trust chooses the autonomy preset once, the run that first writes the
+# engine config; change it later by hand, not by a different --trust.
 #
 # What it leaves behind, and nothing else the owner must learn:
-#
 #   one command   this script
-#   one config    ~/.config/hai/token, the shared local secret, plus the engine
-#                 file ~/.openjarvis/config.toml it writes for you
+#   one config    ~/.config/hai/token, plus ~/.openjarvis/config.toml
 #   one status    machine/doctor/hai-doctor, run last and printed here
-#
-# Idempotent: a second run re-syncs the same locked dependencies and reports
-# "unchanged" for the token, the engine config and the units.
+# Idempotent: safe to re-run — reports "unchanged" for token, config, units.
 set -eu
 unset DISPLAY WAYLAND_DISPLAY
 
@@ -35,11 +35,19 @@ ENGINE_CONFIG="$HOME/.openjarvis/config.toml"
 PROXY="http://127.0.0.1:18701"
 
 DRY=0
-for arg in "$@"; do
-  case "$arg" in
-    --dry-run) DRY=1 ;;
+TRUST=assistant
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1; shift ;;
+    --trust)
+      shift
+      case "${1:-}" in
+        observer|assistant|partner) TRUST="$1" ;;
+        *) echo "hai-install: --trust needs observer, assistant, or partner" >&2; exit 2 ;;
+      esac
+      shift ;;
     -h|--help) sed -n '2,16p' "$0" | cut -c3- ; exit 0 ;;
-    *) echo "hai-install: unknown option: $arg (try --help)" >&2; exit 2 ;;
+    *) echo "hai-install: unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
 
@@ -59,7 +67,7 @@ run() {
 }
 
 [ "$DRY" = 1 ] && echo "hai-install: DRY RUN — nothing below is executed"
-echo "hai-install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai"
+echo "hai-install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST"
 
 # --------------------------------------------------------------------------
 step "1/6  tools"
@@ -123,8 +131,17 @@ step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
 
 PLUGIN_MODULES='["hai_context.memory.plugin", "hai_senses.plugin", "matrix.plugin"]'
+# The dial's approval bars, rendered by the one place they are allowed to
+# live (background/trust.py) — never a second copy of the table in shell.
+SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '
+import sys
+from trust import Dial, security_toml
+sys.stdout.write(security_toml(Dial(sys.argv[1])))
+' "$TRUST")"
 
+FRESH_CONFIG=0
 if [ ! -f "$ENGINE_CONFIG" ]; then
+  FRESH_CONFIG=1
   run "mkdir -p $(dirname "$ENGINE_CONFIG")"
   # hai-context/examples/config.toml is where this block comes from; only the
   # hop itself is written here, so the file stays one screen for a cold reader.
@@ -144,6 +161,12 @@ host = \"$PROXY\"
 [plugins]
 modules = $PLUGIN_MODULES
 TOML"
+  # The file is ours, just created — append is completing it, not editing a
+  # hand-maintained one, so this is the one case that writes unconditionally.
+  run "cat >> $ENGINE_CONFIG <<'TOML'
+
+$SECURITY_TOML
+TOML"
 else
   if grep -q '18701' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already points the engine at $PROXY — unchanged"
@@ -161,6 +184,19 @@ else
     note "    [plugins]"
     note "    modules = $PLUGIN_MODULES"
   fi
+  if grep -q '^\[security\.approval_policy\]' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already has a [security.approval_policy] section — unchanged"
+  else
+    note "$ENGINE_CONFIG exists and has no [security.approval_policy] section — not overwritten."
+    note "Add this to it by hand, then re-run:"
+    printf '%s\n' "$SECURITY_TOML" | while IFS= read -r line; do note "    $line"; done
+  fi
+fi
+
+if [ "$FRESH_CONFIG" = 1 ]; then
+  # The dial is chosen once, on the run that creates the engine config; a
+  # later --trust never rewrites it out from under a hand edit.
+  run "sed -i 's/^dial = .*/dial = \"$TRUST\"/' $ROOT/background/dream.toml"
 fi
 
 # --------------------------------------------------------------------------
