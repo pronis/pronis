@@ -105,7 +105,10 @@ class TickConfig:
 
     conductor_path: Path
     review_dir: Path
-    cost_ceiling_usd: float = 0.25
+    #: None means "no override was given" — resolved from the dial's table
+    #: entry in `__post_init__`. A plain float default couldn't tell that
+    #: apart from an owner who actually asked for that number.
+    cost_ceiling_usd: float | None = None
     afk_minutes: float = 10.0
     spec_search_every_k: int = 6
     wrap_timeout_s: float = 120.0
@@ -114,16 +117,18 @@ class TickConfig:
     approval_rate_alarm: float = APPROVAL_RATE_ALARM
     approval_rate_min_samples: int = APPROVAL_RATE_MIN_SAMPLES
     #: R7/R9's single owner-facing knob. `cost_ceiling_usd` above stays the
-    #: field the ledger actually reads; `from_dial` is what fills it so no
+    #: field the ledger actually reads; the dial is what fills it so no
     #: caller has to know the table.
     dial: Dial = Dial.ASSISTANT
     daily_token_soft_ratio: float = SOFT_BUDGET_RATIO
 
+    def __post_init__(self) -> None:
+        if self.cost_ceiling_usd is None:
+            object.__setattr__(self, "cost_ceiling_usd", budget_for(self.dial).per_tick_ceiling_usd)
+
     @classmethod
     def from_dial(cls, dial: Dial, *, conductor_path: Path, review_dir: Path, **overrides: Any) -> "TickConfig":
         """The one config path R7/R9 asks for: set the dial, get every ceiling."""
-        budget = budget_for(dial)
-        overrides.setdefault("cost_ceiling_usd", budget.per_tick_ceiling_usd)
         return cls(conductor_path=conductor_path, review_dir=review_dir, dial=dial, **overrides)
 
 
