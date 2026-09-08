@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """``haictl status`` — one line per HAI OS service, degraded state visible,
 never silent (PRD R12). ``systemctl --user`` gives process state; a short GET
 against each service's own health path (or, for a WS-only endpoint with none,
@@ -48,6 +49,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/health"),
     ServiceCheck("surface gateway", "hai-surface.service", "http://127.0.0.1:18700/"),
     ServiceCheck("senses daemon", "hai-senses.service", "http://127.0.0.1:18702/healthz"),
+    ServiceCheck("cockpit page", "hai-cockpit.service", "http://127.0.0.1:18704/"),
     ServiceCheck("senses: activitywatch", "hai-senses-activitywatch.service"),
     ServiceCheck("senses: watchdog", "hai-senses-watchdog.service"),
     ServiceCheck("senses: dbus notify", "hai-senses-dbus-notify.service"),

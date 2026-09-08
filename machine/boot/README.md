@@ -49,6 +49,7 @@ auto-run or gated on here.
 | `hai-gateway.service` | `jarvis serve` (EvolveJarvis) | `:8000` | `GET /health` |
 | `hai-surface.service` | `hai-surface` (AG-UI gateway) | `:18700` | plain reachability (WS-only, no health path) |
 | `hai-senses.service` | `hai-senses` (ingest door) | `:18702` | `GET /healthz` (unauthenticated probe still gets a response, which is all a status check needs) |
+| `hai-cockpit.service` | `python3 -m http.server` over `hai-surface/cockpit/` (and `avatar/`, a symlink inside it) | `:18704` | `GET /` (the page itself) |
 | `hai-senses-activitywatch.service` | `python -m adapters.activitywatch` | — | systemd state only |
 | `hai-senses-watchdog.service` | `python -m adapters.watchdog` | — | systemd state only |
 | `hai-senses-dbus-notify.service` | `python adapters/dbus_notify.py` | — | systemd state only |
@@ -57,7 +58,8 @@ auto-run or gated on here.
 
 Ordering: `hai-context` and `hai-gateway` both `Wants=`/`After=` `hai-llama-server`
 (the one confirmed local model backend); `hai-surface` the same against
-`hai-gateway`; the three senses adapters `Requires=`/`After=` `hai-senses`
+`hai-gateway`, and `hai-cockpit` the same against `hai-surface`; the three
+senses adapters `Requires=`/`After=` `hai-senses`
 and are `PartOf=` it (stop when it stops). Every long-running unit is
 `Restart=on-failure`; `ExecStartPost` runs `wait-healthy.sh` against the
 service's own port so a process that starts but never opens it fails the

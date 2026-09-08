@@ -108,6 +108,9 @@ PARTS: tuple[Part, ...] = (
          unit="hai-context.service", auth=True),
     Part("senses :18702", "http", "http://127.0.0.1:18702/healthz",
          unit="hai-senses.service", strict=False, auth=True),
+    Part("cockpit :18704", "http", "http://127.0.0.1:18704/", unit="hai-cockpit.service",
+         note="stdlib static root for cockpit/ and avatar/ — no token of its own, the "
+              "page carries one to the socket on :18700"),
     Part("voice", "import", "~/Documents/GitHub/hai-os/hai-voice/src", wired=False,
          module="hai_voice", call=_check_voice,
          note="per-call CLI and an idle-triggered batch job — no port, no daemon, no call site yet"),

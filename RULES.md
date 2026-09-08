@@ -52,7 +52,8 @@ conductor tasks commit as evidence, always).
   you need: stop, report blocked with the reason. Lanes integrate over the contracts
   at runtime, not over imports across lane dirs.
 - Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses
-  ingest `:18702`. The v0.3 prototype's `18789/3001/3002` stay untouched.
+  ingest `:18702`, cockpit static root `:18704`. The v0.3 prototype's `18789/3001/3002`
+  stay untouched.
 - The local model backend (`llama-server`) listens on `18703`, and no HAI process
   may take a port OpenJarvis's engine registry probes by default (`8080` is `mlx`'s,
   `30000` `sglang`'s, `11434` `ollama`'s, …): discovery finds the backend there,

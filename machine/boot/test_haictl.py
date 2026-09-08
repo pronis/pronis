@@ -197,6 +197,7 @@ def test_every_registered_unit_check_covers_all_real_services():
         "gateway",
         "surface gateway",
         "senses daemon",
+        "cockpit page",
         "senses: activitywatch",
         "senses: watchdog",
         "senses: dbus notify",
