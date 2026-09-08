@@ -12,6 +12,12 @@ conductor tasks commit as evidence, always).
   dropped 2026-09-04 when the repo went off GitHub and became a Syncthing folder —
   its per-checkout state lived inside the synced `.git` while its working directory
   sat outside every synced folder, which cannot be coherent across the two boxes.
+  The directory is still on disk at `~/Documents/GitHub/.wt` — 2.7 GB, no longer
+  registered by `git worktree list`, and stale source rather than a stale path: it
+  has no `security/secret_proxy.py` and an `engine/_discovery.py` from before the
+  NIM cloud-endpoint guard. hai-senses and hai-research resolved `openjarvis` from
+  it until 2026-09-08, so both were validated against that older tree. Nothing
+  depends on it now; deleting it is the owner's call.
   `main` still tracks upstream and is a strict ancestor of `evolve`; fast-forward it
   without switching branches — `git fetch upstream && git update-ref refs/heads/main
   upstream/main`. Never check out `main` and leave it checked out.

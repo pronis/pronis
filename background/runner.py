@@ -34,8 +34,16 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dream_tick import CostLedger, GateConfigError, TickBlocked, check_gates, load_gate_adapters
-from machine.doctor.doctor import DEFAULT_TOKEN_FILE, read_token
-from trust import Dial, budget_for, daily_budget_mode
+
+# The siblings above import by bare name because this runs with `background/` as
+# the working directory; `machine.` needs the repo root as well, and nothing put
+# it there. hai-scheduler.service has failed on that import every time it fired
+# -- `ModuleNotFoundError: No module named 'machine'` -- which is why
+# `jobs_last_run.json` has never existed and the background lane has never run.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from machine.doctor.doctor import DEFAULT_TOKEN_FILE, read_token  # noqa: E402
+from trust import Dial, budget_for, daily_budget_mode  # noqa: E402
 
 #: A manifest entry naming anything else fails to load, loud, rather than
 #: silently never firing. Supported shape is "idle" (gated, offered whenever
