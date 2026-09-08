@@ -26,6 +26,43 @@ default, served on `:18703` since 2026-09-08, or the ≤2GB B5 plumbing GGUF
 for a smoke test. Nothing here starts that server;
 point `--base-url` at one already running.
 
+## `throughput.py` — how fast the backend serves a coding-sized prompt
+
+The three tasks above score answers. This one scores speed, and it is a
+separate script rather than a fourth task because a tokens-per-second figure
+has no pass mark this repo has agreed on; `run.py`'s exit code counts failing
+tasks, and putting a measurement in it would invent a threshold.
+
+It sends one request whose prompt is filled with repeated source code to the
+requested size, and reports the two rates llama.cpp itself measured for that
+request — the prompt-evaluation pass and generation — out of the `timings`
+object llama-server returns beside `choices`. Nothing here times the call
+with its own clock, because only the server can tell the two phases apart.
+An endpoint that answers without a `timings` object, and an endpoint that is
+not listening at all, both exit non-zero with one line saying so; neither
+prints a number.
+
+    python machine/evals/throughput.py --base-url http://127.0.0.1:18703
+
+`--base-url` defaults to the local backend, where no token is needed. Point
+it at `http://127.0.0.1:18701` with `--api-key` to measure the same model
+through `hai-context` instead, and pay the proxy's own overhead in the wall
+figure. `--prompt-tokens` defaults to 24,235, the size DECISIONS.md B.18
+measured, so a later run is comparable to the two results recorded there:
+
+| | prompt eval | generation |
+|---|---|---|
+| CPU build | 38.19 tok/s | 3.47 tok/s |
+| Vulkan, RTX 4050 | 1068.56 tok/s | 29.11 tok/s |
+
+Every prompt begins with a fresh random line. That is not decoration:
+llama-server chooses a slot by longest common prefix and skips the tokens it
+already holds, so a repeated byte-identical prompt would report a
+prompt-evaluation speed nobody paid for. The report prints how many tokens
+came from that cache anyway, and how many tokens the server actually saw —
+the target is reached by repeating a block whose token count was measured
+against Nemotron 3 Nano's tokenizer, so another model lands slightly off it.
+
 ## Open decision: judge model
 
 Blueprint slot 12 item 3 costs one judge model for the eval loop. These

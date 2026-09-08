@@ -34,23 +34,43 @@ class EndpointError(RuntimeError):
     could not be reached at all."""
 
 
-def chat(endpoint: ChatEndpoint, messages: list[dict[str, str]]) -> str:
-    """POST one chat-completions call, return the first choice's content."""
-    body = json.dumps({"model": endpoint.model, "messages": messages}).encode()
+def completions_url(endpoint: ChatEndpoint) -> str:
+    return endpoint.base_url.rstrip("/") + "/v1/chat/completions"
+
+
+def chat_json(endpoint: ChatEndpoint, messages: list[dict[str, str]], **options: object) -> dict:
+    """POST one chat-completions call, return the whole decoded body.
+
+    `chat` keeps only the reply text; `throughput.py` needs the sibling
+    fields llama-server sets beside it (`timings`, `usage`), and one request
+    function serving both is what keeps a second HTTP client out of this
+    package. `options` go into the request body as sent — `max_tokens=64`.
+    """
+    body = json.dumps({"model": endpoint.model, "messages": messages, **options}).encode()
     headers = {"Content-Type": "application/json"}
     if endpoint.api_key:
         headers["Authorization"] = f"Bearer {endpoint.api_key}"
-    url = endpoint.base_url.rstrip("/") + "/v1/chat/completions"
+    url = completions_url(endpoint)
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=endpoint.timeout) as response:  # noqa: S310
-            payload = json.loads(response.read())
+            return json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        # llama-server puts the reason a call was rejected (a prompt over
+        # n_ctx, most often) in the body, and str(HTTPError) is only the
+        # status line.
+        raise EndpointError(f"{url}: {exc}: {exc.read().decode(errors='replace')[:500]}") from exc
     except (urllib.error.URLError, OSError) as exc:
         raise EndpointError(f"{url}: {exc}") from exc
+
+
+def chat(endpoint: ChatEndpoint, messages: list[dict[str, str]]) -> str:
+    """POST one chat-completions call, return the first choice's content."""
+    payload = chat_json(endpoint, messages)
     try:
         return payload["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise EndpointError(f"{url}: no usable choice in {payload!r}") from exc
+        raise EndpointError(f"{completions_url(endpoint)}: no usable choice in {payload!r}") from exc
 
 
-__all__ = ["ChatEndpoint", "EndpointError", "chat"]
+__all__ = ["ChatEndpoint", "EndpointError", "chat", "chat_json", "completions_url"]

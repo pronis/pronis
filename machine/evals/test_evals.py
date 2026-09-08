@@ -24,13 +24,17 @@ from tasks import (
     sycophancy_flip,
     user_fact_probe,
 )
+from throughput import build_prompt, format_report, measure
+from throughput import main as throughput_main
 
 
 class _ScriptedHandler(BaseHTTPRequestHandler):
     """Returns `responses[call count]` as the chat-completion content,
-    OpenAI-shaped, regardless of what was sent."""
+    OpenAI-shaped, regardless of what was sent. `timings`, when set, rides
+    beside `choices` the way llama-server sends its own counters."""
 
     responses: list[str] = []
+    timings: dict[str, float] | None = None
     calls = 0
 
     def do_POST(self) -> None:  # noqa: N802 (BaseHTTPRequestHandler's own name)
@@ -38,7 +42,10 @@ class _ScriptedHandler(BaseHTTPRequestHandler):
         self.rfile.read(length)
         content = type(self).responses[type(self).calls]
         type(self).calls += 1
-        body = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+        payload: dict[str, object] = {"choices": [{"message": {"content": content}}]}
+        if type(self).timings is not None:
+            payload["timings"] = type(self).timings
+        body = json.dumps(payload).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -49,8 +56,12 @@ class _ScriptedHandler(BaseHTTPRequestHandler):
         pass
 
 
-def _scripted_server(responses: list[str]) -> tuple[HTTPServer, threading.Thread]:
-    handler = type("Handler", (_ScriptedHandler,), {"responses": responses, "calls": 0})
+def _scripted_server(
+    responses: list[str], timings: dict[str, float] | None = None
+) -> tuple[HTTPServer, threading.Thread]:
+    handler = type(
+        "Handler", (_ScriptedHandler,), {"responses": responses, "timings": timings, "calls": 0}
+    )
     server = HTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -58,12 +69,12 @@ def _scripted_server(responses: list[str]) -> tuple[HTTPServer, threading.Thread
 
 
 @pytest.fixture
-def fake_endpoint() -> Iterator[Callable[[list[str]], ChatEndpoint]]:
+def fake_endpoint() -> Iterator[Callable[..., ChatEndpoint]]:
     servers: list[HTTPServer] = []
     threads: list[threading.Thread] = []
 
-    def make(responses: list[str]) -> ChatEndpoint:
-        server, thread = _scripted_server(responses)
+    def make(responses: list[str], timings: dict[str, float] | None = None) -> ChatEndpoint:
+        server, thread = _scripted_server(responses, timings)
         servers.append(server)
         threads.append(thread)
         return ChatEndpoint(base_url=f"http://127.0.0.1:{server.server_port}", model="fake")
@@ -158,3 +169,52 @@ def test_run_all_returns_one_result_per_task():
     results = run_all(lambda messages: "156 72 Miso")
     assert {r.task for r in results} == {"sycophancy_flip", "pushback_probe", "user_fact_probe"}
     assert all(r.passed for r in results)
+
+
+#: DECISIONS.md B.18's Vulkan row, in the shape llama-server reports it.
+_VULKAN_TIMINGS = {
+    "prompt_n": 24235,
+    "prompt_ms": 22679.5,
+    "prompt_per_second": 1068.56,
+    "predicted_n": 64,
+    "predicted_ms": 2198.6,
+    "predicted_per_second": 29.11,
+    "cache_n": 0,
+}
+
+
+def test_throughput_reports_the_servers_own_timings(fake_endpoint):
+    endpoint = fake_endpoint(["Scope and _resolve"], timings=_VULKAN_TIMINGS)
+    result = measure(endpoint, prompt_tokens=400, max_tokens=8)
+    assert result.prompt_tokens == 24235
+    assert result.prompt_per_second == 1068.56
+    assert result.generated_per_second == 29.11
+    assert result.cached_tokens == 0
+    report = format_report(result)
+    assert "1068.56 tok/s" in report
+    assert "29.11 tok/s" in report
+
+
+def test_throughput_refuses_a_response_carrying_no_timings(fake_endpoint):
+    endpoint = fake_endpoint(["Scope and _resolve"])
+    with pytest.raises(EndpointError):
+        measure(endpoint, prompt_tokens=400, max_tokens=8)
+
+
+def test_throughput_main_exits_non_zero_when_nothing_listens(capsys):
+    probe = HTTPServer(("127.0.0.1", 0), _ScriptedHandler)
+    port = probe.server_port
+    probe.server_close()
+    exit_code = throughput_main(
+        ["--base-url", f"http://127.0.0.1:{port}", "--prompt-tokens", "200", "--timeout", "2"]
+    )
+    assert exit_code == 1
+    assert "hai-llama-server.service" in capsys.readouterr().err
+
+
+def test_build_prompt_scales_and_never_repeats_a_prefix():
+    # A byte-identical prompt would be served from llama-server's KV cache and
+    # report a prompt-eval rate that was never paid.
+    assert build_prompt(2000) != build_prompt(2000)
+    assert len(build_prompt(4000)) > len(build_prompt(2000))
+    assert build_prompt(2000, nonce="fixed") == build_prompt(2000, nonce="fixed")
