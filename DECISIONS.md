@@ -262,6 +262,30 @@ environment.
 
 **Who:** any owner.
 
+### B.15 When the eight old sidecar directories get deleted
+
+**Today:** the 2026-09-08 relocation copied the sidecar repos into `hai-os/`
+rather than moving them, so a second copy of each still sits at its old path
+under `~/Documents/GitHub/`. Those eight copies were removed from Syncthing on
+2026-09-08 by `scripts/unshare-old-sidecar-folders.sh`, which leaves the
+directories untouched on disk and writes the removed folder blocks to
+`~/.local/state/syncthing/removed-folders-<date>.xml` so re-sharing is a paste.
+They are a rollback copy and nothing else: no service, unit, config or venv
+points at them any more, five of the eight are one commit behind the copy inside
+`hai-os/`, and none of them holds work the new copy lacks. Keeping them costs
+872 MB, most of it EvolveJarvis, and neither copy holds an ignored config
+file (`local.env`, `.env`, `config.toml`) the other lacks.
+
+**Alternative:** delete them once the composition has run a while from its new
+home and the other box has been migrated too — at which point the git remotes,
+not the directories, are the rollback.
+
+**Deferred 2026-09-08 by the owner:** keep them as a rollback copy. Revisit once
+the other box is migrated and `hai.target` has come up clean from the new
+layout for a few days.
+
+**Who:** any owner.
+
 ## C. Contract questions still unanswered
 
 These came out of building against the specs and change the specs themselves,
