@@ -729,7 +729,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
     ══════════════════════════════════════════ -->
     <section id="home" class="section active">
     <div class="inner">
-      <div class="sec-lbl">v0.3 prototype</div>
+      <div class="sec-lbl">v0.3 architecture · a running composition</div>
       <h1 style="font-size:38px;font-weight:300;letter-spacing:-0.5px;margin-bottom:6px;">HAI OS</h1>
       <p style="font-size:17px;color:var(--text-muted);margin-bottom:22px;font-weight:400;">
         A locally-run cognitive AI operating system.
@@ -757,8 +757,8 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
       <div class="g3" style="margin-bottom:30px;">
         <div class="card tl">
           <div class="c-lbl">Core Model</div>
-          <div class="c-title">Gemma 4 2B and family</div>
-          <div class="c-body">System 1 fast inference. Small model + right context outperforms a large model without one, especially with memory and search tools.</div>
+          <div class="c-title">Nemotron 3 Nano</div>
+          <div class="c-body">Decided 2026-09-04, replacing the Gemma 4 family named here before — neither Gemma build was ever installed. This machine loads Qwen3 0.6B (Q8_0) today. System 1 fast inference. Small model + right context outperforms a large model without one, especially with memory and search tools.</div>
         </div>
         <div class="card tl">
           <div class="c-lbl">LLM Brain</div>
@@ -772,7 +772,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         </div>
       </div>
       <p style="margin-bottom:8px;">
-        Everything runs on your hardware, with cloud as backup for extra power if wanted. The AI backend is <strong>llama.cpp</strong>, wrapping <strong>OpenJarvis</strong> as the LLM brain with a personality layer on top: somatic markers, multi-channel messaging, voice I/O, and a React/Tauri dashboard with a Rive avatar.
+        Everything runs on your hardware, with cloud as backup for extra power if wanted. The AI backend is <strong>llama.cpp</strong>, wrapping <strong>OpenJarvis</strong> as the LLM brain with a personality layer on top: somatic markers, multi-channel messaging, voice I/O, and a browser cockpit of plain HTML and JavaScript — no framework, deliberately — carrying an avatar with an SVG face and a Rive body.
       </p>
       <p style="margin-bottom:28px;">
         Add a memory system, an alignement system, security... Feels like a lot? Don't worry, everything working and complete from the get-go, and ready to connect to different modules per preferences. Just follow along this presentation to see if this makes sense to you.
@@ -814,6 +814,11 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 
       <h2>What HAI OS Augments — A Human Map</h2>
       <p style="margin-bottom:14px;">Every module maps to something humans already do — but constrained by biology, time, or fragmentation.</p>
+      <p style="margin-bottom:14px;color:var(--text-dim);font-size:13px;"><strong>This is the map of
+        intent, not a component list.</strong> Some of these run today, some are a directory with a
+        contract and no caller, and some are a sentence. Which is which is
+        <a href="#" onclick="go('built');return false;">What Runs Today</a>, and that section is the
+        only place on this page where a status claim is measured rather than intended.</p>
 
       <div class="tw">
         <table>
@@ -850,18 +855,27 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
       <p class="sec-sub">Everything you need to run HAI OS on your hardware.</p>
 
       <div class="hq am" style="font-style:normal;">
-        <strong>Read this first (note added 2026-09-06).</strong> The architecture diagram,
-        the port table and the directory list further down this section describe the
-        <em>v0.3 prototype</em>, which is archived and no longer extended. The system that
-        actually runs today is a different arrangement with different ports, and it is
-        described in <a href="#" onclick="go('built');return false;">What Runs Today</a>.
-        The requirements, GPU guidance and model notes immediately below still apply.
+        <strong>Read this first (rewritten 2026-09-08).</strong> This section used to
+        describe the archived <em>v0.3 prototype</em> throughout — its ports, its directories,
+        its start commands — while presenting them as the system. The port table, the model
+        notes, the requirements, the start commands and the subproject list have now been
+        replaced with what this machine actually runs, measured the same day. What is
+        <em>not</em> corrected is the architecture diagram below: its channels-and-dashboard
+        topology is the prototype's, kept because the drawing is still a fair picture of the
+        idea. The running arrangement is drawn properly in
+        <a href="#" onclick="go('built');return false;">What Runs Today</a>, and the
+        prototype itself lives read-only at <code>~/Documents/GitHub/nexus</code>.
       </div>
 
 
       <h2>Quick Start</h2>
-      <pre>bash hai-setup.sh</pre>
-      <p style="margin-bottom:22px;">Auto-detects your hardware and adjusts accordingly. Run it anytime — it skips already-installed items.</p>
+      <pre>bash machine/install/install.sh --trust assistant</pre>
+      <p style="margin-bottom:22px;">Idempotent — run it again and it reports what is already
+        in place rather than redoing it. On a fresh config it writes the engine settings, the
+        plugin and channel pair, and the approval-policy bars for the trust level you name;
+        on a config that already exists it prints those blocks for you to paste in rather than
+        overwriting your file. <code>--trust</code> defaults to <code>assistant</code>, which
+        is what this machine runs.</p>
 
       <h2>Requirements</h2>
       <div class="tw">
@@ -870,15 +884,21 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
           <tbody>
             <tr><td><strong>OS</strong></td><td>Debian 12 / Ubuntu 22.04</td><td style="color:var(--text-muted)">Any Debian-based distro. Python 3.12 requires the deadsnakes PPA on Ubuntu 22.04.</td></tr>
             <tr><td><strong>RAM</strong></td><td>8 GB</td><td style="color:var(--text-muted)">16 GB recommended for 7B+ models</td></tr>
-            <tr><td><strong>Python</strong></td><td>3.12</td><td style="color:var(--text-muted)">Required for core</td></tr>
-            <tr><td><strong>Node.js</strong></td><td>22 LTS</td><td style="color:var(--text-muted)">Required for channels</td></tr>
-            <tr><td><strong>AI inference</strong></td><td>llama.cpp</td><td style="color:var(--text-muted)">Local GPU or remote Ollama endpoint</td></tr>
+            <tr><td><strong>Python</strong></td><td>3.12</td><td style="color:var(--text-muted)">Everything under <code>machine/</code>, <code>background/</code> and <code>memory/</code> runs under the engine fork's own venv</td></tr>
+            <tr><td><strong>Node.js</strong></td><td>not required</td><td style="color:var(--text-muted)">The cockpit is static HTML and JavaScript, served by the standard library's <code>http.server</code>. No bundler, no toolchain</td></tr>
+            <tr><td><strong>AI inference</strong></td><td>llama.cpp</td><td style="color:var(--text-muted)"><code>llama-server</code> on <code>:18703</code>, CPU-only by default — nothing in the composition may depend on the GPU</td></tr>
           </tbody>
         </table>
       </div>
 
       <h2>GPU Requirements</h2>
-      <p style="margin-bottom:10px;">A GPU is optional — you can point HAI OS at a remote Ollama server instead.</p>
+      <p style="margin-bottom:10px;">A GPU is optional, and this machine has never used one: the
+        model backend is <code>llama-server</code> on CPU, and nothing in the composition may
+        depend on a GPU being present. The table below is sizing guidance for someone choosing
+        hardware — it is a rough map of what fits in what, not a list of models anything here
+        loads. What this box actually runs is in <a href="#" onclick="go('built');return false;">What
+        Runs Today</a>, and the sizes are what <code>machine/install/model-backend.sh</code>
+        will fetch for you.</p>
       <div class="tw">
         <table>
           <thead><tr><th>VRAM</th><th>What runs well</th><th>Recommended GPUs</th></tr></thead>
@@ -891,14 +911,14 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         </table>
       </div>
 
-      <h2>Recommended Models</h2>
+      <h2>Models</h2>
+      <p style="margin-bottom:14px;">The six cards that stood here named models this machine
+        has never loaded, one of them a Gemma build the engine config itself records as never
+        installed. What is true instead:</p>
       <div class="g3" style="margin-bottom:22px;">
-        <div class="card" style="padding:14px"><div class="c-lbl">Research</div><div class="c-title" style="font-size:13px">lucy1.7B</div></div>
-        <div class="card" style="padding:14px"><div class="c-lbl">Code</div><div class="c-title" style="font-size:13px">Qwen 2.5 7B Instruct</div></div>
-        <div class="card" style="padding:14px"><div class="c-lbl">Code (fast)</div><div class="c-title" style="font-size:13px">qwen3-vi:4b-instruct</div></div>
-        <div class="card" style="padding:14px"><div class="c-lbl">General</div><div class="c-title" style="font-size:13px">phi3.5:3.8b</div></div>
-        <div class="card" style="padding:14px"><div class="c-lbl">Power / System 1</div><div class="c-title" style="font-size:13px">gemma4 e2b</div></div>
-        <div class="card" style="padding:14px"><div class="c-lbl">Flexible</div><div class="c-title" style="font-size:13px">ministral 3 3b</div></div>
+        <div class="card gn" style="padding:14px"><div class="c-lbl">Decided default</div><div class="c-title" style="font-size:13px">Nemotron 3 Nano</div><div class="c-body" style="font-size:12px;">2026-09-04 — the 4B edge variant as the runs-anywhere default, Nano Omni where vision and voice are wanted.</div></div>
+        <div class="card gn" style="padding:14px"><div class="c-lbl">Loaded right now</div><div class="c-title" style="font-size:13px">Qwen3 0.6B Q8_0</div><div class="c-body" style="font-size:12px;">What <code>llama-server</code> is actually serving on <code>:18703</code>, and what the engine config names as both default and fallback.</div></div>
+        <div class="card am" style="padding:14px"><div class="c-lbl am">Anything paid</div><div class="c-title" style="font-size:13px">One lane, by purpose</div><div class="c-body" style="font-size:12px;">Never the engine's choice: a fixed purpose-to-model table in hai-context, a purpose it does not know refused outright. See What Runs Today, item 2.</div></div>
       </div>
 
       <div class="divider"></div>
@@ -923,7 +943,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
               <div class="arch-node-name">channels</div>
               <div class="arch-node-tech">Node.js · Channel connectors → HAIMessage</div>
             </div>
-            <code class="arch-port">:3001</code>
+            <code class="arch-port">:3001 <span style="opacity:.7">· v0.3</span></code>
           </div>
           <div class="arch-node-sub">EventBus broadcasts inbound events to the Python bridge</div>
         </div>
@@ -960,9 +980,9 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
               <div class="arch-node-name">OpenJarvis Gateway</div>
               <div class="arch-brain-badge">⬡ HAI OS Brain</div>
             </div>
-            <code class="arch-port vi">:18789</code>
+            <code class="arch-port vi">:8000</code>
           </div>
-          <div class="arch-node-sub" style="margin-top:10px;">Ollama model cascade · Gemma 4 family</div>
+          <div class="arch-node-sub" style="margin-top:10px;">llama.cpp · Nemotron 3 Nano decided, Qwen3 0.6B loaded</div>
           <div class="arch-models">
             <div class="arch-model"><strong>System 1</strong> · 2B — fast, System 1 thinking</div>
             <div class="arch-model"><strong>System 2</strong> · 27B — thorough, deep reasoning</div>
@@ -982,7 +1002,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
           <div class="card gn arch-node">
             <div class="arch-node-head">
               <div class="arch-node-name">Dashboard WS</div>
-              <code class="arch-port gn">:3002</code>
+              <code class="arch-port gn">:3002 <span style="opacity:.7">· v0.3</span></code>
             </div>
             <div class="arch-node-sub">React + Rive avatar live feed</div>
           </div>
@@ -991,54 +1011,59 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
       </div>
 
       <h2>Services &amp; Ports</h2>
+      <p style="margin-bottom:12px;">Measured 2026-09-08 with <code>ss</code> and <code>systemctl --user</code>. Every one of them binds <code>127.0.0.1</code> and nothing else; <code>hai.target</code> is enabled and brings the first five up at login.</p>
       <div class="tw">
         <table>
           <thead><tr><th>Service</th><th>Port</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><strong>Ollama/llama.cpp</strong></td><td><code>11434</code></td><td style="color:var(--text-muted)">Local LLM inference</td></tr>
-            <tr><td><strong>OpenJarvis gateway</strong></td><td><code>18789</code></td><td style="color:var(--text-muted)">LLM brain WebSocket</td></tr>
-            <tr><td><strong>channels</strong></td><td><code>3001</code></td><td style="color:var(--text-muted)">REST + WS for Discord/Slack/WhatsApp</td></tr>
-            <tr><td><strong>Dashboard WS</strong></td><td><code>3002</code></td><td style="color:var(--text-muted)">React/Rive frontend feed</td></tr>
+            <tr><td><strong>EvolveJarvis gateway</strong> <span style="color:var(--text-dim);font-size:12px;">jarvis serve</span></td><td><code>8000</code></td><td style="color:var(--text-muted)">The core. OpenAI-compatible API; the fork of OpenJarvis on branch <code>evolve</code></td></tr>
+            <tr><td><strong>hai-surface</strong></td><td><code>18700</code></td><td style="color:var(--text-muted)">Spec 1 — AG-UI over WebSocket. Reads the event stream, relays completions</td></tr>
+            <tr><td><strong>hai-context</strong></td><td><code>18701</code></td><td style="color:var(--text-muted)">OpenAI <code>/v1</code> proxy — the egress fence every outbound call crosses</td></tr>
+            <tr><td><strong>hai-senses</strong></td><td><code>18702</code></td><td style="color:var(--text-muted)">Spec 2 — ambient ingest, EXTERNAL taint stamped at the door</td></tr>
+            <tr><td><strong>llama.cpp</strong> <span style="color:var(--text-dim);font-size:12px;">llama-server</span></td><td><code>18703</code></td><td style="color:var(--text-muted)">Local model backend, hai-context's upstream. Deliberately not on 8080 — see What Runs Today, item 1</td></tr>
+            <tr><td><strong>hai-cockpit</strong></td><td><code>18704</code></td><td style="color:var(--text-muted)">Static root over <code>hai-surface/cockpit/</code>. <span class="badge bam">Unit not installed</span> — nothing listens here today</td></tr>
           </tbody>
         </table>
       </div>
 
       <h2>Subprojects</h2>
-      <div class="tw">
-        <table>
-          <thead><tr><th>Directory</th><th>What it does</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr><td><code>channels/</code></td><td style="color:var(--text-muted)">TypeScript channel connectors (Discord, Slack, WhatsApp)</td><td><span class="badge bgn">Active</span></td></tr>
-            <tr><td><code>core/</code></td><td style="color:var(--text-muted)">Python orchestrator — somatic markers, voice, gateway client</td><td><span class="badge bgn">Active</span></td></tr>
-            <tr><td><code>core/frontend/</code></td><td style="color:var(--text-muted)">React + Rive dashboard</td><td><span class="badge bam">Scaffolded</span></td></tr>
-            <tr><td><code>core/openjarvis-config/</code></td><td style="color:var(--text-muted)">OpenJarvis model config + system prompt</td><td><span class="badge bgn">Active</span></td></tr>
-          </tbody>
-        </table>
-      </div>
+      <p style="margin-bottom:22px;">The four directories listed here — <code>channels/</code>,
+        <code>core/</code>, <code>core/frontend/</code>, <code>core/openjarvis-config/</code> —
+        belonged to the archived prototype and were marked <em>Active</em> until 2026-09-08.
+        None of them is part of this composition. The real component list is one table in
+        <code>SYSTEM.md</code> and is walked through in
+        <a href="#" onclick="go('built');return false;">What Runs Today</a>; it is not copied
+        here, because two copies of a component table drift the moment one is edited.</p>
 
       <h2>Voice I/O</h2>
+      <p style="margin-bottom:12px;">Packages named here before were the prototype's shortlist.
+        hai-voice settled on a different set, and its engines are an opt-in install
+        (<code>uv sync --group live</code>) because they are ~1.5&nbsp;GB of wheels and weights
+        that every test replaces with stand-ins.</p>
       <div class="tw">
         <table>
-          <thead><tr><th>Option</th><th>Packages</th><th>Notes</th></tr></thead>
+          <thead><tr><th>Stage</th><th>Engine</th><th>Notes</th></tr></thead>
           <tbody>
-            <tr><td><strong>Online</strong></td><td><code>pip install openai</code></td><td style="color:var(--text-muted)">Whisper API + OpenAI TTS. Requires OPENAI_API_KEY.</td></tr>
-            <tr><td><strong>Local CPU</strong></td><td><code>faster-whisper RealtimeSTT piper-tts</code></td><td style="color:var(--text-muted)">Fully offline. Practical on capable hardware.</td></tr>
-            <tr><td><strong>Local GPU</strong></td><td><code>faster-whisper chatterbox-tts torchaudio</code></td><td style="color:var(--text-muted)">Best quality. Requires 6 GB+ VRAM. <strong>Chatterbox has emotion control</strong> — maps to somatic markers.</td></tr>
+            <tr><td><strong>Voice activity</strong></td><td><code>silero-vad</code></td><td style="color:var(--text-muted)">Decides where a turn begins and ends</td></tr>
+            <tr><td><strong>Speech to text</strong></td><td><code>sherpa-onnx</code></td><td style="color:var(--text-muted)">Chosen 2026-09-08 on a measured 54&nbsp;ms first partial against Vosk's 282&nbsp;ms. <code>faster-whisper</code> and <code>onnx-asr</code> stay installed as the batch alternatives</td></tr>
+            <tr><td><strong>Text to speech</strong></td><td><code>kokoro</code></td><td style="color:var(--text-muted)">Chunked, so a reply can be interrupted partway through</td></tr>
+            <tr><td><strong>Audio device</strong></td><td><code>parec</code> / <code>pacat</code></td><td style="color:var(--text-muted)">Raw PCM through PipeWire's Pulse layer — subprocesses rather than a binding, which keeps hai-voice's runtime dependency list empty. <span class="badge bam">Never yet run against real hardware</span></td></tr>
           </tbody>
         </table>
       </div>
 
       <h2>Starting Everything</h2>
-      <pre><span class="cm"># 1. Start OpenJarvis brain</span>
-cp core/openjarvis-config/config.toml ~/.openjarvis/config.toml
-cp system_prompt.md /data/nexus/openjarvis/system_prompt.md
-jarvis gateway --port 18789
+      <p style="margin-bottom:12px;">One target brings the composition up, and it is already
+        enabled — the five services above start at login and are running now. The three-step
+        recipe that stood here until 2026-09-08 belonged to the archived v0.3 prototype in
+        <code>~/Documents/GitHub/nexus</code>, which is read-only and never extended; running
+        it would have started a second system on the prototype's own ports.</p>
+      <pre><span class="cm"># bring the whole composition up (already enabled here)</span>
+systemctl --user enable --now hai.target
 
-<span class="cm"># 2. Start channel connectors (Discord / Slack / WhatsApp)</span>
-cd channels && npm run dev
-
-<span class="cm"># 3. Start core (voice + somatic markers + channels bridge)</span>
-cd core && python -m src.hai</pre>
+<span class="cm"># what is actually up, and what each one answers</span>
+systemctl --user status hai.target
+hai-doctor</pre>
       <p style="margin-top:28px;font-size:13px;color:var(--text-muted);">The per-module design — memory, personality, emotional awareness, the dashboard, and the rest — lives in the <a href="hai-os-blueprint.html">HAI OS Blueprint</a>, not on this page.</p>
     </div>
     </section>
@@ -1057,6 +1082,19 @@ cd core && python -m src.hai</pre>
         6 September 2026 — and then, on 7 September, ran as a set of ordinary system
         services on a real working machine for a day, which is where most of what follows
         was learnt.</p>
+      <div class="hq am" style="margin-bottom:20px;"><strong>Three things moved on 8 September,
+        after this was measured.</strong> The eight sidecars were moved inside hai-os as ordinary
+        directories, each keeping its own history — so a path written
+        <code>~/Documents/GitHub/hai-context</code> anywhere is now
+        <code>~/Documents/GitHub/hai-os/hai-context</code>, and the whole composition is one folder
+        to synchronise instead of nine. Speech recognition was decided by measurement rather than
+        by reading: sherpa-onnx returned a first partial in 54&nbsp;ms against the alternative's
+        282&nbsp;ms, so it is the live engine and the rest stay installed as batch alternatives.
+        And the perception queue described below now has a reader: the
+        channel scores every event it drains before delivering it, so a drop or an acknowledgement is
+        answered by the scorer alone and only the two bands that actually warrant attention reach the
+        conversation, as one sentence. It was switched off for the fourteen minutes between being
+        loaded and that scorer existing, when every watchdog tick became a chat turn.</div>
 
       <h2>The shape of the running system</h2>
       <p style="margin-bottom:14px;">HAI OS is not a single program. It is a small group of
@@ -1898,7 +1936,7 @@ cd core && python -m src.hai</pre>
       <h2>Progress trail</h2>
       <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
         <li style="margin-bottom:10px;">End every task by appending one line to <code>PROGRESS.md</code> at the root of the repo you worked in (create with a <code># Progress</code> heading if missing, then append-only): <code>- &lt;YYYY-MM-DD&gt; &lt;lane&gt; | &lt;task title&gt; | &lt;done/blocked&gt; | &lt;one-sentence result&gt; | &lt;commit hash&gt;</code> (The vault is read-only from a task's sandbox — verified RUN-26; conductor's own activity log covers the vault trail. Where an older task line says "vault line", this is what it means.)</li>
-        <li style="margin-bottom:10px;"><strong>The engine fork is a PUBLIC repo</strong> (<code>github.com/Hurleveur/EvolveJarvis</code>), so nothing describing HAI OS itself — lanes, batches, roadmap, threat model — belongs in it. Commit only code and tests there. Since 2026-09-01 <code>PATCHES.md</code> and <code>PROGRESS.md</code> are in its <code>.gitignore</code>: append to both as usual, never commit them, never <code>git add -f</code> them. Being ignored, they do not dirty the tree and do not fail the gate; they stay on disk for the next task and the batch report to read. Do not create <code>BATCH.md</code> or <code>THREAT_MODEL.md</code> there; those live in this repo.</li>
+        <li style="margin-bottom:10px;"><strong>The engine fork is the one repo written for publication</strong>, so nothing describing HAI OS itself — lanes, batches, roadmap, threat model — belongs in it. Commit only code and tests there. Since 2026-09-01 <code>PATCHES.md</code> and <code>PROGRESS.md</code> are in its <code>.gitignore</code>: append to both as usual, never commit them, never <code>git add -f</code> them. Being ignored, they do not dirty the tree and do not fail the gate; they stay on disk for the next task and the batch report to read. Do not create <code>BATCH.md</code> or <code>THREAT_MODEL.md</code> there; those live in this repo. The <code>github.com/Hurleveur/EvolveJarvis</code> remote this rule used to name is gone — checked 2026-09-08, the only remote left is <code>upstream</code>, the fork source <code>open-jarvis/OpenJarvis</code>, and none of the nine repos has an <code>origin</code>; they reach the other machine as one Syncthing folder. The rule stands regardless: it governs what may be written down, not what a push happens to reach today.</li>
         <li style="margin-bottom:10px;"><strong>No real name goes into the public fork</strong> — not a client, not a person. A fixture, a docstring, a test id or a guild name that carries one is a leak the gate does not catch. Use the placeholders already there: <code>alex</code>, <code>sam</code>, <code>Testing Guild</code>. The same goes for file names: the invariant suite is <code>tests/security/test_security_invariants.py</code>.</li>
         <li>Never write outside the repo you were given. Reading other repos is fine.</li>
       </ul>
@@ -2005,7 +2043,7 @@ cd core && python -m src.hai</pre>
 
       <h2>Development Phases</h2>
       <div class="timeline" style="margin-bottom:30px;">
-        <div class="tl-item"><div class="tl-phase">Phase 1</div><div class="tl-title">Secure Core</div><div class="tl-desc">Identity + auth on the gateway (localhost bind, tailnet-only remote) · capability-manifest module interface spec · tainted message passing · sandbox on by default · audit logging + tested backups</div></div>
+        <div class="tl-item"><div class="tl-phase">Phase 1</div><div class="tl-title">Secure Core</div><div class="tl-desc"><strong>Partly landed, measured 2026-09-08.</strong> Done: localhost bind on all five services, a shared token on every sidecar port, an approval gate on the tool loop, audit logging on one stream with the tool calls. Built but switched off: tainted message passing. Not started: the capability manifest, sandbox-on-by-default, tailnet-only remote, and a backup that has been restored from. Detail and dates in Security Architecture.</div></div>
         <div class="tl-item"><div class="tl-phase">Phase 2</div><div class="tl-title">First Modules</div><div class="tl-desc">Memory + Personality System — first pluggable modules</div></div>
         <div class="tl-item"><div class="tl-phase">Phase 3</div><div class="tl-title">Communication</div><div class="tl-desc">Core channels (WhatsApp, Telegram, Discord) + MCP tools</div></div>
         <div class="tl-item"><div class="tl-phase">Phase 4</div><div class="tl-title">Mobile</div><div class="tl-desc">Sunshine/Moonlight + Tailscale integration</div></div>
@@ -2072,12 +2110,14 @@ cd core && python -m src.hai</pre>
         </table>
       </div>
 
-      <div class="hq" style="margin-top:4px;">Two documents worth digging through: the <strong><a href="https://github.com/Hurleveur/HAI/blob/main/docs/hai-os-v03-architecture.md" target="_blank">v0.3 architecture document</a></strong> (the current engineering reference — the strategic pivot from ground-up build to extension-first) and <strong><a href="https://gist.github.com/phillipclapham/275641e3212815a19b9855b455565088" target="_blank">Philip's altrium design thinking gist</a></strong> (the philosophy that shaped the core of this project). Both are still being worked through and will shape where HAI OS goes next.</div>
+      <div class="hq" style="margin-top:4px;">Two documents worth digging through: <strong><code>DECISIONS.md</code></strong> at the repo root
+      (every architectural decision since the pivot away from a ground-up build, dated, each naming the file it
+      would change — it replaced the v0.3 architecture document this page used to link to, which no longer exists) and <strong><a href="https://gist.github.com/phillipclapham/275641e3212815a19b9855b455565088" target="_blank">Philip's altrium design thinking gist</a></strong> (the philosophy that shaped the core of this project). Both are still being worked through and will shape where HAI OS goes next.</div>
 
       <div style="margin-top:28px;padding:14px 18px;background:var(--surface);border-radius:var(--r);border:1px solid var(--border);text-align:center;">
         <p style="font-size:12px;color:var(--text-dim);margin:0;">
-          <strong style="color:var(--text-muted)">Last updated:</strong> 2026-07-20 &nbsp;·&nbsp;
-          <strong style="color:var(--text-muted)">Status:</strong> Early vision — north star document, intentionally incomplete &nbsp;·&nbsp;
+          <strong style="color:var(--text-muted)">Last updated:</strong> 2026-09-08 &nbsp;·&nbsp;
+          <strong style="color:var(--text-muted)">Status:</strong> A running composition, not a proposal — sections carry their own measurement date, and this stamp is the newest of them &nbsp;·&nbsp;
           <strong style="color:var(--text-muted)">Maintainer:</strong> the owner owner
         </p>
       </div>
@@ -2092,6 +2132,11 @@ cd core && python -m src.hai</pre>
         <div class="sec-lbl">Interface Preview</div>
         <div class="sec-title">What HAI OS looks like</div>
         <p class="sec-sub">Three modes, assembled dynamically. No nav bar. No app switching. The interface builds itself around&nbsp;what you're doing.</p>
+        <p class="sec-sub" style="margin-top:8px;"><strong>These four screens are drawings, not screenshots.</strong> Nothing here is a
+        capture of a running window: they are the target the interface is being built towards, and
+        every number in them is illustrative. What exists today is a browser cockpit served by
+        hai-surface and an AG-UI event stream — see <a href="#" onclick="go('built');return false;">What
+        Runs Today</a>.</p>
       </div>
 
       <!-- Tab switcher -->
@@ -2203,7 +2248,7 @@ cd core && python -m src.hai</pre>
             </div>
           </div>
           <div class="pv-statusbar">
-            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);margin-right:5px;vertical-align:middle;"></span>Gemma 4 26B MoE</span>
+            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);margin-right:5px;vertical-align:middle;"></span>Qwen3 0.6B Q8_0</span>
             <span>Morning Mode · Listening</span>
             <span>mem: 2.1 GB · uptime: 8h 34m · discord</span>
           </div>
@@ -2249,7 +2294,7 @@ cd core && python -m src.hai</pre>
               <div class="pv-step">Running tests</div>
               <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
                 <div style="font-size:10px;color:var(--text-muted);margin-bottom:4px;">Claude Code <span style="color:var(--amber);">● active</span></div>
-                <div style="font-size:10px;color:var(--text-muted);margin-bottom:8px;">Model: Gemma 4 26B MoE</div>
+                <div style="font-size:10px;color:var(--text-muted);margin-bottom:8px;">Model: Qwen3 0.6B Q8_0</div>
                 <div style="font-size:9px;color:var(--text-muted);margin-bottom:3px;">Confidence</div>
                 <div style="height:4px;background:var(--surface-2);border-radius:2px;overflow:hidden;">
                   <div style="height:100%;width:91%;background:var(--teal);border-radius:2px;"></div>
@@ -2290,7 +2335,7 @@ cd core && python -m src.hai</pre>
             </div>
           </div>
           <div class="pv-statusbar">
-            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--amber);margin-right:5px;vertical-align:middle;"></span>Gemma 4 26B MoE</span>
+            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--amber);margin-right:5px;vertical-align:middle;"></span>Qwen3 0.6B Q8_0</span>
             <span>Working on: auth refactor · 3 files changed</span>
             <span>mem: 2.1 GB · uptime: 8h 34m</span>
           </div>
@@ -2416,7 +2461,7 @@ cd core && python -m src.hai</pre>
               <div style="font-size:10px;color:var(--text-muted);margin-bottom:6px;font-family:monospace;">MEMORY.md</div>
               <div style="background:var(--code-bg);border:1px solid var(--border);border-radius:4px;padding:8px;font-size:10px;font-family:monospace;color:var(--text-muted);line-height:1.7;min-height:84px;">
                 <span style="color:var(--text-dim);"># Memory Index</span><br>
-                <span style="color:var(--teal);">- [Ollama Cloud]</span>(feedback) — default endpoint<br>
+                <span style="color:var(--teal);">- [local_first]</span>(feedback) — cloud only when asked<br>
                 <span style="color:var(--teal);">- [auth_pattern]</span>(project) — somatic +0.82<br>
                 <span style="color:var(--text-dim);font-style:italic;">▋</span>
               </div>
@@ -2460,7 +2505,7 @@ cd core && python -m src.hai</pre>
             </div>
           </div>
           <div class="pv-statusbar">
-            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--violet);margin-right:5px;vertical-align:middle;"></span>Gemma 4 26B MoE</span>
+            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--violet);margin-right:5px;vertical-align:middle;"></span>Qwen3 0.6B Q8_0</span>
             <span>Cockpit — Operator View</span>
             <span>mem: 2.1 GB · uptime: 8h 34m</span>
           </div>
@@ -2636,9 +2681,9 @@ cd core && python -m src.hai</pre>
 
 <!-- STATUS BAR -->
 <div class="status-bar">
-  <span><span class="sdot"></span>Gemma 4 2B MoE</span>
+  <span><span class="sdot"></span>Qwen3 0.6B Q8_0</span>
   <span class="s-mid">HAI OS — cognitive AI operating system</span>
-  <span>v0.3 · 2026-07-20</span>
+  <span>v0.3 · 2026-09-08</span>
 </div>
 
 <script>
@@ -2784,16 +2829,16 @@ qs.forEach(([n,q,a]) => {
 
 // ── CHECKLIST ──
 const items = [
-  'Read hai-docs.html end to end — this file is the primary human overview (you\'re doing it)',
-  'Read docs/VISION.md — the markdown version of this doc, structured for feeding to an AI assistant',
-  'Read docs/hai-os-v03-architecture.md (the engineering pivot reference)',
-  'Review Philip\'s altrium design thinking gist (links in Contributors above)',
-  'Clone and run locally (bash hai-setup.sh)',
-  'Understand the module interface (when it exists)',
-  'Pick one module or open question to own',
-  'Open an issue or discussion before writing code',
-  'Submit a small first PR with review',
-  'Join a real task, not a toy one',
+  'Read this page end to end — it is the human overview (you\'re doing it)',
+  'Read RULES.md at the repo root — repos, ports, gates and the hard stops, and the shortest thing here',
+  'Read SYSTEM.md — the one component table; every other list on this page derives from it',
+  'Read machine/THREAT_MODEL.md — what is defended, what is not, and what is switched on today',
+  'Read DECISIONS.md — why the composition looks like this, dated, with the file each decision would change',
+  'Install it: bash machine/install/install.sh --trust assistant, then systemctl --user enable --now hai.target',
+  'Run hai-doctor and read every line of what it reports',
+  'Pick one open question below to own',
+  'Open an issue or a discussion before writing code',
+  'Submit a small first change with review',
 ];
 const cl = document.getElementById('checklist');
 items.forEach((it, i) => {
