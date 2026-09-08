@@ -194,11 +194,19 @@ Three rules the code enforces and `test_observe.py` pins:
 - **A missing source is a tile, not a failure.** `section()` catches per
   section, so ActivityWatch being off costs its own tile and nothing else; the
   page prints the reason where the rows would be.
+- **The board says a session happened; the reader says what happened in it.**
+  `sessions.recent` is deliberately the shape of a session and nothing else,
+  because `snapshot.json` is served by a static server with no token. Reading a
+  transcript is `hai-surface/src/hai_surface/transcripts.py`, over the
+  authenticated socket, answered only to the client that asked.
 - **Counts ship, contents do not.** `security_events.content_preview` is never
   read — those rows are `secret_detected` findings and the preview is the
-  matched secret. Coding-agent transcripts are counted and dated, never opened.
-  The vault gives note names, dates and an `obsidian://` URI per row, never a
-  body. The one exception is the gateway's own session log, whose message text
+  matched secret. Coding-agent transcripts are read for their own titles, turn
+  counts and timestamps — the eight newest ship as `sessions.recent` — and never
+  quoted: no line of what was said crosses into the file. A session's project is
+  the `cwd` its own records carry, not a decode of the directory name, which is
+  lossy and for a subagent encodes no path at all. The vault gives note names,
+  dates and an `obsidian://` URI per row, never a body. The one exception is the gateway's own session log, whose message text
   the board does show — the owner's call, `DECISIONS.md` B.16, on the ground
   that the thread is the system talking to its owner and not a third party's
   data. Two stores are closed for the same reason the audit preview is:

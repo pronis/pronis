@@ -379,3 +379,100 @@ def test_the_anneal_store_is_never_guessed_at(tmp_path):
     assert anneal["store"] == str(store), "the declared store was not the one reported"
     assert anneal["count"] == 4, "size on disk in KB, not a row count"
     assert anneal["unit"] == "KB on disk"
+
+
+def _jsonl(path: Path, records: list[dict], mtime: float, junk: bool = False) -> Path:
+    """One agent transcript, dated: `recent` is ordered by mtime, not by name."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = "".join(json.dumps(r) + "\n" for r in records)
+    path.write_text(text + ("{ this line was half-written\n" if junk else ""))
+    os.utime(path, (mtime, mtime))
+    return path
+
+
+def _fixture_stores(tmp_path: Path) -> None:
+    """Two stores, three sessions, in the shapes the two agents actually write."""
+    claude = tmp_path / "home/.claude/projects"
+    # "-tmp" decodes to /tmp, which exists; the other name does not decode to
+    # anything real and must survive as itself.
+    _jsonl(
+        claude / "-tmp/aaaa-1111.jsonl",
+        [{"type": "user", "message": "SECRET-MESSAGE-BODY one"},
+         {"type": "ai-title", "aiTitle": "an early guess"},
+         {"type": "assistant", "message": "SECRET-MESSAGE-BODY two"},
+         {"type": "attachment", "content": "SECRET-MESSAGE-BODY three"},
+         {"type": "ai-title", "aiTitle": "Queue processing"}],
+        1757000200.0, junk=True,
+    )
+    _jsonl(
+        claude / "-nope-not-a-path/bbbb-2222.jsonl",
+        [{"type": "user", "message": "SECRET-MESSAGE-BODY four"},
+         {"type": "user", "message": "SECRET-MESSAGE-BODY five"},
+         {"type": "assistant", "message": "SECRET-MESSAGE-BODY six"}],
+        1757000100.0,
+    )
+    _jsonl(
+        tmp_path / "home/.omp/agent/sessions/-Documents-GitHub/2026-08-17T09-04-33Z_cccc.jsonl",
+        [{"type": "title", "title": "an early guess"},
+         {"type": "session", "id": "cccc", "cwd": "/home/someone/Documents/GitHub",
+          "title": "Activate file-list.ts rendering"},
+         {"type": "message", "content": "SECRET-MESSAGE-BODY seven"},
+         {"type": "message", "content": "SECRET-MESSAGE-BODY eight"},
+         {"type": "message", "content": "SECRET-MESSAGE-BODY nine"},
+         {"type": "message", "content": "SECRET-MESSAGE-BODY ten"},
+         {"type": "custom", "content": "SECRET-MESSAGE-BODY eleven"}],
+        1757000300.0,
+    )
+
+
+def test_recent_sessions_carry_the_agents_own_title_and_nothing_else_it_said(tmp_path):
+    """Newest first, the last title each agent wrote, and the turns it took."""
+    _fixture_stores(tmp_path)
+    data, _ = run(tmp_path)
+    recent = data["sessions"]["recent"]
+    assert [r["id"] for r in recent] == [
+        "2026-08-17T09-04-33Z_cccc", "aaaa-1111", "bbbb-2222"], recent
+
+    omp, newest, older = recent
+    # oh-my-pi rewrites the title as it goes; the session record here is the
+    # last one, so an early guess must not be what the tile shows.
+    assert omp["title"] == "Activate file-list.ts rendering"
+    assert omp["project"] == "/home/someone/Documents/GitHub", "the session's cwd names its project"
+    assert omp["turns"] == 4, "only `message` records are turns"
+    assert omp["agent"] == "oh-my-pi"
+
+    assert newest["title"] == "Queue processing", "the last ai-title is the title"
+    assert newest["project"] == "/tmp", "a directory name that decodes to a real path is decoded"
+    assert newest["turns"] == 2, "only user and assistant records are turns"
+    assert newest["at"].startswith("2025-09-04")
+
+    assert older["title"] is None, "no title record must not fall back to message text"
+    assert older["project"] == "-nope-not-a-path", "a name that decodes to nothing stays raw"
+    assert older["turns"] == 3
+    # The aggregate rows the tile already had are untouched by any of this.
+    assert [s["sessions"] for s in data["sessions"]["stores"]] == [2, 1]
+
+
+def test_a_sessions_own_cwd_names_its_project_when_the_directory_cannot(tmp_path):
+    """A subagent's log sits under a name that encodes no path — the turns do."""
+    _fixture_stores(tmp_path)
+    _jsonl(
+        tmp_path / "home/.claude/projects/subagents/dddd-3333.jsonl",
+        [{"type": "user", "cwd": "/home/someone/Documents/GitHub/hai-os",
+          "message": "SECRET-MESSAGE-BODY nine"}],
+        1757000300.0,
+    )
+    recent = run(tmp_path)[0]["sessions"]["recent"]
+    subagent = next(r for r in recent if r["id"] == "dddd-3333")
+    assert subagent["project"] == "/home/someone/Documents/GitHub/hai-os"
+    # And the decode still answers for a log that wrote no cwd at all.
+    assert next(r for r in recent if r["id"] == "aaaa-1111")["project"] == "/tmp"
+
+
+def test_a_coding_agent_transcript_never_reaches_the_snapshot(tmp_path):
+    """Titles, counts and dates ship. What was typed into the agent does not."""
+    _fixture_stores(tmp_path)
+    data, out = run(tmp_path)
+    assert len(data["sessions"]["recent"]) == 3
+    raw = out.read_text()
+    assert "SECRET-MESSAGE-BODY" not in raw, "a transcript line reached the snapshot"

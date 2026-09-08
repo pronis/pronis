@@ -17,11 +17,12 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 Secret hygiene, deliberate and load-bearing:
   - `security_events.content_preview` is never read. Those rows are
     `secret_detected` findings; the preview is the matched text.
-  - Coding-agent transcripts (Claude Code, oh-my-pi) are counted and dated,
-    never opened. The gateway's own session log is the one exception, decided
-    by the owner 2026-09-08 (DECISIONS.md B.16): the board replays what the
-    surface itself recorded, message text included, because that thread is the
-    system talking to its owner rather than a third party's data.
+  - Coding-agent transcripts (Claude Code, oh-my-pi) are streamed for their own
+    titles, turn counts and timestamps, and never quoted: no line of what was
+    said crosses into the file. The gateway's own session log is the one
+    exception, decided by the owner 2026-09-08 (DECISIONS.md B.16): the board
+    replays what the surface itself recorded, message text included, because
+    that thread is the system talking to its owner rather than a third party's.
   - `queue.db.payload` is never read. hai-senses ingests the owner's private
     vault, so a payload is a path inside it and the payload IS the content.
     Sources, kinds, taints and counts answer "is anything backing up" without
@@ -342,19 +343,80 @@ def agents() -> dict:
     return {"agents": named, "counts": counts, "approvals_pending": pending}
 
 
+#: A transcript reaches tens of MB and this runs every five minutes, so a
+#: session is streamed a line at a time and never held. The cap is what stops
+#: one runaway log from owning the pass; nothing after it changes a tile row.
+MAX_LINES = 200_000
+
+
+def _transcript(path: Path, agent: str, mtime: float) -> dict:
+    """One session's shape, without a word of what was said in it.
+
+    The title is the agent's own — both write a summary record they rewrite as
+    the session goes, so the last one wins — and a session that never earned
+    one reports none rather than borrowing its first message, which is content.
+    """
+    turns, title, cwd = 0, None, None
+    counted = ("user", "assistant") if agent == "claude-code" else ("message",)
+    with path.open(errors="ignore") as fh:
+        for n, line in enumerate(fh):
+            if n >= MAX_LINES:
+                break
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue  # a live session's last line is often half-written
+            kind = record.get("type")
+            if kind in counted:
+                turns += 1
+            elif kind == "ai-title":
+                title = record.get("aiTitle") or title
+            elif kind in ("session", "title"):
+                title = record.get("title") or title
+            if cwd is None and isinstance(record.get("cwd"), str):
+                # Any record that carries it will do, and Claude Code puts it on
+                # every turn rather than on a header: the log's own answer to
+                # "which project was this" beats decoding the directory name.
+                cwd = record["cwd"]
+    if cwd is None and agent == "claude-code":
+        # That decode is lossy — the directory name is the path with every
+        # separator turned into "-", and a hyphen inside a directory name is the
+        # same character — so it is trusted only where it lands on a directory
+        # that exists, and the raw name is shown otherwise. A subagent's log
+        # sits under a "subagents" directory that encodes no path at all.
+        decoded = path.parent.name.replace("-", "/")
+        cwd = decoded if Path(decoded).is_dir() else path.parent.name
+    return {
+        "agent": agent,
+        "id": path.stem,
+        "project": cwd or path.parent.name,
+        "title": _cap(title, 70) if title else None,
+        "turns": turns,
+        "megabytes": round(path.stat().st_size / 1e6, 2),
+        "at": _iso(mtime),
+    }
+
+
 def sessions() -> dict:
-    """Coding-agent transcripts on this box: counted and dated, never opened.
+    """Coding-agent transcripts on this box: titled, counted, never quoted.
 
     Both agents log the same way — one append-only JSONL per session under a
     per-project directory — so one shape covers Claude Code and oh-my-pi.
+
+    The store rows say how much of it there is; `recent` says what the last few
+    were. Only what an agent wrote *about* a session crosses into the snapshot:
+    its own title, the turn count, the project and the times. This file is
+    served without authentication, so no line of a transcript may reach it.
     """
     out = []
+    logs: list[tuple[float, str, Path]] = []
     for name, root in (
         ("claude-code", HOME / ".claude/projects"),
         ("oh-my-pi", HOME / ".omp/agent/sessions"),
     ):
         files = sorted(root.rglob("*.jsonl")) if root.is_dir() else []
         newest = max((f.stat().st_mtime for f in files), default=0)
+        logs += [(f.stat().st_mtime, name, f) for f in files]
         out.append(
             {
                 "agent": name,
@@ -364,7 +426,15 @@ def sessions() -> dict:
                 "last": _iso(newest) if newest else None,
             }
         )
-    return {"stores": out}
+    # Only the eight that will be shown are opened at all: mtime orders them
+    # from the directory entry, so the other few hundred are never read.
+    return {
+        "stores": out,
+        "recent": [
+            _transcript(path, agent, mtime)
+            for mtime, agent, path in sorted(logs, key=lambda r: r[0], reverse=True)[:8]
+        ],
+    }
 
 
 def activity() -> dict:
