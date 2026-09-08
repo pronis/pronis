@@ -520,17 +520,17 @@ Registered is not written. `hai_context.memory.plugin` puts anneal under
 `MemoryRegistry` key `anneal` and the engine's own default backend stays
 `sqlite` — correct, and it means nothing writes an episode unless a caller asks
 for the key by name. The caller that should is `background/dream_tick.py`,
-whose tick takes an anneal port and whose CLI passes `_UnwiredPort("anneal")`
-(line ~1199).
+whose tick takes an anneal port and whose CLI passes `_UnwiredPort("anneal")`,
+alongside `cost_so_far`, `briefing`, `obsidian`, `traces` and `approvals`.
 
-Two ports there are unwired for reasons that no longer hold. The same builder
-reads `daily_tokens_spent` as `float("inf")` because "no real token meter
-exists yet" — `hai-context`'s `/v1/tokens/spent` is that meter and has been
-correct since 2026-09-08 — and an infinite spend fails the soft-budget gate
-closed, which is why the operator has never run a job. Wiring the meter is the
-smaller of the two and unblocks the other.
+The token meter is no longer one of them. BG3's `runner.read_daily_tokens_spent`
+has read hai-context's `/v1/tokens/spent` since `1d9d99d`, and the dream tick's
+own CLI now uses the same reader — until 2026-09-08 it passed
+`lambda: float("inf")`, which `daily_budget_mode` reads as "spent everything",
+so the tick refused itself on every run it ever made. Live after the fix:
+52,959 tokens of a 150,000 ceiling, mode `normal`.
 
-*Who can decide:* any owner. Both are engineering, not judgement.
+*Who can decide:* any owner. These are engineering, not judgement.
 
 ## E. Closing an entry
 

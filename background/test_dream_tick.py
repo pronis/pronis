@@ -968,3 +968,35 @@ def test_the_review_directory_never_leaves_the_tmp_tree(tmp_path):
     """Guard-rail for the fixture itself: no test may touch the real review dir."""
     review = GitReviewDir(tmp_path / "review")
     assert Path(review.root).is_relative_to(tmp_path)
+
+
+def test_the_cli_hands_the_soft_budget_gate_the_real_meter(tmp_path, monkeypatch):
+    """The port that used to be `lambda: float("inf")`.
+
+    An unreadable meter means "spent everything" to `daily_budget_mode`, so
+    while this was a stand-in the dream tick refused itself on every run it
+    ever made — a gate that can only say no. `runner.read_daily_tokens_spent`
+    still fails closed, but only when the meter actually cannot be read.
+    """
+    import dream_tick
+    import runner
+    from test_runner import _write_dream_toml
+
+    seen: dict = {}
+
+    def capture(**kwargs):
+        seen.update(kwargs)
+        raise SystemExit(99)
+
+    monkeypatch.setattr(dream_tick, "DreamPorts", capture)
+    with pytest.raises(SystemExit):
+        dream_tick.main(
+            [
+                "--dream-toml", str(_write_dream_toml(tmp_path)),
+                "--repos-base", str(tmp_path),
+                "--conductor-path", str(tmp_path / "Conductor.md"),
+                "--review-dir", str(tmp_path / "review"),
+            ]
+        )
+
+    assert seen["daily_tokens_spent"] is runner.read_daily_tokens_spent

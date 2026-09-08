@@ -1161,6 +1161,8 @@ def main(argv: list[str] | None = None) -> int:
     """
     import argparse
 
+    from runner import read_daily_tokens_spent
+
     parser = argparse.ArgumentParser(description="Run one dream tick, gated for real")
     parser.add_argument("--dream-toml", type=Path, default=Path(__file__).with_name("dream.toml"))
     parser.add_argument("--repos-base", type=Path, default=DEFAULT_REPOS_BASE)
@@ -1187,12 +1189,14 @@ def main(argv: list[str] | None = None) -> int:
             afk_gate=adapters.afk,
             battery_gate=adapters.battery,
             signed_in_gate=adapters.signed_in,
-            # No real token meter exists yet (background/README.md still
-            # lists this as "the runtime's own token meter", unwired) --
-            # reading unknown spend as infinite fails the soft-budget line
-            # closed, rather than the always-`0.0` stand-in reading it as
-            # never spent.
-            daily_tokens_spent=lambda: float("inf"),
+            # hai-context's own meter, through the one reader that already
+            # fails closed on every way it can fail (runner.py). Imported here
+            # and not at module scope on purpose: runner.py imports this
+            # module, so the dependency only runs in one direction — and until
+            # 2026-09-08 this port was a lambda returning infinity, which the
+            # soft-budget gate reads as "spent everything", so the dream tick
+            # refused itself on every single run.
+            daily_tokens_spent=read_daily_tokens_spent,
             cost_so_far=_not_wired("cost_so_far"),
             briefing=_not_wired("briefing"),
             obsidian=_UnwiredPort("obsidian"),
