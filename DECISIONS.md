@@ -562,3 +562,40 @@ When a decision is actually made:
 A decision that is made but left written here as open is worse than one that
 was never recorded, because the next reader will spend time re-deriving an
 answer that already exists.
+
+### D.11 Safe by default, and the owner tier has a clock
+
+Two questions settled on 2026-09-08, after the threat analysis rated an
+unstamped ingest path and a collapsed trust tier as the two highest risks it
+found.
+
+**Safe by default.** `security.taint_tracking` and `channel.identity.enabled`
+both default to `false` upstream, and were absent from this box's config, which
+is the same thing: a control that is switched off is not a control. Neither
+varies with the trust dial — the dial is about how much autonomy the owner
+grants, and these are about telling the owner apart from everyone else — so
+`security_toml` in `background/trust.py` now emits them for every dial, and
+`machine/install/install.sh` writes them into any config it creates. An install
+that predates the change keeps its file: the installer refuses to rewrite a
+config it did not create, and prints the two blocks to add instead.
+
+Both identity lists ship empty. With no entry every sender resolves to
+`unknown`, which is the honest reading of a box whose owner has not yet said
+which addresses are his, and it widens the gated sink set rather than narrowing
+it. Filling `owner` is a separate decision and belongs with the one below.
+
+**The owner tier has a clock.** `owner` may mean "a human is present", not "this
+address is his" — an unlock with a time to live, in the shape gpg-agent and
+polkit already use. The cost is not code. It is that the background operator
+stops carrying the owner's authority between unlocks, which is simultaneously
+the point of the control and a real cut to what an always-on system can do; the
+owner accepted that trade rather than have a message from a stolen phone arrive
+as him. Nothing implements this yet. `docs/identity.md` carries the survey it
+came from, including why a face may shorten an owner session and never start or
+extend one: NIST 800-63B is explicit that a biometric is not a secret, and the
+camera hai-senses would use is exactly the external one Windows Hello stopped
+trusting after CVE-2021-34466.
+
+The file that would change first is each sidecar's `auth.py`, which today
+answers "was this token right" and would have to answer "who is calling" before
+a tier can mean anything at a socket.

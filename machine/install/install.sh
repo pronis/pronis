@@ -316,6 +316,26 @@ else
     note "Add this to it by hand, then re-run:"
     printf '%s\n' "$SECURITY_TOML" | while IFS= read -r line; do note "    $line"; done
   fi
+  # A config written before 2026-09-08 has the approval policy and neither of
+  # these, so the check above passes while the box runs without them. Both
+  # default to false upstream, and off is not a control (THREAT_MODEL T01, T11).
+  if grep -q '^taint_tracking' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already sets taint_tracking — unchanged"
+  else
+    note "$ENGINE_CONFIG does not set taint_tracking — external content is not stamped."
+    note "Add this to it by hand, under a [security] section, then re-run:"
+    note "    taint_tracking = true"
+  fi
+  if grep -q '^\[channel\.identity\]' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already has a [channel.identity] section — unchanged"
+  else
+    note "$ENGINE_CONFIG has no [channel.identity] section — a stranger and the owner"
+    note "are the same principal. Add this to it by hand, then re-run:"
+    note "    [channel.identity]"
+    note "    enabled = true"
+    note "    owner = []"
+    note "    trusted = []"
+  fi
 fi
 
 if [ "$FRESH_CONFIG" = 1 ]; then

@@ -121,15 +121,31 @@ def budget_for(dial: Dial) -> TrustBudget:
 
 
 def security_toml(dial: Dial) -> str:
-    """The engine's `[security.approval_policy]` and `[acp.permissions]` for a dial.
+    """The engine's security sections for a dial, as the installer writes them.
 
-    One source for the installer: the dial's bars rendered as the two TOML
-    sections `~/.openjarvis/config.toml` needs, so the gateway classifies a
-    call instead of asking for every one. ACP requests are judged in the
-    autonomous context — an ACP agent is never the owner at a TTY.
+    One source for the installer: the dial's bars rendered as the TOML sections
+    `~/.openjarvis/config.toml` needs, so the gateway classifies a call instead
+    of asking for every one. ACP requests are judged in the autonomous context —
+    an ACP agent is never the owner at a TTY.
+
+    Two of these do not vary with the dial, because the dial is about how much
+    autonomy the owner grants and these are about telling the owner apart from
+    everyone else. Upstream defaults both to false; a HAI OS install turns them
+    on, so a fresh box is safe before anyone tunes it (THREAT_MODEL T01, T11).
+
+    `taint_tracking` stamps everything that arrives from outside the owner's
+    keystrokes and makes the four sinks in `taint.EXTERNAL_SINKS` ask before
+    external content drives them. `channel.identity` resolves a sender's tier
+    once, on arrival. Both lists start empty on purpose: with no entry, every
+    sender is `unknown`, which is the safe reading of a box whose owner has not
+    yet said which addresses are his. Filling `owner` is a decision about
+    identity, and `docs/identity.md` is where it is argued.
     """
     bars = budget_for(dial).approval_bars
     return (
+        "[security]\n"
+        "taint_tracking = true\n"
+        "\n"
         "[security.approval_policy]\n"
         "enabled = true\n"
         f'interactive = "{bars.interactive}"\n'
@@ -139,6 +155,11 @@ def security_toml(dial: Dial) -> str:
         "[acp.permissions]\n"
         "enabled = true\n"
         'context = "autonomous"\n'
+        "\n"
+        "[channel.identity]\n"
+        "enabled = true\n"
+        "owner = []\n"
+        "trusted = []\n"
     )
 
 
