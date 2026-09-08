@@ -286,7 +286,7 @@ layout for a few days.
 
 **Who:** any owner.
 
-### B.18 The local model is too small for a coding agent to run through the proxy
+### B.18 The local model is too small for a coding agent, resolved 2026-09-08
 
 **Today:** the cockpit's coding mode has a terminal, and its `omp-hai` launcher
 routes omp through hai-context so a coding turn is metered, redacted and logged
@@ -312,6 +312,26 @@ model, at a cost per turn; (d) accept that coding stays outside the composition
 and delete the `omp-hai` launcher.
 
 **Who:** the owner — (b) spends disk and memory on his box, (c) spends money.
+
+**Answered the same day: (b).** `~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`,
+2.92 GB, arch `nemotron_h` — which the pinned llama.cpp build already carries,
+so no rebuild — served by `hai-llama-server.service` at `n_ctx` 32768. Nothing
+else needed telling: hai-context measures the window off llama-server's
+`/props`, and the unit is the only place the path is written.
+
+Measured end to end, not predicted. One `omp --profile hai` turn through the
+proxy: a 24,235-token prompt, `truncated = 0`, HTTP 200, recorded as exchange
+324 in `transcripts.sqlite3` (13:57:09 → 14:07:44 UTC). The window was the
+whole blocker and it is gone.
+
+**What replaced it is a throughput problem, not a context one.** That turn cost
+ten and a half minutes: 634 s of prompt evaluation at 38.2 tokens/second, then
+generation at 3.47 tokens/second, all on CPU. So `omp-hai` is correct, metered
+and logged, and too slow to code with; the unmetered `omp` launcher beside it
+is still the one that gets work done. The next fork — GPU offload (the 4050's
+6 GB fits a 4B at Q4, but the pinned llama.cpp is the prebuilt CPU build and
+`RULES.md` says nothing may depend on the GPU) versus the cloud lane through
+hai-context — is a separate decision and has not been taken.
 
 ## C. Contract questions still unanswered
 
