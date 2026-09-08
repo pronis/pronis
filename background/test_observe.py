@@ -19,7 +19,7 @@ OBSERVE = Path(__file__).resolve().parent / "observe.py"
 REPO = OBSERVE.parent.parent
 # Every tile the page draws. Named here rather than imported so a section
 # silently dropped from SECTIONS fails this test instead of emptying a tile.
-TILES = ("doctor", "knowledge", "security", "agents", "sessions",
+TILES = ("doctor", "knowledge", "memory", "security", "agents", "sessions",
          "activity", "work", "vault", "components", "surface",
          "traces", "conversation", "senses", "context", "operator", "model")
 
@@ -45,6 +45,11 @@ def run(tmp: Path, **env: str) -> tuple[dict, Path]:
             # measures the box, not the code.
             "HAI_JOBS_TOML": str(tmp / "missing-jobs.toml"),
             "HAI_LLAMA_UNIT": str(tmp / "missing-llama.service"),
+            # Unset, not pointed at a file: "this box has not said where its
+            # anneal store is" is the state the memory tile has to report.
+            "HAI_ANNEAL_DB": "",
+            "HAI_ANNEAL_MCP_COMMAND": "",
+            "HAI_MEMORYFIELD_ROOT": "",
             "HAI_SNAPSHOT": str(out),
             **env,
         },
@@ -316,3 +321,61 @@ def test_a_box_with_no_model_says_so_rather_than_reporting_a_window(tmp_path):
     assert data["model"]["present"] is False
     assert data["model"]["gigabytes"] is None
     assert data["model"]["context_tokens"] is None, "no LLAMA_CTX_SIZE line is not a window of 0"
+
+
+def test_the_memory_tile_names_every_tier_including_the_unwired_ones(tmp_path):
+    """A tier the box has not connected is the point of the tile, not a gap.
+
+    Two of the five are designed and waiting on a decision rather than on code,
+    so a tile that listed only the stores holding rows would report a system
+    that remembers one way.
+    """
+    home = tmp_path / "home/.openjarvis"
+    home.mkdir(parents=True)
+    (home / "memory_facts.jsonl").write_text('{"fact": "one"}\n{"fact": "two"}\n')
+    con = sqlite3.connect(home / "memory.db")
+    con.execute("create table documents (id integer primary key, body text)")
+    con.execute("insert into documents (body) values ('indexed')")
+    con.commit()
+    con.close()
+
+    data, _ = run(tmp_path)
+    tiers = {t["tier"]: t for t in data["memory"]["tiers"]}
+    assert set(tiers) == {"facts", "documents", "knowledge", "anneal", "memoryfield"}
+    assert tiers["facts"]["count"] == 2
+    assert tiers["documents"]["count"] == 1
+    # No knowledge.db in this fixture: absent must read as "nothing there yet",
+    # never as a zero that looks like an empty store.
+    assert tiers["knowledge"]["count"] is None
+    for tier in ("anneal", "memoryfield"):
+        assert tiers[tier]["wired"] is False
+        assert tiers[tier]["store"] == "unset"
+        assert tiers[tier]["enable"], f"{tier} says it is off without saying how to turn it on"
+    # The gate that decides what may become an instruction, from the one copy
+    # of it in memory/memory_policy.py.
+    assert data["memory"]["policy"]["instruction_grade"] == [
+        "constraint", "preference", "principle"
+    ]
+    assert "owner_decision" in data["memory"]["policy"]["provenance"]
+
+
+def test_the_anneal_store_is_never_guessed_at(tmp_path):
+    """Several `memory.db` files exist on a real box; only a declared one counts.
+
+    Opening the wrong one would report another tool's store as this system's
+    memory — and opening the right one while `anneal-memory serve` holds it
+    unlinks the WAL. The tile reads the path from the seam that configures it,
+    and reports size rather than a row count even then.
+    """
+    store = tmp_path / "declared" / "memory.db"
+    store.parent.mkdir(parents=True)
+    store.write_bytes(b"x" * 4096)
+    decoy = tmp_path / "home/.anneal-memory/memory.db"
+    decoy.parent.mkdir(parents=True)
+    decoy.write_bytes(b"y" * 999_999)
+
+    data, _ = run(tmp_path, HAI_ANNEAL_MCP_COMMAND=f"anneal-memory --db {store} serve --stdio")
+    anneal = next(t for t in data["memory"]["tiers"] if t["tier"] == "anneal")
+    assert anneal["store"] == str(store), "the declared store was not the one reported"
+    assert anneal["count"] == 4, "size on disk in KB, not a row count"
+    assert anneal["unit"] == "KB on disk"

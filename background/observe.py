@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sqlite3
 import sys
 import tomllib
@@ -144,6 +145,155 @@ def knowledge() -> dict:
     ledger = OPENJARVIS_HOME / "memory_facts.jsonl"
     facts = sum(1 for _ in ledger.open()) if ledger.is_file() else 0
     return {"chunks": total, "facts": facts, "by_source": by_source, "recent": recent}
+
+
+def _lines(path: Path) -> int | None:
+    return sum(1 for _ in path.open()) if path.is_file() else None
+
+
+def _count(path: Path, sql: str) -> int | None:
+    """A row count, or None where the store is absent or has no such table."""
+    try:
+        return _rows(path, sql)[0][0]
+    except (FileNotFoundError, sqlite3.Error):
+        return None
+
+
+def _engine_plugins() -> list[str]:
+    """`[plugins] modules` from the engine's config — which tiers are activated.
+
+    A tier can exist, hold data and still be unreachable: registration happens
+    on a plugin import, so the module list is the difference between a store on
+    disk and a memory the system can actually use. Only that key is read; the
+    rest of the file is the engine's business.
+    """
+    config = OPENJARVIS_HOME / "config.toml"
+    if not config.is_file():
+        return []
+    return list((tomllib.loads(config.read_text()).get("plugins") or {}).get("modules") or [])
+
+
+def _anneal_store() -> Path | None:
+    """Where *this composition's* anneal store is, or None if it has not said.
+
+    Deliberately not a default path. There are several `memory.db` files on a
+    developer's box — other tools run their own anneal — and pointing the tile
+    at a plausible one would report somebody else's store as the system's
+    memory. The only honest sources are the two seams that actually configure
+    it: `HAI_ANNEAL_DB`, or the `--db` of the launch command
+    `hai_context.memory.plugin` reads. Neither set means not configured, which
+    is a real answer and today's true one.
+    """
+    explicit = os.environ.get("HAI_ANNEAL_DB")
+    if explicit:
+        return Path(explicit)
+    argv = shlex.split(os.environ.get("HAI_ANNEAL_MCP_COMMAND", ""))
+    if "--db" in argv:
+        index = argv.index("--db") + 1
+        if index < len(argv):
+            return Path(argv[index])
+    return None
+
+
+def memory() -> dict:
+    """Every kind of memory the composition has, wired or not.
+
+    The board showed the knowledge store and called it "memory", which says the
+    box remembers one way. It has five, they hold different things, and two of
+    them are designed but not yet connected — which is the part worth seeing,
+    because each is waiting on a decision rather than on code.
+
+    **The anneal store is described here and never opened.** A second process
+    on that SQLite file while `anneal-memory serve` holds it unlinks the WAL,
+    and every write after that lands in a dead inode while the server keeps
+    reporting success. Size and mtime come from the directory entry, which
+    costs the holder nothing; the episode count is deliberately absent rather
+    than taken at that price.
+
+    The policy block is imported from `memory/memory_policy.py` rather than
+    restated, the same way `context()` imports `trust.py`: those four labels
+    gate every write in this composition and there is one copy of them.
+    """
+    sys.path.insert(0, str(REPO / "memory"))
+    from memory_policy import INSTRUCTION_GRADE, Provenance  # noqa: PLC0415
+
+    plugins = _engine_plugins()
+    anneal_db = _anneal_store()
+    field_root = os.environ.get("HAI_MEMORYFIELD_ROOT")
+    pages = Path(field_root) / "pages" if field_root else None
+    staged = Path(field_root) / "staged" if field_root else None
+
+    tiers = [
+        {
+            "tier": "facts",
+            "holds": "what the system decided it knows — one line per fact, the engine's own ledger",
+            "store": str(OPENJARVIS_HOME / "memory_facts.jsonl"),
+            "count": _lines(OPENJARVIS_HOME / "memory_facts.jsonl"),
+            "unit": "facts",
+            "wired": True,
+            "without": None,
+            "enable": None,
+        },
+        {
+            "tier": "documents",
+            "holds": "what was indexed into the engine's default backend, searchable full-text",
+            "store": str(OPENJARVIS_HOME / "memory.db"),
+            "count": _count(OPENJARVIS_HOME / "memory.db", "select count(*) from documents"),
+            "unit": "documents",
+            "wired": True,
+            "without": None,
+            "enable": "EvolveJarvis/.venv/bin/jarvis memory index <path>",
+        },
+        {
+            "tier": "knowledge",
+            "holds": "text somebody else wrote, kept with where it came from and never injected whole",
+            "store": str(OPENJARVIS_HOME / "knowledge.db"),
+            "count": _count(
+                OPENJARVIS_HOME / "knowledge.db", "select count(*) from knowledge_chunks"
+            ),
+            "unit": "chunks",
+            "wired": True,
+            "without": None,
+            "enable": "machine/system/system_map.py index",
+        },
+        {
+            "tier": "anneal",
+            "holds": "episodes and continuity across sessions — the only tier that carries identity",
+            "store": str(anneal_db) if anneal_db else "unset",
+            # Never a row count: see the docstring. Bytes on disk is what can
+            # be known about a store another process is holding open.
+            "count": (round(anneal_db.stat().st_size / 1024)
+                      if anneal_db and anneal_db.is_file() else None),
+            "unit": "KB on disk",
+            # What the box does not have while this stays off — the row above
+            # already says what the tier holds, so repeating that in the hint
+            # tells the reader nothing they have not just read.
+            "without": "Nothing carries over between sessions: every conversation "
+                       "starts from an empty history.",
+            "wired": bool(anneal_db) and "hai_context.memory.plugin" in plugins,
+            "enable": 'add "hai_context.memory.plugin" to [plugins] modules in '
+                      "~/.openjarvis/config.toml (held back until D.9 settles store ownership)",
+        },
+        {
+            "tier": "memoryfield",
+            "holds": "pages the agent writes for itself, recalled semantically; the index is disposable",
+            "store": field_root or "unset",
+            "count": len(list(pages.glob("*.md"))) if pages and pages.is_dir() else None,
+            "unit": "pages",
+            "without": "The system cannot write anything down for itself — only "
+                       "what you index for it.",
+            "wired": bool(field_root),
+            "enable": "set HAI_MEMORYFIELD_ROOT and restart the engine",
+        },
+    ]
+    return {
+        "tiers": tiers,
+        "staged": len(list(staged.glob("*.json"))) if staged and staged.is_dir() else None,
+        "policy": {
+            "provenance": [p.value for p in Provenance],
+            "instruction_grade": sorted(t.value for t in INSTRUCTION_GRADE),
+        },
+    }
 
 
 def security() -> dict:
@@ -639,6 +789,7 @@ def model() -> dict:
 SECTIONS = {
     "doctor": doctor,
     "knowledge": knowledge,
+    "memory": memory,
     "security": security,
     "agents": agents,
     "sessions": sessions,

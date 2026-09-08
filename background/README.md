@@ -170,13 +170,13 @@ typical one.
 The cockpit could only ever draw what arrived over its socket, so with the
 composition down it drew nothing. Everything the box already knows about itself
 sits in files and SQLite databases a browser cannot open: the doctor's last
-board, the `KnowledgeStore`, the engine's audit trail, traces and managed
+board, the five memory tiers, the `KnowledgeStore`, the engine's audit trail, traces and managed
 agents, the ingest queue, hai-context's cloud ledger, the coding-agent session
 logs, ActivityWatch, this repo's `PROGRESS.md`, `SYSTEM.md` and `jobs.toml`, the
 owner's vault, the gateway's own accountability log, and the systemd unit that
 says which model this box would answer with.
 
-`observe.py` reads all sixteen read-only and writes one file —
+`observe.py` reads all seventeen read-only and writes one file —
 `~/.local/state/hai/snapshot.json`, overridable with `$HAI_SNAPSHOT` — which
 `hai-cockpit.service` symlinks into the static root as `cockpit/data/snapshot.json`.
 A static file is readable when every daemon is down, which is exactly when a
@@ -220,6 +220,22 @@ Three rules the code enforces and `test_observe.py` pins:
   a budget against a model that cannot answer.
 - **The write is atomic** (temp file, then rename): the page polls this file,
   and a half-written one is a parse error rather than a stale-but-valid tile.
+
+**Five kinds of memory, and two of them are off.** The `memory` section names
+every tier the composition has — the facts ledger, the engine's documents, the
+knowledge store, anneal's episodes and continuity, the memoryfield pages — with
+what each holds, its store, its row count, and for the unwired ones what is lost
+by their absence and the one line that turns them on. `memory_policy.py` is
+imported rather than restated, so the four provenance labels and the
+instruction-grade set are one copy, the same way `context` reuses `trust.py`.
+Anneal is the exception on both counts: its store is **described and never
+opened** — a second process on that SQLite file while `anneal-memory serve`
+holds it unlinks the WAL, and every write after that lands in a dead inode while
+the server keeps reporting success — and its path is never guessed at. It comes
+from `$HAI_ANNEAL_DB` or the `--db` in `$HAI_ANNEAL_MCP_COMMAND`, and is
+otherwise reported `unset`: there are several `memory.db` files on a developer's
+box, and pointing the tile at a plausible one would report somebody else's store
+as this system's memory.
 
 **Nothing here authenticates to anything.** Today's token spend is summed from
 `traces.db` and hai-context's `cloud_calls` ledger rather than from the proxy's
