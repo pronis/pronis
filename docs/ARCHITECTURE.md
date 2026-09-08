@@ -84,4 +84,5 @@ background memory`.
 
 `BATCH.md` — the batch reports, one section per conductor batch.
 `DECISIONS.md` — what is still open and who may decide it.
-`machine/THREAT_MODEL.md`, `machine/BACKUP-RESTORE.md`, `machine/TIINY.md` — runbooks.
+`machine/THREAT_MODEL.md`, `machine/TIINY.md` — runbooks.
+`docs/how-to/` — the task-shaped guides, indexed in its own README.

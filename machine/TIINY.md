@@ -244,5 +244,5 @@ the plumbing GGUF again proves nothing new; only these two, against the
   mode, R10 benchmark, KV-slot control sections), `src/hai_context/config.py`,
   `cloud.py`, `egress.py`, `app.py`, `scripts/r10_benchmark.py`.
 - `machine/evals/README.md`, `run.py` — the representative-task harness.
-- `machine/BACKUP-RESTORE.md` (D3) — the runbook shape this one follows:
+- `docs/how-to/back-up-and-restore.md` (D3) — the runbook shape this one follows:
   real paths, exact commands, gaps named as gaps rather than papered over.

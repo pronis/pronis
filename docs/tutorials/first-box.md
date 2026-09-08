@@ -1,0 +1,181 @@
+# Your first HAI OS box
+
+By the end of this you will have the whole composition running on your own
+machine, a status board that says so, and an answer to a question you typed —
+produced by a model on your disk, through the context proxy, with nothing
+leaving the machine.
+
+Allow forty minutes, most of it downloads. You need a Linux account with
+`git` and `python3`. You do not need `sudo`: nothing here is installed outside
+your home directory.
+
+## 1. Get the composition root
+
+```sh
+git clone <your hai-os remote> ~/Documents/GitHub/hai-os
+cd ~/Documents/GitHub/hai-os
+```
+
+Everything below is run from that directory. The other nine repos are not
+cloned by hand — the installer does it in step 3.
+
+## 2. See what the installer will do
+
+```sh
+machine/install/install.sh --dry-run
+```
+
+It prints six numbered steps and executes none of them. The last line is:
+
+```
+hai-install: dry run complete — nothing was written
+```
+
+Read the six steps. Everything the next command does is on that list.
+
+## 3. Build the box
+
+```sh
+machine/install/install.sh
+```
+
+The same six steps, for real: it checks your tools, clones the ten repos,
+resolves each one's locked dependencies, mints a single secret at
+`~/.config/hai/token` with mode `0600`, installs twelve systemd user units,
+points the engine at the context proxy, and finishes by running the doctor.
+
+**The doctor's red lines here are correct.** Nothing is started yet. The last
+lines tell you what to run next:
+
+```
+hai-install: done
+  start:   systemctl --user enable --now hai.target
+  status:  …/machine/doctor/hai-doctor
+```
+
+## 4. Put a model on it
+
+The installer deliberately stops at a box that boots — it never spends your
+bandwidth without asking. Check the price first:
+
+```sh
+machine/install/model-backend.sh --dry-run
+```
+
+```
+== 1/2  llama-server (b10853, prebuilt CPU build)
+== 2/2  model (Qwen3-0.6B-Q8_0.gguf)
+hai-model-backend: dry run complete — nothing was downloaded
+```
+
+Then spend it — about 656 MB, a llama.cpp server binary and one small model:
+
+```sh
+machine/install/model-backend.sh
+```
+
+Skip this step and everything still comes up green with nothing behind the
+proxy: `hai-llama-server.service` has a `ConditionPathExists` on that binary,
+so with no model it is *skipped*, silently and successfully.
+
+## 5. Start it
+
+```sh
+systemctl --user enable --now hai.target
+```
+
+Nothing prints. That one target pulls up the whole composition: the model
+server, the context proxy, the engine, the surface gateway, the ingest door,
+the cockpit page, three sense adapters, and the background timer.
+
+## 6. Ask the box what state it is in
+
+Two questions, two commands. First, *are the units up*:
+
+```sh
+machine/boot/haictl.py status
+```
+
+Then, *what did each part actually say*:
+
+```sh
+machine/doctor/hai-doctor
+```
+
+The doctor asks every part of the composition and prints its answer verbatim —
+the HTTP status line, the first bytes of the body, the exact error. On a
+started box every line reads `up` and the command exits `0`:
+
+```
+openjarvis server   up       — GET http://127.0.0.1:8000/health -> 200 {"status":"ok"}
+model endpoint      up       — GET http://127.0.0.1:18703/health -> 200 {"status":"ok"}
+context :18701      up       — GET http://127.0.0.1:18701/healthz -> 200 ok
+senses :18702       up       — GET http://127.0.0.1:18702/healthz -> 200 {"ok": true, "pending": 0}
+cockpit :18704      up       — GET http://127.0.0.1:18704/ -> 200 <!doctype html> …
+shared local token  up       — /home/you/.config/hai/token: 64 bytes, mode 0600
+```
+
+If a line is not `up`, stop here and read
+[how to find out what is broken](../how-to/find-out-what-is-broken.md). The
+rest of this tutorial assumes a green board.
+
+## 7. Open the cockpit
+
+The page lives on `:18704`, and it needs the shared token exactly once — a
+browser cannot put a header on a WebSocket, so the page reads the token from
+the URL the first time and keeps it in `localStorage` afterwards:
+
+```sh
+xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/token)"
+```
+
+The page strips `token=` out of the address bar as it loads, so the reload and
+the bookmark you make from it carry no secret. You get a live view of what the
+system is doing: what it noticed, what it is thinking, what it says.
+
+If it shows `unauthorized — bad or missing token`, you opened it without the
+query string. Re-run the command above.
+
+## 8. Talk to it
+
+The cockpit is one way in. The command line is the other:
+
+```sh
+env LLAMACPP_API_KEY="$(cat ~/.config/hai/token)" \
+  EvolveJarvis/.venv/bin/jarvis ask "what is on port 18701?"
+```
+
+The key has to be in the environment of *your* shell — the gateway unit
+exports it for itself only. Without it you get `Default engine 'llamacpp' is
+unavailable; using 'vllm'` and then `No model available on engine.`
+
+That question travelled from your shell to the engine, out to `hai-context` on
+`:18701`, through the context window and the ledger, to a model file on your
+own disk, and back. No account, no API key, no network.
+
+## What you have now
+
+A box that boots the whole composition from one target, one secret file
+protecting every hop, one status page, and a model answering locally. It comes
+back on its own after a reboot — `enable` in step 5 did that.
+
+## Where to go next
+
+- **What is this made of?** [`SYSTEM.md`](../../SYSTEM.md) — every component on
+  one page, with its port, its contract and where its decisions live.
+- **I want to do a specific thing.** [`docs/how-to/`](../how-to/README.md) —
+  back up, diagnose, import a corpus, bring up a second box.
+- **How do I change a component?** That repo's `docs/ARCHITECTURE.md`, then
+  `SYSTEM.md`'s "How to change one of them".
+- **Why is it built this way?** [`docs/hai-os-blueprint.html`](../hai-os-blueprint.html)
+  weighs the alternatives slot by slot.
+
+## Provenance
+
+Written 2026-09-08 against the scripts as they stand, not from memory. Steps 2,
+4 and 6 were run on this box and their output is quoted from those runs. Steps
+1, 3, 5, 7 and 8 are transcribed from `machine/install/README.md` and
+`machine/boot/README.md` and have **not** been executed end to end — an agent
+may not install into the owner's `$HOME`, touch the live session bus, or open a
+window on the desktop (`RULES.md`). First real run is the owner's; correct this
+page from it.

@@ -15,6 +15,12 @@ evaluator, the alignment evals, the background operator, and the map.
 
 ## Start here
 
+- **[`docs/tutorials/first-box.md`](docs/tutorials/first-box.md)** — from a
+  fresh account to a running box answering a question you typed. Start here if
+  you have not run it yet.
+- **[`docs/how-to/`](docs/how-to/README.md)** — the task-shaped guides: find out
+  what is broken, back up and restore, build a box, import a corpus.
+
 - **[`SYSTEM.md`](SYSTEM.md)** — the map. Every component on one page: its port,
   its contract, how it enters the engine, and where its decisions live. Start
   here for *what is this made of*.
@@ -36,8 +42,8 @@ evaluator, the alignment evals, the background operator, and the map.
   `hai.target`, and `haictl.py status` for what is actually up.
 - [`machine/doctor/`](machine/doctor/README.md) — `hai-doctor` and `hai-smoke`:
   what every part of the composition says about itself, stdlib only.
-- [`machine/BACKUP-RESTORE.md`](machine/BACKUP-RESTORE.md) — backup, restore,
-  export, delete.
+- [`docs/how-to/back-up-and-restore.md`](docs/how-to/back-up-and-restore.md) —
+  backup, restore, export, delete.
 - [`background/`](background/README.md) — the operator: `jobs.toml` off a timer,
   `dream.toml` off the engine's own scheduler.
 

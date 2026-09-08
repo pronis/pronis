@@ -1,0 +1,38 @@
+# How-to guides
+
+Each of these answers one question of the form *how do I …* and assumes you
+already have a box. If you do not, start with
+[the tutorial](../tutorials/first-box.md).
+
+For *what is this made of*, read [`SYSTEM.md`](../../SYSTEM.md). For *how does
+this repo work*, read its `docs/ARCHITECTURE.md`. Those are reference, not
+guides — they explain the system rather than walk you through a task.
+
+## Here
+
+- [**Find out what is broken**](find-out-what-is-broken.md) — `haictl status`
+  and `hai-doctor`, what `impaired` means that `absent` does not, the four
+  failures worth recognising by their exact text, and how to prove a completion
+  really crossed the proxy.
+- [**Back up, restore, export, delete**](back-up-and-restore.md) — restic to a
+  second machine, a verify step that is more than "the command exited 0", a
+  restore drill, and an export/delete story per store rather than one blanket
+  "back up `~`".
+
+## Elsewhere, because the code they drive lives there
+
+- [**Build a box from a fresh account**](../../machine/install/README.md) —
+  the six installer steps, the model backend as a separate seventh, the three
+  interfaces and what starts each.
+- [**Start, stop and inspect the running system**](../../machine/boot/README.md)
+  — the twelve systemd user units under `hai.target`, their ordering, and the
+  two services that deliberately have no unit.
+- [**Import your own texting history**](../../hai-texting/RUNBOOK.md) — the
+  first real-corpus run. Yours to run, never an agent's: nothing in
+  `hai-texting`'s tests or tooling may touch a real export
+  (`RULES.md`, the texting privacy rule).
+- [**Bring up the second box**](../../machine/TIINY.md) — network placement,
+  the `llama-server` build, the larger model, and how a second machine
+  registers with the first.
+- [**Change one component**](../../SYSTEM.md#how-to-change-one-of-them) — four
+  steps, at the bottom of the map.
