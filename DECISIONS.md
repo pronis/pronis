@@ -46,6 +46,20 @@ across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
 | `HAI_CLOUD_BASE_URL` | The cloud provider endpoint | OpenRouter |
 | `HAI_CLOUD_CREDENTIAL` | The credential filename to read the key from | `openrouter` |
 | `HAI_INSTRUCTION_TIER` | Which instruction tier the proxy assembles | see `policy.py` |
+| `HAI_ANNEAL_MCP_COMMAND` | The anneal-memory server the engine's memory plugin talks to, and through `--db`, which store it opens | none — the plugin refuses to guess (see below) |
+| `HAI_MEMORYFIELD_ROOT` | Where the agent's own pages and their disposable index live | unset; the tier does not register without it |
+
+`HAI_ANNEAL_MCP_COMMAND` has no default, and that is the decision rather than
+an omission (2026-09-08, closing D.9). Anneal keeps one SQLite store per
+`--db`, and a bare `anneal-memory serve` opens the one anneal picks for
+itself — on this box the store the owner's editor already has a server holding.
+Two servers on one store unlink each other's write-ahead log, and both keep
+reporting success while everything written after that goes into a deleted
+inode. So HAI OS runs a store of its own, created and named by
+`machine/boot/units/hai-gateway.service` under `~/.local/state/hai/anneal/`,
+which is outside the Syncthing set and therefore per-box. Sharing one store
+across the two machines is not a matter of pointing both at a synced path; it
+needs export/import between two stores, which nothing here does yet.
 
 **Config files** carry the structured settings: `hai-os/background/jobs.toml`
 and `dream.toml` for background work, `hai-os/machine/alignment/config.example.toml`
@@ -485,20 +499,20 @@ The research connector never filters on the `publish:` field, and that is
 deliberate: making it do so would create a second, quieter path to publishing
 something. Publication stays a single explicit human action.
 
-### D.9 Whether hai-context's memory plugin opens the owner's anneal-memory store or its own
+### D.9 Which plugin modules the engine loads
 
-Closed except for one question. `[plugins] modules` alone did nothing for the
-senses channel — `serve` also needs `[channel] enabled = true` and
-`default_channel = "senses"`, or `_resolve_channel` returns `None`; both
-`install.sh` and `SYSTEM.md` now carry the pair. `matrix.plugin` stays out of
-`modules` until it moves under `hai-senses/src/`, where the gateway unit's
-`PYTHONPATH` drop-in (decided over installing the sidecar into that venv,
-which has silently lost packages before) can reach it. `hai_context.memory.plugin`
-stays out for a different reason: importing it starts a second `anneal-memory
-serve --stdio` against the shared store, and `HAI_ANNEAL_MCP_COMMAND` can just
-as easily point it at a store of its own. Whether hai's memory should be a
-second view onto the owner's store or a store of its own is the one question
-this decision still has open.
+`[plugins] modules` alone did nothing for the senses channel — `serve` also
+needs `[channel] enabled = true` and `default_channel = "senses"`, or
+`_resolve_channel` returns `None`; both `install.sh` and `SYSTEM.md` now carry
+the pair. `matrix.plugin` stays out of `modules` until it moves under
+`hai-senses/src/`, where the gateway unit's `PYTHONPATH` can reach it —
+decided over installing the sidecar into that venv, which has silently lost
+packages before.
+
+`hai_context.memory.plugin` is in as of 2026-09-08, with a store of its own:
+see the knob **HAI_ANNEAL_MCP_COMMAND** in section A for why the alternative —
+a second view onto the owner's store — is not a configuration choice but a
+corruption.
 
 ## E. Closing an entry
 

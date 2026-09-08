@@ -12,9 +12,9 @@ Type=exec
 # GTK3 + WebKit2 4.1 are system typelibs (PyGObject), not a venv dependency —
 # the sidecar's own .venv does not carry them, so this runs system python3.
 WorkingDirectory=%h/Documents/GitHub/hai-os/hai-surface/window
-# 20% below the 256x256 idle default (the owner, 2026-09-08) — grown size
-# (--dashboard-size) is untouched.
-Environment=HAI_WINDOW_SIZE=205x205
+# No HAI_WINDOW_SIZE: the idle orb sizes itself from the panel it lands on —
+# 150x150 on this 1920-wide screen, 300x300 on a 4K one (hai_window.py's
+# idle_size). Only the orb scales; the dock and the dashboard sizes are fixed.
 ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/hai-surface/window/hai_window.py
 Restart=on-failure
 RestartSec=2

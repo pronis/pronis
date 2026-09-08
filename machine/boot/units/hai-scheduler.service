@@ -7,4 +7,10 @@ Description=HAI OS job runner (background/runner.py, BG3 manifest)
 [Service]
 Type=oneshot
 WorkingDirectory=%h/Documents/GitHub/hai-os/background
+# What the memory tile reports as this composition's stores. observe.py only
+# ever stats them — the anneal store is held open by the engine's own server,
+# and a second process on it would unlink that server's WAL. Keep both paths
+# identical to hai-gateway.service's, which is what actually writes them.
+Environment=HAI_ANNEAL_DB=%h/.local/state/hai/anneal/memory.db
+Environment=HAI_MEMORYFIELD_ROOT=%h/.local/state/hai/memoryfield
 ExecStart=%h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python %h/Documents/GitHub/hai-os/background/runner.py

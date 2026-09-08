@@ -10,6 +10,22 @@ ConditionPathExists=%h/.config/hai/token
 [Service]
 Type=exec
 WorkingDirectory=%h/Documents/GitHub/hai-os/EvolveJarvis
+# Both sidecars' plugin modules live in their own checkouts, never installed
+# into this venv — it has silently lost packages before. This line replaces the
+# hand-applied hai-gateway.service.d/sidecars.conf drop-in of 2026-09-07, which
+# existed only on this box and so could not reach the other one.
+Environment=PYTHONPATH=%h/Documents/GitHub/hai-os/hai-senses/src:%h/Documents/GitHub/hai-os/hai-context/src
+# The composition's own anneal store, never the one the owner's editor holds
+# open: two `serve` processes on one SQLite file unlink each other's WAL and
+# both keep reporting success. Under XDG state, so it is per-box and outside
+# the Syncthing set (D.9, closed 2026-09-08).
+Environment="HAI_ANNEAL_MCP_COMMAND=%h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db serve"
+Environment=HAI_ANNEAL_OPERATOR=hai
+Environment=HAI_MEMORYFIELD_ROOT=%h/.local/state/hai/memoryfield
+# `serve` on a store that was never initialised answers nothing, and the plugin
+# import then fails as a startup warning — silently, since load_plugins never
+# treats one as fatal. Creating it here costs one stat on every other start.
+ExecStartPre=/bin/sh -c 'test -f %h/.local/state/hai/anneal/memory.db || { mkdir -p %h/.local/state/hai/anneal && %h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db --project-name "HAI OS" init; }'
 # LlamaCppEngineConfig has no api_key field: the engine reads the bearer for
 # its base_url from LLAMACPP_API_KEY. Read from the one token file at start —
 # an assignment, never an argument, so the secret is never in argv.

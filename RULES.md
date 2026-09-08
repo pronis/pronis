@@ -136,7 +136,9 @@ conductor tasks commit as evidence, always).
 - The check fails and a retry with a real fix fails again → stop, report exactly
   what you did and what failed. No third blind attempt.
 - The task needs a decision the spec does not answer → blocked, name the decision.
-- sudo → never; report instead. anneal-memory → never touch it.
+- sudo → never; report instead.
+- The owner's anneal-memory store → never touch it. The composition's own
+  (`~/.local/state/hai/anneal`, named by `HAI_ANNEAL_MCP_COMMAND`) is hai's to write.
 
 ## Progress trail
 

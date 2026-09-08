@@ -172,10 +172,11 @@ ENGINE_CONFIG="$(engine_config)"
 note "engine config: $ENGINE_CONFIG"
 
 # matrix.plugin lives at hai-senses/matrix/, outside src/, so the gateway's
-# PYTHONPATH drop-in can't reach it yet; hai_context.memory.plugin stays out
-# too — importing it would start a second anneal-memory serve --stdio on the
-# shared store, and DECISIONS.md D.9 hasn't said yet whose store it opens.
-PLUGIN_MODULES='["hai_senses.plugin"]'
+# PYTHONPATH can't reach it yet. hai_context.memory.plugin is in: D.9 closed on
+# 2026-09-08 with a store of its own under XDG state, which the gateway unit
+# creates and points the plugin at — never the owner's, which their editor's
+# own anneal server is holding open.
+PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin"]'
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '
