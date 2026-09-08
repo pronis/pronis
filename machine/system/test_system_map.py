@@ -54,6 +54,27 @@ def test_rules_ports_are_all_claimed_by_a_component():
     assert set(sm.rules_ports().values()) <= claimed, "RULES.md fixes a port SYSTEM.md never lists"
 
 
+def test_every_port_in_the_rules_bullet_is_parsed_out_of_it():
+    """The check above is only worth as much as the parse feeding it.
+
+    Read one physical line at a time, the bullet gave two of its four ports and
+    named the first lane `orts` off the tail of "Ports" — so three ports were
+    compared against nothing and every test involving them passed by not running.
+    A prose bullet rewraps whenever someone edits it, which makes that silent and
+    repeatable, so the parse is asserted to be complete rather than merely non-empty.
+    """
+    bullet = sm.ports_bullet()
+    written = {int(port) for port in re.findall(r"`:(\d+)`", bullet)}
+    assert written, "the ports bullet names no `:NNNN` port at all"
+    assert set(sm.rules_ports().values()) == written, (
+        f"the bullet writes {sorted(written)} but the parse yields "
+        f"{sorted(sm.rules_ports().values())}"
+    )
+    assert all(lane.isalpha() for lane in sm.rules_ports()), (
+        f"a lane name is not a word: {sorted(sm.rules_ports())}"
+    )
+
+
 _FILE_ATTRIBUTION = re.compile(r"\(`([\w./-]+\.\w+)`\)")
 _BRACKET_KEY = re.compile(r"`(\[[^`]+?\])")
 

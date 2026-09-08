@@ -53,7 +53,10 @@ def repo_path(name: str) -> Path:
 
 
 _CELL_CODE = re.compile(r"`([^`]+)`")
-_RULES_PORTS = re.compile(r"([a-z]+)[^,.]*?`:(\d+)`")
+# One comma-separated item of the ports bullet: the lane is its first lowercase
+# word, the port the first `:NNNN` after it. Anchoring on the item rather than on
+# the whole line is what keeps "Ports for new services:" from being read as a lane.
+_RULES_PORTS = re.compile(r"([a-z]+)[^`]*`:(\d+)`")
 
 
 def approx_tokens(text: str) -> int:
@@ -107,12 +110,42 @@ def components(page: Path = SYSTEM_MD) -> list[Component]:
     return out
 
 
+def ports_bullet(rules: Path = RULES_MD) -> str:
+    """The whole 'Ports for new services' bullet, wrapped lines joined.
+
+    It has to be joined before it is read. Taken one physical line at a time this
+    found two of the four ports and named the first lane `orts`, off the tail of
+    "Ports" — and because the lane names are what every check looks up, three of
+    the four ports were then compared against nothing at all and their tests passed
+    by not running. A prose bullet rewraps whenever someone edits it, so reading a
+    line of one is never safe.
+    """
+    lines = rules.read_text().splitlines()
+    for index, line in enumerate(lines):
+        if not line.lstrip("- ").startswith("Ports for new services"):
+            continue
+        bullet = [line]
+        for following in lines[index + 1 :]:
+            # A continuation is indented and starts no new bullet; a blank line or a
+            # new item ends this one.
+            if not following.strip() or following.lstrip().startswith(("-", "*")):
+                break
+            bullet.append(following.strip())
+        return " ".join(bullet)
+    raise ValueError("RULES.md names no 'Ports for new services' line")
+
+
 def rules_ports(rules: Path = RULES_MD) -> dict[str, int]:
     """The port RULES.md assigns each lane — the only authority on the numbers."""
-    for line in rules.read_text().splitlines():
-        if line.lstrip("- ").startswith("Ports for new services"):
-            return {name: int(port) for name, port in _RULES_PORTS.findall(line)}
-    raise ValueError("RULES.md names no 'Ports for new services' line")
+    _, _, listed = ports_bullet(rules).partition(":")
+    found = {}
+    for item in listed.split(","):
+        match = _RULES_PORTS.search(item)
+        if match:
+            found[match.group(1)] = int(match.group(2))
+    if not found:
+        raise ValueError("RULES.md's ports bullet names no lane")
+    return found
 
 
 def provenance(repo_root: str) -> str:
