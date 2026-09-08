@@ -423,7 +423,13 @@ def test_parts_cover_every_daemonless_component_in_system_md():
     honesty hai-smoke's own skip line gives it. `hai-os` itself is the root
     doctor.py lives in, not a part it probes."""
     components = system_md_components()
+    # This file parses SYSTEM.md itself rather than importing system_map, so a table
+    # this regex stops matching leaves `daemonless` empty and the subset below true
+    # of nothing. `rules_ports` sat half-dead for a week that way (83d1b52), so the
+    # population is asserted before it is used, not merely relied on.
+    assert components, "SYSTEM.md parsed to no rows at all — the row regex no longer matches"
     daemonless = {name for name, port in components.items() if port == "—" and name != "hai-os"}
+    assert daemonless, "SYSTEM.md lists no component without a port — nothing to check"
 
     def normalize(name: str) -> str:
         name = name.removeprefix("hai-os/")
