@@ -615,11 +615,11 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
     <button class="ni" data-t="built">
       <span class="ni-ico">◉</span>What Runs Today
     </button>
-    <button class="ni" data-t="modules">
-      <span class="ni-ico">⊞</span>Modules
-    </button>
     <button class="ni" data-t="sec">
       <span class="ni-ico">⛨</span>Security Architecture
+    </button>
+    <button class="ni" data-t="rules">
+      <span class="ni-ico">§</span>Rulebook
     </button>
     <button class="ni" data-t="phil">
       <span class="ni-ico">◈</span>Underlying Philosophy
@@ -783,7 +783,6 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         <button class="cta ghost" onclick="go('preview')">Demo →</button>
         <button class="cta ghost" onclick="go('arch')">Quick Start →</button>
         <button class="cta ghost" onclick="go('built')">What Runs Today →</button>
-        <button class="cta ghost" onclick="go('modules')">Modules →</button>
         <button class="cta ghost" onclick="go('phil')">Philosophy →</button>
       </div>
     </div>
@@ -1040,9 +1039,7 @@ cd channels && npm run dev
 
 <span class="cm"># 3. Start core (voice + somatic markers + channels bridge)</span>
 cd core && python -m src.hai</pre>
-      <div style="margin-top:28px;">
-        <button class="cta ghost" onclick="go('modules')">Modules →</button>
-      </div>
+      <p style="margin-top:28px;font-size:13px;color:var(--text-muted);">The per-module design — memory, personality, emotional awareness, the dashboard, and the rest — lives in the <a href="hai-os-blueprint.html">HAI OS Blueprint</a>, not on this page.</p>
     </div>
     </section>
 
@@ -1542,163 +1539,7 @@ cd core && python -m src.hai</pre>
         edit one of those is itself the signal that it should become a knob.</p>
 
       <div style="margin-top:28px;">
-        <button class="cta ghost" onclick="go('modules')">Modules →</button>
         <button class="cta ghost" onclick="go('sec')">Security Architecture →</button>
-      </div>
-    </div>
-    </section>
-
-    <!-- ══════════════════════════════════════════
-         SECTION 4 · MODULES
-    ══════════════════════════════════════════ -->
-    <section id="modules" class="section">
-    <div class="inner" style="max-width:920px;">
-      <div class="sec-lbl">System Design</div>
-      <div class="sec-title">Modules</div>
-      <p class="sec-sub">HAI OS is not a monolith. A secure core with pluggable modules — different people can own different pieces without blocking each other.</p>
-
-      <div class="hq" style="margin-bottom:16px;">"Secure core owned collectively, modules owned individually."</div>
-
-      <div class="card" style="margin-bottom:28px;background:var(--surface-2);">
-        <div class="c-lbl">The Module Contract</div>
-        <p style="margin-top:8px;font-size:13px;">A module is an <strong>MCP server</strong> with a signed manifest declaring its name, semver version, exposed tools, and exact capabilities (<code>net:egress:api.telegram.org</code>, <code>fs:read:~/vault</code>, <code>secrets:get:telegram_token</code>). The host reads the manifest <em>before</em> loading code; OpenJarvis's tool registry adapts MCP tools into its native interface. This lands as a PR next to OpenJarvis's registry — extending what exists (registries, MCP client/server, capability layer), not building a parallel system. Lifecycle borrows from Home Assistant's config entries and VS Code's lazy activation; isolation borrows from HA's integration/add-on split: trusted in-process, everything else containerised.</p>
-      </div>
-
-      <!-- Communication -->
-      <div class="card tl" style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
-          <div><div class="c-lbl">Communication</div><div class="c-title" style="font-size:16px;">💬 One Brain, All Channels</div></div>
-          <span class="badge bgn">v0.3 active</span>
-        </div>
-        <p style="font-size:13px;margin-bottom:14px;">You don't have five conversations. You have one life, spread across five apps. HAI OS unifies all communication through a single brain — scored for urgency, surfaced only when they need your attention. One identity across all platforms. A conversation started on WhatsApp can continue on Telegram.</p>
-        <div class="g2">
-          <div class="tw" style="margin-bottom:0;">
-            <table>
-              <thead><tr><th>Channel</th><th>Protocol</th><th>Notes</th></tr></thead>
-              <tbody>
-                <tr><td><strong>WhatsApp</strong></td><td>Neonize</td><td style="color:var(--text-muted)">QR pairing. Read only.</td></tr>
-                <tr><td><strong>Telegram</strong></td><td>Bot API</td><td style="color:var(--text-muted)">Easiest to set up. Stable.</td></tr>
-                <tr><td><strong>Discord</strong></td><td>discord.js</td><td style="color:var(--text-muted)">Draft-only mode avoids ToS issues.</td></tr>
-                <tr><td><strong>Slack</strong></td><td>Socket Mode</td><td style="color:var(--text-muted)">Workflow-native for tech teams.</td></tr>
-                <tr><td><strong>Email</strong></td><td>IMAP/SMTP</td><td style="color:var(--text-muted)">Gmail/Outlook, OAuth</td></tr>
-                <tr><td><strong>Signal</strong></td><td>Signal CLI</td><td style="color:var(--text-muted)">Privacy-first alternative</td></tr>
-                <tr><td><strong>Matrix</strong></td><td>Matrix SDK</td><td style="color:var(--text-muted)">Self-hosted, federated</td></tr>
-                <tr><td><strong>REST</strong></td><td>HTTP webhooks</td><td style="color:var(--text-muted)">Connect anything that can POST</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div>
-            <div class="mini-card" style="margin-bottom:10px;">
-              <div class="mini-lbl">The Electron Problem — Solved</div>
-              <table style="margin-top:8px;font-size:12px;">
-                <thead><tr><th style="font-size:10px;padding:6px 10px;">App</th><th style="font-size:10px;padding:6px 10px;">Electron RAM</th><th style="font-size:10px;padding:6px 10px;">HAI OS RAM</th></tr></thead>
-                <tbody>
-                  <tr><td style="padding:6px 10px;">WhatsApp</td><td style="padding:6px 10px;color:var(--red)">~850 MB</td><td style="padding:6px 10px;color:var(--green)">~12 MB</td></tr>
-                  <tr><td style="padding:6px 10px;">Telegram</td><td style="padding:6px 10px;color:var(--red)">~500 MB</td><td style="padding:6px 10px;color:var(--green)">~10 MB</td></tr>
-                  <tr><td style="padding:6px 10px;">Discord</td><td style="padding:6px 10px;color:var(--red)">~650 MB</td><td style="padding:6px 10px;color:var(--green)">~30 MB</td></tr>
-                  <tr><td style="padding:6px 10px;">Slack</td><td style="padding:6px 10px;color:var(--red)">~700 MB</td><td style="padding:6px 10px;color:var(--green)">~20 MB</td></tr>
-                  <tr><td style="padding:6px 10px;">Signal</td><td style="padding:6px 10px;color:var(--red)">~400 MB</td><td style="padding:6px 10px;color:var(--green)">~15 MB</td></tr>
-                  <tr><td style="padding:6px 10px;"><strong>Total</strong></td><td style="padding:6px 10px;color:var(--red)"><strong>~3.1 GB</strong></td><td style="padding:6px 10px;color:var(--green)"><strong>~87 MB</strong></td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Memory -->
-      <div class="card vi" style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-          <div><div class="c-lbl vi">Memory</div><div class="c-title" style="font-size:16px;">🧠 Memory Module</div></div>
-          <span class="badge bvi">Planned · Phase 2</span>
-        </div>
-        <p style="font-size:13px;">Persistent, searchable, refines over time. Forgets strategically, never loses what matters. Built on the <em>anneal-memory</em> pattern: learning that refines itself, strategic forgetting, surfacing what matters. Episodic memory + semantic graph + somatic markers working together.</p>
-        <div style="margin-top:10px;display:flex;gap:7px;flex-wrap:wrap;">
-          <span class="badge bvi">anneal-memory pattern</span>
-          <span class="badge bvi">SQLite backend</span>
-          <span class="badge bvi">Hebbian learning</span>
-          <span class="badge bvi">Vector store</span>
-        </div>
-      </div>
-
-      <!-- Personality System -->
-      <div class="card vi" style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-          <div><div class="c-lbl vi">Personality System</div><div class="c-title" style="font-size:16px;">🧑 Know Your Partner</div></div>
-          <span class="badge bvi">Planned · Phase 2</span>
-        </div>
-        <p style="font-size:13px;margin-bottom:12px;">HAI OS learns who you are — your domain knowledge, working style, interests, communication preferences, and how you grow over time. Entirely opt-in. Local only. Transparent.</p>
-        <div class="g2">
-          <div class="mini-card"><div class="mini-lbl vi">What it learns from</div><ul style="font-size:12px;margin-top:6px;padding-left:16px;"><li>PC activity (opt-in, granular)</li><li>Journaling — direct reflections</li><li>How you respond to suggestions</li></ul></div>
-          <div class="mini-card"><div class="mini-lbl vi">What it powers</div><ul style="font-size:12px;margin-top:6px;padding-left:16px;"><li>Adaptive communication style</li><li>Calibrated pushback intensity</li><li>Living skills portfolio</li></ul></div>
-        </div>
-        <p style="font-size:12px;color:var(--text-dim);margin-top:10px;font-style:italic;">Distinction: the <em>Personality System</em> models you. The <em>Personality Layer</em> (separate module) configures how HAI OS presents itself.</p>
-      </div>
-
-      <!-- Emotional Awareness -->
-      <div class="card am" style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-          <div><div class="c-lbl am">Emotional Awareness</div><div class="c-title" style="font-size:16px;">❤️ Feeling the Partnership</div></div>
-          <span class="badge bam">Research · Phase 6</span>
-        </div>
-        <p style="font-size:13px;margin-bottom:12px;">Primarily observational — HAI OS reads and responds to <em>your</em> emotional state. This is a mirror, not an actor. Emotions inform behaviour within a fixed hierarchy: your instructions first, HAI OS's value system second, emotional signals third.</p>
-        <div class="mini-card am" style="border-left:3px solid var(--amber);">
-          <div class="mini-lbl am">Examples in practice</div>
-          <ul style="font-size:12px;margin-top:6px;padding-left:16px;color:var(--text-muted);">
-            <li>Haven't opened an important document for 3 days → brings it up in context, not a reminder ping.</li>
-            <li>In reactive mode for a week → notices the pattern, flags it, because it knows what your productive state looks like.</li>
-            <li>Camera (entirely opt-in, off by default) can read your reactions in real time — only what's needed for recognition is stored.</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Dashboard -->
-      <div class="card tl" style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-          <div><div class="c-lbl">Dashboard</div><div class="c-title" style="font-size:16px;">👁️ Seeing the Partnership</div></div>
-          <span class="badge bam">Scaffolded · Phase 1</span>
-        </div>
-        <p style="font-size:13px;margin-bottom:12px;">The cockpit. Everything HAI OS is doing, made visible and human-reviewable. Not a chat interface — the one surface where routing decisions become transparent. Surfaces only what needs you: high-priority messages above the threshold, patterns HAI OS noticed, decisions awaiting confirmation. Everything else is batched into a digest for later. Auto-reply is never enabled — HAI OS drafts, you send.</p>
-        <div class="g2">
-          <div class="mini-card"><div class="mini-lbl">What it shows</div><ul style="font-size:12px;margin-top:6px;padding-left:16px;"><li>Flagged draft messages</li><li>Active system state + routing decisions</li><li>Background processes &amp; queue</li><li>Emotional context signals</li></ul></div>
-          <div class="mini-card"><div class="mini-lbl">Tech stack</div><ul style="font-size:12px;margin-top:6px;padding-left:16px;"><li>React + Tauri (ws://3002)</li><li>Rive avatar state machine</li><li>A2UI component protocol</li><li>WebSocket live feed</li></ul></div>
-        </div>
-      </div>
-
-      <!-- Sunshine & Moonlight -->
-      <div class="card am" style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-          <div><div class="c-lbl am">Mobile</div><div class="c-title" style="font-size:16px;">☀️ Sunshine &amp; Moonlight</div></div>
-          <span class="badge bam">Planned · Phase 4</span>
-        </div>
-        <p style="font-size:13px;">Sunshine is the remote access layer. Moonlight is the client on your phone. Together: full HAI OS from anywhere, as if sitting in front of the machine. Runs over Tailscale for secure, zero-config private networking. Not a watered-down mobile app.</p>
-      </div>
-
-      <!-- Personal Website -->
-      <div class="card vi" style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-          <div><div class="c-lbl vi">Portfolio</div><div class="c-title" style="font-size:16px;">🌐 AI Personal Website</div></div>
-          <span class="badge bvi">Planned · Phase 7</span>
-        </div>
-        <p style="font-size:13px;margin-bottom:10px;">A website that expresses who you are — automatically maintained, genuinely yours, privacy-first. Your skills visualised as a galaxy: stars you've explored, clusters around your strengths, brightness reflecting depth. Inferred from what you actually do; curated by you before anything goes public.</p>
-        <div style="display:flex;gap:7px;flex-wrap:wrap;">
-          <span class="badge bvi">Solid pod (data sovereignty)</span>
-          <span class="badge bvi">Public/private hard separation</span>
-          <span class="badge bvi">Constellation skill map</span>
-        </div>
-      </div>
-
-      <div class="divider"></div>
-      <h2>MCP Tool Ecosystem</h2>
-      <p style="margin-bottom:14px;">Beyond messaging, HAI OS connects to any tool via MCP (Model Context Protocol):</p>
-      <div class="g4">
-        <div class="card" style="padding:14px"><div class="c-lbl" style="margin-bottom:8px">Always Active</div><div style="font-size:12px;color:var(--text-muted);line-height:1.7">Filesystem · Memory graph · Git · Shell (sandboxed) · Sequential thinking</div></div>
-        <div class="card" style="padding:14px"><div class="c-lbl" style="margin-bottom:8px">Communication</div><div style="font-size:12px;color:var(--text-muted);line-height:1.7">Gmail · Slack · Discord · Notion · Google Calendar</div></div>
-        <div class="card" style="padding:14px"><div class="c-lbl" style="margin-bottom:8px">Development</div><div style="font-size:12px;color:var(--text-muted);line-height:1.7">GitHub · Browser automation · Firecrawl · PostgreSQL/SQLite</div></div>
-        <div class="card" style="padding:14px"><div class="c-lbl" style="margin-bottom:8px">Power</div><div style="font-size:12px;color:var(--text-muted);line-height:1.7">Composio (250+ apps via OAuth) · Google Maps · Infrastructure tools</div></div>
-      </div>
-      <div style="margin-top:28px;">
-        <button class="cta ghost" onclick="go('phil')">Philosophy →</button>
       </div>
     </div>
     </section>
@@ -1762,6 +1603,85 @@ cd core && python -m src.hai</pre>
       </div>
 
       <div class="hq am">"Assume the model is compromisable. Design so that a fully hijacked model still can't reach anything it wasn't explicitly granted."</div>
+      <div style="margin-top:28px;">
+        <button class="cta ghost" onclick="go('rules')">Rulebook →</button>
+      </div>
+    </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════
+         SECTION 4c · RULEBOOK
+    ══════════════════════════════════════════ -->
+    <section id="rules" class="section">
+    <div class="inner">
+      <div class="sec-lbl">RULES.md · read by every build task</div>
+      <div class="sec-title">The Rulebook</div>
+      <p class="sec-sub">The shared rules every conductor task in this repo reads first, verbatim from <code>RULES.md</code> at the repo root.</p>
+
+      <p>Every task in the Conductor.md "HAI OS week" block reads this first. These rules override older repo notes for the week (including "don't worry about committing" — conductor tasks commit as evidence, always).</p>
+
+      <h2>Repos, branches, worktrees</h2>
+      <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
+        <li style="margin-bottom:10px;"><strong>EvolveJarvis</strong> (engine fork): work in <code>~/Documents/GitHub/EvolveJarvis</code> on branch <code>evolve</code>, which is the branch checked out there. Sequential lane — one engine task at a time. There is no worktree: the <code>~/Documents/GitHub/.wt/evolve</code> worktree was dropped 2026-09-04 when the repo went off GitHub and became a Syncthing folder — its per-checkout state lived inside the synced <code>.git</code> while its working directory sat outside every synced folder, which cannot be coherent across the two boxes. <code>main</code> still tracks upstream and is a strict ancestor of <code>evolve</code>; fast-forward it without switching branches — <code>git fetch upstream &amp;&amp; git update-ref refs/heads/main upstream/main</code>. Never check out <code>main</code> and leave it checked out. Its own <code>CLAUDE.md</code> carries the test gate; <code>PATCHES.md</code> is the ledger: every edit to an upstream file is its own commit with a ledger row, opt-in behind a flag, default preserving upstream behavior, tests proving both sides. The ledger is untracked there — see the public-repo rule below.</li>
+        <li style="margin-bottom:10px;"><strong>Sidecars — one repo each</strong>, at <code>~/Documents/GitHub/</code>: <code>hai-surface</code>, <code>hai-context</code>, <code>hai-senses</code>, <code>hai-voice</code>, <code>hai-texting</code>, <code>hai-research</code>, <code>hai-hands</code>. Commit directly on <code>main</code> — no branches, no worktrees. Never touch a repo your task does not name; that is what makes parallel tasks safe.</li>
+        <li style="margin-bottom:10px;"><strong>hai-os</strong> (this repo) is the composition root: these rules, <code>machine/</code> (contract tests, hardware profiles, evals, runbooks, policy, review dir), <code>background/</code>, the installer, one-command boot, <code>SYSTEM.md</code>, the week report. Commit on <code>main</code>. <code>~/Documents/GitHub/nexus</code> is the archived v0.3 prototype — read-only source material; nothing new lands there, and its <code>AGENTS.md</code> startup order (ports 18789/3001/3002, <code>core/src.gateway</code>) describes the old architecture, not this one.</li>
+        <li style="margin-bottom:10px;"><strong>texting privacy rule</strong>: parsers are built and tested on synthetic fixtures only. No task ever opens, greps, or samples a real export or anything under the vault's <code>Data Mining/</code> — the first real-corpus run is the owner's, from the runbook.</li>
+        <li><strong>No pushes from a task.</strong> Commit locally. Conductor itself pushes a repo when its batch gate (or the week report) passes — so never leave a commit you would not want on the remote; merging <code>evolve</code> into the fork's <code>main</code> waits for the owner's review day.</li>
+      </ul>
+
+      <h2>Contracts</h2>
+      <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
+        <li style="margin-bottom:10px;">The specs are frozen contracts: <code>~/Documents/vault/Work/Plans/HAI OS Fabric Specs.md</code> (Spec 1 surface, Spec 2 senses, Spec 3 connectors) and the Fabric section of <code>HAI OS Blueprint.md</code> (same dir). Exactly one task (surface A1) may edit exactly one paragraph of Spec 1 ("Open before building"). Any other spec change you think you need: stop, report blocked with the reason. Lanes integrate over the contracts at runtime, not over imports across lane dirs.</li>
+        <li style="margin-bottom:10px;">Ports for new services: surface gateway WS <code>:18700</code>, context proxy <code>:18701</code>, senses ingest <code>:18702</code>. The v0.3 prototype's <code>18789/3001/3002</code> stay untouched.</li>
+        <li>The local model backend (<code>llama-server</code>) listens on <code>18703</code>, and no HAI process may take a port OpenJarvis's engine registry probes by default (<code>8080</code> is <code>mlx</code>'s, <code>30000</code> <code>sglang</code>'s, <code>11434</code> <code>ollama</code>'s, …): discovery finds the backend there, <code>MultiEngine</code> gives it the model, and inference bypasses <code>hai-context</code> silently (<code>machine/contracts/test_engine_reaches_the_proxy.py</code>).</li>
+      </ul>
+
+      <h2>Checks — nothing is done without one</h2>
+      <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
+        <li style="margin-bottom:10px;">Every repo carries an executable <code>.conductor-check</code> at its root; conductor runs it after each task's commit and reverts the commit when it fails. Run it yourself before committing — <code>./.conductor-check</code> — and quote its closing line.</li>
+        <li style="margin-bottom:10px;">EvolveJarvis: <code>.conductor-check</code> = ruff on src/ and tests/ + the CLAUDE.md pytest gate with a pass-count floor. Read the current <code>FLOOR=</code> out of <code>.conductor-check</code> rather than trusting a number quoted here — it was <code>8073</code> when this line was written and is <code>8449</code> as of 2026-09-04. Adding tests raises the count; a task that adds tests may raise <code>FLOOR</code> in the same commit, never lower it.</li>
+        <li style="margin-bottom:10px;">Sidecars (hai-*): <code>.conductor-check</code> expects <code>pyproject.toml</code> with a committed <code>uv.lock</code>, <code>.venv/</code> ignored, tests under <code>tests/</code>; it runs <code>uv sync --locked</code>, <code>ruff check .</code>, <code>pytest tests</code>. The first task in a repo creates that layout and commits the lock; a missing lock fails the gate.</li>
+        <li style="margin-bottom:10px;">hai-os: python under <code>machine/</code>, <code>background/</code>, <code>memory/</code> is run by EvolveJarvis's venv (<code>~/Documents/GitHub/EvolveJarvis/.venv/bin/python -m pytest</code>), so it may depend on stdlib, openjarvis, pytest and pytest-asyncio only. Tests drive fakes in-process — a sandboxed child cannot reach a server started outside its own call (own network namespace), so never test against a separately-launched server.</li>
+        <li style="margin-bottom:10px;">Browser checks: headless only, throwaway profile, killed in the same call. GUI windows only under <code>xvfb-run</code>. Nothing may open a window, tab, or notification on the real desktop.</li>
+        <li style="margin-bottom:10px;">The GPU works (driver 580, RTX 4050, 6 GB) but nothing may depend on it: everything must pass CPU-only. Allowed downloads, all user-local, no sudo: llama.cpp source; one test GGUF ≤ 2 GB (Qwen3 0.6B instruct or similar) into <code>~/Documents/models/</code>; faster-whisper distil/small and Kokoro weights for the voice lane; the opencode release binary; python/npm deps a lane's tests need. Anything bigger or stranger: blocked, report.</li>
+        <li style="margin-bottom:10px;"><strong>Default local model (decided 2026-09-04): Nemotron 3 Nano</strong> — the 4B edge variant as the runs-anywhere default, Nano Omni where vision+voice are needed; NOT Gemma 26B (most machines cannot run it) and NOT Qwen 27B. Test everything against it at the model-testing phase (D2, AL1). The ≤2 GB test GGUF above is plumbing only. No nomic-embed fallback for generation — <code>nomic-embed-text</code> is the embedding model, a separate role.</li>
+        <li>GUI verification: <code>xvfb-run</code> + xprop/xdotool for native windows, headless chromium for pages. The real display is never touched.</li>
+      </ul>
+
+      <h2>Standing principles</h2>
+      <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
+        <li style="margin-bottom:10px;"><strong>Reuse before building.</strong> Before writing a mechanism, check the Blueprint's Alternatives for that slot and the specs — the field already did the R&amp;D. Building fresh what a named existing tool provides is a wrong answer, not extra credit.</li>
+        <li style="margin-bottom:10px;"><strong>Context economy.</strong> Everything you write that an AI will later load — configs, skills, docs, generated instructions — is as small and clear as it can be: clarity only, no reasoning, no filler. Reasoning goes in commit messages and ADRs.</li>
+        <li style="margin-bottom:10px;"><strong>Simplicity is judged at the owner's surface.</strong> A feature that adds a knob, a file, or a concept the owner must learn is wrong unless it removes one. The bar is one command, one config file, one status page; power lives behind that surface, never on it.</li>
+        <li><strong>One escalation contract.</strong> Escalation appears in three lanes — R4 owns the verdict (can / learn-first / escalate, mechanical), E7's router hook only consumes that verdict, B7's cloud upstream is transport only. No lane invents its own escalation decision logic; if the verdict shape must change, report blocked instead of forking it.</li>
+      </ul>
+
+      <div class="divider"></div>
+
+      <h2>Hard stops — report blocked instead of improvising</h2>
+      <div class="card am" style="margin-bottom:20px;">
+        <ul style="font-size:13px;padding-left:18px;margin:0;">
+          <li style="margin-bottom:8px;">A credential, login, QR pairing, or live API key is needed → blocked. Never copy a secret out of any file.</li>
+          <li style="margin-bottom:8px;">The check fails and a retry with a real fix fails again → stop, report exactly what you did and what failed. No third blind attempt.</li>
+          <li style="margin-bottom:8px;">The task needs a decision the spec does not answer → blocked, name the decision.</li>
+          <li>sudo → never; report instead. anneal-memory → never touch it.</li>
+        </ul>
+      </div>
+
+      <h2>Progress trail</h2>
+      <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
+        <li style="margin-bottom:10px;">End every task by appending one line to <code>PROGRESS.md</code> at the root of the repo you worked in (create with a <code># Progress</code> heading if missing, then append-only): <code>- &lt;YYYY-MM-DD&gt; &lt;lane&gt; | &lt;task title&gt; | &lt;done/blocked&gt; | &lt;one-sentence result&gt; | &lt;commit hash&gt;</code> (The vault is read-only from a task's sandbox — verified RUN-26; conductor's own activity log covers the vault trail. Where an older task line says "vault line", this is what it means.)</li>
+        <li style="margin-bottom:10px;"><strong>The engine fork is a PUBLIC repo</strong> (<code>github.com/Hurleveur/EvolveJarvis</code>), so nothing describing HAI OS itself — lanes, batches, roadmap, threat model — belongs in it. Commit only code and tests there. Since 2026-09-01 <code>PATCHES.md</code> and <code>PROGRESS.md</code> are in its <code>.gitignore</code>: append to both as usual, never commit them, never <code>git add -f</code> them. Being ignored, they do not dirty the tree and do not fail the gate; they stay on disk for the next task and the batch report to read. Do not create <code>BATCH.md</code> or <code>THREAT_MODEL.md</code> there; those live in this repo.</li>
+        <li style="margin-bottom:10px;"><strong>No real name goes into the public fork</strong> — not a client, not a person. A fixture, a docstring, a test id or a guild name that carries one is a leak the gate does not catch. Use the placeholders already there: <code>alex</code>, <code>sam</code>, <code>Testing Guild</code>. The same goes for file names: the invariant suite is <code>tests/security/test_security_invariants.py</code>.</li>
+        <li>Never write outside the repo you were given. Reading other repos is fine.</li>
+      </ul>
+
+      <h2>Tool notes (verified RUN-26)</h2>
+      <ul style="font-size:13px;padding-left:18px;margin-bottom:8px;">
+        <li style="margin-bottom:10px;">snap <code>uv</code> cannot run inside a task's sandbox; use the standalone <code>~/.local/bin/uv</code> (installed 2026-08-31). In EvolveJarvis the built venv is also usable directly: <code>.venv/bin/pytest ...</code> from the worktree (same args as the gate).</li>
+        <li><code>bwrap</code> <strong>does</strong> run inside a task's sandbox — nested sandboxing is fine to design tests around (<code>machine/bench/test_sandbox_escape.py</code> does, live). The earlier "cannot exec" note came from reading <code>bwrap --unshare-all true</code>'s <code>execvp: No such file or directory</code> as a permission denial; it is ENOENT, because bwrap always makes a fresh mount namespace and that command binds nothing into it. Bind a filesystem and it exits 0. See <code>machine/bench/README.md</code> for the measurement.</li>
+      </ul>
+
       <div style="margin-top:28px;">
         <button class="cta ghost" onclick="go('phil')">Philosophy →</button>
       </div>
