@@ -103,6 +103,29 @@ anneal mcp          up       — ~/.local/bin/anneal-memory --version -> exit 0 
 vault               up       — ~/Documents/vault: readable directory, 39 entries
 ```
 
+## `senses queue` — growth without a reader, not a size
+
+The perception queue (`~/.local/state/hai-senses/queue.db`, `$HAI_SENSES_QUEUE`
+if the sidecar was pointed elsewhere) is the one part with a bound of its own.
+It is `kind: "queue"`: `probe_queue` opens the file read-only over its own
+connection — it must never block or disturb the ingest door writing to it —
+and reports the unacked depth, the bytes on disk including the `-wal`, and how
+long the head of the queue has waited.
+
+The condition is `impaired` only when both halves hold: at least
+`QUEUE_DEPTH_LIMIT` (1000) unacked events **and** a head older than
+`QUEUE_STALL_S` (3600 s). That is the shape of a queue growing with nothing
+reading it, which is what T12 records the composition running in for a day.
+Size alone would have been the wrong control — the queue is allowed to be big.
+Depth alone reds a burst a healthy consumer is already draining (32 rows per 1 s
+poll clears 1000 in about half a minute); an old head alone reds one poison row
+retrying while the rest of the queue drains fine.
+
+A missing db is `absent`, the same shape as any other missing path: the door
+creates the file when it starts, so on a box where senses is up and this file
+is not, something is wrong — and on a box where senses was never started, the
+`senses :18702` row is already red beside it.
+
 ## Running it
 
 ```sh
@@ -204,4 +227,7 @@ answer, and — against real `hai_voice`/`hai_texting`/`hai_research` fixtures �
 the genuine pass); the bearer sent only to the parts that authenticate; D4's
 port table read, its `${VAR}` resolved, and the fallback used when the units
 directory is gone; the exit code with and without `--require`; and that neither
-the printed table nor the JSON twin ever contains the token.
+the printed table nor the JSON twin ever contains the token. The queue probe is driven
+against a temporary db carrying hai-senses' own schema, never the live store:
+depth with a stalled head is `impaired`, and each half on its own — a deep
+burst a reader is working through, a single old unacked row — stays `up`.

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import time
 import urllib.error
@@ -279,6 +280,116 @@ def test_import_probe_drops_a_stale_cached_module(tmp_path):
     second = doctor.probe_import(str(b), "greet", lambda mod: mod.shout("x"))
     assert first.output == "first"
     assert second.output == "second"
+
+
+# --- queue probe: growth without a reader (T12) -----------------------------
+
+
+def senses_queue(tmp_path, rows, name="queue.db"):
+    """A queue db with hai-senses' own schema, from `rows` of (received_at, acked).
+
+    Built with sqlite3 rather than by importing hai_senses: the doctor reads
+    this file with no sidecar on sys.path, and the test must too.
+    """
+    path = tmp_path / name
+    db = sqlite3.connect(path)
+    db.execute(
+        "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL,"
+        " kind TEXT NOT NULL, payload TEXT NOT NULL, payload_hash TEXT NOT NULL,"
+        " urgency REAL NOT NULL, sender TEXT, taint TEXT NOT NULL, received_at REAL NOT NULL,"
+        " leased_until REAL NOT NULL DEFAULT 0, acked INTEGER NOT NULL DEFAULT 0,"
+        " attempts INTEGER NOT NULL DEFAULT 0)"
+    )
+    db.executemany(
+        "INSERT INTO events (source, kind, payload, payload_hash, urgency, taint,"
+        " received_at, acked) VALUES ('aw', 'window', '{}', 'h', 0.1, 'EXTERNAL', ?, ?)",
+        [(received_at, acked) for received_at, acked in rows],
+    )
+    db.commit()
+    db.close()
+    return path
+
+
+def test_queue_missing_db_is_absent(tmp_path):
+    result = doctor.probe_queue(str(tmp_path / "nope.db"))
+    assert result.status == doctor.ABSENT
+
+
+def test_queue_with_depth_and_no_reader_is_impaired(tmp_path):
+    """The T12 condition itself: the queue has real depth and its head has sat
+    unread. Both halves, and the numbers, are in the line."""
+    now = 10_000_000.0
+    path = senses_queue(tmp_path, [(now - 7200, 0)] * doctor.QUEUE_DEPTH_LIMIT)
+    result = doctor.probe_queue(str(path), now=now)
+    assert result.status == doctor.IMPAIRED
+    assert "growing with no reader" in result.output
+    assert f"{doctor.QUEUE_DEPTH_LIMIT} unacked" in result.output
+
+
+def test_queue_a_drained_queue_is_up(tmp_path):
+    """The healthy shape, and the one the live box is in: old rows, all acked."""
+    now = 10_000_000.0
+    path = senses_queue(tmp_path, [(now - 7200, 1)] * doctor.QUEUE_DEPTH_LIMIT)
+    result = doctor.probe_queue(str(path), now=now)
+    assert result.status == doctor.UP
+    assert "0 unacked" in result.output
+
+
+def test_queue_a_deep_burst_a_reader_is_working_through_is_up(tmp_path):
+    """Depth alone is not the fault — a reader draining 32 rows a second is
+    allowed a backlog, so long as the head is not sitting there."""
+    now = 10_000_000.0
+    path = senses_queue(tmp_path, [(now - 5, 0)] * (doctor.QUEUE_DEPTH_LIMIT * 10))
+    result = doctor.probe_queue(str(path), now=now)
+    assert result.status == doctor.UP
+
+
+def test_queue_one_old_unacked_row_is_not_the_fault(tmp_path):
+    """A stalled head alone is not the fault either — one poison row retrying
+    behind a queue that is otherwise draining must not red the box."""
+    now = 10_000_000.0
+    path = senses_queue(tmp_path, [(now - 7200, 0)])
+    result = doctor.probe_queue(str(path), now=now)
+    assert result.status == doctor.UP
+
+
+def test_queue_size_on_disk_counts_the_wal(tmp_path):
+    """The incident's 140 MB was mostly WAL; a size that ignored it would have
+    read as a 266 KB db while the store was unbounded."""
+    path = senses_queue(tmp_path, [(1.0, 1)])
+    (tmp_path / "queue.db-wal").write_bytes(b"x" * 4096)
+    result = doctor.probe_queue(str(path))
+    assert f"{path.stat().st_size + 4096} bytes on disk" in result.output
+
+
+def test_queue_a_file_that_is_not_a_queue_is_impaired(tmp_path):
+    path = tmp_path / "queue.db"
+    path.write_text("not a database")
+    result = doctor.probe_queue(str(path))
+    assert result.status == doctor.IMPAIRED
+
+
+def test_queue_env_override_redirects_the_path(tmp_path, monkeypatch):
+    """hai-senses reads $HAI_SENSES_QUEUE (config.py:36); the doctor must ask
+    about the queue that sidecar is actually writing, not the default one."""
+    now = 10_000_000.0
+    path = senses_queue(tmp_path, [(now - 7200, 0)] * doctor.QUEUE_DEPTH_LIMIT)
+    monkeypatch.setenv("HAI_SENSES_QUEUE", str(path))
+    assert doctor.probe_queue("~/nope.db", now=now).status == doctor.IMPAIRED
+
+
+def test_queue_row_is_wired_and_reds_the_exit_code(tmp_path, monkeypatch):
+    """A wired row: a queue nothing reads is a failure hai-doctor exits 1 on,
+    which is the whole point of the condition — the day of running that found
+    it last time did not have to."""
+    now = 10_000_000.0
+    path = senses_queue(tmp_path, [(now - 7200, 0)] * doctor.QUEUE_DEPTH_LIMIT)
+    monkeypatch.setenv("HAI_SENSES_QUEUE", str(path))
+    monkeypatch.setattr(doctor.time, "time", lambda: now)
+    part = next(p for p in doctor.PARTS if p.name == "senses queue")
+    assert part.wired
+    rows = doctor.collect([part])
+    assert doctor.failures(rows)[0]["name"] == "senses queue"
 
 
 # --- D4's port table -------------------------------------------------------

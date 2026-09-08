@@ -31,6 +31,7 @@ import importlib
 import json
 import os
 import re
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -47,6 +48,14 @@ UNITS_DIR = REPO_ROOT / "machine" / "boot" / "units"
 DEFAULT_JSON = Path(__file__).resolve().parent / "last.json"
 DEFAULT_TOKEN_FILE = Path("~/.config/hai/token")
 BODY_CHARS = 160
+# The bound T12 argues for. 1000 unacked is ~4 h of this box's measured arrival
+# rate (138 events in 36 min) with nothing draining at all, while a live drain
+# clears it in ~31 s (32 rows per 1 s poll, hai-senses channel.py:35-36). An
+# hour-old head is three orders of magnitude past that poll. Neither number is
+# the control on its own: depth alone reds a burst, an old head alone reds one
+# poison row retrying while the rest of the queue drains fine.
+QUEUE_DEPTH_LIMIT = 1000
+QUEUE_STALL_S = 3600.0
 
 UP, IMPAIRED, ABSENT = "up", "impaired", "absent"
 
@@ -58,7 +67,7 @@ class Part:
     calls this part."""
 
     name: str
-    kind: str  # http | token | path | command | import
+    kind: str  # http | token | path | command | import | queue
     target: str
     wired: bool = True
     unit: str | None = None
@@ -108,6 +117,9 @@ PARTS: tuple[Part, ...] = (
          unit="hai-context.service", auth=True),
     Part("senses :18702", "http", "http://127.0.0.1:18702/healthz",
          unit="hai-senses.service", strict=False, auth=True),
+    Part("senses queue", "queue", "~/.local/state/hai-senses/queue.db",
+         note="the reported condition is growth without a reader, never raw size: "
+              "depth AND a head that has sat unread ($HAI_SENSES_QUEUE overrides)"),
     Part("cockpit :18704", "http", "http://127.0.0.1:18704/", unit="hai-cockpit.service",
          note="stdlib static root for cockpit/ and avatar/ — no token of its own, the "
               "page carries one to the socket on :18700"),
@@ -237,6 +249,48 @@ def probe_path(target: str, *, require: str = "") -> Result:
     return Result(UP, f"{path}: readable file, {path.stat().st_size} bytes")
 
 
+def probe_queue(
+    target: str, *, depth_limit: int = QUEUE_DEPTH_LIMIT,
+    stall_s: float = QUEUE_STALL_S, now: float | None = None,
+) -> Result:
+    """The perception queue: how deep it is, and how long its head has waited.
+
+    Depth is ``acked=0`` — an event the door committed that no consumer has
+    retired (``hai-senses/src/hai_senses/queue.py:118``). Read-only, over its
+    own connection: this must never block or disturb the door writing to it.
+
+    Depth alone is not the fault. Depth plus a head nothing has read is: that is
+    the queue growing with no consumer, which is what the composition ran into
+    for a day before anyone noticed (T12).
+    """
+    now = time.time() if now is None else now
+    path = Path(os.environ.get("HAI_SENSES_QUEUE") or target).expanduser()
+    if not path.exists():
+        return Result(ABSENT, f"{path}: no such path")
+    # The -wal is where growth shows first: 4.1 MB of this box's 4.4 MB is WAL.
+    sidecars = (path, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm"))
+    size = sum(f.stat().st_size for f in sidecars if f.exists())
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2.0)
+        try:
+            depth, oldest = db.execute(
+                "SELECT COUNT(*), MIN(received_at) FROM events WHERE acked=0"
+            ).fetchone()
+        finally:
+            db.close()
+    except sqlite3.Error as exc:
+        return Result(IMPAIRED, f"{path}: {type(exc).__name__}: {exc}")
+    age = 0.0 if oldest is None else now - oldest
+    detail = f"{path}: {depth} unacked, {size} bytes on disk, head {age:.0f}s old"
+    if depth >= depth_limit and age > stall_s:
+        return Result(
+            IMPAIRED,
+            f"{detail} — growing with no reader: {depth} unacked at or over {depth_limit}"
+            f" and nothing has read the head in {stall_s:.0f}s",
+        )
+    return Result(UP, detail)
+
+
 def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeout: float = 5.0) -> Result:
     path = Path(target).expanduser()
     if not path.exists():
@@ -291,6 +345,8 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
         )
     elif part.kind == "token":
         result = probe_token(part.target)
+    elif part.kind == "queue":
+        result = probe_queue(part.target)
     elif part.kind == "command":
         result = probe_command(part.target, args=part.args)
     elif part.kind == "import":
