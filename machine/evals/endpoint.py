@@ -2,9 +2,9 @@
 
 Every task in `tasks.py` calls a model through this, never a provider SDK,
 because the point of the harness (Blueprint slot 12 item 3) is to run
-unchanged against whichever endpoint is in front of it — the B5 plumbing
-GGUF today, Nemotron 3 Nano once RULES.md's default model is served
-locally, a cloud judge later. The wire shape matches the one already fixed
+unchanged against whichever endpoint is in front of it — Nemotron 3 Nano
+on `:18703` since 2026-09-08, the B5 plumbing GGUF where a fast load
+matters more than an answer, a cloud judge later. The wire shape matches the one already fixed
 for the engine fork: `POST {base_url}/v1/chat/completions`, an OpenAI-style
 `{choices:[{message:{content}}]}` body (SPEC1-OPEN-ITEMS.md).
 

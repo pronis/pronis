@@ -173,9 +173,10 @@ sits in files and SQLite databases a browser cannot open: the doctor's last
 board, the `KnowledgeStore`, the engine's audit trail, traces and managed
 agents, the ingest queue, hai-context's cloud ledger, the coding-agent session
 logs, ActivityWatch, this repo's `PROGRESS.md`, `SYSTEM.md` and `jobs.toml`, the
-owner's vault, and the gateway's own accountability log.
+owner's vault, the gateway's own accountability log, and the systemd unit that
+says which model this box would answer with.
 
-`observe.py` reads all fifteen read-only and writes one file —
+`observe.py` reads all sixteen read-only and writes one file —
 `~/.local/state/hai/snapshot.json`, overridable with `$HAI_SNAPSHOT` — which
 `hai-cockpit.service` symlinks into the static root as `cockpit/data/snapshot.json`.
 A static file is readable when every daemon is down, which is exactly when a
@@ -208,6 +209,15 @@ Three rules the code enforces and `test_observe.py` pins:
   turns and quotes none of them, which is the honest reading. That log is also where "did the gateway do anything today" is answered:
   it writes a budget delta every thirty seconds regardless, so a run is reported
   by how many of its events were *not* that poll.
+- **An empty tile names the command that fills it.** A fresh box has almost
+  nothing in most of these stores, and "nothing here" leaves the reader stuck
+  with no way to tell an empty store from a broken one. Every tile that can be
+  empty says what would fill it and prints the one command that does — the
+  smoke test for traces, the scheduler timer for the operator, the model
+  backend script for a box with no GGUF on disk. The `model` section exists for
+  that reason: it reads `hai-llama-server.service` for the served path and the
+  window, so a box whose model was never downloaded says so instead of showing
+  a budget against a model that cannot answer.
 - **The write is atomic** (temp file, then rename): the page polls this file,
   and a half-written one is a parse error rather than a stale-but-valid tile.
 

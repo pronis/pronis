@@ -15,11 +15,18 @@
 # bugs on 2026-09-08 were two places disagreeing about one path; the unit is
 # the single source of truth for where the backend lives.
 #
-# Deliberately NOT called by install.sh: this is ~656 MB, and RULES.md makes
-# the local model a decision (Nemotron 3 Nano is the real default; the GGUF
-# below is the ≤2 GB plumbing model the R10 benchmark tests against). An
-# installer that quietly spends 656 MB of someone's tethered connection is
-# wrong even when the bytes are right.
+# Deliberately NOT called by install.sh: this is ~3.5 GB, and RULES.md makes
+# the local model a decision. The default below is that decision as of
+# 2026-09-08 — Nemotron 3 Nano 4B, the runs-anywhere edge variant, in unsloth's
+# dynamic Q4_K_XL. An installer that quietly spends 3.5 GB of someone's
+# tethered connection is wrong even when the bytes are right; --dry-run prints
+# the cost first.
+#
+# To install the ≤2 GB plumbing GGUF instead — what the R10 benchmark is sized
+# against, and what loads fast enough to test a lane's wiring — point both the
+# unit and this at it:
+#
+#   HAI_MODEL_URL=https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf
 #
 # Idempotent: an existing binary and a full-size model are left alone.
 set -eu
@@ -36,7 +43,7 @@ UNIT="$ROOT/machine/boot/units/hai-llama-server.service"
 BUILD="${HAI_LLAMA_BUILD:-b10853}"
 ASSET="llama-$BUILD-bin-ubuntu-x64.tar.gz"
 ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
-MODEL_URL="${HAI_MODEL_URL:-https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf}"
+MODEL_URL="${HAI_MODEL_URL:-https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf}"
 
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
@@ -116,7 +123,10 @@ else
   # Size, not a checksum: the realistic failure here is a truncated transfer,
   # not a tampered file, and the server states the length up front.
   if [ -n "$want" ] && [ "$got" != "$want" ]; then
-    fail "downloaded $got bytes, server said $want — delete $MODEL and re-run"
+    # Delimited: this fired once on 2026-09-08 with both numbers printing the
+    # same, and a bare "$got vs $want" could not say which side carried the
+    # stray byte. The re-run against the same file passed.
+    fail "downloaded [$got] bytes, server said [$want] — delete $MODEL and re-run"
   fi
   note "$(mb "$got") written"
 fi

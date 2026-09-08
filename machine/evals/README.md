@@ -21,9 +21,9 @@ Run against any endpoint:
     python machine/evals/run.py --base-url http://127.0.0.1:8080 --model <name>
 
 Exit code is the failing-task count. `--base-url` is whatever OpenAI-compatible
-proxy is in front of the target model — the ≤2GB B5 plumbing GGUF for a
-smoke test, Nemotron 3 Nano once RULES.md's default model is served
-locally (RULES.md, decided 2026-09-04). Nothing here starts that server;
+proxy is in front of the target model — Nemotron 3 Nano, RULES.md's decided
+default, served on `:18703` since 2026-09-08, or the ≤2GB B5 plumbing GGUF
+for a smoke test. Nothing here starts that server;
 point `--base-url` at one already running.
 
 ## Open decision: judge model

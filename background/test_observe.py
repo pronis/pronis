@@ -21,7 +21,7 @@ REPO = OBSERVE.parent.parent
 # silently dropped from SECTIONS fails this test instead of emptying a tile.
 TILES = ("doctor", "knowledge", "security", "agents", "sessions",
          "activity", "work", "vault", "components", "surface",
-         "traces", "conversation", "senses", "context", "operator")
+         "traces", "conversation", "senses", "context", "operator", "model")
 
 
 def run(tmp: Path, **env: str) -> tuple[dict, Path]:
@@ -44,6 +44,7 @@ def run(tmp: Path, **env: str) -> tuple[dict, Path]:
             # Not the repo's real jobs.toml: a test that reads the running box
             # measures the box, not the code.
             "HAI_JOBS_TOML": str(tmp / "missing-jobs.toml"),
+            "HAI_LLAMA_UNIT": str(tmp / "missing-llama.service"),
             "HAI_SNAPSHOT": str(out),
             **env,
         },
@@ -276,3 +277,42 @@ def test_the_dial_is_read_from_what_the_gateway_published(tmp_path, monkeypatch)
 
     monkeypatch.setenv("HAI_SURFACE_SESSION_LOG", str(tmp_path / "gone.db"))
     assert observe.dial_the_gateway_last_set() is None, "a box that never ran has no dial"
+
+
+def test_the_model_tile_reads_the_unit_rather_than_a_second_copy(tmp_path):
+    """The unit is the only place the served GGUF and the window are written.
+
+    A tile that repeated either would be a second copy to keep in step, and the
+    one it would drift from is the one systemd actually starts.
+    """
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "Served-4B.gguf").write_bytes(b"GGUF" + b"\0" * 4096)
+    (models / "Older-0.6B.gguf").write_bytes(b"GGUF")
+    unit = tmp_path / "hai-llama-server.service"
+    unit.write_text(
+        "[Unit]\n"
+        f"ConditionPathExists={tmp_path}/bin/llama-server\n"
+        "[Service]\n"
+        f"Environment=LLAMA_MODEL={models}/Served-4B.gguf\n"
+        "Environment=LLAMA_CTX_SIZE=32768\n"
+    )
+    data, _ = run(tmp_path, HAI_LLAMA_UNIT=str(unit))
+    m = data["model"]
+    assert m["model"] == "Served-4B.gguf", m
+    # `Environment=LLAMA_MODEL=` has two `=`; splitting on the first kept the
+    # variable name inside the path and every file read then missed.
+    assert m["path"] == f"{models}/Served-4B.gguf", "the unit line was parsed, not split"
+    assert m["present"] is True and m["context_tokens"] == 32768
+    assert m["beside"] == ["Older-0.6B.gguf"], "the other GGUF on the box is an option, so it is named"
+    assert m["server_present"] is False, "nothing was installed at the unit's binary path"
+
+
+def test_a_box_with_no_model_says_so_rather_than_reporting_a_window(tmp_path):
+    """The empty state the page turns into an instruction — it has to be true."""
+    unit = tmp_path / "unit.service"
+    unit.write_text(f"Environment=LLAMA_MODEL={tmp_path}/nothing/absent.gguf\n")
+    data, _ = run(tmp_path, HAI_LLAMA_UNIT=str(unit))
+    assert data["model"]["present"] is False
+    assert data["model"]["gigabytes"] is None
+    assert data["model"]["context_tokens"] is None, "no LLAMA_CTX_SIZE line is not a window of 0"

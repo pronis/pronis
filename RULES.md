@@ -86,6 +86,7 @@ conductor tasks commit as evidence, always).
 - The GPU works (driver 580, RTX 4050, 6 GB) but nothing may depend on it:
   everything must pass CPU-only. Allowed downloads, all user-local, no sudo: llama.cpp source; one
   test GGUF ≤ 2 GB (Qwen3 0.6B instruct or similar) into `~/Documents/models/`;
+  the decided default model below, once, into the same directory;
   faster-whisper distil/small and Kokoro weights for the voice lane; the opencode
   release binary; python/npm deps a lane's tests need. Anything bigger or stranger:
   blocked, report.
@@ -93,7 +94,11 @@ conductor tasks commit as evidence, always).
   variant as the runs-anywhere default, Nano Omni where vision+voice are needed;
   NOT Gemma 26B (most machines cannot run it) and NOT Qwen 27B. Test everything
   against it at the model-testing phase (D2, AL1). The ≤2 GB test GGUF above is
-  plumbing only. No nomic-embed fallback for generation — `nomic-embed-text` is
+  plumbing only. Installed 2026-09-08 as
+  `~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf` (arch
+  `nemotron_h`, 2.9 GB) and served by `hai-llama-server.service` at `n_ctx`
+  32768 — that window is a floor, not a preference: omp's smallest prompt is
+  ~10,500 tokens. No nomic-embed fallback for generation — `nomic-embed-text` is
   the embedding model, a separate role.
 - GUI verification: `xvfb-run` + xprop/xdotool for native windows, headless chromium
   for pages. The real display is never touched.

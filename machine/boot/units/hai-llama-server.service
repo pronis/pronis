@@ -10,9 +10,16 @@ Type=exec
 # discovery finds llama-server there as a second engine and MultiEngine's
 # model map hands it the model — inference then skips hai-context entirely
 # (machine/contracts/test_engine_reaches_the_proxy.py).
-Environment=LLAMA_MODEL=%h/Documents/models/Qwen3-0.6B-Q8_0.gguf
+# RULES.md's decided default local model (2026-09-04), installed 2026-09-08.
+# The 0.6B plumbing GGUF beside it is kept: it is what the R10 benchmark and
+# the model-backend dry run are sized against, and it loads in a second.
+Environment=LLAMA_MODEL=%h/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf
 Environment=LLAMA_PORT=18703
-Environment=LLAMA_CTX_SIZE=8192
+# 8192 was the plumbing model's window and it is under omp's floor: the
+# coding agent's smallest possible prompt is ~10,500 tokens (DECISIONS.md
+# B.18), so a terminal turn could not start at all. 32768 clears that with
+# room for the files a coding turn reads.
+Environment=LLAMA_CTX_SIZE=32768
 ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_PORT" -c "$LLAMA_CTX_SIZE" -np 1 --slots -t "$(nproc)"'
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_PORT}/health 30 strict
 Restart=on-failure

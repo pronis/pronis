@@ -53,18 +53,21 @@ path its `ConditionPathExists` names — so on a fresh box that unit skips
 
 ```sh
 machine/install/model-backend.sh --dry-run   # print the sizes, download nothing
-machine/install/model-backend.sh             # ~656 MB
+machine/install/model-backend.sh             # ~2.9 GB
 ```
 
 It installs llama.cpp's pinned upstream prebuilt CPU build (16.0 MB) and the
-plumbing GGUF `RULES.md` names (609.8 MB), reading both destination paths out of
-the unit rather than repeating them. Not folded into `install.sh` on purpose:
-the local model is a decision (`RULES.md` — Nemotron 3 Nano is the real default,
-this GGUF is the ≤2 GB model the R10 benchmark tests against), and an installer
-that quietly spends 656 MB of a tethered connection is wrong even when the bytes
-are right. `--dry-run` prints the exact size before anything is spent, and a
-transfer that comes up short of the length the server stated fails loudly rather
-than leaving a truncated model to be served.
+default model `RULES.md` names — Nemotron 3 Nano 4B, unsloth's dynamic Q4_K_XL,
+2.9 GB — reading both destination paths out of the unit rather than repeating
+them. Not folded into `install.sh` on purpose: the local model is a decision,
+and an installer that quietly spends 2.9 GB of a tethered connection is wrong
+even when the bytes are right. Point `HAI_MODEL_URL` and the unit at the ≤2 GB
+Qwen3 0.6B GGUF instead to get the plumbing model the R10 benchmark is sized
+against — it loads in a second, and cannot run a coding agent.
+
+`--dry-run` prints the exact size before anything is spent, and a transfer that
+comes up short of the length the server stated fails loudly rather than leaving
+a truncated model to be served.
 
 Prebuilt rather than built from source because `cmake` is not on every box and
 installing it needs an admin, and because the release ships per-microarch ggml

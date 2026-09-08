@@ -596,6 +596,46 @@ def operator() -> dict:
     }
 
 
+def model() -> dict:
+    """What the box would answer with, read from the unit that serves it.
+
+    The unit is the only place the model path and the window are written down
+    (`machine/install/model-backend.sh` reads them out of it too), so this asks
+    the same file rather than keeping a second copy. Nothing is started and
+    nothing is probed: the question is what is installed, which is answerable
+    with the composition down — and a box with no model on disk is exactly the
+    box whose page has to say so.
+    """
+    unit = Path(os.environ.get("HAI_LLAMA_UNIT")
+                or REPO / "machine/boot/units/hai-llama-server.service")
+    text = unit.read_text()
+
+    def field(prefix: str) -> str:
+        # `Environment=LLAMA_MODEL=` has two `=`, so the prefix is stripped
+        # rather than split on: splitting kept the variable name in the path.
+        for line in text.splitlines():
+            if line.startswith(prefix):
+                return line[len(prefix):].lstrip("=").strip().replace("%h", str(HOME))
+        return ""
+
+    gguf = Path(field("Environment=LLAMA_MODEL"))
+    server = Path(field("ConditionPathExists"))
+    window = field("Environment=LLAMA_CTX_SIZE")
+    # Every other GGUF beside it, so "install a model" and "point at the other
+    # one you already have" are distinguishable answers on the page.
+    beside = sorted(q.name for q in gguf.parent.glob("*.gguf") if q != gguf) if gguf.parent.is_dir() else []
+    return {
+        "model": gguf.name,
+        "path": str(gguf),
+        "present": gguf.is_file(),
+        "gigabytes": round(gguf.stat().st_size / 1024**3, 2) if gguf.is_file() else None,
+        "context_tokens": int(window) if window.isdigit() else None,
+        "server": str(server),
+        "server_present": server.is_file(),
+        "beside": beside,
+    }
+
+
 SECTIONS = {
     "doctor": doctor,
     "knowledge": knowledge,
@@ -612,6 +652,7 @@ SECTIONS = {
     "senses": senses,
     "context": context,
     "operator": operator,
+    "model": model,
 }
 
 
