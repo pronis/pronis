@@ -349,6 +349,13 @@ else
     note "Add this to it by hand, under a [security] section, then re-run:"
     note "    taint_tracking = true"
   fi
+  if grep -q '^sink_policy_asks' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already sets sink_policy_asks — unchanged"
+  else
+    note "$ENGINE_CONFIG does not set sink_policy_asks — a sink-policy hit is refused"
+    note "outright rather than put to you. Add this under [security]:"
+    note "    sink_policy_asks = true"
+  fi
   if grep -q '^trust_local_mcp' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already sets trust_local_mcp — unchanged"
   else

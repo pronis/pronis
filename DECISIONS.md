@@ -687,3 +687,53 @@ either draft is his review step and has not happened: as of 2026-09-08 the live
 A7 in the threat register — the constitution and user model, rated Med
 confidentiality and High integrity — does not exist on the running machine, and
 the register should say so rather than rate a file that is only a proposal.
+
+### D.14 A refusal the owner can overturn
+
+Settled 2026-09-08. This one is a genuine loosening of a security control, and
+a reasonable person could take the other side, so the argument is written out
+rather than assumed.
+
+**What was there.** `SINK_POLICY` in the engine's taint module names three
+things that may never happen: PII or a secret reaching `web_search`, and a
+secret reaching `channel_send` or `code_interpreter`. Upstream, a hit on that
+policy returns a refusal from the executor with no approval offered anywhere on
+the path — unlike the `EXTERNAL_SINKS` gate beside it, which asks. The
+asymmetry is deliberate upstream: these three are the cases where a mistake
+leaks the owner's data to a third party, and an absolute rule cannot be
+persuaded out of by the very content it is judging.
+
+**What it is now.** Behind `security.sink_policy_asks`, which this composition
+turns on and the engine still defaults off, the lane asks its owner first. A
+denial refuses, no callback refuses, and nobody answering before the approval
+timeout refuses — the flag offers a question, it never turns the policy off.
+
+**Why the trade is defensible here.** An absolute rule is stronger only where
+it is right often enough to be obeyed. Before the configured sensitive list
+(engine patch #18) the detector ran generic SSN/email/card/phone regexes, so
+any fetched page carrying any email address cost that turn its `web_search`,
+and the practical result of an unarguable rule was pressure to turn taint
+tracking off entirely. A precise detector plus a question the owner can answer
+keeps the control switched on. And this box has an owner who is reachable
+within the approval timeout, which is the condition the whole argument rests
+on.
+
+**Why someone would disagree, fairly.** The thing asking for the exception is
+a lane that may already be carrying injected content, and the prompt it
+composes is the owner's only view of what is happening. A patient attacker
+does not need to defeat the policy; it needs the owner to click approve once
+while tired. An absolute rule has no such failure mode. Anyone running this
+composition without a reachable owner, or with a lane that is exposed to
+strangers rather than to him, should leave the flag off — which is why the
+default is off and this file is what turns it on.
+
+**What holds the line where the flag opens it.** A taint ask carries the
+violated labels in its prompt and gets its own permission key
+(`tool_call:<tool>#taint`). Without that, an "always approve web_search"
+remembered from a routine confirmation would silently cover a later call
+carrying the owner's own PII into the same tool, and every taint ask across
+every tool would have shared one key. The file that would change first is
+`EvolveJarvis/src/openjarvis/security/approval_gate.py`; the flag is written by
+`background/trust.py`'s `security_toml`, checked on an existing config by
+`machine/install/install.sh`, and that check is no longer hand-kept — a
+contract test derives the required greps from the TOML the installer writes.

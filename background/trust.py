@@ -150,12 +150,21 @@ def security_toml(dial: Dial) -> str:
     what the process does with it: the day an MCP server that fetches the web is
     added here, stdio alone will exempt it. Adding one is the moment to weigh
     this line again, not a detail of that server's own config.
+
+    `sink_policy_asks` is the other loosening, and the owner's own call
+    (D.14): upstream refuses a sink-policy hit outright, and here it becomes a
+    question instead. It refuses exactly as before when the answer is no, when
+    there is no one to ask, or when nobody answers in time. The reason it is
+    defensible here and not everywhere is that this box has an owner who is
+    reachable; on a box without one the upstream refusal is the better answer,
+    which is why the engine keeps it as the default and this file overrides it.
     """
     bars = budget_for(dial).approval_bars
     return (
         "[security]\n"
         "taint_tracking = true\n"
         "trust_local_mcp = true\n"
+        "sink_policy_asks = true\n"
         "\n"
         "[security.approval_policy]\n"
         "enabled = true\n"
