@@ -43,9 +43,11 @@ a mistake. The reason is the gap this document is about, and it is a level below
 the finding.
 
 **The system has no way to establish that the human at the other end is the
-owner.** There is no login. There is one secret, `~/.config/hai/token`, minted
-once by the installer, mode `0600`, and every part of HAI OS presents the same
-copy of it to every other part. Whatever holds that file is the system. The
+owner.** There is no login. Since 2026-09-08 there is one secret *per caller* —
+`~/.config/hai/tokens/<principal>`, minted by the installer, mode `0600` — so a
+service knows which of its neighbours is calling, and hai-context refuses the
+cloud escalation lane to anything but `gateway`. That names machines, not people:
+whatever can read those files is still the system. The
 cockpit page in a browser, the voice loop, the background operator running
 unattended at three in the morning, and any program at all running as the same
 Unix user are, to every service in the composition, one indistinguishable caller.
@@ -538,11 +540,12 @@ This is the one thing an agent must not resolve by guessing. It is written in
 
 ### D.11 What the `owner` trust tier is allowed to mean
 
-**Today:** nothing authenticates a human anywhere in HAI OS. There is one shared
-secret, `~/.config/hai/token`, minted by `machine/install/install.sh` and
-presented by every component to every other, so the owner, the unattended
-background operator, and any process running as the same Unix user are one
-principal. `[channel.identity]` is off (`machine/THREAT_MODEL.md`, "What is
+**Today:** nothing authenticates a *human* anywhere in HAI OS. Since 2026-09-08
+each component has a token of its own (`~/.config/hai/tokens/<principal>`, minted
+by `machine/install/install.sh`), so the components are distinguishable from one
+another — but the owner, the unattended background operator, and any process
+running as the same Unix user can read every one of those files and so are still
+one principal. `[channel.identity]` is off (`machine/THREAT_MODEL.md`, "What is
 actually switched on"), and `resolve_trust`
 (`EvolveJarvis/src/openjarvis/security/trust.py:61`) is a lookup table over
 sender strings, not an authenticator. An approval answered through

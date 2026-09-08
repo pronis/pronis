@@ -252,7 +252,7 @@ all before the socket opens:
    `:146-175`; `Ledger.record_egress`, `ledger.py:305-329`) and resolved against the
    model that actually answered once the reply returns (`resolve_egress`, `:331-348`).
 
-The proxy authenticates every route with the shared local token (`auth.is_authorized`,
+The proxy authenticates every route by principal (`auth.principal`,
 `auth.py:27-31`, constant-time) and strips every credential header before forwarding
 (`app.py:298-305`). The `cloud_calls` ledger hash-chains its rows (`Ledger.record`,
 `ledger.py:212-250`) and `verify()` (`:252-295`) names the first row that fails to

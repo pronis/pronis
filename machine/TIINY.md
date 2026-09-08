@@ -144,7 +144,7 @@ below, not something to invent silently:
 
 **(A) Point the one local slot at Tiiny.** Simplest, zero code:
 ```sh
-HAI_TOKEN_FILE=~/.config/hai/token \
+HAI_TOKEN_DIR=~/.config/hai/tokens \
 HAI_CONTEXT_UPSTREAM=http://<tiiny-address>:8080 \
 HAI_CONTEXT_LOCAL_ONLY_EXEMPT=<tiiny-address> \
 HAI_CONTEXT_DB=~/.local/share/hai/context/transcripts.sqlite3 \

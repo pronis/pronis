@@ -36,7 +36,7 @@ evaluator, the alignment evals, the background operator, and the map.
 ## Running it
 
 - [`machine/install/`](machine/install/README.md) — one command from a fresh
-  account to a running box: repos, deps, token, units, engine config, doctor.
+  account to a running box: repos, deps, per-principal tokens, units, engine config, doctor.
   `model-backend.sh` builds llama.cpp and serves the local model on `:18703`.
 - [`machine/boot/`](machine/boot/README.md) — systemd user units under
   `hai.target`, and `haictl.py status` for what is actually up.

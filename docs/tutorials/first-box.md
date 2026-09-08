@@ -114,7 +114,7 @@ model endpoint      up       — GET http://127.0.0.1:18703/health -> 200 {"stat
 context :18701      up       — GET http://127.0.0.1:18701/healthz -> 200 ok
 senses :18702       up       — GET http://127.0.0.1:18702/healthz -> 200 {"ok": true, "pending": 0}
 cockpit :18704      up       — GET http://127.0.0.1:18704/ -> 200 <!doctype html> …
-shared local token  up       — /home/you/.config/hai/token: 64 bytes, mode 0600
+local tokens        up       — /home/you/.config/hai/tokens: 7 principals (cockpit, doctor, evals, gateway, scheduler, senses, surface)
 ```
 
 If a line is not `up`, stop here and read
@@ -128,7 +128,7 @@ browser cannot put a header on a WebSocket, so the page reads the token from
 the URL the first time and keeps it in `localStorage` afterwards:
 
 ```sh
-xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/token)"
+xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/tokens/cockpit)"
 ```
 
 The page strips `token=` out of the address bar as it loads, so the reload and
@@ -143,7 +143,7 @@ query string. Re-run the command above.
 The cockpit is one way in. The command line is the other:
 
 ```sh
-env LLAMACPP_API_KEY="$(cat ~/.config/hai/token)" \
+env LLAMACPP_API_KEY="$(cat ~/.config/hai/tokens/gateway)" \
   EvolveJarvis/.venv/bin/jarvis ask "what is on port 18701?"
 ```
 

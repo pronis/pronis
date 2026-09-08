@@ -42,7 +42,12 @@ from dream_tick import CostLedger, GateConfigError, TickBlocked, check_gates, lo
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from machine.doctor.doctor import DEFAULT_TOKEN_FILE, read_token  # noqa: E402
+from machine.doctor.doctor import (  # noqa: E402
+    DEFAULT_TOKEN_DIR,
+    DEFAULT_TOKEN_FILE,
+    read_tokens,
+    token_for,
+)
 from trust import Dial, budget_for, daily_budget_mode  # noqa: E402
 
 #: A manifest entry naming anything else fails to load, loud, rather than
@@ -150,6 +155,10 @@ _ALWAYS_TRUE: Callable[[], bool] = lambda: True  # noqa: E731
 DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
 TOKEN_METER_URL = os.environ.get("HAI_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
 TOKEN_FILE = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+TOKEN_DIR = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+#: This job runner's own principal. It reads hai-context's meter and nothing else,
+#: so it never needs — and never gets — the gateway's cloud escalation authority.
+SCHEDULER = "scheduler"
 
 # Resolved per call, never bound at import: a test injects its own (mirrors
 # machine/doctor/doctor.py's DEFAULT_URLOPEN -- patching only
@@ -165,9 +174,9 @@ def read_daily_tokens_spent(*, urlopen: Callable | None = None, timeout: float =
     non-2xx, unparseable body, missing key) is logged once and answered
     with `inf` rather than raised.
     """
-    token = read_token(TOKEN_FILE)
+    token = token_for(read_tokens(TOKEN_DIR, TOKEN_FILE), SCHEDULER)
     if token is None:
-        print(f"daily_tokens_spent: no usable token at {TOKEN_FILE}, failing closed", file=sys.stderr)
+        print(f"daily_tokens_spent: no usable token in {TOKEN_DIR}, failing closed", file=sys.stderr)
         return float("inf")
     urlopen = urlopen or DEFAULT_URLOPEN
     request = urllib.request.Request(TOKEN_METER_URL, method="GET")

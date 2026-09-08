@@ -18,10 +18,19 @@ No sudo, nothing outside `$HOME`. Six steps, in this order:
    `requires-python` (`HAI_PYTHON` overrides). EvolveJarvis alone gets
    `--extra server`, without which `jarvis serve` exits `Server dependencies not
    installed.` and `hai-gateway.service` crash-loops.
-4. **token** — `~/.config/hai/token`, 64 hex bytes, mode `0600`, minted once
-   under `umask 077` and never rotated by a re-run. Every sidecar reads that
-   path by default; `hai-gateway.service` exports it as `LLAMACPP_API_KEY` so
-   the engine can authenticate against the proxy it is pointed at.
+4. **tokens** — `~/.config/hai/tokens/<principal>`, one file per caller
+   (`gateway`, `surface`, `senses`, `scheduler`, `doctor`, `evals`, `cockpit`),
+   64 hex bytes each, mode `0600`, minted once under `umask 077` and never
+   rotated by a re-run. Every sidecar reads that directory by default and
+   resolves the *name* of whoever calls it, which is what lets hai-context
+   refuse the cloud escalation lane to anything but `gateway`.
+   `hai-gateway.service` exports that one as `LLAMACPP_API_KEY` so the engine
+   can authenticate against the proxy it is pointed at.
+   `~/.config/hai/token` stays as the pre-migration path: on a box that already
+   had it, its secret *becomes* `tokens/gateway`, so nothing that still reads
+   the single file loses access; on a fresh box it is written from the minted
+   gateway token. A sidecar with no `tokens/` directory at all falls back to it
+   and authenticates it as `gateway`.
 5. **units + engine config** — `machine/boot/install.sh` (D4's twelve units,
    symlinked, `daemon-reload`), then OpenJarvis's config file with the
    `[engine.llamacpp] host` of hai-context (`:18701`), from B6's example. An
@@ -112,7 +121,7 @@ WebSocket, so the cockpit sends the shared token as the socket's first frame
 and reads it from `localStorage`. To seed it, open the page once as
 
 ```sh
-xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/token)"
+xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/tokens/cockpit)"
 ```
 
 `app.js` stores it and strips `token=` from the URL, so a reload and a bookmark

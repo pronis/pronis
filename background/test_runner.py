@@ -590,8 +590,10 @@ class _FakeResponse:
         return False
 
 
-def _urlopen_returning(body: bytes):
+def _urlopen_returning(body: bytes, *, seen: list | None = None):
     def _urlopen(request, timeout=None):
+        if seen is not None:
+            seen.append(request)
         return _FakeResponse(body)
 
     return _urlopen
@@ -615,8 +617,45 @@ def _patch_urlopen(monkeypatch, stub):
 def _write_token(tmp_path: Path, monkeypatch, value: str = "s3cr3t") -> Path:
     token_file = tmp_path / "token"
     token_file.write_text(value)
+    token_file.chmod(0o600)
     monkeypatch.setattr(runner, "TOKEN_FILE", token_file)
+    # The pre-migration shape: no per-principal store, so the one shared secret is
+    # what this runner presents. Never the owner's real ~/.config/hai/tokens.
+    monkeypatch.setattr(runner, "TOKEN_DIR", tmp_path / "no-token-store")
     return token_file
+
+
+def _write_token_store(tmp_path: Path, monkeypatch, **principals: str) -> Path:
+    token_dir = tmp_path / "tokens"
+    token_dir.mkdir()
+    for name, secret in principals.items():
+        path = token_dir / name
+        path.write_text(secret)
+        path.chmod(0o600)
+    monkeypatch.setattr(runner, "TOKEN_DIR", token_dir)
+    monkeypatch.setattr(runner, "TOKEN_FILE", tmp_path / "absent")
+    return token_dir
+
+
+def test_the_meter_is_read_with_the_schedulers_own_token(tmp_path, monkeypatch):
+    """One token per caller: this runner presents `scheduler`, never the gateway's —
+    the gateway's is the only one hai-context lets drive the cloud escalation lane."""
+    _write_token_store(tmp_path, monkeypatch, gateway="gateway-secret", scheduler="sched-secret")
+    seen: list = []
+    _patch_urlopen(
+        monkeypatch,
+        _urlopen_returning(b'{"day": "2026-09-07", "tokens_spent": 12}', seen=seen),
+    )
+
+    assert read_daily_tokens_spent() == 12.0
+    assert [r.get_header("Authorization") for r in seen] == ["Bearer sched-secret"]
+
+
+def test_a_migrated_box_with_no_scheduler_token_fails_closed(tmp_path, monkeypatch):
+    _write_token_store(tmp_path, monkeypatch, gateway="gateway-secret", surface="s")
+    _patch_urlopen(monkeypatch, _urlopen_returning(b'{"tokens_spent": 12}'))
+
+    assert read_daily_tokens_spent() == float("inf")
 
 
 def test_daily_tokens_spent_reads_the_real_meter(tmp_path, monkeypatch):

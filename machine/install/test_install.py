@@ -23,6 +23,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "machine" / "install" / "install.sh"
 UNITS = ROOT / "machine" / "boot" / "units"
+# The principal list install.sh mints, read out of the script rather than copied:
+# adding a caller there must show up here, not silently pass.
+PRINCIPALS = tuple(
+    re.search(r'^PRINCIPALS="([^"]+)"', INSTALL.read_text(encoding="utf-8"), re.M).group(1).split()
+)
 REPO_NAMES = (
     "EvolveJarvis", "hai-context", "hai-surface", "hai-senses",
     "hai-voice", "hai-texting", "hai-research", "hai-hands",
@@ -112,6 +117,9 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
         assert f"would: cd {box['repos']}/{name} && " in out
     assert out.count("uv sync --locked --python 3.12") == len(REPO_NAMES)
     assert "would: umask 077 && python3 -c" in out
+    tokens = box["home"] / ".config" / "hai" / "tokens"
+    for principal in PRINCIPALS:
+        assert f"{tokens / principal}" in out, principal
     assert str(box["home"] / ".config" / "hai" / "token") in out
     assert f"would: sh {ROOT}/machine/boot/install.sh" in out
     assert 'host = "http://127.0.0.1:18701"' in out
@@ -133,11 +141,24 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert first.returncode == 0, first.stdout + first.stderr
 
     token = box["home"] / ".config" / "hai" / "token"
+    tokens_dir = box["home"] / ".config" / "hai" / "tokens"
+    assert sorted(p.name for p in tokens_dir.iterdir()) == sorted(PRINCIPALS)
+    secrets = {}
+    for principal in PRINCIPALS:
+        path = tokens_dir / principal
+        secrets[principal] = path.read_text(encoding="utf-8")
+        assert re.fullmatch(r"[0-9a-f]{64}", secrets[principal]), principal
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600, principal
+        # No secret is ever echoed by the installer that minted it.
+        assert secrets[principal] not in first.stdout, principal
+    # One token per caller, not one for all — that is the whole point.
+    assert len(set(secrets.values())) == len(PRINCIPALS)
+    # The pre-migration path still resolves, and to the gateway's token, so anything
+    # that still reads it (the engine's LLAMACPP_API_KEY, hai-research, the docs'
+    # one-liners) authenticates exactly as it did before.
     secret = token.read_text(encoding="utf-8")
-    assert re.fullmatch(r"[0-9a-f]{64}", secret), secret
+    assert secret == secrets["gateway"]
     assert stat.S_IMODE(token.stat().st_mode) == 0o600
-    # The one secret is never echoed by the installer that minted it.
-    assert secret not in first.stdout
 
     config = box["home"] / ".openjarvis" / "config.toml"
     assert 'host = "http://127.0.0.1:18701"' in config.read_text(encoding="utf-8")
@@ -170,14 +191,41 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert "no origin remote" in first.stdout
     assert "git clone" not in first.stdout
     # hai-doctor ran last, and it read the token this run minted.
-    assert first.stdout.index("6/6  hai-doctor") > first.stdout.index("4/6  shared local token")
-    assert f"{token}: 64 bytes, mode 0600" in first.stdout
+    assert first.stdout.index("6/6  hai-doctor") > first.stdout.index("4/6  local tokens")
+    assert f"{tokens_dir}: {len(PRINCIPALS)} principals" in first.stdout
 
     second = install(box)
     assert second.returncode == 0, second.stdout + second.stderr
+    for principal in PRINCIPALS:
+        assert f"{tokens_dir / principal} exists and is non-empty — unchanged" in second.stdout
+        assert (tokens_dir / principal).read_text(encoding="utf-8") == secrets[principal]
     assert f"{token} exists and is non-empty — unchanged" in second.stdout
     assert f"{config} already points the engine at http://127.0.0.1:18701 — unchanged" in second.stdout
     assert token.read_text(encoding="utf-8") == secret
+
+
+def test_an_already_installed_box_keeps_its_shared_token_as_the_gateways(box: dict) -> None:
+    """The compatibility path: a box that already has ~/.config/hai/token. Its secret
+    becomes the gateway's, byte for byte, so everything still reading that file — the
+    engine's LLAMACPP_API_KEY above all — authenticates exactly as it does today."""
+    make_checkouts(box)
+    token = box["home"] / ".config" / "hai" / "token"
+    token.parent.mkdir(parents=True)
+    existing = "a" * 64
+    token.write_text(existing, encoding="utf-8")
+    token.chmod(0o600)
+
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    tokens_dir = box["home"] / ".config" / "hai" / "tokens"
+    assert (tokens_dir / "gateway").read_text(encoding="utf-8") == existing
+    assert token.read_text(encoding="utf-8") == existing
+    assert "seeded" in result.stdout
+    # Every other caller gets a secret of its own, and so loses the escalation lane.
+    for principal in PRINCIPALS:
+        if principal != "gateway":
+            assert (tokens_dir / principal).read_text(encoding="utf-8") != existing
 
 
 def test_existing_engine_config_is_never_overwritten(box: dict) -> None:

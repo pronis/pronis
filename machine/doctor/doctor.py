@@ -17,9 +17,9 @@ honest capability flag, false for every part the composition does not call yet.
 An unwired part that is absent is the expected state, not a fault, and never
 fails the exit code.
 
-The shared local token is read in-process and sent as a bearer to 127.0.0.1
-only. It is never printed, never written to the JSON twin, and never passed on
-a command line (Spec 2 rule 5).
+The doctor's own token (principal ``doctor``) is read in-process and sent as a
+bearer to 127.0.0.1 only. It is never printed, never written to the JSON twin,
+and never passed on a command line (Spec 2 rule 5).
 
 stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
 """
@@ -38,7 +38,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -47,6 +47,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 UNITS_DIR = REPO_ROOT / "machine" / "boot" / "units"
 DEFAULT_JSON = Path(__file__).resolve().parent / "last.json"
 DEFAULT_TOKEN_FILE = Path("~/.config/hai/token")
+# One file per principal, minted by machine/install/install.sh. The single file above is
+# the pre-migration shape and stays readable, so an already-installed box still works.
+DEFAULT_TOKEN_DIR = Path("~/.config/hai/tokens")
+# The engine; the pre-migration shared secret authenticates as this one, and it is the
+# only principal hai-context lets drive the cloud escalation lane.
+GATEWAY = "gateway"
+DOCTOR = "doctor"
 BODY_CHARS = 160
 # The bound T12 argues for. 1000 unacked is ~4 h of this box's measured arrival
 # rate (138 events in 36 min) with nothing draining at all, while a live drain
@@ -138,7 +145,7 @@ PARTS: tuple[Part, ...] = (
          note="hai-scheduler.service is a oneshot the .timer fires, not a daemon"),
     Part("memory", "path", str(REPO_ROOT / "memory"), wired=False,
          note="in-process library consumed by background/dream_tick.py, no daemon"),
-    Part("shared local token", "token", "~/.config/hai/token"),
+    Part("local tokens", "token", "~/.config/hai/token"),
     Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
          note="version only — RULES.md forbids touching the store, and no part of the "
               "composition calls it yet"),
@@ -181,6 +188,37 @@ def read_token(path: Path) -> str | None:
     return token or None
 
 
+def read_tokens(
+    token_dir: Path = DEFAULT_TOKEN_DIR, legacy_file: Path = DEFAULT_TOKEN_FILE
+) -> dict[str, str]:
+    """The token store: principal name -> that principal's own secret, empty when
+    there is none. A box that has not re-run ``install.sh`` has only the
+    pre-migration shared file; that secret is loaded as ``gateway``, which is the
+    authority every holder of that file already has today."""
+    token_dir = token_dir.expanduser()
+    tokens: dict[str, str] = {}
+    if token_dir.is_dir():
+        for path in sorted(token_dir.iterdir()):
+            secret = read_token(path) if path.is_file() else None
+            if secret:
+                tokens[path.name] = secret
+    if tokens:
+        return tokens
+    legacy = read_token(legacy_file)
+    return {GATEWAY: legacy} if legacy else {}
+
+
+def token_for(tokens: Mapping[str, str], principal: str) -> str | None:
+    """The secret this caller presents, or None when the store cannot name one.
+    Before migration the store holds only the one shared secret and every caller
+    presents it — exactly today's behaviour."""
+    if principal in tokens:
+        return tokens[principal]
+    if set(tokens) == {GATEWAY}:
+        return tokens[GATEWAY]
+    return None
+
+
 def probe_http(
     url: str, *, strict: bool = True, token: str | None = None,
     urlopen: Callable | None = None, timeout: float = 2.0,
@@ -214,6 +252,21 @@ def _body(response) -> str:
 
 
 def probe_token(target: str) -> Result:
+    """The store as a whole: the per-principal directory if it exists, the single
+    pre-migration file otherwise. Names, never secrets."""
+    token_dir = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR).expanduser()
+    if token_dir.is_dir():
+        tokens = read_tokens(token_dir, Path("/nonexistent"))
+        loose = sorted(
+            f.name for f in token_dir.iterdir()
+            if f.is_file() and stat.S_IMODE(f.stat().st_mode) & 0o077
+        )
+        detail = f"{token_dir}: {len(tokens)} principals ({', '.join(sorted(tokens))})"
+        if not tokens:
+            return Result(ABSENT, f"{detail} — no usable token in the store")
+        if loose:
+            return Result(IMPAIRED, f"{detail} — readable by other users: {', '.join(loose)}")
+        return Result(UP, detail)
     path = Path(os.environ.get("HAI_TOKEN_FILE") or target).expanduser()
     try:
         info = path.stat()
@@ -417,7 +470,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     token_file = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
-    rows = collect(token=read_token(token_file))
+    token_dir = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+    rows = collect(token=token_for(read_tokens(token_dir, token_file), DOCTOR))
     print(render(rows))
     if not args.no_json:
         path = Path(args.json_path)

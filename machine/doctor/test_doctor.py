@@ -18,6 +18,14 @@ import doctor
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _never_the_real_token_store(tmp_path, monkeypatch):
+    """A test must never read the owner's live ~/.config/hai/tokens. Point the store
+    at a directory that does not exist, so every probe falls to the file branch a
+    test controls through HAI_TOKEN_FILE."""
+    monkeypatch.setenv("HAI_TOKEN_DIR", str(tmp_path / "no-token-store"))
+
+
 class FakeResponse:
     def __init__(self, status: int, body: bytes = b""):
         self.status = status
@@ -671,3 +679,86 @@ def test_reap_kills_a_process_that_ignores_term():
             except ProcessLookupError:
                 pass
         proc.wait()
+
+
+# --- the token store: one file per principal -------------------------------
+
+
+def store(tmp_path, **principals):
+    token_dir = tmp_path / "tokens"
+    token_dir.mkdir()
+    for name, secret in principals.items():
+        path = token_dir / name
+        path.write_text(secret, encoding="utf-8")
+        path.chmod(0o600)
+    return token_dir
+
+
+def test_one_file_per_principal_becomes_one_entry_per_principal(tmp_path):
+    token_dir = store(tmp_path, gateway="g\n", doctor="d", evals="e")
+
+    assert doctor.read_tokens(token_dir, tmp_path / "absent") == {
+        "gateway": "g", "doctor": "d", "evals": "e"
+    }
+
+
+def test_an_already_installed_box_keeps_working_off_the_shared_file(tmp_path):
+    """No tokens/ directory yet: the one pre-migration secret is the gateway's, which
+    is the authority every holder of that file already has. Nothing loses access."""
+    legacy = tmp_path / "token"
+    legacy.write_text("shared\n", encoding="utf-8")
+    legacy.chmod(0o600)
+
+    tokens = doctor.read_tokens(tmp_path / "tokens", legacy)
+
+    assert tokens == {doctor.GATEWAY: "shared"}
+    assert doctor.token_for(tokens, doctor.DOCTOR) == "shared"
+    assert doctor.token_for(tokens, "scheduler") == "shared"
+
+
+def test_after_migration_an_unminted_principal_gets_no_token_at_all(tmp_path):
+    tokens = doctor.read_tokens(store(tmp_path, gateway="g", doctor="d"), tmp_path / "absent")
+
+    assert doctor.token_for(tokens, doctor.DOCTOR) == "d"
+    # Never the gateway's: that one may drive hai-context's cloud escalation lane.
+    assert doctor.token_for(tokens, "scheduler") is None
+
+
+def test_no_store_at_all_is_empty_not_an_error(tmp_path):
+    assert doctor.read_tokens(tmp_path / "tokens", tmp_path / "token") == {}
+    assert doctor.token_for({}, doctor.DOCTOR) is None
+
+
+def test_the_probe_reports_the_principals_by_name_and_never_a_secret(tmp_path, monkeypatch):
+    token_dir = store(tmp_path, gateway="g0ldenticket", doctor="d0ctorsecret")
+    monkeypatch.setenv("HAI_TOKEN_DIR", str(token_dir))
+
+    result = doctor.probe_token("~/.config/hai/token")
+
+    assert result.status == doctor.UP
+    assert "2 principals (doctor, gateway)" in result.output
+    assert "g0ldenticket" not in result.output and "d0ctorsecret" not in result.output
+
+
+def test_a_world_readable_principal_token_impairs_the_probe(tmp_path, monkeypatch):
+    token_dir = store(tmp_path, gateway="g", doctor="d")
+    (token_dir / "doctor").chmod(0o644)
+    monkeypatch.setenv("HAI_TOKEN_DIR", str(token_dir))
+
+    result = doctor.probe_token("~/.config/hai/token")
+
+    assert result.status == doctor.IMPAIRED
+    assert "readable by other users: doctor" in result.output
+
+
+def test_main_sends_the_doctors_own_token_not_the_gateways(tmp_path, monkeypatch):
+    token_dir = store(tmp_path, gateway="gateway-secret", doctor="doctor-secret")
+    monkeypatch.setenv("HAI_TOKEN_DIR", str(token_dir))
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    seen: list = []
+    patch_urlopen(monkeypatch, urlopen_returning(200, b"ok", seen=seen))
+
+    doctor.main(["--no-json"])
+
+    bearers = {r.get_header("Authorization") for r in seen}
+    assert bearers == {"Bearer doctor-secret"}

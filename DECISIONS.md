@@ -548,6 +548,52 @@ so the tick refused itself on every run it ever made. Live after the fix:
 
 *Who can decide:* any owner. These are engineering, not judgement.
 
+### D.13 One token per caller, and the one rule that reads the name
+
+**What happens today.** Every sidecar port authenticated with one shared secret
+read from `~/.config/hai/token`, so a service could establish that its caller
+knew the token and nothing else: the gateway, hai-surface, the scheduler, the
+doctor, the evals harness and a shell one-liner were indistinguishable. Since
+2026-09-08 the installer mints one file per caller under
+`~/.config/hai/tokens/` — `gateway`, `surface`, `senses`, `scheduler`,
+`doctor`, `evals`, `cockpit` — and `auth.principal()` returns the caller's
+*name* instead of a boolean. `is_authorized` is gone from both sidecars that
+had it; there is one way to authenticate, not two.
+
+Per-caller tokens with no rule reading the caller would be a rename with extra
+files, so one rule landed with them: **only `gateway` may drive hai-context's
+cloud escalation lane.** The refusal is a 403 at the top of `escalate()`
+(`hai-context/src/hai_context/app.py`), the one door into the lane, rather than
+scattered across the call sites that reach it. Every known principal keeps the
+plain proxy path, the metering routes and the ledger; only the engine can spend
+the owner's cloud budget, so a leaked surface or scheduler token cannot.
+
+**Why one file per principal rather than one map file.** The installer already
+mints exactly this shape — mint-if-absent, `umask 077`, `chmod 600`, "unchanged"
+on a re-run — so a `for` loop over the principal list reuses that idiom verbatim
+and stays idempotent per principal: adding a caller later mints only the missing
+file. A single `principal=secret` map would need read-modify-write to add one,
+and could never be narrowed further; per-file is also the only shape a future
+`LoadCredential=` can hand to exactly one unit.
+
+**An already-installed box.** `~/.config/hai/token` stays, and its secret
+*becomes* `tokens/gateway` byte for byte — the installer copies rather than
+mints when it finds one. So the engine's exported `LLAMACPP_API_KEY`,
+hai-research (which reads that path and is not in this change), the cockpit URL
+in the docs and every `cat ~/.config/hai/token` one-liner keep authenticating
+exactly as they did, as the gateway. A box that has not re-run `install.sh` has
+no `tokens/` directory at all: `read_tokens` then loads the single file as
+`gateway`, which is the authority every holder of that file already had, so
+nothing 401s on the next restart and nothing silently loses escalation.
+
+**What it costs.** Attribution and lane restriction, not isolation: anything
+running as the owner's Unix user can read every file in `tokens/`, exactly as it
+could read the single one. Narrowing that further is D.11's question, not this
+one. The cockpit's page still receives a token a human pastes from a file, so
+whoever can read `tokens/cockpit` can open the cockpit.
+
+*Who can decide:* any owner. Engineering, already done.
+
 ## E. Closing an entry
 
 When a decision is actually made:

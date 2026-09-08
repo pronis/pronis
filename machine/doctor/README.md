@@ -53,9 +53,10 @@ already blocks its own start on, and `${LLAMA_PORT}` resolves from that unit's
 own `Environment=` lines. The table in `doctor.py` is the fallback used verbatim
 when `machine/boot/units/` is absent — one port table, D4's, not two that drift.
 
-## The shared local token
+## The local tokens
 
-Read in-process from `~/.config/hai/token` (`HAI_TOKEN_FILE` overrides, same
+Read in-process from `~/.config/hai/tokens/doctor` (`HAI_TOKEN_DIR` overrides the
+directory, `HAI_TOKEN_FILE` the pre-migration single file, same
 convention as every sidecar) and sent as `Authorization: Bearer` to `127.0.0.1`
 only, for the three ports that authenticate. It is never printed, never written
 to the JSON twin, and never passed on a command line (Spec 2 rule 5) — the token
@@ -167,7 +168,7 @@ senses :18702       up       — GET http://127.0.0.1:18702/healthz -> 200 {"ok"
 voice               up       — ~/Documents/GitHub/hai-os/hai-voice/src/hai_voice: readable directory, 11 entries
 texting             up       — ~/Documents/GitHub/hai-os/hai-texting/src: readable directory, 1 entries
 research            up       — ~/Documents/GitHub/hai-os/hai-research/src/hai_research: readable directory, 22 entries
-shared local token  up       — /tmp/claude-1000/hai-smoke.TyqvPk/token: 65 bytes, mode 0600
+local tokens        up       — /tmp/claude-1000/hai-smoke.TyqvPk/tokens: 7 principals (cockpit, doctor, evals, gateway, scheduler, senses, surface)
 anneal mcp          up       — ~/.local/bin/anneal-memory: executable, present (not invoked)
 vault               up       — ~/Documents/vault: readable directory, 38 entries
 

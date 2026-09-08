@@ -9,11 +9,14 @@ shows up the same as a stopped one.
 
 ## Prerequisites
 
-- `~/.config/hai/token` must exist and be non-empty before `hai-context`,
-  `hai-surface`, `hai-senses` or `hai-gateway` will start — each reads it at
-  startup and refuses loud if it's missing (`read_token` in each sidecar's
-  `config.py`; the gateway unit exports it as `LLAMACPP_API_KEY`).
-  `machine/install/install.sh` mints it, along with everything else below.
+- `~/.config/hai/tokens/` — one token file per principal — must exist before
+  `hai-context`, `hai-surface`, `hai-senses` or `hai-gateway` will start; each
+  reads it at startup and refuses loud when neither it nor the pre-migration
+  `~/.config/hai/token` is readable (`read_tokens` in each sidecar's
+  `config.py`; the gateway unit exports `tokens/gateway` as `LLAMACPP_API_KEY`).
+  The units still condition on `~/.config/hai/token`, which the installer always
+  leaves in place as the gateway's own secret.
+  `machine/install/install.sh` mints them, along with everything else below.
 - `~/Documents/GitHub/llama.cpp/build/bin/llama-server` must be built (B5's
   recipe, `machine/TIINY.md`) — its unit's `ConditionPathExists` skips it
   cleanly, not as a failure, until then.

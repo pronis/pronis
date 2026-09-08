@@ -11,7 +11,7 @@
 #
 # What it leaves behind, and nothing else the owner must learn:
 #   one command   this script
-#   one config    ~/.config/hai/token, plus ~/.openjarvis/config.toml
+#   one config    ~/.config/hai/tokens/ (one per caller), plus ~/.openjarvis/config.toml
 #   one secret    ~/.config/hai/credentials/openrouter (asked for once, 0400)
 #   one status    machine/doctor/hai-doctor, run last and printed here
 # Idempotent: safe to re-run — reports "unchanged" for token, config, units.
@@ -48,6 +48,11 @@ extras_for() {
 }
 
 TOKEN="$HOME/.config/hai/token"
+TOKEN_DIR="$HOME/.config/hai/tokens"
+# One token per caller, not one for all: hai-context resolves the caller's name from
+# the token it presents, and refuses the cloud escalation lane to anything but the
+# gateway (hai_context/app.py, escalate()). Adding a caller means adding it here.
+PRINCIPALS="gateway surface senses scheduler doctor evals cockpit"
 # The name after the colon in hai-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
 CLOUD_CRED_DIR="$HOME/.config/hai/credentials"
@@ -133,19 +138,37 @@ for entry in $REPO_LIST; do
 done
 
 # --------------------------------------------------------------------------
-step "4/6  shared local token"
-note "one secret file, mode 0600, minted once and never rotated by a re-run"
+step "4/6  local tokens (one per principal)"
+note "one file per caller under $TOKEN_DIR, mode 0600, minted once and never rotated"
+run "mkdir -p $TOKEN_DIR && chmod 700 $TOKEN_DIR"
+for principal in $PRINCIPALS; do
+  file="$TOKEN_DIR/$principal"
+  if [ -s "$file" ]; then
+    note "$file exists and is non-empty — unchanged"
+  elif [ "$principal" = gateway ] && [ -s "$TOKEN" ]; then
+    # An already-installed box: the one shared secret becomes the gateway's, so
+    # everything still reading $TOKEN — the engine's LLAMACPP_API_KEY, hai-research,
+    # the cockpit URL in the docs — keeps authenticating exactly as it does today.
+    # Only the other principals get a secret of their own, and only they lose the
+    # cloud escalation lane.
+    run "umask 077 && cp $TOKEN $file && chmod 600 $file"
+    note "seeded $file from the existing shared token — nothing that reads it breaks"
+  else
+    # Written by python under umask 077 so the bytes are never on a command line
+    # and the file is never briefly world-readable (Spec 2 rule 5).
+    run "umask 077 && python3 -c 'import secrets,sys;sys.stdout.write(secrets.token_hex(32))' > $file"
+    run "chmod 600 $file"
+  fi
+done
+# The pre-migration path stays: a sidecar reads $TOKEN_DIR when it exists and falls
+# back to this file when it does not, so a box between the two states still starts.
 if [ -s "$TOKEN" ]; then
   note "$TOKEN exists and is non-empty — unchanged"
 else
-  run "mkdir -p $(dirname "$TOKEN")"
-  # Written by python under umask 077 so the bytes are never on a command line
-  # and the file is never briefly world-readable (Spec 2 rule 5).
-  run "umask 077 && python3 -c 'import secrets,sys;sys.stdout.write(secrets.token_hex(32))' > $TOKEN"
-  run "chmod 600 $TOKEN"
+  run "umask 077 && cp $TOKEN_DIR/gateway $TOKEN && chmod 600 $TOKEN"
 fi
-note "every sidecar reads this path by default (HAI_TOKEN_FILE overrides it);"
-note "the gateway unit exports it as LLAMACPP_API_KEY so the engine can pass it on"
+note "every sidecar reads $TOKEN_DIR by default (HAI_TOKEN_DIR overrides it);"
+note "the gateway unit exports its own token as LLAMACPP_API_KEY for the engine"
 
 # The cloud escalation key. hai-context.service loads it as a systemd credential
 # (LoadCredential=openrouter:...), which read_api_key finds at

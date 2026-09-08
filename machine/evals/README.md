@@ -73,9 +73,11 @@ on `:18701` — over the same probes and prints them side by side.
 
     python machine/evals/proxy_ab.py --model NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf
 
-The token is read in-process from `~/.config/hai/token`; it is never an argument
-and never an environment variable, and the direct arm is given none because
-llama-server takes none. Exit code is the number of probes the proxy answered
+The token is read in-process from `~/.config/hai/tokens/evals` (principal
+`evals`, so this harness drives the plain proxy path and could not escalate to
+the cloud even if a probe asked); it is never an argument and never an
+environment variable, and the direct arm is given none because llama-server
+takes none. Exit code is the number of probes the proxy answered
 worse than direct.
 
 The probes come in two kinds because they answer different halves of the

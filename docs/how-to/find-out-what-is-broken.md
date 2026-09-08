@@ -55,7 +55,7 @@ Four failures worth recognising on sight.
 | `Server dependencies not installed.` in `hai-gateway.service`, crash-looping | EvolveJarvis was synced without `--extra server`. `uv sync --locked --extra server` in `EvolveJarvis/`. |
 | `Requested engine 'llamacpp' is unavailable` | The `[engine.llamacpp] host` went into a config file OpenJarvis does not read. Ask the engine which one it reads: `EvolveJarvis/.venv/bin/python -c 'from openjarvis.core.paths import get_config_path; print(get_config_path())'` |
 | `research impaired — No module named 'openjarvis'` | The doctor ran under a python without the engine venv. It re-execs itself under `EvolveJarvis/.venv/bin/python` when it can find one — this means it could not. |
-| `No model available on engine.` from `jarvis ask`, after `Default engine 'llamacpp' is unavailable; using 'vllm'` | `LLAMACPP_API_KEY` is not exported in your shell. `env LLAMACPP_API_KEY="$(cat ~/.config/hai/token)" …/jarvis ask "…"` |
+| `No model available on engine.` from `jarvis ask`, after `Default engine 'llamacpp' is unavailable; using 'vllm'` | `LLAMACPP_API_KEY` is not exported in your shell. `env LLAMACPP_API_KEY="$(cat ~/.config/hai/tokens/gateway)" …/jarvis ask "…"` |
 
 ## 4. If a part is silently missing rather than failing
 

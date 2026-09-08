@@ -1108,9 +1108,10 @@ hai-doctor</pre>
         Any one of them can be replaced or switched off without disturbing the others. None
         of them is reachable from the network: every address below begins
         <code>127.0.0.1</code>, which is the machine talking only to itself, and every
-        request between them carries a shared secret read from a single file
-        (<code>~/.config/hai/token</code>) so that another program on the same computer
-        cannot simply walk in.</p>
+        request between them carries that caller's own secret, read from its own file
+        under <code>~/.config/hai/tokens/</code>, so that another program on the same
+        computer cannot simply walk in — and so that each service knows <em>which</em>
+        of its neighbours is calling.</p>
       <div class="hq">The engine answers. The sidecars decide what it is allowed to see,
         what it is allowed to do, what it keeps, and how a person watches any of it happen.</div>
 

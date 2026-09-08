@@ -51,7 +51,20 @@ from pathlib import Path
 from endpoint import ChatEndpoint, EndpointError, chat_json
 from tasks import run_all
 
-DEFAULT_TOKEN_FILE = Path.home() / ".config" / "hai" / "token"
+# The siblings above import by bare name because this runs with `machine/evals/` as
+# the working directory; `machine.` needs the repo root as well (background/runner.py
+# carries the same line for the same reason).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from machine.doctor.doctor import (  # noqa: E402
+    DEFAULT_TOKEN_DIR,
+    DEFAULT_TOKEN_FILE,
+    read_tokens,
+    token_for,
+)
+
+#: This benchmark drives the plain proxy path, never the cloud lane.
+EVALS = "evals"
 
 #: The needle, and the one question asked about it. Deliberately a string no
 #: model can infer from the surrounding filler.
@@ -178,16 +191,6 @@ def run_graded(endpoint: ChatEndpoint, arm: str) -> list[ProbeResult]:
     ]
 
 
-def read_token(path: Path) -> str | None:
-    """Read the shared token in-process. It is never an argument and never an
-    environment variable — the file is the only place it lives."""
-    try:
-        token = path.read_text().strip()
-    except OSError:
-        return None
-    return token or None
-
-
 def format_report(results: list[ProbeResult]) -> str:
     probes = list(dict.fromkeys(r.probe for r in results))
     by = {(r.probe, r.arm): r for r in results}
@@ -225,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--proxy", default="http://127.0.0.1:18701")
     parser.add_argument("--model", required=True)
     parser.add_argument("--token-file", type=Path, default=DEFAULT_TOKEN_FILE)
+    parser.add_argument("--token-dir", type=Path, default=DEFAULT_TOKEN_DIR)
     parser.add_argument("--filler-lines", type=int, default=DEFAULT_FILLER_LINES)
     parser.add_argument(
         "--skip-graded",
@@ -233,9 +237,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    token = read_token(args.token_file)
+    # In-process, never an argument and never an environment variable. Principal
+    # `evals`: this benchmark drives the plain proxy path, never the cloud lane.
+    token = token_for(read_tokens(args.token_dir, args.token_file), EVALS)
     if token is None:
-        print(f"no usable token at {args.token_file}: the proxy arm cannot run", file=sys.stderr)
+        print(f"no usable token in {args.token_dir}: the proxy arm cannot run", file=sys.stderr)
         return 2
     arms = {
         "direct": ChatEndpoint(base_url=args.direct, model=args.model, timeout=300.0),
