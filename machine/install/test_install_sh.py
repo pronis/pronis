@@ -21,6 +21,11 @@ def test_dry_run_trust_flag_prints_the_dials_own_approval_bars(tmp_path: Path) -
     home.mkdir()
     env = dict(os.environ)
     env["HOME"] = str(home)
+    # See test_install.py's `box` fixture: HOME alone does not redirect the
+    # engine config, OpenJarvis prefers $OPENJARVIS_HOME/$XDG_DATA_HOME.
+    env.pop("XDG_DATA_HOME", None)
+    env.pop("OPENJARVIS_HOME", None)
+    env.pop("XDG_CONFIG_HOME", None)
     result = subprocess.run(
         ["sh", str(INSTALL), "--dry-run", "--trust", "observer"],
         env=env, capture_output=True, text=True, timeout=60,

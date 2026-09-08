@@ -49,6 +49,19 @@ def box(tmp_path: Path) -> dict:
         HAI_DOCTOR_JSON=str(tmp_path / "doctor-last.json"),
     )
     env.pop("HAI_TOKEN_FILE", None)
+    # A fake box has to be fake in every variable that decides where a file
+    # lands. OpenJarvis resolves its config dir as $OPENJARVIS_HOME >
+    # $XDG_DATA_HOME/openjarvis > ~/.openjarvis, so leaving either inherited
+    # sends install.sh's engine config into the real home even though HOME is
+    # redirected — on Arch/Omarchy, where XDG_DATA_HOME is exported, that is
+    # every run.
+    env.pop("XDG_DATA_HOME", None)
+    env.pop("OPENJARVIS_HOME", None)
+    # Same hole one variable over: machine/boot/install.sh installs units into
+    # "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user", so an inherited
+    # XDG_CONFIG_HOME symlinks this test's units into the owner's live systemd
+    # instead of the fake box.
+    env.pop("XDG_CONFIG_HOME", None)
     return {"home": home, "env": env, "repos": tmp_path / "repos", "calls": calls}
 
 
@@ -112,9 +125,13 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(box: dict) -> None:
     )
 
     calls = box["calls"].read_text(encoding="utf-8").splitlines()
+    # EvolveJarvis alone carries `--extra server`: without it `jarvis serve`
+    # exits 1 with "Server dependencies not installed" and hai-gateway.service
+    # crash-loops, while every other command in the repo works fine — so the
+    # gap only shows on a box nobody ever ran the extra on by hand.
     assert [c for c in calls if c.startswith("uv sync")] == [
-        "uv sync --locked --python 3.12"
-    ] * len(REPO_NAMES)
+        "uv sync --locked --python 3.12 --extra server"
+    ] + ["uv sync --locked --python 3.12"] * (len(REPO_NAMES) - 1)
     assert "systemctl --user daemon-reload" in calls
     # No checkout had an origin, so nothing was fetched and nothing was cloned.
     assert "no origin remote" in first.stdout

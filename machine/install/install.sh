@@ -22,7 +22,12 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 
 # Where the checkouts live, where they come from, and the interpreter every one
 # of them is built against. 3.12 is inside every repo's requires-python.
-REPOS="${HAI_REPOS:-$HOME/Documents/GitHub}"
+# The sidecars are peers of machine/ inside the composition root since the
+# 2026-09-08 relocation, so $ROOT is the default rather than a fixed path: this
+# script is always run from inside the checkout the sidecars sit in. Hardcoding
+# ~/Documents/GitHub here would make step 3 `uv sync` the pre-relocation copies
+# still on disk as a rollback (DECISIONS.md B.15).
+REPOS="${HAI_REPOS:-$ROOT}"
 GIT_BASE="${HAI_GIT_BASE:-https://github.com/Hurleveur}"
 PYTHON_PIN="${HAI_PYTHON:-3.12}"
 
@@ -30,9 +35,20 @@ PYTHON_PIN="${HAI_PYTHON:-3.12}"
 REPO_LIST="EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main
 hai-voice:main hai-texting:main hai-research:main hai-hands:main"
 
+# Extras a repo needs beyond its default dependency set. EvolveJarvis without
+# `server` installs, imports and tests fine — and then `jarvis serve` exits 1
+# with "Server dependencies not installed", so hai-gateway.service crash-loops
+# on a box where nobody ever ran the extra by hand (seen 2026-09-08).
+extras_for() {
+  case "$1" in
+    EvolveJarvis) echo "--extra server" ;;
+    *) echo "" ;;
+  esac
+}
+
 TOKEN="$HOME/.config/hai/token"
-ENGINE_CONFIG="$HOME/.openjarvis/config.toml"
 PROXY="http://127.0.0.1:18701"
+# ENGINE_CONFIG is resolved at step 5, from OpenJarvis itself — see engine_config().
 
 DRY=0
 TRUST=assistant
@@ -108,7 +124,7 @@ for entry in $REPO_LIST; do
   if [ "$DRY" = 0 ] && [ ! -f "$dir/pyproject.toml" ]; then
     fail "$dir has no pyproject.toml — step 2 did not produce a checkout"
   fi
-  run "cd $dir && $UV sync --locked --python $PYTHON_PIN"
+  run "cd $dir && $UV sync --locked --python $PYTHON_PIN $(extras_for "$name")"
 done
 
 # --------------------------------------------------------------------------
@@ -129,6 +145,31 @@ note "the gateway unit exports it as LLAMACPP_API_KEY so the engine can pass it 
 # --------------------------------------------------------------------------
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
+
+# Where OpenJarvis reads its config is NOT a fixed path: get_config_dir()
+# takes $OPENJARVIS_HOME, then $XDG_DATA_HOME/openjarvis, then ~/.openjarvis.
+# A box that exports XDG_DATA_HOME (Arch/Omarchy does, and so does its systemd
+# --user manager) reads ~/.local/share/openjarvis/config.toml, so writing
+# ~/.openjarvis/config.toml there leaves the engine on its localhost:8080
+# default and hai-gateway crash-loops with "Requested engine 'llamacpp' is
+# unavailable" (seen 2026-09-08). Ask the engine instead of guessing.
+engine_config() {
+  ENGINE_PY="$REPOS/EvolveJarvis/.venv/bin/python"
+  if [ -x "$ENGINE_PY" ]; then
+    "$ENGINE_PY" -c 'from openjarvis.core.paths import get_config_path; print(get_config_path())' 2>/dev/null && return 0
+  fi
+  # Dry run on a box where step 3 has not built the venv yet: mirror
+  # get_config_dir()'s precedence by hand so the transcript is still readable.
+  if [ -n "${OPENJARVIS_HOME:-}" ]; then
+    echo "$OPENJARVIS_HOME/config.toml"
+  elif [ -n "${XDG_DATA_HOME:-}" ]; then
+    echo "$XDG_DATA_HOME/openjarvis/config.toml"
+  else
+    echo "$HOME/.openjarvis/config.toml"
+  fi
+}
+ENGINE_CONFIG="$(engine_config)"
+note "engine config: $ENGINE_CONFIG"
 
 # matrix.plugin lives at hai-senses/matrix/, outside src/, so the gateway's
 # PYTHONPATH drop-in can't reach it yet; hai_context.memory.plugin stays out
