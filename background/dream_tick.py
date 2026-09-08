@@ -1102,7 +1102,12 @@ def _parse(value: str | None) -> Any:
 # with no args, no env -- so this is the only place a real tick gets run.
 # ---------------------------------------------------------------------------
 
-DEFAULT_REPOS_BASE = Path("~/Documents/GitHub").expanduser()
+# The sidecars are peers of background/ inside the composition root since the
+# 2026-09-08 relocation, and dream.toml's gates name them by directory
+# ("hai-senses:adapters/dream_gate.sh"). Derived from this file rather than
+# written as a home path, so it cannot point at the pre-relocation copies still
+# on disk as a rollback (DECISIONS.md B.15).
+DEFAULT_REPOS_BASE = Path(__file__).resolve().parent.parent
 DEFAULT_REVIEW_DIR = Path("~/.local/state/hai-os/dream-review").expanduser()
 DEFAULT_CONDUCTOR_PATH = Path("~/Documents/vault/Conductor.md").expanduser()
 

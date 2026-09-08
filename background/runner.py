@@ -51,7 +51,12 @@ from trust import Dial, budget_for, daily_budget_mode  # noqa: E402
 #: not in a third trigger.
 KNOWN_TRIGGERS = frozenset({"idle", "event"})
 
-DEFAULT_REPOS_BASE = Path("~/Documents/GitHub").expanduser()
+# The sidecars are peers of background/ inside the composition root since the
+# 2026-09-08 relocation, and dream.toml's gates name them by directory
+# ("hai-senses:adapters/dream_gate.sh"). Derived from this file rather than
+# written as a home path, so it cannot point at the pre-relocation copies still
+# on disk as a rollback (DECISIONS.md B.15).
+DEFAULT_REPOS_BASE = Path(__file__).resolve().parent.parent
 
 _DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 _DURATION_RE = re.compile(r"^(\d+)([smhd])$")

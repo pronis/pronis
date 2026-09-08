@@ -365,12 +365,15 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     assert jobs["dream-tick"].trigger == "idle"
     assert jobs["dream-tick"].gates == ("afk", "change", "soft-budget")
     assert jobs["dream-tick"].min_interval is None
-    assert jobs["dream-tick"].repo == DEFAULT_REPOS_BASE / "hai-os"
+    # jobs.toml names the composition root by absolute path, and since the
+    # 2026-09-08 relocation that root IS DEFAULT_REPOS_BASE — the manifest
+    # resolving anywhere else would mean pointing at a pre-relocation copy.
+    assert jobs["dream-tick"].repo == DEFAULT_REPOS_BASE
     assert "voice-transcribe" not in jobs
     assert jobs["bench-slice"].trigger == "idle"
     assert jobs["bench-slice"].gates == ("afk", "battery", "soft-budget")
     assert jobs["bench-slice"].min_interval is None
-    assert jobs["bench-slice"].repo == DEFAULT_REPOS_BASE / "hai-os"
+    assert jobs["bench-slice"].repo == DEFAULT_REPOS_BASE
     assert jobs["bench-slice"].entrypoint == "machine/bench/bench_slice.py"
 
 
