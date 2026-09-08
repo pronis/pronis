@@ -30,8 +30,10 @@ No sudo, nothing outside `$HOME`. Six steps, in this order:
 
    **Which config file** is not a constant. OpenJarvis resolves it
    `$OPENJARVIS_HOME > $XDG_DATA_HOME/openjarvis > ~/.openjarvis`, so a box that
-   exports `XDG_DATA_HOME` (this laptop does) reads
-   `~/.local/share/openjarvis/config.toml` and never looks at `~/.openjarvis`.
+   exports `XDG_DATA_HOME` reads `~/.local/share/openjarvis/config.toml` and
+   never looks at `~/.openjarvis`. Which branch *your* box takes is a question
+   for the engine, not for this page — ask it with the `get_config_path()`
+   one-liner in the failure table below.
    The installer does not reimplement that precedence: it asks the engine's own
    venv for `get_config_path()` and falls back to the three-way rule only when
    no venv exists yet. Writing the wrong one of the three is what produces
@@ -200,10 +202,15 @@ hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.c
 hai-install: dry run complete — nothing was written
 ```
 
-Three facts that transcript records about this box: the checkouts are Syncthing
-copies with no remote; the engine config is the `XDG_DATA_HOME` one, not
-`~/.openjarvis`; and every section is already in place, so a re-run writes
-nothing.
+Three facts that transcript records: the checkouts are Syncthing copies with no
+remote; that run's shell exported `XDG_DATA_HOME`, so step 5 resolved the
+`~/.local/share/openjarvis` branch; and every section is already in place, so a
+re-run writes nothing.
+
+The owner's own login shell does **not** export `XDG_DATA_HOME` (checked
+2026-09-08), and the engine there resolves `~/.openjarvis/config.toml` — the
+only file that exists on this box. Two environments, two branches of the same
+rule: never read a resolved path out of someone else's transcript.
 
 ## Transcript — real run, fake box, 2026-09-08 (`rc=0`)
 
