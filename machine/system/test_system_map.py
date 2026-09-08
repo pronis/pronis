@@ -140,9 +140,10 @@ def _module_paths(root: str, doc):
 
     A row may list siblings after its first path — `src/pkg/a.py`, `b.py`, `c.py` —
     so a bare name resolves against the directory of the last full path in that row.
+    A row whose only token is a bare name is naming a file at the repo root.
     """
     base_dir = sm.repo_path(root)
-    out, in_modules, parent = [], False, None
+    out, in_modules = [], False
     for line in doc.read_text().splitlines():
         if line.startswith("## "):
             in_modules = line.strip() == "## Modules"
@@ -150,13 +151,17 @@ def _module_paths(root: str, doc):
         if not in_modules or not line.startswith("| `"):
             continue
         cell = line.strip().strip("|").split("|")[0]
+        # Per row, as the docstring says: a row that names only a bare file is
+        # naming one at the repo root, not a sibling of whatever the row above
+        # happened to end on.
+        parent = None
         for token in re.findall(r"`([^`]+)`", cell):
             token = token.strip()
             if "/" in token:
                 parent = PurePath(token).parent
                 out.append((token, base_dir / token))
-            elif parent is not None:
-                out.append((token, base_dir / parent / token))
+            else:
+                out.append((token, base_dir / (parent / token if parent else token)))
     return out
 
 

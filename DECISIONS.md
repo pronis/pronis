@@ -286,6 +286,33 @@ layout for a few days.
 
 **Who:** any owner.
 
+### B.18 The local model is too small for a coding agent to run through the proxy
+
+**Today:** the cockpit's coding mode has a terminal, and its `omp-hai` launcher
+routes omp through hai-context so a coding turn is metered, redacted and logged
+like every other model call. The path is proven end to end (2026-09-08): the
+request reaches the proxy and is recorded in `transcripts.sqlite3`. It then
+fails at the backend. omp's smallest possible prompt — `--no-tools --no-lsp`,
+a one-line system prompt — is about 10,500 tokens, and `llama-server` is serving
+the 2 GB plumbing GGUF (`Qwen3-0.6B-Q8_0`) with `n_ctx` 8,192. The error is
+llama-server's own: `request (10500 tokens) exceeds the available context size
+(8192 tokens)`.
+
+So the metered launcher is wired and unusable, and the unmetered one — omp as
+the owner already configures it — is the one that actually codes. Both are in
+`hai-surface/terminals.toml`, side by side, which is honest but is not an answer.
+
+**Alternatives:** (a) raise `llama-server`'s `-c` in `machine/install/model-backend.sh`
+— cheapest, but 0.6B cannot code whatever context it is given; (b) install the
+decided default local model (Nemotron 3 Nano, RULES.md 2026-09-04) and size the
+context to it — this is the real fix and costs a download and RAM; (c) let
+`omp-hai` reach a cloud upstream *through* hai-context, which is what the
+proxy's cloud path and the trust dial exist for — metered coding with a capable
+model, at a cost per turn; (d) accept that coding stays outside the composition
+and delete the `omp-hai` launcher.
+
+**Who:** the owner — (b) spends disk and memory on his box, (c) spends money.
+
 ## C. Contract questions still unanswered
 
 These came out of building against the specs and change the specs themselves,

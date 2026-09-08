@@ -56,6 +56,18 @@ follow from that shape:
   Today that is only the shared local token, which authenticates to loopback services
   only. Deferred by the owner 2026-09-07 (`hai-os/DECISIONS.md` B.14): the mitigation
   is a rule, not code — **nothing secret may enter that process**.
+- **The launcher table being wrong.** Since 2026-09-08 the surface gateway serves a
+  PTY on `/terminal` (`hai-surface/src/hai_surface/terminal.py`), authenticated by the
+  same shared token as the AG-UI stream. It is not a shell: the client sends a *key*,
+  the gateway looks that key up in `hai-surface/terminals.toml`, and anything else is
+  refused and logged (`tests/test_terminal.py`, the refusal test). So the token buys
+  exactly the five programs in that file and nothing more — but one of them is a
+  coding agent, and a coding agent runs whatever it is asked to. The boundary is which
+  program starts, not what it may then do; widening the table widens the blast radius
+  of the token, and `argv = ["bash"]` in it would erase the distinction entirely.
+  Every launch is appended to the session log as `terminal.launched`, so the board's
+  gateway tile shows them. The child runs in its own session and process group and is
+  killed when the socket closes.
 - **A supply-chain compromise of a dependency or MCP server binary itself.** The MCP
   allow-list controls which *names* are callable, not whether the server behind an
   approved name has been tampered with — that trust is placed once, at approval time,
