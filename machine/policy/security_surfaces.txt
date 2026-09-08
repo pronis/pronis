@@ -1,0 +1,54 @@
+# Security-relevant surfaces — the declared list (threat-model finding T18).
+#
+# Autonomous code change is an actor on this codebase: conductor tasks commit as
+# evidence, and the controls around them are process controls (revert on a failed
+# check, no third blind attempt, report blocked instead of improvising). A change
+# that passes a repo's check is not thereby a change that preserved a security
+# property. So the files that *are* the controls are declared here, and a task
+# that touches one has that fact surfaced in the batch report rather than left to
+# whoever reads the diff later.
+#
+# This is a report, not a gate. Nothing here forbids the edit; it makes it visible.
+#
+# Format: one path or glob per line, relative to the hai-os composition root,
+# matched right-anchored (so `.conductor-check` covers every repo's copy).
+# `#` comments and blank lines ignored. Read by security_surfaces.py.
+
+# --- the engine: approval gate, taint, MCP allow-list, engine discovery ---
+EvolveJarvis/src/openjarvis/security/*.py
+EvolveJarvis/src/openjarvis/tools/_stubs.py
+EvolveJarvis/src/openjarvis/agents/tool_resolver.py
+EvolveJarvis/src/openjarvis/engine/_discovery.py
+EvolveJarvis/tests/security/*.py
+
+# --- hai-context: the egress fence, its filter argument, its ledger and auth ---
+hai-context/src/hai_context/egress.py
+hai-context/src/hai_context/scroll.py
+hai-context/src/hai_context/cloud.py
+hai-context/src/hai_context/ledger.py
+hai-context/src/hai_context/auth.py
+hai-context/src/hai_context/app.py
+
+# --- hai-senses: the door, its token, and the triage table ambient sources
+#     cannot escalate past ---
+hai-senses/src/hai_senses/ingest.py
+hai-senses/src/hai_senses/auth.py
+hai-senses/src/hai_senses/config.py
+hai-senses/src/hai_senses/event.py
+hai-senses/src/hai_senses/triage.py
+
+# --- hai-hands: the only sinks that are physical ---
+hai-hands/src/hai_hands/blocklist.py
+hai-hands/src/hai_hands/server.py
+hai-hands/src/hai_hands/a11y.py
+
+# --- the composition root: contract tests, this policy dir, the money gate,
+#     and the trust dial that names the approval bar every gateway lane runs at ---
+machine/contracts/*.py
+machine/policy/*
+background/runner.py
+background/trust.py
+
+# --- the revert gate itself, in every repo ---
+.conductor-check
+.conductor-postcheck

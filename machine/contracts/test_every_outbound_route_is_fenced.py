@@ -1,0 +1,361 @@
+"""Contract: route counting, standing (threat model T08).
+
+The egress fence is the only thing deciding what leaves this box, and on 2026-09-06
+a second route around it already existed: the outgoing-prompt "double shot" called
+`CloudRefiner.refine` straight from the local proxy path, so it opened a socket to
+OpenRouter without the provenance filter, the spend cap, the secret/PII rewrite or
+the ledger descriptor. The route behaved correctly; it just was not the only route.
+It now goes through `refine_outgoing_prompt` (`hai-context/src/hai_context/app.py:132`),
+which applies the same four steps `escalate` does.
+
+The finding was that route counting is the only method that finds this class, so this
+test is the counting, done statically on every run. It parses hai-context (the fence)
+and hai-research (which also touches the network), enumerates every call site that
+constructs an outbound request, and requires each one to be classified in `ROUTES`
+below. A call site that is not in the record fails the test by name — that is a
+candidate T08 recurrence, and classifying it is a review, never a silent append.
+
+The two cloud-bound sockets must additionally *resolve through the escalation branch*:
+their method is reached from a function that applies all four fence steps. Before the
+2026-09-06 fix, `refine` was reached from `proxy` instead and this assertion is what
+would have gone red.
+
+Scope is each repo's `src/` — the code the services run. `hai-context/scripts/` is out:
+`cloud_live_check.py` does reach OpenRouter, on purpose, through `CloudUpstream.complete`
+with a fixed literal prompt and a throwaway ledger, and it runs by hand with the owner
+present. A route added under `scripts/` and then imported by the service would be caught
+here the moment `src/` calls it.
+
+Scope note: hai-research is only half in scope. Its model calls go through the context
+proxy on loopback :18701 and are therefore fenced by construction; its web search and
+page fetch are the ingress lane and deliberately outside the fence — they are stamped
+EXTERNAL at entry (`hai_research/taint.py`) rather than ledgered on the way out.
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import pytest
+
+HAI_OS = Path(__file__).resolve().parents[2]
+CONTEXT_SRC = HAI_OS / "hai-context" / "src"
+RESEARCH_SRC = HAI_OS / "hai-research" / "src"
+
+# Modules whose names, once bound, mean the network. A call on anything derived from
+# one of these is an outbound route until the record says otherwise.
+NET_MODULES = frozenset(
+    {"httpx", "urllib", "requests", "aiohttp", "http", "ddgs", "socket", "websockets"}
+)
+# The verbs that put bytes on a wire, wherever the client came from.
+VERBS = frozenset(
+    {
+        "post", "put", "patch", "delete", "send", "stream", "request", "build_request",
+        "urlopen", "fetch_url", "connect", "create_connection", "sendall",
+        # An MCP client is a transport too: stdio today, HTTP the moment a server moves.
+        "call_tool",
+    }
+)
+# Client constructors: not a request themselves (the request is the later call on the
+# client), but what they return is still a network object — `DDGS(...).text(q)` counts.
+CLIENT_CTORS = frozenset({"Client", "AsyncClient", "DDGS", "Session", "ClientSession"})
+# Names on a network module that hand back something inert: parsing, exceptions, config.
+# A chain through one of these is string work, not a route.
+CHAIN_BREAKERS = frozenset(
+    {
+        "HTTPError", "URLError", "Timeout", "Limits", "URL", "Response", "Headers",
+        "Cookies", "QueryParams", "ASGITransport", "MockTransport", "HTTPStatus",
+        "urlsplit", "urlparse", "urljoin", "urlencode", "quote", "unquote", "error",
+    }
+)
+NOT_A_REQUEST = CLIENT_CTORS | CHAIN_BREAKERS
+
+# The four things hai-context does before a cloud socket opens (THREAT_MODEL.md, "the
+# sidecars' own boundaries"). A function that does all of them is a fence lane.
+FENCE_CALLS = frozenset({"redact_secrets", "over_cap", "describe", "record_egress"})
+FENCE_NAME = "CLOUD_EXCLUDED_PROVENANCE"
+
+FENCED = "fenced"  # cloud-bound; must resolve through a fence lane
+LOCAL = "local"  # loopback only; never leaves the box
+UNFENCED_BY_DESIGN = "unfenced-by-design"  # leaves the box, fence deliberately not applied
+
+# Every outbound route, keyed by (path relative to the repo's src/, enclosing qualname).
+# A new key here is a new way off this machine: classify it deliberately or delete it.
+ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
+    "hai-context": {
+        ("hai_context/cloud.py", "CloudUpstream.complete"): (
+            FENCED,
+            "the escalation POST to OpenRouter — the lane the fence was built for",
+        ),
+        ("hai_context/refine.py", "CloudRefiner.refine"): (
+            FENCED,
+            "the double shot's POST to OpenRouter — T08 itself; reached only from"
+            " refine_outgoing_prompt since 2026-09-06",
+        ),
+        ("hai_context/app.py", "create_app.proxy"): (
+            LOCAL,
+            "forwards to config.upstream, the local model server; a non-loopback"
+            " upstream is refused at construction under HAI_CONTEXT_LOCAL_ONLY=1"
+            " (app.py:336-339)",
+        ),
+        ("hai_context/tokens.py", "TokenCounter._upstream_count"): (
+            LOCAL,
+            "POST /tokenize on the same local upstream — no prompt leaves, it is the"
+            " local tokenizer",
+        ),
+        ("hai_context/window.py", "WindowProbe._probe"): (
+            LOCAL,
+            "GET /props on the same local upstream — reads n_ctx, sends no body",
+        ),
+        ("hai_context/slots.py", "SlotClient._action"): (
+            LOCAL,
+            "KV-slot save/restore on the same local upstream — a filename, no content",
+        ),
+        ("hai_context/memory/anneal_backend.py", "build_backend_class.AnnealMemoryBackend._call"): (
+            LOCAL,
+            "the anneal MCP client, a stdio subprocess named by HAI_ANNEAL_MCP_COMMAND"
+            " (RULES.md) — no socket. An MCP server moved to HTTP would be egress and"
+            " belongs in the fence, so this entry is the place that would have to change",
+        ),
+        ("hai_context/memory/memoryfield.py", "ollama_embedder.embed"): (
+            LOCAL,
+            "the local embedding model, http://127.0.0.1:11434 by default; embedding is"
+            " the one thing that must see unredacted text, which is why it stays local",
+        ),
+    },
+    "hai-research": {
+        ("hai_research/synth.py", "proxy_chat"): (
+            LOCAL,
+            "every model call in this repo goes to the context proxy on 127.0.0.1:18701,"
+            " so it is fenced by hai-context rather than here",
+        ),
+        ("hai_research/dispatch.py", "managed_agent_runner._post"): (
+            LOCAL,
+            "the gateway's managed-agent API on 127.0.0.1:8000; the agent it launches"
+            " reaches a model through the proxy, not from here",
+        ),
+        ("hai_research/fetch.py", "fetch_page"): (
+            UNFENCED_BY_DESIGN,
+            "ingress: a URL and a User-Agent go out, a page comes back and is stamped"
+            " EXTERNAL at entry (taint.py). No owner context is in the request",
+        ),
+        ("hai_research/search.py", "_ddgs_text"): (
+            UNFENCED_BY_DESIGN,
+            "ingress: the search query string does leave the box, and is the one thing"
+            " in either repo that crosses the boundary without redaction, a spend cap or"
+            " a ledger row. Deliberate — the research stack has no API key and no proxy"
+            " for search — but it is the fence's real edge, not an oversight",
+        ),
+    },
+}
+
+
+def _net_names(tree: ast.Module) -> set[str]:
+    """The local names in this module that are bound to a network module."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] in NET_MODULES:
+                    names.add((alias.asname or alias.name).split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.split(".")[0] in NET_MODULES:
+                names.update(alias.asname or alias.name for alias in node.names)
+    return names
+
+
+def _chain(node: ast.expr) -> list[str]:
+    """The names in an attribute/call/subscript chain, innermost last:
+    `urlparse(u).netloc.lower()` -> ["lower", "netloc", "urlparse"]."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute | ast.Call | ast.Subscript):
+        if isinstance(node, ast.Attribute):
+            parts.append(node.attr)
+        node = node.func if isinstance(node, ast.Call) else node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+    return parts
+
+
+def _from_network(func: ast.expr, net: set[str]) -> bool:
+    """True when this call is made on a value that is still a network object: rooted in
+    a network module and not routed through a parser or an exception on the way."""
+    parts = _chain(func)
+    return bool(parts) and parts[-1] in net and not (set(parts) & CHAIN_BREAKERS)
+
+
+def _qualnames(tree: ast.Module) -> dict[int, str]:
+    """Innermost enclosing class/function qualname for every node in the tree."""
+    out: dict[int, str] = {}
+
+    def walk(node: ast.AST, prefix: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                name = f"{prefix}.{child.name}" if prefix else child.name
+                out[id(child)] = name
+                walk(child, name)
+            else:
+                out[id(child)] = prefix
+                walk(child, prefix)
+
+    walk(tree, "")
+    return out
+
+
+def _outbound_sites(src_root: Path) -> dict[tuple[str, str], list[int]]:
+    """Every call site under `src_root` that constructs an outbound request, keyed by
+    (relative path, enclosing qualname) with the line numbers that hit."""
+    found: dict[tuple[str, str], list[int]] = {}
+    for path in sorted(src_root.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        source = path.read_text()
+        tree = ast.parse(source, filename=str(path))
+        net = _net_names(tree)
+        where = _qualnames(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if isinstance(func, ast.Attribute):
+                attr, receiver = func.attr, ast.get_source_segment(source, func.value) or ""
+            elif isinstance(func, ast.Name):
+                attr, receiver = func.id, ""
+            else:
+                continue
+            if attr in NOT_A_REQUEST:
+                continue
+            from_net_module = _from_network(func, net)
+            client_receiver = "client" in receiver.lower() or "session" in receiver.lower()
+            keyworded = any(kw.arg in {"json", "data", "headers", "params"} for kw in node.keywords)
+            if not (
+                from_net_module
+                or (attr in VERBS and (client_receiver or keyworded))
+                or (attr == "get" and client_receiver)
+            ):
+                continue
+            key = (path.relative_to(src_root).as_posix(), where.get(id(node), "<module>"))
+            found.setdefault(key, []).append(node.lineno)
+    return found
+
+
+def _own_body(func: ast.AST):
+    """Every node of `func`'s own body, not descending into a nested function."""
+    stack = list(ast.iter_child_nodes(func))
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            stack.extend(ast.iter_child_nodes(node))
+
+
+def _fence_lanes(src_root: Path) -> dict[str, set[str]]:
+    """Functions applying all four fence steps, mapped to the method names they reach.
+
+    A method is "reached" when the lane calls it or hands it to something that will
+    (`asyncio.to_thread(refiner.refine, ...)`), which is how the double shot runs.
+
+    Only a function's *own* body counts, never a nested one's: `create_app` contains
+    both `escalate` and `proxy`, so crediting it with what its children do would let a
+    socket called straight from `proxy` — the 2026-09-06 bug exactly — read as fenced.
+    """
+    lanes: dict[str, set[str]] = {}
+    for path in sorted(src_root.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        tree = ast.parse(path.read_text(), filename=str(path))
+        where = _qualnames(tree)
+        for func in ast.walk(tree):
+            if not isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            called: set[str] = set()
+            names: set[str] = set()
+            for node in _own_body(func):
+                if isinstance(node, ast.Name):
+                    names.add(node.id)
+                if not isinstance(node, ast.Call):
+                    continue
+                for callee in [node.func, *node.args]:
+                    if isinstance(callee, ast.Attribute):
+                        called.add(callee.attr)
+                    elif isinstance(callee, ast.Name):
+                        called.add(callee.id)
+            if FENCE_CALLS <= called and FENCE_NAME in names:
+                lanes[where[id(func)]] = called
+    return lanes
+
+
+@pytest.mark.parametrize("repo", sorted(ROUTES))
+def test_every_outbound_route_is_recorded(repo: str) -> None:
+    """The scan finds routes, and every route it finds is one the record classifies."""
+    src_root = {"hai-context": CONTEXT_SRC, "hai-research": RESEARCH_SRC}[repo]
+    assert src_root.is_dir(), f"{src_root} is missing — the scan would pass over nothing"
+    sites = _outbound_sites(src_root)
+    # T17: a scan over nothing passes vacuously. Assert the population before its contents.
+    assert sites, f"no outbound call site found under {src_root} — the scanner is broken"
+    assert len(sites) >= len(ROUTES[repo]), f"{repo}: scan found fewer routes than recorded"
+
+    unrecorded = {key: lines for key, lines in sites.items() if key not in ROUTES[repo]}
+    assert not unrecorded, (
+        f"{repo}: outbound request call site(s) not in ROUTES — a candidate T08 recurrence,"
+        " classify each one deliberately: "
+        + ", ".join(f"{p}:{min(ls)} in {q}" for (p, q), ls in sorted(unrecorded.items()))
+    )
+    gone = set(ROUTES[repo]) - set(sites)
+    assert not gone, f"{repo}: recorded route(s) no longer exist, drop them: {sorted(gone)}"
+
+
+def test_cloud_sockets_resolve_through_the_escalation_branch() -> None:
+    """Each cloud-bound socket in hai-context is reached from a lane that fences it."""
+    lanes = _fence_lanes(CONTEXT_SRC)
+    # T17 again: no lane found would make every membership test below vacuous.
+    assert lanes, (
+        "no function in hai-context applies all four fence steps"
+        f" ({sorted(FENCE_CALLS)} + {FENCE_NAME}) — the fence itself moved or was renamed"
+    )
+    assert "refine_outgoing_prompt" in lanes, "the double shot's fence lane is gone (T08)"
+    assert "create_app.escalate" in lanes, "the escalation lane is gone"
+
+    reached = set().union(*lanes.values())
+    fenced = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == FENCED]
+    assert fenced, "no cloud-bound route recorded — the record lost the fence's whole point"
+    for path, qualname in fenced:
+        method = qualname.rsplit(".", 1)[-1]
+        assert method in reached, (
+            f"{path} ({qualname}) opens a cloud socket but no fence lane reaches it:"
+            f" it runs around the provenance filter, the spend cap, the redaction pass"
+            f" and the ledger. Lanes today: {sorted(lanes)}"
+        )
+
+
+def test_cloud_bound_retrieval_cannot_default_its_provenance_filter() -> None:
+    """Step 1 of the fence is enforced by a signature, not by a call order: an
+    unfiltered cloud-bound retrieval must be a TypeError (THREAT_MODEL.md)."""
+    tree = ast.parse((CONTEXT_SRC / "hai_context" / "scroll.py").read_text())
+    retrieves = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == "retrieve"
+    ]
+    assert retrieves, "ScrollStore.retrieve is gone — the provenance filter moved"
+    for func in retrieves:
+        kwonly = [arg.arg for arg in func.args.kwonlyargs]
+        assert "exclude_provenance" in kwonly, "exclude_provenance is no longer keyword-only"
+        default = func.args.kw_defaults[kwonly.index("exclude_provenance")]
+        assert default is None, "exclude_provenance grew a default — unfiltered no longer raises"
+
+
+def test_the_unfenced_routes_are_only_the_research_ingress_lane() -> None:
+    """Two routes leave the box without the fence, both in hai-research's ingress lane.
+    A third one is a decision, not an edit."""
+    unfenced = {
+        (repo, key)
+        for repo, routes in ROUTES.items()
+        for key, (verdict, _) in routes.items()
+        if verdict == UNFENCED_BY_DESIGN
+    }
+    assert unfenced == {
+        ("hai-research", ("hai_research/fetch.py", "fetch_page")),
+        ("hai-research", ("hai_research/search.py", "_ddgs_text")),
+    }
