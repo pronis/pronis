@@ -514,6 +514,24 @@ see the knob **HAI_ANNEAL_MCP_COMMAND** in section A for why the alternative —
 a second view onto the owner's store — is not a configuration choice but a
 corruption.
 
+### D.10 Nothing writes to the memory store the composition now owns
+
+Registered is not written. `hai_context.memory.plugin` puts anneal under
+`MemoryRegistry` key `anneal` and the engine's own default backend stays
+`sqlite` — correct, and it means nothing writes an episode unless a caller asks
+for the key by name. The caller that should is `background/dream_tick.py`,
+whose tick takes an anneal port and whose CLI passes `_UnwiredPort("anneal")`
+(line ~1199).
+
+Two ports there are unwired for reasons that no longer hold. The same builder
+reads `daily_tokens_spent` as `float("inf")` because "no real token meter
+exists yet" — `hai-context`'s `/v1/tokens/spent` is that meter and has been
+correct since 2026-09-08 — and an infinite spend fails the soft-budget gate
+closed, which is why the operator has never run a job. Wiring the meter is the
+smaller of the two and unblocks the other.
+
+*Who can decide:* any owner. Both are engineering, not judgement.
+
 ## E. Closing an entry
 
 When a decision is actually made:
