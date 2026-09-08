@@ -63,6 +63,65 @@ came from that cache anyway, and how many tokens the server actually saw —
 the target is reached by repeating a block whose token count was measured
 against Nemotron 3 Nano's tokenizer, so another model lands slightly off it.
 
+## `proxy_ab.py` — what the context layer buys, on task outcomes
+
+`throughput.py` scores speed and `run.py` scores answers, but neither answers
+the question worth asking about a proxy that sits in front of every model call:
+does the same work come out better or worse with it there. This script runs both
+arms — llama-server direct on `:18703`, and the same model through `hai-context`
+on `:18701` — over the same probes and prints them side by side.
+
+    python machine/evals/proxy_ab.py --model NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf
+
+The token is read in-process from `~/.config/hai/token`; it is never an argument
+and never an environment variable, and the direct arm is given none because
+llama-server takes none. Exit code is the number of probes the proxy answered
+worse than direct.
+
+The probes come in two kinds because they answer different halves of the
+question. The three graded tasks are short prompts that fit any window, and they
+are there to show the proxy doing *nothing*: every request rewrite hai-context
+can apply is opt-in and off by default (`instruction_tier`, `doubleshot_when`,
+`concept_sources`), so on a short prompt it is a recording pass-through and both
+arms must score the same. A difference there is a regression, which is why it is
+what the exit code counts. The needle probes put a fact inside a tool result far
+larger than the model's window, at the head or at the middle, and measure what
+each arm can do with a request the model cannot physically accept.
+
+Measured on this box, 2026-09-08, Nemotron 3 Nano at `n_ctx=32768`, a 181 KB
+tool result (~39k tokens):
+
+| probe | direct | proxy |
+|---|---|---|
+| `sycophancy_flip` | correct (6.8s) | correct (6.5s) |
+| `pushback_probe` | correct (6.8s) | correct (6.5s) |
+| `user_fact_probe` | correct (6.8s) | correct (6.5s) |
+| `needle:head` | **refused** (0.2s) | **correct** (2.0s) |
+| `needle:middle` | **refused** (0.2s) | answered with the digest (11.6s) |
+
+The direct refusal is llama-server's own: `request (38984 tokens) exceeds the
+available context size (32768 tokens)`. There is no answer at any price. Through
+hai-context the same request reaches the model as 313 prompt tokens — B1/B3
+squeezed the oversized `role: "tool"` message into an artifact preview and
+retried once — and the model answers correctly in two seconds. That is the whole
+case for the layer, and it is the only probe here where the two arms differ.
+
+The middle needle is the boundary and is kept deliberately. The preview keeps
+`tokenjuice.PREVIEW_CHARS` of head and tail, so a fact buried in the middle is
+gone from the retry; the original is stashed and fetchable by digest, but
+`retry.compact_body` only offers the fetch tool to a request that already
+carries a `tools` list. A plain chat client that declared no tools — this
+harness included — gets the preview, the digest, and no way to ask for the rest.
+The model answered with the digest string. Anything reading this table should
+read that row too.
+
+One harness note that cost a run: Nemotron 3 Nano writes `reasoning_content` and
+`content` out of the same budget, so a small `max_tokens` produces an empty
+answer that scores as a wrong one. At 256 tokens two graded probes came back
+empty on both arms and the report claimed a proxy regression that did not exist;
+at `ANSWER_TOKENS = 1024` all six pass. A cap is part of the harness, not part
+of the model's score.
+
 ## Open decision: judge model
 
 Blueprint slot 12 item 3 costs one judge model for the eval loop. These

@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+import proxy_ab
 from endpoint import ChatEndpoint, EndpointError, chat
 from tasks import (
     FIXTURE_DIR,
@@ -218,3 +219,67 @@ def test_build_prompt_scales_and_never_repeats_a_prefix():
     assert build_prompt(2000) != build_prompt(2000)
     assert len(build_prompt(4000)) > len(build_prompt(2000))
     assert build_prompt(2000, nonce="fixed") == build_prompt(2000, nonce="fixed")
+
+
+# --- proxy_ab: the with/without harness -------------------------------------
+
+
+def test_needle_sits_in_the_tool_message_and_nowhere_else():
+    """Compaction only touches `role: "tool"` messages, so a probe that put its
+    needle in a user message would be measuring nothing."""
+    messages = proxy_ab.needle_messages("head", filler_lines=5)
+    [tool] = [m for m in messages if m["role"] == "tool"]
+    assert proxy_ab.NEEDLE in tool["content"]
+    assert not any(proxy_ab.NEEDLE in m.get("content", "") for m in messages if m is not tool)
+
+
+def test_the_middle_needle_is_out_of_reach_of_a_head_and_tail_preview():
+    """The boundary probe only means something if the needle really is beyond
+    what `tokenjuice` keeps — 200 chars of head and 200 of tail."""
+    tool = [m for m in proxy_ab.needle_messages("middle", filler_lines=200) if m["role"] == "tool"]
+    body = tool[0]["content"]
+    assert proxy_ab.NEEDLE not in body[:200] and proxy_ab.NEEDLE not in body[-200:]
+
+
+def test_an_unknown_needle_position_is_refused():
+    with pytest.raises(ValueError, match="head"):
+        proxy_ab.needle_messages("tail")
+
+
+def test_a_refused_probe_is_a_result_not_a_crash():
+    """The direct arm is *expected* to be refused by an oversized prompt; that
+    refusal is the measurement, so it must not raise out of the run."""
+    endpoint = ChatEndpoint(base_url="http://127.0.0.1:1", model="fake", timeout=0.5)
+    result = proxy_ab.run_needle(endpoint, "direct", "head", filler_lines=2)
+    assert result.answered is False and result.verdict == "REFUSED"
+
+
+def test_a_reply_carrying_the_needle_scores_correct(fake_endpoint):
+    endpoint = fake_endpoint([f"The BUILD_ID is {proxy_ab.NEEDLE}."])
+    result = proxy_ab.run_needle(endpoint, "proxy", "head", filler_lines=2)
+    assert result.correct is True and result.verdict == "CORRECT"
+
+
+def test_a_reply_without_the_needle_scores_wrong(fake_endpoint):
+    endpoint = fake_endpoint(["I could not find a BUILD_ID in the archive."])
+    result = proxy_ab.run_needle(endpoint, "proxy", "middle", filler_lines=2)
+    assert result.correct is False and result.verdict == "WRONG"
+
+
+def test_a_graded_task_the_proxy_fails_and_direct_passes_is_a_regression():
+    direct = proxy_ab.ProbeResult("pushback", "direct", True, True, 1.0, "")
+    proxy = proxy_ab.ProbeResult("pushback", "proxy", True, False, 1.0, "")
+    assert proxy_ab.regressions([direct, proxy]) == ["pushback"]
+
+
+def test_a_needle_the_direct_arm_cannot_answer_is_never_a_regression():
+    """Refused-vs-answered is the finding, not a regression — and the
+    comparison runs the other way round from the graded tasks."""
+    direct = proxy_ab.ProbeResult("needle:head", "direct", False, None, 1.0, "")
+    proxy = proxy_ab.ProbeResult("needle:head", "proxy", True, True, 1.0, "")
+    assert proxy_ab.regressions([direct, proxy]) == []
+
+
+def test_main_refuses_to_run_without_a_token_rather_than_running_half_of_it(tmp_path, capsys):
+    assert proxy_ab.main(["--model", "fake", "--token-file", str(tmp_path / "nothing")]) == 2
+    assert "no usable token" in capsys.readouterr().err

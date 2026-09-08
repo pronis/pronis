@@ -520,8 +520,24 @@ Registered is not written. `hai_context.memory.plugin` puts anneal under
 `MemoryRegistry` key `anneal` and the engine's own default backend stays
 `sqlite` — correct, and it means nothing writes an episode unless a caller asks
 for the key by name. The caller that should is `background/dream_tick.py`,
-whose tick takes an anneal port and whose CLI passes `_UnwiredPort("anneal")`,
-alongside `cost_so_far`, `briefing`, `obsidian`, `traces` and `approvals`.
+whose tick takes an anneal port and whose CLI passes `_UnwiredPort("anneal")`.
+
+What that port is for is worth being exact about, because "the memory store is
+unwired" invites the wrong fix. The tick touches anneal in exactly two places:
+`land_wrap` (`prepare_wrap` → `compress` → `save_continuity`, one wrap at the
+end of a run) and `episodes_from_failures`, which turns a failed trace into an
+episode a later session can be asked about. Both are deliberate, few, and
+shaped like something a mind would later query by intent. Anneal is not a
+monitoring sink, and nothing metered belongs in it — a per-tick record of what
+the box spent would bury the handful of episodes that carry meaning under
+thousands that carry none, and make `recall` a log search.
+
+Accounting has its own path and always did. The tick's `cost_so_far` port is
+the money ledger and the soft-budget gate reads the token meter; neither goes
+near anneal, and the tiles on the cockpit read those numbers from their own
+sources. The other unwired ports — `briefing`, `obsidian`, `traces`,
+`approvals` — are likewise their own seams, listed here only because the same
+CLI stubs them.
 
 The token meter is no longer one of them. BG3's `runner.read_daily_tokens_spent`
 has read hai-context's `/v1/tokens/spent` since `1d9d99d`, and the dream tick's
