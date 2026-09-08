@@ -104,8 +104,12 @@ def test_the_architecture_template_is_where_the_page_says():
 
 def test_the_template_is_not_itself_harvested_as_a_page():
     """The blank shape must not sit at the path `index` reads as a real answer."""
+    harvested = set(sm.architecture_docs().values())
+    # `not in` is true of an empty set: assert the population before subsetting it,
+    # or a run that harvests nothing reports a pass it never made.
+    assert harvested, "architecture_docs() found no page at all"
     assert sm.ARCHITECTURE_TEMPLATE_REL != sm.ARCHITECTURE_REL
-    assert (sm.REPO / sm.ARCHITECTURE_TEMPLATE_REL) not in set(sm.architecture_docs().values())
+    assert (sm.REPO / sm.ARCHITECTURE_TEMPLATE_REL) not in harvested
 
 
 def test_every_component_has_a_filled_in_architecture_page():
@@ -116,6 +120,8 @@ def test_every_component_has_a_filled_in_architecture_page():
     """
     docs = sm.architecture_docs()
     roots = [r for r in dict.fromkeys(c.root for c in sm.components()) if r not in sm.PUBLIC_REPOS]
+    # Same reason: `missing` is empty when `roots` is, and the loop below never runs.
+    assert roots, "SYSTEM.md parsed to no component root outside the public fork"
     missing = [r for r in roots if r not in docs]
     assert not missing, f"no docs/ARCHITECTURE.md in: {', '.join(missing)}"
     for root, doc in docs.items():
