@@ -160,3 +160,13 @@ conductor tasks commit as evidence, always).
   because bwrap always makes a fresh mount namespace and that command binds
   nothing into it. Bind a filesystem and it exits 0. See
   `machine/bench/README.md` for the measurement.
+- **`machine/system/run_all_gates.py` is only meaningful unsandboxed** (verified
+  2026-09-08). Sandboxed it reports four false failures against a tree where all
+  nine gates pass: `~/.cache/uv` is read-only, so every `uv sync --locked` dies
+  with `Could not acquire lock`, and the `/dev/null` bind-mounts over denied
+  dotfiles surface as `?? .bash_profile ?? .bashrc ?? .claude/agents`, which the
+  per-repo char-device filter does not catch when git reports the directory
+  rather than its files. A backgrounded call is sandboxed even when the
+  foreground one was not, so a long run that times out into the background comes
+  back with those failures. Read a red result from it against a single
+  unsandboxed `./.conductor-check` before believing it.
