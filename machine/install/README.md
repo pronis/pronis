@@ -72,7 +72,7 @@ hai-install: checkouts in ~/Documents/GitHub, python 3.12, config in ~/.config/h
 
 == 3/6  dependencies (uv sync --locked, python 3.12)
    --locked: the committed uv.lock decides every version, never the resolver
-   would: cd ~/Documents/GitHub/EvolveJarvis && ~/.local/bin/uv sync --locked --python 3.12
+   would: cd ~/Documents/GitHub/hai-os/EvolveJarvis && ~/.local/bin/uv sync --locked --python 3.12
    … (one per repo)
 
 == 4/6  shared local token

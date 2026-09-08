@@ -19,13 +19,30 @@ from pathlib import Path
 from typing import Any, Iterable
 
 REPO = Path(__file__).resolve().parents[2]
-GITHUB = REPO.parent
+# Everything the map names lives under `GITHUB` — which since 2026-09-08 is hai-os
+# itself, not its parent: the sidecar repos were moved inside it so the whole
+# composition is one directory and one Syncthing folder, each keeping its own
+# `.git`. hai-os is the one component that is the root rather than a child of it,
+# which is what `repo_path` exists to say.
+GITHUB = REPO
 SYSTEM_MD = REPO / "SYSTEM.md"
 RULES_MD = REPO / "RULES.md"
 ARCHITECTURE_REL = Path("docs/ARCHITECTURE.md")
 PAGE_TOKEN_BUDGET = 1500
 # The v0.3 prototype's ports (RULES.md) — a live component naming one is a bug.
 PROTOTYPE_PORTS = {18789, 3001, 3002}
+
+
+def repo_path(name: str) -> Path:
+    """Where a repo named in SYSTEM.md actually sits on disk.
+
+    Every sidecar is a directory inside hai-os; hai-os is that directory. Joining
+    blindly would give `hai-os/hai-os` for the composition root itself.
+    """
+    head, _, rest = name.partition("/")
+    base = GITHUB if head == GITHUB.name else GITHUB / head
+    return base / rest if rest else base
+
 
 _CELL_CODE = re.compile(r"`([^`]+)`")
 _RULES_PORTS = re.compile(r"([a-z]+)[^,.]*?`:(\d+)`")
@@ -58,11 +75,11 @@ class Component:
 
     @property
     def path(self) -> Path:
-        return GITHUB / self.repo
+        return repo_path(self.repo)
 
     @property
     def gate(self) -> Path:
-        return GITHUB / self.root / ".conductor-check"
+        return repo_path(self.root) / ".conductor-check"
 
 
 def components(page: Path = SYSTEM_MD) -> list[Component]:
@@ -98,7 +115,7 @@ def architecture_docs() -> dict[str, Path]:
     """Every filled-in (or template) ARCHITECTURE.md, by the repo that owns it."""
     found: dict[str, Path] = {}
     for root in dict.fromkeys(c.root for c in components()):
-        doc = GITHUB / root / ARCHITECTURE_REL
+        doc = repo_path(root) / ARCHITECTURE_REL
         if doc.is_file():
             found[root] = doc
     return found
@@ -132,7 +149,7 @@ def index(store: Any, *, docs: Iterable[tuple[str, Path]] | None = None) -> list
     ids: list[str] = []
     for root, path in pairs:
         text = path.read_text()
-        rel = path.relative_to(GITHUB)
+        rel = path.relative_to(GITHUB.parent)
         for i, (title, body) in enumerate(_sections(text)):
             ids.append(
                 store.store(
@@ -161,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.command == "check":
         for c in components():
-            print(f"{c.repo:22} {c.port or '--':>6}  {c.gate.relative_to(GITHUB)}")
+            print(f"{c.repo:22} {c.port or '--':>6}  {c.gate.relative_to(GITHUB.parent)}")
         return 0
 
     from openjarvis.connectors.store import KnowledgeStore

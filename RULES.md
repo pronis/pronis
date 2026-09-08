@@ -6,7 +6,7 @@ conductor tasks commit as evidence, always).
 
 ## Repos, branches, worktrees
 
-- **EvolveJarvis** (engine fork): work in `~/Documents/GitHub/EvolveJarvis` on branch
+- **EvolveJarvis** (engine fork): work in `~/Documents/GitHub/hai-os/EvolveJarvis` on branch
   `evolve`, which is the branch checked out there. Sequential lane — one engine task
   at a time. There is no worktree: the `~/Documents/GitHub/.wt/evolve` worktree was
   dropped 2026-09-04 when the repo went off GitHub and became a Syncthing folder —
@@ -68,7 +68,7 @@ conductor tasks commit as evidence, always).
   `ruff check .`, `pytest tests`. The first task in a repo creates that layout and
   commits the lock; a missing lock fails the gate.
 - hai-os: python under `machine/`, `background/`, `memory/` is run by EvolveJarvis's
-  venv (`~/Documents/GitHub/EvolveJarvis/.venv/bin/python -m pytest`), so
+  venv (`~/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python -m pytest`), so
   it may depend on stdlib, openjarvis, pytest and pytest-asyncio only. Tests drive
   fakes in-process — a sandboxed child cannot reach a server started outside its
   own call (own network namespace), so never test against a separately-launched

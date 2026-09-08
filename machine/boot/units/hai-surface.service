@@ -7,7 +7,7 @@ PartOf=hai.target
 
 [Service]
 Type=exec
-ExecStart=%h/Documents/GitHub/hai-surface/.venv/bin/hai-surface
+ExecStart=%h/Documents/GitHub/hai-os/hai-surface/.venv/bin/hai-surface
 # No dedicated health path (WebSocket-only, README confirms none) — "any" only
 # proves the port accepts a connection and speaks HTTP back (a plain GET gets
 # a 4xx from a WS-only endpoint, which still means the process is alive).

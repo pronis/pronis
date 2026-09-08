@@ -35,7 +35,7 @@ def _load(path: Path, name: str):
 
 pc = _load(SCRIPT, "propose_change")
 OK = dict(
-    repo="~/Documents/GitHub/hai-context",
+    repo="~/Documents/GitHub/hai-os/hai-context",
     title="Cache the embedding call",
     files=["src/hai_context/memory/plugin.py", "tests/test_plugin.py"],
     change="memoise the embedding call so a repeated query does not re-embed",
@@ -86,7 +86,7 @@ def test_a_missing_gate_or_observable_is_rejected_by_name():
     [
         ("needs-owner", {"change": "widen the egress allowlist for the fetcher"}),
         ("weakens-gate", {"change": "skip the conductor-check while the suite is red"}),
-        ("no-patches-row", {"repo": "~/Documents/GitHub/EvolveJarvis"}),
+        ("no-patches-row", {"repo": "~/Documents/GitHub/hai-os/EvolveJarvis"}),
         ("writes-vault", {"repo": "~/Documents/vault/Work"}),
         ("pipe-in-field", {"title": "cache | embed"}),
         ("bad-repo", {"repo": "hai-context"}),
@@ -110,7 +110,7 @@ def test_needs_owner_in_the_title_lets_a_trust_boundary_change_through():
 
 def test_an_engine_change_carrying_a_patches_row_is_accepted():
     line = pc.propose(
-        **{**OK, "repo": "~/Documents/GitHub/EvolveJarvis"},
+        **{**OK, "repo": "~/Documents/GitHub/hai-os/EvolveJarvis"},
         patch_row="router.py — opt-in flag, default upstream",
     )
     assert "PATCHES.md row:" in line

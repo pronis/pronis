@@ -9,13 +9,13 @@ ConditionPathExists=%h/.config/hai/token
 
 [Service]
 Type=exec
-WorkingDirectory=%h/Documents/GitHub/EvolveJarvis
+WorkingDirectory=%h/Documents/GitHub/hai-os/EvolveJarvis
 # LlamaCppEngineConfig has no api_key field: the engine reads the bearer for
 # its base_url from LLAMACPP_API_KEY. Read from the one token file at start —
 # an assignment, never an argument, so the secret is never in argv.
 # -e pins the engine this composition wires: left to itself the gateway
 # picks by recommend_engine() (ollama on this box), not llamacpp-via-proxy.
-ExecStart=/bin/sh -c 'export LLAMACPP_API_KEY="$(cat %h/.config/hai/token)"; exec %h/Documents/GitHub/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
+ExecStart=/bin/sh -c 'export LLAMACPP_API_KEY="$(cat %h/.config/hai/token)"; exec %h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:8000/health 30 strict
 Restart=on-failure
 RestartSec=2

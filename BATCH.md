@@ -425,7 +425,7 @@ commits, not at the commit that wrote it.
   both files are present and the gate they named (`.conductor-check`) passes.
 - **Contract tests still green against evolve HEAD.**
   `pytest machine/contracts` → `45 passed in 0.26s`, with `openjarvis`
-  resolving to `~/Documents/GitHub/EvolveJarvis/src/openjarvis/__init__.py` at
+  resolving to `~/Documents/GitHub/hai-os/EvolveJarvis/src/openjarvis/__init__.py` at
   fork HEAD `9a58a09d` — the state of the engine after batches 1–2.
 
 Two bookkeeping numbers in `PROGRESS.md` do not reconcile, and are recorded
@@ -442,7 +442,7 @@ worktree RULES.md records as dropped on 2026-09-04. That directory still exists
 on disk as an orphan copy (byte-identical to the live fork's `src` today,
 `diff -rq -x __pycache__` empty), so the fallback would silently test a frozen
 tree the day the engine lane commits again. Repointed at
-`~/Documents/GitHub/EvolveJarvis/src`. The gate never took that branch — the
+`~/Documents/GitHub/hai-os/EvolveJarvis/src`. The gate never took that branch — the
 venv's editable install answers first — so no result above changes.
 
 ### Integration check across the batch

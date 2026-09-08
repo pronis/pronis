@@ -170,7 +170,7 @@ def propose(
 
 
 SELF_CHECK_CASE = dict(
-    repo="~/Documents/GitHub/hai-context",
+    repo="~/Documents/GitHub/hai-os/hai-context",
     title="Cache the embedding call",
     files=["src/hai_context/memory/plugin.py", "tests/test_plugin.py"],
     change="memoise the embedding call so a repeated query does not re-embed",

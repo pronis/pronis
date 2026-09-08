@@ -7,4 +7,4 @@ Description=HAI OS job runner (background/runner.py, BG3 manifest)
 [Service]
 Type=oneshot
 WorkingDirectory=%h/Documents/GitHub/hai-os/background
-ExecStart=%h/Documents/GitHub/EvolveJarvis/.venv/bin/python %h/Documents/GitHub/hai-os/background/runner.py
+ExecStart=%h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python %h/Documents/GitHub/hai-os/background/runner.py

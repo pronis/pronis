@@ -45,7 +45,7 @@ Ordered by what blocks the most work below it.
    stayed behind: they exist only at `~/Documents/GitHub/.wt/evolve/`, last
    written 2026-09-02, and the live checkout has neither. The next engine task
    will find no ledger and start a new one, and patch #15 will not know #1–#14
-   happened. Copying the two files into `~/Documents/GitHub/EvolveJarvis/` is the
+   happened. Copying the two files into `~/Documents/GitHub/hai-os/EvolveJarvis/` is the
    whole fix, but where the ledger lives now that the repo is private is your
    call.
 4. **The native avatar window — does it ship on X11 only?** Built (`c1f0c0b`,

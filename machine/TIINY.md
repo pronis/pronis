@@ -240,7 +240,7 @@ the plumbing GGUF again proves nothing new; only these two, against the
 - `Work/Plans/HAI OS Blueprint.md` — Tiiny's role and arrival date ("the
   field, honestly"; "Default — hardware"), the Nemotron/Gemma model-family
   note.
-- `~/Documents/GitHub/hai-context` — `README.md` (proxy, cloud lane, privacy
+- `~/Documents/GitHub/hai-os/hai-context` — `README.md` (proxy, cloud lane, privacy
   mode, R10 benchmark, KV-slot control sections), `src/hai_context/config.py`,
   `cloud.py`, `egress.py`, `app.py`, `scripts/r10_benchmark.py`.
 - `machine/evals/README.md`, `run.py` — the representative-task harness.

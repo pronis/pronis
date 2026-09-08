@@ -1,7 +1,7 @@
 # HAI OS — threat model
 
 Read on 2026-09-07 against the composition as it actually runs on this machine: the
-engine fork `~/Documents/GitHub/EvolveJarvis` at `3e850fd0` (branch `evolve`) and the
+engine fork `~/Documents/GitHub/hai-os/EvolveJarvis` at `3e850fd0` (branch `evolve`) and the
 sidecars at `~/Documents/GitHub/hai-*`. Code pointers cite `<repo>/<path>:<line>`
 relative to `~/Documents/GitHub`; the old citation root `.wt/evolve` is gone, dropped
 2026-09-04 when the fork left GitHub for Syncthing (`hai-os/RULES.md`).
