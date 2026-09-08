@@ -1,10 +1,30 @@
 #!/usr/bin/env python3
 """Entry point for ``hai-doctor`` — see doctor.py."""
 
+import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+
+# The research probe imports hai_research.wiki, which imports openjarvis, in
+# this interpreter. `#!/usr/bin/env python3` is the system python, which does
+# not have it — so run under the engine venv, the interpreter every other
+# hai-os python runs under (CLAUDE.md). Without this the board shows a false
+# `research impaired — No module named 'openjarvis'` on any box whose system
+# python is bare, which is every box (seen 2026-09-08).
+if "openjarvis" not in sys.modules:
+    try:
+        import openjarvis  # noqa: F401
+    except ImportError:
+        venv = HERE.parent.parent / "EvolveJarvis" / ".venv" / "bin" / "python"
+        # HAI_DOCTOR_REEXEC stops a venv that still cannot import openjarvis
+        # from re-execing itself forever.
+        if venv.is_file() and not os.environ.get("HAI_DOCTOR_REEXEC"):
+            os.environ["HAI_DOCTOR_REEXEC"] = "1"
+            os.execv(str(venv), [str(venv), str(Path(__file__).resolve()), *sys.argv[1:]])
+
+sys.path.insert(0, str(HERE))
 
 from doctor import main  # noqa: E402
 
