@@ -28,6 +28,14 @@ GITHUB = REPO
 SYSTEM_MD = REPO / "SYSTEM.md"
 RULES_MD = REPO / "RULES.md"
 ARCHITECTURE_REL = Path("docs/ARCHITECTURE.md")
+# The blank shape every component fills in. It sits beside the filled pages under a
+# name `ARCHITECTURE_REL` cannot match, because `architecture_docs()` harvests that
+# path verbatim: while the template held it, `index` wrote the placeholder text into
+# the KnowledgeStore as hai-os's own answer to "how do I change this".
+ARCHITECTURE_TEMPLATE_REL = Path("docs/ARCHITECTURE.template.md")
+# The engine fork is a public repo: nothing describing HAI OS itself may live in
+# it (RULES.md, "Progress trail"), so it is the one component with no page here.
+PUBLIC_REPOS = frozenset({"EvolveJarvis"})
 PAGE_TOKEN_BUDGET = 1500
 # The v0.3 prototype's ports (RULES.md) — a live component naming one is a bug.
 PROTOTYPE_PORTS = {18789, 3001, 3002}
@@ -112,7 +120,7 @@ def provenance(repo_root: str) -> str:
 
 
 def architecture_docs() -> dict[str, Path]:
-    """Every filled-in (or template) ARCHITECTURE.md, by the repo that owns it."""
+    """Every filled-in ARCHITECTURE.md, by the repo that owns it."""
     found: dict[str, Path] = {}
     for root in dict.fromkeys(c.root for c in components()):
         doc = repo_path(root) / ARCHITECTURE_REL

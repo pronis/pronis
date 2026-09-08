@@ -75,10 +75,36 @@ def test_a_file_the_map_says_writes_a_key_actually_writes_it(c):
 
 
 def test_the_architecture_template_is_where_the_page_says():
-    template = sm.REPO / sm.ARCHITECTURE_REL
+    template = sm.REPO / sm.ARCHITECTURE_TEMPLATE_REL
     assert template.is_file()
-    assert "hai-os/docs/ARCHITECTURE.md" in sm.SYSTEM_MD.read_text()
+    assert "hai-os/docs/ARCHITECTURE.template.md" in sm.SYSTEM_MD.read_text()
     assert "## How it enters OpenJarvis" in template.read_text()
+
+
+def test_the_template_is_not_itself_harvested_as_a_page():
+    """The blank shape must not sit at the path `index` reads as a real answer."""
+    assert sm.ARCHITECTURE_TEMPLATE_REL != sm.ARCHITECTURE_REL
+    assert (sm.REPO / sm.ARCHITECTURE_TEMPLATE_REL) not in set(sm.architecture_docs().values())
+
+
+def test_every_component_has_a_filled_in_architecture_page():
+    """SYSTEM.md step 1 sends the reader to this file in every repo; it must be there.
+
+    Nothing else fails when one is missing — `architecture_docs()` skips silently —
+    so the gate is the only thing standing between the map and a dead link.
+    """
+    docs = sm.architecture_docs()
+    roots = [r for r in dict.fromkeys(c.root for c in sm.components()) if r not in sm.PUBLIC_REPOS]
+    missing = [r for r in roots if r not in docs]
+    assert not missing, f"no docs/ARCHITECTURE.md in: {', '.join(missing)}"
+    for root, doc in docs.items():
+        text = doc.read_text()
+        # The template's placeholders are prose in angle brackets; short tokens
+        # like `<repo>` or `<ref|date>` are legitimate in a command or a path.
+        left = re.findall(r"<[^>\n]*\s[^>\n]*>", text)
+        assert not left, f"{root}: unfilled template placeholder {left[0]}"
+        for heading in ("## What it owns", "## Contract", "## How it enters OpenJarvis"):
+            assert heading in text, f"{root}: {doc.name} has no '{heading}'"
 
 
 def test_index_writes_every_page_under_its_own_provenance(tmp_path):
@@ -95,10 +121,20 @@ def test_index_writes_every_page_under_its_own_provenance(tmp_path):
         hits = store.retrieve("how it enters OpenJarvis", top_k=5, source=sm.provenance("hai-os"))
         assert hits, "the map must answer a 'how do I change X' query about itself"
 
-        # Re-indexing replaces: a section dropped from disk leaves the index too.
-        template = sm.REPO / sm.ARCHITECTURE_REL
-        sm.index(store, docs=[("hai-os", template)])
-        assert store.count() == len(sm._sections(template.read_text()))
+    finally:
+        store.close()
+
+
+def test_reindexing_replaces_a_source_rather_than_appending_to_it(tmp_path):
+    """The page on disk is the truth, so a stale row is a wrong answer, not extra recall."""
+    page = sm.REPO / sm.ARCHITECTURE_REL
+    want = len(sm._sections(page.read_text()))
+    store = KnowledgeStore(str(tmp_path / "knowledge.db"))
+    try:
+        sm.index(store, docs=[("hai-os", page)])
+        assert store.count() == want
+        sm.index(store, docs=[("hai-os", page)])
+        assert store.count() == want
     finally:
         store.close()
 

@@ -28,8 +28,9 @@ v0.3 prototype — read-only, never extended.
 
 ## How to change one of them
 
-1. Read that repo's `docs/ARCHITECTURE.md` — the same template everywhere
-   (`hai-os/docs/ARCHITECTURE.md`): what it owns, its seams, what breaks it.
+1. Read that repo's `docs/ARCHITECTURE.md` — the same shape everywhere
+   (blank copy: `hai-os/docs/ARCHITECTURE.template.md`): what it owns, its
+   seams, what breaks it.
 2. Read the decisions cell above before proposing a different shape; the
    alternatives were already weighed there.
 3. A contract change (Spec 1–5) is not a repo's to make — RULES.md, "Contracts".
