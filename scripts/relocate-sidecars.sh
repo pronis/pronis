@@ -22,15 +22,20 @@ REPOS="hai-context hai-hands hai-research hai-senses hai-surface hai-texting hai
 # Build one sed program covering every sidecar name. `hai-os` is deliberately not
 # in the list: it did not move, and rewriting it would give hai-os/hai-os.
 program=""
+guard=""
 for name in $REPOS; do
   program="${program}s|Documents/GitHub/${name}|Documents/GitHub/hai-os/${name}|g;"
+  guard="${guard}${guard:+|}Documents/GitHub/${name}/"
 done
 
 rewrite() {
-  # A file only gets written if the pattern is actually in it, so mtimes stay
-  # honest and `git status` names only what really changed.
+  # A file only gets written if a STALE path is actually in it. The guard has to
+  # be the exact old-path alternation, not a `hai-` prefix: an already-migrated
+  # `Documents/GitHub/hai-os/hai-context/...` matches a prefix, and `sed -i`
+  # rewrites unconditionally, so a loose guard bumps the mtime of every correct
+  # file on a second run — which under Syncthing is a resync of the whole tree.
   [ -f "$1" ] || return 0
-  grep -q "Documents/GitHub/hai-\|Documents/GitHub/EvolveJarvis" "$1" 2>/dev/null || return 0
+  grep -qE "$guard" "$1" 2>/dev/null || return 0
   grep -qI . "$1" 2>/dev/null || return 0   # skip binaries
   sed -i "$program" "$1"
   echo "  rewrote $1"
@@ -47,7 +52,10 @@ for repo in hai-os $REPOS; do
   done
 done
 
-echo "== systemd drop-ins (local-only, no repo carries them) =="
+# The unit files themselves are symlinks into machine/boot/units, so the tracked-
+# files pass above already covered them. Only a hand-written drop-in would be
+# local-only; there are none on this box, but the other box is not inspectable.
+echo "== systemd drop-ins (local-only; none on this box) =="
 find "$HOME/.config/systemd/user" -name '*.conf' -type f 2>/dev/null | while IFS= read -r f; do
   rewrite "$f"
 done
@@ -76,7 +84,7 @@ for repo in hai-os $REPOS; do
   for f in "$venv"/bin/* "$venv"/pyvenv.cfg; do
     [ -f "$f" ] || continue
     grep -qI . "$f" 2>/dev/null || continue
-    if grep -q "Documents/GitHub/hai-\|Documents/GitHub/EvolveJarvis" "$f" 2>/dev/null; then
+    if grep -qE "$guard" "$f" 2>/dev/null; then
       sed -i "$program" "$f"
       n=$((n + 1))
     fi
