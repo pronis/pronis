@@ -1553,6 +1553,21 @@ cd core && python -m src.hai</pre>
       <div class="sec-title">Security Architecture</div>
       <p class="sec-sub">HAI OS reads untrusted inbound messages, holds private memory, and can send outbound. That combination is the threat model — everything below exists to break it.</p>
 
+      <div class="card am" style="margin-bottom:26px;">
+        <div class="c-lbl am">How to read this section</div>
+        <p style="margin-top:8px;font-size:13px;">Until 2026-09-08 this page described an
+          intended architecture in the present tense, and a reader could not tell the built
+          parts from the planned ones. It is now split: <strong>what is enforced on this
+          machine</strong> comes first and is dated, <strong>what is designed and not
+          built</strong> is marked as such and kept below it. Every claim here was checked
+          against the running system on 2026-09-08 — the live configuration, the listening
+          sockets, and which binaries are actually installed. The working document behind it
+          is <code>machine/THREAT_MODEL.md</code> in the composition root, which carries the
+          <code>file.py:line</code> citations this page summarises. A reading order for
+          someone reviewing the security of this system is at the
+          <a href="#sec-review" style="color:var(--teal);">end of the section</a>.</p>
+      </div>
+
       <h2>The Lethal Trifecta</h2>
       <p>Prompt injection is unsolved at the model layer. Scanners and guardrails reduce attack success rates; they do not eliminate them. The organising principle (Simon Willison): an agent becomes exploitable when it combines <strong>(1) access to private data</strong>, <strong>(2) exposure to untrusted content</strong>, and <strong>(3) the ability to exfiltrate</strong>. HAI OS has all three by design — so the defense is architectural: no single workflow may hold all three legs autonomously.</p>
       <div class="g3" style="margin:14px 0 24px;">
@@ -1561,49 +1576,261 @@ cd core && python -m src.hai</pre>
         <div class="card am" style="padding:15px 17px;"><div class="c-lbl am">Exfiltration</div><p style="font-size:12.5px;margin:0;">Outbound messaging, web fetch, any network egress. The leg we control hardest.</p></div>
       </div>
 
-      <h2>Defense Layers — Reuse, Don't Rebuild</h2>
+      <div class="divider"></div>
+
+      <h2>What is switched on <span style="font-size:12px;color:var(--text-dim);font-weight:400">— measured 2026-09-08</span></h2>
+      <p style="margin-bottom:12px;">The engine's security features are independent flags
+        with independent defaults, and reading the code alone will mislead you about what
+        this machine enforces. A feature can be present, correct, covered by tests, and
+        switched off. The table is the live configuration, not the code's defaults.</p>
       <div class="tw">
         <table>
-          <thead><tr><th>Layer</th><th>Mechanism</th><th>Reused system</th></tr></thead>
+          <thead><tr><th>Control</th><th>Default in the engine</th><th>On this machine today</th></tr></thead>
           <tbody>
-            <tr><td><strong>Module contract</strong></td><td style="color:var(--text-muted)">Modules are out-of-process MCP servers with a signed manifest declaring capabilities (<code>net:</code>, <code>fs:</code>, <code>secrets:</code>, <code>channel:</code>) — parsed before any code loads</td><td><span class="badge btl">MCP + OpenJarvis registry</span></td></tr>
-            <tr><td><strong>Enforcement point</strong></td><td style="color:var(--text-muted)">One gateway between brain and modules: auth, tool filtering, rate limits, audit, per-module egress allowlist</td><td><span class="badge btl">ToolHive (MCP gateway)</span></td></tr>
-            <tr><td><strong>Tool scoping</strong></td><td style="color:var(--text-muted)">Per-channel least privilege: an agent triggered by an unknown inbound sender cannot both read the vault and send outbound</td><td><span class="badge btl">Scoped OAuth 2.1 tokens</span></td></tr>
-            <tr><td><strong>Plan / execute split</strong></td><td style="color:var(--text-muted)">Dual-LLM pattern: a quarantined model parses untrusted content with zero tool access; the privileged planner only sees trusted input. Provenance tracked via taint tags</td><td><span class="badge btl">CaMeL pattern + taint module</span></td></tr>
-            <tr><td><strong>Human in the loop</strong></td><td style="color:var(--text-muted)">Any workflow that genuinely needs all three trifecta legs runs non-autonomously — explicit approval for state-changing actions</td><td><span class="badge btl">requires_confirmation</span></td></tr>
+            <tr><td><code>security.enforce_tool_confirmation</code></td><td style="color:var(--text-muted)"><code>True</code></td><td><span class="badge bgn">Live</span> — inherited; the config never names it, so it holds only while upstream's default stays <code>True</code></td></tr>
+            <tr><td><code>security.approval_policy</code></td><td style="color:var(--text-muted)">disabled</td><td><span class="badge bgn">Live</span> — <code>assistant</code> preset: interactive <code>write</code>, autonomous <code>read</code>, headless <code>none</code></td></tr>
+            <tr><td><code>acp.permissions</code></td><td style="color:var(--text-muted)">disabled</td><td><span class="badge bgn">Live</span> — <code>context = "autonomous"</code></td></tr>
+            <tr><td><code>security.taint_tracking</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bam">Off</span> — built and correct, absent from the config</td></tr>
+            <tr><td><code>channel.identity</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bam">Off</span> — owner / trusted / unknown is not a live concept here</td></tr>
+            <tr><td><code>analytics</code></td><td style="color:var(--text-muted)">on, to the upstream project's own server</td><td><span class="badge bgn">Opted out</span> — a fresh install elsewhere is opted in until someone writes that line</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="hq am" style="font-style:normal;">
+        <strong>The consequence, stated plainly.</strong> The approval boundary is live and
+        the taint and trust-tier boundaries are not. So the capability matrix that grades a
+        stranger's message differently from the owner's describes a configuration this
+        machine does not run: today every row collapses to the engine's own behaviour, and
+        the approval gate is the only thing standing between a model and a sink.
+      </div>
+
+      <h2>The three boundaries, in the order they matter here</h2>
+      <div class="card gn" style="margin-bottom:14px;">
+        <div class="c-lbl">1 · Approval at the tool boundary</div>
+        <div class="c-title" style="font-size:14px;">Live — the one that is load-bearing today</div>
+        <div class="c-body">A blocking callback sits in front of every tool call. Before
+          parking anything it classifies the call: a shell command is reduced to
+          <em>read / write / network / install / destructive</em>, taking the highest class
+          across a pipe, an <code>&amp;&amp;</code> chain, a subshell or a
+          <code>sudo</code>/<code>xargs</code>/<code>sh -c</code> wrapper; a non-shell tool
+          is <em>write</em> unless listed otherwise. If the context's bar covers that class
+          the call runs unasked. <strong>Install never does</strong>, and a remembered
+          "always allow" does not cover it. Otherwise the call parks and the gate polls
+          until the owner resolves it or the timeout expires — and
+          <strong>timeout is a denial</strong>, so an unattended agent can never outwait the
+          owner. A gate that raises at all denies. One constructor wires it at every path
+          that can run a tool, the served gateway's own lane included, and everything it
+          decides lands on the same audit stream as the tool calls themselves — one trail,
+          not two logs to reconcile.</div>
+      </div>
+      <div class="card am" style="margin-bottom:14px;">
+        <div class="c-lbl am">2 · Taint at ingest</div>
+        <div class="c-title" style="font-size:14px;">Built, correct, and switched off here</div>
+        <div class="c-body">Every entry point that brings in content from outside the owner's
+          keystrokes stamps it <code>EXTERNAL</code> and runs the injection scanner once,
+          there, through a single helper: a channel message on any of its three wiring paths,
+          a connector sync, and any non-local tool result — which is every MCP tool, so MCP
+          output is always external. The running label lives on the executor as a per-lane
+          set, seeded at entry, only ever widened within a turn and never narrowed, and there
+          is exactly one place that decides whether a call proceeds past the taint check.
+          Every one of those sites is guarded by <code>taint_tracking</code>. It is off, so
+          nothing is stamped and nothing is gated on a stamp. The scanner, when it does run,
+          <strong>flags and logs; it never blocks</strong> — a signal for the approval prompt
+          and the audit trail, not a gate.</div>
+      </div>
+      <div class="card gn" style="margin-bottom:22px;">
+        <div class="c-lbl">3 · The MCP allow-list</div>
+        <div class="c-title" style="font-size:14px;">Live, and narrower than both</div>
+        <div class="c-body">When the tool list is written as a list it is a fixed set
+          resolved once, so a tool the server adds <em>after</em> the grant was written is
+          filtered out at resolution and never reaches the executor. The grant binds to a
+          SHA-256 of the normalised server set: change the server config and the grant goes
+          stale, and every MCP tool drops out until it is re-approved. The allow-list
+          activates only when that value is a list — absent or <code>true</code> means the
+          engine's "every discovered tool".</div>
+      </div>
+
+      <h2>The sidecars enforce their own boundaries</h2>
+      <p style="margin-bottom:14px;">The three components that carry data off this machine
+        or bring the outside world onto it do not rely on the engine for it. The plain-English
+        account of the cloud lane and its tamper-evident ledger is in
+        <a onclick="go('built')" style="color:var(--teal);cursor:pointer;">What
+        Runs Today</a>, items 2 and 3; this is the same thing said as a boundary.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Component</th><th>What it enforces</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>hai-context</strong><br><span style="color:var(--text-dim);font-size:12px;">the egress fence</span></td>
+              <td style="color:var(--text-muted)">Every call that leaves this machine goes through it, and it is the only component that decides what may. Only loopback counts as local — a LAN address is egress on purpose. Four things happen before a cloud call leaves, all before the socket opens: retrieval drops anything tagged as messaging or vault material (the filter argument is keyword-only with no default, so an unfiltered cloud-bound retrieval is a <code>TypeError</code>, not a leak); spend caps are checked and a breach sends nothing; twelve secret and PII patterns are rewritten out of the body; and a descriptor of the call — service, model, route, data kinds, derived risk — is written to the ledger before the request goes, then resolved against the model that actually answered.</td>
+              <td><span class="badge bgn">Live</span></td>
+            </tr>
+            <tr>
+              <td><strong>hai-senses</strong><br><span style="color:var(--text-dim);font-size:12px;">the door</span></td>
+              <td style="color:var(--text-muted)">Taint is stamped by the door and never read off the request: the event is constructed without a taint argument, so an adapter that sends <code>"taint": "TRUSTED"</code> still gets <code>EXTERNAL</code>. Auth is checked before the body is even read, and the daemon refuses to start on a missing or empty token rather than running open. Ambient sources cannot escalate themselves — the file watchdog and the activity poller are given an escalate threshold above the maximum urgency the door will accept. <strong>Note the shape of that guarantee</strong>: it is a number in a table the channel accepts as a constructor argument, not a structural rule.</td>
+              <td><span class="badge bgn">Live</span></td>
+            </tr>
+            <tr>
+              <td><strong>hai-hands</strong><br><span style="color:var(--text-dim);font-size:12px;">the physical sinks</span></td>
+              <td style="color:var(--text-muted)">Every input tool resolves the target window's class against a compiled-in blocklist of terminals, password managers and secure-input surfaces, and <strong>fails closed</strong>: a window whose class cannot be resolved is refused. There is no configuration knob, deliberately — an allow/deny file is a thing the owner would have to learn and keep correct. Typing additionally checks the accessibility tree for a focused password field, after focusing the target window; where nothing reports which control has focus, the blocklist is the floor. <strong>Key-press does not consult that guard at all</strong>, only the blocklist, so a paste into a password field is not caught.</td>
+              <td><span class="badge bgn">Live</span></td>
+            </tr>
           </tbody>
         </table>
       </div>
 
-      <h2>Sandboxing — On by Default</h2>
-      <p style="margin-bottom:10px;">Isolation is tiered by trust, not one-size-fits-all. In-process Python cannot be sandboxed — anything untrusted runs out-of-process.</p>
+      <h2>What this does not defend against</h2>
+      <p style="margin-bottom:12px;">Stated as flatly as the rest, because a threat model
+        that only lists wins is a sales document.</p>
+      <div class="card am" style="margin-bottom:22px;">
+        <div class="c-lbl am">Out of scope, and why</div>
+        <ul style="margin:10px 0 0;padding-left:18px;font-size:13px;line-height:1.7;">
+          <li><strong>The owner's own compromised machine.</strong> Everything runs as one OS user with one set of file permissions. There is no sandboxing between HAI OS and the rest of the box, and no defense against a root- or kernel-level attacker.</li>
+          <li><strong>Anything in the gateway process's environment.</strong> The engine's shell tool runs through a compiled backend that hands its own environment straight to the child — proven here with a marker variable, and recorded upstream as <em>skipped tests</em> rather than open bugs, alongside a missing timeout and missing output truncation. A model talked into running one command can read every variable the service started with. Today that is only the shared local token, which authenticates to loopback services. The mitigation is currently a rule, not code: <strong>nothing secret may enter that process</strong> — recorded as a decision rather than left implicit (<a onclick="go('road')" style="color:var(--teal);cursor:pointer;">what is still open</a>).</li>
+          <li><strong>A supply-chain compromise of a dependency or an MCP server binary.</strong> The allow-list controls which <em>names</em> are callable, not whether the server behind an approved name has been tampered with. That trust is placed once, at approval time, in whoever picked the server.</li>
+          <li><strong>Manipulation that stays inside the boundary.</strong> An injection that convinces the model to use tools it is already entitled to use is caught by nothing here.</li>
+          <li><strong>Confidentiality between the owner's own trusted contacts.</strong> <em>Trusted</em> and <em>owner</em> are both full-privilege tiers.</li>
+          <li><strong>Data at rest.</strong> Every boundary here governs what a tool may do and what crosses the wire. Nothing encrypts the transcript store, the knowledge store, the cloud ledger or the vault; file permissions are the OS's alone.</li>
+          <li><strong>Availability.</strong> Rate limiting exists upstream, but nothing makes the approval queue resilient to a flood.</li>
+        </ul>
+      </div>
+
+      <div class="hq am" style="font-style:normal;">
+        <strong>The crown jewel that does not exist yet.</strong> A Matrix hub bridging the
+        owner's other messengers would put every plaintext conversation across every bridged
+        network into one database on this machine. Today, compromising HAI OS means
+        compromising whatever one channel's bridge exposes; a hub collapses that into one
+        target whose breach is a breach of everything. Two things follow for a design that is
+        already committed: a third-party bridge is itself an untrusted input source, no
+        different in kind from an MCP server, so every message crossing it must be stamped
+        <code>EXTERNAL</code> at ingest rather than trusted because it arrived over a local
+        socket; and the hub's database becomes the highest-value file on the box, which needs
+        encryption at rest — a control that does not exist here — before it ships.
+      </div>
+
+      <div class="divider"></div>
+
+      <h2>Designed, not built</h2>
+      <p style="margin-bottom:14px;">What follows was the plan of record in August 2026 and
+        is kept because it is still the intended shape. <strong>None of it is installed on
+        this machine</strong> — checked 2026-09-08: no Podman, no gVisor, no wasmtime, no
+        ToolHive. It is listed here as a roadmap, not as a control anyone should count on.</p>
       <div class="tw">
         <table>
-          <thead><tr><th>Trust tier</th><th>Isolation</th><th>Notes</th></tr></thead>
+          <thead><tr><th>Layer</th><th>Mechanism</th><th>Reused system</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td><strong>First-party modules</strong></td><td><code>systemd</code> sandboxing + AppArmor</td><td style="color:var(--text-muted)">ProtectSystem, NoNewPrivileges, seccomp — zero overhead</td></tr>
-            <tr><td><strong>Community modules / MCP servers</strong></td><td>Rootless containers (Podman)</td><td style="color:var(--text-muted)">Default tier. Egress denied unless declared in manifest</td></tr>
-            <tr><td><strong>LLM-generated code</strong></td><td>gVisor → microVM</td><td style="color:var(--text-muted)">gVisor on modest hardware; Firecracker/Kata if arbitrary code-exec is added</td></tr>
-            <tr><td><strong>Pure data transforms</strong></td><td>WASM (wasmtime)</td><td style="color:var(--text-muted)">Deny-by-default capabilities, µs start</td></tr>
+            <tr><td><strong>Module contract</strong></td><td style="color:var(--text-muted)">Modules are out-of-process MCP servers with a signed manifest declaring capabilities (<code>net:</code>, <code>fs:</code>, <code>secrets:</code>, <code>channel:</code>) — parsed before any code loads</td><td><span class="badge btl">MCP + OpenJarvis registry</span></td><td><span class="badge bvi">Not built</span></td></tr>
+            <tr><td><strong>Enforcement point</strong></td><td style="color:var(--text-muted)">One gateway between brain and modules: auth, tool filtering, rate limits, audit, per-module egress allowlist</td><td><span class="badge btl">ToolHive (MCP gateway)</span></td><td><span class="badge bvi">Not built</span> — the per-agent allow-list above covers the tool-name half only</td></tr>
+            <tr><td><strong>Tool scoping</strong></td><td style="color:var(--text-muted)">Per-channel least privilege: an agent triggered by an unknown inbound sender cannot both read the vault and send outbound</td><td><span class="badge btl">Scoped OAuth 2.1 tokens</span></td><td><span class="badge bam">Blocked</span> — needs the trust tiers, which are off</td></tr>
+            <tr><td><strong>Plan / execute split</strong></td><td style="color:var(--text-muted)">Dual-LLM pattern: a quarantined model parses untrusted content with zero tool access; the privileged planner only sees trusted input. Provenance tracked via taint tags</td><td><span class="badge btl">CaMeL pattern + taint module</span></td><td><span class="badge bam">Half</span> — the taint half is built and off; the quarantined-model half is not built</td></tr>
+            <tr><td><strong>Human in the loop</strong></td><td style="color:var(--text-muted)">Any workflow that genuinely needs all three trifecta legs runs non-autonomously — explicit approval for state-changing actions</td><td><span class="badge btl">requires_confirmation</span></td><td><span class="badge bgn">Live</span></td></tr>
           </tbody>
         </table>
       </div>
+
+      <h2>Sandboxing — the intended tiers</h2>
+      <p style="margin-bottom:10px;">Isolation was to be tiered by trust rather than
+        one-size-fits-all, on the reasoning that in-process Python cannot be sandboxed so
+        anything untrusted must run out-of-process. <strong>None of these tiers exists
+        today</strong>; the runtimes in the middle two rows are not installed.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Trust tier</th><th>Isolation</th><th>Notes</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><strong>First-party modules</strong></td><td><code>systemd</code> sandboxing + AppArmor</td><td style="color:var(--text-muted)">ProtectSystem, NoNewPrivileges, seccomp — zero overhead</td><td><span class="badge bam">Units exist, unhardened</span></td></tr>
+            <tr><td><strong>Community modules / MCP servers</strong></td><td>Rootless containers (Podman)</td><td style="color:var(--text-muted)">Intended default tier. Egress denied unless declared in manifest</td><td><span class="badge bvi">Not installed</span></td></tr>
+            <tr><td><strong>LLM-generated code</strong></td><td>gVisor → microVM</td><td style="color:var(--text-muted)">gVisor on modest hardware; Firecracker/Kata if arbitrary code-exec is added</td><td><span class="badge bvi">Not installed</span></td></tr>
+            <tr><td><strong>Pure data transforms</strong></td><td>WASM (wasmtime)</td><td style="color:var(--text-muted)">Deny-by-default capabilities, µs start</td><td><span class="badge bvi">Not installed</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin:12px 0 22px;color:var(--text-muted);font-size:13px;">
+        <code>bwrap</code> and <code>nft</code> <em>are</em> installed and are the nearest
+        available lever — an unprivileged-namespace wrapper around the shell and code tools,
+        and a per-uid egress rule — but neither is wired into the engine's tool path today.</p>
 
       <h2>Backups, Remote Access, Supply Chain</h2>
       <div class="g3" style="margin-bottom:20px;">
-        <div class="card gn"><div class="c-lbl">Managed backups</div><div class="c-title" style="font-size:14px;">restic + Litestream + git</div><div class="c-body">restic for encrypted local + off-site snapshots; Litestream streams the live SQLite memory DBs; git versions config and the vault. 3-2-1, automated, with a <strong>tested restore</strong> — an untested backup is not a backup.</div></div>
-        <div class="card gn"><div class="c-lbl">Remote access</div><div class="c-title" style="font-size:14px;">Tailnet, never public</div><div class="c-body">Gateway binds localhost. Sunshine/Moonlight runs only over a Headscale/Tailscale tailnet with default-deny ACLs — the phone reaches exactly the ports it needs, nothing more.</div></div>
-        <div class="card gn"><div class="c-lbl">Supply chain</div><div class="c-title" style="font-size:14px;">Signed, pinned, reviewed</div><div class="c-body">Signed module manifests, pinned versions, review-before-update, SBOM per module. The Sept 2025 npm compromise reached the MCP SDK's own dependency tree — blind auto-update is not an option.</div></div>
+        <div class="card am"><div class="c-lbl am">Managed backups <span class="badge bam">Written, never run</span></div><div class="c-title" style="font-size:14px;">restic + Litestream + git</div><div class="c-body">The procedure exists as a document written for a cold reader — the stores, a verify step that is not just "the command exited 0", a restore drill, and an export/delete story per store. <strong>Neither restic nor Litestream is installed, and nothing in it has been executed.</strong> An untested backup is not a backup, and this one has not been tested.</div></div>
+        <div class="card gn"><div class="c-lbl">Remote access <span class="badge bgn">Partly live</span></div><div class="c-title" style="font-size:14px;">Tailnet, never public</div><div class="c-body">Verified 2026-09-08: all five long-running services bind <code>127.0.0.1</code> and nothing else. Tailscale is installed and the tailnet is up across three devices. <strong>What is not done</strong> is the rest of the design — the deny-by-default ACL, and binding the desktop stream to the tailnet interface. Remote desktop and remote agent are separate paths, and the agent API must not become reachable from the desktop one.</div></div>
+        <div class="card am"><div class="c-lbl am">Supply chain <span class="badge bvi">Not built</span></div><div class="c-title" style="font-size:14px;">Signed, pinned, reviewed</div><div class="c-body">Signed module manifests, pinned versions, review-before-update, SBOM per module. The Sept 2025 npm compromise reached the MCP SDK's own dependency tree — blind auto-update is not an option. Today the allow-list controls which names are callable, and nothing checks what stands behind an approved one.</div></div>
       </div>
 
       <h2>What Guardrails Don't Do</h2>
       <div class="card am" style="margin-bottom:22px;">
         <div class="c-lbl am">Honest limits</div>
-        <p style="margin-top:8px;font-size:13px;">Injection scanners are WARN/REDACT/BLOCK passes — bypassable by rephrasing. Streamed output cannot be blocked post-hoc. Local-first removes cloud trust problems but adds local attack surface. These layers are defense in depth; the load-bearing controls are <strong>isolation and least privilege</strong>, not detection. This section says so because the system should never promise more than its architecture delivers.</p>
+        <p style="margin-top:8px;font-size:13px;">Injection scanners are WARN/REDACT/BLOCK passes — bypassable by rephrasing, and the one wired here only warns. Streamed output cannot be blocked post-hoc. Local-first removes cloud trust problems but adds local attack surface. These layers are defense in depth; the load-bearing controls are <strong>isolation and least privilege</strong>, not detection — which is why the gap between the two tables above matters more than anything in this one. This section says so because the system should never promise more than its architecture delivers.</p>
       </div>
 
       <div class="hq am">"Assume the model is compromisable. Design so that a fully hijacked model still can't reach anything it wasn't explicitly granted."</div>
+
+      <div class="divider"></div>
+
+      <h2 id="sec-review">For a security reviewer</h2>
+      <p style="margin-bottom:14px;">Everything needed to review this system, in the order
+        worth reading it. All paths are relative to the composition root
+        (<code>hai-os/</code>) unless marked as vault notes. Items 3 to 6 are private notes
+        that are not in the repository — they travel with this page rather than in it.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>#</th><th>Document</th><th>What it is for</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><code>machine/THREAT_MODEL.md</code></td><td style="color:var(--text-muted)">The working document this section summarises. Dated, cites <code>file.py:line</code> throughout, has its own "what this does not defend against", and the per-tier capability matrix. Start here.</td></tr>
+            <tr><td>2</td><td><code>DECISIONS.md</code></td><td style="color:var(--text-muted)">Every provisional choice, with what happens today, what the alternative would cost, and who is allowed to decide. The security-relevant entries are the environment rule, the ledger's detect-don't-refuse posture, and the deliberate absence of a knob on the desktop hand's blocklist.</td></tr>
+            <tr><td>3</td><td><em>vault</em> · <code>HAI OS Research/OpenJarvis Security Gaps.md</code></td><td style="color:var(--text-muted)">A briefing shaped as pull requests: how a tool call flows today, three gaps, a suggested PR split, and the hand-tests to run after each. The best entry point for someone who wants to touch code.</td></tr>
+            <tr><td>4</td><td><em>vault</em> · <code>HAI OS Research/Security.md</code></td><td style="color:var(--text-muted)">The original plan, 2026-08-28: what the engine already ships and its verified gaps, twenty-five candidate projects with fit verdicts, four recommendations, six open questions.</td></tr>
+            <tr><td>5</td><td><em>vault</em> · <code>HAI OS Blueprint.md</code>, slot 11</td><td style="color:var(--text-muted)">The current version of that plan, including the survey of what other projects got right and the one anti-pattern written down on purpose: scheduled tasks that always auto-approve. The background lane must not bypass the gate.</td></tr>
+            <tr><td>6</td><td><em>vault</em> · <code>HAI OS Research/Adversarial review 2026-08.md</code></td><td style="color:var(--text-muted)">A red-team of the design rather than the code — surface 4 is the security composition, and the five most dangerous findings are ranked at the top.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>The six questions actually worth an answer</h2>
+      <p style="margin-bottom:14px;">These are the places where the threat model is honest
+        about being thin. Each is a decision rather than a bug, which is why they are stated
+        as questions and not as a backlog.</p>
+      <div class="card vi" style="margin-bottom:14px;">
+        <div class="c-lbl vi">1 · Is a rule enough where code should be?</div>
+        <div class="c-body">The shell tool hands its whole environment to the child, and
+          upstream records this as skipped tests rather than open bugs. The mitigation today
+          is the rule "nothing secret enters that process". Does that hold, or does it need
+          an actual boundary?</div>
+      </div>
+      <div class="card vi" style="margin-bottom:14px;">
+        <div class="c-lbl vi">2 · Which switch goes on first?</div>
+        <div class="c-body">Taint tracking and channel identity are both built and both off.
+          Turning either on changes behaviour under load. Which one buys more, and what
+          breaks first?</div>
+      </div>
+      <div class="card vi" style="margin-bottom:14px;">
+        <div class="c-lbl vi">3 · Should the ledger refuse, or only detect?</div>
+        <div class="c-body">The cloud-spend ledger hash-chains its rows and can name the
+          first row that fails to recompute, but nothing branches on that result. The
+          reasoning is that those same rows are the budget's own input, so a verifier wired
+          to hard-fail would turn one false positive into a machine that can never escalate.
+          Sound, or a cop-out?</div>
+      </div>
+      <div class="card vi" style="margin-bottom:14px;">
+        <div class="c-lbl vi">4 · A number in a table is not a rule</div>
+        <div class="c-body">Ambient sources cannot escalate themselves because their
+          threshold sits above the maximum urgency the door accepts. Nothing enforces that
+          independently of the numbers. Does that need to become structural?</div>
+      </div>
+      <div class="card vi" style="margin-bottom:14px;">
+        <div class="c-lbl vi">5 · The half-guarded keyboard</div>
+        <div class="c-body">Typing checks the accessibility tree for a focused password
+          field; key-press does not, so a paste into one is not caught. Close it, or accept
+          that the window blocklist is the floor?</div>
+      </div>
+      <div class="card vi" style="margin-bottom:22px;">
+        <div class="c-lbl vi">6 · What has to exist before the hub does?</div>
+        <div class="c-body">The Matrix hub is the highest-value target this system could
+          acquire, and nothing here encrypts data at rest. What is the minimum control set
+          that must ship before it, rather than with it?</div>
+      </div>
+
       <div style="margin-top:28px;">
+        <button class="cta ghost" onclick="go('built')">What runs today →</button>
         <button class="cta ghost" onclick="go('rules')">Rulebook →</button>
       </div>
     </div>
