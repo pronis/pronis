@@ -32,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from system_map import GITHUB, components  # noqa: E402
+from system_map import components, repo_path  # noqa: E402
 
 # A gate inherits the caller's environment. Strip the display the same way every
 # `.conductor-check` does at its top, so a suite behaves here as it does under
@@ -57,9 +57,12 @@ def last_line(text: str) -> str:
     return lines[-1] if lines else ""
 
 
-def run_gate(repo: str, timeout: int, github: Path = GITHUB) -> tuple[str, float, str]:
+def run_gate(repo: str, timeout: int, github: Path | None = None) -> tuple[str, float, str]:
     """Run one repo's gate. Returns (status, seconds, the line worth reading)."""
-    path = github / repo
+    # `repo_path` is what knows hai-os is the tree the others sit inside, not a
+    # sibling of them. `github` stays overridable so the tests can point the whole
+    # runner at a tmp dir of fake repos.
+    path = (github / repo) if github is not None else repo_path(repo)
     gate = path / ".conductor-check"
     if not path.is_dir():
         return ABSENT, 0.0, "repo not checked out on this box"
