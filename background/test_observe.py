@@ -1,6 +1,6 @@
 """What the snapshot must keep true: it degrades, and it never carries a secret.
 
-`observe.py` reads six databases and files that may each be absent, stale or
+`observe.py` reads a dozen databases and files that may each be absent, stale or
 locked. The failure that matters is not a missing source — that is the normal
 state of a box mid-build — but a missing source taking the whole page down with
 it, or a source handing the page something it must not show.
@@ -17,10 +17,11 @@ from pathlib import Path
 
 OBSERVE = Path(__file__).resolve().parent / "observe.py"
 REPO = OBSERVE.parent.parent
-# The nine tiles the page draws. Named here rather than imported so a section
+# Every tile the page draws. Named here rather than imported so a section
 # silently dropped from SECTIONS fails this test instead of emptying a tile.
 TILES = ("doctor", "knowledge", "security", "agents", "sessions",
-         "activity", "work", "vault", "components", "surface")
+         "activity", "work", "vault", "components", "surface",
+         "traces", "conversation", "senses", "context", "operator")
 
 
 def run(tmp: Path, **env: str) -> tuple[dict, Path]:
@@ -38,6 +39,11 @@ def run(tmp: Path, **env: str) -> tuple[dict, Path]:
             # Port 1 refuses instantly: an unreachable ActivityWatch without a
             # three-second timeout in every test.
             "HAI_AW_BASE": "http://127.0.0.1:1",
+            "HAI_CONTEXT_DB": str(tmp / "missing-context.sqlite3"),
+            "HAI_SENSES_QUEUE": str(tmp / "missing-queue.db"),
+            # Not the repo's real jobs.toml: a test that reads the running box
+            # measures the box, not the code.
+            "HAI_JOBS_TOML": str(tmp / "missing-jobs.toml"),
             "HAI_SNAPSHOT": str(out),
             **env,
         },
@@ -135,3 +141,138 @@ def test_a_gateway_run_is_measured_beyond_its_own_budget_poll(tmp_path):
         {"role": "user", "text": "are you there"},
         {"role": "assistant", "text": "yes"},
     ]
+
+
+def test_a_queue_payload_never_reaches_the_snapshot(tmp_path):
+    """hai-senses payloads are paths into the private vault. Counts only."""
+    queue = tmp_path / "queue.db"
+    con = sqlite3.connect(queue)
+    con.execute(
+        "create table events (id integer primary key, source text, kind text, "
+        "taint text, acked integer, received_at real, payload text)"
+    )
+    con.executemany(
+        "insert into events values (?, ?, ?, ?, ?, ?, ?)",
+        [(1, "watchdog", "modified", "EXTERNAL", 1, 1757000000.0,
+          '{"path": "/home/someone/private/CANARY-vault-note.md"}'),
+         (2, "watchdog", "created", "EXTERNAL", 0, 1757000001.0,
+          '{"path": "/home/someone/private/CANARY-second.md"}'),
+         (3, "dbus-notify", "notification", "TRUSTED", 1, 1757000002.0, '{}')],
+    )
+    con.commit()
+    con.close()
+
+    data, out = run(tmp_path, HAI_SENSES_QUEUE=str(queue))
+    senses = data["senses"]
+    assert (senses["events"], senses["acked"], senses["pending"]) == (3, 2, 1)
+    assert senses["by_source"] == [{"name": "watchdog", "events": 2},
+                                   {"name": "dbus-notify", "events": 1}]
+    assert {t["name"] for t in senses["by_taint"]} == {"EXTERNAL", "TRUSTED"}
+    raw = out.read_text()
+    assert "CANARY" not in raw, "a queue payload reached the snapshot"
+    assert "/home/someone" not in raw, "a vault path reached the snapshot"
+
+
+def test_only_a_channel_a_person_types_on_is_quoted(tmp_path):
+    """Ingest channels carry the payload itself. Count them, never open them."""
+    home = tmp_path / "home/.openjarvis"
+    home.mkdir(parents=True)
+    con = sqlite3.connect(home / "sessions.db")
+    con.execute("create table sessions (id integer primary key)")
+    con.execute("create table session_messages (id integer primary key, role text, "
+                "content text, channel text, timestamp real)")
+    con.execute("insert into sessions values (1)")
+    con.executemany(
+        "insert into session_messages values (?, ?, ?, ?, ?)",
+        [(1, "user", "CANARY /home/someone/private/note.md", "senses", 1757000000.0),
+         (2, "assistant", "CANARY summary of that note", "senses", 1757000001.0),
+         (3, "user", "what is the weather", "cli", 1757000002.0)],
+    )
+    con.commit()
+    con.close()
+
+    data, out = run(tmp_path)
+    talk = data["conversation"]
+    assert talk["messages"] == 3, "every channel is counted"
+    assert [m["text"] for m in talk["recent"]] == ["what is the weather"]
+    assert {c["channel"]: c["quotable"] for c in talk["by_channel"]} == {
+        "senses": False, "cli": True}
+    assert "CANARY" not in out.read_text(), "an ingest turn was quoted"
+
+
+def test_a_trace_is_priced_by_its_own_columns(tmp_path):
+    """The model is a .gguf path; only its name identifies it on a tile."""
+    home = tmp_path / "home/.openjarvis"
+    home.mkdir(parents=True)
+    con = sqlite3.connect(home / "traces.db")
+    con.execute("create table traces (query text, agent text, model text, engine text, "
+                "outcome text, total_tokens integer, total_latency_seconds real, "
+                "started_at real)")
+    con.execute("create table trace_steps (id integer primary key)")
+    con.executemany(
+        "insert into traces values (?, ?, ?, ?, ?, ?, ?, ?)",
+        [("say pong", "orchestrator", "/home/x/models/Qwen3-0.6B-Q8_0.gguf", "multi",
+          None, 100, 4.0, 1757000000.0),
+         ("say ping", "orchestrator", "/home/x/models/Qwen3-0.6B-Q8_0.gguf", "multi",
+          "ok", 200, 10.0, 1757000010.0)],
+    )
+    con.execute("insert into trace_steps values (1)")
+    con.commit()
+    con.close()
+
+    data, _ = run(tmp_path)
+    traces = data["traces"]
+    assert (traces["traces"], traces["tokens"], traces["steps"]) == (2, 300, 1)
+    assert traces["median_seconds"] == 10.0
+    newest = traces["recent"][0]
+    assert newest["model"] == "Qwen3-0.6B-Q8_0.gguf", "the whole path reached the tile"
+    assert traces["recent"][1]["outcome"] == "-", "a null outcome must not blank a row"
+
+
+def test_the_operator_says_never_run_rather_than_going_quiet(tmp_path):
+    """No `jobs_last_run.json` is the answer on this box, not a broken tile."""
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text(
+        '[jobs.observe]\ntrigger = "idle"\ngates = []\n'
+        '[jobs.dream-tick]\ntrigger = "idle"\ngates = ["afk", "change"]\n'
+    )
+    data, _ = run(tmp_path, HAI_JOBS_TOML=str(manifest))
+    never = data["operator"]
+    assert never["ever_run"] is False
+    assert [j["job"] for j in never["jobs"]] == ["dream-tick", "observe"]
+    assert never["jobs"][0]["gates"] == "afk, change"
+    assert never["jobs"][1]["gates"] == "none"
+    assert all(j["last"] is None for j in never["jobs"])
+
+    (tmp_path / "jobs_last_run.json").write_text(json.dumps({"observe": 1757000000.0}))
+    data, _ = run(tmp_path, HAI_JOBS_TOML=str(manifest))
+    ran = data["operator"]
+    assert ran["ever_run"] is True
+    assert ran["jobs"][1]["last"].startswith("2025-09-04")
+    assert ran["jobs"][0]["last"] is None, "one job running does not date the others"
+
+
+def test_the_dial_is_read_from_what_the_gateway_published(tmp_path, monkeypatch):
+    """The live surface's own `/budget` delta, not a second copy of the config."""
+    sys.path.insert(0, str(OBSERVE.parent))
+    import observe
+
+    log = tmp_path / "sessions.db"
+    con = sqlite3.connect(log)
+    con.execute("create table events (id integer primary key autoincrement, "
+                "session_id text not null, payload text not null)")
+    con.executemany(
+        "insert into events (session_id, payload) values ('r', ?)",
+        [(json.dumps({"delta": [{"op": "add", "path": "/budget",
+                                 "value": {"dial": "researcher"}}]}),),
+         (json.dumps({"delta": [{"op": "add", "path": "/activity/0",
+                                 "value": {"title": "unrelated"}}]}),)],
+    )
+    con.commit()
+    con.close()
+
+    monkeypatch.setenv("HAI_SURFACE_SESSION_LOG", str(log))
+    assert observe.dial_the_gateway_last_set() == "researcher"
+
+    monkeypatch.setenv("HAI_SURFACE_SESSION_LOG", str(tmp_path / "gone.db"))
+    assert observe.dial_the_gateway_last_set() is None, "a box that never ran has no dial"

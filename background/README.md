@@ -170,16 +170,23 @@ typical one.
 The cockpit could only ever draw what arrived over its socket, so with the
 composition down it drew nothing. Everything the box already knows about itself
 sits in files and SQLite databases a browser cannot open: the doctor's last
-board, the `KnowledgeStore`, the engine's audit trail and managed agents, the
-coding-agent session logs, ActivityWatch, this repo's `PROGRESS.md` and
-`SYSTEM.md`, the owner's vault, and the gateway's own accountability log.
+board, the `KnowledgeStore`, the engine's audit trail, traces and managed
+agents, the ingest queue, hai-context's cloud ledger, the coding-agent session
+logs, ActivityWatch, this repo's `PROGRESS.md`, `SYSTEM.md` and `jobs.toml`, the
+owner's vault, and the gateway's own accountability log.
 
-`observe.py` reads all ten read-only and writes one file —
+`observe.py` reads all fifteen read-only and writes one file —
 `~/.local/state/hai/snapshot.json`, overridable with `$HAI_SNAPSHOT` — which
 `hai-cockpit.service` symlinks into the static root as `cockpit/data/snapshot.json`.
 A static file is readable when every daemon is down, which is exactly when a
 status page has to work. The unit owns that link because it is the one place
 that already knows both repos' paths.
+
+The board groups them by the stage of a request they report on — running,
+coming in, thinking, remembering, acting — so the page reads top to bottom as
+the architecture. A section belongs to the stage it describes, not to the store
+it happens to come from: `traces.db` and the cloud ledger both land under
+*thinking* because both answer what an answer cost.
 
 Three rules the code enforces and `test_observe.py` pins:
 
@@ -193,12 +200,25 @@ Three rules the code enforces and `test_observe.py` pins:
   body. The one exception is the gateway's own session log, whose message text
   the board does show — the owner's call, `DECISIONS.md` B.16, on the ground
   that the thread is the system talking to its owner and not a third party's
-  data. That log is also where "did the gateway do anything today" is answered:
+  data. Two stores are closed for the same reason the audit preview is:
+  `queue.db.payload` is a path into the private vault, so the payload *is* the
+  content, and the engine's own session messages are quoted only on
+  `HUMAN_CHANNELS` — an ingest channel's "message" is that same payload wearing
+  a chat role. Today every engine turn is on `senses`, so the tile reports 22
+  turns and quotes none of them, which is the honest reading. That log is also where "did the gateway do anything today" is answered:
   it writes a budget delta every thirty seconds regardless, so a run is reported
   by how many of its events were *not* that poll.
 - **The write is atomic** (temp file, then rename): the page polls this file,
   and a half-written one is a parse error rather than a stale-but-valid tile.
 
-It registers in `jobs.toml` as an `idle` job with **no gates**: it reads files
-and one loopback endpoint, costs no tokens, and a status page is least useful
-when it is stale.
+**Nothing here authenticates to anything.** Today's token spend is summed from
+`traces.db` and hai-context's `cloud_calls` ledger rather than from the proxy's
+`/v1/tokens/spent`, which would need the shared token and would sum by decoding
+every stored response body. Reading the two structured stores instead costs no
+credential, opens no message content, and still answers with the proxy down —
+which is the whole reason this is a file.
+
+It registers in `jobs.toml` as an `idle` job with **no gates**: it only reads
+files, costs no tokens, and a status page is least useful when it is stale. On
+this box it has never fired through the timer, because `runner.py` has never run
+a job at all — which the board's *Acting* band now says out loud.

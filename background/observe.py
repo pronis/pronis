@@ -22,6 +22,13 @@ Secret hygiene, deliberate and load-bearing:
     by the owner 2026-09-08 (DECISIONS.md B.16): the board replays what the
     surface itself recorded, message text included, because that thread is the
     system talking to its owner rather than a third party's data.
+  - `queue.db.payload` is never read. hai-senses ingests the owner's private
+    vault, so a payload is a path inside it and the payload IS the content.
+    Sources, kinds, taints and counts answer "is anything backing up" without
+    naming a file.
+  - The engine's session messages are quoted only on `HUMAN_CHANNELS`. Ingest
+    channels carry the same payloads wearing a chat role; B.16 opened the owner
+    talking to the system, not the system relaying the vault to itself.
   - The shared token is never touched — nothing here authenticates to anything.
 
 Run it: `background/observe.py [--stdout]`. Writes `$HAI_SNAPSHOT`, default
@@ -34,6 +41,7 @@ import json
 import os
 import sqlite3
 import sys
+import tomllib
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -48,6 +56,11 @@ AW_BASE = os.environ.get("HAI_AW_BASE", "http://127.0.0.1:5600")
 
 #: Long enough to be worth reading, short enough that no row is a document.
 CAP = 90
+
+# Channels a person types on. Only these have their message text read; every
+# other channel is machine traffic whose "message" is the ingested content
+# itself, and is counted only. Adding a channel here publishes its text.
+HUMAN_CHANNELS = ("cli", "chat", "surface", "voice", "api")
 
 
 def _cap(text: object, limit: int = CAP) -> str:
@@ -126,7 +139,11 @@ def knowledge() -> dict:
             "order by created_at desc limit 8",
         )
     ]
-    return {"chunks": total, "by_source": by_source, "recent": recent}
+    # The fact ledger is a second, much smaller store of the same kind — what
+    # the system decided it knows, rather than what it read.
+    ledger = OPENJARVIS_HOME / "memory_facts.jsonl"
+    facts = sum(1 for _ in ledger.open()) if ledger.is_file() else 0
+    return {"chunks": total, "facts": facts, "by_source": by_source, "recent": recent}
 
 
 def security() -> dict:
@@ -163,7 +180,16 @@ def agents() -> dict:
             counts[table] = _rows(db, f"select count(*) from {table}")[0][0]
         except sqlite3.Error:
             counts[table] = None
-    return {"agents": named, "counts": counts}
+    # The approval queue is the other half of "what may act": an agent exists,
+    # and something is or is not waiting for the owner to say yes.
+    pending = None
+    try:
+        pending = _rows(
+            OPENJARVIS_HOME / "approvals.db", "select count(*) from pending_actions"
+        )[0][0]
+    except (FileNotFoundError, sqlite3.Error):
+        pending = None
+    return {"agents": named, "counts": counts, "approvals_pending": pending}
 
 
 def sessions() -> dict:
@@ -345,6 +371,231 @@ def surface() -> dict:
     return {"runs": runs, "messages": said}
 
 
+def traces() -> dict:
+    """What the engine actually did, per query — the closest thing to a bill.
+
+    `TraceStore` is the richest store on the box and the only one that answers
+    "what did it cost": one row per query with the model, the outcome, the token
+    total and the wall-clock latency. Everything else on this page says what
+    exists; this says what happened and what it took.
+    """
+    db = OPENJARVIS_HOME / "traces.db"
+    rows = _rows(
+        db,
+        "select query, agent, model, engine, outcome, total_tokens, "
+        "total_latency_seconds, started_at from traces order by started_at desc limit 10",
+    )
+    recent = [
+        {
+            "query": _cap(q, 70),
+            "agent": _cap(a, 20),
+            # The model is an absolute .gguf path for a local backend; the file
+            # name is the part that identifies it.
+            "model": _cap(Path(m).name if m else "?", 30),
+            "engine": _cap(e, 12),
+            "outcome": _cap(o or "-", 12),
+            "tokens": tok,
+            "seconds": round(lat, 1) if lat else None,
+            "at": _iso(ts),
+        }
+        for q, a, m, e, o, tok, lat, ts in rows
+    ]
+    total, tokens = _rows(db, "select count(*), coalesce(sum(total_tokens), 0) from traces")[0]
+    seconds = sorted(s for s in (r["seconds"] for r in recent) if s is not None)
+    return {
+        "traces": total,
+        "tokens": tokens,
+        "median_seconds": seconds[len(seconds) // 2] if seconds else None,
+        "steps": _rows(db, "select count(*) from trace_steps")[0][0],
+        "recent": recent,
+    }
+
+
+def conversation() -> dict:
+    """The engine's own thread — what was said, and only where a person said it.
+
+    B.16 (2026-09-08) opened the owner talking to the system. It did not open
+    machine traffic, and on this box every turn so far is machine traffic: the
+    `senses` channel carries the ingest payload itself, so its "messages" are
+    vault file paths wearing a chat role. Text is quoted only for a channel a
+    person types on; every other channel is counted and never opened. That the
+    counts and the quotes disagree is the finding, not a gap — it says the box
+    has been talking to itself.
+    """
+    db = OPENJARVIS_HOME / "sessions.db"
+    sessions, = _rows(db, "select count(*) from sessions")[0]
+    total, = _rows(db, "select count(*) from session_messages")[0]
+    by_channel = [
+        {"channel": c or "?", "messages": n, "quotable": (c or "?") in HUMAN_CHANNELS}
+        for c, n in _rows(
+            db,
+            "select channel, count(*) from session_messages group by 1 order by 2 desc limit 6",
+        )
+    ]
+    marks = ", ".join("?" * len(HUMAN_CHANNELS))
+    said = [
+        {"role": r or "?", "text": _cap(c, 110), "channel": _cap(ch or "?", 12), "at": _iso(ts)}
+        for r, c, ch, ts in _rows(
+            db,
+            "select role, content, channel, timestamp from session_messages "
+            f"where channel in ({marks}) order by id desc limit 8",
+            HUMAN_CHANNELS,
+        )
+    ][::-1]
+    return {"sessions": sessions, "messages": total, "by_channel": by_channel, "recent": said}
+
+
+def senses() -> dict:
+    """The ingest queue: what reached the box, and how much of it was handled.
+
+    `payload` is never read. Those payloads are file paths out of the owner's
+    private vault, so the payload IS the content — the same rule the audit
+    trail's `content_preview` gets. Source, kind, taint and acked answer the
+    question a dashboard has ("is anything backing up, and from where") without
+    naming a single file.
+    """
+    db = Path(
+        os.environ.get("HAI_SENSES_QUEUE") or HOME / ".local/state/hai-senses/queue.db"
+    )
+    total, acked, newest = _rows(
+        db, "select count(*), coalesce(sum(acked), 0), max(received_at) from events"
+    )[0]
+
+    def tally(column: str) -> list[dict]:
+        return [
+            {"name": str(v or "?"), "events": n}
+            for v, n in _rows(
+                db, f"select {column}, count(*) from events group by 1 order by 2 desc limit 6"
+            )
+        ]
+
+    return {
+        "events": total,
+        "acked": acked,
+        "pending": total - acked,
+        "newest": _iso(newest),
+        "by_source": tally("source"),
+        "by_kind": tally("kind"),
+        "by_taint": tally("taint"),
+    }
+
+
+def dial_the_gateway_last_set() -> str | None:
+    """Which dial the running surface last published, or None if it never has.
+
+    Taken from the gateway's own `/budget` delta rather than a config file, so
+    the tile reports the belief the live system acted on. Split out from
+    `context()` because it is the only part of that section testable without a
+    proxy on the box.
+    """
+    log = Path(
+        os.environ.get("HAI_SURFACE_SESSION_LOG")
+        or HOME / ".local/state/hai-surface/sessions.db"
+    )
+    try:
+        for (payload,) in _rows(
+            log,
+            "select payload from events where payload like ? order by id desc limit 1",
+            ('%"path": "/budget"%',),
+        ):
+            for op in json.loads(payload).get("delta") or []:
+                if op.get("path") == "/budget":
+                    return (op.get("value") or {}).get("dial")
+    except (FileNotFoundError, sqlite3.Error, ValueError, AttributeError):
+        return None
+    return None
+
+
+def context() -> dict:
+    """Today's token spend against the dial's ceiling — counted, never estimated.
+
+    The proxy publishes the same number at `/v1/tokens/spent`, and that endpoint
+    is not used here for two reasons that both matter: it needs the shared token,
+    and it sums by decoding every stored `response_body`. Reading the two
+    structured stores instead keeps this file authenticating to nothing and
+    opening no message content, and — the point of a snapshot file — it still
+    answers when the proxy is down.
+
+    Both paths a token can leave by are counted: `traces.db` for local
+    inference, hai-context's `cloud_calls` ledger for anything that went out.
+    The ceiling comes from `trust.py`, the same import `runner.py` uses;
+    `TRUST_TABLE` stays the only copy of those numbers.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from trust import Dial, budget_for, daily_budget_mode  # noqa: PLC0415
+
+    day = datetime.now().astimezone().date().isoformat()
+    since = datetime.fromisoformat(f"{day}T00:00:00").astimezone().timestamp()
+
+    local = _rows(
+        OPENJARVIS_HOME / "traces.db",
+        "select count(*), coalesce(sum(total_tokens), 0) from traces where started_at >= ?",
+        (since,),
+    )[0]
+    ledger = Path(
+        os.environ.get("HAI_CONTEXT_DB")
+        or HOME / ".local/share/hai/context/transcripts.sqlite3"
+    )
+    try:
+        cloud = _rows(
+            ledger,
+            "select count(*), coalesce(sum(prompt_tokens + completion_tokens), 0), "
+            "coalesce(sum(cost_usd), 0) from cloud_calls where day = ?",
+            (day,),
+        )[0]
+    except (FileNotFoundError, sqlite3.Error):
+        # No proxy on this box yet, or no cloud upstream configured. Local spend
+        # is still a real answer; a missing ledger must not blank the tile.
+        cloud = (0, 0, 0.0)
+
+    spent = local[1] + cloud[1]
+    published = dial_the_gateway_last_set()
+    try:
+        dial = Dial(published) if published else Dial.ASSISTANT
+    except ValueError:
+        dial = Dial.ASSISTANT
+    budget = budget_for(dial)
+    return {
+        "day": day,
+        "tokens_spent": spent,
+        "local_calls": local[0],
+        "local_tokens": local[1],
+        "cloud_calls": cloud[0],
+        "cloud_tokens": cloud[1],
+        "cloud_cost_usd": round(cloud[2], 4),
+        "dial": dial.value,
+        "dial_from_gateway": published is not None,
+        "daily_tokens": budget.daily_tokens,
+        "mode": daily_budget_mode(spent, budget),
+    }
+
+
+def operator() -> dict:
+    """Blueprint slot 13: what the box does on its own, and when it last did it.
+
+    `runner.py` writes `jobs_last_run.json` beside the manifest it loaded, so a
+    missing store is not an error — it is the answer, and today it is the whole
+    story: no job has ever run on this box.
+    """
+    manifest = Path(os.environ.get("HAI_JOBS_TOML") or REPO / "background/jobs.toml")
+    jobs = tomllib.loads(manifest.read_text()).get("jobs") or {}
+    store = manifest.with_name("jobs_last_run.json")
+    last = json.loads(store.read_text()) if store.is_file() else {}
+    return {
+        "jobs": [
+            {
+                "job": name,
+                "trigger": spec.get("trigger") or "?",
+                "gates": ", ".join(spec.get("gates") or []) or "none",
+                "last": _iso(last.get(name)) if last.get(name) else None,
+            }
+            for name, spec in sorted(jobs.items())
+        ],
+        "ever_run": bool(last),
+        "store": str(store),
+    }
+
+
 SECTIONS = {
     "doctor": doctor,
     "knowledge": knowledge,
@@ -356,6 +607,11 @@ SECTIONS = {
     "vault": vault,
     "components": components,
     "surface": surface,
+    "traces": traces,
+    "conversation": conversation,
+    "senses": senses,
+    "context": context,
+    "operator": operator,
 }
 
 
