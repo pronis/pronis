@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import PurePath
 
 import pytest
 from openjarvis.connectors.store import KnowledgeStore
@@ -132,6 +133,45 @@ def test_every_component_has_a_filled_in_architecture_page():
         assert not left, f"{root}: unfilled template placeholder {left[0]}"
         for heading in ("## What it owns", "## Contract", "## How it enters OpenJarvis"):
             assert heading in text, f"{root}: {doc.name} has no '{heading}'"
+
+
+def _module_paths(root: str, doc):
+    """Every repo path the page's Modules table names, as (row text, absolute path).
+
+    A row may list siblings after its first path — `src/pkg/a.py`, `b.py`, `c.py` —
+    so a bare name resolves against the directory of the last full path in that row.
+    """
+    base_dir = sm.repo_path(root)
+    out, in_modules, parent = [], False, None
+    for line in doc.read_text().splitlines():
+        if line.startswith("## "):
+            in_modules = line.strip() == "## Modules"
+            continue
+        if not in_modules or not line.startswith("| `"):
+            continue
+        cell = line.strip().strip("|").split("|")[0]
+        for token in re.findall(r"`([^`]+)`", cell):
+            token = token.strip()
+            if "/" in token:
+                parent = PurePath(token).parent
+                out.append((token, base_dir / token))
+            elif parent is not None:
+                out.append((token, base_dir / parent / token))
+    return out
+
+
+def test_every_module_an_architecture_page_names_exists():
+    """Reference that lags the code is worse than none — a Modules row is a claim.
+
+    The population guard is the point: if the table shape changes and the row regex
+    stops matching, this must fail rather than pass over nothing.
+    """
+    named = [(root, token, path)
+             for root, doc in sorted(sm.architecture_docs().items())
+             for token, path in _module_paths(root, doc)]
+    assert len(named) > 100, f"only {len(named)} module rows parsed across the pages — table shape changed?"
+    gone = [f"{root}: {token}" for root, token, path in named if not path.exists()]
+    assert not gone, "Modules rows naming what is no longer there: " + ", ".join(gone[:5])
 
 
 def test_index_writes_every_page_under_its_own_provenance(tmp_path):
