@@ -6,3 +6,4 @@
 - Never read a prose bullet of `RULES.md`/`SYSTEM.md` one physical line at a time — they wrap, and the parse silently returns part of the list (`rules_ports` did for a week, `83d1b52`).
 - A check over a parsed table or bullet asserts its population is non-empty before asserting anything about the contents; a subset or `all()` over nothing passes.
 - Commit on `main`; never push from a conductor child.
+- A cockpit browser check serves fixtures, not the snapshot: render `background/observe.py`'s real output before calling a layout done.
