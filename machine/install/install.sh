@@ -12,6 +12,7 @@
 # What it leaves behind, and nothing else the owner must learn:
 #   one command   this script
 #   one config    ~/.config/hai/token, plus ~/.openjarvis/config.toml
+#   one secret    ~/.config/hai/credentials/openrouter (asked for once, 0400)
 #   one status    machine/doctor/hai-doctor, run last and printed here
 # Idempotent: safe to re-run — reports "unchanged" for token, config, units.
 set -eu
@@ -47,6 +48,10 @@ extras_for() {
 }
 
 TOKEN="$HOME/.config/hai/token"
+# The name after the colon in hai-context.service's LoadCredential= is what
+# read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
+CLOUD_CRED_DIR="$HOME/.config/hai/credentials"
+CLOUD_CRED="$CLOUD_CRED_DIR/openrouter"
 PROXY="http://127.0.0.1:18701"
 # ENGINE_CONFIG is resolved at step 5, from OpenJarvis itself — see engine_config().
 
@@ -142,6 +147,50 @@ fi
 note "every sidecar reads this path by default (HAI_TOKEN_FILE overrides it);"
 note "the gateway unit exports it as LLAMACPP_API_KEY so the engine can pass it on"
 
+# The cloud escalation key. hai-context.service loads it as a systemd credential
+# (LoadCredential=openrouter:...), which read_api_key finds at
+# $CREDENTIALS_DIRECTORY/openrouter — so the bytes never sit in a unit file, a
+# repo, or the process environment of anything but the proxy.
+# systemd fails a unit whose LoadCredential source is missing (exit 243, verified
+# on systemd 255), while cloud.py treats an absent key as "lane unconfigured" and
+# not an error. Both hold only if the file always exists: an empty one loads
+# fine and read_api_key returns "", so a skipped prompt writes the empty file
+# rather than nothing.
+echo
+note "cloud escalation key (OpenRouter) — $CLOUD_CRED, mode 0400"
+if [ -s "$CLOUD_CRED" ]; then
+  note "$CLOUD_CRED exists and is non-empty — unchanged"
+elif [ "$DRY" = 1 ]; then
+  echo "   would: prompt for the OpenRouter key and write $CLOUD_CRED (mode 0400)"
+elif [ -t 0 ]; then
+  run "mkdir -p $CLOUD_CRED_DIR && chmod 700 $CLOUD_CRED_DIR"
+  # The only write in this script that does not go through run(): run() prints
+  # the command it executes, and this one carries the key.
+  printf '   OpenRouter API key (paste, or press enter to skip — input is hidden): '
+  trap 'stty echo 2>/dev/null; exit 130' INT
+  stty -echo 2>/dev/null || true
+  IFS= read -r CLOUD_KEY || CLOUD_KEY=""
+  stty echo 2>/dev/null || true
+  trap - INT
+  echo
+  # rm first: a 0400 file cannot be truncated even by its owner, and the only
+  # file that reaches here is an empty placeholder from an earlier run.
+  (umask 077; rm -f "$CLOUD_CRED"; printf '%s' "$CLOUD_KEY" > "$CLOUD_CRED")
+  chmod 400 "$CLOUD_CRED"
+  if [ -s "$CLOUD_CRED" ]; then
+    note "wrote $CLOUD_CRED (${#CLOUD_KEY} chars), mode 0400 — the lane is configured"
+  else
+    note "no key entered — the cloud escalation lane stays unconfigured"
+  fi
+  unset CLOUD_KEY
+else
+  run "mkdir -p $CLOUD_CRED_DIR && chmod 700 $CLOUD_CRED_DIR"
+  run "umask 077 && rm -f $CLOUD_CRED && : > $CLOUD_CRED && chmod 400 $CLOUD_CRED"
+  note "not a terminal — no prompt; the cloud escalation lane stays unconfigured"
+  note "to configure it, from a terminal: re-run this script, or write the key yourself:"
+  note "    (umask 077; printf %s '<key>' > $CLOUD_CRED) && chmod 400 $CLOUD_CRED"
+fi
+
 # --------------------------------------------------------------------------
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
@@ -212,6 +261,13 @@ modules = $PLUGIN_MODULES
 [channel]
 enabled = true
 default_channel = \"senses\"
+
+# THREAT_MODEL T19: upstream ships anonymous usage analytics switched on,
+# pointed at the OpenJarvis project's own PostHog server (AnalyticsConfig in
+# openjarvis/core/config.py). Every HAI OS install opts out here rather than
+# diverging the public fork's default. Delete this section for upstream.
+[analytics]
+enabled = false
 TOML"
   # The file is ours, just created — append is completing it, not editing a
   # hand-maintained one, so this is the one case that writes unconditionally.
@@ -244,6 +300,14 @@ else
     note "    [channel]"
     note "    enabled = true"
     note "    default_channel = \"senses\""
+  fi
+  if grep -q '^\[analytics\]' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already has an [analytics] section — unchanged"
+  else
+    note "$ENGINE_CONFIG exists and has no [analytics] section — not overwritten."
+    note "Upstream ships usage analytics on; add this to opt out, then re-run:"
+    note "    [analytics]"
+    note "    enabled = false"
   fi
   if grep -q '^\[security\.approval_policy\]' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already has a [security.approval_policy] section — unchanged"

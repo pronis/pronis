@@ -11,6 +11,15 @@ PartOf=hai.target
 Type=exec
 # The proxy's own default upstream is :8080; the backend unit moved off it.
 Environment=HAI_CONTEXT_UPSTREAM=http://127.0.0.1:18703
+# The cloud escalation key, in the one shape cloud.py's read_api_key looks for:
+# $CREDENTIALS_DIRECTORY/openrouter (DEFAULT_CREDENTIAL). Never an Environment=
+# line — a unit file is world-readable and `systemctl show` prints it.
+# Deliberately NOT a ConditionPathExists: an absent key is "lane unconfigured",
+# not an error (cloud.py), and the local lane must still serve without one. The
+# installer therefore always leaves this file in place — empty when no key was
+# given, which loads fine and reads back as unconfigured — because systemd fails
+# a unit whose LoadCredential source is missing (exit 243, systemd 255).
+LoadCredential=openrouter:%h/.config/hai/credentials/openrouter
 ExecStart=%h/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-context
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18701/healthz 20 strict
 Restart=on-failure

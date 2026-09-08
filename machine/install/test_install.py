@@ -12,7 +12,10 @@ from __future__ import annotations
 import os
 import re
 import stat
+import pty
 import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -66,9 +69,27 @@ def box(tmp_path: Path) -> dict:
 
 
 def install(box: dict, *args: str) -> subprocess.CompletedProcess:
+    # stdin explicitly not a terminal: the cloud-key step prompts only on a TTY,
+    # and under `pytest -s` fd 0 would be the developer's own terminal.
     return subprocess.run(
-        ["sh", str(INSTALL), *args], env=box["env"], capture_output=True, text=True, timeout=180
+        ["sh", str(INSTALL), *args], env=box["env"], stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=180,
     )
+
+
+def install_on_a_tty(box: dict, keystrokes: str) -> str:
+    """The same script with a real terminal on stdin — the only way the prompt runs."""
+    parent, child = pty.openpty()
+    proc = subprocess.Popen(
+        ["sh", str(INSTALL)], env=box["env"], stdin=child,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    os.close(child)
+    os.write(parent, keystrokes.encode())
+    out = proc.stdout.read()
+    assert proc.wait(timeout=180) == 0, out
+    os.close(parent)
+    return out
 
 
 def make_checkouts(box: dict) -> None:
@@ -104,7 +125,9 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert box["calls"].read_text(encoding="utf-8").split() == ["uv", "--version"]
 
 
-def test_real_run_installs_the_whole_box_then_says_unchanged(box: dict) -> None:
+def test_real_run_installs_the_whole_box_then_says_unchanged(
+    box: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
     make_checkouts(box)
     first = install(box)
     assert first.returncode == 0, first.stdout + first.stderr
@@ -118,6 +141,16 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(box: dict) -> None:
 
     config = box["home"] / ".openjarvis" / "config.toml"
     assert 'host = "http://127.0.0.1:18701"' in config.read_text(encoding="utf-8")
+    # THREAT_MODEL T19: upstream's analytics default is on, so the written
+    # config has to switch it off — and through the key openjarvis actually
+    # reads, not a section it ignores the way it ignores [memory]/[gateway].
+    # load_config touches get_config_dir(), so point that at the fake box too.
+    from openjarvis.analytics import is_analytics_enabled
+    from openjarvis.core.config import AnalyticsConfig, load_config
+
+    assert AnalyticsConfig().enabled is True, "upstream default changed"
+    monkeypatch.setenv("OPENJARVIS_HOME", str(config.parent))
+    assert is_analytics_enabled(load_config(config).analytics) is False
 
     units = box["home"] / ".config" / "systemd" / "user"
     assert sorted(p.name for p in units.iterdir()) == sorted(
@@ -178,3 +211,100 @@ def test_help_needs_no_box_at_all() -> None:
     result = subprocess.run(["sh", str(INSTALL), "--help"], capture_output=True, text=True)
     assert result.returncode == 0
     assert "--dry-run" in result.stdout
+
+
+def load_credential_ids(unit: Path) -> list[tuple[str, str]]:
+    """Every `LoadCredential=id:path` in a unit file, as (id, path)."""
+    return [
+        (line.split("=", 1)[1].split(":", 1)[0], line.split(":", 1)[1])
+        for line in unit.read_text(encoding="utf-8").splitlines()
+        if line.startswith("LoadCredential=")
+    ]
+
+
+def test_the_cloud_key_reaches_the_proxy_under_the_name_it_looks_for() -> None:
+    """The seam: a unit that loads a credential under a name `read_api_key` does not
+    look for passes every naive check and still leaves the escalation lane dead."""
+    sys.path.insert(0, str(ROOT / "hai-context" / "src"))
+    from hai_context.cloud import DEFAULT_CREDENTIAL, read_api_key
+
+    creds = load_credential_ids(UNITS / "hai-context.service")
+    assert creds, "hai-context.service loads no credential — the cloud lane is dead"
+    ids = [cid for cid, _ in creds]
+    assert DEFAULT_CREDENTIAL in ids, (ids, DEFAULT_CREDENTIAL)
+    # The unit's path ends in the same name, so the file systemd reads and the
+    # file the installer writes are one file.
+    path = dict(creds)[DEFAULT_CREDENTIAL]
+    assert path == f"%h/.config/hai/credentials/{DEFAULT_CREDENTIAL}", path
+
+    # …and the code really does find a key at that name, given systemd's layout.
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / DEFAULT_CREDENTIAL).write_text("sk-or-v1-fake\n", encoding="utf-8")
+        assert read_api_key({"CREDENTIALS_DIRECTORY": tmp}) == "sk-or-v1-fake"
+        assert read_api_key({"CREDENTIALS_DIRECTORY": tmp + "-empty"}) == ""
+
+
+def test_no_other_unit_loads_the_cloud_key() -> None:
+    """Only the proxy's own process calls read_api_key; nothing else should hold the key."""
+    loaders = {
+        unit.name
+        for unit in UNITS.iterdir()
+        if unit.is_file() and any(cid == "openrouter" for cid, _ in load_credential_ids(unit))
+    }
+    assert loaders == {"hai-context.service"}, loaders
+
+
+def test_the_installer_asks_for_the_cloud_key_and_never_prompts_twice(box: dict) -> None:
+    make_checkouts(box)
+    cred = box["home"] / ".config" / "hai" / "credentials" / "openrouter"
+
+    # Not a terminal (conductor, CI): no prompt, but the file still has to exist —
+    # systemd fails a unit whose LoadCredential source is missing.
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert "not a terminal — no prompt" in first.stdout
+    assert cred.read_bytes() == b""
+    assert stat.S_IMODE(cred.stat().st_mode) == 0o400
+    assert stat.S_IMODE(cred.parent.stat().st_mode) == 0o700
+
+    # A key already there is never read, never echoed, never overwritten.
+    cred.chmod(0o600)
+    cred.write_text("sk-or-v1-already-here", encoding="utf-8")
+    cred.chmod(0o400)
+    second = install(box)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert f"{cred} exists and is non-empty — unchanged" in second.stdout
+    assert "sk-or-v1-already-here" not in second.stdout
+    assert cred.read_text(encoding="utf-8") == "sk-or-v1-already-here"
+
+
+def test_dry_run_would_prompt_and_writes_nothing(box: dict) -> None:
+    out = install(box, "--dry-run").stdout
+    cred = box["home"] / ".config" / "hai" / "credentials" / "openrouter"
+    assert f"would: prompt for the OpenRouter key and write {cred}" in out
+    assert not cred.exists()
+
+
+def test_the_prompt_stores_the_key_without_ever_showing_it(box: dict) -> None:
+    make_checkouts(box)
+    cred = box["home"] / ".config" / "hai" / "credentials" / "openrouter"
+
+    out = install_on_a_tty(box, "sk-or-v1-typed-by-the-owner\n")
+    assert "OpenRouter API key" in out
+    assert cred.read_text(encoding="utf-8") == "sk-or-v1-typed-by-the-owner"
+    assert stat.S_IMODE(cred.stat().st_mode) == 0o400
+    assert stat.S_IMODE(cred.parent.stat().st_mode) == 0o700
+    # Never echoed by the script, and never in a command line either — run()
+    # prints every command it executes, so a leak there would show up here.
+    assert "sk-or-v1-typed-by-the-owner" not in out
+
+
+def test_an_empty_answer_leaves_the_lane_unconfigured_but_the_file_loadable(box: dict) -> None:
+    make_checkouts(box)
+    cred = box["home"] / ".config" / "hai" / "credentials" / "openrouter"
+
+    out = install_on_a_tty(box, "\n")
+    assert "the cloud escalation lane stays unconfigured" in out
+    # Empty, not absent: systemd fails a unit whose LoadCredential source is gone.
+    assert cred.read_bytes() == b""
+    assert stat.S_IMODE(cred.stat().st_mode) == 0o400
