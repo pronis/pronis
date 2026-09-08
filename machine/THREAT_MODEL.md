@@ -98,13 +98,25 @@ context and senses all `active`:
 | `security.enforce_tool_confirmation` | `True` (`core/config.py:1523`) | on (inherited — the config never names it) |
 | `security.approval_policy` | `enabled = False` (`:1455`) | **on**, `assistant` preset: interactive `write`, autonomous `read`, headless `none` |
 | `acp.permissions` | `enabled = False` (`:1490`) | **on**, `context = "autonomous"` |
-| `security.taint_tracking` | `False` (`:1527`) | **off** — absent from the config |
-| `channel.identity.enabled` | `False` (`:1401`) | **off** — absent from the config |
+| `security.taint_tracking` | `False` (`:1527`) | `true` in the config since 2026-09-08 — **armed, not yet live** |
+| `channel.identity.enabled` | `False` (`:1401`) | `true` in the config since 2026-09-08 — **armed, not yet live** |
 
-So the approval boundary is live and the taint and trust-tier boundaries are not. Two
-consequences. First, the capability matrix below describes a configuration this box
-does not run: today every row collapses to upstream and the approval policy is the
-only thing between a model and a sink. Second, the preset arrived through the
+**Armed, not yet live** needs saying precisely, because the difference is a process
+restart. Both flags were written into `~/.openjarvis/config.toml` on 2026-09-08 in
+response to threat-analysis findings T01 and T11, and the previous file is kept beside
+it as `config.toml.bak-2026-09-08-pre-taint`. Nothing broke: the composition's gate
+ran green with both on, and calling the real ingest helper against the real config
+returns `tier: UNKNOWN | taint: {EXTERNAL}` with the injection scanner firing, so the
+two mechanisms work as this document describes them. But `jarvis serve` reads its
+config once, at startup (`cli/serve.py:708`), and the gateway process serving this box
+started before the write. Until `hai-gateway.service` restarts, the running system
+still behaves exactly as the paragraph below describes.
+
+So the approval boundary is live and the taint and trust-tier boundaries are not yet.
+Two consequences, both of which end at the next gateway restart. First, the capability
+matrix below describes a configuration this box does not run: today every row collapses
+to upstream and the approval policy is the only thing between a model and a sink.
+Second, the preset arrived through the
 installer, not by hand — the trust dial (`hai-os/background/trust.py`, `TRUST_TABLE`
 at `:85`) renders the two TOML sections in `security_toml` (`:123-142`) and
 `machine/install/install.sh --trust` writes them into a config it creates fresh, only
@@ -126,7 +138,9 @@ any `[acp.permissions]` override silently kept its defaults — fixed by `85be82
 ## Capability matrix, per trust tier
 
 This is the shape the mechanism takes when `channel.identity` and `taint_tracking` are
-on. **Neither is on today**, so read it as design, not as this box's behaviour.
+on. **Both are armed in the config and neither is live in the running process** (see
+the note above the table), so read this as the behaviour the next gateway restart
+brings, not as what the box does right now.
 
 Tier is resolved once, at message entry, from `[channel.identity]` (`resolve_trust`,
 `security/trust.py:61-75`, reached only through `identity_config`, `:53-59`) and never
@@ -180,7 +194,7 @@ decides is heard by the `AuditLogger`, subscribed to the tool-call and approval 
 on the same bus (`security/audit.py:21-26,70-74`) — the approval trail and the
 tool-call trail are one stream, not two logs to reconcile.
 
-**2. Taint at ingest — built, correct, and switched off here.** Every entry point that
+**2. Taint at ingest — built, correct, and armed since 2026-09-08.** Every entry point that
 brings in content from outside the owner's keystrokes stamps it `EXTERNAL` and runs the
 injection scanner once, there, via the single `stamp_external` helper
 (`security/taint.py:171-223`): a channel message through any of its three wiring paths
@@ -197,7 +211,8 @@ seeded at entry, only ever widened within a turn and never narrowed. It is check
 and the gated-sink list built, inside `ToolExecutor.execute` itself (`:344-384`): there
 is exactly one place that decides whether a call proceeds past the taint check. Every
 one of those sites is guarded by `taint_tracking` (`system/core.py:247`,
-`channel_bridge.py:167`, `_stubs.py:361,474`), which is off here — so today nothing is
+`channel_bridge.py:167`, `_stubs.py:361,474`), which is `true` in the config as of
+2026-09-08 but not yet read by the running gateway — so until it restarts, nothing is
 stamped and nothing is gated on a stamp.
 
 **3. The MCP allow-list**, narrower than both: `config["mcp_tools"]` as a list is a
@@ -360,6 +375,59 @@ Two consequences for the design already committed:
 - **The hub's own database becomes the single highest-value file on the box**, and
   nothing here protects data at rest. That needs its own control — encryption at rest,
   file permissions — before the hub ships.
+
+## The actor the register kept leaving out — autonomous code change
+
+Conductor is not a component of the composition, so it never appeared here, and it is
+the most capable actor on this box: it edits the code that enforces every boundary in
+this document, commits as evidence, and reverts on a failing gate. The process controls
+around it are good — revert on failure, no third blind attempt, report blocked rather
+than improvise, and a defined set of hard stops (a needed credential, a second failed
+retry, an unanswered decision, sudo, anneal-memory). What they do not give is
+visibility: a change that passes the gate is not thereby a change that preserved a
+security property, and the eight vacuous checks found on 2026-09-06 are the proof that
+a gate can pass while a control is gone.
+
+`machine/policy/security_surfaces.txt` is the declared list of files where that
+distinction matters — the approval gate and its policy, the taint and trust modules,
+the one taint-check site in `tools/_stubs.py`, `agents/tool_resolver.py`,
+`engine/_discovery.py`, hai-context's `egress`/`scroll`/`cloud`/`ledger`/`auth`/`app`,
+hai-senses' ingest and auth, hai-hands' blocklist and accessibility guard,
+`machine/contracts/`, `background/trust.py` (where `TRUST_TABLE` sets the bar the
+gateway lane runs at), and every repo's `.conductor-check` (a task that lowers its own
+`FLOOR=` is this actor editing its own revert gate).
+
+`machine/policy/security_surfaces.py` reports which of them a commit range touched:
+`machine/policy/security_surfaces.py -C <repo> <before>..HEAD`, exit 1 when there is
+something to surface. It is a report, not a gate — the point is that the change appears
+in the batch report beside the evidence, not that it is forbidden. The conductor-side
+wire-in is one line at `conductor.py:1078`, appending to the `extra` block that already
+nests sub-lines under a task; that repo is not part of this composition and has not
+been modified.
+
+## The machine edge, measured 2026-09-08
+
+Six Syncthing folders leave this box: `hai-os` (which contains EvolveJarvis and every
+sidecar), `HAI`, `conductor`, `~/.claude`, `~/.levain`, `~/.config/nvim`. Two devices
+are configured, `my-laptop` and one still carrying the default name
+`new-device`.
+
+What that settles, because the register was previously silent on it: the knowledge
+vault (`~/Documents/vault`) is **not** in the Syncthing set — it crosses machines
+through Obsidian's own sync service instead, which is a third party this document had
+not named — and the transcript store is not either; it lives at
+`~/.local/share/hai/context/transcripts.sqlite3` (`hai-context/src/hai_context/config.py:19`),
+outside every synced folder. The imported-corpora question resolves the same way: the
+raw exports sit in `~/whatsapp` and under the vault's `Data Mining/`, neither of which
+Syncthing carries.
+
+One store of the same class *is* in the set and is in no asset list: `~/.claude/projects`,
+1.1 GB of verbatim assistant session transcripts, and `~/.levain` beside it. They hold
+the same kind of material as the transcript store and inherit its properties.
+
+The owner's position, recorded 2026-09-08: the second machine is his and the link
+between them is not treated as a boundary, so these are register entries rather than
+findings.
 
 ## Sources read
 

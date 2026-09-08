@@ -65,8 +65,8 @@ conductor tasks commit as evidence, always).
 - Every repo carries an executable `.conductor-check` at its root; conductor runs it
   after each task's commit and reverts the commit when it fails. Run it yourself
   before committing — `./.conductor-check` — and quote its closing line.
-- EvolveJarvis: `.conductor-check` = ruff on src/ and tests/ + the CLAUDE.md pytest
-  gate with a pass-count floor. Read the current `FLOOR=` out of `.conductor-check`
+- EvolveJarvis: `.conductor-check` = the published-name scan (see `.leak-words` below)
+  + ruff on src/ and tests/ + the CLAUDE.md pytest gate with a pass-count floor. Read the current `FLOOR=` out of `.conductor-check`
   rather than trusting a number quoted here — it was `8073` when this line was
   written and is `8449` as of 2026-09-04. Adding tests raises the count; a task
   that adds tests may raise `FLOOR` in the same commit, never lower it.
@@ -148,17 +148,25 @@ conductor tasks commit as evidence, always).
   (The vault is read-only from a task's sandbox — verified RUN-26; conductor's own
   activity log covers the vault trail. Where an older task line says "vault line",
   this is what it means.)
-- **The engine fork is a PUBLIC repo** (`github.com/Hurleveur/EvolveJarvis`), so
-  nothing describing HAI OS itself — lanes, batches, roadmap, threat model — belongs
-  in it. Commit only code and tests there. Since 2026-09-01 `PATCHES.md` and
+- **The engine fork is the repo that can leave this machine**, so nothing describing
+  HAI OS itself — lanes, batches, roadmap, threat model — belongs in it. It is not
+  published today: `github.com/Hurleveur/EvolveJarvis` is gone (404, checked
+  2026-09-08) and the only remote is `upstream` (`open-jarvis/OpenJarvis`). What
+  keeps the rule alive is the patch path — `PATCHES.md` exists so work can go back
+  upstream, and a patch carries whatever the file around it says. Commit only code
+  and tests there. Since 2026-09-01 `PATCHES.md` and
   `PROGRESS.md` are in its `.gitignore`: append to both as usual, never commit them,
   never `git add -f` them. Being ignored, they do not dirty the tree and do not fail
   the gate; they stay on disk for the next task and the batch report to read.
   Do not create `BATCH.md` or `THREAT_MODEL.md` there; those live in this repo.
-- **No real name goes into the public fork** — not a client, not a person. A fixture,
-  a docstring, a test id or a guild name that carries one is a leak the gate does not
-  catch. Use the placeholders already there: `alex`, `sam`, `Testing Guild`. The same
+- **No real name goes into the engine fork** — not a client, not a person. A fixture,
+  a docstring, a test id or a guild name that carries one is a leak. Use the
+  placeholders already there: `alex`, `sam`, `Testing Guild`. The same
   goes for file names: the invariant suite is `tests/security/test_security_invariants.py`.
+- **The gate now catches that**: EvolveJarvis's `.conductor-check` greps every tracked
+  file against `.leak-words`, a gitignored plain list at that repo's root. It is not
+  committed, so a fresh checkout has none and the gate fails loudly saying so — write
+  the list before running it. Adding a name is one line, on each box.
 - Never write outside the repo you were given. Reading other repos is fine.
 
 ## Tool notes (verified RUN-26)
