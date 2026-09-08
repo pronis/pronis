@@ -36,12 +36,24 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 UNIT="$ROOT/machine/boot/units/hai-llama-server.service"
 
-# The upstream prebuilt CPU build, pinned. Not built from source: cmake is not
-# installed on every box and needs an admin, and the release ships per-microarch
-# ggml backends (alderlake, zen4, …) that it dispatches between at runtime, so
-# the gap to a -DGGML_NATIVE=ON build is small. Override to move builds.
+# The upstream prebuilt Vulkan build, pinned. Not built from source: cmake is
+# not installed on every box and needs an admin, and the release ships
+# per-microarch ggml backends (alderlake, zen4, …) that it dispatches between at
+# runtime, so the gap to a -DGGML_NATIVE=ON build is small.
+#
+# Vulkan rather than the plain x64 asset, and not CUDA: upstream ships no Linux
+# CUDA build at all (CUDA assets are Windows-only), and a source build needs
+# nvcc, which needs an admin. The Vulkan asset is a superset of the CPU one —
+# it carries the same per-microarch CPU backends, `llama-server` itself does not
+# link libvulkan, and ggml loads its backends at runtime — so it offloads where
+# there is a Vulkan device and runs on the CPU where there is not. Measured
+# 2026-09-08 on an RTX 4050: the same 24,235-token prompt evaluates at 1069
+# tokens/second against the CPU build's 38.
+#
+# HAI_LLAMA_ASSET takes the plain `llama-$BUILD-bin-ubuntu-x64.tar.gz` for a box
+# where the 33 MB matters more than the GPU; HAI_LLAMA_BUILD moves builds.
 BUILD="${HAI_LLAMA_BUILD:-b10853}"
-ASSET="llama-$BUILD-bin-ubuntu-x64.tar.gz"
+ASSET="${HAI_LLAMA_ASSET:-llama-$BUILD-bin-ubuntu-vulkan-x64.tar.gz}"
 ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
 MODEL_URL="${HAI_MODEL_URL:-https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf}"
 
@@ -81,7 +93,7 @@ echo "hai-model-backend: model  -> $MODEL"
 [ "$DRY" = 1 ] && echo "hai-model-backend: DRY RUN — nothing below is downloaded"
 
 # --------------------------------------------------------------------------
-step "1/2  llama-server ($BUILD, prebuilt CPU build)"
+step "1/2  llama-server ($BUILD, prebuilt Vulkan build — GPU where there is one)"
 if [ -x "$BIN" ]; then
   note "$BIN exists — unchanged ($("$BIN" --version 2>&1 | head -1))"
 elif [ "$DRY" = 1 ]; then

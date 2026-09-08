@@ -56,7 +56,7 @@ machine/install/model-backend.sh --dry-run   # print the sizes, download nothing
 machine/install/model-backend.sh             # ~2.9 GB
 ```
 
-It installs llama.cpp's pinned upstream prebuilt CPU build (16.0 MB) and the
+It installs llama.cpp's pinned upstream prebuilt Vulkan build (32.7 MB) and the
 default model `RULES.md` names — Nemotron 3 Nano 4B, unsloth's dynamic Q4_K_XL,
 2.9 GB — reading both destination paths out of the unit rather than repeating
 them. Not folded into `install.sh` on purpose: the local model is a decision,
@@ -72,7 +72,21 @@ a truncated model to be served.
 Prebuilt rather than built from source because `cmake` is not on every box and
 installing it needs an admin, and because the release ships per-microarch ggml
 backends it dispatches between at runtime — the gap to a `-DGGML_NATIVE=ON`
-build is small. `HAI_LLAMA_BUILD` moves builds; `HAI_MODEL_URL` moves models.
+build is small. `HAI_LLAMA_BUILD` moves builds; `HAI_MODEL_URL` moves models;
+`HAI_LLAMA_ASSET` takes the plain x64 tarball where the extra 17 MB matters.
+
+The Vulkan asset rather than the plain one, and not CUDA: upstream ships no
+Linux CUDA build — the CUDA releases are Windows-only — and a source build
+needs `nvcc`, which needs an administrator. Vulkan is the prebuilt GPU path on
+NVIDIA, and the asset is a superset of the CPU one: it carries the same
+per-microarch CPU backends, `llama-server` does not link `libvulkan` (only
+`libggml-vulkan.so` does, and ggml loads backends at runtime), so one binary
+offloads where there is a Vulkan device and serves from the CPU where there is
+not. `RULES.md`'s rule is that nothing may *depend* on the GPU, and this does
+not. Measured here on an RTX 4050: a 24,235-token prompt evaluates at 1069
+tokens/second against the CPU build's 38, and generation runs at 29 against
+3.5 — which is the difference between a coding agent that answers in half a
+minute and one that takes eleven.
 
 ## The interfaces, and what starts them
 

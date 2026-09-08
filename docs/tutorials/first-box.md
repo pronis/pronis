@@ -63,12 +63,14 @@ machine/install/model-backend.sh --dry-run
 ```
 
 ```
-== 1/2  llama-server (b10853, prebuilt CPU build)
-== 2/2  model (Qwen3-0.6B-Q8_0.gguf)
+== 1/2  llama-server (b10853, prebuilt Vulkan build — GPU where there is one)
+   would download llama-b10853-bin-ubuntu-vulkan-x64.tar.gz  (32.7 MB)
+== 2/2  model (NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf)
+   would download …NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf  (2988.0 MB)
 hai-model-backend: dry run complete — nothing was downloaded
 ```
 
-Then spend it — about 656 MB, a llama.cpp server binary and one small model:
+Then spend it — about 3 GB, a llama.cpp server binary and the default model:
 
 ```sh
 machine/install/model-backend.sh

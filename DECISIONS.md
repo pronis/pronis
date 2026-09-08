@@ -324,14 +324,33 @@ proxy: a 24,235-token prompt, `truncated = 0`, HTTP 200, recorded as exchange
 324 in `transcripts.sqlite3` (13:57:09 → 14:07:44 UTC). The window was the
 whole blocker and it is gone.
 
-**What replaced it is a throughput problem, not a context one.** That turn cost
-ten and a half minutes: 634 s of prompt evaluation at 38.2 tokens/second, then
-generation at 3.47 tokens/second, all on CPU. So `omp-hai` is correct, metered
-and logged, and too slow to code with; the unmetered `omp` launcher beside it
-is still the one that gets work done. The next fork — GPU offload (the 4050's
-6 GB fits a 4B at Q4, but the pinned llama.cpp is the prebuilt CPU build and
-`RULES.md` says nothing may depend on the GPU) versus the cloud lane through
-hai-context — is a separate decision and has not been taken.
+**A throughput problem replaced it, and the same day it went too.** On CPU that
+turn cost ten and a half minutes: 634 s of prompt evaluation at 38.2 tokens per
+second, then generation at 3.47. the owner's answer was that `RULES.md`'s rule
+forbids *depending* on the GPU, not using it — which is right, and was a
+misreading on my part.
+
+There is no Linux CUDA build to install: upstream ships CUDA assets for Windows
+only, and a source build needs `nvcc`, which needs an administrator. The
+prebuilt **Vulkan** asset of the same pinned build is the path, and it does not
+create a dependency — it carries the same per-microarch CPU backends,
+`llama-server` does not link `libvulkan` (only `libggml-vulkan.so` does, and
+ggml loads backends at runtime), so the one binary offloads where there is a
+Vulkan device and serves from the CPU where there is not. Verified both ways on
+this box: 3469 MiB of VRAM in use when it runs normally, and `--device none`
+still answering `{"status":"ok"}`.
+
+The same prompt, 24,235 tokens, `truncated = 0`, on the same model:
+
+| | prompt eval | generation | omp turn, end to end |
+|---|---|---|---|
+| CPU build | 38.19 tok/s (634 s) | 3.47 tok/s | 637 s |
+| Vulkan, RTX 4050 | 1068.56 tok/s (22.7 s) | 29.11 tok/s | 24.6 s |
+
+Recorded as exchange 331 in `transcripts.sqlite3`, 14:37:34 → 14:37:57 UTC. So
+the metered coding lane is usable, and the cloud escalation is no longer needed
+to make it so — it stays what it always was, the lane for work this model is
+too small for, spent against the dial rather than against latency.
 
 ## C. Contract questions still unanswered
 

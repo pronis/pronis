@@ -84,9 +84,15 @@ conductor tasks commit as evidence, always).
   windows only under `xvfb-run`. Nothing may open a window, tab, or notification on
   the real desktop.
 - The GPU works (driver 580, RTX 4050, 6 GB) but nothing may depend on it:
-  everything must pass CPU-only. Allowed downloads, all user-local, no sudo: llama.cpp source; one
+  everything must pass CPU-only. Using it is fine where the same artefact still
+  runs without one — since 2026-09-08 `hai-llama-server.service` serves from
+  llama.cpp's prebuilt **Vulkan** build, which carries the CPU backends too and
+  offloads only where a Vulkan device exists (upstream ships no Linux CUDA
+  build, and a source build needs `nvcc`, which needs an admin).
+- Allowed downloads, all user-local, no sudo: llama.cpp source; one
   test GGUF ≤ 2 GB (Qwen3 0.6B instruct or similar) into `~/Documents/models/`;
   the decided default model below, once, into the same directory;
+  llama.cpp's prebuilt Vulkan release asset (33 MB) beside the CPU one;
   faster-whisper distil/small and Kokoro weights for the voice lane; the opencode
   release binary; python/npm deps a lane's tests need. Anything bigger or stranger:
   blocked, report.
