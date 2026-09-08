@@ -25,7 +25,7 @@ conductor tasks commit as evidence, always).
   to an upstream file is its own commit with a ledger row, opt-in behind a flag,
   default preserving upstream behavior, tests proving both sides. The ledger is
   untracked there — see the public-repo rule below.
-- **Sidecars — one repo each**, at `~/Documents/GitHub/`: `hai-surface`,
+- **Sidecars — one repo each**, at `~/Documents/GitHub/hai-os/`: `hai-surface`,
   `hai-context`, `hai-senses`, `hai-voice`, `hai-texting`, `hai-research`,
   `hai-hands`. Commit directly on `main` — no branches, no worktrees. Never touch
   a repo your task does not name; that is what makes parallel tasks safe.

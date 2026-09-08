@@ -1,7 +1,7 @@
 # SYSTEM.md — the HAI OS map
 
 One page, the whole composition. Every repo below sits at
-`~/Documents/GitHub/<repo>` and is gated by its own `<repo>/.conductor-check`.
+`~/Documents/GitHub/hai-os/<repo>` and is gated by its own `<repo>/.conductor-check`.
 Ports are the ones RULES.md fixes; `127.0.0.1` only. Budget: 1500 tokens
 (`machine/system/system_map.py`, chars/4 — the same lint shape as hai-research's
 `vetter.size_violation`).
