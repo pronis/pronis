@@ -1152,6 +1152,18 @@ class _LazyReviewDir:
         return getattr(self._real, attr)
 
 
+def _optional_float(raw: object) -> float | None:
+    """`None` stays `None` so `TickConfig` can fall back to the dial's table.
+
+    A literal default here would defeat that: an absent `cost_ceiling_usd`
+    would arrive as one dial's number no matter which dial the file names,
+    which is what happened until 2026-09-08 — the key was optional in the
+    parse and mandatory in effect, so `dial = "partner"` silently ran on
+    Assistant's ceiling.
+    """
+    return None if raw is None else float(raw)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one dream tick the way `runner.run_job` invokes this file: python
     plus this script's path, no other args, no env. Exit 0 means "a gate
@@ -1179,7 +1191,7 @@ def main(argv: list[str] | None = None) -> int:
             dial,
             conductor_path=args.conductor_path,
             review_dir=args.review_dir,
-            cost_ceiling_usd=float(gate_cfg.get("cost_ceiling_usd", 0.25)),
+            cost_ceiling_usd=_optional_float(gate_cfg.get("cost_ceiling_usd")),
             afk_minutes=adapters.afk_minutes,
             spec_search_every_k=int(gate_cfg.get("spec_search_every_k", 6)),
             wrap_timeout_s=float(gate_cfg.get("wrap_timeout_s", 120.0)),
@@ -1209,6 +1221,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, KeyError, ValueError, GateConfigError) as bad_config:
         print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)
         return 1
+
+    print(f"dream-tick: dial={config.dial.value} ceiling=${config.cost_ceiling_usd:.2f}")
 
     try:
         result = run_tick(config, ports, TickState())

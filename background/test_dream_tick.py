@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -857,6 +858,68 @@ def test_entrypoint_run_the_way_run_job_does_blocks_and_exits_zero(tmp_path):
     assert result.returncode == 0
     assert "dream-tick: blocked by change" in result.stdout
     assert not review_dir.exists()  # a blocked tick never touches the review dir
+
+
+def test_cli_takes_its_ceiling_from_the_dial_when_the_file_names_none(tmp_path):
+    """An absent `cost_ceiling_usd` must resolve to the dial's own number.
+
+    Until 2026-09-08 the parse defaulted it to a literal 0.25 — Assistant's
+    ceiling — so a `dream.toml` naming any other dial ran the ledger on the
+    wrong budget and nothing said so. Driven through the real entrypoint
+    because the defect lived in the argument the entrypoint passed, not in
+    `TickConfig`, which resolved `None` correctly the whole time.
+    """
+    fake_repo = tmp_path / "fakerepo"
+    (fake_repo / "adapters").mkdir(parents=True)
+    change_script = fake_repo / "adapters" / "change_gate.sh"
+    change_script.write_text('#!/bin/sh\necho \'{"wakeAgent": false}\'\n')
+    change_script.chmod(0o755)
+    dream_toml = tmp_path / "dream.toml"
+    dream_toml.write_text(
+        "[operator.gates]\n"
+        'change_gate = "fakerepo:adapters/change_gate.sh"\n'
+        'battery_gate = "upower"\n'
+        'signed_in_gate = "loginctl"\n'
+        'afk_gate = "fakerepo:adapters.dream_gate.away_for_at_least"\n'
+        "afk_minutes = 10.0\n"
+        'dial = "partner"\n'
+        "spec_search_every_k = 6\n"
+        "wrap_timeout_s = 120.0\n"
+    )
+    script = Path(__file__).with_name("dream_tick.py")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--dream-toml", str(dream_toml),
+            "--repos-base", str(tmp_path),
+            "--review-dir", str(tmp_path / "review"),
+        ],
+        cwd=script.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    expected = budget_for(Dial.PARTNER).per_tick_ceiling_usd
+    assert f"dial=partner ceiling=${expected:.2f}" in result.stdout
+    assert f"ceiling=${budget_for(Dial.ASSISTANT).per_tick_ceiling_usd:.2f}" not in result.stdout
+
+
+def test_shipped_dream_toml_leaves_every_ceiling_to_the_dial(tmp_path):
+    """The config this box actually runs names a dial and no ceiling override.
+
+    Guards the pair, not the value: whichever dial the owner sets, the ledger
+    gets that dial's per-tick number rather than one that has to be edited in
+    step with it.
+    """
+    gates = tomllib.loads(
+        Path(__file__).with_name("dream.toml").read_text()
+    )["operator"]["gates"]
+
+    assert Dial(gates["dial"])
+    assert "cost_ceiling_usd" not in gates
 
 
 def test_state_round_trips(tmp_path):

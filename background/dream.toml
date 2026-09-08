@@ -25,11 +25,12 @@ battery_gate = "upower"
 signed_in_gate = "loginctl"
 afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"
 afk_minutes = 10.0
-# R7/R9: one dial instead of a per-limit slider set. cost_ceiling_usd here
-# matches background/trust.py's TRUST_TABLE[assistant].per_tick_ceiling_usd —
-# change the dial, not this number, when the owner's trust level changes.
+# R7/R9: one dial instead of a per-limit slider set. Every ceiling comes from
+# background/trust.py's TRUST_TABLE entry for this dial, so this is the only
+# line to change when the owner's trust level changes. Setting
+# cost_ceiling_usd here overrides the table for the per-tick spend alone and
+# leaves the token budget on the dial's number, which is why it is absent.
 dial = "assistant"
-cost_ceiling_usd = 0.25
 spec_search_every_k = 6
 wrap_timeout_s = 120.0
 trigger = "cron"
