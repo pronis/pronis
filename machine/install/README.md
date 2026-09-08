@@ -80,7 +80,7 @@ Three ways in. Two of them start with the target; one cannot start here at all.
 | cockpit page | `http://127.0.0.1:18704/` | `hai-cockpit.service`, part of `hai.target` |
 | avatar page | `http://127.0.0.1:18704/avatar/index.html` | the same server (`cockpit/avatar` is a symlink to `../avatar`) |
 | `jarvis` CLI | `EvolveJarvis/.venv/bin/jarvis` | nothing — run by hand |
-| native always-on window | `hai-surface/window/hai_window.py` | nothing, and **X11 only** |
+| native always-on window | `hai-surface/window/hai_window.py` | nothing — run by hand; X11 or Hyprland |
 
 `hai-cockpit.service` is `python3 -m http.server` over `hai-surface/cockpit/` —
 the page has no build step and no dependency, so a directory and a port is the
@@ -119,11 +119,20 @@ shell `jarvis ask` reports `Default engine 'llamacpp' is unavailable; using
 env LLAMACPP_API_KEY="$(cat ~/.config/hai/token)" EvolveJarvis/.venv/bin/jarvis ask "…"
 ```
 
-**The native window does not run on Wayland.** `window/hai_window.py` is GTK3 +
-WebKit2 and gets always-on-top from `_NET_WM_STATE_ABOVE`, an X11 property with
-no Wayland equivalent short of `gtk-layer-shell`. On a Wayland session
-(`echo $XDG_SESSION_TYPE`) the cockpit and avatar pages in a browser are the
-whole surface until that port exists.
+**The native window places itself two different ways.** `window/hai_window.py`
+is GTK3 + WebKit2 either way. On X11 it takes always-on-top from
+`_NET_WM_STATE_ABOVE` and the corner from `gtk_window_move`. On Hyprland — so
+on Omarchy — neither exists, and `window/hypr.py` asks the compositor for the
+equivalent over `hyprctl`: float, pin, and a move dispatch onto the top-right of
+the monitor's work area. It detects the session itself
+(`HYPRLAND_INSTANCE_SIGNATURE`); there is no flag to set.
+
+On any *other* Wayland compositor the window still opens and works — it just
+lands wherever that compositor puts it, since a Wayland client cannot position
+itself. `gtk-layer-shell` is the portable answer there and is a package to
+install (`extra/gtk-layer-shell`), which the hyprctl route is not — it needs
+nothing an Omarchy install does not already have. The cockpit and avatar pages
+in a browser remain a complete surface in that case.
 
 ## The surface, deliberately
 
