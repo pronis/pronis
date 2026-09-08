@@ -5,5 +5,7 @@
 - The v0.3 prototype in `~/Documents/GitHub/nexus` is read-only source material; never extend its `start.sh`, `core/` or `channels/`.
 - Never read a prose bullet of `RULES.md`/`SYSTEM.md` one physical line at a time — they wrap, and the parse silently returns part of the list (`rules_ports` did for a week, `83d1b52`).
 - A check over a parsed table or bullet asserts its population is non-empty before asserting anything about the contents; a subset or `all()` over nothing passes.
+- Desktop-facing code detects the compositor, never the distro: `HYPRLAND_INSTANCE_SIGNATURE` for the Hyprland/Omarchy path, `/usr/share/omarchy` only for Omarchy-specific policy (`hai-surface/window/hypr.py`).
+- Hyprland 0.56+ takes commands as Lua over `hyprctl repl` (which prints the return value; `eval` prints `ok`); `hyprctl keyword windowrule` is rejected outright there.
 - Commit on `main`; never push from a conductor child.
 - A cockpit browser check serves fixtures, not the snapshot: render `background/observe.py`'s real output before calling a layout done.
