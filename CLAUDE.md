@@ -13,3 +13,4 @@
 - Write anneal only through this composition's own store (`HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`); the owner's store has a server holding it, and two servers unlink each other's WAL.
 - Commit on `main`; never push from a conductor child.
 - A cockpit browser check serves fixtures, not the snapshot: render `background/observe.py`'s real output before calling a layout done.
+- `machine/install/test_model_backend.py` pulls 610 MB into `/tmp` (a 7.6 GB tmpfs); a full gate run on a box with stale `pytest-of-*` GGUFs there fills it and earlyoom kills `llama-server`.
