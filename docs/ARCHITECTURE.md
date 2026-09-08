@@ -61,6 +61,7 @@ in rather than editing it. `machine/boot/units/*` bring the set up under
 | `machine/self-change/` | the `hai-self-change` skill and its change proposer |
 | `machine/scripts/profile_hardware.py` | generates `machine/PROFILE.md` |
 | `background/runner.py`, `dream_tick.py`, `trust.py` | the operator: `jobs.toml` off `hai-scheduler.timer`, `dream.toml` off the engine's own `TaskScheduler` |
+| `background/observe.py` | the observability snapshot: every store this box holds, read read-only into one JSON file the cockpit's board fetches |
 | `memory/memory_policy.py` | Spec 5 guards a/b — instruction-grade memory policy |
 | `scripts/` | one-off maintenance run by hand, unsandboxed |
 

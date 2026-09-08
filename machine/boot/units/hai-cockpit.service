@@ -14,6 +14,12 @@ Type=exec
 # directory and a port is the whole requirement. 18704 continues the HAI range
 # and is not a port OpenJarvis's engine registry probes (RULES.md).
 # cockpit/avatar is a symlink to ../avatar, so /avatar/index.html is served too.
+# The observability snapshot is written by hai-os (background/observe.py) into
+# XDG state and read by the page as a relative URL, so something has to join the
+# two paths. The unit is that something: the boot layer already knows both repos
+# (its ExecStart names the sidecar's directory), and this keeps either repo from
+# hardcoding the other's layout.
+ExecStartPre=/bin/sh -c 'mkdir -p %h/Documents/GitHub/hai-os/hai-surface/cockpit/data %h/.local/state/hai && ln -sfn %h/.local/state/hai/snapshot.json %h/Documents/GitHub/hai-os/hai-surface/cockpit/data/snapshot.json'
 ExecStart=/usr/bin/python3 -m http.server 18704 --bind 127.0.0.1 --directory %h/Documents/GitHub/hai-os/hai-surface/cockpit
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18704/ 20 strict
 Restart=on-failure

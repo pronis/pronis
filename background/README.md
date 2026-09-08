@@ -164,3 +164,35 @@ path the job runs and spends nothing every tick. Cost per cell is capped by
 `plan.example.toml` (10 turns x 3 variants incl. self-check x 3 repeats) is 90
 cells, so 90 ticks at up to $2.00 each in the worst case, far less in the
 typical one.
+
+## The snapshot (`observe.py`)
+
+The cockpit could only ever draw what arrived over its socket, so with the
+composition down it drew nothing. Everything the box already knows about itself
+sits in files and SQLite databases a browser cannot open: the doctor's last
+board, the `KnowledgeStore`, the engine's audit trail and managed agents, the
+coding-agent session logs, ActivityWatch, this repo's `PROGRESS.md` and
+`SYSTEM.md`, and the owner's vault.
+
+`observe.py` reads all nine read-only and writes one file —
+`~/.local/state/hai/snapshot.json`, overridable with `$HAI_SNAPSHOT` — which
+`hai-cockpit.service` symlinks into the static root as `cockpit/data/snapshot.json`.
+A static file is readable when every daemon is down, which is exactly when a
+status page has to work. The unit owns that link because it is the one place
+that already knows both repos' paths.
+
+Three rules the code enforces and `test_observe.py` pins:
+
+- **A missing source is a tile, not a failure.** `section()` catches per
+  section, so ActivityWatch being off costs its own tile and nothing else; the
+  page prints the reason where the rows would be.
+- **Counts ship, contents do not.** `security_events.content_preview` is never
+  read — those rows are `secret_detected` findings and the preview is the
+  matched secret. Session transcripts are counted and dated, never opened. The
+  vault gives note names, dates and an `obsidian://` URI per row, never a body.
+- **The write is atomic** (temp file, then rename): the page polls this file,
+  and a half-written one is a parse error rather than a stale-but-valid tile.
+
+It registers in `jobs.toml` as an `idle` job with **no gates**: it reads files
+and one loopback endpoint, costs no tokens, and a status page is least useful
+when it is stale.
