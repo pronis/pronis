@@ -1,0 +1,131 @@
+#!/bin/sh
+# hai-model-backend — the half install.sh does not do: put a model backend on
+# the box. No sudo, everything under $HOME.
+#
+#   machine/install/model-backend.sh --dry-run   # print sizes, download nothing
+#   machine/install/model-backend.sh             # do it
+#
+# hai-llama-server.service starts only if a llama-server binary exists and only
+# serves the GGUF its LLAMA_MODEL names, and NOTHING in this repo put either
+# there — the unit's ConditionPathExists makes that a silent skip, not a
+# failure, so a fresh box comes up with every other part green and no model
+# behind them. This script closes that gap.
+#
+# Both paths are READ OUT OF THE UNIT rather than written here. Four separate
+# bugs on 2026-09-08 were two places disagreeing about one path; the unit is
+# the single source of truth for where the backend lives.
+#
+# Deliberately NOT called by install.sh: this is ~656 MB, and RULES.md makes
+# the local model a decision (Nemotron 3 Nano is the real default; the GGUF
+# below is the ≤2 GB plumbing model the R10 benchmark tests against). An
+# installer that quietly spends 656 MB of someone's tethered connection is
+# wrong even when the bytes are right.
+#
+# Idempotent: an existing binary and a full-size model are left alone.
+set -eu
+unset DISPLAY WAYLAND_DISPLAY
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+UNIT="$ROOT/machine/boot/units/hai-llama-server.service"
+
+# The upstream prebuilt CPU build, pinned. Not built from source: cmake is not
+# installed on every box and needs an admin, and the release ships per-microarch
+# ggml backends (alderlake, zen4, …) that it dispatches between at runtime, so
+# the gap to a -DGGML_NATIVE=ON build is small. Override to move builds.
+BUILD="${HAI_LLAMA_BUILD:-b10853}"
+ASSET="llama-$BUILD-bin-ubuntu-x64.tar.gz"
+ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
+MODEL_URL="${HAI_MODEL_URL:-https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf}"
+
+DRY=0
+[ "${1:-}" = "--dry-run" ] && DRY=1
+[ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] && { sed -n '2,8p' "$0" | cut -c3-; exit 0; }
+
+step() { echo; echo "== $*"; }
+note() { echo "   $*"; }
+fail() { echo "hai-model-backend: FAIL — $*" >&2; exit 1; }
+
+[ -f "$UNIT" ] || fail "no unit at $UNIT — nothing says where the backend goes"
+
+# %h is systemd's specifier for the user's home; the unit is the only place
+# these two paths are written down.
+unit_path() {
+  sed -n "s|^$1=||p" "$UNIT" | head -1 | sed "s|%h|$HOME|"
+}
+BIN="$(unit_path ConditionPathExists)"
+MODEL="$(unit_path 'Environment=LLAMA_MODEL')"
+[ -n "$BIN" ] || fail "$UNIT has no ConditionPathExists naming the binary"
+[ -n "$MODEL" ] || fail "$UNIT has no Environment=LLAMA_MODEL naming the GGUF"
+
+# The size the server advertises, so a partial download is caught and the cost
+# is printable before anything is spent. HuggingFace answers the real length in
+# x-linked-size on the redirect; GitHub answers content-length on the CDN hop.
+remote_size() {
+  curl -sIL "$1" 2>/dev/null \
+    | tr -d '\r' \
+    | sed -n 's/^[Xx]-[Ll]inked-[Ss]ize: //p;s/^[Cc]ontent-[Ll]ength: //p' \
+    | sort -n | tail -1
+}
+mb() { [ -n "${1:-}" ] && echo "$1" | awk '{printf "%.1f MB", $1/1048576}' || echo "unknown"; }
+
+echo "hai-model-backend: binary -> $BIN"
+echo "hai-model-backend: model  -> $MODEL"
+[ "$DRY" = 1 ] && echo "hai-model-backend: DRY RUN — nothing below is downloaded"
+
+# --------------------------------------------------------------------------
+step "1/2  llama-server ($BUILD, prebuilt CPU build)"
+if [ -x "$BIN" ]; then
+  note "$BIN exists — unchanged ($("$BIN" --version 2>&1 | head -1))"
+elif [ "$DRY" = 1 ]; then
+  note "would download $ASSET_URL  ($(mb "$(remote_size "$ASSET_URL")"))"
+  note "would extract into $(dirname "$BIN")"
+else
+  size="$(remote_size "$ASSET_URL")"
+  note "downloading $ASSET ($(mb "$size"))"
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  curl -fL --retry 3 -o "$tmp/$ASSET" "$ASSET_URL" || fail "download failed: $ASSET_URL"
+  mkdir -p "$(dirname "$BIN")"
+  # The release tarball is one flat <build>/ directory; --strip-components=1
+  # lands its contents where the unit looks. The .so files must stay beside the
+  # binary — its RUNPATH is $ORIGIN.
+  tar xzf "$tmp/$ASSET" -C "$(dirname "$BIN")" --strip-components=1 \
+    || fail "extract failed — is $ASSET still one flat directory?"
+  [ -x "$BIN" ] || fail "extracted, but $BIN is not there: the asset layout changed"
+  note "installed $("$BIN" --version 2>&1 | head -1)"
+fi
+
+# --------------------------------------------------------------------------
+step "2/2  model ($(basename "$MODEL"))"
+want="$(remote_size "$MODEL_URL")"
+have=""
+[ -f "$MODEL" ] && have="$(wc -c < "$MODEL" | tr -d ' ')"
+if [ -n "$have" ] && [ -n "$want" ] && [ "$have" = "$want" ]; then
+  note "$MODEL is $(mb "$have") — unchanged"
+elif [ "$DRY" = 1 ]; then
+  note "would download $MODEL_URL  ($(mb "$want"))"
+  [ -n "$have" ] && note "(a partial $(mb "$have") is already there and would be resumed)"
+else
+  note "downloading $(mb "$want") to $MODEL"
+  mkdir -p "$(dirname "$MODEL")"
+  # -C - resumes a partial file: on a metered link a retry must not re-spend
+  # what is already on disk.
+  curl -fL -C - --retry 3 -o "$MODEL" "$MODEL_URL" || fail "download failed: $MODEL_URL"
+  got="$(wc -c < "$MODEL" | tr -d ' ')"
+  # Size, not a checksum: the realistic failure here is a truncated transfer,
+  # not a tampered file, and the server states the length up front.
+  if [ -n "$want" ] && [ "$got" != "$want" ]; then
+    fail "downloaded $got bytes, server said $want — delete $MODEL and re-run"
+  fi
+  note "$(mb "$got") written"
+fi
+
+echo
+if [ "$DRY" = 1 ]; then
+  echo "hai-model-backend: dry run complete — nothing was downloaded"
+else
+  echo "hai-model-backend: done"
+  echo "  start:   systemctl --user restart hai-llama-server.service"
+  echo "  status:  $ROOT/machine/doctor/hai-doctor"
+fi

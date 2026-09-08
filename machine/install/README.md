@@ -10,8 +10,8 @@ No sudo, nothing outside `$HOME`. Six steps, in this order:
 1. **tools** — `git`, `python3`, `uv`; a missing `uv` is installed user-locally
    from astral.sh (the official standalone installer, `~/.local/bin`).
 2. **repositories** — clone or update EvolveJarvis (branch `evolve`) and the
-   seven `hai-*` sidecars into `~/Documents/GitHub` (`HAI_REPOS` moves that
-   root, `HAI_GIT_BASE` the origin). A checkout with no `origin` is a Syncthing
+   seven `hai-*` sidecars into the composition root, `~/Documents/GitHub/hai-os`
+   (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the origin). A checkout with no `origin` is a Syncthing
    copy — reported and left alone, never re-cloned over.
 3. **dependencies** — `uv sync --locked --python 3.12` in each: the committed
    `uv.lock` decides every version, and 3.12 is inside every repo's
@@ -21,10 +21,37 @@ No sudo, nothing outside `$HOME`. Six steps, in this order:
    path by default; `hai-gateway.service` exports it as `LLAMACPP_API_KEY` so
    the engine can authenticate against the proxy it is pointed at.
 5. **units + engine config** — `machine/boot/install.sh` (D4's eleven units,
-   symlinked, `daemon-reload`), then `~/.openjarvis/config.toml` with the
+   symlinked, `daemon-reload`), then OpenJarvis's own config file with the
    `[engine.llamacpp] host` of hai-context (`:18701`), from B6's example. An
    existing config that already names the proxy is left unchanged; one that
    does not is **never overwritten** — the two lines to add are printed instead.
+### The model backend is a seventh step you run yourself
+
+`install.sh` stops at a box that boots. It does not put a model on it, and
+`hai-llama-server.service` starts only if a `llama-server` binary exists at the
+path its `ConditionPathExists` names — so on a fresh box that unit skips
+*silently*, and every other part comes up green with nothing behind the proxy.
+
+```sh
+machine/install/model-backend.sh --dry-run   # print the sizes, download nothing
+machine/install/model-backend.sh             # ~656 MB
+```
+
+It installs llama.cpp's pinned upstream prebuilt CPU build (16.0 MB) and the
+plumbing GGUF `RULES.md` names (609.8 MB), reading both destination paths out of
+the unit rather than repeating them. Not folded into `install.sh` on purpose:
+the local model is a decision (`RULES.md` — Nemotron 3 Nano is the real default,
+this GGUF is the ≤2 GB model the R10 benchmark tests against), and an installer
+that quietly spends 656 MB of a tethered connection is wrong even when the bytes
+are right. `--dry-run` prints the exact size before anything is spent, and a
+transfer that comes up short of the length the server stated fails loudly rather
+than leaving a truncated model to be served.
+
+Prebuilt rather than built from source because `cmake` is not on every box and
+installing it needs an admin, and because the release ships per-microarch ggml
+backends it dispatches between at runtime — the gap to a `-DGGML_NATIVE=ON`
+build is small. `HAI_LLAMA_BUILD` moves builds; `HAI_MODEL_URL` moves models.
+
 6. **hai-doctor** — D5, run last, output printed verbatim. Red lines on a first
    install are expected: nothing is started yet, and starting it
    (`systemctl --user enable --now hai.target`) is the owner's call, not the
