@@ -1,0 +1,20 @@
+[Unit]
+Description=HAI OS avatar window (native GTK overlay, top-right)
+# The window has nothing to show until the cockpit's static root is serving
+# avatar/index.html on :18704.
+After=hai-cockpit.service
+Wants=hai-cockpit.service
+PartOf=hai.target
+ConditionPathExists=%h/.config/hai/token
+
+[Service]
+Type=exec
+# GTK3 + WebKit2 4.1 are system typelibs (PyGObject), not a venv dependency —
+# the sidecar's own .venv does not carry them, so this runs system python3.
+WorkingDirectory=%h/Documents/GitHub/hai-os/hai-surface/window
+ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/hai-surface/window/hai_window.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=hai.target
