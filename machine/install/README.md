@@ -11,21 +11,38 @@ No sudo, nothing outside `$HOME`. Six steps, in this order:
    from astral.sh (the official standalone installer, `~/.local/bin`).
 2. **repositories** — clone or update EvolveJarvis (branch `evolve`) and the
    seven `hai-*` sidecars into the composition root, `~/Documents/GitHub/hai-os`
-   (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the origin). A checkout with no `origin` is a Syncthing
-   copy — reported and left alone, never re-cloned over.
+   (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the origin). A checkout with no
+   `origin` is a Syncthing copy — reported and left alone, never re-cloned over.
 3. **dependencies** — `uv sync --locked --python 3.12` in each: the committed
    `uv.lock` decides every version, and 3.12 is inside every repo's
-   `requires-python` (`HAI_PYTHON` overrides).
+   `requires-python` (`HAI_PYTHON` overrides). EvolveJarvis alone gets
+   `--extra server`, without which `jarvis serve` exits `Server dependencies not
+   installed.` and `hai-gateway.service` crash-loops.
 4. **token** — `~/.config/hai/token`, 64 hex bytes, mode `0600`, minted once
    under `umask 077` and never rotated by a re-run. Every sidecar reads that
    path by default; `hai-gateway.service` exports it as `LLAMACPP_API_KEY` so
    the engine can authenticate against the proxy it is pointed at.
-5. **units + engine config** — `machine/boot/install.sh` (D4's eleven units,
-   symlinked, `daemon-reload`), then OpenJarvis's own config file with the
+5. **units + engine config** — `machine/boot/install.sh` (D4's twelve units,
+   symlinked, `daemon-reload`), then OpenJarvis's config file with the
    `[engine.llamacpp] host` of hai-context (`:18701`), from B6's example. An
    existing config that already names the proxy is left unchanged; one that
    does not is **never overwritten** — the two lines to add are printed instead.
-### The model backend is a seventh step you run yourself
+
+   **Which config file** is not a constant. OpenJarvis resolves it
+   `$OPENJARVIS_HOME > $XDG_DATA_HOME/openjarvis > ~/.openjarvis`, so a box that
+   exports `XDG_DATA_HOME` (this laptop does) reads
+   `~/.local/share/openjarvis/config.toml` and never looks at `~/.openjarvis`.
+   The installer does not reimplement that precedence: it asks the engine's own
+   venv for `get_config_path()` and falls back to the three-way rule only when
+   no venv exists yet. Writing the wrong one of the three is what produces
+   `Requested engine 'llamacpp' is unavailable` with every file apparently in
+   place.
+6. **hai-doctor** — D5, run last, output printed verbatim. Red lines on a first
+   install are expected: nothing is started yet, and starting it
+   (`systemctl --user enable --now hai.target`) is the owner's call, not the
+   installer's. The doctor's exit code is reported, never inherited.
+
+## The model backend is a seventh step you run yourself
 
 `install.sh` stops at a box that boots. It does not put a model on it, and
 `hai-llama-server.service` starts only if a `llama-server` binary exists at the
@@ -52,10 +69,59 @@ installing it needs an admin, and because the release ships per-microarch ggml
 backends it dispatches between at runtime — the gap to a `-DGGML_NATIVE=ON`
 build is small. `HAI_LLAMA_BUILD` moves builds; `HAI_MODEL_URL` moves models.
 
-6. **hai-doctor** — D5, run last, output printed verbatim. Red lines on a first
-   install are expected: nothing is started yet, and starting it
-   (`systemctl --user enable --now hai.target`) is the owner's call, not the
-   installer's. The doctor's exit code is reported, never inherited.
+## The interfaces, and what starts them
+
+Three ways in. Two of them start with the target; one cannot start here at all.
+
+| Interface | Where | Started by |
+|---|---|---|
+| cockpit page | `http://127.0.0.1:18704/` | `hai-cockpit.service`, part of `hai.target` |
+| avatar page | `http://127.0.0.1:18704/avatar/index.html` | the same server (`cockpit/avatar` is a symlink to `../avatar`) |
+| `jarvis` CLI | `EvolveJarvis/.venv/bin/jarvis` | nothing — run by hand |
+| native always-on window | `hai-surface/window/hai_window.py` | nothing, and **X11 only** |
+
+`hai-cockpit.service` is `python3 -m http.server` over `hai-surface/cockpit/` —
+the page has no build step and no dependency, so a directory and a port is the
+whole requirement. `18704` continues the HAI range and is deliberately not a
+port OpenJarvis's engine registry probes (`RULES.md`); the surface README's
+older `python3 -m http.server 8080` instruction would put the page on `mlx`'s
+probe port, which is the exact mistake that once routed inference around
+`hai-context`.
+
+**The page needs the token once.** A browser cannot set a header on a
+WebSocket, so the cockpit sends the shared token as the socket's first frame
+and reads it from `localStorage`. To seed it, open the page once as
+
+```sh
+xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/token)"
+```
+
+`app.js` stores it and strips `token=` from the URL, so a reload and a bookmark
+carry no secret. Without it the socket closes 1008 and the page shows
+`unauthorized — bad or missing token`. `?gw=` overrides the gateway
+(`ws://127.0.0.1:18700`) and `?doctor=` the doctor report.
+
+The doctor report is the one thing this static root cannot serve:
+`machine/doctor/last.json` lives in the composition root, outside the served
+directory, and reaching it would mean a symlink from the sidecar back into
+hai-os — the path coupling `RULES.md` keeps sidecars free of. So
+`doctor/last.json` 404s and the impaired strip shows only what arrives over the
+socket. `hai-doctor` on the command line is the full board.
+
+**The `jarvis` CLI needs the token exported**, and nothing exports it for you:
+`hai-gateway.service` sets `LLAMACPP_API_KEY` for itself only. From a plain
+shell `jarvis ask` reports `Default engine 'llamacpp' is unavailable; using
+'vllm'` and then `No model available on engine.` The working form is
+
+```sh
+env LLAMACPP_API_KEY="$(cat ~/.config/hai/token)" EvolveJarvis/.venv/bin/jarvis ask "…"
+```
+
+**The native window does not run on Wayland.** `window/hai_window.py` is GTK3 +
+WebKit2 and gets always-on-top from `_NET_WM_STATE_ABOVE`, an X11 property with
+no Wayland equivalent short of `gtk-layer-shell`. On a Wayland session
+(`echo $XDG_SESSION_TYPE`) the cockpit and avatar pages in a browser are the
+whole surface until that port exists.
 
 ## The surface, deliberately
 
@@ -71,27 +137,38 @@ otherwise reach the network or the owner's live session bus. Everything else is
 real: the token mint, `machine/boot/install.sh`, the engine config, `hai-doctor`.
 
 - the dry run prints every action and leaves the fake home **empty**
-- a real run mints `0600`, installs all eleven units, writes the engine config,
+- a real run mints `0600`, installs all twelve units, writes the engine config,
   and never echoes the secret it just minted
 - a second run says `unchanged` for the token and the config, and the token
   bytes are identical
 - an existing engine config is not overwritten
 - a checkout with no `pyproject.toml` stops the sync instead of resolving fresh
+- exactly one `uv sync` carries `--extra server`, and it is EvolveJarvis's
+
+The fixtures scrub `XDG_DATA_HOME`, `OPENJARVIS_HOME` and `XDG_CONFIG_HOME`
+along with `HOME`. Without that the suite inherits the real box's XDG vars and
+writes its fake engine config, and symlinks its fake units, into the owner's
+actual home — which happened once before the scrub was added.
+
+`test_model_backend.py` covers the seventh step with `curl` and `tar` stubbed:
+both destination paths come from the unit rather than the test, a dry run
+downloads nothing, a run over an already-installed backend changes nothing, and
+a model shorter than the length the server stated fails loudly.
 
 A real run against the **owner's** `$HOME` cannot happen from a task sandbox
 (writes are confined to this repo), so the fake-home run below is the real-run
 transcript: same script, same steps, only `uv` and `systemctl` faked.
 
-## Transcript — dry run, this box, 2026-09-04
+## Transcript — dry run, this box, 2026-09-08
 
 ```
 hai-install: DRY RUN — nothing below is executed
-hai-install: checkouts in ~/Documents/GitHub, python 3.12, config in ~/.config/hai
+hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.config/hai, trust dial: assistant
 
 == 1/6  tools
-   git      git version 2.43.0
-   python3  Python 3.12.3
-   uv       uv 0.12.7 (x86_64-unknown-linux-gnu) at ~/.local/bin/uv
+   git      git version 2.55.0
+   python3  Python 3.14.7
+   uv       uv 0.11.32 (x86_64-unknown-linux-gnu) at ~/.local/share/../bin/uv
 
 == 2/6  repositories
    EvolveJarvis has no origin remote (Syncthing checkout) — left as is
@@ -99,20 +176,23 @@ hai-install: checkouts in ~/Documents/GitHub, python 3.12, config in ~/.config/h
 
 == 3/6  dependencies (uv sync --locked, python 3.12)
    --locked: the committed uv.lock decides every version, never the resolver
-   would: cd ~/Documents/GitHub/hai-os/EvolveJarvis && ~/.local/bin/uv sync --locked --python 3.12
-   … (one per repo)
+   would: cd …/hai-os/EvolveJarvis && …/uv sync --locked --python 3.12 --extra server
+   would: cd …/hai-os/hai-context   && …/uv sync --locked --python 3.12
+   … (one per remaining sidecar, no extras)
 
 == 4/6  shared local token
-   would: mkdir -p ~/.config/hai
-   would: umask 077 && python3 -c 'import secrets,sys;sys.stdout.write(secrets.token_hex(32))' > ~/.config/hai/token
-   would: chmod 600 ~/.config/hai/token
+   one secret file, mode 0600, minted once and never rotated by a re-run
+   ~/.config/hai/token exists and is non-empty — unchanged
+   every sidecar reads this path by default (HAI_TOKEN_FILE overrides it);
+   the gateway unit exports it as LLAMACPP_API_KEY so the engine can pass it on
 
 == 5/6  systemd --user units + engine config
    would: sh ~/Documents/GitHub/hai-os/machine/boot/install.sh
-   ~/.openjarvis/config.toml exists and does not name the proxy — not overwritten.
-   Add this to it by hand, then re-run:
-       [engine.llamacpp]
-       host = "http://127.0.0.1:18701"
+   engine config: ~/.local/share/openjarvis/config.toml
+   ~/.local/share/openjarvis/config.toml already points the engine at http://127.0.0.1:18701 — unchanged
+   ~/.local/share/openjarvis/config.toml already has a [plugins] section — unchanged
+   ~/.local/share/openjarvis/config.toml already has a [channel] section — unchanged
+   ~/.local/share/openjarvis/config.toml already has a [security.approval_policy] section — unchanged
 
 == 6/6  hai-doctor
    would: ~/Documents/GitHub/hai-os/machine/doctor/hai-doctor
@@ -120,41 +200,69 @@ hai-install: checkouts in ~/Documents/GitHub, python 3.12, config in ~/.config/h
 hai-install: dry run complete — nothing was written
 ```
 
-Two facts that transcript records about this box: the checkouts are Syncthing
-copies with no remote, and `~/.openjarvis/config.toml` already exists pointing
-somewhere other than the proxy — so the last wiring step there is the owner's
-two-line edit, not a file this installer may replace.
+Three facts that transcript records about this box: the checkouts are Syncthing
+copies with no remote; the engine config is the `XDG_DATA_HOME` one, not
+`~/.openjarvis`; and every section is already in place, so a re-run writes
+nothing.
 
-## Transcript — real run, fake box, 2026-09-04 (`rc=0`)
+## Transcript — real run, fake box, 2026-09-08 (`rc=0`)
 
 ```
 == 4/6  shared local token
-   + mkdir -p /tmp/.../home/.config/hai
-   + umask 077 && python3 -c '…' > /tmp/.../home/.config/hai/token
-   + chmod 600 /tmp/.../home/.config/hai/token
+   + mkdir -p /tmp/…/home/.config/hai
+   + umask 077 && python3 -c '…' > /tmp/…/home/.config/hai/token
+   + chmod 600 /tmp/…/home/.config/hai/token
 
 == 5/6  systemd --user units + engine config
    + sh …/machine/boot/install.sh
-installed 11 units into /tmp/.../home/.config/systemd/user
-   + cat > /tmp/.../home/.openjarvis/config.toml <<'TOML'
+installed 12 units into /tmp/…/home/.config/systemd/user
+   engine config: /tmp/…/home/.openjarvis/config.toml
+   + cat > /tmp/…/home/.openjarvis/config.toml <<'TOML'
 [engine.llamacpp]
 host = "http://127.0.0.1:18701"
 TOML
 
 == 6/6  hai-doctor
-openjarvis server   absent   — GET http://127.0.0.1:8000/health -> URLError: <urlopen error [Errno 111] Connection refused>
+cockpit :18704      up       — GET http://127.0.0.1:18704/ -> 200 <!doctype html> …
 …
-shared local token  up       — /tmp/.../home/.config/hai/token: 64 bytes, mode 0600
+shared local token  up       — /tmp/…/home/.config/hai/token: 64 bytes, mode 0600
 …
-first red line: openjarvis server  absent — …
+first red line: vault  absent — /tmp/…/home/Documents/vault: no such path
    (doctor found red lines — expected until the target is started)
 
 hai-install: done
+  start:   systemctl --user enable --now hai.target
+  status:  …/machine/doctor/hai-doctor
+
+  no model backend on this box yet — hai-llama-server will skip.
+  size first:  …/machine/install/model-backend.sh --dry-run
+  then:        …/machine/install/model-backend.sh
 ```
+
+That fake box has no `XDG_DATA_HOME`, so the same installer wrote
+`~/.openjarvis/config.toml` — the other branch of step 5, in the same run shape.
 
 Second run, same box (`rc=0`):
 
 ```
-   /tmp/.../home/.config/hai/token exists and is non-empty — unchanged
-   /tmp/.../home/.openjarvis/config.toml already points the engine at http://127.0.0.1:18701 — unchanged
+   /tmp/…/home/.config/hai/token exists and is non-empty — unchanged
+   /tmp/…/home/.openjarvis/config.toml already points the engine at http://127.0.0.1:18701 — unchanged
+   /tmp/…/home/.openjarvis/config.toml already has a [plugins] section — unchanged
 ```
+
+## When it comes up wrong
+
+Four failures worth recognising by their exact text.
+
+| What you see | What it is |
+|---|---|
+| `Server dependencies not installed.` in `hai-gateway.service`, crash-looping | EvolveJarvis was synced without `--extra server`. Re-run step 3, or `uv sync --locked --extra server` in `EvolveJarvis/`. |
+| `Requested engine 'llamacpp' is unavailable` | The `[engine.llamacpp] host` went into a config file OpenJarvis does not read. Ask it which one it reads: `EvolveJarvis/.venv/bin/python -c 'from openjarvis.core.paths import get_config_path; print(get_config_path())'`. |
+| `research impaired — No module named 'openjarvis'` from `hai-doctor` | The doctor ran under a python without the engine venv. It re-execs itself under `EvolveJarvis/.venv/bin/python` when it can find one — this means it could not. |
+| `No model available on engine.` from `jarvis ask`, preceded by `Default engine 'llamacpp' is unavailable; using 'vllm'` | `LLAMACPP_API_KEY` is not exported in your shell. See the interfaces section above. |
+
+A part that is silently missing rather than failing is usually a
+`ConditionPathExists`: a unit whose condition is unmet is *skipped*, and
+`systemctl --user status` reports it as inactive with no error. `hai-llama-server`
+with no model backend and `hai-cockpit` with no token file both do that.
+`haictl.py status` and `hai-doctor` name them; the journal does not.
