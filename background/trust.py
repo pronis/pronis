@@ -140,11 +140,22 @@ def security_toml(dial: Dial) -> str:
     sender is `unknown`, which is the safe reading of a box whose owner has not
     yet said which addresses are his. Filling `owner` is a decision about
     identity, and `docs/identity.md` is where it is argued.
+
+    `trust_local_mcp` is the one of the three that loosens rather than tightens,
+    and it is this composition's choice rather than the engine's, which defaults
+    it off. Without it every MCP result is external, so a memory recall from the
+    composition's own anneal store — the only MCP server wired here, over stdio
+    — widens the turn's taint set and makes the next `file_write` ask. The cost
+    is that locality is decided by transport, and a transport says nothing about
+    what the process does with it: the day an MCP server that fetches the web is
+    added here, stdio alone will exempt it. Adding one is the moment to weigh
+    this line again, not a detail of that server's own config.
     """
     bars = budget_for(dial).approval_bars
     return (
         "[security]\n"
         "taint_tracking = true\n"
+        "trust_local_mcp = true\n"
         "\n"
         "[security.approval_policy]\n"
         "enabled = true\n"

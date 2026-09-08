@@ -125,6 +125,11 @@ def test_security_toml_round_trips_through_the_real_config_loader(dial, tmp_path
     )
     assert cfg.acp.permissions.enabled is True
     assert cfg.acp.permissions.context == "autonomous"
+    # Both default false in the fork and neither varies with the dial: a fresh
+    # box is safe before anyone tunes it, and MCP results from a server running
+    # on this machine are not treated as the outside world (D.11, D.12).
+    assert cfg.security.taint_tracking is True
+    assert cfg.security.trust_local_mcp is True
 
 
 def test_no_dial_lowers_the_bar_of_a_less_trusted_one():

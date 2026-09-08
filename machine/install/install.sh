@@ -52,7 +52,7 @@ TOKEN_DIR="$HOME/.config/hai/tokens"
 # One token per caller, not one for all: hai-context resolves the caller's name from
 # the token it presents, and refuses the cloud escalation lane to anything but the
 # gateway (hai_context/app.py, escalate()). Adding a caller means adding it here.
-PRINCIPALS="gateway surface senses scheduler doctor evals cockpit"
+PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research"
 # The name after the colon in hai-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
 CLOUD_CRED_DIR="$HOME/.config/hai/credentials"
@@ -348,6 +348,13 @@ else
     note "$ENGINE_CONFIG does not set taint_tracking — external content is not stamped."
     note "Add this to it by hand, under a [security] section, then re-run:"
     note "    taint_tracking = true"
+  fi
+  if grep -q '^trust_local_mcp' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already sets trust_local_mcp — unchanged"
+  else
+    note "$ENGINE_CONFIG does not set trust_local_mcp — every MCP result is external,"
+    note "so an anneal recall widens the turn's taint set. Add this under [security]:"
+    note "    trust_local_mcp = true"
   fi
   if grep -q '^\[channel\.identity\]' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already has a [channel.identity] section — unchanged"

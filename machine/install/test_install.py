@@ -16,6 +16,7 @@ import pty
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -356,3 +357,33 @@ def test_an_empty_answer_leaves_the_lane_unconfigured_but_the_file_loadable(box:
     # Empty, not absent: systemd fails a unit whose LoadCredential source is gone.
     assert cred.read_bytes() == b""
     assert stat.S_IMODE(cred.stat().st_mode) == 0o400
+
+
+def test_every_security_setting_written_is_also_checked_on_an_existing_config():
+    """T01's actual failure: the installer refuses to rewrite a config it did not
+    create, so on an already-installed box the only thing standing between the
+    owner and an unset control is a `grep` in the else-branch. A config written
+    before 2026-09-08 had `[security.approval_policy]` and nothing else, and the
+    one check that existed passed while the box ran with taint tracking off for
+    two days.
+
+    So: whatever `security_toml` writes under `[security]`, this branch must look
+    for. Anchored on the emitted TOML rather than a hand-kept list, because a
+    hand-kept list is the thing that went stale.
+    """
+    sys.path.insert(0, str(ROOT / "background"))
+    try:
+        from trust import Dial, security_toml
+    finally:
+        sys.path.pop(0)
+
+    written = tomllib.loads(security_toml(Dial.PARTNER))["security"]
+    scalars = sorted(k for k, v in written.items() if not isinstance(v, dict))
+    assert scalars, "security_toml emits no scalar under [security] — the check below is vacuous"
+
+    script = INSTALL.read_text(encoding="utf-8")
+    for key in scalars:
+        assert f"'^{key}'" in script, (
+            f"security_toml writes security.{key}, but install.sh never greps an existing"
+            f" config for it — an already-installed box would run without it, unwarned"
+        )
