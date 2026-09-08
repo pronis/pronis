@@ -599,3 +599,45 @@ trusting after CVE-2021-34466.
 The file that would change first is each sidecar's `auth.py`, which today
 answers "was this token right" and would have to answer "who is calling" before
 a tier can mean anything at a socket.
+
+### D.12 Two mechanisms recorded, deliberately not built
+
+Both came out of the 2026-09-08 threat work. Neither is implemented, and this
+entry exists so the next reader does not re-derive them from scratch or, worse,
+build them because they sound obvious.
+
+**A request judged from outside the lane that emitted it.** Every content
+judgement in the system today is made by the lane holding the content:
+`auto_detect_taint` scans a tool result inside the executor that just received
+it, and the approval prompt is written by the same turn that wants the
+approval. That is the structural weakness a prompt injection exploits — text
+that can steer the turn can also steer the turn's account of itself. The
+alternative is a second model, given the request and its provenance but not the
+lane's goal, asked only whether this action is what the owner would sanction.
+It is a real cost (a second inference per gated call, a second thing to keep
+aligned) and a real gain (the judge cannot be talked out of its verdict by the
+content it is judging, because it is not trying to complete the task). Deferred
+until the configurable taint work lands and shows where the false refusals
+actually are — building the judge first would mean tuning it against guesses.
+
+**Declaring what is always safe, at setup.** The taint and approval machinery
+has one default and no owner-supplied exceptions, so every reduction in noise
+today is a code change. The alternative is that first-run install asks the
+owner to name his own standing exemptions — these directories, these MCP
+servers, these senders, this class of command — and everything outside that
+list keeps the strict default. This is the same knob as the trust dial but
+scoped by object rather than by autonomy level, and it inverts the current
+failure mode: instead of the owner turning a control off wholesale because it
+fired once too often, he narrows it where it was wrong.
+
+That would be the first thing this system ever asks its owner, which is worth
+naming, because **there is no first-run interview and there never was**.
+`machine/alignment/` derives `proposals/SOUL.md` and `proposals/USER.md` from
+files the owner has already written (`~/.claude/CLAUDE.md` and his writing-style
+skill), quoted with `source:line` citations, precisely so the system does not
+interrogate him for a user model he has already committed to disk. Installing
+either draft is his review step and has not happened: as of 2026-09-08 the live
+`~/.openjarvis/` holds neither `SOUL.md` nor `USER.md` nor `MEMORY.md`. So asset
+A7 in the threat register — the constitution and user model, rated Med
+confidentiality and High integrity — does not exist on the running machine, and
+the register should say so rather than rate a file that is only a proposal.
