@@ -172,9 +172,9 @@ composition down it drew nothing. Everything the box already knows about itself
 sits in files and SQLite databases a browser cannot open: the doctor's last
 board, the `KnowledgeStore`, the engine's audit trail and managed agents, the
 coding-agent session logs, ActivityWatch, this repo's `PROGRESS.md` and
-`SYSTEM.md`, and the owner's vault.
+`SYSTEM.md`, the owner's vault, and the gateway's own accountability log.
 
-`observe.py` reads all nine read-only and writes one file —
+`observe.py` reads all ten read-only and writes one file —
 `~/.local/state/hai/snapshot.json`, overridable with `$HAI_SNAPSHOT` — which
 `hai-cockpit.service` symlinks into the static root as `cockpit/data/snapshot.json`.
 A static file is readable when every daemon is down, which is exactly when a
@@ -188,8 +188,14 @@ Three rules the code enforces and `test_observe.py` pins:
   page prints the reason where the rows would be.
 - **Counts ship, contents do not.** `security_events.content_preview` is never
   read — those rows are `secret_detected` findings and the preview is the
-  matched secret. Session transcripts are counted and dated, never opened. The
-  vault gives note names, dates and an `obsidian://` URI per row, never a body.
+  matched secret. Coding-agent transcripts are counted and dated, never opened.
+  The vault gives note names, dates and an `obsidian://` URI per row, never a
+  body. The one exception is the gateway's own session log, whose message text
+  the board does show — the owner's call, `DECISIONS.md` B.16, on the ground
+  that the thread is the system talking to its owner and not a third party's
+  data. That log is also where "did the gateway do anything today" is answered:
+  it writes a budget delta every thirty seconds regardless, so a run is reported
+  by how many of its events were *not* that poll.
 - **The write is atomic** (temp file, then rename): the page polls this file,
   and a half-written one is a parse error rather than a stale-but-valid tile.
 

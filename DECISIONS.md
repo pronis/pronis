@@ -286,41 +286,6 @@ layout for a few days.
 
 **Who:** any owner.
 
-### B.16 Whether the board is seeded with what happened before it existed
-
-**Today:** the cockpit's `board` mode reads `background/observe.py`'s snapshot,
-which counts and dates the stores on disk — 473 coding-agent session logs, 78
-audit events, the doctor's last board. It shows nothing about what the surface
-itself did before the page was opened, because the gateway's session log
-(`sessionlog.py`) is not one of the nine sources.
-
-**Alternative:** teach the gateway to replay its own log into the board, so a
-freshly opened page carries the last conversation and the last approvals rather
-than starting blank. That is surface work, not snapshot work, and it changes
-what the socket owes a reconnecting client.
-
-**Why it is yours:** it decides whether the page is a status board or a history
-view, and history means the page holds transcript content — which is the one
-thing the snapshot deliberately never carries.
-
-**Who:** any owner.
-
-### B.17 Whether `avatar/check.sh` keeps its `--no-sandbox` flag
-
-**Today:** `hai-surface/avatar/check.sh` launches headless Chrome with
-`--no-sandbox`. Verified 2026-09-08: the same render works without it, on this
-box, through the Playwright `chrome-headless-shell` the cockpit gate uses.
-
-**Alternative:** drop the flag. The cost is that the check then fails on a host
-where an unprivileged user namespace is unavailable (a container without the
-right capabilities), which is exactly the situation the flag was copied in for.
-
-**Why it is yours:** your standing rule is that nothing here passes
-`--no-sandbox` to Chrome, and this file predates it. Removing the flag makes
-the gate stricter about where it can run.
-
-**Who:** any owner.
-
 ## C. Contract questions still unanswered
 
 These came out of building against the specs and change the specs themselves,

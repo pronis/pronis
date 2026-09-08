@@ -17,7 +17,11 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 Secret hygiene, deliberate and load-bearing:
   - `security_events.content_preview` is never read. Those rows are
     `secret_detected` findings; the preview is the matched text.
-  - Session transcripts are counted and dated, never opened.
+  - Coding-agent transcripts (Claude Code, oh-my-pi) are counted and dated,
+    never opened. The gateway's own session log is the one exception, decided
+    by the owner 2026-09-08 (DECISIONS.md B.16): the board replays what the
+    surface itself recorded, message text included, because that thread is the
+    system talking to its owner rather than a third party's data.
   - The shared token is never touched — nothing here authenticates to anything.
 
 Run it: `background/observe.py [--stdout]`. Writes `$HAI_SNAPSHOT`, default
@@ -275,6 +279,72 @@ def components() -> dict:
     }
 
 
+def surface() -> dict:
+    """The gateway's own accountability log — what it recorded, and the last words.
+
+    `hai_surface.sessionlog` appends one row per model-visible event under one
+    session id per gateway run, so this is the only store that knows what the
+    page itself did before anyone opened it.
+
+    Measured when this was wired: five runs, 1443 events, and no conversation
+    at all — 1441 of them the thirty-second budget poll, both MESSAGES_SNAPSHOTs
+    empty. A run row therefore reports its span and how much of it was *not*
+    that poll, which is the difference between a gateway that idled and one that
+    was used; the transcript rows appear once there is a transcript.
+    """
+    db = Path(
+        os.environ.get("HAI_SURFACE_SESSION_LOG")
+        or HOME / ".local/state/hai-surface/sessions.db"
+    )
+    # The poll is a STATE_DELTA writing /budget every 30s. Counting around it in
+    # SQL keeps this one pass over a file the surface caps at 64 MB.
+    poll = '%"path": "/budget"%'
+    runs = []
+    for sid, total, live in _rows(
+        db,
+        "select session_id, count(*), sum(case when payload like ? then 0 else 1 end) "
+        "from events group by session_id order by min(id) desc limit 6",
+        (poll,),
+    ):
+        span = [
+            json.loads(row[0]).get("timestamp")
+            for row in (
+                _rows(db, "select payload from events where session_id=? order by id limit 1", (sid,))
+                + _rows(
+                    db,
+                    "select payload from events where session_id=? order by id desc limit 1",
+                    (sid,),
+                )
+            )
+        ]
+        first, last = (span + [None, None])[:2]
+        runs.append(
+            {
+                "run": _cap(sid, 22),
+                "events": total,
+                "beyond_poll": live,
+                "at": _iso(first),
+                "minutes": round((last - first) / 60, 1) if first and last else None,
+            }
+        )
+    # The gateway hands a connecting client the whole thread as one
+    # MESSAGES_SNAPSHOT, so the newest non-empty one is the transcript — no
+    # reassembly of a TEXT_MESSAGE stream needed to show what was said.
+    said = []
+    for (payload,) in _rows(
+        db,
+        "select payload from events where payload like '%MESSAGES_SNAPSHOT%' order by id desc limit 20",
+    ):
+        messages = json.loads(payload).get("messages") or []
+        if messages:
+            said = [
+                {"role": m.get("role") or "?", "text": _cap(m.get("content"), 120)}
+                for m in messages[-8:]
+            ]
+            break
+    return {"runs": runs, "messages": said}
+
+
 SECTIONS = {
     "doctor": doctor,
     "knowledge": knowledge,
@@ -285,6 +355,7 @@ SECTIONS = {
     "work": work,
     "vault": vault,
     "components": components,
+    "surface": surface,
 }
 
 
