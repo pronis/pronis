@@ -11,6 +11,9 @@
 - A GTK window placement reads the size its caller passes: `win.get_size()` answers with the size the window just left until the resize has been through the compositor.
 - WebKitGTK hands a key the page did not use back to the toplevel, so one press arrives twice; guard a window-level key handler on `event.time`.
 - The framebuffer is not the panel — KDE/X11 drives this 2880x1800 screen at 1920x1200, and Gdk's geometry, scale factor and millimetres all describe the framebuffer; the connector's preferred `xrandr` mode is the panel.
+- WebKitGTK keeps media capture off: set `enable-media-stream` and answer `permission-request`, or `getUserMedia` rejects with no visible error.
+- `cockpit/selftest.py` serves a fixed path whitelist, not a directory — a new module the page imports 404s there and the whole page fails to render.
+- `uv sync` prunes every group it was not given; hai-voice's engines live in `.venv-live` and are synced with `--group live --group stt` together.
 - A transparent window on Omarchy is a grey slab until its class is opted out of `decoration.blur` — judge any desktop surface from a `grim` capture, never from the page in a browser.
 - A tier or seam is unproven until the real binary answers it once: a fake in `tests/support/` records its author's guess, not a contract (`hai-context` called a `retrieve_relevant` that never existed).
 - Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/hai/tokens/<principal>`; a box with only the legacy `~/.config/hai/token` authenticates that secret as `gateway`.

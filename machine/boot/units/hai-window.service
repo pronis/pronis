@@ -16,7 +16,10 @@ WorkingDirectory=%h/Documents/GitHub/hai-os/hai-surface/window
 # from the connector's own preferred mode rather than the framebuffer — KDE/X11
 # drives this 2880x1800 screen at 1920x1200, and every toolkit answer describes
 # the framebuffer (hai_window.py's panel_width and idle_size). 225x225 here,
-# 300x300 at 4K. Only the orb scales; the dock and dashboard sizes are fixed.
+# 225x325 here (a 225 orb over its 100px dock), 400 tall at 4K. Only the orb
+# scales; the dashboard size is fixed.
+# Speech is spawned per utterance from hai-voice's own virtualenv, so nothing
+# here loads a model; a box without it simply shows no microphone.
 ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/hai-surface/window/hai_window.py
 Restart=on-failure
 RestartSec=2
