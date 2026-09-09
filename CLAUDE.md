@@ -8,6 +8,9 @@
 - Desktop-facing code detects the compositor, never the distro: `HYPRLAND_INSTANCE_SIGNATURE` for the Hyprland/Omarchy path, `/usr/share/omarchy` only for Omarchy-specific policy (`hai-surface/window/hypr.py`).
 - Hyprland 0.56+ takes commands as Lua over `hyprctl repl` (which prints the return value; `eval` prints `ok`); `hyprctl keyword windowrule` is rejected outright there.
 - Rules go through `hl.window_rule{...}`, never `set_prop`, which accepts any `prop` name and silently does nothing; a rule carrying one unrecognised field is dropped whole, so set one field per rule.
+- A GTK window placement reads the size its caller passes: `win.get_size()` answers with the size the window just left until the resize has been through the compositor.
+- WebKitGTK hands a key the page did not use back to the toplevel, so one press arrives twice; guard a window-level key handler on `event.time`.
+- The framebuffer is not the panel — KDE/X11 drives this 2880x1800 screen at 1920x1200, and Gdk's geometry, scale factor and millimetres all describe the framebuffer; the connector's preferred `xrandr` mode is the panel.
 - A transparent window on Omarchy is a grey slab until its class is opted out of `decoration.blur` — judge any desktop surface from a `grim` capture, never from the page in a browser.
 - A tier or seam is unproven until the real binary answers it once: a fake in `tests/support/` records its author's guess, not a contract (`hai-context` called a `retrieve_relevant` that never existed).
 - Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/hai/tokens/<principal>`; a box with only the legacy `~/.config/hai/token` authenticates that secret as `gateway`.
