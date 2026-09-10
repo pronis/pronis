@@ -28,6 +28,8 @@
 - A cockpit gate assertion read straight after `Page.navigate` answers from the previous document; anchor it on something from the new URL instead.
 - A panel's size comes from the layout document, never a CSS `min-height`: one on a grid item holds it taller than its rows and it covers the cells below it.
 - A `background` on `<body>` with none on `<html>` is propagated to the canvas and painted square over the whole viewport; give the root its own background or a `border-radius` on `<body>` is never visible.
+- A window manager clamps a move against the size and minimum-size hint it currently knows: place with one `Gdk.Window.move_resize` (hints published first), never `win.move()` after `win.resize()`.
+- A window check with no window manager grants every move verbatim and grades no placement; `window/selftest.py` starts `kwin_x11` on its virtual display for that reason.
 - WebKit keeps painting the old document while the window resizes under it: hide the view across a page swap and show it on `LoadEvent.FINISHED`, under a timeout that shows it anyway.
 - GridStack leaves `gs-h` off an item one row tall (its default), so the one-row selector is `:not([gs-h])`, and it hides a resize handle until the item is hovered, so an unhovered handle measures as nothing.
 
