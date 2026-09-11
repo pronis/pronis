@@ -856,3 +856,51 @@ trust dial moves across, and nothing has yet asked for resolution the dial
 cannot express. This entry takes one value out of an ordering it was never
 ordered by; it does not open the taxonomy. The file that would change first is
 `EvolveJarvis/src/openjarvis/security/approval_policy.py`.
+
+### D.17 The engine's own API is open to every local process
+
+Found 2026-09-11 while wiring the coding agent's gate. Not fixed — the fix has
+a trade in it that is the owner's to make.
+
+**What was measured.** `jarvis serve` listens on 127.0.0.1:8000 and publishes 94
+routes. A request with no `Authorization` header answers 200. A request with a
+deliberately wrong bearer token answers 200. There is no `api_key` in
+`~/.openjarvis/config.toml` and none in any systemd unit, and `create_app`
+attaches `AuthMiddleware` only when a key is configured — so with none set, it
+attaches nothing and every `/v1/` path is open. `check_bind_safety` does not
+object, because it refuses that combination only on a non-loopback bind.
+
+**Why it matters more than a classification bug.** `/v1/approvals/{id}/approve`
+is one of those 94 routes. Any process on this machine can therefore approve an
+approval that was parked for the owner, without holding any secret. The gate
+this composition is built around can be walked around by the party it is
+gating: a coding agent blocked at the gate can answer its own block with one
+`curl`. Every other control here — the trust dial, the class bars, the taint
+asks, the tiers that decide what may be remembered — assumes the answer comes
+from the owner. On this box it does not have to.
+
+**Why it went unseen.** Loopback-only binding reads as a boundary and is not
+one. The per-principal token work of 2026-09-08 hardened the sidecars'
+`~/.config/hai/tokens/` store, and the engine simply is not part of that store:
+grepping hai-os outside `EvolveJarvis/` finds `OPENJARVIS_API_KEY` nowhere. The
+installer exports `LLAMACPP_API_KEY` from `tokens/gateway`, a different variable
+read by a different server, which is close enough in shape to look like
+coverage.
+
+**The trade the owner has to settle.** Configuring `[server.auth] api_key`
+closes it in one line, but every current caller of :8000 then needs that key,
+and the obvious way to supply it — hand the same secret to each sidecar —
+collapses the per-principal split that `machine/install/install.sh` step 4
+exists to create, putting one key back where eight were. The alternative is for
+hai-surface to front the engine and translate its own principal auth into the
+engine's single key, which keeps the split and adds a hop plus a component that
+must not be bypassable. Neither is free, and turning auth on without doing one
+of them breaks surface, the cockpit, the dream lane and doctor at once.
+
+**Until it is settled,** nothing built for D.15 is live: the endpoint stays
+behind `security.policy_decide_endpoint` (default false) and the omp hook
+blocks every call because `HAI_POLICY_URL` is unset. That is the correct state.
+Shipping the gate on top of an API anything can answer would buy the appearance
+of a control and not the control. The files that would change first are
+`EvolveJarvis/src/openjarvis/server/app.py` for the middleware condition and
+`machine/install/install.sh` for whatever supplies the key.
