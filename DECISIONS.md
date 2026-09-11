@@ -894,8 +894,31 @@ collapses the per-principal split that `machine/install/install.sh` step 4
 exists to create, putting one key back where eight were. The alternative is for
 hai-surface to front the engine and translate its own principal auth into the
 engine's single key, which keeps the split and adds a hop plus a component that
-must not be bypassable. Neither is free, and turning auth on without doing one
-of them breaks surface, the cockpit, the dream lane and doctor at once.
+must not be bypassable. Neither is free.
+
+**Corrected 2026-09-11, same day.** This entry first claimed that turning auth
+on would break surface, the cockpit, the dream lane and doctor at once. Three
+of those four were wrong, and the caller inventory is small enough to settle
+the trade rather than leave it open. Nothing under `background/` or `cockpit/`
+ever names port 8000; the dream lane reaches the model through hai-context, not
+through the engine's HTTP API. `machine/doctor/doctor.py:118` and
+`machine/boot/haictl.py:49` both probe `/health` only, which the middleware
+exempts. The one real caller is hai-surface, at four sites in
+`hai-surface/src/hai_surface/sources.py` — the events WebSocket, the pending
+list, the approve/deny write, and chat completions.
+
+All four already send a bearer token when one is configured, and all four read
+the same variable: `HAI_SURFACE_UPSTREAM_KEY`, which `config.py:102` reads with
+a default of the empty string. That variable is set nowhere in this
+composition — not in `machine/boot/units/hai-surface.service`, not in
+`machine/install/install.sh`. So hai-surface holds a full per-principal token
+store for its own callers and presents the engine nothing. The second option
+above is therefore mostly already built: hai-surface is already the front, and
+what is missing is one line supplying it the engine's key, from
+`~/.config/hai/tokens/surface` the way the gateway unit already supplies
+`LLAMACPP_API_KEY` from `tokens/gateway`. That does not collapse the split,
+because the engine's key is one more principal secret and not a copy of the
+sidecars'.
 
 **Until it is settled,** nothing built for D.15 is live: the endpoint stays
 behind `security.policy_decide_endpoint` (default false) and the omp hook
