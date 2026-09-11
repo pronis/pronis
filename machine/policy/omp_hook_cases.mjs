@@ -1,0 +1,86 @@
+// Stub-server cases for omp_hook.js's decision function, one per argv[0].
+//
+// Driven by test_omp_hook.py, which owns the assertions; this file only stands
+// a fake gate up, calls decide() against it, and prints what happened as JSON:
+//   {"result": <what decide returned>, "hits": ["POST /v1/policy/decide", ...]}
+// Nothing here reaches the real gateway: every case serves on 127.0.0.1:0.
+
+import { decide } from "./omp_hook.js";
+
+const TIMEOUT_MS = 300; // GATE_TIMEOUT_MS, shrunk so a hung gate is testable
+const WAIT_MS = 1_000; // APPROVAL_WAIT_MS, shrunk so an unanswered ask is too
+const POLL_MS = 25; // APPROVAL_POLL_MS, shrunk so several polls fit in that wait
+
+const event = { toolName: "bash", input: { command: "rm -rf /etc" } };
+const hits = [];
+
+/** A gate that answers `decide` with `verdict` and each poll with the next
+ *  entry of `states` (the last one repeating), optionally breaking the
+ *  write-back. */
+function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0 }) {
+  return Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      hits.push(`${request.method} ${path}`);
+      if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+      if (body !== undefined) return new Response(body, { headers: { "content-type": "application/json" } });
+      if (path === "/v1/policy/decide") return Response.json(verdict);
+      if (path.endsWith("/approve") || path.endsWith("/deny")) {
+        return new Response("{}", { status: resolveStatus, headers: { "content-type": "application/json" } });
+      }
+      const state = states.length > 1 ? states.shift() : (states[0] ?? "pending");
+      return Response.json({ action_id: "a1", status: state });
+    },
+  });
+}
+
+const parked = {
+  decision: "ask",
+  class: "destructive",
+  reason: "deletes outside the workspace",
+  approval: { action_id: "a1", poll: "/v1/approvals/a1" },
+};
+
+const never = { confirm: () => new Promise(() => {}) };
+const answers = (value) => ({ confirm: async () => value });
+
+const cases = {
+  allow: () => [serve({ verdict: { decision: "allow", class: "read", reason: "read only" } }), null],
+  deny: () => [serve({ verdict: { decision: "deny", class: "destructive", reason: "outside the workspace" } }), null],
+  ask_approved_in_cockpit: () => [serve({ verdict: parked, states: ["pending", "approved"] }), never],
+  ask_denied_in_cockpit: () => [serve({ verdict: parked, states: ["pending", "denied"] }), never],
+  ask_approved_in_terminal: () => [serve({ verdict: parked, states: ["pending"] }), answers(true)],
+  ask_denied_in_terminal: () => [serve({ verdict: parked, states: ["pending"] }), answers(false)],
+  ask_writeback_fails: () => [serve({ verdict: parked, states: ["pending"], resolveStatus: 500 }), answers(true)],
+  ask_nobody_answers: () => [serve({ verdict: parked, states: ["pending"] }), never],
+  malformed: () => [serve({ body: "<html>not the gate</html>" }), null],
+  not_a_decision: () => [serve({ verdict: { decision: "maybe" } }), null],
+  timeout: () => [serve({ verdict: { decision: "allow" }, delayMs: TIMEOUT_MS * 4 }), null],
+};
+
+const name = process.argv[2];
+let server = null;
+let ui = null;
+let env = { HAI_POLICY_URL: "", HAI_TOKEN: "t0ken" };
+
+if (name === "server_down") {
+  // A port nothing is listening on: bound, read for its number, then closed.
+  const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+  env.HAI_POLICY_URL = `http://127.0.0.1:${probe.port}`;
+  probe.stop(true);
+} else if (name === "no_base_url") {
+  delete env.HAI_POLICY_URL;
+} else if (name === "no_token") {
+  env = { HAI_POLICY_URL: "http://127.0.0.1:1" };
+} else {
+  const build = cases[name];
+  if (!build) throw new Error(`unknown case ${name}`);
+  [server, ui] = build();
+  env.HAI_POLICY_URL = `http://127.0.0.1:${server.port}`;
+}
+
+const result = await decide(event, { env, ui, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS });
+server?.stop(true);
+console.log(JSON.stringify({ result: result ?? null, hits }));

@@ -1,0 +1,216 @@
+/**
+ * The HAI OS permission gate, in front of a coding agent's tool calls.
+ *
+ * `terminals.toml`'s `omp-hai` runs omp against a profile whose only model
+ * provider is hai-context, so every *token* that launcher spends is metered and
+ * logged. Its *tool calls* were not: the agent could write a file or run a
+ * command without the composition ever seeing it. This hook closes that, and it
+ * has to do so without taking the terminal away — the whole reason the launcher
+ * exists is that a coding agent you cannot type at is not a coding agent. So the
+ * gate is an `omp --hook`, not a wrapper around omp: the TUI stays exactly as it
+ * was, and one dialog appears in it when the engine parks a row.
+ *
+ * On every `tool_call` — which omp fires at arg-prep time, before its own
+ * approval gate — the tool and its arguments go to the engine:
+ *
+ *     POST <HAI_POLICY_URL>/v1/policy/decide
+ *       {"tool": ..., "input": {...}, "agent": "omp-hai"}
+ *     -> {"decision": "allow"|"deny"|"ask", "class": ..., "reason": ...,
+ *         "approval": {"action_id": ..., "poll": "/v1/approvals/<id>"}}
+ *
+ * `allow` returns nothing and the call goes on to omp's own gate; `deny` blocks
+ * with the engine's reason, which omp hands back to the model as a tool error.
+ *
+ * `ask` means the engine has already parked the row, so there are two places the
+ * owner can answer from — the cockpit's approvals list and the terminal he is
+ * sitting in — and both must reach the same store. This races the poll against
+ * `ctx.ui.confirm`; whichever answers first wins, and a terminal answer is
+ * written back through `/approve` or `/deny` so the store stays the one source
+ * of truth. If that write-back fails the call is blocked: an approval nothing
+ * recorded is not an approval.
+ *
+ * **Fail closed, everywhere.** No base URL, no token, gate unreachable, an answer
+ * that will not parse, an `ask` nobody resolves inside `APPROVAL_WAIT_MS` — all
+ * of them block. A wedged or absent gate must never read as an allow, because
+ * the failure mode of the other choice is an ungoverned agent that looks
+ * governed.
+ *
+ * Environment (both inherited from the gateway's own service; neither is ever
+ * written to a file or a command line):
+ *   HAI_POLICY_URL  base URL of the engine exposing /v1/policy and /v1/approvals
+ *   HAI_TOKEN       this composition's bearer token, handed to the child by
+ *                   `terminals.toml`'s `token_env`
+ */
+
+/** The agent name the engine's policy sees; matches the terminals.toml key. */
+const AGENT = "omp-hai";
+
+/** One HTTP call to the gate. Past this the gate counts as unreachable. */
+export const GATE_TIMEOUT_MS = 5_000;
+
+/** How often a parked row is re-read while waiting for an answer. */
+export const APPROVAL_POLL_MS = 1_000;
+
+/** How long an `ask` may stay unanswered before it becomes a block. Long,
+ *  because the owner may be away from the terminal — but not unbounded, or a
+ *  gate that dies mid-ask would leave the agent hanging forever instead of
+ *  failing closed. */
+export const APPROVAL_WAIT_MS = 10 * 60 * 1_000;
+
+const APPROVED = new Set(["approved", "approve", "allow", "allowed"]);
+const DENIED = new Set(["denied", "deny", "rejected", "blocked"]);
+const PENDING = new Set(["pending", "parked", "waiting", "open"]);
+
+const block = (reason) => ({ block: true, reason: `HAI OS gate: ${reason}` });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function callJson(fetchImpl, url, token, init, timeoutMs) {
+  const response = await fetchImpl(url, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+      ...(init.headers || {}),
+    },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  const body = await response.json();
+  if (body === null || typeof body !== "object") throw new Error(`${url} answered a ${typeof body}, not an object`);
+  return body;
+}
+
+/** A parked row's state, as one of true (approved) / false (denied) / null
+ *  (still pending, or an answer this cannot read). */
+function readState(row) {
+  const raw = row.decision ?? row.status ?? row.state ?? row.resolution;
+  if (typeof raw !== "string") return null;
+  const word = raw.toLowerCase();
+  if (APPROVED.has(word)) return true;
+  if (DENIED.has(word)) return false;
+  if (PENDING.has(word)) return null;
+  // An unrecognised terminal word is not a pending row and not an approval.
+  return false;
+}
+
+/** What the owner sees when a row is parked: enough to judge the call without
+ *  leaving the terminal, and short enough to fit a dialog. */
+function summarise(input) {
+  const text = JSON.stringify(input ?? {});
+  return text.length > 400 ? `${text.slice(0, 400)}…` : text;
+}
+
+/**
+ * The whole decision for one tool call. Exported so it can be driven against a
+ * stub server without omp in the loop.
+ *
+ * @param event {{toolName: string, input: Record<string, unknown>}}
+ * @param opts  {{env?: object, fetch?: function, ui?: {confirm(t,m): Promise<boolean>}|null,
+ *               timeoutMs?: number, waitMs?: number, pollMs?: number}}
+ * @returns undefined to let the call through, or `{block, reason}`.
+ */
+export async function decide(event, opts = {}) {
+  const env = opts.env ?? process.env;
+  const fetchImpl = opts.fetch ?? fetch;
+  const ui = opts.ui ?? null;
+  const timeoutMs = opts.timeoutMs ?? GATE_TIMEOUT_MS;
+  const waitMs = opts.waitMs ?? APPROVAL_WAIT_MS;
+  const pollMs = opts.pollMs ?? APPROVAL_POLL_MS;
+  const base = String(env.HAI_POLICY_URL ?? "").replace(/\/+$/, "");
+  const token = String(env.HAI_TOKEN ?? "");
+  if (!base) return block("HAI_POLICY_URL is unset, so there is no gate to ask.");
+  if (!token) return block("HAI_TOKEN is unset, so the gate cannot be authenticated to.");
+
+  const call = (url, init) => callJson(fetchImpl, url, token, init, timeoutMs);
+
+  let verdict;
+  try {
+    verdict = await call(`${base}/v1/policy/decide`, {
+      method: "POST",
+      body: JSON.stringify({ tool: event.toolName, input: event.input ?? {}, agent: AGENT }),
+    });
+  } catch (err) {
+    return block(`could not be reached (${err.message ?? err}), so nothing approved this call.`);
+  }
+
+  const decision = verdict.decision;
+  const reason = typeof verdict.reason === "string" && verdict.reason ? verdict.reason : `answered ${JSON.stringify(decision)}`;
+  if (decision === "allow") return undefined;
+  if (decision === "deny") return block(reason);
+  if (decision !== "ask") return block(`answered ${JSON.stringify(decision)}, which is not a decision this understands.`);
+
+  const approval = verdict.approval ?? {};
+  const id = approval.action_id;
+  if (typeof id !== "string" || !id) return block("parked this call but named no action_id, so it cannot be resolved.");
+  const pollUrl = new URL(typeof approval.poll === "string" && approval.poll ? approval.poll : `/v1/approvals/${encodeURIComponent(id)}`, `${base}/`).toString();
+
+  const answered = await race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs);
+  return answered === true ? undefined : block(answered === false ? `the approval for this call was denied (${reason}).` : answered);
+}
+
+/** true / false / a string reason to block with. */
+async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs) {
+  const deadline = Date.now() + waitMs;
+  let settled = false;
+
+  const fromStore = (async () => {
+    while (!settled && Date.now() < deadline) {
+      await sleep(pollMs);
+      if (settled) break;
+      try {
+        const state = readState(await call(pollUrl, { method: "GET" }));
+        if (state !== null) return state;
+      } catch {
+        // A blip while waiting is not a verdict; the deadline is what turns
+        // a gate that never comes back into a block.
+      }
+    }
+    return null;
+  })();
+
+  const fromTerminal = ui
+    ? (async () => {
+        const ok = await ui.confirm(
+          `HAI OS gate — ${event.toolName}`,
+          `${reason}\n\n${summarise(event.input)}\n\nAllow this call?`,
+        );
+        if (settled) return null;
+        // The store is the single source of truth: a terminal answer is only
+        // an answer once it has landed there.
+        await call(`${base}/v1/approvals/${encodeURIComponent(id)}/${ok ? "approve" : "deny"}`, {
+          method: "POST",
+          body: JSON.stringify({ by: AGENT }),
+        });
+        return ok;
+      })()
+    : new Promise(() => {});
+  // Once the store has won the race nothing listens to this promise any more,
+  // and a write-back that fails then would be an unhandled rejection in omp's
+  // own process.
+  fromTerminal.catch(() => {});
+
+  try {
+    const winner = await Promise.race([fromStore, fromTerminal]);
+    if (winner === true || winner === false) return winner;
+    // The poll ran out its deadline (the terminal race never resolves on its
+    // own), so nobody answered.
+    return `nobody answered the parked approval within ${Math.round(waitMs / 1000)}s, so the call was not allowed.`;
+  } catch (err) {
+    return `the answer could not be written back to the approvals store (${err.message ?? err}), so it does not count.`;
+  } finally {
+    settled = true;
+  }
+}
+
+export default function (pi) {
+  pi.on("tool_call", async (event, ctx) => {
+    try {
+      return await decide(event, { ui: ctx.hasUI ? ctx.ui : null });
+    } catch (err) {
+      // Nothing in decide() is meant to throw; if something does, the call
+      // still does not get through on the strength of a bug.
+      return block(`failed while deciding (${err?.message ?? err}), so the call was not allowed.`);
+    }
+  });
+}
