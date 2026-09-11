@@ -32,4 +32,4 @@
 - A window check with no window manager grants every move verbatim and grades no placement; `window/selftest.py` starts `kwin_x11` on its virtual display for that reason.
 - WebKit keeps painting the old document while the window resizes under it: hide the view across a page swap and show it on `LoadEvent.FINISHED`, under a timeout that shows it anyway.
 - GridStack leaves `gs-h` off an item one row tall (its default), so the one-row selector is `:not([gs-h])`, and it hides a resize handle until the item is hovered, so an unhovered handle measures as nothing.
-
+- A systemd user service inherits a system-only PATH, so a launcher whose shebang is `#!/usr/bin/env bun` (`~/.bun/bin/omp`) fails until the child's PATH carries `~/.bun/bin` (`hai-surface/src/hai_surface/terminal.py`).
