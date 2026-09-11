@@ -814,3 +814,45 @@ conformance tests and five SDKs, not one vendor's. The files that would change
 first are `EvolveJarvis/src/openjarvis/server/` for the endpoint,
 `machine/policy/omp_hook.js` for the hook, and `hai-surface/terminals.toml`
 for the launcher argv.
+
+### D.16 `install` leaves the ordering, because the ordering can lose it
+
+Settled 2026-09-11, to be built once the classifier survey (D.15) lands.
+
+**The observation that started it.** The approval policy ranks a command on one
+line — `none < read < write < network < install < destructive` — and the bar
+for an execution context is a threshold on that line. But `install` is not
+really a point on it: `auto_approved` refuses to auto-approve an install
+whatever the bar says, so its position is never consulted for the decision it
+appears to participate in. A flag wearing a rank's clothes.
+
+**The bug that was hiding behind it.** Classification aggregates by rank: the
+highest class across a pipe or an `&&` chain wins. So `npm install x && rm -rf
+y` classifies as destructive and the install label is gone. At every bar in
+today's `TRUST_TABLE` that costs nothing, because destructive asks too. Set a
+context's bar to `destructive`, though, and the bare `npm install x` still asks
+while `npm install x && rm -rf y` auto-approves — appending a destructive
+command to an install *weakens* the gate. No dial reaches that bar today, which
+is precisely why it would stay invisible until someone raised one.
+
+**What changes.** `install` becomes a boolean carried beside the effect class
+rather than a value inside it. Aggregation takes the maximum of the effect
+class and the logical or of the flag, so an install anywhere on a line survives
+whatever else shares that line. `classify_command` keeps its string return so
+existing callers are untouched; the flag rides on a second function beside it.
+Three places consume it: the engine's approval gate, `acp/policy.py`'s
+class-to-tier map — where high tier should follow the flag, not a class name
+that can be overwritten — and the `/v1/policy/decide` endpoint from D.15.
+
+**Why not now.** The survey agent is building a corpus test that pins current
+behaviour, and this change edits the aggregation that corpus characterises.
+Doing both at once means neither has a baseline. The corpus lands first and
+then becomes the regression net for this.
+
+**What this is not.** The field survey's suggestion of a full capability model
+(filesystem/network/packages/execution crossed with scope and reversibility) is
+a better model and is not being adopted. The five classes are the range the
+trust dial moves across, and nothing has yet asked for resolution the dial
+cannot express. This entry takes one value out of an ordering it was never
+ordered by; it does not open the taxonomy. The file that would change first is
+`EvolveJarvis/src/openjarvis/security/approval_policy.py`.
