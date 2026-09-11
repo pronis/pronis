@@ -737,3 +737,80 @@ every tool would have shared one key. The file that would change first is
 `background/trust.py`'s `security_toml`, checked on an existing config by
 `machine/install/install.sh`, and that check is no longer hand-kept — a
 contract test derives the required greps from the TOML the installer writes.
+
+### D.15 The coding agent's tool calls join the same gate, and keep their terminal
+
+Settled 2026-09-11. Three questions were open at once and they turned out to
+have one answer, so they are recorded together.
+
+**What was ungoverned.** The cockpit's terminal decides which program may
+start, and nothing after that. `terminals.toml` is the whole boundary: the
+socket sends a key, never a command line, so the launcher table is
+unforgeable — but once a coding agent is running, every command it issues is
+governed by that agent's own permission prompt, which the owner bypasses
+because the frontier models he runs are good enough that asking is friction.
+The composition's approval gate never sees any of it.
+
+That argument does not carry to `omp-hai`. The difference between `omp` and
+`omp-hai` is model routing and nothing else: same binary, same tools, same
+filesystem reach, same shell. The `hai` profile is isolated so its auth,
+sessions and model roles are separate, and its only provider is the local
+context proxy, which makes every coding turn metered and logged. It does not
+make a single tool call more confined. So `omp-hai` is identically privileged
+and driven by a 4B local model, which is precisely where "the model is good
+enough to trust unasked" stops being true.
+
+**Why the hook and not the Agent Client Protocol.** ACP would work: the engine
+is already the ACP client, and `acp/permissions.py` parks every
+`session/request_permission` in the same `ApprovalStore`. But ACP is a headless
+stdio protocol, so running an agent that way costs its entire terminal
+interface, and it classifies from a coarse tool `kind` plus a title. omp's own
+`tool_call` hook fires before its approval gate with the tool name and the real
+arguments, returns block/reason/input, and can raise a dialog inside the
+running interface. Finer boundary, interface kept. The hook path is pinned by
+the launcher's argv, so it is exactly as unforgeable as which program starts:
+the agent cannot drop its own gate. ACP stays the right shape for unattended
+one-shot runs, where there is no interface to lose.
+
+**Why the classifier stays ours.** `approval_policy.classify_command` is the
+spine the whole gate hangs from, and a survey of the field found the plumbing
+commoditised and the classification not. Microsoft's Agent Hooks publishes a
+framework-neutral governance contract with conformance tests and five SDKs;
+its Agent Governance Toolkit is MIT and does not classify shell commands at
+all. Three projects do parse shell properly before judging it —
+`fprochazka/bash-classify` (bashlex AST), `OmnyGrid/command_shield` (own typed
+AST), `aryanbhosale/sh-guard` (tree-sitter-bash) — and none returns this
+contract's five classes, each diverging in ways that would need adapting
+anyway. Two of them miss cases this one gets right, including package-manager
+verbs such as `npm add` and `cargo add`. The verdict is to keep the classifier,
+test differentially against those three rather than depend on any of them, and
+borrow Agent Hooks' vocabulary (`allow`/`deny`, with `transform` reserved) so a
+later swap stays open. Note that `bash-classify` reaches its accuracy through
+`bashlex`, which is GPL-3.0-or-later; borrowing code from it is not free.
+
+**The shape.** A new `POST /v1/policy/decide` on the engine answers
+`allow`/`deny`/`ask` with the class, reusing `classify_tool_call`, the
+`[security.approval_policy]` bars and `ApprovalStore` — no second classifier
+and no second broker. On `ask` the row is parked before the answer returns, so
+the cockpit sees it immediately; the hook then races a terminal dialog against
+a poll of that row, and whichever answers first resolves it through the
+approval endpoints that already exist. That race is what "run on its own, watch
+when I want" actually means here: same launcher, two places to answer, one
+store. The hook fails closed — an unreachable or wedged gate blocks, because a
+gate that cannot be asked must never become an allow.
+
+**Scope held deliberately narrow.** The hook goes on `omp-hai` only.
+`[terminals.omp]` exists to run the agent as the owner already has it
+configured, with nothing about that traffic visible to this system, and adding
+a gate there would change what that entry means. `[terminals.claude]` is
+untouched for the same reason. Both are one line to revisit.
+
+**Left open.** `machine/policy/hooks_policy.py` implements Cursor's hook
+contract, has zero callers, and its own docstring admits it ("Callers (not yet
+built)"). It is now the third classifier-shaped thing in the tree and the only
+one nothing runs. It should get a caller or be deleted; if this composition
+ever standardises on someone else's contract it should be the one with
+conformance tests and five SDKs, not one vendor's. The files that would change
+first are `EvolveJarvis/src/openjarvis/server/` for the endpoint,
+`machine/policy/omp_hook.js` for the hook, and `hai-surface/terminals.toml`
+for the launcher argv.
