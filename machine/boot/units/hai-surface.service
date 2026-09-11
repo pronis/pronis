@@ -7,6 +7,14 @@ PartOf=hai.target
 
 [Service]
 Type=exec
+# The cockpit's terminals are spawned from this process, so its environment is
+# the one an agent started there inherits. Context7's MCP plugin builds its
+# Authorization header from CONTEXT7_API_KEY, and context7 refuses an *empty*
+# header with 401 while answering an absent one anonymously — so unset here is a
+# broken documentation lookup in every terminal the page opens. The key is a
+# file mode 0600 outside every repo, like the token above; `-` so a box that has
+# not been given one still starts.
+EnvironmentFile=-%h/.config/hai/context7.env
 ExecStart=%h/Documents/GitHub/hai-os/hai-surface/.venv/bin/hai-surface
 # No dedicated health path (WebSocket-only, README confirms none) — "any" only
 # proves the port accepts a connection and speaks HTTP back (a plain GET gets
