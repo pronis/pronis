@@ -537,6 +537,7 @@ def test_main_skip_output_names_which_condition_stopped_the_job(tmp_path, capsys
     # real reader hits the live hai-context port outside this sandbox: it
     # answers there, spend reads low, and the gate opens instead of blocking.
     monkeypatch.setattr(runner, "TOKEN_FILE", tmp_path / "no-such-token")
+    monkeypatch.setattr(runner, "TOKEN_DIR", tmp_path / "no-such-store")
     _write_dream_toml(tmp_path)
     budget_repo = tmp_path / "budget-job"
     budget_repo.mkdir()
@@ -693,6 +694,7 @@ def test_daily_tokens_spent_missing_key_fails_closed(tmp_path, monkeypatch):
 
 def test_daily_tokens_spent_missing_token_file_fails_closed_without_a_request(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "TOKEN_FILE", tmp_path / "no-such-token")
+    monkeypatch.setattr(runner, "TOKEN_DIR", tmp_path / "no-such-store")
     calls: list = []
     _patch_urlopen(monkeypatch, lambda request, timeout=None: calls.append(request) or _FakeResponse(b"{}"))
     assert read_daily_tokens_spent() == float("inf")

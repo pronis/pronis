@@ -281,5 +281,15 @@ def test_a_needle_the_direct_arm_cannot_answer_is_never_a_regression():
 
 
 def test_main_refuses_to_run_without_a_token_rather_than_running_half_of_it(tmp_path, capsys):
-    assert proxy_ab.main(["--model", "fake", "--token-file", str(tmp_path / "nothing")]) == 2
+    argv = [
+        "--model",
+        "fake",
+        "--token-file",
+        str(tmp_path / "nothing"),
+        # Without this the owner's real per-principal store answers and the run
+        # proceeds, so the refusal under test never fires on a box that has one.
+        "--token-dir",
+        str(tmp_path / "no-store"),
+    ]
+    assert proxy_ab.main(argv) == 2
     assert "no usable token" in capsys.readouterr().err
