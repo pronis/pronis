@@ -38,3 +38,4 @@
 - What arrives on a socket attached to tmux is a screen redraw, not the child's bytes in write order: assert on the accumulated output, never on one frame.
 - The avatar and the cockpit are one GTK window at three sizes, skip-taskbar and skip-pager, so the orb is its only handle: nothing may destroy it (`delete-event` collapses to the orb) and `Restart=on-failure` never brings an exit 0 back.
 - A KDE 5 global shortcut for a command is a khotkeys entry in `~/.config/khotkeysrc` plus `reread_configuration` on `/modules/khotkeys`; a `[services][x.desktop]` block in `kglobalshortcutsrc` and an `X-KDE-Shortcuts=` line register nothing on their own.
+- A systemd user service has no `TERM`, and `tmux attach` under one fails with "open terminal failed: terminal does not support clear" before argv matters; a suite run from a shell inherits a working TERM and never sees it (`hai-surface/src/hai_surface/terminal.py`).
