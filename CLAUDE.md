@@ -40,3 +40,4 @@
 - A KDE 5 global shortcut for a command is a khotkeys entry in `~/.config/khotkeysrc` plus `reread_configuration` on `/modules/khotkeys`; a `[services][x.desktop]` block in `kglobalshortcutsrc` and an `X-KDE-Shortcuts=` line register nothing on their own.
 - A systemd user service has no `TERM`, and `tmux attach` under one fails with "open terminal failed: terminal does not support clear" before argv matters; a suite run from a shell inherits a working TERM and never sees it (`hai-surface/src/hai_surface/terminal.py`).
 - `cockpit/selftest.py`'s `until` returns the last value it polled when it times out, not `None`; a leg that only checks `if not value` reads a never-matching dict as success — re-assert the predicate on what comes back.
+- A test that isolates the token file must isolate the token store too: `TOKEN_FILE`/`--token-file` alone leaves `~/.config/hai/tokens/<principal>` answering, and the fail-closed path under test never runs.
