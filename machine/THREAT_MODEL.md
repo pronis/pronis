@@ -6,6 +6,10 @@ sidecars at `~/Documents/GitHub/hai-*`. Code pointers cite `<repo>/<path>:<line>
 relative to `~/Documents/GitHub`; the old citation root `.wt/evolve` is gone, dropped
 2026-09-04 when the fork left GitHub for Syncthing (`hai-os/RULES.md`).
 
+Sections dated later than that header were added against the tree as it stood on the
+date they name; the last is 2026-09-11, on the command classifier and the coding
+agent's gate.
+
 Two things changed the shape of this document since 2026-09-01. The gateway now runs
 as a service, so its *configuration* — not the code's defaults — decides what is
 enforced. And the sidecars that carry data off this box or bring the outside world
@@ -429,6 +433,111 @@ The owner's position, recorded 2026-09-08: the second machine is his and the lin
 between them is not treated as a boundary, so these are register entries rather than
 findings.
 
+## The command classifier and the coding agent, measured 2026-09-11
+
+Everything in the section above turns on one function. `ApprovalGate` decides whether
+to park a call by asking what class the call belongs to, and for a shell command that
+answer comes from `classify_command`
+(`EvolveJarvis/src/openjarvis/security/approval_policy.py:169`). It is the only place
+in the composition that reads a command line and says what it does. This section
+records how it works, what was wrong with it, what is now tested, and the one surface
+that reaches it from outside the engine.
+
+**The contract.** A command reduces to one of five classes — read, write, network,
+install, destructive — ordered by `_RANK` (`:40`). `rank()` maps an unknown class to
+`write`, so a name nobody anticipated is never cheaper than a write. A trust context
+carries a bar, and `auto_approved` (`:388`) runs the call unasked when its class ranks
+at or below that bar; everything above it parks for the owner. The bars are not
+written by hand: `hai-os/background/trust.py` holds `TRUST_TABLE`, and `security_toml`
+renders the `[security.approval_policy]` block the installer writes. Live today:
+interactive `write`, autonomous `write`, headless `read`. `install` is the exception
+to the ordering — it never auto-approves at any bar, and a remembered "always allow"
+does not cover it either.
+
+**Aggregation is by maximum, across every way a shell can hide a second command.**
+`_split_segments` (`:126`) cuts the line on `|`, `||`, `&&`, `;`, newline and a
+backgrounding `&`, and `classify_command` takes the highest class of the pieces. A
+wrapper — `sudo`, `env`, `nohup`, `time`, `nice`, `ionice`, `timeout`, `xargs`,
+`busybox`, `setsid`, `command`, `exec` and the rest of `_WRAPPERS` (`:80`) — is
+unwrapped and the command inside it is classified instead. `sh -c`, `bash -c` and
+`eval` classify their argument as a command in its own right, as does the body of a
+`find -exec` clause.
+
+**Four live auto-approve holes, found and closed 2026-09-11.** At the bar the box
+actually runs, each of these classified low enough to run with nobody asked:
+
+| Command | Classified | Should be |
+|---|---|---|
+| `bash -c 'cd /tmp; rm -rf *'` | write | destructive |
+| `sudo -u root rm -rf /tmp/x` | write | destructive |
+| `nice -n 10 rm -rf x` | write | destructive |
+| `timeout -s KILL 5 rm -rf x` | write | destructive |
+| `find . -exec sh -c "rm -rf /" \;` | read | destructive |
+
+Two root causes, both single-point. The segment splitter was a regular expression over
+the raw line, so a separator inside quotes cut the command in the wrong place and the
+destructive half was never seen as a command; it is now a character scanner that
+tracks quoting and escapes. And wrapper unwrapping passed everything after the wrapper
+name to the classifier, so the wrapper's own options were read as the command —
+`-n`, `-u root`, `-s KILL` — and the real command behind them was skipped.
+`_strip_wrapper_options` (`:206`) now drops leading flags, consuming a value for the
+flags that take one, per wrapper. A wrapper left with nothing but flags classifies as
+`write` rather than as its default, because an unparsed line is not a safe line.
+
+**The corpus is the check.** `EvolveJarvis/tests/security/test_classify_command_corpus.py`
+holds 228 passing cases and 13 strict `xfail`s. The xfails are the point: each is a
+command where this classifier still disagrees with what the field's parser-based
+classifiers do, recorded rather than hidden, and strict so that fixing one without
+moving it out of the list fails the suite. `curl … | sh` is among them, and it is
+blocked on the `install` question (`hai-os/DECISIONS.md` D.16).
+
+**What the classifier does not defend against.** It reads a command line; it does not
+execute one. A command that computes itself defeats it — `echo <base64> | base64 -d |
+sh` classifies as `write`, not `destructive`, because there is no destructive token to
+read. That is a floor, not a catch: write is above the `read` bar the headless lane
+runs at but at or below the bar the interactive and autonomous lanes run at, so on
+this box such a command runs unasked. Closing it needs execution-time enforcement
+(a syscall filter, a container) and not a better parser, and nothing here has one.
+
+**The coding agent is the surface that reaches all of this from outside.** The surface
+gateway's `/terminal` launches programs by key from `hai-surface/terminals.toml`, and
+three of its seven entries are coding agents: `claude`, `omp` and `omp-hai`. (The
+seventh, a login shell, is dropped from the table entirely unless
+`HAI_TERMINAL_SHELL=1` is set in the gateway's own environment, so the standing
+allowlist is six.) The boundary there is one bit at spawn time: the client names a
+key, never a command line. After the program starts, what it may do
+is governed by that program's own prompt and its own permission mode — which the owner
+runs in bypass, deliberately, because the frontier models he drives are good enough for
+it. The allowlist's own comment states the premise that makes a stolen token
+survivable — "every other launcher above is a program that asks the owner before each
+command" — and bypass mode is precisely the removal of that premise.
+
+`omp` and `omp-hai` are the same binary with the same tools and the same reach; the
+only difference between them is which model answers, and `omp-hai` is the local 4B one.
+That is exactly the case where "the model is good enough to be trusted unasked" stops
+holding, and it is the one that was running ungoverned.
+
+`machine/policy/omp_hook.js` closes that without costing the terminal interface. omp's
+hook API fires `tool_call` at argument-preparation time, before its own approval gate,
+and a hook may return `{block, reason}`. The hook posts the proposed call to
+`<HAI_POLICY_URL>/v1/policy/decide` with the composition's bearer token and acts on the
+verdict: `allow` returns nothing and the call proceeds, `deny` blocks it with the
+engine's own reason, and `ask` parks a real `PendingAction` in the engine and races a
+poll of that row against a confirmation prompt in the terminal, writing a terminal
+answer back through `/v1/approvals/<id>/approve|deny`. So the same queue the owner
+already watches holds the coding agent's questions, whichever way he answers them. It
+fails closed on nine paths, including a write-back that does not land: an answer the
+engine never recorded is not an answer. The hook is pinned in the launcher's argv, so
+the agent cannot drop its own gate — dropping it would mean editing `terminals.toml`,
+which is the boundary itself.
+
+**None of it is live, on purpose.** The endpoint sits behind
+`security.policy_decide_endpoint` (default false) and `HAI_POLICY_URL` is set nowhere,
+so the hook blocks every tool call rather than failing open. It stays that way until
+the engine's own API stops answering unauthenticated requests, which is D.17 and is the
+owner's decision, because a gate in front of an API anything on the box can answer
+directly is an appearance of a control and not a control.
+
 ## Sources read
 
 - `EvolveJarvis` @ `3e850fd0` (2026-09-07), read-only:
@@ -446,5 +555,12 @@ findings.
   (2026-09-05 to 2026-09-07), `background/{README.md,trust.py,runner.py}`,
   `machine/contracts/test_approval_preset_reaches_the_gate.py`,
   `machine/install/install.sh`.
+- 2026-09-11, for the classifier section:
+  `EvolveJarvis/src/openjarvis/security/approval_policy.py` and
+  `tests/security/test_classify_command_corpus.py` (228 passed, 13 xfailed),
+  `EvolveJarvis/src/openjarvis/server/approval_routes.py`, `hai-os/background/trust.py`,
+  `hai-os/machine/policy/{omp_hook.js,test_omp_hook.py}` (14 passed),
+  `hai-os/hai-surface/terminals.toml`, `hai-os/machine/policy/classifier-survey.md`,
+  and `hai-os/DECISIONS.md` D.15-D.17.
 - Live state, 2026-09-07: `~/.openjarvis/config.toml`, and `systemctl --user`
   enabled/active state for `hai.target`, gateway, context and senses.

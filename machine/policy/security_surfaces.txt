@@ -21,6 +21,16 @@ EvolveJarvis/src/openjarvis/agents/tool_resolver.py
 EvolveJarvis/src/openjarvis/engine/_discovery.py
 EvolveJarvis/tests/security/*.py
 
+# --- the engine's HTTP edge: who may answer a parked approval, who may ask the
+#     policy a question, and what authenticates either (D.17) ---
+EvolveJarvis/src/openjarvis/server/approval_routes.py
+EvolveJarvis/src/openjarvis/server/auth_middleware.py
+EvolveJarvis/src/openjarvis/server/app.py
+
+# --- hai-surface: the launcher allowlist is the coding agents' whole boundary,
+#     including the argv that pins each one's policy hook (D.15) ---
+hai-surface/terminals.toml
+
 # --- hai-context: the egress fence, its filter argument, its ledger and auth ---
 hai-context/src/hai_context/egress.py
 hai-context/src/hai_context/scroll.py
