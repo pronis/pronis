@@ -42,3 +42,5 @@
 - `cockpit/selftest.py`'s `until` returns the last value it polled when it times out, not `None`; a leg that only checks `if not value` reads a never-matching dict as success — re-assert the predicate on what comes back.
 - A test that isolates the token file must isolate the token store too: `TOKEN_FILE`/`--token-file` alone leaves `~/.config/hai/tokens/<principal>` answering, and the fail-closed path under test never runs.
 - The engine routes chat by model name, so a request must carry a name its `MultiEngine` owns; `/v1/info` answers with the running backend, `/v1/models` leaves it out.
+- tmux's `session_activity` does not move with pane output; `window_activity` does, and it is what tells a working terminal from one sitting at its prompt (`hai-surface/src/hai_surface/terminal.py`).
+- The engine authenticates only with a credential to check: `require_auth = true` without `OPENJARVIS_TOKEN_DIR` on `hai-gateway.service` makes every `/v1/*` path 401, its own callers included.
