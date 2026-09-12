@@ -100,6 +100,10 @@ def test_security_toml_parses_and_its_bars_are_the_dial_table():
         assert (bars.interactive, bars.autonomous, bars.headless) == expected[dial]
         # ACP requests are judged in the autonomous context, never as the owner at a TTY.
         assert parsed["acp"]["permissions"] == {"enabled": True, "context": "autonomous"}
+        # D.17: an engine that answers /v1/approvals/<id>/approve to anyone has
+        # no gate at all, whatever the bars above say. Every dial writes both.
+        assert parsed["security"]["require_auth"] is True
+        assert parsed["security"]["policy_decide_endpoint"] is True
 
 
 @pytest.mark.parametrize("dial", list(Dial))
@@ -124,6 +128,8 @@ def test_security_toml_round_trips_through_the_real_config_loader(dial, tmp_path
         bars.headless,
     )
     assert cfg.acp.permissions.enabled is True
+    assert cfg.security.require_auth is True
+    assert cfg.security.policy_decide_endpoint is True
     assert cfg.acp.permissions.context == "autonomous"
     # Both default false in the fork and neither varies with the dial: a fresh
     # box is safe before anyone tunes it, and MCP results from a server running

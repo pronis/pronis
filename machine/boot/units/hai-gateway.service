@@ -26,6 +26,13 @@ Environment=HAI_MEMORYFIELD_ROOT=%h/.local/state/hai/memoryfield
 # import then fails as a startup warning — silently, since load_plugins never
 # treats one as fatal. Creating it here costs one stat on every other start.
 ExecStartPre=/bin/sh -c 'test -f %h/.local/state/hai/anneal/memory.db || { mkdir -p %h/.local/state/hai/anneal && %h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db --project-name "HAI OS" init; }'
+# The per-principal store the installer writes, one secret per caller. `jarvis
+# serve` reads it here (OPENJARVIS_TOKEN_DIR, else [server.auth] token_dir) and
+# authenticates each caller by the file its secret came from, so an approval
+# answered over the API is answered by a named principal. With
+# `require_auth = true` in the engine config and no store, every /v1/* path
+# would 401 instead — this line is what makes that flag survivable (D.17).
+Environment=OPENJARVIS_TOKEN_DIR=%h/.config/hai/tokens
 # LlamaCppEngineConfig has no api_key field: the engine reads the bearer for
 # its base_url from LLAMACPP_API_KEY. Read from the gateway's own token file at
 # start — an assignment, never an argument, so the secret is never in argv.

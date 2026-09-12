@@ -15,7 +15,13 @@ Type=exec
 # file mode 0600 outside every repo, like the token above; `-` so a box that has
 # not been given one still starts.
 EnvironmentFile=-%h/.config/hai/context7.env
-ExecStart=%h/Documents/GitHub/hai-os/hai-surface/.venv/bin/hai-surface
+# The engine refuses unauthenticated /v1/* calls since D.17, and this sidecar is
+# its only caller: the events socket, the pending list, the approve/deny write
+# and chat completions all send HAI_SURFACE_UPSTREAM_KEY when it is set and
+# nothing when it is not. Read from this principal's own token file at start —
+# an assignment, never an argument, so the secret is never in argv — with the
+# pre-migration shared token as the fallback, the shape hai-gateway uses.
+ExecStart=/bin/sh -c 'export HAI_SURFACE_UPSTREAM_KEY="$(cat %h/.config/hai/tokens/surface 2>/dev/null || cat %h/.config/hai/token)"; exec %h/Documents/GitHub/hai-os/hai-surface/.venv/bin/hai-surface'
 # No dedicated health path (WebSocket-only, README confirms none) — "any" only
 # proves the port accepts a connection and speaks HTTP back (a plain GET gets
 # a 4xx from a WS-only endpoint, which still means the process is alive).

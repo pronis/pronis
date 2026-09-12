@@ -151,6 +151,18 @@ def security_toml(dial: Dial) -> str:
     added here, stdio alone will exempt it. Adding one is the moment to weigh
     this line again, not a detail of that server's own config.
 
+    `require_auth` and `policy_decide_endpoint` are the 2026-09-11 pair, and
+    they are written here rather than defaulted on in the fork because the fork
+    defaults preserve upstream and these change what a bare `create_app` does.
+    Without the first, an engine with no `[server.auth] api_key` attaches no
+    auth middleware at all and every `/v1/*` path answers any process on the
+    box — `/v1/approvals/{id}/approve` included, so the party being gated can
+    answer its own gate (THREAT_MODEL, D.17). With it, a missing credential is
+    a 401 instead, and the gateway unit names the per-principal token store so
+    there is a credential to present. The second opens `/v1/policy/decide`,
+    which is how a coding agent's pre-tool hook reaches these same bars; it is
+    useless without the first, and unsafe without it.
+
     `sink_policy_asks` is the other loosening, and the owner's own call
     (D.14): upstream refuses a sink-policy hit outright, and here it becomes a
     question instead. It refuses exactly as before when the answer is no, when
@@ -165,6 +177,8 @@ def security_toml(dial: Dial) -> str:
         "taint_tracking = true\n"
         "trust_local_mcp = true\n"
         "sink_policy_asks = true\n"
+        "require_auth = true\n"
+        "policy_decide_endpoint = true\n"
         "\n"
         "[security.approval_policy]\n"
         "enabled = true\n"

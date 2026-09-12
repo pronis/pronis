@@ -363,6 +363,26 @@ else
     note "so an anneal recall widens the turn's taint set. Add this under [security]:"
     note "    trust_local_mcp = true"
   fi
+  # A config written before 2026-09-11 has neither of these: without the first
+  # the engine attaches no auth middleware at all and any process on the box can
+  # answer the approval that was gating it (D.17); the second is what lets a
+  # coding agent's pre-tool hook ask these same bars, and is useless alone.
+  if grep -q '^require_auth' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already sets require_auth — unchanged"
+  else
+    note "$ENGINE_CONFIG does not set require_auth — with no api_key the engine"
+    note "serves every /v1/* path to any local process, /v1/approvals/<id>/approve"
+    note "included. Add this under [security], then restart hai-gateway:"
+    note "    require_auth = true"
+  fi
+  if grep -q '^policy_decide_endpoint' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already sets policy_decide_endpoint — unchanged"
+  else
+    note "$ENGINE_CONFIG does not set policy_decide_endpoint — a coding agent's"
+    note "pre-tool hook has no gate to ask, so the omp-hai launcher blocks every"
+    note "tool call. Add this under [security] (with require_auth, never alone):"
+    note "    policy_decide_endpoint = true"
+  fi
   if grep -q '^\[channel\.identity\]' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already has a [channel.identity] section — unchanged"
   else
