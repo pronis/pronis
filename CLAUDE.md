@@ -44,3 +44,6 @@
 - The engine routes chat by model name, so a request must carry a name its `MultiEngine` owns; `/v1/info` answers with the running backend, `/v1/models` leaves it out.
 - tmux's `session_activity` does not move with pane output; `window_activity` does, and it is what tells a working terminal from one sitting at its prompt (`hai-surface/src/hai_surface/terminal.py`).
 - The engine authenticates only with a credential to check: `require_auth = true` without `OPENJARVIS_TOKEN_DIR` on `hai-gateway.service` makes every `/v1/*` path 401, its own callers included.
+- The box's own voice is hai-voice's long-lived `--speak` process (JSON lines in, `spoke`/`stopped` out); a barge-in is a `{"stop": true}` line, never a kill, because reloading Kokoro costs seconds.
+- A `pacat` write only fills the server's buffer: `drain()` waits the audio out, `stop()` kills the player, and a caller that exits without either cuts its own tail off.
+- Kokoro's G2P loads spaCy's `en_core_web_sm` by name, so hai-voice's live group names it as a wheel URL; `uv sync` there needs `UV_PROJECT_ENVIRONMENT=.venv-live` or it fills the lean `.venv` instead.
