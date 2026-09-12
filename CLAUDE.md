@@ -41,3 +41,4 @@
 - A systemd user service has no `TERM`, and `tmux attach` under one fails with "open terminal failed: terminal does not support clear" before argv matters; a suite run from a shell inherits a working TERM and never sees it (`hai-surface/src/hai_surface/terminal.py`).
 - `cockpit/selftest.py`'s `until` returns the last value it polled when it times out, not `None`; a leg that only checks `if not value` reads a never-matching dict as success — re-assert the predicate on what comes back.
 - A test that isolates the token file must isolate the token store too: `TOKEN_FILE`/`--token-file` alone leaves `~/.config/hai/tokens/<principal>` answering, and the fail-closed path under test never runs.
+- The engine routes chat by model name, so a request must carry a name its `MultiEngine` owns; `/v1/info` answers with the running backend, `/v1/models` leaves it out.
