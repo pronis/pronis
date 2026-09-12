@@ -531,12 +531,32 @@ engine never recorded is not an answer. The hook is pinned in the launcher's arg
 the agent cannot drop its own gate — dropping it would mean editing `terminals.toml`,
 which is the boundary itself.
 
-**None of it is live, on purpose.** The endpoint sits behind
-`security.policy_decide_endpoint` (default false) and `HAI_POLICY_URL` is set nowhere,
-so the hook blocks every tool call rather than failing open. It stays that way until
-the engine's own API stops answering unauthenticated requests, which is D.17 and is the
-owner's decision, because a gate in front of an API anything on the box can answer
-directly is an appearance of a control and not a control.
+**Switched on the same evening, after the API was closed.** The order mattered: a gate
+in front of an API anything on the box can answer directly is an appearance of a control
+and not a control, so D.17 had to be settled first. The owner settled it on 2026-09-12,
+and three things landed together, because any one alone leaves the box refusing itself:
+
+- `background/trust.py` writes `require_auth = true` and `policy_decide_endpoint = true`
+  under `[security]`, for every dial. The fork's own defaults stay upstream's — flipping
+  them there changes what a bare `create_app` does for every install, and 52 of upstream's
+  own server tests with it — so the composition turns them on where it already turns on
+  taint tracking and the approval bars.
+- `hai-gateway.service` sets `OPENJARVIS_TOKEN_DIR` to `~/.config/hai/tokens`, so the
+  engine has the per-principal store to check a caller against and records which principal
+  answered an approval.
+- `hai-surface.service` exports that sidecar's own secret as `HAI_SURFACE_UPSTREAM_KEY`.
+  Its four call sites already sent a bearer whenever one was set; nothing had ever set it.
+
+`HAI_POLICY_URL` is named in the launcher's own `env` block, beside the `--hook` argv it
+belongs to.
+
+**Measured after the restart, 2026-09-12.** `/v1/models` with no header answers 401, with
+a wrong bearer 401, with the surface principal's token 200; `/health` stays 200 and the
+surface gateway's own poll of `/v1/approvals/pending` answers 200. Against
+`/v1/policy/decide` as that principal: `ls -la` allowed as read, `rm -rf /tmp/x` and
+`nice -n 10 rm -rf /tmp/x` both parked as destructive above the autonomous bar — the
+second being the wrapper case that classified as `write` this morning. Both probe rows
+were denied afterwards, so the owner's queue holds nothing from this test.
 
 ## Sources read
 

@@ -859,8 +859,9 @@ ordered by; it does not open the taxonomy. The file that would change first is
 
 ### D.17 The engine's own API is open to every local process
 
-Found 2026-09-11 while wiring the coding agent's gate. Not fixed — the fix has
-a trade in it that is the owner's to make.
+Found 2026-09-11 while wiring the coding agent's gate. **Settled and closed
+2026-09-12**: the owner chose to authenticate, and the closing note at the end
+of this entry records what that took and what it now measures.
 
 **What was measured.** `jarvis serve` listens on 127.0.0.1:8000 and publishes 94
 routes. A request with no `Authorization` header answers 200. A request with a
@@ -920,10 +921,37 @@ what is missing is one line supplying it the engine's key, from
 because the engine's key is one more principal secret and not a copy of the
 sidecars'.
 
-**Until it is settled,** nothing built for D.15 is live: the endpoint stays
+**Until it was settled,** nothing built for D.15 was live: the endpoint stayed
 behind `security.policy_decide_endpoint` (default false) and the omp hook
-blocks every call because `HAI_POLICY_URL` is unset. That is the correct state.
-Shipping the gate on top of an API anything can answer would buy the appearance
-of a control and not the control. The files that would change first are
-`EvolveJarvis/src/openjarvis/server/app.py` for the middleware condition and
-`machine/install/install.sh` for whatever supplies the key.
+blocked every call because `HAI_POLICY_URL` was unset. That was the correct
+state. Shipping the gate on top of an API anything can answer would have bought
+the appearance of a control and not the control.
+
+**Closed 2026-09-12, the second option.** The owner's call was to authenticate,
+so hai-surface stays the engine's one caller and presents a principal secret of
+its own. What that took:
+
+- The fork's `require_auth` default stays `false`, deliberately. Flipping it
+  there changes what a bare `create_app` does for every install, upstream's
+  included — measured, 52 of upstream's own server tests go red on it — and
+  this fork's rule is that its defaults preserve upstream. The composition
+  turns it on instead, in `background/trust.py`'s `security_toml`, which is the
+  one place the installer reads and where taint tracking and the approval bars
+  are already turned on.
+- `hai-gateway.service` sets `OPENJARVIS_TOKEN_DIR`, so the engine checks
+  callers against the per-principal store rather than one shared key, and
+  records which principal answered an approval.
+- `hai-surface.service` exports `HAI_SURFACE_UPSTREAM_KEY` from
+  `~/.config/hai/tokens/surface`, the variable its four call sites had always
+  read and nothing had ever set.
+- `install.sh` grew the two greps an already-installed box needs, under the
+  contract test that anchors those checks on the emitted TOML.
+
+Measured after the restart: no header 401, wrong bearer 401, surface's token
+200, `/health` 200, and `/v1/policy/decide` classifying a wrapped `rm -rf` as
+destructive and parking it. The split survives — the engine's key is one more
+principal secret, not a copy handed to eight callers.
+
+**What it does not close.** The WebSocket handshake still knows only the shared
+key, so `/v1/agents/events` stays open on a token-only install; that is its own
+entry when someone takes it.

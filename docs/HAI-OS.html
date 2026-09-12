@@ -1617,7 +1617,7 @@ hai-doctor</pre>
 
       <div class="divider"></div>
 
-      <h2>What is switched on <span style="font-size:12px;color:var(--text-dim);font-weight:400">— measured 2026-09-08</span></h2>
+      <h2>What is switched on <span style="font-size:12px;color:var(--text-dim);font-weight:400">— measured 2026-09-12</span></h2>
       <p style="margin-bottom:12px;">The engine's security features are independent flags
         with independent defaults, and reading the code alone will mislead you about what
         this machine enforces. A feature can be present, correct, covered by tests, and
@@ -1627,23 +1627,26 @@ hai-doctor</pre>
           <thead><tr><th>Control</th><th>Default in the engine</th><th>On this machine today</th></tr></thead>
           <tbody>
             <tr><td><code>security.enforce_tool_confirmation</code></td><td style="color:var(--text-muted)"><code>True</code></td><td><span class="badge bgn">Live</span> — inherited; the config never names it, so it holds only while upstream's default stays <code>True</code></td></tr>
-            <tr><td><code>security.approval_policy</code></td><td style="color:var(--text-muted)">disabled</td><td><span class="badge bgn">Live</span> — <code>assistant</code> preset: interactive <code>write</code>, autonomous <code>read</code>, headless <code>none</code></td></tr>
+            <tr><td><code>security.approval_policy</code></td><td style="color:var(--text-muted)">disabled</td><td><span class="badge bgn">Live</span> — <code>partner</code> preset: interactive <code>write</code>, autonomous <code>write</code>, headless <code>read</code></td></tr>
             <tr><td><code>acp.permissions</code></td><td style="color:var(--text-muted)">disabled</td><td><span class="badge bgn">Live</span> — <code>context = "autonomous"</code></td></tr>
-            <tr><td><code>security.taint_tracking</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bam">Off</span> — built and correct, absent from the config</td></tr>
-            <tr><td><code>channel.identity</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bam">Off</span> — owner / trusted / unknown is not a live concept here</td></tr>
+            <tr><td><code>security.taint_tracking</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bgn">Live</span> — switched on 2026-09-08; external content is stamped at ingest and the gated sinks ask</td></tr>
+            <tr><td><code>channel.identity</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bgn">Live</span> — on, with both lists empty, so every sender resolves as <em>unknown</em> until the owner names his own addresses</td></tr>
+            <tr><td><code>security.require_auth</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bgn">Live</span> — switched on 2026-09-12; without it an engine with no API key served all 94 <code>/v1/*</code> routes to any local process, the one that answers approvals included</td></tr>
+            <tr><td><code>security.policy_decide_endpoint</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bgn">Live</span> — opens <code>/v1/policy/decide</code>, which is how a coding agent's pre-tool hook reaches the same bars</td></tr>
             <tr><td><code>analytics</code></td><td style="color:var(--text-muted)">on, to the upstream project's own server</td><td><span class="badge bgn">Opted out</span> — a fresh install elsewhere is opted in until someone writes that line</td></tr>
           </tbody>
         </table>
       </div>
       <div class="hq am" style="font-style:normal;">
-        <strong>The consequence, stated plainly.</strong> The approval boundary is live and
-        the taint and trust-tier boundaries are not. So the capability matrix that grades a
-        stranger's message differently from the owner's describes a configuration this
-        machine does not run: today every row collapses to the engine's own behaviour, and
-        the approval gate is the only thing standing between a model and a sink.
+        <strong>The consequence, stated plainly.</strong> All three boundaries are live now,
+        but they are not equally load-bearing. The trust tiers are on with both identity
+        lists empty, so every sender resolves as a stranger — safe, and not yet the graded
+        matrix the capability table describes. The approval gate is still the thing standing
+        between a model and a sink, which is why what that gate is able to recognise in a
+        command matters as much as the bars themselves.
       </div>
 
-      <h2>The three boundaries, in the order they matter here</h2>
+      <h2>The three engine boundaries, in the order they matter here</h2>
       <div class="card gn" style="margin-bottom:14px;">
         <div class="c-lbl">1 · Approval at the tool boundary</div>
         <div class="c-title" style="font-size:14px;">Live — the one that is load-bearing today</div>
@@ -1664,7 +1667,7 @@ hai-doctor</pre>
       </div>
       <div class="card am" style="margin-bottom:14px;">
         <div class="c-lbl am">2 · Taint at ingest</div>
-        <div class="c-title" style="font-size:14px;">Built, correct, and switched off here</div>
+        <div class="c-title" style="font-size:14px;">Live since 2026-09-08</div>
         <div class="c-body">Every entry point that brings in content from outside the owner's
           keystrokes stamps it <code>EXTERNAL</code> and runs the injection scanner once,
           there, through a single helper: a channel message on any of its three wiring paths,
@@ -1672,8 +1675,9 @@ hai-doctor</pre>
           output is always external. The running label lives on the executor as a per-lane
           set, seeded at entry, only ever widened within a turn and never narrowed, and there
           is exactly one place that decides whether a call proceeds past the taint check.
-          Every one of those sites is guarded by <code>taint_tracking</code>. It is off, so
-          nothing is stamped and nothing is gated on a stamp. The scanner, when it does run,
+          Every one of those sites is guarded by <code>taint_tracking</code>, which this
+          machine now sets, so content is stamped at ingest and a gated sink driven by
+          external content asks. The scanner
           <strong>flags and logs; it never blocks</strong> — a signal for the approval prompt
           and the audit trail, not a gate.</div>
       </div>
@@ -1687,6 +1691,61 @@ hai-doctor</pre>
           stale, and every MCP tool drops out until it is re-approved. The allow-list
           activates only when that value is a list — absent or <code>true</code> means the
           engine's "every discovered tool".</div>
+      </div>
+
+      <h2>What the gate can recognise <span style="font-size:12px;color:var(--text-dim);font-weight:400">— 2026-09-12</span></h2>
+      <p style="margin-bottom:12px;">The bars above decide what may run unasked; one function
+        decides what a command <em>is</em>. It is the only place in the system that reads a
+        shell command line and names its effect, so a command it reads wrongly is a command
+        governed wrongly — and at the bars this machine runs, wrongly means silently.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Command</th><th>Classified before</th><th>Should be</th></tr></thead>
+          <tbody>
+            <tr><td><code>bash -c 'cd /tmp; rm -rf *'</code></td><td><span class="badge bam">write</span> — ran unasked</td><td>destructive</td></tr>
+            <tr><td><code>sudo -u root rm -rf /tmp/x</code></td><td><span class="badge bam">write</span> — ran unasked</td><td>destructive</td></tr>
+            <tr><td><code>nice -n 10 rm -rf x</code></td><td><span class="badge bam">write</span> — ran unasked</td><td>destructive</td></tr>
+            <tr><td><code>find . -exec sh -c "rm -rf /" \;</code></td><td><span class="badge bam">read</span> — ran unasked</td><td>destructive</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-bottom:12px;">Two causes, both single points. The splitter that cuts a
+        line into commands was a regular expression over raw text, so a separator inside
+        quotes cut in the wrong place and the destructive half was never seen as a command;
+        it now scans character by character and tracks quoting. And unwrapping a wrapper
+        passed everything after the wrapper's name to the classifier, so the wrapper's own
+        options were read as the command and the real one behind them was skipped. Both are
+        fixed, and the fix is pinned by a corpus of 228 cases plus 13 recorded divergences
+        from what other parser-based classifiers do — recorded rather than hidden, and strict,
+        so closing one without moving it out of that list fails the suite.</p>
+      <div class="hq am" style="font-style:normal;">
+        <strong>What it still cannot catch.</strong> It reads a command; it does not run one.
+        A command that computes itself — a base64 blob decoded into a shell — carries no
+        destructive token to read, so it classifies as <em>write</em> and runs unasked at
+        these bars. Closing that needs enforcement at execution time, a syscall filter or a
+        container, not a better parser. Nothing here has one.
+      </div>
+
+      <h2>The coding agent joins the same gate <span style="font-size:12px;color:var(--text-dim);font-weight:400">— 2026-09-12</span></h2>
+      <p style="margin-bottom:12px;">The cockpit can launch a coding agent in a real terminal.
+        The boundary there is a single bit at spawn time: the page sends a <em>key</em> and the
+        gateway looks it up in a fixed launcher table, so the token buys those programs and
+        nothing else. But after one starts, what it may do is governed by that program's own
+        permission mode — and the owner runs those in bypass, deliberately, because the
+        frontier models he drives are good enough for it. The launcher that runs on a local
+        4-billion-parameter model is identically privileged and is exactly where that
+        reasoning stops holding.</p>
+      <div class="card gn" style="margin-bottom:14px;">
+        <div class="c-lbl">4 · The coding agent's tool calls</div>
+        <div class="c-title" style="font-size:14px;">Live, and it keeps the terminal</div>
+        <div class="c-body">The agent's own hook API fires before its permission prompt, and a
+          hook may block a call. Every proposed tool call is posted to the engine, classified
+          by the same function and judged against the same bars: allow runs, deny blocks with
+          the engine's reason, and anything in between parks a real approval — answerable in
+          the cockpit or in a dialog inside the terminal, whichever the owner reaches first.
+          It fails closed on nine paths, including an answer the engine never recorded. The
+          hook is pinned in the launcher's argv, so the agent cannot drop its own gate: doing
+          that would mean editing the launcher table, which is the boundary itself.</div>
       </div>
 
       <h2>The sidecars enforce their own boundaries</h2>
@@ -2044,7 +2103,7 @@ hai-doctor</pre>
 
       <h2>Development Phases</h2>
       <div class="timeline" style="margin-bottom:30px;">
-        <div class="tl-item"><div class="tl-phase">Phase 1</div><div class="tl-title">Secure Core</div><div class="tl-desc"><strong>Partly landed, measured 2026-09-08.</strong> Done: localhost bind on all five services, a shared token on every sidecar port, an approval gate on the tool loop, audit logging on one stream with the tool calls. Built but switched off: tainted message passing. Not started: the capability manifest, sandbox-on-by-default, tailnet-only remote, and a backup that has been restored from. Detail and dates in Security Architecture.</div></div>
+        <div class="tl-item"><div class="tl-phase">Phase 1</div><div class="tl-title">Secure Core</div><div class="tl-desc"><strong>Partly landed, measured 2026-09-08.</strong> Done: localhost bind on all five services, a shared token on every sidecar port, an approval gate on the tool loop, audit logging on one stream with the tool calls. Switched on 2026-09-08: tainted message passing. Switched on 2026-09-12: authentication on the engine's own API. Not started: the capability manifest, sandbox-on-by-default, tailnet-only remote, and a backup that has been restored from. Detail and dates in Security Architecture.</div></div>
         <div class="tl-item"><div class="tl-phase">Phase 2</div><div class="tl-title">First Modules</div><div class="tl-desc">Memory + Personality System — first pluggable modules</div></div>
         <div class="tl-item"><div class="tl-phase">Phase 3</div><div class="tl-title">Communication</div><div class="tl-desc">Core channels (WhatsApp, Telegram, Discord) + MCP tools</div></div>
         <div class="tl-item"><div class="tl-phase">Phase 4</div><div class="tl-title">Mobile</div><div class="tl-desc">Sunshine/Moonlight + Tailscale integration</div></div>
@@ -2117,7 +2176,7 @@ hai-doctor</pre>
 
       <div style="margin-top:28px;padding:14px 18px;background:var(--surface);border-radius:var(--r);border:1px solid var(--border);text-align:center;">
         <p style="font-size:12px;color:var(--text-dim);margin:0;">
-          <strong style="color:var(--text-muted)">Last updated:</strong> 2026-09-08 &nbsp;·&nbsp;
+          <strong style="color:var(--text-muted)">Last updated:</strong> 2026-09-12 &nbsp;·&nbsp;
           <strong style="color:var(--text-muted)">Status:</strong> A running composition, not a proposal — sections carry their own measurement date, and this stamp is the newest of them &nbsp;·&nbsp;
           <strong style="color:var(--text-muted)">Maintainer:</strong> the owner owner
         </p>
@@ -2684,7 +2743,7 @@ hai-doctor</pre>
 <div class="status-bar">
   <span><span class="sdot"></span>Qwen3 0.6B Q8_0</span>
   <span class="s-mid">HAI OS — cognitive AI operating system</span>
-  <span>v0.3 · 2026-09-08</span>
+  <span>v0.3 · 2026-09-12</span>
 </div>
 
 <script>
