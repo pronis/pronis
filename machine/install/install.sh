@@ -248,7 +248,15 @@ note "engine config: $ENGINE_CONFIG"
 # 2026-09-08 with a store of its own under XDG state, which the gateway unit
 # creates and points the plugin at — never the owner's, which their editor's
 # own anneal server is holding open.
-PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin"]'
+PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
+# Registering a tool is not offering it. `ToolRegistry.register` puts a tool in
+# the process; `cli/serve.py::_resolve_allowed_tools` decides what the agent is
+# handed, and with no [tools] section it falls back to its own default
+# ({think, calculator, web_search}). With all three plugins loaded and all three
+# tools registered, the engine still answered "I cannot call the notify tool
+# because it is not available in my current toolset" (2026-09-14). This list
+# replaces that default rather than extending it, so the defaults are named again.
+ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code"]'
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '
@@ -278,6 +286,9 @@ host = \"$PROXY\"
 # SYSTEM.md's how-it-enters cells for both name this module list. modules
 # alone does nothing for the channel: serve() also needs [channel] below,
 # or _resolve_channel returns None and the senses queue never drains.
+[tools]
+enabled = $ENABLED_TOOLS
+
 [plugins]
 modules = $PLUGIN_MODULES
 
@@ -306,6 +317,15 @@ else
     note "Add this to it by hand, then re-run:"
     note "    [engine.llamacpp]"
     note "    host = \"$PROXY\""
+  fi
+  if grep -q '^\[tools\]' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already has a [tools] section — unchanged"
+  else
+    note "$ENGINE_CONFIG exists and has no [tools] section — not overwritten."
+    note "Without one the agent is offered the engine's default three tools only,"
+    note "and research/notify/code are registered but never reachable. Add:"
+    note "    [tools]"
+    note "    enabled = $ENABLED_TOOLS"
   fi
   if grep -q '^\[plugins\]' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already has a [plugins] section — unchanged"

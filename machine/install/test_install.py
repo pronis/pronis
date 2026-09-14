@@ -229,6 +229,50 @@ def test_an_already_installed_box_keeps_its_shared_token_as_the_gateways(box: di
             assert (tokens_dir / principal).read_text(encoding="utf-8") != existing
 
 
+def test_the_written_config_offers_the_composition_its_own_tools(box: dict) -> None:
+    # Registering a tool and offering it to the agent are two different gaps, and
+    # only the second one is this file. With all three plugins loaded and all
+    # three tools in ToolRegistry, the engine still answered "I cannot call the
+    # notify tool because it is not available in my current toolset": with no
+    # [tools] section, serve.py hands the agent its own default three and nothing
+    # else. The fresh config has to close both gaps at once.
+    make_checkouts(box)
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    # Parsed as TOML rather than through load_config, which reaches for the real
+    # ~/.openjarvis by way of get_config_dir() and chmods it.
+    import tomllib
+
+    config = box["home"] / ".openjarvis" / "config.toml"
+    loaded = tomllib.loads(config.read_text(encoding="utf-8"))
+    enabled = set(loaded["tools"]["enabled"])
+    assert {"research", "notify", "code"} <= enabled
+    # The engine's own default three are named again rather than inherited: the
+    # list replaces them, so leaving them out would silently drop `think`.
+    assert {"think", "calculator", "web_search"} <= enabled
+    assert {"hai_research.plugin", "background.plugin"} <= set(loaded["plugins"]["modules"])
+
+
+def test_an_existing_config_with_no_tools_section_says_what_is_unreachable(
+    box: dict,
+) -> None:
+    make_checkouts(box)
+    config = box["home"] / ".openjarvis" / "config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        '[engine.llamacpp]\nhost = "http://127.0.0.1:18701"\n[plugins]\nmodules = []\n',
+        encoding="utf-8",
+    )
+
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    # Silence here is what left the tools registered and unreachable on this box,
+    # so the note has to name the consequence, not just print the section header.
+    assert "has no [tools] section" in result.stdout
+    assert "registered but never reachable" in result.stdout
+
+
 def test_existing_engine_config_is_never_overwritten(box: dict) -> None:
     make_checkouts(box)
     config = box["home"] / ".openjarvis" / "config.toml"
