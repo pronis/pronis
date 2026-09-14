@@ -1,0 +1,227 @@
+"""The unattended coding lane, driven entirely against a fake omp.
+
+Nothing here starts a process, reaches a model, or writes outside tmp_path. The
+`runner` seam is what every case drives; `subprocess.run` is never called.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import coder  # noqa: E402
+
+
+SESSION_ID = "01a09bc1-bdef-743f-90c8-21b3bea52c16"
+
+
+def session_lines(session_id: str = SESSION_ID, *, turns: int = 2, exited: bool = True) -> str:
+    rows: list[dict] = [
+        {"type": "title", "v": 1, "title": "a level"},
+        {"type": "session", "version": 3, "id": session_id},
+    ]
+    for _ in range(turns):
+        rows.append(
+            {
+                "type": "message",
+                "usage": {"cost": {"total": 0.5}},
+                "content": [{"type": "tool_use", "name": "bash"}],
+            }
+        )
+    if exited:
+        rows.append({"type": "custom", "name": "session_exit"})
+    return "\n".join(json.dumps(r) for r in rows) + "\n"
+
+
+def fake_omp(stdout: str = "done", returncode: int = 0, *, writes: str | None = None):
+    """An omp that writes a session file where the real one would, then exits."""
+    calls: list[list[str]] = []
+
+    def runner(argv, **kwargs):
+        calls.append(list(argv))
+        session_dir = Path(argv[argv.index("--session-dir") + 1])
+        session_dir.mkdir(parents=True, exist_ok=True)
+        body = session_lines() if writes is None else writes
+        # A distinct name per call, the way omp's ISO+uuid7 naming gives.
+        (session_dir / f"run-{len(calls)}.jsonl").write_text(body, encoding="utf-8")
+        return subprocess.CompletedProcess(argv, returncode, stdout, "")
+
+    runner.calls = calls  # type: ignore[attr-defined]
+    return runner
+
+
+# --- the gate cannot be dropped -------------------------------------------
+
+
+def test_the_argv_carries_the_policy_hook(tmp_path: Path) -> None:
+    # An unattended lane that quietly ran without --hook would be an ungoverned
+    # coding agent that looks governed. This is the assertion that catches it.
+    argv = coder.argv_for("do a thing", tmp_path, 60, tmp_path)
+    assert any(a.startswith("--hook=") for a in argv), argv
+    assert str(coder.HOOK) in " ".join(argv)
+
+
+def test_the_argv_is_print_mode_against_the_metered_profile(tmp_path: Path) -> None:
+    argv = coder.argv_for("do a thing", tmp_path, 60, tmp_path)
+    assert "-p" in argv
+    assert argv[argv.index("--mode") + 1] == "json"
+    assert argv[argv.index("--profile") + 1] == coder.PROFILE
+    # Routing is by model name, not base URL — the wrong name silently leaves
+    # the proxy out of the loop.
+    assert argv[argv.index("--model") + 1] == coder.MODEL
+
+
+def test_the_lane_never_puts_the_bearer_secret_in_the_child_env() -> None:
+    # The unit supplies HAI_TOKEN as a shell assignment in ExecStart. This
+    # process must never read it out of the file itself.
+    env = coder._env()
+    assert "HAI_TOKEN" not in env or env["HAI_TOKEN"] == __import__("os").environ.get("HAI_TOKEN")
+    assert env["OMP_SKIP_SETUP"] == "1"
+
+
+# --- one level -------------------------------------------------------------
+
+
+def test_a_step_reports_the_session_its_own_run_created(tmp_path: Path) -> None:
+    session_dir = tmp_path / "sessions"
+    session_dir.mkdir()
+    # A session from an earlier run, which must not be mistaken for this one's.
+    (session_dir / "older.jsonl").write_text(session_lines("older-id"), encoding="utf-8")
+
+    step = coder.run_step(
+        "add a test", session_dir=session_dir, cwd=tmp_path, runner=fake_omp("finished")
+    )
+    assert step.ok
+    assert step.session_id == SESSION_ID
+    assert step.session_path is not None and step.session_path.name == "run-1.jsonl"
+    assert step.handover == "finished"
+
+
+def test_a_nonzero_exit_is_not_ok(tmp_path: Path) -> None:
+    step = coder.run_step(
+        "add a test", session_dir=tmp_path, cwd=tmp_path, runner=fake_omp("boom", returncode=3)
+    )
+    assert not step.ok
+    assert step.exit_code == 3
+
+
+def test_a_run_that_overruns_its_own_limit_comes_back_as_a_failed_step(tmp_path: Path) -> None:
+    def runner(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, 1)
+
+    step = coder.run_step("hang", session_dir=tmp_path, cwd=tmp_path, runner=runner)
+    assert not step.ok
+    assert step.exit_code == 124
+
+
+# --- reading the transcript back ------------------------------------------
+
+
+def test_the_session_is_read_back_after_the_process_is_gone(tmp_path: Path) -> None:
+    path = tmp_path / "s.jsonl"
+    path.write_text(session_lines(turns=3), encoding="utf-8")
+    summary = coder.read_session(path)
+    assert summary.session_id == SESSION_ID
+    assert summary.turns == 3
+    assert summary.tool_calls == 3
+    assert summary.cost_usd == pytest.approx(1.5)
+    assert summary.exited is True
+
+
+def test_a_torn_last_line_is_a_truncated_session_not_a_crash(tmp_path: Path) -> None:
+    # An append-only file whose writer was killed mid-line. The judge still has
+    # to be able to read what did land.
+    path = tmp_path / "s.jsonl"
+    path.write_text(session_lines(turns=2, exited=False) + '{"type": "mess', encoding="utf-8")
+    summary = coder.read_session(path)
+    assert summary.turns == 2
+    assert summary.exited is False
+
+
+# --- the level loop --------------------------------------------------------
+
+
+def test_each_level_gets_its_own_process_and_the_previous_conclusion(tmp_path: Path) -> None:
+    runner = fake_omp("level said this")
+    result = coder.run_levels(
+        ["first thing", "second thing"], session_dir=tmp_path, cwd=tmp_path, runner=runner
+    )
+    assert len(result.steps) == 2
+    # Two processes, so two contexts — that is the whole context swap.
+    assert len(runner.calls) == 2
+    # The second level is told what the first concluded, and is still its own
+    # instruction rather than a continuation of the first.
+    second = runner.calls[1][-1]
+    assert "second thing" in second
+    assert "level said this" in second
+    # The first was told nothing about a predecessor.
+    assert "previous step" not in runner.calls[0][-1]
+
+
+def test_a_judged_failure_stops_the_plan(tmp_path: Path) -> None:
+    result = coder.run_levels(
+        ["one", "two", "three"],
+        session_dir=tmp_path,
+        cwd=tmp_path,
+        runner=fake_omp(),
+        ask=lambda _: "VERDICT: fail\nWHY: it did not do the thing.",
+    )
+    assert len(result.steps) == 1
+    assert result.stopped_early
+    assert "judged a failure" in result.reason
+
+
+def test_a_passing_judge_lets_the_plan_continue(tmp_path: Path) -> None:
+    result = coder.run_levels(
+        ["one", "two"],
+        session_dir=tmp_path,
+        cwd=tmp_path,
+        runner=fake_omp(),
+        ask=lambda _: "VERDICT: pass\nWHY: it did.",
+    )
+    assert len(result.steps) == 2
+    assert not result.stopped_early
+
+
+def test_a_crashed_level_stops_the_plan_whatever_the_judge_would_say(tmp_path: Path) -> None:
+    result = coder.run_levels(
+        ["one", "two"],
+        session_dir=tmp_path,
+        cwd=tmp_path,
+        runner=fake_omp(returncode=1),
+        ask=lambda _: "VERDICT: pass\nWHY: looked fine.",
+    )
+    assert len(result.steps) == 1
+    assert "exited 1" in result.reason
+
+
+def test_the_judge_is_given_the_session_not_the_run_s_own_word_for_it(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    coder.run_levels(
+        ["one"],
+        session_dir=tmp_path,
+        cwd=tmp_path,
+        runner=fake_omp("I finished everything perfectly"),
+        ask=lambda prompt: seen.append(prompt) or "VERDICT: pass\nWHY: ok.",
+    )
+    prompt = seen[0]
+    # It sees what the run claimed...
+    assert "I finished everything perfectly" in prompt
+    # ...and, independently, what the session actually recorded.
+    assert "2 turns" in prompt and "2 tool calls" in prompt
+
+
+def test_no_judge_means_no_model_call(tmp_path: Path) -> None:
+    result = coder.run_levels(["one"], session_dir=tmp_path, cwd=tmp_path, runner=fake_omp())
+    assert result.verdicts == [""]
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
