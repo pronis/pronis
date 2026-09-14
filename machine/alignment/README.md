@@ -3,12 +3,19 @@
 Proposals only. `proposals/SOUL.md` is the constitution (ordered priorities,
 principal hierarchy owner > trusted > unknown, voice) and `proposals/USER.md`
 the user model; both are drafted from the owner's global `~/.claude/CLAUDE.md`
-("Partnership" + "Core Principles" → SOUL, "Who You Work With" → USER). Neither
-is installed into `~/.openjarvis/`: installing is the owner's review step, and
-after that an eval regression (`machine/evals`) blocks a SOUL edit.
+("Partnership" + "Core Principles" → SOUL, "Who You Work With" → USER). Both were installed on 2026-09-14 on the owner's say, by pointing the live
+`[memory_files]` at *these* files rather than copying them under
+`~/.openjarvis/` — so a change to the constitution stays a diff on `main`
+instead of an untracked edit nobody can review. From here an eval regression
+(`machine/evals`) blocks a SOUL edit.
+
+SOUL also carries "What you are running on", which is the one section that is
+not seeded from the owner's own files: it names the five memory tiers and the
+three tools that reach outside a reply (`research`, `notify`, `code`), because
+a model that cannot see what it is attached to does not use any of it.
 
 `config.example.toml` raises the `[system_prompt]` budgets the drafts need
-(SOUL 8000, USER 3000; upstream 4000 / 1500). `test_alignment.py` loads it
+(SOUL 12000, USER 3000; upstream 4000 / 1500). `test_alignment.py` loads it
 with the fork's `load_config`, builds the prompt with the real
 `SystemPromptBuilder`, and asserts both drafts land untruncated — and that
 they would be truncated under upstream's defaults, which is why the config

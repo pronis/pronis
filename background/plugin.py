@@ -1,0 +1,278 @@
+"""The module name the engine's plugin loader imports: ``background.plugin``.
+
+Importing it registers the composition's two actuation tools in
+``ToolRegistry``. Add it to the engine's config as::
+
+    [plugins]
+    modules = ["background.plugin"]
+
+with the hai-os checkout root on the gateway's ``PYTHONPATH``.
+
+Both tools exist for the same reason: HAI OS could *decide* things a turn could
+not *do*. The engine had no way to say something out loud outside the reply it
+was already writing, and no way to start a coding run at all, so every one of
+those had to be typed by the owner.
+
+`notify` is deliberately not a new bus. hai-surface owns
+``org.freedesktop.Notifications`` outright and relays every notification it sees
+to every attached body as a `notification` CUSTOM event, replayed on reconnect —
+so one ``notify-send`` already reaches the desktop shade, the orb's toast and the
+cockpit's activity row together. A tool that writes to that name is the whole
+feature; anything more would be a second notification system beside the working
+one.
+
+`code` hands a plan to ``coder.run_levels`` on a thread and returns at once. The
+run takes minutes and outlives the turn that started it, which is why the
+finished lane announces itself through `notify` rather than through a return
+value nobody is still waiting for. One run at a time, because two omp processes
+editing one checkout is not a concurrency problem worth solving.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import subprocess
+import threading
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable, Sequence
+
+from openjarvis.core.registry import ToolRegistry
+from openjarvis.core.types import ToolResult
+from openjarvis.tools._stubs import BaseTool, ToolSpec
+
+from . import coder
+
+logger = logging.getLogger(__name__)
+
+#: The app name every surface sees this composition's notifications under.
+APP_NAME = "HAI OS"
+#: What `notify-send --urgency` accepts. Anything else is a bad argument.
+URGENCIES = ("low", "normal", "critical")
+
+#: Where omp writes the session JSONL the judge reads back, matching
+#: `coder.main`'s own default so a hand-run and a tool-run share a trail.
+SESSION_DIR = Path.home() / ".local" / "state" / "hai" / "coder"
+#: The context proxy the gateway already talks to, and this composition's own
+#: principal file. The judge is a model call like any other and is metered there.
+PROXY = "http://127.0.0.1:18701"
+#: The proxy routes on this name, not on the GGUF path omp's profile names.
+JUDGE_MODEL = "local"
+#: This composition's own principal, with the pre-migration shared file behind
+#: it — the same pair `hai-gateway.service` falls back through.
+TOKEN_FILE = Path.home() / ".config" / "hai" / "tokens" / "gateway"
+LEGACY_TOKEN_FILE = Path.home() / ".config" / "hai" / "token"
+JUDGE_TIMEOUT_S = 120.0
+
+#: One run at a time. Taken by the tool, released by the thread it started.
+_running = threading.Lock()
+
+
+def send(title: str, body: str, urgency: str = "normal") -> None:
+    """One desktop notification, which is one frame on every attached surface."""
+    subprocess.run(
+        [
+            "notify-send",
+            f"--app-name={APP_NAME}",
+            f"--urgency={urgency}",
+            title,
+            body,
+        ],
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+
+
+def ask_proxy(prompt: str) -> str:
+    """The judge's model call: one non-streaming completion through :18701.
+
+    `coder` itself opens no sockets — every seam there is a port, and this is the
+    port filled in. The token is read from its own file at call time and never
+    copied anywhere else.
+    """
+    path = TOKEN_FILE if TOKEN_FILE.exists() else LEGACY_TOKEN_FILE
+    token = path.read_text().strip()
+    body = json.dumps(
+        {
+            "model": JUDGE_MODEL,
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": False,
+        }
+    ).encode()
+    request = urllib.request.Request(
+        f"{PROXY}/v1/chat/completions",
+        data=body,
+        headers={"content-type": "application/json", "authorization": f"Bearer {token}"},
+    )
+    with urllib.request.urlopen(request, timeout=JUDGE_TIMEOUT_S) as response:  # noqa: S310
+        answer = json.loads(response.read())
+    return str(answer["choices"][0]["message"]["content"] or "")
+
+
+def _report(result: coder.LaneResult, plan: Sequence[str]) -> tuple[str, str]:
+    """(title, body) for the notification a finished lane announces itself with."""
+    done = sum(1 for step in result.steps if step.ok)
+    if result.reason:
+        return (
+            f"Coding run stopped — {done}/{len(plan)} levels",
+            f"{result.reason}.\n\n{result.verdicts[-1] if result.verdicts else ''}".strip(),
+        )
+    return (
+        f"Coding run finished — {done}/{len(plan)} levels",
+        "\n\n".join(v for v in result.verdicts if v) or "No judge was wired; nothing graded it.",
+    )
+
+
+def run_plan(
+    plan: Sequence[str],
+    cwd: Path,
+    *,
+    ask: Callable[[str], str] | None = ask_proxy,
+    notify: Callable[..., None] = send,
+    lane: Callable[..., coder.LaneResult] = coder.run_levels,
+) -> None:
+    """Run the lane to the end and announce it. Never raises: nobody is waiting."""
+    try:
+        result = lane(plan, session_dir=SESSION_DIR, cwd=cwd, ask=ask)
+        title, body = _report(result, plan)
+    except Exception as exc:  # noqa: BLE001 - a thread that dies quietly is a run that vanished
+        logger.exception("coding lane failed")
+        title, body = "Coding run failed to start", str(exc)
+    try:
+        notify(title, body, "normal")
+    except Exception:  # noqa: BLE001
+        logger.warning("the finished coding run could not be announced: %s", title)
+
+
+@ToolRegistry.register("notify")
+class NotifyTool(BaseTool):
+    """Say something on every surface the owner has open, outside the reply."""
+
+    tool_id = "notify"
+
+    def __init__(self, *, notify: Callable[..., None] = send) -> None:
+        self._notify = notify
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="notify",
+            description=(
+                "Tell the owner something now, on every surface he has open — the"
+                " desktop shade, the avatar's toast and the cockpit's activity row."
+                " For what cannot wait for the end of the reply he is reading, or"
+                " for when he is not reading one at all. Not for progress."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "The line he reads first. Lead with the fact he would act on.",
+                    },
+                    "body": {"type": "string", "description": "The detail, one or two sentences."},
+                    "urgency": {
+                        "type": "string",
+                        "enum": list(URGENCIES),
+                        "description": "critical stays on screen until dismissed. Default normal.",
+                    },
+                },
+                "required": ["title", "body"],
+            },
+            category="system",
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        title = str(params.get("title") or "").strip()
+        if not title:
+            return _fail(self.tool_id, "a notification with no title is not readable")
+        urgency = str(params.get("urgency") or "normal")
+        if urgency not in URGENCIES:
+            return _fail(self.tool_id, f"urgency must be one of {', '.join(URGENCIES)}")
+        try:
+            self._notify(title, str(params.get("body") or ""), urgency)
+        except Exception as exc:  # noqa: BLE001 - the model must know it did not land
+            return _fail(self.tool_id, f"the notification was not delivered: {exc}")
+        return ToolResult(tool_name=self.tool_id, content=f"Notified: {title}", success=True)
+
+
+@ToolRegistry.register("code")
+class CodeTool(BaseTool):
+    """Start a coding run: one omp process per level, graded as each lands."""
+
+    tool_id = "code"
+
+    def __init__(self, *, run: Callable[..., None] = run_plan) -> None:
+        self._run = run
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="code",
+            description=(
+                "Do coding work in a repository, one level at a time. Each level runs"
+                " in its own agent with its own fresh context and is graded before the"
+                " next starts, so split the work into ordered, self-contained steps."
+                " Returns immediately: the run takes minutes and announces itself when"
+                " it is done. One run at a time."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "levels": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": (
+                            "The plan, one instruction per level, in order. A level is"
+                            " told only what the level before it concluded, so each one"
+                            " must name the files and constraints it needs on its own."
+                        ),
+                    },
+                    "cwd": {
+                        "type": "string",
+                        "description": "Absolute path of the repository to work in.",
+                    },
+                },
+                "required": ["levels", "cwd"],
+            },
+            category="system",
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        raw = params.get("levels")
+        levels = [str(x).strip() for x in raw if str(x).strip()] if isinstance(raw, list) else []
+        if not levels:
+            return _fail(self.tool_id, "no levels given: a run needs at least one instruction")
+        cwd = Path(str(params.get("cwd") or "")).expanduser()
+        if not cwd.is_dir():
+            return _fail(self.tool_id, f"{cwd} is not a directory on this box")
+        if not _running.acquire(blocking=False):
+            return _fail(self.tool_id, "a coding run is already going; wait for it to announce itself")
+
+        def lane() -> None:
+            try:
+                self._run(levels, cwd)
+            finally:
+                # The slot is this thread's to give back: `run_plan` swallows its
+                # own failures, so nothing else will ever reach here.
+                _running.release()
+
+        threading.Thread(target=lane, name="hai-coder", daemon=True).start()
+        return ToolResult(
+            tool_name=self.tool_id,
+            content=(
+                f"Started a {len(levels)}-level coding run in {cwd}. It takes minutes and"
+                " will notify when it finishes; its transcripts land in"
+                f" {SESSION_DIR}."
+            ),
+            success=True,
+        )
+
+
+def _fail(tool_id: str, message: str) -> ToolResult:
+    return ToolResult(tool_name=tool_id, content=message, success=False)
+
+
+__all__ = ["CodeTool", "NotifyTool", "ask_proxy", "run_plan", "send"]

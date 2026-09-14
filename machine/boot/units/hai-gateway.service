@@ -14,7 +14,11 @@ WorkingDirectory=%h/Documents/GitHub/hai-os/EvolveJarvis
 # into this venv — it has silently lost packages before. This line replaces the
 # hand-applied hai-gateway.service.d/sidecars.conf drop-in of 2026-09-07, which
 # existed only on this box and so could not reach the other one.
-Environment=PYTHONPATH=%h/Documents/GitHub/hai-os/hai-senses/src:%h/Documents/GitHub/hai-os/hai-context/src
+# hai-research/src and the hai-os root joined on 2026-09-14 for the three
+# actuation tools (`research`, `notify`, `code`); the root rather than
+# `background/` because the plugin module is `background.plugin` and imports its
+# sibling `coder` as a package member.
+Environment=PYTHONPATH=%h/Documents/GitHub/hai-os/hai-senses/src:%h/Documents/GitHub/hai-os/hai-context/src:%h/Documents/GitHub/hai-os/hai-research/src:%h/Documents/GitHub/hai-os
 # The composition's own anneal store, never the one the owner's editor holds
 # open: two `serve` processes on one SQLite file unlink each other's WAL and
 # both keep reporting success. Under XDG state, so it is per-box and outside

@@ -304,8 +304,9 @@ def judge(
 ) -> str:
     """Grade one level from outside the run that produced it.
 
-    `ask` is the model call, injected — this module opens no socket (RULES.md
-    keeps `background/` free of them, and every seam here is a port)."""
+    `ask` is the model call, injected — this module opens no socket of its own,
+    so the judge can be driven against a recorded answer. `plugin.py` is what
+    fills the port in, with one call to the context proxy."""
     prompt = JUDGE_PROMPT.format(
         instruction=step.instruction,
         handover=step.handover or "(it said nothing)",

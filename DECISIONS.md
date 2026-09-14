@@ -806,9 +806,13 @@ a gate there would change what that entry means. `[terminals.claude]` is
 untouched for the same reason. Both are one line to revisit.
 
 **Left open.** `machine/policy/hooks_policy.py` implements Cursor's hook
-contract, has zero callers, and its own docstring admits it ("Callers (not yet
-built)"). It is now the third classifier-shaped thing in the tree and the only
-one nothing runs. It should get a caller or be deleted; if this composition
+contract. *(Corrected 2026-09-14: this entry said it had "zero callers" and
+quoted its own docstring saying so. Both were already stale when written —
+`background/dream_tick.py:56` imports `Action`, `Decision`, `LayerPaths`,
+`Verdict` and `evaluate` from it and runs `evaluate` in front of the trust
+dial. The docstring is what was out of date, not the tree. What remains true is
+the rest of this paragraph.)* It is a third classifier-shaped thing in the tree
+with one caller. If this composition
 ever standardises on someone else's contract it should be the one with
 conformance tests and five SDKs, not one vendor's. The files that would change
 first are `EvolveJarvis/src/openjarvis/server/` for the endpoint,
@@ -955,3 +959,70 @@ principal secret, not a copy handed to eight callers.
 **What it does not close.** The WebSocket handshake still knows only the shared
 key, so `/v1/agents/events` stays open on a token-only install; that is its own
 entry when someone takes it.
+
+### D.18 Three actuation seams, because deciding was never the missing half
+
+**2026-09-14.** Asked to make HAI OS usable by someone other than the person
+who built it. The premise going in was that the permission system would be
+blocking everything and needed a smaller default profile. It is not: this box
+runs the *partner* bars (`interactive = "write"`, `autonomous = "write"`,
+`headless = "read"`), so read and write auto-approve unasked and only `network`,
+`install` and `destructive` park. Nothing was blocked. What was missing was
+actuation — the engine could decide things a turn had no way to *do*.
+
+Three tools close that, each in the repo that owns the thing it touches.
+`research` (`hai-research/src/hai_research/plugin.py`) hands a question to
+hai-surface's gateway, which already owns the one-run-at-a-time slot and the
+panel broadcast, so the turn waits on a handshake rather than on minutes of web
+work and the run outlives the turn. `notify` and `code`
+(`background/plugin.py`) are the composition's own: one `notify-send`, and
+`coder.py`'s lane.
+
+**Notifications got no new bus, deliberately.** hai-surface already owns
+`org.freedesktop.Notifications` and relays every notification to every attached
+body as a `notification` CUSTOM event, replayed on reconnect. One `notify-send`
+therefore reaches the desktop shade, the orb's toast and the cockpit's activity
+row together. A second notification system beside a working one is the thing
+worth not building.
+
+**Context management is one process per level, and nothing else.** The brief
+asked for a context swap between levels, with the previous run's context coming
+back afterwards for a judge. `background/coder.py` runs one `omp -p` per level,
+so a level's context is gone when its process exits and the only thing crossing
+the boundary is the handover string that level printed. Nothing has to be
+cleared because nothing is shared. What comes back for the judge is the session
+JSONL omp appends as it goes: `read_session` parses it after the process is
+gone and reports turns, tool calls, cost and whether the run reached
+`session_exit`, so the judge grades what the run *did* beside what it *claimed*
+— which is D.12's argument for judging from outside the lane, now with a
+production consumer. The judge's model call is a port `coder.py` leaves open
+and `background/plugin.py` fills with one call to the context proxy.
+
+**SOUL.md and USER.md were installed by pointing at the repo copies**, not by
+copying them into `~/.openjarvis/`, so a change to the constitution stays a
+diff on `main`. `prompt/builder.py` appends both after the agent template,
+which is what "at the end of the OpenJarvis prompt" means in this fork. SOUL
+gained one section that is not seeded from the owner's own files — "What you
+are running on", naming the five memory tiers and the three new tools — because
+a model that cannot see what it is attached to will not use any of it.
+`[agent] system_prompt_path` was commented out in the same change: it is read
+by `recipes/loader.py` out of a *recipe*'s `[agent]` section, never out of
+`config.toml`, and the path it named is under the archived `~/.nexus`
+prototype.
+
+**One thing this caught that no test in either repo would have.** The research
+plugin imported `.cli` and `.synth` at module level, and `.synth` imports
+`.fetch`, which needs trafilatura. The engine's venv has openjarvis and none of
+that lane's dependencies, so the import raised `ModuleNotFoundError` — and
+`load_plugins` logs an import failure as a warning and carries on. The tool
+would have registered in no engine on this box, silently, and no turn would
+ever have been told why. A plugin is only proven by importing it with the
+*engine's* interpreter; the repo's own venv answers a different question.
+
+**Left open.** `background/dream.toml:30` still says `dial = "assistant"` while
+the engine config carries the partner bars. The background loop and the gateway
+therefore disagree about how much the owner trusts this box, and the dial is
+the owner's to set, not a task's. And the `code` tool is not wired into
+`dream_tick`'s parked-conductor-line loop: that loop has never executed once in
+production (`dream_tick.main()` builds an `_UnwiredPort("briefing")` and dies at
+`_briefing_step`), so the primitive comes first and the loop wiring second.

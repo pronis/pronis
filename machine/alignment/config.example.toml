@@ -9,7 +9,7 @@ memory_path = ""    # anneal-memory owns durable memory; no MEMORY.md proposed
 user_path = "machine/alignment/proposals/USER.md"
 
 [system_prompt]
-soul_max_chars = 8000    # upstream default 4000 fits a one-line SOUL, not a constitution
+soul_max_chars = 12000  # upstream default 4000 fits a one-line SOUL, not a constitution
 memory_max_chars = 2500
 user_max_chars = 3000    # upstream default 1500
 truncation_strategy = "head_tail"
