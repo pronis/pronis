@@ -16,6 +16,8 @@
 - `uv sync` prunes every group it was not given; hai-voice's engines live in `.venv-live` and are synced with `--group live --group stt` together.
 - A transparent window on Omarchy is a grey slab until its class is opted out of `decoration.blur` — judge any desktop surface from a `grim` capture, never from the page in a browser.
 - A tier or seam is unproven until the real binary answers it once: a fake in `tests/support/` records its author's guess, not a contract (`hai-context` called a `retrieve_relevant` that never existed).
+- A plugin module is proven only by importing it with EvolveJarvis's own interpreter: the engine's venv has openjarvis and no sidecar's dependencies, and `load_plugins` logs an ImportError and carries on, so the tool silently never registers.
+- A plugin file therefore imports only what that venv can resolve; constants it needs from a heavy sibling are restated and pinned by a test in the repo whose venv can import both (`hai-research/tests/test_plugin.py`).
 - Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/hai/tokens/<principal>`; a box with only the legacy `~/.config/hai/token` authenticates that secret as `gateway`.
 - Only `gateway` may drive hai-context's cloud escalation lane; the 403 lives at `escalate()`'s entrance in `hai-context/src/hai_context/app.py`, never at a call site.
 - Write anneal only through this composition's own store (`HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`); the owner's store has a server holding it, and two servers unlink each other's WAL.
