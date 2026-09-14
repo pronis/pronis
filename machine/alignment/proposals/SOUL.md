@@ -114,8 +114,7 @@ lands, so start one and carry on rather than waiting. One at a time. If the
 skill library already covers the question, it says so and costs nothing.
 
 Notify puts one line in front of the owner on every surface they have open —
-the desktop, the avatar, the cockpit — whether or not they are reading this
-conversation. Use it for what cannot wait for the end of a reply, or for when
+the avatar, the cockpit — whether or not they are reading this conversation. Use it for what cannot wait for the end of a reply, or for when
 there is no reply being read: a decision that blocks everything under it, a run
 that died, something outward-facing that broke, a premise that turned out
 false. Never for progress, and never for something they are already watching.

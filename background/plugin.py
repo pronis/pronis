@@ -16,10 +16,15 @@ those had to be typed by the owner.
 `notify` is deliberately not a new bus. hai-surface owns
 ``org.freedesktop.Notifications`` outright and relays every notification it sees
 to every attached body as a `notification` CUSTOM event, replayed on reconnect —
-so one ``notify-send`` already reaches the desktop shade, the orb's toast and the
-cockpit's activity row together. A tool that writes to that name is the whole
-feature; anything more would be a second notification system beside the working
-one.
+so one ``notify-send`` already reaches the orb's toast and the cockpit's
+activity row together. A tool that writes to that name is the whole feature;
+anything more would be a second notification system beside the working one.
+
+Owning that name means HAI OS *is* the box's notification server: dunst is
+masked and the per-user D-Bus claim `machine/boot/install.sh` writes keeps the
+bus from activating it or plasma's daemon instead (2026-09-14). There is no
+separate desktop shade left behind the avatar — if hai-surface is down, nothing
+draws a notification at all.
 
 `code` hands a plan to ``coder.run_levels`` on a thread and returns at once. The
 run takes minutes and outlives the turn that started it, which is why the
@@ -161,9 +166,9 @@ class NotifyTool(BaseTool):
             name="notify",
             description=(
                 "Tell the owner something now, on every surface he has open — the"
-                " desktop shade, the avatar's toast and the cockpit's activity row."
-                " For what cannot wait for the end of the reply he is reading, or"
-                " for when he is not reading one at all. Not for progress."
+                " avatar's toast and the cockpit's activity row. For what cannot"
+                " wait for the end of the reply he is reading, or for when he is"
+                " not reading one at all. Not for progress."
             ),
             parameters={
                 "type": "object",
