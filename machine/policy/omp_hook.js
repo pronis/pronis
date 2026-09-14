@@ -42,6 +42,8 @@
  *                   `terminals.toml`'s `token_env`
  */
 
+import { spawn } from "node:child_process";
+
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
 const AGENT = "omp-hai";
 
@@ -64,6 +66,38 @@ const PENDING = new Set(["pending", "parked", "waiting", "open"]);
 const block = (reason) => ({ block: true, reason: `HAI OS gate: ${reason}` });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Tell the owner a row is waiting on him, when there is no terminal to tell him
+ * in. An unattended run (`omp -p`) has `ctx.hasUI === false`, so the dialog half
+ * of the race never appears and the only other place the row shows is the
+ * cockpit's approvals list — which nobody is looking at either. Without this the
+ * run sits for `APPROVAL_WAIT_MS` and then fails closed, and the first the owner
+ * hears of it is a dead run.
+ *
+ * A desktop notification is the composition's existing outbound path and needs
+ * no new transport: hai-surface owns or monitors org.freedesktop.Notifications
+ * and relays every one of them to every connected surface as a `notification`
+ * CUSTOM event, replayed on reconnect. So one `notify-send` reaches the desktop,
+ * the avatar's toast and the cockpit's activity row at once.
+ *
+ * Fire and forget, and never allowed to affect the gate: a box with no
+ * `notify-send`, no session bus, or a notification daemon that refuses is a box
+ * that does not get told, not a call that gets blocked.
+ */
+function notifyParked(event, reason, spawnImpl) {
+  try {
+    spawnImpl("notify-send", [
+      "--app-name=HAI OS",
+      "--urgency=critical",
+      `Approval waiting — ${event.toolName}`,
+      `${reason}\n\n${summarise(event.input)}`,
+    ], { stdio: "ignore", detached: true }).unref();
+  } catch {
+    // No notifier on this box. The row is still parked and still answerable
+    // from the cockpit; the gate's behaviour is unchanged either way.
+  }
+}
 
 async function callJson(fetchImpl, url, token, init, timeoutMs) {
   const response = await fetchImpl(url, {
@@ -107,7 +141,10 @@ function summarise(input) {
  *
  * @param event {{toolName: string, input: Record<string, unknown>}}
  * @param opts  {{env?: object, fetch?: function, ui?: {confirm(t,m): Promise<boolean>}|null,
- *               timeoutMs?: number, waitMs?: number, pollMs?: number}}
+ *               timeoutMs?: number, waitMs?: number, pollMs?: number, spawn?: function}}
+ *              `ui` null means an unattended run: the parked row is announced
+ *              with a desktop notification instead of a dialog. `spawn` is that
+ *              notifier's seam, so a test never starts a process.
  * @returns undefined to let the call through, or `{block, reason}`.
  */
 export async function decide(event, opts = {}) {
@@ -144,6 +181,10 @@ export async function decide(event, opts = {}) {
   const id = approval.action_id;
   if (typeof id !== "string" || !id) return block("parked this call but named no action_id, so it cannot be resolved.");
   const pollUrl = new URL(typeof approval.poll === "string" && approval.poll ? approval.poll : `/v1/approvals/${encodeURIComponent(id)}`, `${base}/`).toString();
+
+  // Nobody is sitting in front of this one, so the parked row has to come and
+  // find him. Attended runs already show the dialog and must not also toast.
+  if (!ui) notifyParked(event, reason, opts.spawn ?? spawn);
 
   const answered = await race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs);
   return answered === true ? undefined : block(answered === false ? `the approval for this call was denied (${reason}).` : answered);

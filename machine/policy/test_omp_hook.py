@@ -30,6 +30,11 @@ pytestmark = pytest.mark.skipif(
 
 def run(case: str) -> tuple[dict | None, list[str]]:
     """`decide()`'s answer for one case, and the requests the stub gate saw."""
+    return run_full(case)[:2]
+
+
+def run_full(case: str) -> tuple[dict | None, list[str], list[list[str]]]:
+    """As `run`, plus the notifier argv the case recorded instead of spawning."""
     proc = subprocess.run(
         [str(BUN if BUN.exists() else "bun"), str(CASES), case],
         capture_output=True,
@@ -39,7 +44,7 @@ def run(case: str) -> tuple[dict | None, list[str]]:
     )
     assert proc.returncode == 0, f"{case}: bun exited {proc.returncode}\n{proc.stderr}"
     out = json.loads(proc.stdout.strip().splitlines()[-1])
-    return out["result"], out["hits"]
+    return out["result"], out["hits"], out["notified"]
 
 
 def blocked(result: dict | None) -> str:
@@ -122,3 +127,26 @@ def test_no_base_url_blocks_rather_than_guessing_one() -> None:
 def test_no_token_blocks() -> None:
     result, _ = run("no_token")
     assert "HAI_TOKEN" in blocked(result)
+
+
+# An unattended run (`omp -p`) has no terminal to raise a dialog in — verified
+# 2026-09-13, omp v18.1.17 fires hooks in print mode with `ctx.hasUI === false`.
+# Without an announcement the row waits out APPROVAL_WAIT_MS and the run dies
+# closed, with the owner never told it was asked.
+
+
+def test_an_unattended_ask_announces_the_parked_row() -> None:
+    result, _, notified = run_full("ask_unattended_notifies")
+    assert result is None, "the cockpit answer should still let the call through"
+    assert len(notified) == 1, f"expected exactly one notification, got {notified}"
+    argv = notified[0]
+    assert argv[0] == "notify-send"
+    # The tool name has to be in the summary: a phone or a shade shows that line
+    # and not the body.
+    assert any("bash" in part for part in argv[1:])
+
+
+def test_an_attended_ask_does_not_also_toast() -> None:
+    # The dialog is already in front of him; a toast beside it is noise.
+    _, _, notified = run_full("ask_approved_in_terminal")
+    assert notified == []

@@ -14,6 +14,15 @@ const POLL_MS = 25; // APPROVAL_POLL_MS, shrunk so several polls fit in that wai
 const event = { toolName: "bash", input: { command: "rm -rf /etc" } };
 const hits = [];
 
+// The notifier's seam. An unattended run has no dialog, so the parked row is
+// announced with `notify-send`; recording the argv instead of spawning keeps
+// this suite from putting a toast on the real desktop.
+const notified = [];
+const spawn = (command, args) => {
+  notified.push([command, ...args]);
+  return { unref() {} };
+};
+
 /** A gate that answers `decide` with `verdict` and each poll with the next
  *  entry of `states` (the last one repeating), optionally breaking the
  *  write-back. */
@@ -55,6 +64,8 @@ const cases = {
   ask_denied_in_terminal: () => [serve({ verdict: parked, states: ["pending"] }), answers(false)],
   ask_writeback_fails: () => [serve({ verdict: parked, states: ["pending"], resolveStatus: 500 }), answers(true)],
   ask_nobody_answers: () => [serve({ verdict: parked, states: ["pending"] }), never],
+  // Unattended (`omp -p`): omp passes no ui, so the row is announced instead.
+  ask_unattended_notifies: () => [serve({ verdict: parked, states: ["pending", "approved"] }), null],
   malformed: () => [serve({ body: "<html>not the gate</html>" }), null],
   not_a_decision: () => [serve({ verdict: { decision: "maybe" } }), null],
   timeout: () => [serve({ verdict: { decision: "allow" }, delayMs: TIMEOUT_MS * 4 }), null],
@@ -81,6 +92,6 @@ if (name === "server_down") {
   env.HAI_POLICY_URL = `http://127.0.0.1:${server.port}`;
 }
 
-const result = await decide(event, { env, ui, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS });
+const result = await decide(event, { env, ui, spawn, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS });
 server?.stop(true);
-console.log(JSON.stringify({ result: result ?? null, hits }));
+console.log(JSON.stringify({ result: result ?? null, hits, notified }));
