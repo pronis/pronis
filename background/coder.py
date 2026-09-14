@@ -67,6 +67,9 @@ MODEL = "hai/~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf"
 #: a 4B model on this box runs a real turn in tens of seconds and a level is many
 #: turns; bounded, because an unattended run nobody is watching must end.
 DEFAULT_MAX_TIME_S = 900
+#: How much of a level's closing words the next level and the judge are shown.
+#: Generous for a summary, small against a 32k-token context window.
+HANDOVER_MAX_CHARS = 4000
 
 #: `~/.bun/bin` is not on a systemd user service's PATH, and omp's shebang is
 #: `#!/usr/bin/env bun` — the same gap `terminal.py:_child_env` closes.
@@ -94,8 +97,15 @@ class StepResult:
     @property
     def handover(self) -> str:
         """What the next level is told about this one. omp's last words, which
-        is the only summary the run itself authored."""
-        return self.text.strip()
+        is the only summary the run itself authored.
+
+        Bounded, because this string is also what the judge is shown: under
+        `--mode json` omp prints its whole session to stdout, and a run of 325
+        turns handed the judge 521,506 tokens against a 32,768-token server,
+        which answered 422 and lost the grade for a level that had actually
+        done its work (2026-09-14). `run_step` prefers the session file's own
+        closing message; this cap is what holds when only stdout is left."""
+        return self.text.strip()[:HANDOVER_MAX_CHARS]
 
 
 @dataclass(frozen=True)
@@ -112,6 +122,10 @@ class SessionSummary:
     tool_calls: int
     cost_usd: float
     exited: bool
+    #: The last thing the assistant said, which is the run's own handover. Read
+    #: from the transcript rather than from stdout, which carries the whole
+    #: session under `--mode json`.
+    final_text: str = ""
 
 
 @dataclass
@@ -218,18 +232,31 @@ def run_step(
 
     path = _newest_session(session_dir, before)
     summary = read_session(path) if path else None
+    # The transcript's own closing message, never stdout, whenever there is one:
+    # under `--mode json` stdout is the entire session, and handing that on is
+    # what put 521,506 tokens in front of a 32,768-token judge (2026-09-14).
+    # stdout stays the fallback for a run that died before saying anything.
     return StepResult(
         instruction=instruction,
         ok=proc.returncode == 0,
         session_id=summary.session_id if summary else "",
         session_path=path,
-        text=(proc.stdout or "").strip(),
+        text=(summary.final_text if summary and summary.final_text else (proc.stdout or "")).strip(),
         exit_code=proc.returncode,
     )
 
 
 def read_session(path: Path) -> SessionSummary:
     """Parse one omp session JSONL.
+
+    The shapes below are omp's own, read out of its `session/exit-diagnostics`
+    and tool-execution records rather than guessed: a message row nests its
+    role, content and usage under ``message``; a tool call is a ``custom`` row
+    whose ``customType`` is ``tool_execution_start``, never a ``tool_use`` part;
+    and the exit is a ``custom`` row of type ``session_exit`` whose ``data.kind``
+    is ``normal`` for a clean one and ``signal``/``fatal``/``process_exit``
+    otherwise. The first version of this function guessed all three and reported
+    a real 317-tool-call run as 0 calls that never exited (2026-09-14).
 
     Tolerant on purpose: the file is append-only and a run killed mid-write
     leaves a torn last line, which is a truncated session and not a parse error
@@ -240,6 +267,7 @@ def read_session(path: Path) -> SessionSummary:
     tool_calls = 0
     cost = 0.0
     exited = False
+    final_text = ""
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line:
@@ -257,21 +285,33 @@ def read_session(path: Path) -> SessionSummary:
             title = str(row.get("title") or "")
         elif kind == "message":
             turns += 1
-            usage = row.get("usage")
+            message = row.get("message")
+            if not isinstance(message, dict):
+                continue
+            usage = message.get("usage")
             if isinstance(usage, dict):
                 total = usage.get("cost")
                 if isinstance(total, dict):
                     value = total.get("total")
                     if isinstance(value, (int, float)):
                         cost += float(value)
-            content = row.get("content")
-            if isinstance(content, list):
-                tool_calls += sum(
-                    1 for part in content if isinstance(part, dict) and part.get("type") == "tool_use"
-                )
-        elif kind == "custom" and row.get("name") == "session_exit":
-            exited = True
-    return SessionSummary(session_id, title, turns, tool_calls, cost, exited)
+            content = message.get("content")
+            if message.get("role") == "assistant" and isinstance(content, list):
+                said = "\n".join(
+                    str(part.get("text") or "")
+                    for part in content
+                    if isinstance(part, dict) and part.get("type") == "text"
+                ).strip()
+                if said:
+                    final_text = said
+        elif kind == "custom":
+            custom = row.get("customType")
+            if custom == "tool_execution_start":
+                tool_calls += 1
+            elif custom == "session_exit":
+                data = row.get("data")
+                exited = isinstance(data, dict) and data.get("kind") == "normal"
+    return SessionSummary(session_id, title, turns, tool_calls, cost, exited, final_text)
 
 
 JUDGE_PROMPT = """You are grading one step of an automated coding run. You did not

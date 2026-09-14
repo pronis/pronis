@@ -21,21 +21,49 @@ import coder  # noqa: E402
 SESSION_ID = "01a09bc1-bdef-743f-90c8-21b3bea52c16"
 
 
-def session_lines(session_id: str = SESSION_ID, *, turns: int = 2, exited: bool = True) -> str:
+def session_lines(
+    session_id: str = SESSION_ID,
+    *,
+    turns: int = 2,
+    exited: bool = True,
+    said: str = "finished",
+) -> str:
+    """omp's own record shapes, copied from a real session file.
+
+    Every field here is load-bearing and none of it is this test's invention: a
+    message nests under ``message``, a tool call is a ``custom`` row of type
+    ``tool_execution_start``, and the exit carries ``data.kind``. A fixture that
+    guessed these passed against a parser that read none of them
+    (`test_the_recorded_shapes_are_omps_own` is the fence)."""
     rows: list[dict] = [
         {"type": "title", "v": 1, "title": "a level"},
         {"type": "session", "version": 3, "id": session_id},
     ]
-    for _ in range(turns):
+    for index in range(turns):
         rows.append(
             {
                 "type": "message",
-                "usage": {"cost": {"total": 0.5}},
-                "content": [{"type": "tool_use", "name": "bash"}],
+                "message": {
+                    "role": "assistant",
+                    "usage": {"cost": {"total": 0.5}},
+                    "content": (
+                        [{"type": "thinking", "thinking": "thought"}]
+                        + ([{"type": "text", "text": said}] if said else [])
+                    ),
+                },
+            }
+        )
+        rows.append(
+            {
+                "type": "custom",
+                "customType": "tool_execution_start",
+                "data": {"toolCallId": f"call-{index}", "toolName": "edit"},
             }
         )
     if exited:
-        rows.append({"type": "custom", "name": "session_exit"})
+        rows.append(
+            {"type": "custom", "customType": "session_exit", "data": {"reason": "dispose", "kind": "normal"}}
+        )
     return "\n".join(json.dumps(r) for r in rows) + "\n"
 
 
@@ -47,7 +75,10 @@ def fake_omp(stdout: str = "done", returncode: int = 0, *, writes: str | None = 
         calls.append(list(argv))
         session_dir = Path(argv[argv.index("--session-dir") + 1])
         session_dir.mkdir(parents=True, exist_ok=True)
-        body = session_lines() if writes is None else writes
+        # The real omp says the same thing twice: its closing message is in the
+        # transcript and its stdout. A fixture where they disagree would let a
+        # test assert on the wrong one without noticing.
+        body = session_lines(said=stdout) if writes is None else writes
         # A distinct name per call, the way omp's ISO+uuid7 naming gives.
         (session_dir / f"run-{len(calls)}.jsonl").write_text(body, encoding="utf-8")
         return subprocess.CompletedProcess(argv, returncode, stdout, "")
@@ -132,6 +163,67 @@ def test_the_session_is_read_back_after_the_process_is_gone(tmp_path: Path) -> N
     assert summary.tool_calls == 3
     assert summary.cost_usd == pytest.approx(1.5)
     assert summary.exited is True
+
+
+def test_the_handover_is_the_transcripts_closing_words_not_omps_whole_stdout(
+    tmp_path: Path,
+) -> None:
+    # `--mode json` prints the entire session to stdout. Passing that on handed a
+    # judge 521,506 tokens against a 32,768-token server, which answered 422 and
+    # graded nothing (2026-09-14). The session's own last message is the summary.
+    session_dir = tmp_path / "sessions"
+    whole_session = "x" * 200_000
+    step = coder.run_step(
+        "add a test",
+        session_dir=session_dir,
+        cwd=tmp_path,
+        runner=fake_omp(whole_session, writes=session_lines(said="I appended the line.")),
+    )
+    assert step.handover == "I appended the line."
+
+
+def test_a_handover_with_no_transcript_behind_it_is_still_bounded(tmp_path: Path) -> None:
+    # A run that died before saying anything leaves only stdout, and stdout is
+    # the thing that is too big. The cap is what the judge is protected by.
+    step = coder.run_step(
+        "add a test",
+        session_dir=tmp_path / "sessions",
+        cwd=tmp_path,
+        runner=fake_omp("y" * 200_000, writes=session_lines(said="")),
+    )
+    assert len(step.handover) == coder.HANDOVER_MAX_CHARS
+
+
+def test_the_recorded_shapes_are_omps_own_not_a_plausible_guess(tmp_path: Path) -> None:
+    # The first parser read `row["content"]` for tool calls, `row["name"]` for
+    # the exit and `row["usage"]` for cost. omp writes none of those, so a real
+    # 317-call run read back as 0 calls that never exited. This is the fence: the
+    # guessed shape must count as nothing.
+    guessed = [
+        {"type": "message", "usage": {"cost": {"total": 9.0}},
+         "content": [{"type": "tool_use", "name": "bash"}]},
+        {"type": "custom", "name": "session_exit"},
+    ]
+    path = tmp_path / "guessed.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in guessed) + "\n", encoding="utf-8")
+    summary = coder.read_session(path)
+    assert summary.tool_calls == 0
+    assert summary.exited is False
+    assert summary.cost_usd == 0.0
+
+
+def test_a_session_killed_by_a_signal_did_not_exit_cleanly(tmp_path: Path) -> None:
+    path = tmp_path / "s.jsonl"
+    path.write_text(
+        session_lines(exited=False)
+        + json.dumps(
+            {"type": "custom", "customType": "session_exit",
+             "data": {"reason": "sigterm", "kind": "signal"}}
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    assert coder.read_session(path).exited is False
 
 
 def test_a_torn_last_line_is_a_truncated_session_not_a_crash(tmp_path: Path) -> None:
