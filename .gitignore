@@ -5,6 +5,7 @@ __pycache__/
 # Derived index, rebuilt by `codegraph init .` — already in .stignore too
 .codegraph/
 machine/doctor/last.json
+machine/doctor/last.sync-conflict-*.json
 machine/bench/results.jsonl
 machine/bench/report.md
 background/jobs_last_run.json
