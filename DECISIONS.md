@@ -1022,7 +1022,50 @@ ever have been told why. A plugin is only proven by importing it with the
 **Left open.** `background/dream.toml:30` still says `dial = "assistant"` while
 the engine config carries the partner bars. The background loop and the gateway
 therefore disagree about how much the owner trusts this box, and the dial is
-the owner's to set, not a task's. And the `code` tool is not wired into
+the owner's to set, not a task's. (Closed 2026-09-14: the owner set it to
+`partner`, matching the bars the engine has carried since 2026-09-08.) And the `code` tool is not wired into
 `dream_tick`'s parked-conductor-line loop: that loop has never executed once in
 production (`dream_tick.main()` builds an `_UnwiredPort("briefing")` and dies at
 `_briefing_step`), so the primitive comes first and the loop wiring second.
+
+## D.19 — HAI OS is the box's notification server, not a second one beside it
+
+**2026-09-14.** `notify` was written on the claim that one `notify-send`
+already reached the desktop shade, the orb's toast and the cockpit's activity
+row together, because hai-surface owns `org.freedesktop.Notifications`. On this
+box it owned nothing. dunst started at 08:42:30 at login, hai-surface asked for
+the name eleven seconds later and lost, and by the time this was read the
+daemon had logged 556 consecutive `already owned elsewhere (dunst?); retrying
+in 5.0s` lines. Every notification the composition sent was drawn by dunst and
+seen by no HAI OS surface. The same journal on 2026-09-13 has none of those
+lines — hai-surface won that boot — so the behaviour was a login race, not a
+regression, and nothing about it was reliable in either direction.
+
+`RequestName(REPLACE_EXISTING)` cannot end that race: per the spec it succeeds
+only against a holder that itself asked `ALLOW_REPLACEMENT`, and dunst does not.
+So the name can be handed over but never taken. Two options followed from that.
+Route 2 (`dbus_notify.py`, `BecomeMonitor`) shadows the bus and works with dunst
+running, at the cost of HAI OS never being the notifier. Route 1 owns the name
+and makes the avatar the sole surface. The owner chose route 1 explicitly; it is
+his desktop, so it was his call and not a task's.
+
+Route 1 needed two things the code could not do for itself. `dunst.service` is
+masked, because it is D-Bus activated (`SystemdService=dunst.service`) and
+stopping it alone leaves it to respawn on the next notification. And
+`machine/boot/install.sh` now writes
+`~/.local/share/dbus-1/services/org.freedesktop.Notifications.service` pointing
+at hai-surface: the per-user directory outranks `/usr/share/dbus-1/services`,
+where *two* packaged files claim that name — `org.knopwob.dunst.service` and
+`org.kde.plasma.Notifications.service`. Without that claim, masking dunst only
+hands the next login to plasma's daemon instead. Written rather than symlinked
+because a `.service` file has no `%h`.
+
+Verified on the live box, not predicted: the name owner is hai-surface's PID,
+`notify-send` produces a `notification` CUSTOM frame on the surface bus, and a
+capture of the avatar window shows the toast drawn with its title and body.
+
+**The cost, stated plainly.** There is no notification daemon behind HAI OS any
+more. hai-surface down means nothing on this desktop draws a notification at
+all — no shade, no fallback. `systemctl --user unmask --now dunst.service`
+reverses it, and the D-Bus claim must be removed with it or the bus will keep
+activating hai-surface for the name.
