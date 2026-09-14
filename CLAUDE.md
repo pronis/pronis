@@ -16,6 +16,13 @@
 - `uv sync` prunes every group it was not given; hai-voice's engines live in `.venv-live` and are synced with `--group live --group stt` together.
 - A transparent window on Omarchy is a grey slab until its class is opted out of `decoration.blur` — judge any desktop surface from a `grim` capture, never from the page in a browser.
 - A tier or seam is unproven until the real binary answers it once: a fake in `tests/support/` records its author's guess, not a contract (`hai-context` called a `retrieve_relevant` that never existed).
+- Registering a tool does not offer it: `[tools] enabled` in the engine config is what the agent is handed,
+  and with no such section `cli/serve.py` falls back to `{think, calculator, web_search}` and nothing else.
+- That list replaces the engine's defaults rather than extending them, so name the defaults again in it.
+- omp's session JSONL nests role, content and usage under `message`; a tool call is a `custom` row whose
+  `customType` is `tool_execution_start`, and the exit is one carrying `data.kind` (`normal` when clean).
+- `omp -p --mode json` prints the whole session to stdout — never pass that on as a summary; the transcript's
+  last assistant message is the run's own handover.
 - A plugin module is proven only by importing it with EvolveJarvis's own interpreter: the engine's venv has openjarvis and no sidecar's dependencies, and `load_plugins` logs an ImportError and carries on, so the tool silently never registers.
 - A plugin file therefore imports only what that venv can resolve; constants it needs from a heavy sibling are restated and pinned by a test in the repo whose venv can import both (`hai-research/tests/test_plugin.py`).
 - Two packaged files claim `org.freedesktop.Notifications` here (dunst's and plasma's); only the per-user

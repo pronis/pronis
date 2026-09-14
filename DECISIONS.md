@@ -1069,3 +1069,50 @@ more. hai-surface down means nothing on this desktop draws a notification at
 all — no shade, no fallback. `systemctl --user unmask --now dunst.service`
 reverses it, and the D-Bus claim must be removed with it or the bus will keep
 activating hai-surface for the name.
+
+## D.20 — Registering a tool was never the same as offering it
+
+**2026-09-14.** D.18 landed three actuation tools and called the wiring done:
+`research`, `notify` and `code` were registered in `ToolRegistry`, named in
+`[plugins] modules`, and reachable on the gateway's `PYTHONPATH`. Asked to use
+one, the engine answered:
+
+> I cannot call the notify tool because it is not available in my current
+> toolset. The tools I have access to are calculator, think, and web_search.
+
+Two different gaps sit between a tool existing and an agent using it, and only
+the first had been closed. `ToolRegistry.register` puts a tool in the process.
+What the agent is handed comes from `cli/serve.py::_resolve_allowed_tools`,
+which reads `[tools] enabled` — and falls back to its own
+`_DEFAULT_TOOLS = {think, calculator, web_search}` when the config has no such
+section. This box's config had none, so every turn since the plugins landed was
+offered the engine's defaults and nothing of this composition's.
+
+The list replaces that default rather than extending it, so the three defaults
+are named again alongside the three new ones. `machine/install/install.sh`
+writes the section into a fresh config, and on an existing one prints what is
+unreachable without it rather than editing a hand-maintained file — silence
+there is exactly what left this box wired and mute.
+
+Two things the same morning kept the same call from working, and both were
+found only by making it:
+
+- The running gateway predated a peer's fix for
+  `sqlite3.InterfaceError: bad parameter or other API misuse` out of
+  `AuditLogger._on_tool_event` (EvolveJarvis `f97441a1`, committed 10:07,
+  gateway started 09:50). Every tool call died in the audit write. A commit on
+  disk is not a fix in the process.
+- The `code` lane's judge came back 422:
+  `request (521506 tokens) exceeds the available context size (32768 tokens)`.
+  `omp -p --mode json` prints its whole session to stdout, and that stdout was
+  being passed on as the level's handover. The transcript's own closing message
+  is now what carries, capped, with stdout only as the fallback.
+
+Proven end to end rather than predicted: the model called `notify`, and the
+frame `{"app": "HAI OS", "summary": "Tool path live", "body": "The agent called
+notify itself."}` arrived on the surface bus at seq 367.
+
+**What this costs.** The allowlist is now a list someone has to maintain: a
+tool registered later and not named there is invisible to the agent, exactly as
+these three were. That is the same failure this entry is about, made explicit
+instead of silent — `install.sh`'s note is the only thing that will say so.
