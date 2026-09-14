@@ -135,6 +135,15 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "the gateway's managed-agent API on 127.0.0.1:8000; the agent it launches"
             " reaches a model through the proxy, not from here",
         ),
+        ("hai_research/plugin.py", "start_run"): (
+            LOCAL,
+            "hai-surface's own AG-UI socket on 127.0.0.1:18700, authenticated with this"
+            " repo's principal token: the research tool hands the question to the"
+            " gateway's existing research.run rather than starting a run of its own, so"
+            " the single-slot guard and the panel broadcast stay in one place. Nothing"
+            " leaves the box on this route — the web calls it leads to are fetch_page"
+            " and _ddgs_text below, each fenced on its own line",
+        ),
         ("hai_research/fetch.py", "fetch_page"): (
             UNFENCED_BY_DESIGN,
             "ingress: a URL and a User-Agent go out, a page comes back and is stamped"
