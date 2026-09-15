@@ -69,8 +69,10 @@
 - A Claude Code `PermissionRequest` hook runs while its own dialog is on screen and is killed the moment the dialog is answered; printing no decision leaves the dialog in charge, and it never fires under `bypassPermissions`.
 - `/v1/approvals/pending` nests the tool, the agent and the arguments inside `payload` and leaves the sentence in `description`; a surface reading the top level alone names no tool.
 - The orb's dock reports the height it needs to the window as `{dock: px}`, and `grow_dock` is what sizes the closed window to it (`hai-surface/window/hai_window.py`).
-- The page posts `{ask: {...}|null}` and the window draws that question in its own popup beside the orb; the answer goes back through the page (`window.answerAsk`), so the popup holds no token.
-- That popup is a TOPLEVEL with `set_focus_on_map(False)`, never a POPUP like the toast: an override-redirect window is never given the keyboard, so its message box could not be typed into.
+- The page posts `{ask: {...}|null}` and the window draws that question as a card in its notification stack beside the orb; the answer goes back through the page (`window.answerAsk`), so the window holds no token.
+- That stack is one TOPLEVEL with `set_focus_on_map(False)`, never a POPUP: an override-redirect window is never given the keyboard, so its message box could not be typed into.
+- It is titled `ASK_TITLE` while a question is in it and `TOAST_TITLE` otherwise — an undecorated window's title is read by nothing but the checks, which need to tell the two apart.
+- A GTK card built and packed with `show()` shows an empty box: `show_all()` on the card, then hide the lines with no text, or the stack draws as padding.
 - The window reloads the avatar page on every close, so a check driving it over a socket must re-send until the current document answers — the live socket may belong to a document already gone (`window/selftest.py`).
 - A lane that needs bare JSON still sends `"chat_template_kwargs": {"enable_thinking": false}` itself (`hai-research` `synth.proxy_chat`, `hai-texting` `call_ctxproxy`), so it survives thinking coming back on.
 - xterm.js paints from its own `theme`, never the page's CSS; a cockpit colour token reaches the terminal only through `termTheme()` in `hai-surface/cockpit/terminal.js`.

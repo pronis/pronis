@@ -1351,3 +1351,19 @@ the answer's shape stays in one file. It takes no focus when it appears
 else. A keyboard shortcut and a `hai approve` command were the alternatives; the
 popup was chosen because it also says what is being asked, which a blind key
 cannot.
+
+**Same day again, after he used it: one stack, not three windows.** The first
+pass drew a question three times — a card in the dock under the orb, a popup of
+its own, and a toast announcing it — and each lived on its own spot, so two
+notifications arriving together replaced each other and a toast could cover a
+question. There is now one window beside the orb holding a stack of cards, a
+question always above the toasts: notifications pile up, toasts leave on their
+own, a question stays until it is answered anywhere, and the dock draws none of
+it. It is still a window of its own rather than part of the orb's — a
+transparent strip inside the orb's window would swallow every click meant for
+the desktop under it — but it is anchored to the orb rather than to the screen,
+so dragging the orb carries whatever is waiting beside it
+(`on_configure` → `restack`).
+
+**Who:** the owner, having run it: only the notification on the left, they pile
+up, the question reuses it and stays until answered, the orange dock card goes.
