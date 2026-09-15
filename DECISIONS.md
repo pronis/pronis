@@ -1224,3 +1224,19 @@ which recovers the answer but trusts text the model did not mark as final.
 
 **Who:** the owner, because it decides whether the local model thinks for chat,
 voice and coding, which trades answer quality against latency on every turn.
+
+**Answered the same day: (c), as a stopgap.** Thinking is off for the whole
+backend: `machine/boot/units/hai-llama-server.service` sets
+`LLAMA_ARG_REASONING=off`, the `--reasoning off` flag. This build also accepts
+`--chat-template-kwargs '{"enable_thinking":false}'` but warns that it is
+deprecated. Verified after the restart: three JSON-only requests with no
+per-request setting each came back with valid JSON in `content` and no
+`reasoning_content`. The two per-lane patches stay, so those lanes keep working
+if thinking comes back on. **Still open for the owner:** the proper fix, meaning
+where thinking should be on (chat, coding) and where it must stay off (the JSON
+lanes), most likely option (b).
+
+**Seen while restarting:** with 10 GB of swap in use, the first start took more
+than the 30 seconds `wait-healthy.sh` allows and the unit failed.
+`Restart=on-failure` brought it back 30 seconds later. Normal starts on this box
+take 15 to 18 seconds.
