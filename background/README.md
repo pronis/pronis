@@ -6,8 +6,9 @@ wrap that lands even when it times out, the reflection pass and its refusals,
 the SpecSearchLoop → ApprovalStore bridge, the parked conductor line, and the
 git-backed review directory.
 
-Every seam is a port on `DreamPorts` — nothing in this directory opens a socket,
-and its python stays stdlib-only (RULES.md). The wiring that supplies real
+Every seam is a port on `DreamPorts`: `dream_tick.py` opens no socket, and the
+real adapter behind each port lives in `dream_ports.py`, still stdlib plus
+openjarvis only (RULES.md). The wiring that supplies real
 ports is BG2's gate substrate and D4's supervision unit. `trust.py` is the
 R7/R9 UX layer: the one owner-facing trust dial and the daily soft-budget
 line, both read by `dream_tick.py` rather than reimplemented there.
@@ -24,9 +25,22 @@ line, both read by `dream_tick.py` rather than reimplemented there.
 | `traces` | OpenJarvis `TraceStore` | `list_traces(outcome=…, since=…)` |
 | `spec_search` | OpenJarvis `SpecSearchLoop` | `run()`; `review`-tier edits bridge to `ApprovalStore`, `auto_approve` set from the trust dial and then by policy |
 | `hook_layers` | `machine/policy/hooks_policy.py` (P1) | `LayerPaths(system=…, owner=…, project=…)`; all absent means no hook matches and the dial decides alone |
-| `approvals` | OpenJarvis `ApprovalStore` | `queue_action(action_type="config_edit", tier="review", auto_approve=…, …)` |
-| `obsidian` | Obsidian Local REST plugin | `put_note(path, content)` |
-| `anneal` | anneal-memory over MCP | `prepare_wrap` / `compress` / `save_continuity`, each taking `timeout` |
+| `approvals` | OpenJarvis `ApprovalStore` (`dream_ports.ApprovalQueue`) | `queue_action(action_type="config_edit", tier="review", auto_approve=…, …)`; the store has no `auto_approve`, so an auto-approved action is queued and then marked approved in the same table |
+| `cost_so_far` | hai-context `GET /v1/cloud/ledger` (`dream_ports.CloudSpend`) | dollars spent since the tick's first read; an unreadable ledger answers `inf` |
+| `briefing` | the local model through hai-context (`dream_ports.briefing`) | the last day's engine turns written up; a day with no turns is one line and no model call |
+| `obsidian` | the private vault on disk (`dream_ports.VaultNotes`) | `put_note(path, content)`: atomic, `generated-*` frontmatter, a folder note for a new folder, refuses a path outside the vault |
+| `anneal` | the engine's `POST /v1/memory/wrap/{prepare,save,cancel}` (`dream_ports.EngineAnneal`) | `prepare_wrap` / `compress` / `save_continuity`, each taking `timeout`; the local model compresses, and a wrap it cannot compress is cancelled, never left open |
+
+Run by `runner.py`, the tick finds `HAI_RUNNER_JOB` in its environment and does
+not ask the gates again: the runner already did, and the change gate stamps its
+marker when it answers yes, so a second asking always reads "nothing changed".
+The runner asks the change gate last for the same reason — a run another gate
+turns away must not spend the change. Run by hand, the tick gates itself.
+
+The engine routes accept only a principal named in `[security]
+memory_wrap_principals` (`["scheduler"]` on this box), and they exist because
+nothing but the engine may open the composition's anneal store while its server
+runs.
 
 ## R7/R9: the trust dial (`trust.py`)
 

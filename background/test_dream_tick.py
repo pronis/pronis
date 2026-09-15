@@ -1063,3 +1063,62 @@ def test_the_cli_hands_the_soft_budget_gate_the_real_meter(tmp_path, monkeypatch
         )
 
     assert seen["daily_tokens_spent"] is runner.read_daily_tokens_spent
+
+
+def _cli_ports(tmp_path, monkeypatch):
+    """The keyword arguments `main` builds `DreamPorts` with, without running a tick."""
+    import dream_tick
+    from test_runner import _write_dream_toml
+
+    seen: dict = {}
+
+    def capture(**kwargs):
+        seen.update(kwargs)
+        raise SystemExit(99)
+
+    monkeypatch.setattr(dream_tick, "DreamPorts", capture)
+    with pytest.raises(SystemExit):
+        dream_tick.main(
+            [
+                "--dream-toml", str(_write_dream_toml(tmp_path)),
+                "--repos-base", str(tmp_path),
+                "--conductor-path", str(tmp_path / "Conductor.md"),
+                "--review-dir", str(tmp_path / "review"),
+                "--vault", str(tmp_path / "vault"),
+            ]
+        )
+    return seen
+
+
+def test_run_by_the_runner_the_tick_does_not_ask_the_gates_again(tmp_path, monkeypatch):
+    """The runner's change gate already stamped the marker, so the tick asking
+    it again read "nothing changed" on every run the runner let through."""
+    import dream_tick
+    from runner import GATED_ENV
+
+    monkeypatch.setenv(GATED_ENV, "dream-tick")
+    seen = _cli_ports(tmp_path, monkeypatch)
+    for gate in ("change_gate", "afk_gate", "battery_gate", "signed_in_gate"):
+        assert seen[gate] is dream_tick._default_true, gate
+
+
+def test_run_by_hand_the_tick_gates_itself(tmp_path, monkeypatch):
+    import dream_tick
+    from runner import GATED_ENV
+
+    monkeypatch.delenv(GATED_ENV, raising=False)
+    seen = _cli_ports(tmp_path, monkeypatch)
+    for gate in ("change_gate", "afk_gate", "battery_gate", "signed_in_gate"):
+        assert seen[gate] is not dream_tick._default_true, gate
+
+
+def test_the_cli_wires_a_real_adapter_behind_every_port(tmp_path, monkeypatch):
+    import dream_ports
+
+    seen = _cli_ports(tmp_path, monkeypatch)
+    assert isinstance(seen["traces"], dream_ports.TraceReader)
+    assert isinstance(seen["cost_so_far"], dream_ports.CloudSpend)
+    assert isinstance(seen["approvals"], dream_ports.ApprovalQueue)
+    assert isinstance(seen["anneal"], dream_ports.EngineAnneal)
+    assert isinstance(seen["obsidian"], dream_ports.VaultNotes)
+    assert callable(seen["briefing"])

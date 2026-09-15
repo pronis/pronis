@@ -411,6 +411,13 @@ else
     note "[security], then restart hai-gateway:"
     note '    policy_write_principals = ["cockpit"]'
   fi
+  if grep -q '^memory_wrap_principals' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already sets memory_wrap_principals — unchanged"
+  else
+    note "$ENGINE_CONFIG does not set memory_wrap_principals — the dream tick"
+    note "cannot land its anneal wrap. Add this under [security], then restart hai-gateway:"
+    note '    memory_wrap_principals = ["scheduler"]'
+  fi
   if grep -q '^\[channel\.identity\]' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already has a [channel.identity] section — unchanged"
   else

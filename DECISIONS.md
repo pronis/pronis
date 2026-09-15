@@ -546,6 +546,29 @@ own CLI now uses the same reader — until 2026-09-08 it passed
 so the tick refused itself on every run it ever made. Live after the fix:
 52,959 tokens of a 150,000 ceiling, mode `normal`.
 
+**Closed 2026-09-15.** Every port is wired (`background/dream_ports.py`), and
+`_UnwiredPort` is gone. The anneal writer is the engine: `POST
+/v1/memory/wrap/{prepare,save,cancel}` in EvolveJarvis's `api_routes.py` calls
+the anneal server the gateway already holds, for a principal named in
+`[security] memory_wrap_principals`, because a second process opening that
+store unlinks its WAL. The local model does the compressing. anneal refuses a
+continuity file without its four sections, so a wrap the tick cannot compress
+is cancelled rather than saved empty. The briefing is written straight into the
+private vault (`Briefings/dream-briefing.md`), not through an Obsidian plugin,
+so it lands whether or not Obsidian is open.
+
+The first live tick (2026-09-15, 14:25) ran the whole path: briefing note
+written, wrap opened, compressed, saved with a 200. The mechanism holds, but
+the content does not. The continuity file the local model wrote passes anneal's
+section check and invents most of what it says ("observing behavioral markers
+in zebrafish protocols", pattern names like `connection_pooling_bottleneck`
+that look lifted from anneal's own instructions). A continuity file is what
+every later session reads as settled fact, so whether the tick keeps compressing
+with the local model, builds the four sections mechanically from the episodes,
+or stops wrapping until a stronger compressor exists is open, and it is the
+owner's call (the file that would change is `background/dream_ports.py`,
+`EngineAnneal.compress`).
+
 *Who can decide:* any owner. These are engineering, not judgement.
 
 ### D.13 One token per caller, and the one rule that reads the name

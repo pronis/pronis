@@ -1,0 +1,254 @@
+"""dream_ports: the adapters behind the dream tick's seams, against fakes.
+
+Nothing here reaches hai-context, the engine's stores or the model: every
+network call goes through an injected `urlopen` or `fetch`, and the token
+lookup is replaced so the real `~/.config/hai/tokens` is never read.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import dream_ports
+import pytest
+from dream_ports import ApprovalQueue, CloudSpend, EngineAnneal, VaultNotes, ask_local, briefing
+from dream_tick import land_wrap
+
+
+def test_cloud_spend_reads_nothing_until_asked_and_counts_from_its_first_read():
+    readings = iter([2.00, 2.30])
+    calls = []
+
+    def fetch():
+        calls.append(1)
+        return {"spent_today_usd": next(readings)}
+
+    spend = CloudSpend(fetch)
+    assert calls == []
+    assert spend() == 0.0
+    assert spend() == pytest.approx(0.30)
+
+
+def test_cloud_spend_fails_closed_when_the_ledger_cannot_be_read():
+    def broken():
+        raise OSError("connection refused")
+
+    assert math.isinf(CloudSpend(broken)())
+    readings = iter([{"spent_today_usd": 1.0}, {}])
+    spend = CloudSpend(lambda: next(readings))
+    assert spend() == 0.0
+    assert math.isinf(spend())
+
+
+class FakeStore:
+    def __init__(self):
+        self.queued = []
+        self.statuses = []
+
+    def queue_action(self, **fields):
+        self.queued.append(fields)
+        return SimpleNamespace(id=f"a{len(self.queued)}")
+
+    def update_status(self, action_id, status):
+        self.statuses.append((action_id, status))
+
+
+def test_an_auto_approved_action_is_queued_then_marked_approved():
+    store = FakeStore()
+    queue = ApprovalQueue(store=store)
+    queue.queue_action(action_type="config_edit", description="d", payload={},
+                       permission_key="spec_search:x", tier="review", auto_approve=True)
+    queue.queue_action(action_type="config_edit", description="d", payload={},
+                       permission_key="spec_search:y", tier="review", auto_approve=False)
+    assert [q["permission_key"] for q in store.queued] == ["spec_search:x", "spec_search:y"]
+    assert "auto_approve" not in store.queued[0]
+    assert store.statuses == [("a1", "approved")]
+
+
+NOW = datetime(2026, 9, 15, 12, 0, tzinfo=UTC)
+
+
+class FakeTraces:
+    def __init__(self, rows):
+        self.rows = rows
+        self.asked = []
+
+    def list_traces(self, **filters):
+        self.asked.append(filters)
+        return self.rows
+
+
+def test_a_day_without_turns_is_briefed_without_a_model_call():
+    asked = []
+    text = briefing(FakeTraces([]), word_budget=800, ask=asked.append, now=lambda: NOW)()
+    assert asked == []
+    assert "No engine turns" in text
+
+
+def test_the_briefing_hands_the_days_turns_to_the_model():
+    turns = FakeTraces([SimpleNamespace(started_at=NOW.timestamp(), outcome="failure",
+                                        query="rebuild the cockpit layout")])
+    prompts = []
+    text = briefing(turns, word_budget=300, ask=lambda p: prompts.append(p) or "# Briefing\n\nok\n",
+                    now=lambda: NOW)()
+    assert text == "# Briefing\n\nok\n"
+    assert turns.asked == [{"since": NOW.timestamp() - 86400, "limit": 50}]
+    assert "[failure] 'rebuild the cockpit layout'" in prompts[0]
+    assert "at most 300 words" in prompts[0]
+
+
+def _answer(content):
+    body = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+
+    class Response(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(request)
+        return Response(body)
+
+    return urlopen, sent
+
+
+def test_ask_local_asks_the_local_model_as_the_scheduler_without_thinking(monkeypatch):
+    monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
+    monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: f"token-for-{name}")
+    urlopen, sent = _answer("# Briefing\n")
+    assert ask_local("hello", urlopen=urlopen) == "# Briefing"
+    body = json.loads(sent[0].data)
+    assert sent[0].full_url.endswith("/v1/chat/completions")
+    assert sent[0].get_header("Authorization") == "Bearer token-for-scheduler"
+    assert body["model"] == "local"
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_an_empty_answer_is_a_failure_not_an_empty_briefing(monkeypatch):
+    monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
+    monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
+    urlopen, _ = _answer("")
+    with pytest.raises(RuntimeError, match="nothing"):
+        ask_local("hello", urlopen=urlopen)
+
+
+def test_no_scheduler_token_is_refused_before_any_request(monkeypatch):
+    monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
+    monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: None)
+    urlopen, sent = _answer("x")
+    with pytest.raises(RuntimeError, match="no scheduler token"):
+        ask_local("hello", urlopen=urlopen)
+    assert sent == []
+
+
+class FakeEngine:
+    """The engine's /v1/memory/wrap/* routes, recording what the adapter sent."""
+
+    def __init__(self, *, ready=True, save_refuses=False):
+        self.sent = []
+        self._ready = ready
+        self._save_refuses = save_refuses
+
+    def __call__(self, path, body, timeout):
+        self.sent.append((path, body))
+        if path.endswith("/prepare"):
+            token = "t" * 32 if self._ready else None
+            return {"ready": self._ready, "package": "compress these", "wrap_token": token}
+        if path.endswith("/save") and self._save_refuses:
+            raise RuntimeError("answered 502: Continuity must contain all sections")
+        return {"detail": "ok"}
+
+
+def test_a_compressed_wrap_is_saved_with_its_token():
+    engine = FakeEngine()
+    prompts = []
+    anneal = EngineAnneal(engine, ask=lambda prompt, timeout: prompts.append(prompt) or "## State\n...")
+    wrap = land_wrap(anneal, timeout_s=5)
+    assert (wrap.landed, wrap.degraded) == (True, False)
+    assert prompts[0].startswith("compress these")
+    assert engine.sent[-1] == ("/v1/memory/wrap/save", {"text": "## State\n...", "wrap_token": "t" * 32})
+
+
+def test_a_wrap_the_model_could_not_compress_is_cancelled_not_left_open():
+    def timed_out(prompt, timeout):
+        raise TimeoutError("model too slow")
+
+    engine = FakeEngine()
+    wrap = land_wrap(EngineAnneal(engine, ask=timed_out), timeout_s=5)
+    assert (wrap.landed, wrap.degraded) == (True, True)
+    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 32})
+
+
+def test_a_refused_save_is_cancelled_and_still_reported_as_a_failure():
+    engine = FakeEngine(save_refuses=True)
+    wrap = land_wrap(EngineAnneal(engine, ask=lambda prompt, timeout: "no sections"), timeout_s=5)
+    assert wrap.landed is False and "must contain all sections" in wrap.detail
+    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 32})
+
+
+def test_nothing_to_wrap_opens_nothing_and_asks_no_model():
+    engine = FakeEngine(ready=False)
+    anneal = EngineAnneal(engine, ask=lambda *a, **k: pytest.fail("asked the model"))
+    wrap = land_wrap(anneal, timeout_s=5)
+    assert wrap.landed is False and "nothing to wrap" in wrap.detail
+    assert [path for path, _ in engine.sent] == ["/v1/memory/wrap/prepare"]
+
+
+def test_an_engine_refusal_carries_its_reason(monkeypatch):
+    import urllib.error
+
+    monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {"scheduler": "s"})
+    monkeypatch.setattr(dream_ports, "token_for", lambda tokens, who: tokens.get(who))
+
+    def refuse(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(b"may not wrap"))
+
+    with pytest.raises(RuntimeError, match="answered 403: may not wrap"):
+        dream_ports.context_call("/v1/memory/wrap/prepare", {}, urlopen=refuse, base=dream_ports.ENGINE)
+
+
+def _vault(root):
+    return VaultNotes(root, today=lambda: "2026-09-15")
+
+
+def test_a_note_carries_generated_frontmatter_and_its_new_folder_gets_a_folder_note(tmp_path):
+    written = _vault(tmp_path).put_note("Briefings/dream-briefing.md", "# Briefing\n")
+    assert written.read_text() == (
+        "---\ngenerated-by: hai-os dream-tick (local model)\ngenerated-at: 2026-09-15\n"
+        "generated-confidence: 60\ntags: [llmwritten]\n---\n# Briefing\n"
+    )
+    folder_note = (tmp_path / "Briefings" / "Briefings.md").read_text()
+    assert folder_note.startswith("---\ndescription: ") and "generated-by:" in folder_note
+    assert "publish" not in written.read_text() + folder_note
+    assert sorted(p.name for p in (tmp_path / "Briefings").iterdir()) == ["Briefings.md", "dream-briefing.md"]
+
+
+def test_an_existing_folder_note_is_never_rewritten(tmp_path):
+    (tmp_path / "Briefings").mkdir()
+    (tmp_path / "Briefings" / "Briefings.md").write_text("the owner's own words")
+    _vault(tmp_path).put_note("Briefings/dream-briefing.md", "x")
+    assert (tmp_path / "Briefings" / "Briefings.md").read_text() == "the owner's own words"
+
+
+def test_a_folder_is_never_created_under_an_existing_notes_name(tmp_path):
+    (tmp_path / "Briefings.md").write_text("an existing note")
+    with pytest.raises(ValueError, match="share its name"):
+        _vault(tmp_path).put_note("Briefings/dream-briefing.md", "x")
+    assert not (tmp_path / "Briefings").exists()
+
+
+@pytest.mark.parametrize("path", ["../outside.md", "/etc/passwd.md", "Briefings/note.txt", "a/../../x.md"])
+def test_a_path_outside_the_vault_or_not_a_note_is_refused(tmp_path, path):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    with pytest.raises(ValueError, match="not a note inside"):
+        _vault(vault).put_note(path, "x")
+    assert [p for p in tmp_path.rglob("*") if p != vault] == []

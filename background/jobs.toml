@@ -11,7 +11,7 @@
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/dream_tick.py"
 trigger = "idle"
-gates = ["afk", "change", "soft-budget"]
+gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
 
 # voice-transcribe is not registered: hai-voice's transcribe_queue.py takes
 # no manifest-suppliable input today (`run_job` invokes an entrypoint as

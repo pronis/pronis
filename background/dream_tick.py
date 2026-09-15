@@ -6,8 +6,8 @@ What the slot has no home for is the ordering and the refusals: which gate runs
 before which, what happens when the wrap times out half-open, and what a
 reflection pass is allowed to conclude about itself. That is this module.
 
-Everything the tick touches is a port passed in — the AFK gate, the Obsidian
-REST client, the anneal MCP session, the TraceStore, SpecSearchLoop, the
+Everything the tick touches is a port passed in — the AFK gate, the vault
+note writer, the anneal wrap, the TraceStore, SpecSearchLoop, the
 ApprovalStore, the review directory. The tick owns no I/O of its own except the
 conductor file and git, so the tests drive a real tick against fakes.
 
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import os
 import re
 import subprocess
 import sys
@@ -653,9 +654,9 @@ def land_wrap(anneal: Any, timeout_s: float) -> WrapResult:
         summary = anneal.compress(wrap_token=token, timeout=timeout_s)
         degraded = False
     except TimeoutError as exc:
-        detail = f"compress timed out — wrap landed uncompressed: {exc}"
+        detail = f"compress timed out — wrap closed uncompressed: {exc}"
     except Exception as exc:
-        detail = f"compress failed — wrap landed uncompressed: {exc}"
+        detail = f"compress failed — wrap closed uncompressed: {exc}"
     finally:
         try:
             anneal.save_continuity(
@@ -1112,29 +1113,6 @@ DEFAULT_REVIEW_DIR = Path("~/.local/state/hai-os/dream-review").expanduser()
 DEFAULT_CONDUCTOR_PATH = Path("~/Documents/vault/Conductor.md").expanduser()
 
 
-def _not_wired(name: str) -> Callable[[], Any]:
-    def raiser() -> Any:
-        raise RuntimeError(f"dream-tick has no real {name!r} port wired yet")
-
-    return raiser
-
-
-class _UnwiredPort:
-    """Stands in for a `DreamPorts` seam nothing in this repo builds a real
-    adapter for yet -- obsidian, anneal, traces, spec_search, approvals (see
-    `background/README.md`'s contract table). `run_tick` only reaches one of
-    these once every gate has already passed, so raising here turns "gates
-    passed, then silently nothing happened" into a loud non-zero exit
-    instead of a phantom success.
-    """
-
-    def __init__(self, name: str) -> None:
-        self._name = name
-
-    def __getattr__(self, attr: str) -> Any:
-        raise RuntimeError(f"dream-tick has no real {self._name!r} port wired yet")
-
-
 class _LazyReviewDir:
     """Defers `GitReviewDir`'s `mkdir` + `git init` until the tick actually
     writes something. A blocked tick never reaches `_briefing_step` and so
@@ -1173,13 +1151,15 @@ def main(argv: list[str] | None = None) -> int:
     """
     import argparse
 
-    from runner import read_daily_tokens_spent
+    import dream_ports
+    from runner import GATED_ENV, read_daily_tokens_spent
 
     parser = argparse.ArgumentParser(description="Run one dream tick, gated for real")
     parser.add_argument("--dream-toml", type=Path, default=Path(__file__).with_name("dream.toml"))
     parser.add_argument("--repos-base", type=Path, default=DEFAULT_REPOS_BASE)
     parser.add_argument("--conductor-path", type=Path, default=DEFAULT_CONDUCTOR_PATH)
     parser.add_argument("--review-dir", type=Path, default=DEFAULT_REVIEW_DIR)
+    parser.add_argument("--vault", type=Path, default=dream_ports.VAULT)
     args = parser.parse_args(argv)
 
     try:
@@ -1196,11 +1176,24 @@ def main(argv: list[str] | None = None) -> int:
             spec_search_every_k=int(gate_cfg.get("spec_search_every_k", 6)),
             wrap_timeout_s=float(gate_cfg.get("wrap_timeout_s", 120.0)),
         )
+        # Run by runner.py, the gates jobs.toml names were asked already, and the
+        # change gate's yes was spent on that asking: asking it again here read
+        # "nothing changed" on every run the runner let through. By hand, with
+        # no runner in front of it, the tick gates itself.
+        if os.environ.get(GATED_ENV):
+            gates = dict.fromkeys(
+                ("change_gate", "afk_gate", "battery_gate", "signed_in_gate"), _default_true
+            )
+        else:
+            gates = {
+                "change_gate": adapters.change,
+                "afk_gate": adapters.afk,
+                "battery_gate": adapters.battery,
+                "signed_in_gate": adapters.signed_in,
+            }
+        traces = dream_ports.TraceReader()
         ports = DreamPorts(
-            change_gate=adapters.change,
-            afk_gate=adapters.afk,
-            battery_gate=adapters.battery,
-            signed_in_gate=adapters.signed_in,
+            **gates,
             # hai-context's own meter, through the one reader that already
             # fails closed on every way it can fail (runner.py). Imported here
             # and not at module scope on purpose: runner.py imports this
@@ -1209,14 +1202,14 @@ def main(argv: list[str] | None = None) -> int:
             # soft-budget gate reads as "spent everything", so the dream tick
             # refused itself on every single run.
             daily_tokens_spent=read_daily_tokens_spent,
-            cost_so_far=_not_wired("cost_so_far"),
-            briefing=_not_wired("briefing"),
-            obsidian=_UnwiredPort("obsidian"),
-            anneal=_UnwiredPort("anneal"),
-            traces=_UnwiredPort("traces"),
+            cost_so_far=dream_ports.CloudSpend(),
+            briefing=dream_ports.briefing(traces, word_budget=DEFAULT_ARTEFACT_WORD_BUDGET),
+            obsidian=dream_ports.VaultNotes(args.vault),
+            anneal=dream_ports.EngineAnneal(),
+            traces=traces,
             review=_LazyReviewDir(args.review_dir),
             reviewer=ReviewPass(generator_family="dream-tick-cli"),
-            approvals=_UnwiredPort("approvals"),
+            approvals=dream_ports.ApprovalQueue(),
         )
     except (OSError, KeyError, ValueError, GateConfigError) as bad_config:
         print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)
@@ -1226,8 +1219,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         result = run_tick(config, ports, TickState())
-    except RuntimeError as unwired:
-        print(f"dream-tick could not build its ports: {unwired}", file=sys.stderr)
+    except RuntimeError as failed:
+        print(f"dream-tick failed: {failed}", file=sys.stderr)
         return 1
 
     if not result.ran:

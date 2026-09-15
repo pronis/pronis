@@ -20,6 +20,7 @@ import runner
 from dream_tick import GateConfigError
 from runner import (
     DEFAULT_REPOS_BASE,
+    GATED_ENV,
     GatePorts,
     Job,
     JobManifestError,
@@ -413,7 +414,7 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     manifest = Path(__file__).with_name("jobs.toml")
     jobs = {job.id: job for job in load_jobs(manifest)}
     assert jobs["dream-tick"].trigger == "idle"
-    assert jobs["dream-tick"].gates == ("afk", "change", "soft-budget")
+    assert jobs["dream-tick"].gates == ("afk", "battery", "signed-in", "change", "soft-budget")
     assert jobs["dream-tick"].min_interval is None
     # jobs.toml names the composition root by absolute path, and since the
     # 2026-09-08 relocation that root IS DEFAULT_REPOS_BASE — the manifest
@@ -773,3 +774,35 @@ def test_build_gate_ports_wires_the_real_meter_reader_not_the_old_stand_in(tmp_p
     _write_dream_toml(tmp_path)
     ports = build_gate_ports(tmp_path / "dream.toml")
     assert ports.daily_tokens_spent is read_daily_tokens_spent
+
+
+def test_the_change_gate_is_asked_last_so_a_blocked_run_never_spends_it(tmp_path):
+    """The change gate stamps its marker when it answers yes. Asked ahead of
+    AFK, it spent the change every time the owner was at the desk, and the
+    next pass with the owner away found nothing new (journal, 2026-09-15)."""
+    job, _marker = _entrypoint_job(tmp_path, trigger="idle", gates=("change", "afk"))
+    asked = []
+    reasons = []
+    ports = GatePorts(afk=lambda: False, change=lambda: asked.append(1) or True)
+    ran = run_job(job, ports, on_blocked=reasons.append)
+    assert ran is False
+    assert asked == []
+    assert reasons == ["afk"]
+
+    ran = run_job(job, GatePorts(afk=lambda: True, change=lambda: asked.append(1) or True))
+    assert ran is True
+    assert asked == [1]
+
+
+def test_the_entrypoint_learns_the_runner_gated_it(tmp_path):
+    """dream_tick.py reads this to skip the gates the runner already asked."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    seen = repo / "seen.txt"
+    (repo / "entry.py").write_text(
+        "import os\nfrom pathlib import Path\n"
+        f"Path({str(seen)!r}).write_text(os.environ.get({GATED_ENV!r}, ''))\n"
+    )
+    job = Job(id="dream-tick", repo=repo, entrypoint="entry.py", trigger="idle", gates=())
+    assert run_job(job, GatePorts()) is True
+    assert seen.read_text() == "dream-tick"

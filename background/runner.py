@@ -161,6 +161,9 @@ DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
 TOKEN_METER_URL = os.environ.get("HAI_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
 TOKEN_FILE = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
 TOKEN_DIR = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+#: Set in a job's environment to its id, so an entrypoint that can also run by
+#: hand (dream_tick.py) knows the gates jobs.toml names were asked already.
+GATED_ENV = "HAI_RUNNER_JOB"
 #: This job runner's own principal. It reads hai-context's meter and nothing else,
 #: so it never needs — and never gets — the gateway's cloud escalation authority.
 SCHEDULER = "scheduler"
@@ -261,7 +264,7 @@ def check_job_gates(
     wanted = set(job.gates)
     ledger = CostLedger(ceiling_usd=1.0, spent=lambda: 0.0)
     check_gates(
-        change_gate=ports.change if "change" in wanted else _ALWAYS_TRUE,
+        change_gate=_ALWAYS_TRUE,
         afk_gate=ports.afk if "afk" in wanted else _ALWAYS_TRUE,
         ledger=ledger,
         battery_gate=ports.battery if "battery" in wanted else _ALWAYS_TRUE,
@@ -278,6 +281,12 @@ def check_job_gates(
             raise TickBlocked(
                 "min-interval", f"last ran {elapsed} ago, floor is {job.min_interval}"
             )
+    # Last, not first: the change gate stamps its marker when it answers yes, so
+    # asking it ahead of a gate that then says no spends the change on a run that
+    # never happens, and the next pass, with the owner finally away, finds
+    # nothing new.
+    if "change" in wanted and not ports.change():
+        raise TickBlocked("change", "nothing changed since the last run")
 
 
 def run_job(
@@ -312,7 +321,8 @@ def run_job(
             on_blocked(blocked.gate)
         return False
     python = job.venv_python if job.venv_python.exists() else Path(sys.executable)
-    subprocess.run([str(python), str(job.script)], check=True, cwd=job.repo)  # noqa: S603
+    env = {**os.environ, GATED_ENV: job.id}
+    subprocess.run([str(python), str(job.script)], check=True, cwd=job.repo, env=env)  # noqa: S603
     return True
 
 
