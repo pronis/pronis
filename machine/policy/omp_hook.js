@@ -43,6 +43,7 @@
  */
 
 import { spawn } from "node:child_process";
+import { markPane } from "./pane_state.js";
 
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
 const AGENT = "omp-hai";
@@ -186,7 +187,11 @@ export async function decide(event, opts = {}) {
   // find him. Attended runs already show the dialog and must not also toast.
   if (!ui) notifyParked(event, reason, opts.spawn ?? spawn);
 
+  // omp's own approval events never see a row parked here, so this hook is
+  // the one that shows the tab as waiting on the owner (omp_state_hook.js).
+  markPane("waiting", env);
   const answered = await race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs);
+  markPane("working", env);
   return answered === true ? undefined : block(answered === false ? `the approval for this call was denied (${reason}).` : answered);
 }
 

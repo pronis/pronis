@@ -1,0 +1,142 @@
+"""The cockpit tab row's state dot, as both agents' hooks write it.
+
+`pane_state.sh` sets the tmux pane option `@hai_state` that hai-surface's
+terminal.py reads back. Every case here writes into a tmux server of its own,
+on a socket in a fresh temporary directory, so nothing can mark a real cockpit
+terminal — including the one this suite may be running inside.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "pane_state.sh"
+BUN = Path.home() / ".bun" / "bin" / "bun"
+HAVE_BUN = BUN.exists() or shutil.which("bun") is not None
+
+pytestmark = pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is what the state is written into")
+
+#: What each Claude Code hook event means for the tab.
+CLAUDE_STATES = {
+    "UserPromptSubmit": "working",
+    "PermissionRequest": "waiting",
+    "PostToolUse": "working",
+    "PostToolUseFailure": "working",
+    "Stop": "done",
+    "StopFailure": "done",
+}
+
+
+class Pane:
+    """One throwaway tmux pane, and the environment an agent inside it has."""
+
+    def __init__(self) -> None:
+        # A short directory: a unix socket path is capped near 108 bytes.
+        self.dir = tempfile.mkdtemp(prefix="ps-")
+        self.tmux = ["tmux", "-S", f"{self.dir}/s", "-f", "/dev/null"]
+        subprocess.run([*self.tmux, "new-session", "-d", "-s", "t", "--", "sleep", "120"], check=True, timeout=5)
+        self.id = subprocess.run(
+            [*self.tmux, "display-message", "-p", "-t", "t", "#{pane_id}"],
+            capture_output=True, text=True, check=True, timeout=5,
+        ).stdout.strip()
+        self.env = {**os.environ, "TMUX": f"{self.dir}/s,0,0", "TMUX_PANE": self.id}
+
+    def state(self) -> str:
+        return subprocess.run(
+            [*self.tmux, "show-options", "-pqv", "-t", self.id, "@hai_state"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+
+    def clear(self) -> None:
+        subprocess.run([*self.tmux, "set-option", "-pu", "-t", self.id, "@hai_state"], timeout=5)
+
+    def close(self) -> None:
+        subprocess.run([*self.tmux, "kill-server"], capture_output=True, timeout=5)
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+@pytest.fixture
+def pane():
+    p = Pane()
+    yield p
+    p.close()
+
+
+def test_each_claude_code_hook_marks_its_moment(pane: Pane) -> None:
+    hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
+    marking = {
+        event: [h["command"] for group in groups for h in group["hooks"] if "pane_state.sh" in h["command"]]
+        for event, groups in hooks.items()
+    }
+    # Exactly one marker per event it matters for, and none anywhere else.
+    assert {e: len(c) for e, c in marking.items() if c} == {e: 1 for e in CLAUDE_STATES}
+    for event, want in CLAUDE_STATES.items():
+        pane.clear()
+        subprocess.run(["sh", "-c", marking[event][0]], env=pane.env, check=True, timeout=5)
+        assert pane.state() == want, event
+
+
+def test_the_script_never_fails_and_writes_only_a_known_word(pane: Pane) -> None:
+    """A hook that exits non-zero puts an error in front of the agent, so every
+    refusal here is silent — and a word it does not know is never written."""
+    outside = {k: v for k, v in pane.env.items() if k != "TMUX_PANE"}
+    gone = {**pane.env, "TMUX": f"{pane.dir}/no-such-socket,0,0"}
+    for env, word in [(outside, "working"), (pane.env, "rm -rf ~"), (gone, "working")]:
+        assert subprocess.run(["sh", str(SCRIPT), word], env=env, timeout=5).returncode == 0
+    assert pane.state() == ""
+
+
+@pytest.mark.skipif(not HAVE_BUN, reason="bun is the runtime omp runs its hooks on")
+def test_the_omp_state_hook_follows_the_agent(pane: Pane, tmp_path: Path) -> None:
+    driver = tmp_path / "drive.mjs"
+    driver.write_text(
+        f"import hook from {json.dumps(str(HERE / 'omp_state_hook.js'))};\n"
+        "const handlers = {};\n"
+        "hook({ on: (name, fn) => { handlers[name] = fn; } });\n"
+        "handlers[process.argv[2]](JSON.parse(process.argv[3]), {});\n"
+    )
+    steps = [
+        ("agent_start", {}, "working"),
+        ("tool_approval_requested", {"toolName": "bash"}, "waiting"),
+        ("tool_approval_resolved", {"toolName": "bash", "approved": True}, "working"),
+        ("tool_call", {"toolName": "ask"}, "waiting"),
+        ("tool_result", {"toolName": "ask"}, "working"),
+        # Neither of these is the agent settling or asking anything.
+        ("agent_end", {"willContinue": True}, "working"),
+        ("tool_call", {"toolName": "bash"}, "working"),
+        ("agent_end", {}, "done"),
+    ]
+    for name, event, want in steps:
+        subprocess.run(
+            [str(BUN if BUN.exists() else "bun"), str(driver), name, json.dumps(event)],
+            env=pane.env, check=True, timeout=30,
+        )
+        assert pane.state() == want, (name, event)
+
+
+@pytest.mark.skipif(not HAVE_BUN, reason="bun is the runtime omp runs its hooks on")
+def test_the_omp_hai_gate_shows_a_parked_ask_as_waiting(pane: Pane) -> None:
+    """omp's own approval events never see a row the gate parks, so the gate
+    marks it: waiting while nobody has answered, working again after."""
+    proc = subprocess.Popen(
+        [str(BUN if BUN.exists() else "bun"), str(HERE / "omp_hook_cases.mjs"), "ask_nobody_answers"],
+        env={**os.environ, "HAI_TEST_TMUX": pane.env["TMUX"], "HAI_TEST_TMUX_PANE": pane.id},
+        cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )
+    seen = set()
+    deadline = time.monotonic() + 20
+    while proc.poll() is None and time.monotonic() < deadline:
+        seen.add(pane.state())
+        time.sleep(0.05)
+    assert proc.wait(timeout=10) == 0, proc.stderr.read()
+    assert "waiting" in seen
+    assert pane.state() == "working"

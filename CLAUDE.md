@@ -76,6 +76,7 @@
 - A GTK card built and packed with `show()` shows an empty box: `show_all()` on the card, then hide the lines with no text, or the stack draws as padding.
 - The window reloads the avatar page on every close, so a check driving it over a socket must re-send until the current document answers — the live socket may belong to a document already gone (`window/selftest.py`).
 - A lane that needs bare JSON still sends `"chat_template_kwargs": {"enable_thinking": false}` itself (`hai-research` `synth.proxy_chat`, `hai-texting` `call_ctxproxy`), so it survives thinking coming back on.
+- A cockpit tab's dot is the tmux pane option `@hai_state`, written only through `machine/policy/pane_state.sh`; callers are `claude_hooks.json`, `omp_state_hook.js` and the omp-hai gate's parked ask, and the gateway re-sends `sessions` when it changes.
 - xterm.js paints from its own `theme`, never the page's CSS; a cockpit colour token reaches the terminal only through `termTheme()` in `hai-surface/cockpit/terminal.js`.
 - xterm.js `convertEol` stays off on a tmux stream: tmux sends a bare LF as "down, same column" (`cud1`), so a text replay such as `capture-pane` output gets its CRs on the gateway instead.
 - A PTY read can end inside a UTF-8 character; decode a stream with `codecs.getincrementaldecoder`, never `bytes.decode` per read (`hai-surface` `terminal._pump`).

@@ -93,6 +93,16 @@ if (name === "server_down") {
   env.HAI_POLICY_URL = `http://127.0.0.1:${server.port}`;
 }
 
+// test_pane_state.py hands a throwaway tmux pane under names of its own, so a
+// suite run from inside a real cockpit terminal never marks that terminal.
+if (process.env.HAI_TEST_TMUX_PANE) {
+  Object.assign(env, {
+    TMUX: process.env.HAI_TEST_TMUX,
+    TMUX_PANE: process.env.HAI_TEST_TMUX_PANE,
+    PATH: process.env.PATH,
+  });
+}
+
 const result = await decide(event, { env, ui, spawn, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS });
 server?.stop(true);
 console.log(JSON.stringify({ result: result ?? null, hits, notified }));
