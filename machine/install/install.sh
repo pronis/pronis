@@ -52,7 +52,11 @@ TOKEN_DIR="$HOME/.config/hai/tokens"
 # One token per caller, not one for all: hai-context resolves the caller's name from
 # the token it presents, and refuses the cloud escalation lane to anything but the
 # gateway (hai_context/app.py, escalate()). Adding a caller means adding it here.
-PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research"
+# `claude-code` is the coding agent's permission hook, and the one principal
+# whose secret a coding agent's own tool calls can read off disk: it relays
+# questions onto the approvals queue and may withdraw its own rows, never
+# answer them (approval_routes.py's `_refuse_own_relay`).
+PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code"
 # The name after the colon in hai-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
 CLOUD_CRED_DIR="$HOME/.config/hai/credentials"

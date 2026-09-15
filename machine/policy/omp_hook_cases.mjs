@@ -26,7 +26,7 @@ const spawn = (command, args) => {
 /** A gate that answers `decide` with `verdict` and each poll with the next
  *  entry of `states` (the last one repeating), optionally breaking the
  *  write-back. */
-function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0 }) {
+function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0, payload = {} }) {
   return Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -40,7 +40,7 @@ function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0 })
         return new Response("{}", { status: resolveStatus, headers: { "content-type": "application/json" } });
       }
       const state = states.length > 1 ? states.shift() : (states[0] ?? "pending");
-      return Response.json({ action_id: "a1", status: state });
+      return Response.json({ action_id: "a1", status: state, payload });
     },
   });
 }
@@ -60,6 +60,7 @@ const cases = {
   deny: () => [serve({ verdict: { decision: "deny", class: "destructive", reason: "outside the workspace" } }), null],
   ask_approved_in_cockpit: () => [serve({ verdict: parked, states: ["pending", "approved"] }), never],
   ask_denied_in_cockpit: () => [serve({ verdict: parked, states: ["pending", "denied"] }), never],
+  ask_denied_with_a_message: () => [serve({ verdict: parked, states: ["pending", "denied"], payload: { message: "use mkdir instead" } }), never],
   ask_approved_in_terminal: () => [serve({ verdict: parked, states: ["pending"] }), answers(true)],
   ask_denied_in_terminal: () => [serve({ verdict: parked, states: ["pending"] }), answers(false)],
   ask_writeback_fails: () => [serve({ verdict: parked, states: ["pending"], resolveStatus: 500 }), answers(true)],

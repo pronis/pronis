@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "exec \"$HOME/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python\" \"$HOME/Documents/GitHub/hai-os/machine/policy/claude_permission_hook.py\"",
+            "timeout": 3600
+          }
+        ]
+      }
+    ]
+  }
+}

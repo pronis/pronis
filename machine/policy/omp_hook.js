@@ -194,13 +194,18 @@ export async function decide(event, opts = {}) {
 async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs) {
   const deadline = Date.now() + waitMs;
   let settled = false;
+  // What the owner wrote on a denial in the cockpit or on the orb: the model is
+  // told it, so a "no, do X instead" is not lost as a bare refusal.
+  let ownerMessage = "";
 
   const fromStore = (async () => {
     while (!settled && Date.now() < deadline) {
       await sleep(pollMs);
       if (settled) break;
       try {
-        const state = readState(await call(pollUrl, { method: "GET" }));
+        const row = await call(pollUrl, { method: "GET" });
+        const state = readState(row);
+        if (typeof row.payload?.message === "string") ownerMessage = row.payload.message;
         if (state !== null) return state;
       } catch {
         // A blip while waiting is not a verdict; the deadline is what turns
@@ -233,6 +238,7 @@ async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs) 
 
   try {
     const winner = await Promise.race([fromStore, fromTerminal]);
+    if (winner === false && ownerMessage) return `the owner denied this call and said: ${ownerMessage}`;
     if (winner === true || winner === false) return winner;
     // The poll ran out its deadline (the terminal race never resolves on its
     // own), so nobody answered.

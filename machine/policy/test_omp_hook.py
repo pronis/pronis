@@ -76,6 +76,11 @@ def test_ask_denied_in_the_cockpit_blocks() -> None:
     assert "denied" in blocked(result)
 
 
+def test_a_denial_with_a_message_hands_the_message_to_the_model() -> None:
+    result, _ = run("ask_denied_with_a_message")
+    assert "use mkdir instead" in blocked(result)
+
+
 def test_ask_approved_in_the_terminal_resolves_the_parked_row() -> None:
     result, hits = run("ask_approved_in_terminal")
     assert result is None

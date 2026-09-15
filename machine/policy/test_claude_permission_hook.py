@@ -1,0 +1,179 @@
+"""Claude Code's permission hook (`claude_permission_hook.py`), against a stub engine.
+
+The hook is a second door to a dialog Claude Code is already showing, so the
+property most of these guard is the opposite of omp's gate: anything that goes
+wrong must print nothing, leaving the dialog to decide. Only a row the owner
+actually resolved may answer on his behalf.
+"""
+
+from __future__ import annotations
+
+import json
+import signal
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+HOOK = Path(__file__).resolve().parent / "claude_permission_hook.py"
+TOKEN = "claude-code-secret"
+PROMPT = {
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "Bash",
+    "tool_input": {"command": "touch hello.txt"},
+}
+
+
+class Engine:
+    """`/v1/approvals` as the hook meets it: park, poll, withdraw."""
+
+    def __init__(self, rows: list[dict]) -> None:
+        self.rows = rows  # what successive polls answer; the last one repeats
+        self.hits: list[tuple[str, str, dict]] = []
+        self.auth: set[str] = set()
+        engine = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):  # noqa: ANN002 - silence the stub
+                pass
+
+            def _answer(self, body: dict) -> None:
+                data = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _record(self) -> dict:
+                length = int(self.headers.get("content-length") or 0)
+                body = json.loads(self.rfile.read(length) or b"{}")
+                engine.hits.append((self.command, self.path, body))
+                engine.auth.add(self.headers.get("authorization", ""))
+                return body
+
+            def do_POST(self):  # noqa: N802 - http.server's name
+                self._record()
+                if self.path == "/v1/approvals":
+                    self._answer({"action_id": "r1", "poll": "/v1/approvals/r1"})
+                else:
+                    self._answer({"status": "expired", "id": "r1"})
+
+            def do_GET(self):  # noqa: N802
+                self._record()
+                row = engine.rows.pop(0) if len(engine.rows) > 1 else engine.rows[0]
+                self._answer({"id": "r1", **row})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def paths(self) -> list[str]:
+        return [f"{method} {path}" for method, path, _ in self.hits]
+
+
+@pytest.fixture
+def token_file(tmp_path: Path) -> Path:
+    path = tmp_path / "claude-code"
+    path.write_text(TOKEN + "\n")
+    return path
+
+
+def start(url: str, token_file: Path, *, wait_s: float = 5.0) -> subprocess.Popen:
+    env = {
+        "HAI_POLICY_URL": url,
+        "HAI_CLAUDE_TOKEN_FILE": str(token_file),
+        "HAI_APPROVAL_POLL_S": "0.02",
+        "HAI_APPROVAL_WAIT_S": str(wait_s),
+        "PATH": "/usr/bin:/bin",
+    }
+    proc = subprocess.Popen(
+        [sys.executable, str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, env=env,
+    )
+    proc.stdin.write(json.dumps(PROMPT))
+    proc.stdin.close()
+    return proc
+
+
+def finish(proc: subprocess.Popen) -> dict | None:
+    out = proc.stdout.read()
+    assert proc.wait(timeout=10) == 0, proc.stderr.read()
+    return json.loads(out) if out.strip() else None
+
+
+def run(rows: list[dict], token_file: Path, **kw) -> tuple[dict | None, Engine]:
+    engine = Engine(rows)
+    try:
+        return finish(start(engine.url, token_file, **kw)), engine
+    finally:
+        engine.server.shutdown()
+
+
+def behaviour(output: dict | None) -> dict:
+    assert output is not None, "the hook printed no decision"
+    assert output["hookSpecificOutput"]["hookEventName"] == "PermissionRequest"
+    return output["hookSpecificOutput"]["decision"]
+
+
+def test_an_approval_on_the_orb_allows_the_call(token_file: Path) -> None:
+    output, engine = run([{"status": "pending"}, {"status": "approved"}], token_file)
+    assert behaviour(output) == {"behavior": "allow"}
+    assert engine.hits[0] == ("POST", "/v1/approvals",
+                              {"tool": "Bash", "input": {"command": "touch hello.txt"}})
+    assert engine.auth == {f"Bearer {TOKEN}"}
+
+
+def test_a_denial_tells_claude_the_owners_message(token_file: Path) -> None:
+    row = {"status": "denied", "payload": {"message": "use mkdir instead"}}
+    output, _ = run([row], token_file)
+    assert behaviour(output) == {"behavior": "deny", "message": "use mkdir instead"}
+
+
+def test_a_denial_without_a_message_still_says_who_denied(token_file: Path) -> None:
+    output, _ = run([{"status": "denied", "payload": {}}], token_file)
+    assert "HAI OS" in behaviour(output)["message"]
+
+
+def test_an_expired_row_leaves_the_dialog_to_decide(token_file: Path) -> None:
+    output, _ = run([{"status": "expired"}], token_file)
+    assert output is None
+
+
+def test_no_token_asks_nobody_and_decides_nothing(tmp_path: Path) -> None:
+    output, engine = run([{"status": "approved"}], tmp_path / "missing")
+    assert output is None
+    assert engine.hits == []
+
+
+def test_an_engine_that_is_down_decides_nothing(token_file: Path) -> None:
+    engine = Engine([{"status": "approved"}])
+    url = engine.url
+    engine.server.shutdown()
+    engine.server.server_close()
+    assert finish(start(url, token_file)) is None
+
+
+def test_nobody_answering_withdraws_the_card_and_decides_nothing(token_file: Path) -> None:
+    output, engine = run([{"status": "pending"}], token_file, wait_s=0.2)
+    assert output is None
+    assert engine.paths()[-1] == "POST /v1/approvals/r1/withdraw"
+
+
+def test_an_answer_in_the_terminal_withdraws_the_card(token_file: Path) -> None:
+    engine = Engine([{"status": "pending"}])
+    try:
+        proc = start(engine.url, token_file, wait_s=30)
+        for _ in range(250):
+            if any(p.startswith("GET") for p in engine.paths()):
+                break
+            time.sleep(0.02)
+        proc.send_signal(signal.SIGTERM)  # what Claude Code does on a terminal answer
+        assert finish(proc) is None
+        assert "POST /v1/approvals/r1/withdraw" in engine.paths()
+    finally:
+        engine.server.shutdown()
