@@ -1070,6 +1070,28 @@ all — no shade, no fallback. `systemctl --user unmask --now dunst.service`
 reverses it, and the D-Bus claim must be removed with it or the bus will keep
 activating hai-surface for the name.
 
+**Addendum, 2026-09-15: Plasma took the name back at the next login.** The
+service file only decides who is *activated* when nobody holds the name, and
+plasmashell never waits to be activated. On Plasma 5.27 it registers
+`org.freedesktop.Notifications` itself as the "master" server, with
+`ReplaceExistingService` and `DontAllowReplacement`
+(`libnotificationmanager/server_p.cpp`). So it takes the name from whoever
+holds it and cannot be displaced. That morning's journal showed hai-surface
+retrying every five seconds, and every notification was drawn by Plasma's
+popup at the bottom of the screen. The server starts only when the system
+tray's notifications applet loads it. The fix was to remove
+`org.kde.plasma.notifications` from `extraItems` and `shownItems` in the tray
+containment's `[General]` group of `~/.config/plasma-org.kde.plasma.desktop-appletsrc`,
+leaving it in `knownItems` so the tray does not re-enable it as a new item,
+and to restart `plasma-plasmashell.service` once. hai-surface then held the name
+through plasmashell's restart. The pre-change config is kept beside the file as
+`.hai-bak-2026-09-15`, and re-enabling Notifications in the tray settings
+reverses it. `install.sh` does not do this step; a fresh Plasma box needs it by hand.
+
+The same day the toast moved from over the orb to beside it:
+`hai_window.py`'s `show_toast` draws it in a popup window on whichever side of
+the orb has more room (`beside`). The page only posts `{toast}` to the window.
+
 ## D.20 — Registering a tool was never the same as offering it
 
 **2026-09-14.** D.18 landed three actuation tools and called the wiring done:

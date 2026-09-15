@@ -27,6 +27,8 @@
 - A plugin file therefore imports only what that venv can resolve; constants it needs from a heavy sibling are restated and pinned by a test in the repo whose venv can import both (`hai-research/tests/test_plugin.py`).
 - Two packaged files claim `org.freedesktop.Notifications` here (dunst's and plasma's); only the per-user
   `~/.local/share/dbus-1/services/` claim, written by `machine/boot/install.sh`, outranks both.
+- That claim never beats a running plasmashell, which takes the name unreplaceably whenever the tray's
+  `org.kde.plasma.notifications` applet is loaded; keep it out of the tray's `extraItems`/`shownItems` (DECISIONS D.19).
 - A D-Bus activated daemon respawns on the next call, so handing HAI OS the name needs `mask`, never `stop`.
 - Test file basenames must be unique repo-wide: pytest collects from the root and two `test_install_sh.py`
   abort the whole gate at collection.
