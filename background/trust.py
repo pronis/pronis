@@ -45,6 +45,13 @@ class Dial(Enum):
     OBSERVER = "observer"
     ASSISTANT = "assistant"
     PARTNER = "partner"
+    #: Above Partner, not beside it: the gateway's approval bars are unchanged
+    #: (still Partner's), and the one thing this dial position adds is that
+    #: `hai-surface/terminal.py` drops `--dangerously-skip-permissions` into
+    #: `[terminals.claude]`'s argv — the owner's own Claude Code, on this box
+    #: only. It never touches the cloud lane: `hai-context`'s `escalate()` gate
+    #: (app.py) still refuses every principal but `gateway`, dial or no dial.
+    EXPERIMENTAL = "experimental"
 
 
 @dataclass(frozen=True)
@@ -74,6 +81,12 @@ class TrustBudget:
     auto_approve_tiers: frozenset[str]
     max_proactive_items: int
     approval_bars: ApprovalBars
+    #: Whether `[terminals.claude]` runs with no permission gate at all. False
+    #: for every dial but Experimental — this is the one field that loosens
+    #: something `security_toml` does not already cover (Claude Code's own
+    #: prompt, not the gateway's approval policy), so it stays a separate flag
+    #: rather than a fifth approval bar.
+    skip_local_permissions: bool = False
 
     def auto_approves(self, tier: str) -> bool:
         return tier in self.auto_approve_tiers
@@ -112,6 +125,17 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
         approval_bars=ApprovalBars(
             interactive="write", autonomous="write", headless="read"
         ),
+    ),
+    Dial.EXPERIMENTAL: TrustBudget(
+        dial=Dial.EXPERIMENTAL,
+        per_tick_ceiling_usd=1.00,
+        daily_tokens=750_000,
+        auto_approve_tiers=frozenset({"info", "review"}),
+        max_proactive_items=1,
+        approval_bars=ApprovalBars(
+            interactive="write", autonomous="write", headless="read"
+        ),
+        skip_local_permissions=True,
     ),
 }
 

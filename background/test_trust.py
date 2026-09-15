@@ -24,9 +24,23 @@ from trust import (
 
 
 def test_every_dial_is_in_the_table_with_no_dial_exceeding_the_proactive_cap():
-    assert set(TRUST_TABLE) == {Dial.OBSERVER, Dial.ASSISTANT, Dial.PARTNER}
+    assert set(TRUST_TABLE) == {
+        Dial.OBSERVER,
+        Dial.ASSISTANT,
+        Dial.PARTNER,
+        Dial.EXPERIMENTAL,
+    }
     for budget in TRUST_TABLE.values():
         assert budget.max_proactive_items <= 1
+
+
+def test_experimental_is_the_only_dial_that_skips_local_permissions():
+    for dial in (Dial.OBSERVER, Dial.ASSISTANT, Dial.PARTNER):
+        assert budget_for(dial).skip_local_permissions is False
+    assert budget_for(Dial.EXPERIMENTAL).skip_local_permissions is True
+    # It does not loosen the gateway's own bars past Partner's — only the
+    # local Claude Code launcher changes.
+    assert budget_for(Dial.EXPERIMENTAL).approval_bars == budget_for(Dial.PARTNER).approval_bars
 
 
 def test_observer_auto_approves_nothing_and_never_surfaces_unprompted():
@@ -85,6 +99,7 @@ def test_security_toml_parses_and_its_bars_are_the_dial_table():
         Dial.OBSERVER: ("write", "none", "none"),
         Dial.ASSISTANT: ("write", "read", "none"),
         Dial.PARTNER: ("write", "write", "read"),
+        Dial.EXPERIMENTAL: ("write", "write", "read"),
     }
     for dial in Dial:
         parsed = tomllib.loads(security_toml(dial))
@@ -144,7 +159,7 @@ def test_no_dial_lowers_the_bar_of_a_less_trusted_one():
     except ImportError:  # gate venv absent — the order is the engine's, copied
         CLASSES = ("read", "write", "network", "install", "destructive")
     rank = {"none": -1, **{cls: i for i, cls in enumerate(CLASSES)}}
-    ladder = [Dial.OBSERVER, Dial.ASSISTANT, Dial.PARTNER]
+    ladder = [Dial.OBSERVER, Dial.ASSISTANT, Dial.PARTNER, Dial.EXPERIMENTAL]
     assert set(ladder) == set(Dial)
     for context in ("interactive", "autonomous", "headless"):
         bars = [getattr(budget_for(dial).approval_bars, context) for dial in ladder]
