@@ -67,6 +67,7 @@
 - Kokoro's G2P loads spaCy's `en_core_web_sm` by name, so hai-voice's live group names it as a wheel URL; `uv sync` there needs `UV_PROJECT_ENVIRONMENT=.venv-live` or it fills the lean `.venv` instead.
 - llama-server runs with `LLAMA_ARG_REASONING=off` (D.22 stopgap); with thinking on, Nemotron can return `content` `""` with the answer in `reasoning_content`.
 - A Claude Code `PermissionRequest` hook runs while its own dialog is on screen and is killed the moment the dialog is answered; printing no decision leaves the dialog in charge, and it never fires under `bypassPermissions`.
+- `AskUserQuestion` and `ExitPlanMode` arrive at that same hook; an allow/deny closes them unanswered, so they only notify (`TERMINAL_ONLY` in `machine/policy/claude_permission_hook.py`).
 - `/v1/approvals/pending` nests the tool, the agent and the arguments inside `payload` and leaves the sentence in `description`; a surface reading the top level alone names no tool.
 - The orb's dock reports the height it needs to the window as `{dock: px}`, and `grow_dock` is what sizes the closed window to it (`hai-surface/window/hai_window.py`).
 - The page posts `{ask: {...}|null}` and the window draws that question as a card in its notification stack beside the orb; the answer goes back through the page (`window.answerAsk`), so the window holds no token.

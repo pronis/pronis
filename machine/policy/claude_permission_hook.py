@@ -11,6 +11,12 @@ the hook waits, so the question can be answered from two places:
   dialog on the owner's behalf: approved allows, denied denies with the owner's
   message (or a plain one) as what Claude is told.
 
+A question is not a permission. `AskUserQuestion` and `ExitPlanMode` reach
+this hook too, but their dialog takes a choice among options, free text or a
+plan read end to end, and Approve/Deny can carry none of that. Those park no
+row: the hook sends one desktop notification naming the question and pointing
+at the terminal, and leaves the dialog to him.
+
 It only relays. Claude Code's own rules decided the call needs asking, so the
 engine never classifies it (`POST /v1/approvals`, not `/v1/policy/decide`).
 That is also why every failure here is silent: no token, an engine that is
@@ -33,6 +39,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 import urllib.error
@@ -52,6 +59,8 @@ POLL_S = float(os.environ.get("HAI_APPROVAL_POLL_S", "1"))
 WAIT_S = float(os.environ.get("HAI_APPROVAL_WAIT_S", str(55 * 60)))
 #: What Claude is told when the owner denied without writing anything.
 PLAIN_DENIAL = "The owner denied this from HAI OS."
+#: Dialogs whose answer is more than yes or no: announced, never parked.
+TERMINAL_ONLY = frozenset({"AskUserQuestion", "ExitPlanMode"})
 
 
 def call(method: str, path: str, token: str, body: dict | None = None) -> dict:
@@ -77,13 +86,44 @@ def decision(behavior: str, **fields: str) -> None:
     }))
 
 
+def point_at_terminal(event: dict) -> None:
+    """Tell him a question is waiting in the terminal; never answer it."""
+    tool_input = event.get("tool_input")
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
+    if event["tool_name"] == "ExitPlanMode":
+        summary, said = "Claude Code has a plan to review", ""
+    else:
+        questions = [q for q in tool_input.get("questions") or [] if isinstance(q, dict)]
+        summary = "Claude Code is asking you"
+        said = str(questions[0].get("question") or "") if questions else ""
+        if len(questions) > 1:
+            said += f" (+{len(questions) - 1} more)"
+    body = f"{said}\n\nAnswer it in the claude terminal." if said else "Answer it in the claude terminal."
+    try:
+        subprocess.run(
+            ["notify-send", "--app-name=Claude Code", "--urgency=critical", summary, body],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=CALL_TIMEOUT_S, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass  # no notifier on this box: the dialog is still on screen
+
+
 def main() -> int:
     try:
         event = json.load(sys.stdin)
-        token = TOKEN_FILE.read_text(encoding="utf-8").strip()
-    except (OSError, ValueError):
+    except ValueError:
         return 0
-    if not token or not isinstance(event, dict) or not event.get("tool_name"):
+    if not isinstance(event, dict) or not event.get("tool_name"):
+        return 0
+    if event["tool_name"] in TERMINAL_ONLY:
+        point_at_terminal(event)
+        return 0
+    try:
+        token = TOKEN_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return 0
+    if not token:
         return 0
 
     try:

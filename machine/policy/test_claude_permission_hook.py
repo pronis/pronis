@@ -83,19 +83,20 @@ def token_file(tmp_path: Path) -> Path:
     return path
 
 
-def start(url: str, token_file: Path, *, wait_s: float = 5.0) -> subprocess.Popen:
+def start(url: str, token_file: Path, *, wait_s: float = 5.0, prompt: dict = PROMPT,
+          path: str = "/usr/bin:/bin") -> subprocess.Popen:
     env = {
         "HAI_POLICY_URL": url,
         "HAI_CLAUDE_TOKEN_FILE": str(token_file),
         "HAI_APPROVAL_POLL_S": "0.02",
         "HAI_APPROVAL_WAIT_S": str(wait_s),
-        "PATH": "/usr/bin:/bin",
+        "PATH": path,
     }
     proc = subprocess.Popen(
         [sys.executable, str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True, env=env,
     )
-    proc.stdin.write(json.dumps(PROMPT))
+    proc.stdin.write(json.dumps(prompt))
     proc.stdin.close()
     return proc
 
@@ -162,6 +163,35 @@ def test_nobody_answering_withdraws_the_card_and_decides_nothing(token_file: Pat
     output, engine = run([{"status": "pending"}], token_file, wait_s=0.2)
     assert output is None
     assert engine.paths()[-1] == "POST /v1/approvals/r1/withdraw"
+
+
+@pytest.mark.parametrize(("tool", "tool_input", "said"), [
+    ("AskUserQuestion",
+     {"questions": [{"question": "Which schema?", "header": "Schema", "multiSelect": False,
+                     "options": [{"label": "A", "description": ""}, {"label": "B", "description": ""}]},
+                    {"question": "Ship it?", "header": "Ship", "multiSelect": False, "options": []}]},
+     "Which schema? (+1 more)"),
+    ("ExitPlanMode", {"plan": "1. read\n2. write"}, "plan to review"),
+])
+def test_a_question_parks_nothing_and_points_at_the_terminal(
+    token_file: Path, tmp_path: Path, tool: str, tool_input: dict, said: str,
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    notify = bin_dir / "notify-send"
+    notify.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\n")
+    notify.chmod(0o755)
+    engine = Engine([{"status": "approved"}])
+    try:
+        prompt = {"hook_event_name": "PermissionRequest", "tool_name": tool, "tool_input": tool_input}
+        output = finish(start(engine.url, token_file, prompt=prompt, path=f"{bin_dir}:/usr/bin:/bin"))
+    finally:
+        engine.server.shutdown()
+    assert output is None, "a question must be answered in the dialog, never by the hook"
+    assert engine.hits == [], "a question is not an approval row"
+    sent = (bin_dir / "notify-send.args").read_text()
+    assert said in sent
+    assert "claude terminal" in sent
 
 
 def test_an_answer_in_the_terminal_withdraws_the_card(token_file: Path) -> None:

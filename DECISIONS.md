@@ -1367,3 +1367,18 @@ so dragging the orb carries whatever is waiting beside it
 
 **Who:** the owner, having run it: only the notification on the left, they pile
 up, the question reuses it and stays until answered, the orange dock card goes.
+
+**Same day, a question is not a permission.** Claude Code routes
+`AskUserQuestion` and `ExitPlanMode` through the same `PermissionRequest` hook,
+so a question it asked him arrived on the orb as Approve/Deny — and Approve
+would have closed a dialog whose real answer is one of several options, free
+text, or a plan read end to end. Those two tools now park no row: the hook
+sends one desktop notification carrying the question and "answer it in the
+claude terminal", prints no decision, and the dialog stays where it is. The
+notification is a toast, so it leaves on its own; the dialog is what waits.
+Changing that means `machine/policy/claude_permission_hook.py`
+(`TERMINAL_ONLY`), and a notification that opens the cockpit on that tab would
+be `hai-surface/window/hai_window.py`.
+
+**Who:** the owner: the question should send him to the terminal, because yes/no
+cannot answer it and it usually takes a seat-on read.
