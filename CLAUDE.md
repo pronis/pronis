@@ -49,7 +49,9 @@
 - WebKit keeps painting the old document while the window resizes under it: hide the view across a page swap and show it on `LoadEvent.FINISHED`, under a timeout that shows it anyway.
 - GridStack leaves `gs-h` off an item one row tall (its default), so the one-row selector is `:not([gs-h])`, and it hides a resize handle until the item is hovered, so an unhovered handle measures as nothing.
 - A systemd user service inherits a system-only PATH, so a launcher whose shebang is `#!/usr/bin/env bun` (`~/.bun/bin/omp`) fails until the child's PATH carries `~/.bun/bin` (`hai-surface/src/hai_surface/terminal.py`).
-- `confirm()` and `alert()` block WebKitGTK's renderer main thread in the cockpit window, freezing the page; an undecorated always-on-top window may never show the modal at all, so arm a button in two clicks instead.
+- `confirm()`, `alert()` and `prompt()` block WebKitGTK's renderer main thread in the cockpit window, freezing the page; an undecorated always-on-top window may never show the modal at all, so arm a button in two clicks or take the text in an inline form instead.
+- A `{resize}` handed to a terminal tab's socket before it is open is dropped silently: refit again on the `started`/`attached` ack.
+- The gateway's `tmux attach` client has no controlling terminal, so `TIOCSWINSZ` alone never signals it; `Attachment.resize` must send SIGWINCH itself (`hai-surface/src/hai_surface/terminal.py`).
 - A tmux server hosting an allowlisted launcher must unbind every key table and set both prefixes to `None` — a bound prefix opens a window running a shell, which bypasses `terminals.toml` entirely (`hai-surface/terminal.tmux.conf`).
 - What arrives on a socket attached to tmux is a screen redraw, not the child's bytes in write order: assert on the accumulated output, never on one frame.
 - The avatar and the cockpit are one GTK window at three sizes, skip-taskbar and skip-pager, so the orb is its only handle: nothing may destroy it (`delete-event` collapses to the orb) and `Restart=on-failure` never brings an exit 0 back.
@@ -63,3 +65,4 @@
 - The box's own voice is hai-voice's long-lived `--speak` process (JSON lines in, `spoke`/`stopped` out); a barge-in is a `{"stop": true}` line, never a kill, because reloading Kokoro costs seconds.
 - A `pacat` write only fills the server's buffer: `drain()` waits the audio out, `stop()` kills the player, and a caller that exits without either cuts its own tail off.
 - Kokoro's G2P loads spaCy's `en_core_web_sm` by name, so hai-voice's live group names it as a wheel URL; `uv sync` there needs `UV_PROJECT_ENVIRONMENT=.venv-live` or it fills the lean `.venv` instead.
+- A lane that needs a bare JSON reply from the local Nemotron sends `"chat_template_kwargs": {"enable_thinking": false}`; with thinking on, `content` can come back `""` with the answer in `reasoning_content` (`hai-research/src/hai_research/synth.py` `proxy_chat`).
