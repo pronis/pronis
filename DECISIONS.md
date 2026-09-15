@@ -599,8 +599,10 @@ plain proxy path, the metering routes and the ledger; only the engine can spend
 the owner's cloud budget, so a leaked surface or scheduler token cannot.
 
 **Narrowed 2026-09-15.** The scheduler may now escalate for one purpose, `wrap`,
-pinned to `google/gemma-4-31b-it:free`, because the local model's anneal
-continuity came out invented (D.10). `PRINCIPAL_PURPOSES` in
+pinned to `z-ai/glm-5.2:free`, because the local model's anneal continuity came
+out invented (D.10). The first pin, `google/gemma-4-31b-it:free`, was refused by
+OpenRouter because the owner's account requires zero data retention and no
+provider serves that free model under it; GLM 5.2's free endpoint does. `PRINCIPAL_PURPOSES` in
 `hai-context/src/hai_context/cloud.py` is the whole list of such exceptions:
 every other principal and every other purpose still meets the 403, and the day,
 task and month caps apply unchanged. A leaked scheduler token can therefore buy
