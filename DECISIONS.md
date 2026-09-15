@@ -1192,3 +1192,35 @@ single-token box cannot tell the cockpit from the surface.
 `policy_write_principals = ["cockpit"]` under `[security]`, then `hai-gateway`
 and `hai-surface` restart. Until then the panel reads, and every write answers
 403.
+
+## D.22 — Where the local model's thinking gets switched off
+
+**2026-09-15.** The cockpit's research tab failed with `model reply was not
+JSON: Expecting value: line 1 column 1 (char 0)`.
+
+**What happened.** The local model, Nemotron 3 Nano, runs with a chat template
+that turns thinking on by default. It sometimes writes its whole answer inside
+the thinking block and never closes it, so the completion comes back with an
+empty `content` and the answer in `reasoning_content`. Reproduced directly
+against `llama-server` on :18703. The same request with
+`"chat_template_kwargs": {"enable_thinking": false}` put the answer in
+`content`. hai-context forwards that field untouched.
+
+**Patched per lane, not fixed.** Two lanes that need a bare JSON reply now send
+the field on every request: hai-research (`synth.proxy_chat`, commit `748f9f0`)
+and hai-texting (`ctxproxy.call_ctxproxy`). Two other callers still read
+`content` from the same model and can get the same empty reply:
+`hai-voice/src/hai_voice/gateway.py` and `background/plugin.py`. The engine's
+own chat and the `omp-hai` coding agent go through the same backend too.
+
+**Alternatives:** (a) keep patching lane by lane, which is cheap but means every
+new caller has to know about it; (b) have hai-context add the field for the
+principals that want structured replies (`research`, texting), which fixes it in
+the one component every call already passes through; (c) turn thinking off for
+the whole backend with `llama-server --chat-template-kwargs`, which is one line
+but also takes thinking away from chat and coding, where it may be worth its
+latency; (d) have callers read `reasoning_content` when `content` is empty,
+which recovers the answer but trusts text the model did not mark as final.
+
+**Who:** the owner, because it decides whether the local model thinks for chat,
+voice and coding, which trades answer quality against latency on every turn.
