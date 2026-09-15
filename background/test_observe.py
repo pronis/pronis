@@ -236,11 +236,11 @@ def test_a_trace_is_priced_by_its_own_columns(tmp_path):
 
 
 def test_the_operator_says_never_run_rather_than_going_quiet(tmp_path):
-    """No `jobs_last_run.json` is the answer on this box, not a broken tile."""
+    """No `jobs_status.json` is the answer on this box, not a broken tile."""
     manifest = tmp_path / "jobs.toml"
     manifest.write_text(
         '[jobs.observe]\ntrigger = "idle"\ngates = []\n'
-        '[jobs.dream-tick]\ntrigger = "idle"\ngates = ["afk", "change"]\n'
+        '[jobs.dream-tick]\ntrigger = "idle"\ngates = ["afk", "change"]\nenabled = false\n'
     )
     data, _ = run(tmp_path, HAI_JOBS_TOML=str(manifest))
     never = data["operator"]
@@ -249,12 +249,17 @@ def test_the_operator_says_never_run_rather_than_going_quiet(tmp_path):
     assert never["jobs"][0]["gates"] == "afk, change"
     assert never["jobs"][1]["gates"] == "none"
     assert all(j["last"] is None for j in never["jobs"])
+    assert [j["enabled"] for j in never["jobs"]] == [False, True]
 
-    (tmp_path / "jobs_last_run.json").write_text(json.dumps({"observe": 1757000000.0}))
+    (tmp_path / "jobs_status.json").write_text(json.dumps({
+        "observe": {"status": "ran", "at": "2025-09-04T10:00:00+00:00", "ran_at": "2025-09-04T10:00:00+00:00"},
+        "dream-tick": {"status": "skipped (disabled)", "at": "2025-09-04T10:00:00+00:00", "ran_at": None},
+    }))
     data, _ = run(tmp_path, HAI_JOBS_TOML=str(manifest))
     ran = data["operator"]
     assert ran["ever_run"] is True
     assert ran["jobs"][1]["last"].startswith("2025-09-04")
+    assert ran["jobs"][0]["status"] == "skipped (disabled)"
     assert ran["jobs"][0]["last"] is None, "one job running does not date the others"
 
 

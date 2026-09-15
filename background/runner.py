@@ -95,6 +95,7 @@ class Job:
     trigger: str
     gates: tuple[str, ...] = ()
     min_interval: timedelta | None = None
+    enabled: bool = True
 
     @property
     def script(self) -> Path:
@@ -133,6 +134,9 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     min_interval = parse_duration(min_interval_raw)
                 except JobManifestError as bad_duration:
                     raise JobManifestError(f"{job_id}: {bad_duration}") from bad_duration
+            enabled = entry.get("enabled", True)
+            if not isinstance(enabled, bool):
+                raise JobManifestError(f"{job_id}: enabled must be true or false, got {enabled!r}")
             jobs.append(
                 Job(
                     id=job_id,
@@ -141,6 +145,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     trigger=trigger,
                     gates=tuple(entry.get("gates", ())),
                     min_interval=min_interval,
+                    enabled=enabled,
                 )
             )
         except KeyError as missing:
@@ -290,7 +295,16 @@ def run_job(
     real gate, or "min-interval" for the cadence floor) on a skip -- the
     caller's way to learn *why* without changing this function's bool
     contract, which a dozen call sites already assert `is True`/`is False`.
+
+    A job the owner switched off (`enabled = false`) is skipped as "disabled"
+    before any gate is asked: the change gate stamps its marker when it is
+    read, so a disabled job that still ran its gates would eat the change a
+    sibling job is waiting for.
     """
+    if not job.enabled:
+        if on_blocked is not None:
+            on_blocked("disabled")
+        return False
     try:
         check_job_gates(job, ports, last_run=last_run, now=now)
     except TickBlocked as blocked:
@@ -326,9 +340,42 @@ def _write_last_run(store_path: Path, last_run: dict[str, datetime]) -> None:
     """Temp file plus rename: the timer fires every 300s, so a write torn by
     a kill or a crash must never leave the store itself half-written."""
     payload = {job_id: when.isoformat() for job_id, when in last_run.items()}
-    tmp_path = store_path.with_name(store_path.name + ".tmp")
+    _atomic_write(store_path, payload)
+
+
+def _atomic_write(path: Path, payload: dict) -> None:
+    tmp_path = path.with_name(path.name + ".tmp")
     tmp_path.write_text(json.dumps(payload, indent=2, sort_keys=True))
-    tmp_path.replace(store_path)
+    tmp_path.replace(path)
+
+
+#: What the last pass did with every job, beside the manifest. Unlike
+#: `jobs_last_run.json` (written only for jobs with a `min_interval`), this is
+#: written every pass, so the cockpit can say why a job did not run.
+STATUS_STORE = "jobs_status.json"
+
+
+def _write_status(store_path: Path, statuses: dict[str, str], now: datetime) -> None:
+    """`{job: {"status", "at", "ran_at"}}`; `ran_at` carries over from the
+    previous file until the job runs again, so a job skipped for a week still
+    says when it last actually ran."""
+    try:
+        previous = json.loads(store_path.read_text())
+    except (OSError, ValueError):
+        previous = {}
+    if not isinstance(previous, dict):
+        previous = {}
+    stamp = now.isoformat()
+    payload = {}
+    for job_id, status in statuses.items():
+        before = previous.get(job_id)
+        ran_at = before.get("ran_at") if isinstance(before, dict) else None
+        payload[job_id] = {
+            "status": status,
+            "at": stamp,
+            "ran_at": stamp if status == "ran" else ran_at,
+        }
+    _atomic_write(store_path, payload)
 
 
 class JobRunError(Exception):
@@ -419,22 +466,23 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     store_path = args.manifest.with_name("jobs_last_run.json")
     skip_reasons: dict[str, str] = {}
+    failures: dict[str, subprocess.CalledProcessError] = {}
     try:
         results = run_all(jobs, ports, store_path=store_path, skip_reasons=skip_reasons)
     except JobRunError as failed_run:
-        for job_id, ran in failed_run.results.items():
-            if job_id in failed_run.failures:
-                status = "FAILED"
-            elif ran:
-                status = "ran"
-            else:
-                status = f"skipped ({skip_reasons.get(job_id, '?')})"
-            print(f"{job_id}: {status}")
-        print(f"{len(failed_run.failures)} of {len(failed_run.results)} job(s) failed", file=sys.stderr)
-        return 1
-    for job_id, ran in results.items():
-        status = "ran" if ran else f"skipped ({skip_reasons.get(job_id, '?')})"
+        results, failures = failed_run.results, failed_run.failures
+    statuses = {
+        job_id: "FAILED" if job_id in failures
+        else "ran" if ran
+        else f"skipped ({skip_reasons.get(job_id, '?')})"
+        for job_id, ran in results.items()
+    }
+    _write_status(args.manifest.with_name(STATUS_STORE), statuses, _utcnow())
+    for job_id, status in statuses.items():
         print(f"{job_id}: {status}")
+    if failures:
+        print(f"{len(failures)} of {len(results)} job(s) failed", file=sys.stderr)
+        return 1
     return 0
 
 

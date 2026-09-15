@@ -127,6 +127,18 @@ and a torn write would lose every job's history, not just one. A store that
 fails to parse (missing, empty, torn) is read as "no history" rather than
 raised — the next successful write replaces it whole.
 
+A job carries `enabled = true` unless the manifest says `false`. A disabled
+job is skipped as `disabled` in `run_job`, before any gate is asked: the change
+gate stamps its marker when it is read, so asking it for a job that will not
+run would eat the change a sibling is waiting for. After every pass `main`
+writes `jobs_status.json` beside the manifest — each job's last status
+(`ran`, `skipped (<gate>)`, `FAILED`) with the pass time, and `ran_at`, which
+carries over until the job next runs. The cockpit's Background panel
+(`hai-surface/src/hai_surface/jobs.py`) reads that file and edits `enabled`,
+`gates` and `min_interval` here, plus `afk_minutes`, `spec_search_every_k`
+and `wrap_timeout_s` in `dream.toml`, one line at a time; the runner reads
+both files fresh each pass, so a change lands on the next timer fire.
+
 `dream.toml`'s own `[operator.schedule]` block still registers dream-tick
 directly; folding it into `jobs.toml` as the `dream-tick` entry below is a
 follow-up, not part of this landing, since dream-tick runs in-process
@@ -253,6 +265,6 @@ credential, opens no message content, and still answers with the proxy down —
 which is the whole reason this is a file.
 
 It registers in `jobs.toml` as an `idle` job with **no gates**: it only reads
-files, costs no tokens, and a status page is least useful when it is stale. On
-this box it has never fired through the timer, because `runner.py` has never run
-a job at all — which the board's *Acting* band now says out loud.
+files, costs no tokens, and a status page is least useful when it is stale. It
+has run on every timer pass since 2026-09-08; the board's *Acting* tile reads
+each job's last status and last run from `jobs_status.json`.

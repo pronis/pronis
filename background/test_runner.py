@@ -196,6 +196,56 @@ def test_falls_back_to_the_running_interpreter_when_no_venv_exists(tmp_path):
     assert marker.exists()
 
 
+def test_enabled_defaults_on_and_parses_off(tmp_path):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.on]
+        repo = "hai-os"
+        entrypoint = "a.py"
+        trigger = "idle"
+
+        [jobs.off]
+        repo = "hai-os"
+        entrypoint = "b.py"
+        trigger = "idle"
+        enabled = false
+        """,
+    )
+    jobs = {job.id: job for job in load_jobs(manifest, repos_base=tmp_path)}
+    assert jobs["on"].enabled is True
+    assert jobs["off"].enabled is False
+
+
+def test_enabled_that_is_not_a_bool_is_rejected(tmp_path):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.x]
+        repo = "hai-os"
+        entrypoint = "a.py"
+        trigger = "idle"
+        enabled = "no"
+        """,
+    )
+    with pytest.raises(JobManifestError, match="enabled"):
+        load_jobs(manifest, repos_base=tmp_path)
+
+
+def test_a_disabled_job_is_skipped_before_any_gate_is_asked(tmp_path):
+    """The change gate stamps its marker on read: a disabled job asking it
+    would consume the change a sibling job is waiting for."""
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("change",))
+    job = Job(**{**job.__dict__, "enabled": False})
+    asked = []
+    reasons = []
+    ran = run_job(job, GatePorts(change=lambda: asked.append(1) or True), on_blocked=reasons.append)
+    assert ran is False
+    assert not marker.exists()
+    assert asked == []
+    assert reasons == ["disabled"]
+
+
 # ---------------------------------------------------------------------------
 # min_interval: parsing, the cadence floor, and the last-run store
 
@@ -457,6 +507,20 @@ def test_main_reports_a_job_failure_but_still_runs_and_reports_the_other(tmp_pat
     assert "ok: ran" in out
     assert "bad: FAILED" in out
     assert "job(s) failed" in err
+
+
+def test_main_writes_every_jobs_status_and_keeps_when_it_last_ran(tmp_path, capsys):
+    manifest = _cli_manifest(tmp_path, ok_exit=0, bad_exit=1)
+    status_path = tmp_path / "jobs_status.json"
+    status_path.write_text(json.dumps({"bad": {"status": "ran", "ran_at": "2026-09-01T00:00:00+00:00"}}))
+
+    main(["--manifest", str(manifest)])
+
+    status = json.loads(status_path.read_text())
+    assert status["ok"]["status"] == "ran"
+    assert status["ok"]["ran_at"] == status["ok"]["at"]
+    assert status["bad"]["status"] == "FAILED"
+    assert status["bad"]["ran_at"] == "2026-09-01T00:00:00+00:00", "a failure does not date a run"
 
 
 def test_main_refuses_to_run_a_job_when_dream_toml_cannot_back_its_gates(tmp_path, capsys):

@@ -795,27 +795,26 @@ def context() -> dict:
 def operator() -> dict:
     """Blueprint slot 13: what the box does on its own, and when it last did it.
 
-    `runner.py` writes `jobs_last_run.json` beside the manifest it loaded, so a
-    missing store is not an error — it is the answer, and today it is the whole
-    story: no job has ever run on this box.
+    `runner.py` writes `jobs_status.json` beside the manifest on every pass —
+    each job's last status and when it last actually ran — so a missing store
+    is not an error: it is the answer on a box whose scheduler never fired.
     """
     manifest = Path(os.environ.get("HAI_JOBS_TOML") or REPO / "background/jobs.toml")
     jobs = tomllib.loads(manifest.read_text()).get("jobs") or {}
-    store = manifest.with_name("jobs_last_run.json")
-    last = json.loads(store.read_text()) if store.is_file() else {}
-    return {
-        "jobs": [
-            {
-                "job": name,
-                "trigger": spec.get("trigger") or "?",
-                "gates": ", ".join(spec.get("gates") or []) or "none",
-                "last": _iso(last.get(name)) if last.get(name) else None,
-            }
-            for name, spec in sorted(jobs.items())
-        ],
-        "ever_run": bool(last),
-        "store": str(store),
-    }
+    store = manifest.with_name("jobs_status.json")
+    status = json.loads(store.read_text()) if store.is_file() else {}
+    rows = []
+    for name, spec in sorted(jobs.items()):
+        seen = status.get(name) if isinstance(status.get(name), dict) else {}
+        rows.append({
+            "job": name,
+            "trigger": spec.get("trigger") or "?",
+            "gates": ", ".join(spec.get("gates") or []) or "none",
+            "enabled": spec.get("enabled", True) is not False,
+            "status": seen.get("status"),
+            "last": seen.get("ran_at"),
+        })
+    return {"jobs": rows, "ever_run": any(row["last"] for row in rows), "store": str(store)}
 
 
 def model() -> dict:
