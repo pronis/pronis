@@ -315,5 +315,326 @@ def test_no_judge_means_no_model_call(tmp_path: Path) -> None:
     assert result.verdicts == [""]
 
 
+# --- the tier catalogue -------------------------------------------------------
+
+
+def test_the_shipped_catalogue_loads_and_every_role_names_a_runnable_tier() -> None:
+    catalogue = coder.load_catalogue()
+    assert catalogue.offered(), "a catalogue offering no tier plans nothing"
+    for name in (catalogue.planner, catalogue.judge, catalogue.cleanup, *catalogue.ladder):
+        assert not catalogue.tier(name).blocked
+    # Roles that must not write cannot sit on omp, which this lane cannot hold read-only.
+    for role in (catalogue.planner, catalogue.judge):
+        assert catalogue.tier(role).runner == "claude"
+
+
+def test_a_blocked_tier_is_neither_offered_nor_run(tmp_path: Path) -> None:
+    catalogue = coder.load_catalogue()
+    blocked = [t for t in catalogue.tiers.values() if t.blocked]
+    assert blocked, "the shipped catalogue carries the openrouter tier as blocked"
+    assert blocked[0] not in catalogue.offered()
+    with pytest.raises(coder.CoderError, match="blocked"):
+        coder.run_tier(blocked[0], "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
+
+
+def test_a_role_on_a_missing_tier_fails_at_load_not_mid_run(tmp_path: Path) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(
+        '[roles]\nplanner = "nope"\njudge = "a"\ncleanup = "a"\nladder = ["a"]\n'
+        '[tiers.a]\nrunner = "claude"\nmodel = "haiku"\nuse_for = "x"\n'
+    )
+    with pytest.raises(coder.CoderError, match="nope"):
+        coder.load_catalogue(path)
+
+
+def test_a_failing_task_retries_its_tier_then_climbs_the_ladder() -> None:
+    catalogue = coder.load_catalogue()
+    attempts = catalogue.attempts("haiku")
+    assert attempts[: 1 + catalogue.same_tier_retries] == ["haiku"] * (1 + catalogue.same_tier_retries)
+    assert attempts[1 + catalogue.same_tier_retries :] == ["sonnet", "opus"]
+
+
+# --- the claude runner ----------------------------------------------------------
+
+HAIKU = coder.Tier("haiku", "claude", "haiku", "small things", max_usd=2.0)
+
+
+def test_a_claude_run_is_isolated_from_the_owners_setup(tmp_path: Path, monkeypatch) -> None:
+    plugins = tmp_path / "installed_plugins.json"
+    plugins.write_text(json.dumps({"version": 2, "plugins": {"caveman@caveman": [], "x@y": []}}))
+    monkeypatch.setattr(coder, "INSTALLED_PLUGINS", plugins)
+    argv = coder.claude_argv(HAIKU, cwd=tmp_path)
+    settings = json.loads(argv[argv.index("--settings") + 1])
+    assert settings["disableAllHooks"] is True
+    assert settings["enabledPlugins"] == {"caveman@caveman": False, "x@y": False}
+    sandbox = settings["sandbox"]
+    assert sandbox["failIfUnavailable"] is True and sandbox["allowUnsandboxedCommands"] is False
+    # The token store is out of Bash's reach, the repo the run works in is not.
+    assert str(Path.home() / ".config") in sandbox["filesystem"]["denyRead"]
+    assert str(tmp_path.resolve()) in sandbox["filesystem"]["allowRead"]
+    assert settings["permissions"]["blockReadsOutsideWorkingDirectories"] is True
+    # The Bash tool's env is the login shell's, which sources the Context7 key itself.
+    denied = {e["name"] for e in sandbox["credentials"]["envVars"] if e["mode"] == "deny"}
+    assert {"HAI_TOKEN", "CONTEXT7_API_KEY"} <= denied
+    assert "--strict-mcp-config" in argv
+    # User settings inject their `env` block into the child, credentials included.
+    assert argv[argv.index("--setting-sources") + 1] == "project"
+    assert argv[argv.index("--tools") + 1] == coder.EXECUTOR_TOOLS
+    assert "Skill" not in coder.EXECUTOR_TOOLS and "Task" not in coder.EXECUTOR_TOOLS
+
+
+def test_a_read_only_claude_run_has_no_tool_that_writes(tmp_path: Path) -> None:
+    argv = coder.claude_argv(HAIKU, cwd=tmp_path, read_only=True)
+    tools = argv[argv.index("--tools") + 1].split(",")
+    assert tools and not {"Edit", "Write", "Bash", "NotebookEdit"} & set(tools)
+    assert argv[argv.index("--permission-mode") + 1] != "acceptEdits"
+
+
+def test_a_claude_child_gets_no_secret_and_stays_on_the_subscription(monkeypatch) -> None:
+    monkeypatch.setenv("HAI_TOKEN", "t")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("HOME_SAFE", "kept")
+    env = coder._claude_env()
+    assert not {"HAI_TOKEN", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"} & set(env)
+    assert env["HOME_SAFE"] == "kept"
+    assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
+
+
+def stream(result: str = "done", *, cost: float = 0.25, plugins: list | None = None, is_error: bool = False) -> str:
+    """Claude Code's stream-json rows, in the shape a real run printed (2026-09-15)."""
+    rows = [
+        {"type": "system", "subtype": "init", "session_id": "s-1", "tools": ["Read"],
+         "mcp_servers": [], "plugins": plugins or []},
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": result}]}},
+        {"type": "result", "subtype": "error_max_budget_usd" if is_error else "success",
+         "is_error": is_error, "result": result, "total_cost_usd": cost, "num_turns": 3},
+    ]
+    return "\n".join(json.dumps(r) for r in rows) + "\n"
+
+
+def test_a_claude_run_reads_back_its_answer_and_cost_and_keeps_its_transcript(tmp_path: Path) -> None:
+    seen: dict = {}
+
+    def runner(argv, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(argv, 0, stream("all good", cost=0.4), "")
+
+    step = coder.run_claude(HAIKU, "the prompt", session_dir=tmp_path, cwd=tmp_path, runner=runner)
+    assert step.ok and step.text == "all good" and step.cost_usd == pytest.approx(0.4)
+    assert seen["input"] == "the prompt"
+    assert step.session_path is not None and "all good" in step.session_path.read_text()
+
+
+def test_a_claude_run_that_loaded_a_plugin_is_refused(tmp_path: Path) -> None:
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream(plugins=[{"name": "caveman"}]), "")
+
+    step = coder.run_claude(HAIKU, "p", session_dir=tmp_path, cwd=tmp_path, runner=runner)
+    assert not step.ok
+    assert "caveman" in step.text
+
+
+def test_a_claude_run_over_budget_is_not_ok(tmp_path: Path) -> None:
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream(is_error=True), "")
+
+    assert not coder.run_claude(HAIKU, "p", session_dir=tmp_path, cwd=tmp_path, runner=runner).ok
+
+
+# --- orchestration ---------------------------------------------------------------
+
+
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "README").write_text("start\n")
+    coder.git(root, "init", "-q")
+    coder.commit(root, "start")
+    return root
+
+
+def catalogue(same_tier_retries: int = 0) -> coder.Catalogue:
+    tiers = {
+        name: coder.Tier(name, "claude", name, f"{name} work")
+        for name in ("haiku", "sonnet", "opus")
+    }
+    return coder.Catalogue(tiers, "opus", "haiku", "sonnet", ("haiku", "sonnet", "opus"), same_tier_retries)
+
+
+def fake_claude(plan: dict, *, act, judge=lambda prompt, cwd: "VERDICT: pass\nWHY: ok."):
+    """A claude that plans, acts and judges by which prompt it was handed.
+
+    `act(model, prompt, cwd)` does the executor's work on disk and returns its report."""
+    calls: list[tuple[str, str]] = []
+
+    def runner(argv, **kwargs):
+        model = argv[argv.index("--model") + 1]
+        prompt, cwd = kwargs["input"], Path(kwargs["cwd"])
+        if "You are the planner" in prompt:
+            role, said = "plan", json.dumps(plan)
+        elif "You are reviewing one task" in prompt:
+            role, said = "judge", judge(prompt, cwd)
+        elif "the clean-up" in prompt:
+            role, said = "cleanup", act(model, prompt, cwd)
+        else:
+            role, said = "task", act(model, prompt, cwd)
+        calls.append((role, model))
+        return subprocess.CompletedProcess(argv, 0, stream(said, cost=0.1), "")
+
+    runner.calls = calls  # type: ignore[attr-defined]
+    return runner
+
+
+def test_each_task_is_its_own_agent_its_own_commit_then_a_cleanup(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [
+        {"title": "one", "tier": "haiku", "instruction": "write a.txt"},
+        {"title": "two", "tier": "sonnet", "instruction": "write b.txt"},
+    ]}
+
+    def act(model, prompt, cwd):
+        name = "a.txt" if "write a.txt" in prompt.split("For reference")[0] else "b.txt"
+        if "the clean-up" in prompt:
+            (cwd / "README").write_text("tidied\n")
+            return "tidied"
+        (cwd / name).write_text(model)
+        return f"wrote {name}"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate(
+        "make two files", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner,
+        check=[sys.executable, "-c", "pass"],
+    )
+    assert result.ok, result.as_dict()
+    assert [role for role, _ in runner.calls] == ["plan", "task", "judge", "task", "judge", "cleanup"]
+    assert [t.attempts[0].tier for t in result.tasks] == ["haiku", "sonnet"]
+    # Each agent ran on the tier its task was planned for; the planner and judge on theirs.
+    assert ("plan", "opus") in runner.calls and ("judge", "haiku") in runner.calls
+    log = coder.git(root, "log", "--format=%s").splitlines()
+    assert log[:3] == ["clean-up [sonnet]", "task 2: two [sonnet]", "task 1: one [haiku]"]
+    # The second agent is told what the first reported, not handed its context.
+    second = [c for c in runner.calls if c[0] == "task"]
+    assert len(second) == 2
+    assert result.cost_usd == pytest.approx(0.6)
+    assert (tmp_path / "s" / "plan.json").exists()
+
+
+def test_a_rejected_attempt_is_undone_and_the_task_climbs(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "hard", "tier": "haiku", "instruction": "write ok.txt"}]}
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        # haiku leaves a broken file behind; sonnet does the job.
+        (cwd / ("ok.txt" if model == "sonnet" else "broken.txt")).write_text(model)
+        return f"{model} tried"
+
+    def judge(prompt, cwd):
+        return "VERDICT: pass\nWHY: ok." if "ok.txt" in prompt.split("The change it made")[1] else (
+            "VERDICT: fail\nWHY: ok.txt was never written.")
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner,
+    )
+    task = result.tasks[0]
+    assert [a.tier for a in task.attempts] == ["haiku", "sonnet"]
+    assert task.status == "done"
+    # The haiku attempt's file did not survive into the accepted history.
+    assert not (root / "broken.txt").exists()
+    assert "ok.txt" in coder.git(root, "show", "--name-only", "--format=", task.commit)
+    # The retry was told why the first attempt was thrown away.
+    retry_prompt_seen = [c for c in runner.calls if c[0] == "task"]
+    assert len(retry_prompt_seen) == 2
+
+
+def test_a_failing_check_rejects_an_attempt_without_asking_the_judge(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "t", "tier": "opus", "instruction": "do it"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "x.txt").write_text("x")
+        return "did it"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner,
+        check=[sys.executable, "-c", "raise SystemExit('the suite is red')"],
+    )
+    assert result.tasks[0].status == "failed"
+    assert "judge" not in [role for role, _ in runner.calls]
+    assert "the suite is red" in result.tasks[0].attempts[0].why
+    assert not result.ok and "rejected on every tier" in result.reason
+    assert not (root / "x.txt").exists()
+
+
+def test_a_spent_subscription_stops_the_run_instead_of_climbing_the_ladder(tmp_path: Path) -> None:
+    # haiku, sonnet and opus share one subscription limit, so climbing costs minutes and
+    # changes nothing (measured 2026-09-15, mid-benchmark).
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "do it"}]}
+
+    def runner(argv, **kwargs):
+        if "You are the planner" in kwargs["input"]:
+            return subprocess.CompletedProcess(argv, 0, stream(json.dumps(plan)), "")
+        return subprocess.CompletedProcess(
+            argv, 1, stream("You've hit your session limit · resets 12:20am", is_error=True), ""
+        )
+
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    assert [a.tier for a in result.tasks[0].attempts] == ["haiku"]
+    assert result.tasks[0].status == "blocked"
+    assert "session limit" in result.reason and not result.ok
+
+
+def test_a_plan_naming_an_unknown_tier_is_sent_back_once_then_refused(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "t", "tier": "gpt-9", "instruction": "do it"}]}
+    runner = fake_claude(plan, act=lambda *a: "")
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    assert [role for role, _ in runner.calls] == ["plan", "plan"]
+    assert not result.tasks and "gpt-9" in result.reason
+
+
+def test_the_plan_is_found_in_prose_even_when_an_instruction_holds_braces() -> None:
+    reply = 'Here it is.\n```json\n{"tasks": [{"title": "t", "tier": "haiku", ' \
+            '"instruction": "print {x} in a ```fence```"}]}\n```\nthanks'
+    plan = coder.parse_plan(reply, catalogue())
+    assert plan[0].instruction == "print {x} in a ```fence```"
+
+
+def test_a_repo_with_uncommitted_work_is_refused_before_any_agent_runs(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    (root / "owner-work.txt").write_text("not committed")
+    runner = fake_claude({"tasks": []}, act=lambda *a: "")
+    with pytest.raises(coder.CoderError, match="uncommitted"):
+        coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    assert runner.calls == []
+    assert (root / "owner-work.txt").exists()
+
+
+def test_a_cleanup_that_breaks_the_check_is_undone(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "write good.txt"}]}
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            (cwd / "good.txt").unlink()
+            return "removed it, looked unused"
+        (cwd / "good.txt").write_text("keep")
+        return "wrote good.txt"
+
+    check = [sys.executable, "-c", "import pathlib, sys; sys.exit(not pathlib.Path('good.txt').exists())"]
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=fake_claude(plan, act=act),
+        check=check,
+    )
+    assert result.cleanup["kept"] is False
+    assert (root / "good.txt").exists()
+    assert result.ok
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

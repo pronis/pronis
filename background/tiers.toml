@@ -1,0 +1,48 @@
+# The model catalogue the coding lane plans against (background/coder.py).
+#
+# A plan names a tier, never a model, so changing what "sonnet" means, or adding a
+# 30B open model, is an edit here and nothing else. `use_for` is what the planner
+# reads when it picks a tier for a task, so write it as advice to a planner.
+#
+# runner = "omp"         the local model, through hai-context and the HAI policy hook
+# runner = "claude"      Claude Code headless on the owner's subscription, in its own
+#                        sandbox, with the owner's plugins, hooks and skills switched off
+# runner = "openrouter"  reserved; a tier with `blocked` set is never offered or run
+
+[roles]
+planner = "opus"
+judge = "haiku"
+cleanup = "sonnet"
+# The tiers a failing task climbs, cheapest first. A task starts at the tier its plan
+# gave it, retries there `same_tier_retries` times with the judge's reason, then climbs.
+ladder = ["local", "haiku", "sonnet", "opus"]
+same_tier_retries = 1
+
+[tiers.local]
+runner = "omp"
+model = "hai/~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf"
+use_for = "one mechanical edit to one named file (a rename, a constant, a single small function); a 4B model with a 32k window, so nothing that needs reading several files"
+
+[tiers.haiku]
+runner = "claude"
+model = "haiku"
+max_usd = 2.0
+use_for = "a small, fully specified change to one or two files, with its test"
+
+[tiers.sonnet]
+runner = "claude"
+model = "sonnet"
+max_usd = 5.0
+use_for = "a normal feature slice across a few files, including its tests"
+
+[tiers.opus]
+runner = "claude"
+model = "opus"
+max_usd = 10.0
+use_for = "design-heavy or subtle work: data model changes, tricky edge cases, cross-cutting refactors"
+
+[tiers.openrouter-coder]
+runner = "openrouter"
+model = "qwen/qwen3-coder"
+blocked = "hai-context's cloud lane forwards role and content only, never tools, so no agent can run through it yet (DECISIONS.md D.24)"
+use_for = "a 30B-class open model executing a planned task"
