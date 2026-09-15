@@ -149,7 +149,6 @@ def make_ports(tmp_path, **overrides):
         cost_so_far=overrides.pop("cost_so_far", lambda: 0.0),
         briefing=overrides.pop("briefing", lambda: "# Briefing\n\n- two syncs landed https://example.invalid/a\n"),
         obsidian=overrides.pop("obsidian", FakeObsidian()),
-        anneal=overrides.pop("anneal", FakeAnneal()),
         traces=traces,
         review=overrides.pop("review", GitReviewDir(tmp_path / "review")),
         reviewer=overrides.pop("reviewer", ReviewPass(generator_family="nemotron")),
@@ -289,7 +288,7 @@ def test_ceiling_reached_mid_tick_stops_where_it_is(tmp_path):
     assert result.ran is True
     assert result.stopped_on_budget is True
     assert result.briefing_commit is not None
-    assert ports.anneal.calls == []
+    assert result.spec_search_ran is False and result.approvals_queued == []
 
 
 # --------------------------------------------------------------------------
@@ -613,21 +612,6 @@ def test_compress_error_still_lands_the_wrap():
     assert anneal.saved == ("", None)
 
 
-def test_compress_error_does_not_abort_the_tick(tmp_path):
-    """A non-timeout anneal failure must not skip reflection, spec search, conductor."""
-    config = make_config(tmp_path, spec_search_every_k=1)
-    anneal = FakeAnneal(hang="compress_error")
-    spec_search = FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")])
-    ports = make_ports(tmp_path, anneal=anneal, spec_search=spec_search)
-
-    result = run_tick(config, ports, TickState())
-
-    assert result.ran is True and result.stopped_on_budget is False
-    assert result.wrap.landed is True and result.wrap.degraded is True
-    assert [e.trace_id for e in result.episodes] == ["t1"]
-    assert spec_search.runs == 1
-
-
 def test_prepare_wrap_timeout_leaves_nothing_to_land():
     anneal = FakeAnneal(hang="prepare_wrap")
     wrap = land_wrap(anneal, timeout_s=5.0)
@@ -923,13 +907,13 @@ def test_shipped_dream_toml_leaves_every_ceiling_to_the_dial(tmp_path):
 
 
 def test_state_round_trips(tmp_path):
-    state = TickState(tick_index=4, last_wrap_at=NOW, approvals_seen=3, approvals_approved=2)
+    state = TickState(tick_index=4, last_tick_at=NOW, approvals_seen=3, approvals_approved=2)
     state.suppress("nudges", NOW)
     state.graduated_principles = [("ask first", NOW)]
     state.staged_proposals = [_proposal("trace:t3", NOW, NOW + timedelta(days=30))]
     restored = state_from_json(state_to_json(state))
     assert restored.tick_index == 4
-    assert restored.last_wrap_at == NOW
+    assert restored.last_tick_at == NOW
     assert restored.approval_rate == pytest.approx(2 / 3)
     assert restored.suppressions[0].topic == "nudges"
     assert restored.graduated_principles == [("ask first", NOW)]
@@ -952,13 +936,11 @@ def test_failures_become_episodes_carrying_their_artefacts():
 def test_one_full_tick_against_every_fake(tmp_path):
     config = make_config(tmp_path, spec_search_every_k=1)
     obsidian = FakeObsidian()
-    anneal = FakeAnneal()
     approvals = FakeApprovalStore()
     spec_search = FakeSpecSearch([FakeEdit("e1", "agents.simple.system_prompt")])
     ports = make_ports(
         tmp_path,
         obsidian=obsidian,
-        anneal=anneal,
         approvals=approvals,
         spec_search=spec_search,
         decisions_since_last_tick=lambda: [True, False],
@@ -974,9 +956,6 @@ def test_one_full_tick_against_every_fake(tmp_path):
     # (2) briefing through the REST plugin, and the same text committed for review
     assert config.briefing_note in obsidian.notes
     assert result.briefing_commit
-    # (3) the wrap landed
-    assert result.wrap.landed and not result.wrap.degraded
-    assert anneal.calls == ["prepare_wrap", "compress", "save_continuity"]
     # (4) reflection: the failure became an episode and a proposal that asks
     assert [e.trace_id for e in result.episodes] == ["t1"]
     proposal = (ports.review.root / "proposals" / "t1.md").read_text()
@@ -1000,7 +979,7 @@ def test_one_full_tick_against_every_fake(tmp_path):
     ).stdout.strip().split("\n")
     assert len(subjects) == 3
     assert any(s.startswith("proposals: trace t1") for s in subjects)
-    assert state.tick_index == 1 and state.last_wrap_at == NOW
+    assert state.tick_index == 1 and state.last_tick_at == NOW
 
 
 def test_spec_search_runs_only_every_k_ticks(tmp_path):
@@ -1119,6 +1098,5 @@ def test_the_cli_wires_a_real_adapter_behind_every_port(tmp_path, monkeypatch):
     assert isinstance(seen["traces"], dream_ports.TraceReader)
     assert isinstance(seen["cost_so_far"], dream_ports.CloudSpend)
     assert isinstance(seen["approvals"], dream_ports.ApprovalQueue)
-    assert isinstance(seen["anneal"], dream_ports.EngineAnneal)
     assert isinstance(seen["obsidian"], dream_ports.VaultNotes)
     assert callable(seen["briefing"])

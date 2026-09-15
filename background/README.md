@@ -29,13 +29,20 @@ line, both read by `dream_tick.py` rather than reimplemented there.
 | `cost_so_far` | hai-context `GET /v1/cloud/ledger` (`dream_ports.CloudSpend`) | dollars spent since the tick's first read; an unreadable ledger answers `inf` |
 | `briefing` | the local model through hai-context (`dream_ports.briefing`) | the last day's engine turns written up; a day with no turns is one line and no model call |
 | `obsidian` | the private vault on disk (`dream_ports.VaultNotes`) | `put_note(path, content)`: atomic, `generated-*` frontmatter, a folder note for a new folder, refuses a path outside the vault |
-| `anneal` | the engine's `POST /v1/memory/wrap/{prepare,save,cancel}` (`dream_ports.EngineAnneal`) | `prepare_wrap` / `compress` / `save_continuity`, each taking `timeout`; the local model compresses, and a wrap it cannot compress is cancelled, never left open |
 
 Run by `runner.py`, the tick finds `HAI_RUNNER_JOB` in its environment and does
 not ask the gates again: the runner already did, and the change gate stamps its
 marker when it answers yes, so a second asking always reads "nothing changed".
 The runner asks the change gate last for the same reason — a run another gate
 turns away must not spend the change. Run by hand, the tick gates itself.
+
+The anneal wrap is not a tick port. `dream_wrap.py` runs it hourly as the
+`dream-wrap` job (`jobs.toml`, `min_interval = "1h"`) through
+`dream_ports.EngineAnneal`: the engine's `POST /v1/memory/wrap/{prepare,save,cancel}`
+open and save it, hai-context's `wrap` cloud purpose compresses it (a free
+OpenRouter model, the one purpose the scheduler may escalate for), and a wrap
+that cannot be compressed is cancelled, never left open. The job exits 1 when a
+wrap did not land compressed and 0 when there was nothing to wrap.
 
 The engine routes accept only a principal named in `[security]
 memory_wrap_principals` (`["scheduler"]` on this box), and they exist because

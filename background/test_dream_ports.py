@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import dream_ports
 import pytest
-from dream_ports import ApprovalQueue, CloudSpend, EngineAnneal, VaultNotes, ask_local, briefing
+from dream_ports import ApprovalQueue, CloudSpend, EngineAnneal, VaultNotes, ask_model, briefing
 from dream_tick import land_wrap
 
 
@@ -120,11 +120,11 @@ def _answer(content):
     return urlopen, sent
 
 
-def test_ask_local_asks_the_local_model_as_the_scheduler_without_thinking(monkeypatch):
+def test_ask_model_asks_the_local_model_as_the_scheduler_without_thinking(monkeypatch):
     monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
     monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: f"token-for-{name}")
     urlopen, sent = _answer("# Briefing\n")
-    assert ask_local("hello", urlopen=urlopen) == "# Briefing"
+    assert ask_model("hello", urlopen=urlopen) == "# Briefing"
     body = json.loads(sent[0].data)
     assert sent[0].full_url.endswith("/v1/chat/completions")
     assert sent[0].get_header("Authorization") == "Bearer token-for-scheduler"
@@ -132,12 +132,24 @@ def test_ask_local_asks_the_local_model_as_the_scheduler_without_thinking(monkey
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
 
 
+def test_an_escalated_ask_names_its_purpose_and_its_own_session(monkeypatch):
+    monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
+    monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
+    urlopen, sent = _answer("## State\n")
+    ask_model("compress", urlopen=urlopen, escalate="wrap", session="dream-wrap-x")
+    assert sent[0].get_header("X-hai-escalate") == "wrap"
+    assert sent[0].get_header("X-hai-session") == "dream-wrap-x"
+    urlopen, local = _answer("# Briefing\n")
+    ask_model("brief", urlopen=urlopen)
+    assert local[0].get_header("X-hai-escalate") is None
+
+
 def test_an_empty_answer_is_a_failure_not_an_empty_briefing(monkeypatch):
     monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
     monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
     urlopen, _ = _answer("")
     with pytest.raises(RuntimeError, match="nothing"):
-        ask_local("hello", urlopen=urlopen)
+        ask_model("hello", urlopen=urlopen)
 
 
 def test_no_scheduler_token_is_refused_before_any_request(monkeypatch):
@@ -145,7 +157,7 @@ def test_no_scheduler_token_is_refused_before_any_request(monkeypatch):
     monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: None)
     urlopen, sent = _answer("x")
     with pytest.raises(RuntimeError, match="no scheduler token"):
-        ask_local("hello", urlopen=urlopen)
+        ask_model("hello", urlopen=urlopen)
     assert sent == []
 
 
@@ -167,18 +179,20 @@ class FakeEngine:
         return {"detail": "ok"}
 
 
-def test_a_compressed_wrap_is_saved_with_its_token():
+def test_a_wrap_is_compressed_by_the_wrap_purpose_and_saved_with_its_token():
     engine = FakeEngine()
-    prompts = []
-    anneal = EngineAnneal(engine, ask=lambda prompt, timeout: prompts.append(prompt) or "## State\n...")
+    asked = []
+    anneal = EngineAnneal(engine, ask=lambda prompt, **how: asked.append((prompt, how)) or "## State\n...")
     wrap = land_wrap(anneal, timeout_s=5)
     assert (wrap.landed, wrap.degraded) == (True, False)
-    assert prompts[0].startswith("compress these")
+    [(prompt, how)] = asked
+    assert prompt.startswith("compress these")
+    assert how == {"timeout": 5, "escalate": "wrap", "session": "dream-wrap-" + "t" * 32}
     assert engine.sent[-1] == ("/v1/memory/wrap/save", {"text": "## State\n...", "wrap_token": "t" * 32})
 
 
 def test_a_wrap_the_model_could_not_compress_is_cancelled_not_left_open():
-    def timed_out(prompt, timeout):
+    def timed_out(prompt, **_):
         raise TimeoutError("model too slow")
 
     engine = FakeEngine()
@@ -189,7 +203,7 @@ def test_a_wrap_the_model_could_not_compress_is_cancelled_not_left_open():
 
 def test_a_refused_save_is_cancelled_and_still_reported_as_a_failure():
     engine = FakeEngine(save_refuses=True)
-    wrap = land_wrap(EngineAnneal(engine, ask=lambda prompt, timeout: "no sections"), timeout_s=5)
+    wrap = land_wrap(EngineAnneal(engine, ask=lambda prompt, **_: "no sections"), timeout_s=5)
     assert wrap.landed is False and "must contain all sections" in wrap.detail
     assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 32})
 
@@ -252,3 +266,17 @@ def test_a_path_outside_the_vault_or_not_a_note_is_refused(tmp_path, path):
     with pytest.raises(ValueError, match="not a note inside"):
         _vault(vault).put_note(path, "x")
     assert [p for p in tmp_path.rglob("*") if p != vault] == []
+
+
+@pytest.mark.parametrize("engine, ask, code", [
+    (FakeEngine(), lambda prompt, **_: "## State\n...", 0),
+    (FakeEngine(ready=False), lambda prompt, **_: pytest.fail("asked the model"), 0),
+    (FakeEngine(), lambda prompt, **_: (_ for _ in ()).throw(TimeoutError("slow")), 1),
+    (FakeEngine(save_refuses=True), lambda prompt, **_: "no sections", 1),
+])
+def test_the_hourly_wrap_job_fails_only_when_a_wrap_did_not_land_compressed(tmp_path, engine, ask, code):
+    import dream_wrap
+
+    toml = tmp_path / "dream.toml"
+    toml.write_text("[operator.gates]\nwrap_timeout_s = 7.0\n")
+    assert dream_wrap.main(["--dream-toml", str(toml)], anneal=EngineAnneal(engine, ask=ask)) == code

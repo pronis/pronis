@@ -33,7 +33,7 @@
 - Test file basenames must be unique repo-wide: pytest collects from the root and two `test_install_sh.py`
   abort the whole gate at collection.
 - Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/hai/tokens/<principal>`; a box with only the legacy `~/.config/hai/token` authenticates that secret as `gateway`.
-- Only `gateway` may drive hai-context's cloud escalation lane; the 403 lives at `escalate()`'s entrance in `hai-context/src/hai_context/app.py`, never at a call site.
+- Only `gateway` may escalate to hai-context's cloud lane for any purpose; another principal only for what `cloud.PRINCIPAL_PURPOSES` names (`scheduler` → `wrap`). The 403 lives at `escalate()`'s entrance in `hai-context/src/hai_context/app.py`, never at a call site.
 - Write anneal only through this composition's own store (`HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`); the owner's store has a server holding it, and two servers unlink each other's WAL.
 - Commit on `main`; never push from a conductor child.
 - A cockpit browser check serves fixtures, not the snapshot: render `background/observe.py`'s real output before calling a layout done.

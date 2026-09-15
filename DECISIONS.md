@@ -551,7 +551,7 @@ so the tick refused itself on every run it ever made. Live after the fix:
 /v1/memory/wrap/{prepare,save,cancel}` in EvolveJarvis's `api_routes.py` calls
 the anneal server the gateway already holds, for a principal named in
 `[security] memory_wrap_principals`, because a second process opening that
-store unlinks its WAL. The local model does the compressing. anneal refuses a
+store unlinks its WAL. The local model did the compressing at first (see below). anneal refuses a
 continuity file without its four sections, so a wrap the tick cannot compress
 is cancelled rather than saved empty. The briefing is written straight into the
 private vault (`Briefings/dream-briefing.md`), not through an Obsidian plugin,
@@ -568,6 +568,13 @@ with the local model, builds the four sections mechanically from the episodes,
 or stops wrapping until a stronger compressor exists is open, and it is the
 owner's call (the file that would change is `background/dream_ports.py`,
 `EngineAnneal.compress`).
+
+**Decided the same day:** compression goes to the cloud on a free model, through
+hai-context's new `wrap` purpose, the one purpose the scheduler may escalate for
+(D.13). The wrap also left the tick. `background/dream_wrap.py` runs it as its
+own job (`jobs.toml` `dream-wrap`, `min_interval = "1h"`), because the engine
+records episodes whether or not the owner is away, and an hourly wrap is often
+enough for a continuity file.
 
 *Who can decide:* any owner. These are engineering, not judgement.
 
@@ -590,6 +597,16 @@ cloud escalation lane.** The refusal is a 403 at the top of `escalate()`
 scattered across the call sites that reach it. Every known principal keeps the
 plain proxy path, the metering routes and the ledger; only the engine can spend
 the owner's cloud budget, so a leaked surface or scheduler token cannot.
+
+**Narrowed 2026-09-15.** The scheduler may now escalate for one purpose, `wrap`,
+pinned to `google/gemma-4-31b-it:free`, because the local model's anneal
+continuity came out invented (D.10). `PRINCIPAL_PURPOSES` in
+`hai-context/src/hai_context/cloud.py` is the whole list of such exceptions:
+every other principal and every other purpose still meets the 403, and the day,
+task and month caps apply unchanged. A leaked scheduler token can therefore buy
+wrap compressions on a free model and nothing else. What that call sends leaves
+the box: the wrap package carries the composition store's episodes to
+OpenRouter and to whichever provider serves the free model.
 
 **Why one file per principal rather than one map file.** The installer already
 mints exactly this shape — mint-if-absent, `umask 077`, `chmod 600`, "unchanged"

@@ -13,6 +13,16 @@ entrypoint = "background/dream_tick.py"
 trigger = "idle"
 gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
 
+# The anneal wrap, hourly and not gated on presence: the engine records episodes
+# while the owner works too. hai-context compresses it under its `wrap` cloud
+# purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
+[jobs.dream-wrap]
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/dream_wrap.py"
+trigger = "idle"
+gates = ["soft-budget"]
+min_interval = "1h"
+
 # voice-transcribe is not registered: hai-voice's transcribe_queue.py takes
 # no manifest-suppliable input today (`run_job` invokes an entrypoint as
 # `subprocess.run([python, script])`, no args, no env) and hard-requires a

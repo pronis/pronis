@@ -5,11 +5,12 @@ behind each seam lives here. Each one fails the way its gate contract says: a
 spend that cannot be read is spend over the ceiling, never spend of zero.
 
 The tick calls hai-context as the `scheduler` principal. hai-context lets every
-principal use its proxy and only the gateway escalate to the cloud, so the
-briefing asked for here is written by the local model and nothing else. The
-anneal wrap goes through the engine as that same principal, because the engine
-already holds the composition's anneal server and a second process opening the
-store unlinks that server's WAL.
+principal use its proxy, but only the gateway may escalate to the cloud for any
+purpose; the scheduler may escalate for `wrap` alone. So the briefing is written
+by the local model, and a wrap is compressed by the cloud model hai-context pins
+to `wrap`. The wrap itself is opened and saved through the engine, because the
+engine already holds the composition's anneal server and a second process
+opening the store unlinks that server's WAL.
 
 Every store is opened on first use, not when the ports are built: a tick that a
 gate turns away never reads the cloud ledger, the traces or the approvals.
@@ -43,6 +44,11 @@ CONTEXT = TOKEN_METER_URL.removesuffix("/v1/tokens/spent")
 ENGINE = "http://127.0.0.1:8000"
 #: The owner's private vault; the briefing is a note in it, never a published page.
 VAULT = Path.home() / "Documents" / "private"
+#: hai-context's cloud purpose for compressing a wrap, the one the scheduler may use.
+WRAP_PURPOSE = "wrap"
+#: What `EngineAnneal.prepare_wrap` raises with when the store has no episodes;
+#: `dream_wrap.py` reads it as a clean run, not a failure.
+NOTHING_TO_WRAP = "nothing to wrap"
 #: The proxy routes on this name, not on the GGUF the server loaded (plugin.py).
 MODEL = "local"
 #: A briefing is one completion on the local model, which can take minutes on
@@ -63,6 +69,7 @@ def context_call(
     timeout: float = 5.0,
     urlopen: Callable | None = None,
     base: str = CONTEXT,
+    headers: dict[str, str] | None = None,
 ) -> Any:
     """One authenticated call as the scheduler, to hai-context unless `base` says the engine.
 
@@ -77,6 +84,8 @@ def context_call(
         f"{base}{path}", data=data, method="GET" if data is None else "POST"
     )
     request.add_header("Authorization", f"Bearer {token}")
+    for name, value in (headers or {}).items():
+        request.add_header(name, value)
     if data is not None:
         request.add_header("Content-Type", "application/json")
     try:
@@ -163,8 +172,8 @@ class ApprovalQueue:
 class EngineAnneal:
     """`anneal`: the wrap `land_wrap` drives, landed through the engine's anneal server.
 
-    The engine opens the wrap and saves the result; the local model does the
-    compressing. anneal refuses a continuity file without its sections, so a
+    The engine opens the wrap and saves the result; hai-context's `wrap` cloud
+    purpose does the compressing. anneal refuses a continuity file without its sections, so a
     wrap the tick cannot compress is cancelled rather than saved empty: the
     episodes go back to wait for the next wrap and nothing is left open.
     """
@@ -177,14 +186,14 @@ class EngineAnneal:
         self._call = call or (
             lambda path, body, timeout: context_call(path, body, timeout=timeout, base=ENGINE)
         )
-        self._ask = ask or ask_local
+        self._ask = ask or ask_model
         self._package = ""
         self._token: str | None = None
 
     def prepare_wrap(self, *, timeout: float) -> str:
         wrap = self._call("/v1/memory/wrap/prepare", {}, timeout)
         if not wrap.get("ready"):
-            raise RuntimeError(f"nothing to wrap: {wrap.get('package', '')}")
+            raise RuntimeError(f"{NOTHING_TO_WRAP}: {wrap.get('package', '')}")
         self._package, self._token = wrap["package"], wrap["wrap_token"]
         return self._token
 
@@ -193,6 +202,10 @@ class EngineAnneal:
             f"{self._package}\n\nAnswer with only the complete continuity file,"
             " nothing before or after it.",
             timeout=timeout,
+            escalate=WRAP_PURPOSE,
+            # Its own scroll: hai-context sends the cloud every turn of the session
+            # key, and a fresh key per wrap means that is this prompt and nothing else.
+            session=f"dream-wrap-{wrap_token}",
         )
 
     def save_continuity(self, *, summary: str, wrap_token: str | None, timeout: float) -> None:
@@ -264,8 +277,23 @@ def _write_atomic(target: Path, text: str) -> None:
     os.replace(tmp, target)
 
 
-def ask_local(prompt: str, *, timeout: float = BRIEFING_TIMEOUT_S, urlopen: Callable | None = None) -> str:
-    """One non-streaming completion from the local model through hai-context."""
+def ask_model(
+    prompt: str,
+    *,
+    timeout: float = BRIEFING_TIMEOUT_S,
+    urlopen: Callable | None = None,
+    escalate: str | None = None,
+    session: str | None = None,
+) -> str:
+    """One non-streaming completion through hai-context: the local model, or with
+    `escalate` the cloud model hai-context pins to that purpose."""
+    headers: dict[str, str] = {}
+    if escalate:
+        headers["x-hai-escalate"] = escalate
+        headers["x-hai-escalate-reason"] = f"dream tick: {escalate}"
+        headers["x-hai-task"] = f"dream-{escalate}"
+    if session:
+        headers["x-hai-session"] = session
     answer = context_call(
         "/v1/chat/completions",
         {
@@ -278,10 +306,11 @@ def ask_local(prompt: str, *, timeout: float = BRIEFING_TIMEOUT_S, urlopen: Call
         },
         timeout=timeout,
         urlopen=urlopen,
+        headers=headers,
     )
     text = str(answer["choices"][0]["message"].get("content") or "").strip()
     if not text:
-        raise RuntimeError("the local model answered the briefing with nothing")
+        raise RuntimeError(f"the {escalate or 'local'} model answered with nothing")
     return text
 
 
@@ -289,7 +318,7 @@ def briefing(
     traces: Any,
     *,
     word_budget: int,
-    ask: Callable[[str], str] = ask_local,
+    ask: Callable[[str], str] = ask_model,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Callable[[], str]:
     """`briefing`: the last day's engine turns, written up by the local model.
@@ -326,7 +355,7 @@ __all__ = [
     "EngineAnneal",
     "TraceReader",
     "VaultNotes",
-    "ask_local",
+    "ask_model",
     "briefing",
     "context_call",
 ]

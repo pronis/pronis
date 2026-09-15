@@ -416,6 +416,9 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     assert jobs["dream-tick"].trigger == "idle"
     assert jobs["dream-tick"].gates == ("afk", "battery", "signed-in", "change", "soft-budget")
     assert jobs["dream-tick"].min_interval is None
+    assert jobs["dream-wrap"].entrypoint == "background/dream_wrap.py"
+    assert jobs["dream-wrap"].gates == ("soft-budget",)
+    assert jobs["dream-wrap"].min_interval == timedelta(hours=1)
     # jobs.toml names the composition root by absolute path, and since the
     # 2026-09-08 relocation that root IS DEFAULT_REPOS_BASE — the manifest
     # resolving anywhere else would mean pointing at a pre-relocation copy.

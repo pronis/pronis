@@ -7,7 +7,7 @@ before which, what happens when the wrap times out half-open, and what a
 reflection pass is allowed to conclude about itself. That is this module.
 
 Everything the tick touches is a port passed in — the AFK gate, the vault
-note writer, the anneal wrap, the TraceStore, SpecSearchLoop, the
+note writer, the TraceStore, SpecSearchLoop, the
 ApprovalStore, the review directory. The tick owns no I/O of its own except the
 conductor file and git, so the tests drive a real tick against fakes.
 
@@ -151,7 +151,6 @@ class TickState:
 
     tick_index: int = 0
     last_tick_at: datetime | None = None
-    last_wrap_at: datetime | None = None
     suppressions: list[Suppression] = field(default_factory=list)
     #: Spec 5 guard (a)'s other half: refused writes staged for the owner,
     #: kept across ticks the same append-only way suppressions are, so a
@@ -721,7 +720,6 @@ class DreamPorts:
     cost_so_far: Callable[[], float]
     briefing: Callable[[], str]
     obsidian: Any
-    anneal: Any
     traces: Any
     review: GitReviewDir
     reviewer: ReviewPass
@@ -751,7 +749,6 @@ class TickResult:
     blocked_by: str | None = None
     detail: str = ""
     briefing_commit: str | None = None
-    wrap: WrapResult | None = None
     episodes: list[Episode] = field(default_factory=list)
     proposals: list[str] = field(default_factory=list)
     approvals_queued: list[str] = field(default_factory=list)
@@ -823,7 +820,6 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
 
     try:
         result.briefing_commit = _briefing_step(config, ports, ledger, result)
-        result.wrap = _wrap_step(config, ports, ledger, state, now)
         _reflection_step(config, ports, ledger, state, policy, result, now)
         result.spec_search_ran = _spec_search_step(config, ports, ledger, state, result)
 
@@ -863,20 +859,6 @@ def _briefing_step(
         text,
         note=f"briefing reviewed by {verdict.reviewer}",
     )
-
-
-def _wrap_step(
-    config: TickConfig,
-    ports: DreamPorts,
-    ledger: CostLedger,
-    state: TickState,
-    now: datetime,
-) -> WrapResult:
-    ledger.check("wrap")
-    wrap = land_wrap(ports.anneal, config.wrap_timeout_s)
-    if wrap.landed:
-        state.last_wrap_at = now
-    return wrap
 
 
 def _reflection_step(
@@ -1027,7 +1009,6 @@ def state_to_json(state: TickState) -> str:
         {
             "tick_index": state.tick_index,
             "last_tick_at": state.last_tick_at.isoformat() if state.last_tick_at else None,
-            "last_wrap_at": state.last_wrap_at.isoformat() if state.last_wrap_at else None,
             "approvals_seen": state.approvals_seen,
             "approvals_approved": state.approvals_approved,
             "suppressions": [
@@ -1065,7 +1046,6 @@ def state_from_json(text: str) -> TickState:
     return TickState(
         tick_index=raw.get("tick_index", 0),
         last_tick_at=_parse(raw.get("last_tick_at")),
-        last_wrap_at=_parse(raw.get("last_wrap_at")),
         suppressions=[
             Suppression(s["topic"], _parse(s["suppressed_at"]), _parse(s["expires_at"]))
             for s in raw.get("suppressions", ())
@@ -1205,7 +1185,6 @@ def main(argv: list[str] | None = None) -> int:
             cost_so_far=dream_ports.CloudSpend(),
             briefing=dream_ports.briefing(traces, word_budget=DEFAULT_ARTEFACT_WORD_BUDGET),
             obsidian=dream_ports.VaultNotes(args.vault),
-            anneal=dream_ports.EngineAnneal(),
             traces=traces,
             review=_LazyReviewDir(args.review_dir),
             reviewer=ReviewPass(generator_family="dream-tick-cli"),
