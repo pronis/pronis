@@ -39,6 +39,7 @@ live:
 | `observer` | $0.05 | 20,000 | (none) | 0 | write / none / none |
 | `assistant` | $0.25 | 150,000 | `info` | 1 | write / read / none |
 | `partner` | $1.00 | 750,000 | `info`, `review` | 1 | write / write / read |
+| `experimental` | $1.00 | no limit | `info`, `review` | 1 | write / write / read |
 
 The last column is the same knob asked of the gateway rather than of this
 loop: the engine's own approval policy ranks a command none < read < write <
@@ -84,7 +85,9 @@ from the table when no explicit ceiling is given, `from_dial(dial, …)` include
 `daily_tokens_spent` against the same table to decide **normal** / **terse**
 (80% of the daily line, `SOFT_BUDGET_RATIO`) / **blocked** (mercury-agent's
 soft-then-hard shape) and sets `TickResult.terse_mode` for the caller to
-switch to a cheaper model. `TriggerKind` (`heartbeat` / `cron`, on
+switch to a cheaper model. `experimental` is the one row with no daily line
+at all, so it is never terse and never blocked on tokens — the per-tick
+ceiling is the only spend gate left standing there. `TriggerKind` (`heartbeat` / `cron`, on
 `DreamPorts.trigger`) decides `TickResult.reported`: cron always reports,
 heartbeat only when the tick actually has a proposal, a repo-work line, or a
 review finding to show (nanobot's split).

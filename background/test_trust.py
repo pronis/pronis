@@ -5,6 +5,7 @@ Pure functions, no fakes needed — dream_tick's own tests cover the wiring.
 
 from __future__ import annotations
 
+import math
 import tomllib
 
 import pytest
@@ -32,6 +33,19 @@ def test_every_dial_is_in_the_table_with_no_dial_exceeding_the_proactive_cap():
     }
     for budget in TRUST_TABLE.values():
         assert budget.max_proactive_items <= 1
+
+
+def test_experimental_is_the_only_dial_with_no_daily_stop():
+    for dial in (Dial.OBSERVER, Dial.ASSISTANT, Dial.PARTNER):
+        assert budget_for(dial).daily_tokens is not None
+    budget = budget_for(Dial.EXPERIMENTAL)
+    assert budget.daily_tokens is None
+    # No number means no line of any kind: not the soft one, not the hard
+    # one, and not the `inf` that an unreadable spend figure answers with.
+    assert daily_budget_mode(0, budget) == "normal"
+    assert daily_budget_mode(10**12, budget) == "normal"
+    assert daily_budget_mode(math.inf, budget) == "normal"
+    assert daily_budget_mode(10**12, budget, soft_ratio=0.01) == "normal"
 
 
 def test_experimental_is_the_only_dial_that_skips_local_permissions():

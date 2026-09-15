@@ -77,7 +77,11 @@ class TrustBudget:
 
     dial: Dial
     per_tick_ceiling_usd: float
-    daily_tokens: int
+    #: The day's hard stop, or None for no daily stop at all. Only
+    #: Experimental is None: it is the position the owner turns to when the
+    #: box must not stop on its own, and a number there would be a stop.
+    #: The per-tick cost ceiling still applies at every position.
+    daily_tokens: int | None
     auto_approve_tiers: frozenset[str]
     max_proactive_items: int
     approval_bars: ApprovalBars
@@ -129,7 +133,7 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
     Dial.EXPERIMENTAL: TrustBudget(
         dial=Dial.EXPERIMENTAL,
         per_tick_ceiling_usd=1.00,
-        daily_tokens=750_000,
+        daily_tokens=None,
         auto_approve_tiers=frozenset({"info", "review"}),
         max_proactive_items=1,
         approval_bars=ApprovalBars(
@@ -227,8 +231,13 @@ def daily_budget_mode(
     """"normal" | "terse" | "blocked" — mercury-agent's soft line before the hard stop.
 
     The hard stop is the dial's own `daily_tokens`; the soft line is a
-    fraction of it, not a fifth number the owner sets.
+    fraction of it, not a fifth number the owner sets. A dial with no
+    allowance has neither line: it is never terse and never blocked, and
+    that includes the `inf` an unreadable spend answers with, because
+    there is no number left for `inf` to be over.
     """
+    if budget.daily_tokens is None:
+        return "normal"
     if tokens_spent_today >= budget.daily_tokens:
         return "blocked"
     if tokens_spent_today >= budget.daily_tokens * soft_ratio:
