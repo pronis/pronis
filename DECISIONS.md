@@ -1339,3 +1339,15 @@ charge, which is what every failure path in the hook does.
 restarting `hai-gateway.service`. `read_tokens` runs at startup, so the new
 principal does not authenticate until that restart, and the restart takes a live
 service down.
+
+**Answered the same day, after the first pass shipped: the popup carries the
+answer too.** The dock card still needs him to look at the orb and click it,
+which is not what "without going into the interface" means when he is inside
+another window. The window now draws the question in a popup of its own beside
+the orb — Approve, Deny, and a message box whose Enter denies with his own words
+— and hands the answer back through the page, so the popup holds no token and
+the answer's shape stays in one file. It takes no focus when it appears
+(`set_focus_on_map(False)`), because it arrives while he is typing somewhere
+else. A keyboard shortcut and a `hai approve` command were the alternatives; the
+popup was chosen because it also says what is being asked, which a blind key
+cannot.
