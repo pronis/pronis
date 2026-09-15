@@ -1284,3 +1284,58 @@ lanes), most likely option (b).
 than the 30 seconds `wait-healthy.sh` allows and the unit failed.
 `Restart=on-failure` brought it back 30 seconds later. Normal starts on this box
 take 15 to 18 seconds.
+
+## D.23 — A question reaches the owner wherever the surface is, and HAI OS only relays it
+
+**2026-09-15.** Two complaints, one surface. Approval requests raised while the
+dashboard was collapsed to the orb never showed up: the orb fired a cue and
+nothing else, and the Approve/Deny controls existed only in the full cockpit.
+And Claude Code, running in the cockpit's own terminal tab outside
+`bypassPermissions`, was not connected to the approval queue at all — its
+permission dialog sat behind a collapsed window where nobody could see it.
+
+**What was built.** The orb's dock now carries the question itself: an amber
+card with Approve, Deny and a message box, queued so a second question does not
+overwrite the first, and it stays up until the queue says the row is resolved,
+so a failed POST leaves the question on screen rather than losing it. The card
+is taller than the closed window's 100px strip, so the page reports the height
+it needs to the window as `{dock: px}` and `grow_dock` resizes the closed
+window up to 340px of dock. A raised approval also fires a toast, because a cue
+alone is not something the owner notices.
+
+Claude Code reaches the same queue through a `PermissionRequest` hook
+(`machine/policy/claude_permission_hook.py`), installed with `--settings` on the
+cockpit's `claude` terminal only, never in `~/.claude/settings.json`. The hook
+posts the prompt to `/v1/approvals` as the `claude-code` principal, polls, and
+answers the dialog with the owner's decision; a denial carries the owner's
+typed message back to the model verbatim, which is the answer that is neither
+yes nor a dead end.
+
+**Relay only, not a second judge.** The engine does not decide these rows. A
+relayed prompt (`action_type` `agent_permission_prompt`) may be answered only by
+the owner: the principal that raised it is refused with 403, and `{"always":
+true}` is refused with 422, because a coding agent's own permission rules are
+its own and a relay is answered once. The `claude-code` token is the one secret
+a coding agent's tool calls can read off disk, which is exactly why its rights
+are relay and withdraw and nothing else.
+
+**Alternatives:** (a) relay only, as built; (b) have HAI OS judge Claude Code's
+prompts against its own policy tiers, which would put two gates in series and
+make the owner answer the same question twice; (c) install the hook globally,
+which would park every Claude Code session on this box — including ones with no
+surface running — behind a queue nobody is watching.
+
+**Who:** the owner, answered before the work started: relay only, cockpit tab
+only.
+
+**Facts established against the real binary** (Claude Code 2.1.272), not from
+docs: the hook runs concurrently with the terminal dialog; whichever answers
+first wins, and a hook decision closes the dialog while a terminal answer kills
+the hook (which is why the hook withdraws its row on SIGTERM); it never fires
+under `bypassPermissions`; printing no decision leaves the normal dialog in
+charge, which is what every failure path in the hook does.
+
+**Still the owner's call:** minting `~/.config/hai/tokens/claude-code` and
+restarting `hai-gateway.service`. `read_tokens` runs at startup, so the new
+principal does not authenticate until that restart, and the restart takes a live
+service down.

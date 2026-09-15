@@ -66,5 +66,8 @@
 - A `pacat` write only fills the server's buffer: `drain()` waits the audio out, `stop()` kills the player, and a caller that exits without either cuts its own tail off.
 - Kokoro's G2P loads spaCy's `en_core_web_sm` by name, so hai-voice's live group names it as a wheel URL; `uv sync` there needs `UV_PROJECT_ENVIRONMENT=.venv-live` or it fills the lean `.venv` instead.
 - llama-server runs with `LLAMA_ARG_REASONING=off` (D.22 stopgap); with thinking on, Nemotron can return `content` `""` with the answer in `reasoning_content`.
+- A Claude Code `PermissionRequest` hook runs while its own dialog is on screen and is killed the moment the dialog is answered; printing no decision leaves the dialog in charge, and it never fires under `bypassPermissions`.
+- `/v1/approvals/pending` nests the tool, the agent and the arguments inside `payload` and leaves the sentence in `description`; a surface reading the top level alone names no tool.
+- The orb's dock reports the height it needs to the window as `{dock: px}`, and `grow_dock` is what sizes the closed window to it (`hai-surface/window/hai_window.py`).
 - A lane that needs bare JSON still sends `"chat_template_kwargs": {"enable_thinking": false}` itself (`hai-research` `synth.proxy_chat`, `hai-texting` `call_ctxproxy`), so it survives thinking coming back on.
 - xterm.js paints from its own `theme`, never the page's CSS; a cockpit colour token reaches the terminal only through `termTheme()` in `hai-surface/cockpit/terminal.js`.
