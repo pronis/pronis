@@ -1417,3 +1417,71 @@ be `hai-surface/window/hai_window.py`.
 
 **Who:** the owner: the question should send him to the terminal, because yes/no
 cannot answer it and it usually takes a seat-on read.
+
+## D.24 — A coding goal is planned, split into tasks and run on the tier each task needs
+
+**2026-09-15.** `background/coder.py` gained `orchestrate`: a planner reads the
+repository and splits a goal into at most eight tasks, naming a tier for each out
+of `background/tiers.toml`. Every task runs in a fresh agent of its tier, then a
+mechanical check (the repository's own test command) and a read-only judge
+decide whether it stays. An accepted task is its own commit; a rejected attempt
+is reset away and retried, once on the same tier with the judge's reason and then
+on each tier above it on the ladder (`local → haiku → sonnet → opus`). A
+clean-up agent reviews the whole change at the end, and is undone whole if it
+breaks the check. What crosses a task boundary is the task's own short report,
+never context. That is the same principle as `run_levels`, one scale up, and the
+answer to "compaction at the right moment": the boundary is where context is
+dropped, so nothing needs compacting.
+
+**Tiers, and why a plan names one instead of a model.** A tier is a runner and a
+model: `omp` through hai-context and the HAI hook, or Claude Code headless on the
+owner's subscription. Swapping what "sonnet" means, or adding a 30B open model,
+is an edit to `tiers.toml` and nothing else, and the benchmark takes `--tiers` so
+two catalogues can be compared on the same task.
+
+**Subscription first, and what was blocked.** The `claude` tiers run on the
+subscription (`apiKeySource: none` in every run's init row), and the child's
+environment carries no variable named like a credential, so a stray
+`ANTHROPIC_API_KEY` can never move a run onto paid API billing. A paid OpenRouter
+tier through hai-context's metered cloud lane was the intended fallback and is
+listed blocked (`openrouter-coder`): `escalate()` in
+`hai-context/src/hai_context/app.py` forwards `{role, content}` only, drops tools
+and does not stream, so an agent's tool loop cannot pass through it. Opening it
+means giving the cloud lane tool calls and streaming, which changes what the
+egress fence inspects. That is the owner's call.
+
+**A `claude` tier is not behind the HAI hook.** What holds it instead, each
+measured on a real run (Claude Code 2.1.272):
+
+- a tool whitelist (`Read,Edit,Write,Bash,Grep,Glob`; `Read,Grep,Glob` for the
+  planner and judge);
+- `--setting-sources project`, `--strict-mcp-config`, hooks off, and every
+  installed plugin switched off by name;
+- `permissions.blockReadsOutsideWorkingDirectories`, which masks reads outside
+  the repository for the file tools and for Bash (the token store read back as
+  blocked);
+- `sandbox.credentials.envVars` deny for credential names, because the Bash tool
+  snapshots the owner's login shell, which sources
+  `~/.config/hai/context7.env`, and a probe run printed `CONTEXT7_API_KEY`
+  before this was added;
+- `allowUnsandboxedCommands: false` and `failIfUnavailable: true`.
+
+The repository's code goes to Anthropic on these tiers. A deny list of secret
+paths remains as a second layer (`SECRET_PATHS`, with a `ponytail:` note).
+
+**The benchmark.** `machine/evals/orchestra.py` runs arms on copies of
+`machine/evals/fixtures/ledger` (a small CLI, with `TASK.md` asking for exact
+decimals, filters, budgets and a monthly report) and grades each result against
+`fixtures/ledger_hidden/check_acceptance.py`, which no agent sees. The untouched
+fixture scores 9/21, and the reference solution scores 21/21; `--selfcheck`
+proves both before any score is believed.
+
+**Alternatives.** Compaction tuned inside one long session was rejected: omp
+already compacts, and the failing local runs died of degenerate output that
+compaction did not rescue. Research as an MCP server was not needed for this. A
+research step that belongs in a plan calls hai-research, which already bounds
+context per source.
+
+**Who:** the owner chose to extend `coder.py`, subscription before paid, a
+catalogue wider than local and opus, and a fixture with hidden tests measured
+across arms.

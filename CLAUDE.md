@@ -75,6 +75,10 @@
 - It is titled `ASK_TITLE` while a question is in it and `TOAST_TITLE` otherwise — an undecorated window's title is read by nothing but the checks, which need to tell the two apart.
 - A GTK card built and packed with `show()` shows an empty box: `show_all()` on the card, then hide the lines with no text, or the stack draws as padding.
 - The window reloads the avatar page on every close, so a check driving it over a socket must re-send until the current document answers — the live socket may belong to a document already gone (`window/selftest.py`).
+- hai-context's `escalate()` forwards role and content only, with no tools and no stream, so no coding agent can run a cloud model through it (D.24).
+- A headless `claude -p` Bash tool snapshots the owner's login zsh outside its sandbox, so stripping the child env leaks rc exports; `sandbox.credentials.envVars` deny is the fence (`background/coder.py` `claude_settings`).
+- `permissions.blockReadsOutsideWorkingDirectories` masks Bash reads outside cwd too; `sandbox.filesystem.allowRead` must reopen the interpreter, uv's `cpython-3.12-*` symlink dir included.
+- `claude --setting-sources project` still loads every installed plugin; only `enabledPlugins` false per name turns them off.
 - A lane that needs bare JSON still sends `"chat_template_kwargs": {"enable_thinking": false}` itself (`hai-research` `synth.proxy_chat`, `hai-texting` `call_ctxproxy`), so it survives thinking coming back on.
 - A cockpit tab's dot is the tmux pane option `@hai_state`, written only through `machine/policy/pane_state.sh`; callers are `claude_hooks.json`, `omp_state_hook.js` and the omp-hai gate's parked ask, and the gateway re-sends `sessions` when it changes.
 - xterm.js paints from its own `theme`, never the page's CSS; a cockpit colour token reaches the terminal only through `termTheme()` in `hai-surface/cockpit/terminal.js`.
