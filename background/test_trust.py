@@ -133,6 +133,9 @@ def test_security_toml_parses_and_its_bars_are_the_dial_table():
         # no gate at all, whatever the bars above say. Every dial writes both.
         assert parsed["security"]["require_auth"] is True
         assert parsed["security"]["policy_decide_endpoint"] is True
+        # The cockpit alone may loosen the coding agent's gate; the agent's
+        # own child authenticates as `surface` and must not be on this list.
+        assert parsed["security"]["policy_write_principals"] == ["cockpit"]
 
 
 @pytest.mark.parametrize("dial", list(Dial))
@@ -159,6 +162,7 @@ def test_security_toml_round_trips_through_the_real_config_loader(dial, tmp_path
     assert cfg.acp.permissions.enabled is True
     assert cfg.security.require_auth is True
     assert cfg.security.policy_decide_endpoint is True
+    assert cfg.security.policy_write_principals == ["cockpit"]
     assert cfg.acp.permissions.context == "autonomous"
     # Both default false in the fork and neither varies with the dial: a fresh
     # box is safe before anyone tunes it, and MCP results from a server running

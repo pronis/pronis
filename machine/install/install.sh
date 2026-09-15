@@ -403,6 +403,14 @@ else
     note "tool call. Add this under [security] (with require_auth, never alone):"
     note "    policy_decide_endpoint = true"
   fi
+  if grep -q '^policy_write_principals' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already sets policy_write_principals — unchanged"
+  else
+    note "$ENGINE_CONFIG does not set policy_write_principals — the cockpit's gate"
+    note "panel shows omp-hai's bar and rules but cannot change them. Add this under"
+    note "[security], then restart hai-gateway:"
+    note '    policy_write_principals = ["cockpit"]'
+  fi
   if grep -q '^\[channel\.identity\]' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already has a [channel.identity] section — unchanged"
   else

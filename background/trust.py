@@ -191,6 +191,11 @@ def security_toml(dial: Dial) -> str:
     which is how a coding agent's pre-tool hook reaches these same bars; it is
     useless without the first, and unsafe without it.
 
+    `policy_write_principals` names who may change what that hook is judged
+    against — the bars and the remembered rules — from the cockpit's gate
+    panel. Only `cockpit`: the hook's own child authenticates as `surface`,
+    and a gate the gated agent can loosen with its own token is not a gate.
+
     `sink_policy_asks` is the other loosening, and the owner's own call
     (D.14): upstream refuses a sink-policy hit outright, and here it becomes a
     question instead. It refuses exactly as before when the answer is no, when
@@ -207,6 +212,7 @@ def security_toml(dial: Dial) -> str:
         "sink_policy_asks = true\n"
         "require_auth = true\n"
         "policy_decide_endpoint = true\n"
+        'policy_write_principals = ["cockpit"]\n'
         "\n"
         "[security.approval_policy]\n"
         "enabled = true\n"

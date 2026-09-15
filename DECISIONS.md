@@ -1138,3 +1138,57 @@ notify itself."}` arrived on the surface bus at seq 367.
 tool registered later and not named there is invisible to the agent, exactly as
 these three were. That is the same failure this entry is about, made explicit
 instead of silent — `install.sh`'s note is the only thing that will say so.
+
+## D.21 — The coding agent's gate is visible and editable from the cockpit
+
+**2026-09-15.** Asked for a cockpit panel that shows and changes the
+restrictions on the metered coding terminal, `omp-hai`.
+
+**What those restrictions are.** Every tool call omp-hai makes goes to the
+engine's `/v1/policy/decide` (D.15) first. Two things decide the answer. The
+`autonomous` approval bar in `[security.approval_policy]` says which command
+classes run without asking. The remembered rules in the approval store, keyed
+`agent_tool_call:<tool>` or `agent_tool_call:<tool>:<class>`, allow or deny a
+call before anything is parked. Until now neither was visible from the page.
+The bar lived only in `~/.openjarvis/config.toml`, written once at install, so
+clicking the trust dial never changed it. The rules accumulated from "always"
+answers, and no route could list or remove them.
+
+**The shape.** The engine gained `GET /v1/policy`, `POST /v1/policy/rules` and
+`POST /v1/policy/bar`, behind the existing `policy_decide_endpoint` flag
+(EvolveJarvis `PATCHES.md` #24). hai-surface relays them over the cockpit
+socket as `policy`, `policy.rule` and `policy.bar`, and `cockpit/gate.js` draws
+the panel, placed on the coding page under Activity.
+
+**Decided by the owner: only the cockpit may write.** omp-hai's child is
+started with the `surface` token, and hai-surface also presents `surface` to
+the engine. A rules endpoint behind that token would let the gated agent grant
+itself "always allow bash" with one script, since running a script classes as
+`write` and passes the bar the box runs at. So the writes need a principal
+named in the engine's new `security.policy_write_principals` (the installer
+writes `["cockpit"]`). hai-surface sends them with `tokens/cockpit`, and the
+gateway refuses them from any socket that did not authenticate as the cockpit.
+The same rule covers `{"always": true}` when approving a parked agent call. A
+one-off approval stays open to the surface token, because the hook's terminal
+dialog writes its answer back with it.
+
+**Decided by the owner: the bar is editable in the panel**, rather than left
+to the installer. A change applies to the running engine at once and is
+written to the config file first, so a restart never silently undoes it. The
+cost is a second knob beside the trust dial, and a wide one: the `autonomous`
+bar also governs the ACP bridge and every other autonomous lane, not only
+omp-hai.
+
+**Not settled: the dial has the same hole the rules had.** The gateway answers
+the `dial` message (and `layout.save`, `jobs.save`) from any authenticated
+socket, and omp-hai's child can open that socket with its surface token. A dial
+set to Experimental drops Claude Code's own permission gate. The fix would be
+the principal check `write_policy` already makes, added to those branches of
+`hai-surface/src/hai_surface/gateway.py`. **Who:** the owner, because it
+decides which principals may drive owner-only controls, and a legacy
+single-token box cannot tell the cockpit from the surface.
+
+**On this box, before the panel can write:** `~/.openjarvis/config.toml` needs
+`policy_write_principals = ["cockpit"]` under `[security]`, then `hai-gateway`
+and `hai-surface` restart. Until then the panel reads, and every write answers
+403.
