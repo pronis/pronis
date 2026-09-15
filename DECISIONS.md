@@ -366,6 +366,35 @@ the metered coding lane is usable, and the cloud escalation is no longer needed
 to make it so — it stays what it always was, the lane for work this model is
 too small for, spent against the dial rather than against latency.
 
+### B.19 Whether memoryfield replaces Claude Code's own memory notes
+
+**Today:** Claude Code keeps what happened in per-project memory notes under
+`~/.claude/projects/*/memory/` (about 200 notes across ten projects), each project's
+`MEMORY.md` index loaded into every session, and it keeps continuity in the owner's
+anneal store. Since 2026-09-15 it also has `hai-memory` over MCP: the memoryfield
+the engine reads, seeded with a page per skill, repo, installed tool and script (158
+on this box), searched by meaning.
+
+**What replacing the notes would cost:**
+
+- Recall becomes a tool call the model has to decide to make; the index is in
+  context today without one.
+- The notes cross both boxes inside `~/.claude`. The pages live in
+  `~/.local/state/hai/memoryfield`, which is per-box, and the server runs from
+  `hai-context/.venv`, which Syncthing ignores. Shared pages would need a synced
+  pages directory with the disposable index kept per-box.
+- Search needs Ollama running; the notes need nothing.
+
+**What it would buy:** one store across every project instead of one per working
+directory, found by meaning rather than by the words an index line happens to use,
+and the same store HAI OS's engine reads.
+
+**Not in question either way:** anneal keeps continuity, and CLAUDE.md keeps
+instructions.
+
+**Who:** the owner. The files that would change are the Memory section of
+`~/.claude/CLAUDE.md`, and the notes themselves, migrated into pages.
+
 ## C. Contract questions still unanswered
 
 These came out of building against the specs and change the specs themselves,
@@ -560,9 +589,10 @@ so it lands whether or not Obsidian is open.
 The first live tick (2026-09-15, 14:25) ran the whole path: briefing note
 written, wrap opened, compressed, saved with a 200. The mechanism holds, but
 the content does not. The continuity file the local model wrote passes anneal's
-section check and invents most of what it says ("observing behavioral markers
-in zebrafish protocols", pattern names like `connection_pooling_bottleneck`
-that look lifted from anneal's own instructions). A continuity file is what
+section check and invents most of what it says (pattern names like
+`connection_pooling_bottleneck` that look lifted from anneal's own instructions;
+its "zebrafish" was not invented, it came from a smoke-test episode that used the
+word as a marker). A continuity file is what
 every later session reads as settled fact, so whether the tick keeps compressing
 with the local model, builds the four sections mechanically from the episodes,
 or stops wrapping until a stronger compressor exists is open, and it is the
@@ -575,6 +605,11 @@ hai-context's new `wrap` purpose, the one purpose the scheduler may escalate for
 own job (`jobs.toml` `dream-wrap`, `min_interval = "1h"`), because the engine
 records episodes whether or not the owner is away, and an hourly wrap is often
 enough for a continuity file.
+
+The invented file did not wait for the next wrap: `background/rebuild_continuity.py`
+records the decision to rebuild as an episode, opens a wrap through the engine and
+saves the four sections built by rule from the episodes, nothing graduated. Run
+2026-09-15 19:49, it landed (episode `f95444b5`, 792 chars, three episodes).
 
 *Who can decide:* any owner. These are engineering, not judgement.
 
