@@ -1595,3 +1595,41 @@ scroll-assembly is the point of it.
 **Who:** the owner asked why OpenRouter could not be called at all, which the
 recorded blocker did not actually answer.
 
+
+## D.26 — A terminal that was open comes back, as the same conversation
+
+**2026-09-16.** A tmux session already outlived its socket; it did not outlive a
+reboot. `hai-surface`'s terminal now writes one record per live session to
+`.hai-terminals/sessions.json` and, on the first connect that finds a tmux server
+with nothing in it, starts each of them again in the directory it had. A `stop`,
+or a program ending with a socket attached, drops the record: what the file holds
+is what the owner would expect back, not everything that ever ran.
+
+**Restoring the tab is not restoring the conversation.** For `lazygit` or
+`hai-doctor` the command is the whole state and re-running it is the answer. For
+a coding agent it is not, so each resumable launcher is handed flags rather than
+saved state. Claude Code takes an id we mint — `--session-id <uuid>` at the first
+launch, `--resume <uuid>` after — and both were checked against the real binary on
+2026-09-16: a codeword given in the first turn came back in the resumed one. omp
+has no `--session-id`, so each tab is given a `--session-dir` of its own and is
+resumed with `--resume <newest .jsonl in it>`; measured the same day, that appends
+to the same transcript rather than opening a second one. A per-tab directory,
+rather than the newest file in omp's own cwd-keyed store, is what keeps two tabs
+open on the same repository from resuming each other.
+
+**Why the state sits in the repository.** `~/.local/state/hai` is the composition's
+usual home for per-box state and is deliberately not synced; this is state that
+must cross. The two boxes share eight Syncthing folders, and the hai-os checkout
+is one of them, so `.hai-terminals/` (gitignored) is carried to the Omarchy box
+along with omp's transcripts, and Claude Code's own transcripts already travel in
+`~/.claude/projects`. Resuming a tab on the other box therefore has something to
+read on both sides. `HAI_TERMINAL_STATE` moves the directory for anyone who does
+not want it there.
+
+**What this leaves open.** Both boxes write the same `sessions.json`, so running
+the cockpit on both at once can produce a Syncthing conflict on that one file; it
+is a record of intent, small, and the loser of an mtime race costs one tab. omp's
+transcripts now live inside a synced folder and will grow there. Neither is worth
+a lock today, and both are visible the moment they bite.
+
+**Who:** the owner: terminals that come back after a restart, on either box.

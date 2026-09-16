@@ -8,6 +8,9 @@ machine/doctor/last.json
 machine/doctor/last.sync-conflict-*.json
 machine/bench/results.jsonl
 machine/bench/report.md
+# What the cockpit's terminals were doing: the record of open sessions and omp's
+# per-tab transcripts. Syncthing carries it to the other box; git never should.
+.hai-terminals/
 background/jobs_last_run.json
 background/jobs_status.json
 
