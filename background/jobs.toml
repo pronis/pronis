@@ -8,6 +8,7 @@
 # "soft-budget" — see runner.py's `check_job_gates`.
 
 [jobs.dream-tick]
+enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/dream_tick.py"
 trigger = "idle"
@@ -17,6 +18,7 @@ gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
 # while the owner works too. hai-context compresses it under its `wrap` cloud
 # purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
 [jobs.dream-wrap]
+enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/dream_wrap.py"
 trigger = "idle"
@@ -33,6 +35,7 @@ min_interval = "1h"
 # X5's bench plan runner (machine/bench/plan.py), one cell of the matrix per
 # tick — machine/bench/bench_slice.py's own docstring has the cost model.
 [jobs.bench-slice]
+enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "machine/bench/bench_slice.py"
 trigger = "idle"
@@ -43,6 +46,7 @@ gates = ["afk", "battery", "soft-budget"]
 # status page is least useful when it is stale — an AFK or budget gate would
 # stop it exactly while the box is idle and the page is the only thing looking.
 [jobs.observe]
+enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/observe.py"
 trigger = "idle"
