@@ -18,6 +18,7 @@ Install, boot and policy for the box. The composition's own rules are in
 ## The installer
 
 - `install.sh`'s dial write is its only write outside `$HOME`, and `$ROOT` is the script's own checkout whatever the environment says; it goes through `$HAI_DREAM_TOML` so a test box can point it elsewhere.
+- `setup_state.py` restates `install.sh`'s `REPO_LIST`, `PRINCIPALS` and config greps; `test_setup_state.py` reads all three back out of the script, so the two never drift apart silently.
 - `--trust` accepts exactly the positions `background/trust.py`'s `Dial` defines, `experimental` included.
 
 ## Checks

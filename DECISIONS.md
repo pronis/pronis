@@ -1675,3 +1675,84 @@ both boxes; crossing them needs an export-and-upsert lane keyed on their `id`
 columns, which is a build, not a setting.
 
 **Who:** the owner: his day and his AI spend, counted once across both machines.
+
+## D.28 — The rulebook is a section of the constitution, and the face is its handle
+
+**2026-09-16.** The rules HAI OS is built under were written in the owner's
+vault (`Work/Plans/HAI OS/Hai OS RULEBOOK.md`, nine lines, `#important`) and
+were known to nobody inside the machine. Compared line by line against
+`machine/alignment/proposals/SOUL.md`, eight of the nine were absent and the
+ninth only half-present ("never silently assume", without the "don't rebuild
+what exists" half). The constitution that is the top of every prompt this box
+builds did not carry the rules the box is built under.
+
+**Where it lands.** Verbatim, as `## The owner's rulebook` in SOUL.md, directly
+under the priorities list — priority 2 is "the owner's direction … as written,
+in the owner's own words", and this is that section's content rather than a new
+kind of file. The engine offers exactly three prompt-file slots (`soul_path`,
+`memory_path`, `user_path`) and nothing else it builds reads a fourth, so a
+`RULEBOOK.md` beside SOUL would have reached no prompt at all. It is not
+seeded: `seed.py` quotes `~/.claude/CLAUDE.md` with `source:line` citations
+because those are rules the owner wrote for a different audience; the rulebook
+was written for this machine and goes in whole.
+
+**Two copies, one writer.** The owner also reads the rulebook on his phone,
+which Obsidian Sync carries and Syncthing does not, so deleting the vault note
+would have cost him the only copy he can read away from the desk. Clicking the
+face in the cockpit opens SOUL.md editable (`hai-surface`'s `soul.py`, a
+`{type:"soul"}` route beside the existing vault-note read), and a save writes
+the file and mirrors the rulebook section back over the vault note,
+byte-identical. A read reports the drift an Obsidian edit leaves behind rather
+than hiding it — the mirror is one-way, so the page says so instead of quietly
+winning.
+
+**Two guards that are not politeness.** `[system_prompt] soul_max_chars` is
+12000 with `head_tail` truncation, so a longer save would have the middle cut
+out of the constitution on every turn with nothing downstream able to see it:
+the save is refused instead. And a save whose rulebook heading has been renamed
+is refused before anything reaches disk, rather than mirroring an empty file
+over the owner's rules.
+
+**What this does not do.** The constitution is now editable from a page, which
+is a real loosening: SOUL.md outranks everything else in a prompt and the
+cockpit's socket is the only thing in front of it. What keeps it reviewable is
+that the file is in the repo and on `main`, so every edit is a diff — the same
+argument that put `soul_path` on the repo copy in the first place.
+
+**Who:** the owner: the rules are his, and he wanted them where the box reads
+them without leaving his phone without a copy.
+
+## D.29 — Whether the box was ever installed is a question hai-os answers, and the cockpit only asks it
+
+**What it is.** The cockpit's header now carries a second strip under the
+impaired one. The impaired strip says what is broken right now; this says
+whether `machine/install/install.sh` ever finished on this box — and when it
+has not, it names each step that is short and offers a button that re-runs the
+installer.
+
+**Where the check lives.** In `machine/install/setup_state.py`, beside the
+script it grades, not in the sidecar that displays it. The check is a
+restatement of the installer's own six steps — its `REPO_LIST`, its
+`PRINCIPALS`, the fourteen sections it greps an existing engine config for — and
+a restatement that drifts from the script turns the banner into a confident lie.
+Beside `install.sh` a test can read both (`test_setup_state.py` does, and fails
+on the drift); in `hai-surface` it could only have re-derived them. The sidecar
+spawns it and relays the JSON, the same door `research.py` opens onto
+hai-research's CLI, so hai-surface still installs and tests on a box with no
+hai-os checkout beside it.
+
+**Why a terminal rather than a route.** The button starts `terminals.toml`'s
+`install` launcher, so the run happens where its output is read: step 4 asks for
+the cloud key on a tty, step 6 prints the doctor's whole board, and step 5
+refuses to edit an engine config that already exists — it prints the lines to
+add instead. A route that ran the installer headless would swallow all three,
+and the one thing the owner needs from an incomplete install is the text.
+
+**What it does not claim.** The model backend is checked and never counted:
+`install.sh` does not spend its 2.9 GB, so a box with no GGUF is reported with
+`model-backend.sh` beside it rather than held open as unfinished. And nothing is
+probed — every check is a file on disk, so the banner answers the same with the
+whole composition down, which is the box it exists for.
+
+**Who:** the owner asked for it at the top of the dashboard, and moved the check
+to the machine side when the first cut put it in the sidecar.

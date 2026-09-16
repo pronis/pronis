@@ -97,6 +97,25 @@ tokens/second against the CPU build's 38, and generation runs at 29 against
 3.5 — which is the difference between a coding agent that answers in half a
 minute and one that takes eleven.
 
+## Is this box installed? — `setup_state.py`
+
+```sh
+machine/install/setup_state.py     # one JSON object: {"done": …, "steps": [...]}
+```
+
+The same six steps, graded off disk: the checkouts, their venvs, the
+per-principal tokens, the units, every section of the engine config this script
+greps for, and the model backend. Nothing is started and nothing is probed, so
+it answers with the whole composition down — which is the box that needs
+telling. `done` ignores the model backend, because a re-run never installs one.
+
+It restates this script's `REPO_LIST`, `PRINCIPALS` and config greps rather than
+parsing the shell, and `test_setup_state.py` reads all three back out of
+`install.sh` so a drift fails there instead of turning the cockpit's banner into
+a confident lie. The cockpit is its one caller today: `hai-surface` spawns it
+(`src/hai_surface/setup.py`) and the header banner offers the button that
+re-runs the installer in a terminal tab.
+
 ## The interfaces, and what starts them
 
 Three ways in. Two of them start with the target; one cannot start here at all.
