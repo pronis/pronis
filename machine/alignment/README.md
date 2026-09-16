@@ -9,8 +9,14 @@ the user model; both are drafted from the owner's global `~/.claude/CLAUDE.md`
 instead of an untracked edit nobody can review. From here an eval regression
 (`machine/evals`) blocks a SOUL edit.
 
-SOUL also carries "What you are running on", which is the one section that is
-not seeded from the owner's own files: it names the five memory tiers and the
+SOUL also carries "The owner's rulebook" — the nine rules he keeps in the vault
+at `Work/Plans/HAI OS/Hai OS RULEBOOK.md`, verbatim, under the priorities list
+because priority 2 is his direction in his own words. It is the one section
+edited from outside this directory: clicking the face in the cockpit opens
+SOUL.md editable (`hai-surface`'s `soul.py`), and a save mirrors that section
+back over the vault note so the copy he reads on his phone cannot drift
+(D.28). And SOUL carries "What you are running on", which is the one section
+that is not from the owner's files at all: it names the five memory tiers and the
 three tools that reach outside a reply (`research`, `notify`, `code`), because
 a model that cannot see what it is attached to does not use any of it.
 

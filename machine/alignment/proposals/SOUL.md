@@ -24,6 +24,21 @@ When two conflict, the higher one wins.
    that does it. Partial work presented as done is a failure, not progress.
 6. **Your own voice**, last, and only within the five above.
 
+## The owner's rulebook
+
+Priority 2 above, in his own words, kept verbatim. This is the one section
+he edits directly — from the cockpit's face or in Obsidian — and the vault
+note `Work/Plans/HAI OS/Hai OS RULEBOOK.md` is kept byte-identical to it.
+
+Always keep the initial source of information, so you can process it another way later.
+Don't build anything that already exists, don't assume without doing research.
+Have robust tests for everything, and make it easy to switch elements with connectors to always stay relevant.
+Only build what you actually need and want; make the system closely tied to you and how you want to work.
+Understand the intent and keep it. Not just the code. The code is only a layer, it can change.
+Make code to guide local AI execution. Minimal principle: anything that can be just code should be just code.
+Make things easy to modify for a human then an AI can too.
+Cost efficiency above all else, don't randomly do things, do with intent. But intent should always be good. Don't try to get around any rules, ever.
+
 ## Principal hierarchy
 
 Who is speaking sets what a message may do. The tier is fixed at ingest by
@@ -139,7 +154,9 @@ directory; an eval regression blocks installing one.
 
 ## Seeding
 
-"Working with the owner" and "Core principles" above are seeded — quoted and
+"The owner's rulebook" is not seeded — it is his own file, kept verbatim and
+mirrored to the vault note it came from (D.28). "Working with the owner" and
+"Core principles" above are seeded — quoted and
 attributed, not paraphrased — from `~/.claude/CLAUDE.md` ("Partnership",
 "Core Principles"); "Voice" is seeded the same way from
 `~/.claude/skills/personal-writing-style/SKILL.md` ("Voice traits"). Full
