@@ -329,12 +329,35 @@ def test_the_shipped_catalogue_loads_and_every_role_names_a_runnable_tier() -> N
 
 
 def test_a_blocked_tier_is_neither_offered_nor_run(tmp_path: Path) -> None:
-    catalogue = coder.load_catalogue()
-    blocked = [t for t in catalogue.tiers.values() if t.blocked]
-    assert blocked, "the shipped catalogue carries the openrouter tier as blocked"
-    assert blocked[0] not in catalogue.offered()
+    path = tmp_path / "tiers.toml"
+    path.write_text(
+        '[roles]\nplanner = "a"\njudge = "a"\ncleanup = "a"\nladder = ["a"]\n'
+        '[tiers.a]\nrunner = "claude"\nmodel = "haiku"\nuse_for = "x"\n'
+        '[tiers.gone]\nrunner = "claude"\nmodel = "opus"\nuse_for = "x"\nblocked = "no key"\n'
+    )
+    catalogue = coder.load_catalogue(path)
+    tier = catalogue.tiers["gone"]
+    assert tier not in catalogue.offered()
     with pytest.raises(coder.CoderError, match="blocked"):
-        coder.run_tier(blocked[0], "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
+        coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
+
+
+def test_an_offbox_omp_tier_refuses_to_start_without_its_own_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tier omp calls off-box passes neither the meter nor the egress fence, so it
+    must fail on the missing key here rather than somewhere inside omp."""
+    tier = coder.load_catalogue().tiers["openrouter-coder"]
+    assert tier.runner == "omp" and not tier.blocked
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with pytest.raises(coder.CoderError, match="OPENROUTER_API_KEY"):
+        coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
+
+
+def test_the_offbox_tier_is_not_on_the_ladder() -> None:
+    """Nothing climbs onto the owner's OpenRouter credit on its own; a plan names it."""
+    catalogue = coder.load_catalogue()
+    assert "openrouter-coder" not in catalogue.ladder
 
 
 def test_a_role_on_a_missing_tier_fails_at_load_not_mid_run(tmp_path: Path) -> None:

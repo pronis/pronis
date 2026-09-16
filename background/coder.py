@@ -475,7 +475,13 @@ class Tier:
     blocked: str = ""
 
 
-RUNNERS = ("omp", "claude", "openrouter")
+RUNNERS = ("omp", "claude")
+
+#: The provider in omp's `hai` profile that points at hai-context. Any other provider
+#: omp is pointed at is an off-box call this lane does not meter, and it needs its own
+#: key in the child's environment.
+LOCAL_PROVIDER = "hai"
+OFFBOX_KEY_ENV = {"openrouter": "OPENROUTER_API_KEY"}
 
 
 @dataclass(frozen=True)
@@ -788,6 +794,15 @@ def run_tier(
             read_only=read_only, runner=runner,
         )
     if tier.runner == "omp":
+        provider = tier.model.split("/", 1)[0]
+        key = OFFBOX_KEY_ENV.get(provider)
+        if provider != LOCAL_PROVIDER and not os.environ.get(key or ""):
+            # Failing here beats omp failing on the first token with a provider error,
+            # and it says which environment variable the unit has to supply.
+            raise CoderError(
+                f"tier {tier.name!r} calls the {provider!r} provider, which is off-box and"
+                f" unmetered, and {key or 'its key'} is not in this process's environment"
+            )
         if read_only:
             # The HAI hook gates a call; it does not take the edit tools away. A
             # judge or planner that must not write gets a claude tier.

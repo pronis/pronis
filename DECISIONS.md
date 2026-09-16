@@ -1553,3 +1553,45 @@ problem: a new box runs `hai-memory seed` and gets pages describing *that* box.
 **Who:** the owner: a Claude configuration specific to this composition,
 shipped with it for others as well, using anneal as it is meant to be used and
 offering the memoryfield alongside a project context that is no longer noise.
+
+
+## D.26 — An agent reaches OpenRouter by calling it directly, not through the metered lane
+
+**Date:** 2026-09-16 · **Files:** `background/tiers.toml`, `background/coder.py`,
+`~/.omp/profiles/hai/agent/models.yml`
+
+D.24 shipped the `openrouter-coder` tier blocked, and the reason it gave was
+wrong in scope. `escalate()` cannot carry an agent — it ignores the caller's
+body, rebuilds the messages from the provenance-filtered scroll, sends no tools
+and does not stream — but that describes hai-context's *metered* lane, not
+OpenRouter. omp reaches any OpenAI-compatible provider named in its profile, and
+`machine/bench/candidate.py` has pointed aider straight at OpenRouter since the
+bench was written. Nothing was ever in the way.
+
+**What ships.** The `hai` omp profile gains an `openrouter` provider whose
+`apiKey` names `OPENROUTER_API_KEY`, and `openrouter-coder` becomes an ordinary
+`runner = "omp"` tier on `openrouter/qwen/qwen3-coder`. The `"openrouter"`
+runner value is gone: it named a runner nothing implemented.
+
+**What it costs.** Such a call leaves the box without hai-context's ledger, its
+budget caps, its secret redaction or its egress descriptor — exactly the
+exemption the `claude` tiers already have, where Claude Code's own sandbox
+stands in for the policy hook. So the tier is not on the ladder: nothing climbs
+onto the owner's OpenRouter credit by itself, a plan has to name it. `run_tier`
+refuses an off-box provider whose key is absent rather than letting omp fail on
+the first token.
+
+**Unverified.** No live call has been made. The account requires zero data
+retention, so `qwen/qwen3-coder` must be checked against
+`/api/v1/endpoints/zdr` before the slug is trusted; the free Gemma route 404'd
+on that setting on 2026-09-15. The first live run is the owner's.
+
+**The metered path, if it is wanted later.** A pass-through route beside
+`proxy()` that forwards the caller's own body — tools included — to
+`config.cloud`, picking the upstream by model name and metering from the usage
+in the stream. That is a new route, not a change to `escalate()`, whose
+scroll-assembly is the point of it.
+
+**Who:** the owner asked why OpenRouter could not be called at all, which the
+recorded blocker did not actually answer.
+

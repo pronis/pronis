@@ -4,10 +4,13 @@
 # 30B open model, is an edit here and nothing else. `use_for` is what the planner
 # reads when it picks a tier for a task, so write it as advice to a planner.
 #
-# runner = "omp"         the local model, through hai-context and the HAI policy hook
+# runner = "omp"         a model omp's `hai` profile can reach: the local one through
+#                        hai-context and the HAI policy hook, or a provider omp calls
+#                        itself (`~/.omp/profiles/hai/agent/models.yml`)
 # runner = "claude"      Claude Code headless on the owner's subscription, in its own
 #                        sandbox, with the owner's plugins, hooks and skills switched off
-# runner = "openrouter"  reserved; a tier with `blocked` set is never offered or run
+#
+# A tier with `blocked` set is never offered to the planner and never run.
 
 [roles]
 planner = "opus"
@@ -41,8 +44,11 @@ model = "opus"
 max_usd = 10.0
 use_for = "design-heavy or subtle work: data model changes, tricky edge cases, cross-cutting refactors"
 
+# Off-box and unmetered: omp calls OpenRouter directly, so this tier passes neither
+# hai-context's ledger nor its egress fence, the same way a `claude` tier does not.
+# It runs only when the unit supplies OPENROUTER_API_KEY, and it is not on the ladder,
+# so nothing climbs onto it by itself — a plan has to name it (DECISIONS.md D.26).
 [tiers.openrouter-coder]
-runner = "openrouter"
-model = "qwen/qwen3-coder"
-blocked = "hai-context's cloud lane forwards role and content only, never tools, so no agent can run through it yet (DECISIONS.md D.24)"
-use_for = "a 30B-class open model executing a planned task"
+runner = "omp"
+model = "openrouter/qwen/qwen3-coder"
+use_for = "a 30B-class open model executing a planned task, when spending OpenRouter credit is wanted instead of the subscription"
