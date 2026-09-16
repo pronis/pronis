@@ -51,6 +51,9 @@ def run(tmp: Path, **env: str) -> tuple[dict, Path]:
             "HAI_ANNEAL_MCP_COMMAND": "",
             "HAI_MEMORYFIELD_ROOT": "",
             "HAI_SNAPSHOT": str(out),
+            # Never the repository's own: a test that publishes into the synced
+            # directory hands the other box a snapshot of a box that does not exist.
+            "HAI_BOXES": str(tmp / "boxes"),
             **env,
         },
         capture_output=True, text=True, timeout=120,
@@ -481,3 +484,71 @@ def test_a_coding_agent_transcript_never_reaches_the_snapshot(tmp_path):
     assert len(data["sessions"]["recent"]) == 3
     raw = out.read_text()
     assert "SECRET-MESSAGE-BODY" not in raw, "a transcript line reached the snapshot"
+
+
+def box_file(tmp: Path, host: str, *, day: str, hours: float, top: list[tuple[str, int]],
+             tokens: int = 0, cost: float = 0.0) -> None:
+    """One other box's published reading, in the shape `observe.py` publishes."""
+    (tmp / "boxes").mkdir(parents=True, exist_ok=True)
+    (tmp / "boxes" / f"{host}.json").write_text(json.dumps({
+        "generated": f"{day}T09:00:00+00:00",
+        "host": host,
+        "activity": {"window_hours": 24, "tracked_hours": hours,
+                     "top": [{"app": a, "minutes": m} for a, m in top]},
+        "context": {"day": day, "tokens_spent": tokens, "local_calls": 1, "local_tokens": tokens,
+                    "cloud_calls": 0, "cloud_tokens": 0, "cloud_cost_usd": cost},
+    }))
+
+
+def test_the_hours_and_the_tokens_are_the_sum_of_every_box(tmp_path):
+    """What the owner asked for: not this machine's day, the day. The other
+    box's reading is a file it published; this one adds its own and sums."""
+    today = __import__("datetime").date.today().isoformat()
+    box_file(tmp_path, "new-device", day=today, hours=3.5,
+             top=[("konsole", 60), ("firefox", 30)], tokens=1200, cost=0.25)
+    data, _ = run(tmp_path)
+
+    both = data["boxes"]
+    assert [h["host"] for h in both["hosts"]] == sorted(h["host"] for h in both["hosts"])
+    assert "new-device" in [h["host"] for h in both["hosts"]], both["hosts"]
+    # This box has no ActivityWatch and no ledger in the harness, so the totals
+    # are the peer's numbers — the sum is still what is being asserted.
+    assert both["totals"]["tracked_hours"] == 3.5, both["totals"]
+    assert both["totals"]["tokens_spent"] == 1200, both["totals"]
+    assert both["totals"]["cloud_cost_usd"] == 0.25, both["totals"]
+    assert {r["app"]: r["minutes"] for r in both["top"]} == {"konsole": 60, "firefox": 30}
+
+
+def test_two_boxes_that_both_ran_today_add_up_app_by_app(tmp_path):
+    today = __import__("datetime").date.today().isoformat()
+    box_file(tmp_path, "one", day=today, hours=2.0, top=[("konsole", 60), ("brave", 10)], tokens=100)
+    box_file(tmp_path, "two", day=today, hours=1.5, top=[("konsole", 30)], tokens=50)
+    data, _ = run(tmp_path)
+    both = data["boxes"]
+    assert both["totals"]["tracked_hours"] == 3.5, both["totals"]
+    assert both["totals"]["tokens_spent"] == 150, both["totals"]
+    assert {r["app"]: r["minutes"] for r in both["top"]}["konsole"] == 90, both["top"]
+
+
+def test_a_box_that_has_been_off_for_a_week_adds_nothing_to_today(tmp_path):
+    """Its `context` block is last Tuesday's. Summing it would report spend
+    that did not happen today, so it is listed stale and counted as zero."""
+    box_file(tmp_path, "new-device", day="2026-01-01", hours=9.0,
+             top=[("konsole", 500)], tokens=99999, cost=12.5)
+    data, _ = run(tmp_path)
+    both = data["boxes"]
+    stale = [h for h in both["hosts"] if h["host"] == "new-device"]
+    assert stale and stale[0]["stale"] is True, both["hosts"]
+    assert stale[0]["day"] == "2026-01-01", "the stale box must still say when it last reported"
+    assert both["totals"]["tokens_spent"] == 0, both["totals"]
+    assert both["totals"]["tracked_hours"] == 0, both["totals"]
+    assert both["top"] == [], both["top"]
+
+
+def test_what_a_box_publishes_is_its_own_reading_and_never_a_total(tmp_path):
+    """A published total would be totalled again by whoever reads it."""
+    data, _ = run(tmp_path)
+    published = json.loads((tmp_path / "boxes" / f"{os.uname().nodename}.json").read_text())
+    assert "boxes" not in published, "a box published a total of totals"
+    assert published["host"] == os.uname().nodename
+    assert "boxes" in data, "the local snapshot is the one that carries the sum"

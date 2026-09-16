@@ -54,6 +54,15 @@ REPO = Path(__file__).resolve().parent.parent
 HOME = Path(os.environ.get("HAI_HOME_OVERRIDE") or Path.home())
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
 DEFAULT_SNAPSHOT = HOME / ".local/state/hai/snapshot.json"
+#: Where each box leaves its own last snapshot for the others to read. One file
+#: per box, named by that box's hostname, and no box ever writes another's —
+#: which is the whole reason this can sit in a Syncthing folder: two writers
+#: never touch one file, so there is nothing to conflict over. It is inside the
+#: repository because the repository is what syncs; `~/.local/state/hai` is
+#: deliberately per-box, and the stores themselves stay there. None of them
+#: crosses: a live SQLite file cannot, without losing whatever sits in its `-wal`
+#: (`~/.levain/.levain/memory.db` is the standing proof of that).
+BOXES = Path(os.environ.get("HAI_BOXES") or REPO / ".hai-shared" / "boxes")
 AW_BASE = os.environ.get("HAI_AW_BASE", "http://127.0.0.1:5600")
 
 #: Long enough to be worth reading, short enough that no row is a document.
@@ -904,6 +913,66 @@ def section(name: str) -> dict:
         return {"error": f"{type(exc).__name__}: {exc}"}
 
 
+def boxes() -> dict:
+    """Every box's last snapshot, and the totals across them.
+
+    The question this answers is "how much of my day, and how many of my tokens,
+    on all of my machines" — never "on this one". Each box writes its own file
+    and reads the rest, so the sum needs no server, no merge and no database
+    crossing a sync: what travels is a reading, not a store.
+
+    Day-scoped numbers are summed only for boxes whose snapshot is from today.
+    A box that has been off for a week still carries a `context` block, and
+    adding last Tuesday's tokens to today's would read as spend that did not
+    happen; a stale box is listed with its date and counted as nothing.
+
+    Sessions are deliberately not totalled. `~/.claude/projects` already syncs,
+    so both boxes count the same files and a sum would be double.
+    """
+    today = datetime.now().astimezone().date().isoformat()
+    totals = dict.fromkeys(
+        ("tracked_hours", "local_calls", "local_tokens",
+         "cloud_calls", "cloud_tokens", "cloud_cost_usd", "tokens_spent"), 0.0
+    )
+    minutes: Counter = Counter()
+    hosts = []
+    for path in sorted(BOXES.glob("*.json")):
+        try:
+            box = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        activity = box.get("activity") or {}
+        context = box.get("context") or {}
+        fresh = context.get("day") == today
+        hosts.append({
+            "host": box.get("host") or path.stem,
+            "generated": box.get("generated"),
+            "day": context.get("day"),
+            "stale": not fresh,
+            "tracked_hours": activity.get("tracked_hours"),
+            "tokens_spent": context.get("tokens_spent"),
+            "cloud_cost_usd": context.get("cloud_cost_usd"),
+        })
+        if not fresh:
+            continue
+        totals["tracked_hours"] += activity.get("tracked_hours") or 0
+        for row in activity.get("top") or []:
+            minutes[row.get("app", "")] += row.get("minutes") or 0
+        for field in ("local_calls", "local_tokens", "cloud_calls",
+                      "cloud_tokens", "cloud_cost_usd", "tokens_spent"):
+            totals[field] += context.get(field) or 0
+    totals["tracked_hours"] = round(totals["tracked_hours"], 1)
+    totals["cloud_cost_usd"] = round(totals["cloud_cost_usd"], 4)
+    for count in ("local_calls", "local_tokens", "cloud_calls", "cloud_tokens", "tokens_spent"):
+        totals[count] = int(totals[count])
+    return {
+        "day": today,
+        "hosts": sorted(hosts, key=lambda h: h["host"]),
+        "totals": totals,
+        "top": [{"app": a, "minutes": m} for a, m in minutes.most_common(8)],
+    }
+
+
 def snapshot() -> dict:
     return {
         "generated": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -912,21 +981,31 @@ def snapshot() -> dict:
     }
 
 
-def main(argv: list[str]) -> int:
-    data = snapshot()
-    text = json.dumps(data, indent=1, sort_keys=False)
-    if "--stdout" in argv:
-        print(text)
-        return 0
-    path = Path(os.environ.get("HAI_SNAPSHOT") or DEFAULT_SNAPSHOT)
+def _write(path: Path, text: str) -> None:
+    """Whole, then moved: the page polls one of these files and the other box
+    reads the other, and a half-written one is a parse error at both ends."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Written whole, then moved: the page polls this file, and a half-written
-    # one is a parse error in the browser rather than a stale-but-valid tile.
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(text)
     tmp.replace(path)
+
+
+def main(argv: list[str]) -> int:
+    data = snapshot()
+    if "--stdout" in argv:
+        print(json.dumps({**data, "boxes": boxes()}, indent=1, sort_keys=False))
+        return 0
+    # This box's reading goes out first, carrying no `boxes` of its own: what
+    # every box publishes is what it measured, and the sum is each reader's own
+    # arithmetic over all of them. A published total would be a total of totals.
+    _write(BOXES / f"{data['host']}.json", json.dumps(data, indent=1, sort_keys=False))
+    data["boxes"] = boxes()
+    path = Path(os.environ.get("HAI_SNAPSHOT") or DEFAULT_SNAPSHOT)
+    _write(path, json.dumps(data, indent=1, sort_keys=False))
     live = [n for n in SECTIONS if "error" not in data[n]]
+    seen = ", ".join(h["host"] for h in data["boxes"]["hosts"]) or "none"
     print(f"observe: {path} — {len(live)}/{len(SECTIONS)} sections live: {', '.join(live)}")
+    print(f"observe: boxes {seen} — {data['boxes']['totals']['tracked_hours']}h tracked today")
     return 0
 
 

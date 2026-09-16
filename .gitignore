@@ -8,9 +8,10 @@ machine/doctor/last.json
 machine/doctor/last.sync-conflict-*.json
 machine/bench/results.jsonl
 machine/bench/report.md
-# What the cockpit's terminals were doing: the record of open sessions and omp's
-# per-tab transcripts. Syncthing carries it to the other box; git never should.
-.hai-terminals/
+# State the two boxes share and git never should: the record of which terminals
+# were open with omp's per-tab transcripts, and each box's published snapshot.
+# Syncthing carries it; every file under it is written by exactly one box.
+.hai-shared/
 background/jobs_last_run.json
 background/jobs_status.json
 
