@@ -3,6 +3,14 @@
 The jobs the box runs on its own: the dream tick, the observer, the coder lane.
 The composition's own rules are in `../CLAUDE.md`.
 
+## The snapshot, and the two boxes
+
+- `observe.py` publishes this box's snapshot to `.hai-shared/boxes/<hostname>.json` and sums every box's file into the local snapshot's `boxes` section; the published file never carries that section, or a reader would total the totals.
+- Only a box whose `context.day` is today is added to a total — a box that has been off for a week still carries a `context` block, and its numbers are last week's.
+- Sessions are never totalled across boxes: `~/.claude/projects` syncs, so both boxes count the same files.
+- A file under `.hai-shared/` is written by exactly one box (its own hostname), which is what makes the directory safe to carry over Syncthing; no live SQLite store ever crosses.
+- `HAI_BOXES` moves that directory, and a test that runs `observe.py` must set it, or the suite publishes a phantom box into the synced directory.
+
 ## Driving omp
 
 - omp's session JSONL nests role, content and usage under `message`; a tool call is a `custom` row whose `customType` is `tool_execution_start`, and the exit is one carrying `data.kind` (`normal` when clean).

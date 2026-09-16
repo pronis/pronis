@@ -1600,7 +1600,7 @@ recorded blocker did not actually answer.
 
 **2026-09-16.** A tmux session already outlived its socket; it did not outlive a
 reboot. `hai-surface`'s terminal now writes one record per live session to
-`.hai-terminals/sessions.json` and, on the first connect that finds a tmux server
+`.hai-shared/terminals/sessions.json` and, on the first connect that finds a tmux server
 with nothing in it, starts each of them again in the directory it had. A `stop`,
 or a program ending with a socket attached, drops the record: what the file holds
 is what the owner would expect back, not everything that ever ran.
@@ -1620,7 +1620,7 @@ open on the same repository from resuming each other.
 **Why the state sits in the repository.** `~/.local/state/hai` is the composition's
 usual home for per-box state and is deliberately not synced; this is state that
 must cross. The two boxes share eight Syncthing folders, and the hai-os checkout
-is one of them, so `.hai-terminals/` (gitignored) is carried to the Omarchy box
+is one of them, so `.hai-shared/terminals/` (gitignored) is carried to the Omarchy box
 along with omp's transcripts, and Claude Code's own transcripts already travel in
 `~/.claude/projects`. Resuming a tab on the other box therefore has something to
 read on both sides. `HAI_TERMINAL_STATE` moves the directory for anyone who does
@@ -1633,3 +1633,45 @@ transcripts now live inside a synced folder and will grow there. Neither is wort
 a lock today, and both are visible the moment they bite.
 
 **Who:** the owner: terminals that come back after a restart, on either box.
+
+
+## D.27 — What a box publishes is a reading, and the owner's day is the sum of them
+
+**2026-09-16.** The question "how much of my day, and how many of my tokens" was
+being answered per machine, because every store that could answer it is per
+machine: ActivityWatch, `traces.db`, hai-context's `cloud_calls` ledger, the nine
+SQLite files in `~/.openjarvis`. `observe.py` now publishes this box's whole
+snapshot to `.hai-shared/boxes/<hostname>.json` and sums every box's file into a
+`boxes` section on the local snapshot — hours, tokens, calls and cloud cost, with
+the per-app minutes merged. The cockpit's activity and spend tiles lead with that
+total and name the split.
+
+**Why nothing is merged, and no database crosses.** Syncthing cannot merge a live
+SQLite file: whatever sits in its `-wal` is lost or paired with the wrong half,
+which is the standing `~/.levain/.levain/memory.db` problem and the reason
+`~/.openjarvis` syncs `config.toml` and nothing else. So the stores stay where
+they are and what travels is a reading, not a store. The rule that makes the
+shared directory safe is that **every file under it is written by exactly one
+box** — its own hostname — so two writers never touch one file and there is
+nothing to conflict over. The same rule already governs `.hai-shared/terminals/`
+(D.26).
+
+**A published file carries no total.** Each box publishes what it measured; the
+sum is each reader's own arithmetic over all of them. A box that published its
+own total would have that total totalled again by the next reader.
+
+**Stale is named, never added.** A day-scoped number is summed only for a box
+whose snapshot says today. The other box reports `context` whether it ran an hour
+ago or in January, and adding January's tokens to today's would read as spend
+that did not happen; a stale box is listed with the day it last reported.
+
+**What this does not fix.** The memoryfield's pages and omp's session transcripts
+are still per-box: they are files, not live databases, so they could cross, but
+one of them was decided per-box on purpose (D.25: a page describes the box it was
+seeded on) and the other lives under `~/.omp`, which also holds omp's credential
+vault and cannot be synced whole. Both are the owner's call, not this entry's.
+`knowledge.db` and the engine's document store are content he may well want on
+both boxes; crossing them needs an export-and-upsert lane keyed on their `id`
+columns, which is a build, not a setting.
+
+**Who:** the owner: his day and his AI spend, counted once across both machines.
