@@ -20,6 +20,7 @@ unset DISPLAY WAYLAND_DISPLAY
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
+DREAM_TOML="${HAI_DREAM_TOML:-$ROOT/background/dream.toml}"
 
 # Where the checkouts live, where they come from, and the interpreter every one
 # of them is built against. 3.12 is inside every repo's requires-python.
@@ -72,8 +73,8 @@ while [ $# -gt 0 ]; do
     --trust)
       shift
       case "${1:-}" in
-        observer|assistant|partner) TRUST="$1" ;;
-        *) echo "hai-install: --trust needs observer, assistant, or partner" >&2; exit 2 ;;
+        observer|assistant|partner|experimental) TRUST="$1" ;;
+        *) echo "hai-install: --trust needs observer, assistant, partner, or experimental" >&2; exit 2 ;;
       esac
       shift ;;
     -h|--help) sed -n '2,16p' "$0" | cut -c3- ; exit 0 ;;
@@ -437,7 +438,13 @@ fi
 if [ "$FRESH_CONFIG" = 1 ]; then
   # The dial is chosen once, on the run that creates the engine config; a
   # later --trust never rewrites it out from under a hand edit.
-  run "sed -i 's/^dial = .*/dial = \"$TRUST\"/' $ROOT/background/dream.toml"
+  #
+  # This is the only thing the installer writes outside $HOME, so it is the
+  # only one a redirected home does not make harmless: $ROOT is the script's
+  # own checkout whatever the environment says. DREAM_TOML is what a test box
+  # points somewhere else — without it, the suite reset the owner's live dial
+  # on every run.
+  run "sed -i 's/^dial = .*/dial = \"$TRUST\"/' $DREAM_TOML"
 fi
 
 # --------------------------------------------------------------------------

@@ -46,6 +46,8 @@ def box(tmp_path: Path) -> dict:
     """A fresh account: an empty home, a stub PATH, and no checkouts yet."""
     home = tmp_path / "home"
     home.mkdir()
+    dream_toml = tmp_path / "dream.toml"
+    dream_toml.write_text('[operator.gates]\ndial = "partner"\n', encoding="utf-8")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     calls = tmp_path / "calls.log"
@@ -56,6 +58,9 @@ def box(tmp_path: Path) -> dict:
     env.update(
         HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", HAI_REPOS=str(tmp_path / "repos"),
         HAI_DOCTOR_JSON=str(tmp_path / "doctor-last.json"),
+        # The dial write is the one step that targets the checkout rather than
+        # the home; without this it lands on the developer's own dream.toml.
+        HAI_DREAM_TOML=str(dream_toml),
     )
     env.pop("HAI_TOKEN_FILE", None)
     # A fake box has to be fake in every variable that decides where a file
@@ -71,7 +76,8 @@ def box(tmp_path: Path) -> dict:
     # XDG_CONFIG_HOME symlinks this test's units into the owner's live systemd
     # instead of the fake box.
     env.pop("XDG_CONFIG_HOME", None)
-    return {"home": home, "env": env, "repos": tmp_path / "repos", "calls": calls}
+    return {"home": home, "env": env, "repos": tmp_path / "repos", "calls": calls,
+            "dream_toml": dream_toml}
 
 
 def install(box: dict, *args: str) -> subprocess.CompletedProcess:
@@ -431,3 +437,43 @@ def test_every_security_setting_written_is_also_checked_on_an_existing_config():
             f"security_toml writes security.{key}, but install.sh never greps an existing"
             f" config for it — an already-installed box would run without it, unwarned"
         )
+
+
+def test_the_dial_write_lands_on_the_box_being_installed_not_this_checkout():
+    """The one step that writes outside `$HOME`, and the hole that hid in it.
+
+    Every other path this script touches is under `$HOME` or `$HAI_REPOS`, so
+    redirecting those makes a run harmless. The dial is written into
+    `background/dream.toml` under `$ROOT`, which is the script's own checkout
+    whatever the environment says — so a test run silently reset the owner's
+    live dial to the default, on every full gate run, and the comment above the
+    line disagreed with the value for two days before anyone read both.
+    """
+    lines = [
+        line for line in INSTALL.read_text(encoding="utf-8").splitlines()
+        if "run " in line and "^dial = " in line
+    ]
+    assert len(lines) == 1, f"expected one dial write in install.sh, found {len(lines)}"
+    target = lines[0].rsplit(" ", 1)[-1].rstrip('"')
+    assert "$ROOT" not in target, (
+        f"the dial write targets {target} — a run from a test box "
+        "rewrites this checkout's own dream.toml"
+    )
+
+
+def test_every_dial_the_trust_table_knows_is_installable():
+    """`--trust` and `Dial` are one list; the owner's own position was not on it."""
+    sys.path.insert(0, str(ROOT / "background"))
+    from trust import Dial  # noqa: PLC0415 - path is set one line above
+
+    accepted = re.search(r"^\s+(\S+)\) TRUST=\"\$1\" ;;", INSTALL.read_text(encoding="utf-8"), re.M)
+    assert accepted, "install.sh no longer parses --trust the way this test reads it"
+    names = set(accepted.group(1).split("|"))
+    assert names == {dial.value for dial in Dial}, f"--trust accepts {sorted(names)}"
+
+
+def test_a_fresh_install_sets_the_dial_on_its_own_box(box: dict):
+    make_checkouts(box)
+    result = install(box, "--trust", "experimental")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'dial = "experimental"' in box["dream_toml"].read_text(encoding="utf-8")
