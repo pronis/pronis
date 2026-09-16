@@ -366,7 +366,7 @@ the metered coding lane is usable, and the cloud escalation is no longer needed
 to make it so — it stays what it always was, the lane for work this model is
 too small for, spent against the dial rather than against latency.
 
-### B.19 Whether memoryfield replaces Claude Code's own memory notes
+### B.19 Whether memoryfield replaces Claude Code's own memory notes — answered 2026-09-16, D.25
 
 **Today:** Claude Code keeps what happened in per-project memory notes under
 `~/.claude/projects/*/memory/` (about 200 notes across ten projects), each project's
@@ -1418,6 +1418,29 @@ be `hai-surface/window/hai_window.py`.
 **Who:** the owner: the question should send him to the terminal, because yes/no
 cannot answer it and it usually takes a seat-on read.
 
+**Same day, the notification is the way back.** Being told to answer in the
+claude terminal is only useful if that terminal is one click away, so any
+notification sent from inside a cockpit terminal now opens that terminal when
+clicked. The surface's notification daemon asks the bus for the sender's pid and
+walks its parents until one is a tmux pane of a cockpit session
+(`hai-surface/src/hai_surface/dbus_daemon.py`), which catches a hook's
+`notify-send` as well as the program in the pane; the session name rides the
+event as `terminal`. It is read off the process tree and never off the
+notification's own text, so nothing can address a click at a terminal it did not
+come from. The card beside the orb opens the cockpit at `?terminal=<session>`,
+and `cockpit/terminal.js` brings the mode carrying the terminal panel forward
+and selects that tab; the activity stream's notice row uses the same entry
+point.
+
+Three things this deliberately leaves out. An approval card carries no terminal,
+so a parked permission still has to be answered on the orb. The `monitor` route
+used on Omarchy sees no sender pid, so a notification watched on the bus is
+never tagged. And the toast still leaves after six seconds, so the way back
+leaves with it; a notification centre is the next rung, not this one.
+
+**Who:** the owner: clicking any notification that came from a terminal in this
+app should take him to that terminal.
+
 ## D.24 — A coding goal is planned, split into tasks and run on the tier each task needs
 
 **2026-09-15.** `background/coder.py` gained `orchestrate`: a planner reads the
@@ -1485,3 +1508,48 @@ context per source.
 **Who:** the owner chose to extend `coder.py`, subscription before paid, a
 catalogue wider than local and opus, and a fixture with hidden tests measured
 across arms.
+
+## D.25 — The composition ships the coding agent's configuration, and the memoryfield joins it rather than replacing anything
+
+**2026-09-16.** Closes **B.19**, and the answer is neither of the two options it
+posed. The memoryfield does not replace Claude Code's per-project memory notes.
+It becomes the third thing an agent working *on this composition* is handed,
+beside anneal and the instruction files, and that handing-over is checked in
+rather than configured per box.
+
+Three changes carry it.
+
+**One MCP server, declared by the repo.** `.mcp.json` at the root declares
+`hai-memory`, so any agent started here is offered `memory_search`,
+`memory_read` and `memory_write` without anyone running `claude mcp add`. It had
+been registered at user scope on this box only, in `~/.claude.json`, which
+crosses neither Syncthing nor a fresh clone. Both paths in the file — the entry
+point and the pages root — are `${VAR:-default}`, so another machine overrides
+by exporting rather than by editing a tracked file. The default is absolute on
+purpose: a relative command is resolved against the session's working directory,
+not the project root, so one written relative connects from the root and fails
+from every subdirectory. `machine/system/test_agent_config.py` is the check.
+
+**Instructions split by area.** The root `CLAUDE.md` had grown to 88 bullets, 15
+KB loaded into every session including ones that never open the file the bullet
+is about. It is now 53 lines of what is true everywhere, and each area carries
+its own — `hai-surface`, `hai-context`, `hai-voice`, `hai-research`, `machine`,
+`background` — which Claude Code loads only when it reads a file there. No
+bullet was dropped; every one was moved or reworded into the file for its area.
+The cockpit and terminal rules alone were two thirds of the old root file.
+
+**A how-to for a cold arrival.** `docs/how-to/work-on-hai-os-with-a-coding-agent.md`
+covers what to approve, what to export, `hai-memory seed` on a box whose pages
+directory is empty, and which of the three destinations — an instruction file,
+a page, this file — a thing you just learned belongs in.
+
+**What this leaves alone.** The owner's own memory notes under
+`~/.claude/projects/*/memory/` stay where they are and keep loading themselves;
+nothing is migrated. anneal keeps continuity. `~/.claude/CLAUDE.md` keeps the
+standing instructions that are true regardless of which repo is open. The
+memoryfield is per-box and unsynced, which is now a property rather than a
+problem: a new box runs `hai-memory seed` and gets pages describing *that* box.
+
+**Who:** the owner: a Claude configuration specific to this composition,
+shipped with it for others as well, using anneal as it is meant to be used and
+offering the memoryfield alongside a project context that is no longer noise.
