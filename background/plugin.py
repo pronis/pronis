@@ -90,6 +90,13 @@ def send(title: str, body: str, urgency: str = "normal") -> None:
     )
 
 
+#: hai-context's own header and audience name (`identity.py`), restated rather
+#: than imported: this module runs under the engine's venv, which carries no
+#: sidecar's package.
+AUDIENCE_HEADER = "x-hai-audience"
+JUDGE_AUDIENCE = "judge"
+
+
 def ask_proxy(prompt: str) -> str:
     """The judge's model call: one non-streaming completion through :18701.
 
@@ -109,7 +116,15 @@ def ask_proxy(prompt: str) -> str:
     request = urllib.request.Request(
         f"{PROXY}/v1/chat/completions",
         data=body,
-        headers={"content-type": "application/json", "authorization": f"Bearer {token}"},
+        headers={
+            "content-type": "application/json",
+            "authorization": f"Bearer {token}",
+            # No agent loop runs behind this call, so nothing else would put the
+            # owner's constitution in front of the model grading his unattended
+            # runs. The proxy composes the `judge` audience's sections and
+            # prepends them (hai-context `identity.py`).
+            AUDIENCE_HEADER: JUDGE_AUDIENCE,
+        },
     )
     with urllib.request.urlopen(request, timeout=JUDGE_TIMEOUT_S) as response:  # noqa: S310
         answer = json.loads(response.read())

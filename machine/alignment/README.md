@@ -20,6 +20,35 @@ that is not from the owner's files at all: it names the five memory tiers and th
 three tools that reach outside a reply (`research`, `notify`, `code`), because
 a model that cannot see what it is attached to does not use any of it.
 
+## Audience
+
+Both drafts are loaded whole by `prompt/builder.py`, whose only filter is
+`private_session` — it drops MEMORY for an unknown sender and nothing else. So
+until `compose.py` existed, a stranger received "What you are running on" (the
+box's memory tiers and its three outward-reaching tools) and the owner's whole
+user model, both of which SOUL's own "Principal hierarchy" says must not happen.
+
+Every `##` section of both files therefore carries an `**Audience:**` line, and
+`compose.py` writes one persona per audience into
+`~/.openjarvis/personas/<audience>/` — the engine's own `persona_name` seam, so
+the fork needs no change. The vocabulary is `security.trust.TrustTier` (owner,
+trusted, unknown) plus `judge` and `synth`, the two lanes that call a model with
+no agent loop and so had no constitution at all; `none` means the section is
+provenance for a human reader and ships to nobody.
+
+    python compose.py            # rewrite every persona directory
+    python compose.py --check    # exit 1 if a section names no audience, or a bad one
+
+`--check` is what the cockpit's editor runs before a save reaches disk. An
+untagged section must fail loudly: silently reaching everyone and silently
+reaching nobody are both wrong, and the second looks exactly like a working
+system from inside a turn. `test_compose.py` composes the real shipped files for
+every audience, so a section added without a line fails the suite.
+
+The lanes name their audience with the `x-hai-audience` header, which
+`hai-context/identity.py` resolves and injects; `machine/contracts/test_audience_seam.py`
+pins the header name and the audience names across the four repos that restate them.
+
 `config.example.toml` raises the `[system_prompt]` budgets the drafts need
 (SOUL 12000, USER 3000; upstream 4000 / 1500). `test_alignment.py` loads it
 with the fork's `load_config`, builds the prompt with the real

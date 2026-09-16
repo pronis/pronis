@@ -1756,3 +1756,62 @@ whole composition down, which is the box it exists for.
 
 **Who:** the owner asked for it at the top of the dashboard, and moved the check
 to the machine side when the first cut put it in the sidecar.
+
+## D.29 — A section names who reads it, and the lanes with no agent loop get one at last
+
+**2026-09-16.** D.28 put the owner's rulebook in the constitution. This entry is
+the shape that should have carried it: SOUL.md and USER.md were loaded whole, by
+one caller, and everything else on the box ran with nothing.
+
+**Two absences, both written down as rules already.** SOUL's "Principal
+hierarchy" says an unknown sender is "answered from public knowledge only; no
+memory is loaded, no owner data leaves". `prompt/builder.py` gates only MEMORY
+behind `private_session`: a stranger therefore received "What you are running
+on" — the five memory tiers and the three tools that reach outside a reply —
+*and* the owner's entire user model, name and city and the people he works with.
+Meanwhile the callers that reach a model without the agent loop got no
+constitution at all: the coding judge (`background/plugin.py` sends one lone
+user message), the research synthesiser (its own local system prompt) and the
+cloud escalation lane. The judge grading an unattended coding run is the most
+decision-facing thing here, and it was grading with none of his rules in front
+of it.
+
+**Audience is composed, not retrieved.** Every `##` section of both files now
+carries an `**Audience:**` line, and `machine/alignment/compose.py` writes one
+persona per audience into `~/.openjarvis/personas/<audience>/` — the engine's
+own `persona_name` seam, so this needs no change in the fork, which matters
+because nothing describing HAI OS belongs in the repo that can leave the
+machine. The vocabulary is `security.trust.TrustTier` (owner, trusted, unknown)
+plus `judge` and `synth`; five names, three of them already the system's.
+
+This is deliberately *not* hai-context's `concepts.py`, which answers "is this
+block relevant to this request?" from evidence, nor `instructions.py`, which
+answers "how much detail does this model need?" from its size. Relevance being
+wrong costs a missed hint; audience being wrong leaks the owner's data to a
+stranger. So audience is decided once, when the file is written, and never
+re-guessed per request — while the detail tier stays per-request, and the two
+compose without either knowing about the other.
+
+**The header is a claim, not a credential.** A lane names its audience with
+`x-hai-audience` and `hai-context/identity.py` prepends that audience's sections
+as a marked `identity` block. A request with no recognised token is composed for
+`unknown` whatever it asked for, and the audience name is checked against the
+allowlist before it is ever joined to a path. Injection is opt-in by header, so
+the agent loop — which already carries its persona from the builder — is
+untouched and is never handed a second one.
+
+**A save that cannot be composed is refused.** The cockpit's editor runs
+`compose.py --check` on the candidate text before anything reaches disk. The
+alternative is worse than a refusal: an untagged section saves fine and leaves
+every persona directory stale at the previous edit, which is two disagreeing
+constitutions with nothing inside a turn able to see it.
+
+**What was left undone, and why it is the owner's call.** The cloud escalation
+lane still gets no constitution. It is different in kind from the other two:
+injecting there means sending SOUL and the rulebook to OpenRouter, past the
+provenance filter and secrets fence that exist precisely to decide what leaves
+this machine. That is an egress decision, not an implementation detail, and it
+is three lines at the `escalate()` call site whenever he wants it.
+
+**Who:** the owner: he asked for sections loaded at the right level per agent
+rather than one file assumed to be general use.

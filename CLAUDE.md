@@ -34,6 +34,8 @@ documents the memoryfield and `hai-memory`.
 - Registering a tool does not offer it: `[tools] enabled` in the engine config is what the agent is handed,
   and with no such section `cli/serve.py` falls back to `{think, calculator, web_search}` and nothing else.
 - That list replaces the engine's defaults rather than extending them, so name the defaults again in it.
+- Every `##` section of `proposals/SOUL.md` and `USER.md` carries an `**Audience:**` line; `machine/alignment/compose.py` splits them into `~/.openjarvis/personas/<audience>/`, which is the engine's `persona_name` seam.
+- A lane that reaches a model with no agent loop gets no constitution unless it sends `x-hai-audience`; hai-context's `identity.py` prepends that audience's sections as a marked `identity` block.
 - The engine routes chat by model name, so a request must carry a name its `MultiEngine` owns; `/v1/info` answers with the running backend, `/v1/models` leaves it out.
 - The engine authenticates only with a credential to check: `require_auth = true` without `OPENJARVIS_TOKEN_DIR` on `hai-gateway.service` makes every `/v1/*` path 401, its own callers included.
 - llama-server runs with `LLAMA_ARG_REASONING=off` (D.22 stopgap); with thinking on, Nemotron can return `content` `""` with the answer in `reasoning_content`.
