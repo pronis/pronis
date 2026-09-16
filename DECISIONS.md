@@ -1757,7 +1757,7 @@ whole composition down, which is the box it exists for.
 **Who:** the owner asked for it at the top of the dashboard, and moved the check
 to the machine side when the first cut put it in the sidecar.
 
-## D.29 — A section names who reads it, and the lanes with no agent loop get one at last
+## D.30 — A section names who reads it, and the lanes with no agent loop get one at last
 
 **2026-09-16.** D.28 put the owner's rulebook in the constitution. This entry is
 the shape that should have carried it: SOUL.md and USER.md were loaded whole, by
@@ -1815,3 +1815,38 @@ is three lines at the `escalate()` call site whenever he wants it.
 
 **Who:** the owner: he asked for sections loaded at the right level per agent
 rather than one file assumed to be general use.
+
+## D.31 — The face opens what the box is governed by, not one file of it
+
+**Date:** 2026-09-16
+
+**What:** Clicking the avatar opens a library rather than the constitution
+alone. Two tabs — Instructions, which is what an agent here is handed, and
+Documentation, which is what a person goes looking for — over a fixed manifest
+in `hai-surface/src/hai_surface/library.py`: `SOUL.md` and `USER.md` under
+"This box runs on", the composition's `CLAUDE.md` files under "Coding agents
+run on", and `README.md`, `SYSTEM.md`, `RULES.md` and `DECISIONS.md` as the
+documentation.
+
+**Why:** `SOUL.md` is the top of every prompt this box builds, but it is not
+the whole of what governs the work here, and everything beside it was
+reachable only from a terminal. An index behind the face makes the whole set
+readable without one, and the tab split is the same split the owner reads them
+by.
+
+**The page never names a file.** The reader asks for an `id` and the path is
+looked up in the manifest. A page that can name its own path is a file-read
+primitive over the whole disk — the problem `notes.py` spends a containment
+check solving, and one a manifest simply does not have.
+
+**Editable means "this box runs on it".** `SOUL.md` and `USER.md` are this
+composition's own identity, and are saved through the guard the face already
+had: refused over the prompt's cap (12000 and 3000 chars), `compose.py
+--check`ed before anything reaches disk, and followed by a rewrite of the
+per-audience personas. A `CLAUDE.md` governs coding agents rather than this
+box and a document describes what was built; both render read-only here and
+are edited in the repo as a diff like any other code.
+
+**Who:** the owner: he asked for `USER.md` and the `CLAUDE.md` files to be
+reachable from the face too, with the documentation separated from the agent
+files by a tab.
