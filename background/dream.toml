@@ -30,11 +30,12 @@ afk_minutes = 10.0
 # line to change when the owner's trust level changes. Setting
 # cost_ceiling_usd here overrides the table for the per-tick spend alone and
 # leaves the token budget on the dial's number, which is why it is absent.
-# partner since 2026-09-14, to match the bars the engine has actually been
-# carrying since 2026-09-08: the loop and the gateway were disagreeing about how
-# much the owner trusts this box. Raises this loop's own ceilings with it —
-# 150k -> 750k daily tokens, $0.25 -> $1.00 per tick.
-dial = "assistant"
+# experimental since 2026-09-16, the owner's standing position: $1.00 per tick
+# as under partner, and no daily token stop at all, which is the one thing
+# that position is for. The comment here had read partner since 2026-09-14
+# while the value read assistant — the loop had been running on 150k daily
+# tokens and assistant's approval bars the whole time.
+dial = "experimental"
 spec_search_every_k = 6
 wrap_timeout_s = 120.0
 trigger = "cron"
