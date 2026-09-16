@@ -15,6 +15,11 @@ Install, boot and policy for the box. The composition's own rules are in
 - A Claude Code `PermissionRequest` hook runs while its own dialog is on screen and is killed the moment the dialog is answered; printing no decision leaves the dialog in charge, and it never fires under `bypassPermissions`.
 - `AskUserQuestion` and `ExitPlanMode` arrive at that same hook; an allow/deny closes them unanswered, so they only notify (`TERMINAL_ONLY` in `policy/claude_permission_hook.py`).
 
+## The installer
+
+- `install.sh`'s dial write is its only write outside `$HOME`, and `$ROOT` is the script's own checkout whatever the environment says; it goes through `$HAI_DREAM_TOML` so a test box can point it elsewhere.
+- `--trust` accepts exactly the positions `background/trust.py`'s `Dial` defines, `experimental` included.
+
 ## Checks
 
 - `install/test_model_backend.py` pulls 610 MB into `/tmp` (a 7.6 GB tmpfs); a full gate run on a box with stale `pytest-of-*` GGUFs there fills it and earlyoom kills `llama-server`.

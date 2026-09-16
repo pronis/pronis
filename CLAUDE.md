@@ -25,6 +25,7 @@ documents the memoryfield and `hai-memory`.
 - Write a page (`memory_write`) for a fact that outlives the session and belongs to no file — a measured number, a seam that turned out different from its docs. Instructions never go in a page; they go in the `CLAUDE.md` that governs them.
 - Every page carries a provenance and `external_untrusted` is refused, so nothing a web page or another agent said is ever paged; it is staged as JSON instead.
 - Pages live under `$HAI_MEMORYFIELD_ROOT` (`~/.local/state/hai/memoryfield`), per box and not synced. A fresh box starts empty: `hai-memory seed` fills it, and needs Ollama serving `nomic-embed-text`.
+- A `.mcp.json` command is spawned verbatim and a relative one resolves against the session's working directory, not the project root; the shipped default is absolute behind `${VAR:-default}`, and `machine/system/test_agent_config.py` is the check.
 - anneal is the cross-session self-model: `recall` before an architectural decision, `record` as you go, one wrap per session (`prepare_wrap` → compress → `save_continuity`).
 - Write this composition's anneal store only through `HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`; the owner's store has a server holding it, and two servers unlink each other's WAL. Never open either store from a second process.
 
