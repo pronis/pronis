@@ -97,18 +97,19 @@ def context_call(
 
 
 class CloudSpend:
-    """`cost_so_far`: dollars hai-context's cloud ledger recorded since this tick began.
+    """`cost_so_far`: dollars hai-context's cloud ledger has recorded today.
 
-    The baseline is taken on the first call, which `run_tick` makes only once the
-    gates have passed. A ledger unreadable at either end reads as infinite, so
-    the tick stops at the ledger's next check instead of spending blind.
+    The day's total, not a per-tick delta: the dial's cap is a daily one
+    (`trust.TrustBudget.daily_usd`, 2026-09-17), so the figure it is checked
+    against has to be the day's. A ledger that cannot be read answers
+    infinite, so the tick stops at the ledger's next check instead of
+    spending blind.
     """
 
     def __init__(self, fetch: Callable[[], Any] | None = None) -> None:
         self._fetch = fetch or (lambda: context_call("/v1/cloud/ledger"))
-        self._start: float | None = None
 
-    def _spent_today(self) -> float:
+    def __call__(self) -> float:
         try:
             return float(self._fetch()["spent_today_usd"])
         except Exception as exc:  # URLError, HTTPError, a missing key, a bad body
@@ -117,17 +118,6 @@ class CloudSpend:
                 file=sys.stderr,
             )
             return math.inf
-
-    def __call__(self) -> float:
-        now = self._spent_today()
-        if self._start is None:
-            self._start = now
-        if math.isinf(now) or math.isinf(self._start):
-            return math.inf
-        # ponytail: a tick that runs across midnight sees the day's total restart
-        # below its baseline and reports 0 for the part after it; a per-call
-        # ledger query would close that gap if a tick ever spends real money there.
-        return max(0.0, now - self._start)
 
 
 class TraceReader:

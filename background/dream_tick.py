@@ -106,10 +106,6 @@ class TickConfig:
 
     conductor_path: Path
     review_dir: Path
-    #: None means "no override was given" — resolved from the dial's table
-    #: entry in `__post_init__`. A plain float default couldn't tell that
-    #: apart from an owner who actually asked for that number.
-    cost_ceiling_usd: float | None = None
     afk_minutes: float = 10.0
     spec_search_every_k: int = 6
     wrap_timeout_s: float = 120.0
@@ -117,15 +113,12 @@ class TickConfig:
     artefact_word_budget: int = DEFAULT_ARTEFACT_WORD_BUDGET
     approval_rate_alarm: float = APPROVAL_RATE_ALARM
     approval_rate_min_samples: int = APPROVAL_RATE_MIN_SAMPLES
-    #: R7/R9's single owner-facing knob. `cost_ceiling_usd` above stays the
-    #: field the ledger actually reads; the dial is what fills it so no
-    #: caller has to know the table.
+    #: R7/R9's single owner-facing knob. Every budget number this tick obeys —
+    #: the daily dollar cap, the daily token stop, the approval tiers, the
+    #: proactive-item cap — is read from `TRUST_TABLE` for this dial. There is
+    #: no second place to set a spend number.
     dial: Dial = Dial.ASSISTANT
     daily_token_soft_ratio: float = SOFT_BUDGET_RATIO
-
-    def __post_init__(self) -> None:
-        if self.cost_ceiling_usd is None:
-            object.__setattr__(self, "cost_ceiling_usd", budget_for(self.dial).per_tick_ceiling_usd)
 
     @classmethod
     def from_dial(cls, dial: Dial, *, conductor_path: Path, review_dir: Path, **overrides: Any) -> "TickConfig":
@@ -203,16 +196,22 @@ class CostCeilingReached(Exception):
 
 @dataclass
 class CostLedger:
-    """Per-tick ceiling. Reads spend from the runtime, never estimates it."""
+    """The dial's daily spend cap. Reads spend from the runtime, never estimates it.
 
-    ceiling_usd: float
+    Checked before the gates and again between every phase, so a tick that
+    crosses the cap mid-run stops there rather than at its end. The number is
+    `TrustBudget.daily_usd` and nothing else: there is no per-tick ceiling and
+    no per-box override any more (2026-09-17).
+    """
+
+    cap_usd: float
     spent: Callable[[], float]
 
     def check(self, step: str) -> None:
         so_far = self.spent()
-        if so_far >= self.ceiling_usd:
+        if so_far >= self.cap_usd:
             raise CostCeilingReached(
-                f"{step}: ${so_far:.4f} of ${self.ceiling_usd:.4f} spent this tick"
+                f"{step}: ${so_far:.4f} of ${self.cap_usd:.2f} spent today"
             )
 
 
@@ -717,6 +716,8 @@ class DreamPorts:
 
     change_gate: Callable[[], bool]
     afk_gate: Callable[[], bool | None]
+    #: Dollars the cloud ledger has recorded today — the figure `CostLedger`
+    #: checks against the dial's `daily_usd`.
     cost_so_far: Callable[[], float]
     briefing: Callable[[], str]
     obsidian: Any
@@ -779,7 +780,8 @@ class TickResult:
 def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickResult:
     """One pass of Blueprint slot 13's default, gates first, nothing silent."""
     now = ports.now()
-    ledger = CostLedger(config.cost_ceiling_usd, ports.cost_so_far)
+    budget = budget_for(config.dial)
+    ledger = CostLedger(budget.daily_usd, ports.cost_so_far)
     try:
         check_gates(
             change_gate=ports.change_gate,
@@ -793,7 +795,6 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
     except CostCeilingReached as over:
         return TickResult(ran=False, blocked_by="budget", detail=str(over))
 
-    budget = budget_for(config.dial)
     daily_mode = daily_budget_mode(
         ports.daily_tokens_spent(), budget, soft_ratio=config.daily_token_soft_ratio
     )
@@ -1110,18 +1111,6 @@ class _LazyReviewDir:
         return getattr(self._real, attr)
 
 
-def _optional_float(raw: object) -> float | None:
-    """`None` stays `None` so `TickConfig` can fall back to the dial's table.
-
-    A literal default here would defeat that: an absent `cost_ceiling_usd`
-    would arrive as one dial's number no matter which dial the file names,
-    which is what happened until 2026-09-08 — the key was optional in the
-    parse and mandatory in effect, so `dial = "partner"` silently ran on
-    Assistant's ceiling.
-    """
-    return None if raw is None else float(raw)
-
-
 def main(argv: list[str] | None = None) -> int:
     """Run one dream tick the way `runner.run_job` invokes this file: python
     plus this script's path, no other args, no env. Exit 0 means "a gate
@@ -1151,7 +1140,6 @@ def main(argv: list[str] | None = None) -> int:
             dial,
             conductor_path=args.conductor_path,
             review_dir=args.review_dir,
-            cost_ceiling_usd=_optional_float(gate_cfg.get("cost_ceiling_usd")),
             afk_minutes=adapters.afk_minutes,
             spec_search_every_k=int(gate_cfg.get("spec_search_every_k", 6)),
             wrap_timeout_s=float(gate_cfg.get("wrap_timeout_s", 120.0)),
@@ -1194,7 +1182,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)
         return 1
 
-    print(f"dream-tick: dial={config.dial.value} ceiling=${config.cost_ceiling_usd:.2f}")
+    print(
+        f"dream-tick: dial={config.dial.value} "
+        f"cap=${budget_for(config.dial).daily_usd:.2f}/day"
+    )
 
     try:
         result = run_tick(config, ports, TickState())

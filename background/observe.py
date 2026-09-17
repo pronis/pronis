@@ -738,7 +738,7 @@ def dial_the_gateway_last_set() -> str | None:
 
 
 def context() -> dict:
-    """Today's token spend against the dial's ceiling — counted, never estimated.
+    """Today's spend against the dial's caps — counted, never estimated.
 
     The proxy publishes the same number at `/v1/tokens/spent`, and that endpoint
     is not used here for two reasons that both matter: it needs the shared token,
@@ -749,8 +749,11 @@ def context() -> dict:
 
     Both paths a token can leave by are counted: `traces.db` for local
     inference, hai-context's `cloud_calls` ledger for anything that went out.
-    The ceiling comes from `trust.py`, the same import `runner.py` uses;
-    `TRUST_TABLE` stays the only copy of those numbers.
+    Both caps come from `trust.py`, the same import `runner.py` uses;
+    `TRUST_TABLE` stays the only copy of those numbers. `daily_usd` is the
+    hard dollar stop the dream tick's `CostLedger` enforces against this same
+    cloud figure; `daily_tokens` is the token stop, which Experimental alone
+    does without.
     """
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from trust import Dial, budget_for, daily_budget_mode  # noqa: PLC0415
@@ -797,6 +800,7 @@ def context() -> dict:
         "dial": dial.value,
         "dial_from_gateway": published is not None,
         "daily_tokens": budget.daily_tokens,
+        "daily_usd": budget.daily_usd,
         "mode": daily_budget_mode(spent, budget),
     }
 

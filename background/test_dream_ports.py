@@ -19,7 +19,9 @@ from dream_ports import ApprovalQueue, CloudSpend, EngineAnneal, VaultNotes, ask
 from dream_tick import land_wrap
 
 
-def test_cloud_spend_reads_nothing_until_asked_and_counts_from_its_first_read():
+def test_cloud_spend_reads_nothing_until_asked_then_reports_the_days_total():
+    """The day's total, not a delta from the tick's first read: the cap it is
+    checked against is `TrustBudget.daily_usd`, a daily one (2026-09-17)."""
     readings = iter([2.00, 2.30])
     calls = []
 
@@ -29,8 +31,8 @@ def test_cloud_spend_reads_nothing_until_asked_and_counts_from_its_first_read():
 
     spend = CloudSpend(fetch)
     assert calls == []
-    assert spend() == 0.0
-    assert spend() == pytest.approx(0.30)
+    assert spend() == pytest.approx(2.00)
+    assert spend() == pytest.approx(2.30)
 
 
 def test_cloud_spend_fails_closed_when_the_ledger_cannot_be_read():
@@ -40,7 +42,7 @@ def test_cloud_spend_fails_closed_when_the_ledger_cannot_be_read():
     assert math.isinf(CloudSpend(broken)())
     readings = iter([{"spent_today_usd": 1.0}, {}])
     spend = CloudSpend(lambda: next(readings))
-    assert spend() == 0.0
+    assert spend() == pytest.approx(1.0)
     assert math.isinf(spend())
 
 

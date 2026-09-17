@@ -1,7 +1,7 @@
 """The trust dial: one owner-facing knob instead of four sliders (R7/R9 UX).
 
 The field survey's R7/R9 finding was that a background operator with separate
-sliders for per-tick spend, daily tokens, which approvals auto-approve, and
+sliders for spend, daily tokens, which approvals auto-approve, and
 how many unprompted items it may surface, is a control panel — the owner has
 to reason about four numbers to answer one question ("how much do I trust
 this to act without me"). `Dial` is that one question; `TRUST_TABLE` is the
@@ -76,11 +76,19 @@ class TrustBudget:
     """What one dial position collapses into. Read, never hand-assembled."""
 
     dial: Dial
-    per_tick_ceiling_usd: float
-    #: The day's hard stop, or None for no daily stop at all. Only
+    #: The day's hard spend cap in dollars, per dial. Every position has one,
+    #: Experimental included: "no daily token stop" is about how long the box
+    #: may think, and this is about how much money it may spend doing it, and
+    #: the owner never wanted the second one unbounded. It counts cloud
+    #: spend, which is the only spend there is — local inference is free.
+    #: There is no per-tick ceiling and no per-box override: one number per
+    #: dial is the whole budget surface (2026-09-17, replacing
+    #: `per_tick_ceiling_usd` plus `dream.toml`'s `cost_ceiling_usd`, which
+    #: capped a run nobody could see the boundaries of).
+    daily_usd: float
+    #: The day's hard token stop, or None for no token stop at all. Only
     #: Experimental is None: it is the position the owner turns to when the
-    #: box must not stop on its own, and a number there would be a stop.
-    #: The per-tick cost ceiling still applies at every position.
+    #: box must not stop thinking on its own. `daily_usd` still applies there.
     daily_tokens: int | None
     auto_approve_tiers: frozenset[str]
     max_proactive_items: int
@@ -102,7 +110,7 @@ class TrustBudget:
 TRUST_TABLE: dict[Dial, TrustBudget] = {
     Dial.OBSERVER: TrustBudget(
         dial=Dial.OBSERVER,
-        per_tick_ceiling_usd=0.05,
+        daily_usd=0.25,
         daily_tokens=20_000,
         auto_approve_tiers=frozenset(),
         max_proactive_items=0,
@@ -112,7 +120,7 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
     ),
     Dial.ASSISTANT: TrustBudget(
         dial=Dial.ASSISTANT,
-        per_tick_ceiling_usd=0.25,
+        daily_usd=2.00,
         daily_tokens=150_000,
         auto_approve_tiers=frozenset({"info"}),
         max_proactive_items=1,
@@ -122,7 +130,7 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
     ),
     Dial.PARTNER: TrustBudget(
         dial=Dial.PARTNER,
-        per_tick_ceiling_usd=1.00,
+        daily_usd=10.00,
         daily_tokens=750_000,
         auto_approve_tiers=frozenset({"info", "review"}),
         max_proactive_items=1,
@@ -132,7 +140,7 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
     ),
     Dial.EXPERIMENTAL: TrustBudget(
         dial=Dial.EXPERIMENTAL,
-        per_tick_ceiling_usd=1.00,
+        daily_usd=25.00,
         daily_tokens=None,
         auto_approve_tiers=frozenset({"info", "review"}),
         max_proactive_items=1,

@@ -27,14 +27,12 @@ afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"
 afk_minutes = 10.0
 # R7/R9: one dial instead of a per-limit slider set. Every ceiling comes from
 # background/trust.py's TRUST_TABLE entry for this dial, so this is the only
-# line to change when the owner's trust level changes. Setting
-# cost_ceiling_usd here overrides the table for the per-tick spend alone and
-# leaves the token budget on the dial's number, which is why it is absent.
-# experimental since 2026-09-16, the owner's standing position: $1.00 per tick
-# as under partner, and no daily token stop at all, which is the one thing
-# that position is for. The comment here had read partner since 2026-09-14
-# while the value read assistant — the loop had been running on 150k daily
-# tokens and assistant's approval bars the whole time.
+# line to change when the owner's trust level changes. There is no spend
+# override here any more: cost_ceiling_usd was a per-tick number, and a tick
+# is not a boundary the owner can see, so 2026-09-17 replaced it with the
+# dial's own daily_usd — a hard daily dollar cap the table sets per position.
+# experimental since 2026-09-16, the owner's standing position: $25.00 a day,
+# and no daily token stop at all, which is the one thing that position is for.
 dial = "experimental"
 spec_search_every_k = 6
 wrap_timeout_s = 120.0

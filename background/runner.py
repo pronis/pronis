@@ -21,6 +21,7 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -33,7 +34,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dream_tick import CostLedger, GateConfigError, TickBlocked, check_gates, load_gate_adapters
+from dream_tick import (
+    CostCeilingReached,
+    CostLedger,
+    GateConfigError,
+    TickBlocked,
+    check_gates,
+    load_gate_adapters,
+)
 
 # The siblings above import by bare name because this runs with `background/` as
 # the working directory; `machine.` needs the repo root as well, and nothing put
@@ -159,6 +167,9 @@ _ALWAYS_TRUE: Callable[[], bool] = lambda: True  # noqa: E731
 #: the way `machine/doctor` overrides its own endpoints and token file.
 DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
 TOKEN_METER_URL = os.environ.get("HAI_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
+#: The cloud ledger beside it: dollars spent today, which the dial's `daily_usd`
+#: cap is checked against. Derived from the meter URL so one env var moves both.
+CLOUD_LEDGER_URL = TOKEN_METER_URL.removesuffix("/v1/tokens/spent") + "/v1/cloud/ledger"
 TOKEN_FILE = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
 TOKEN_DIR = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
 #: Set in a job's environment to its id, so an entrypoint that can also run by
@@ -174,40 +185,59 @@ SCHEDULER = "scheduler"
 DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 
 
-def read_daily_tokens_spent(*, urlopen: Callable | None = None, timeout: float = 2.0) -> float:
-    """GET hai-context's `/v1/tokens/spent` for today's real spend. The
-    soft-budget gate (`daily_budget_mode`) fails closed on an unreadable
-    meter -- unknown spend must read as "spent everything", never as
-    "spent nothing" -- so any failure here (no token, refused connection,
-    non-2xx, unparseable body, missing key) is logged once and answered
-    with `inf` rather than raised.
+def _read_meter(
+    url: str, key: str, label: str, *, urlopen: Callable | None, timeout: float
+) -> float:
+    """GET one of hai-context's meters and pull `key` out of the body.
+
+    Both budget readers fail closed the same way -- unknown spend must read as
+    "spent everything", never as "spent nothing" -- so any failure (no token,
+    refused connection, non-2xx, unparseable body, missing key) is logged once
+    under `label` and answered with `inf` rather than raised.
     """
     token = token_for(read_tokens(TOKEN_DIR, TOKEN_FILE), SCHEDULER)
     if token is None:
-        print(f"daily_tokens_spent: no usable token in {TOKEN_DIR}, failing closed", file=sys.stderr)
+        print(f"{label}: no usable token in {TOKEN_DIR}, failing closed", file=sys.stderr)
         return float("inf")
     urlopen = urlopen or DEFAULT_URLOPEN
-    request = urllib.request.Request(TOKEN_METER_URL, method="GET")
+    request = urllib.request.Request(url, method="GET")
     request.add_header("Authorization", f"Bearer {token}")
     try:
         with urlopen(request, timeout=timeout) as response:
             body = response.read()
     except Exception as exc:  # HTTPError (incl. 401), URLError, socket.timeout
         print(
-            f"daily_tokens_spent: {TOKEN_METER_URL} failed "
-            f"({type(exc).__name__}: {exc}), failing closed",
+            f"{label}: {url} failed ({type(exc).__name__}: {exc}), failing closed",
             file=sys.stderr,
         )
         return float("inf")
     try:
-        return float(json.loads(body)["tokens_spent"])
+        return float(json.loads(body)[key])
     except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
         print(
-            f"daily_tokens_spent: {TOKEN_METER_URL} sent an unusable body "
+            f"{label}: {url} sent an unusable body "
             f"({type(exc).__name__}: {exc}), failing closed",
             file=sys.stderr,
         )
         return float("inf")
+
+
+def read_daily_tokens_spent(*, urlopen: Callable | None = None, timeout: float = 2.0) -> float:
+    """Today's real token spend, for the soft-budget gate (`daily_budget_mode`)."""
+    return _read_meter(
+        TOKEN_METER_URL, "tokens_spent", "daily_tokens_spent", urlopen=urlopen, timeout=timeout
+    )
+
+
+def read_cloud_spent_today(*, urlopen: Callable | None = None, timeout: float = 2.0) -> float:
+    """Today's real cloud spend in dollars, for the dial's `daily_usd` hard cap.
+
+    The same ledger `dream_ports.CloudSpend` reads, so a job the runner gates
+    and the dream tick it starts are held to one figure and one cap.
+    """
+    return _read_meter(
+        CLOUD_LEDGER_URL, "spent_today_usd", "cloud_spent_today", urlopen=urlopen, timeout=timeout
+    )
 
 
 @dataclass
@@ -223,6 +253,9 @@ class GatePorts:
     battery: Callable[[], bool | None] = _ALWAYS_TRUE
     signed_in: Callable[[], bool | None] = _ALWAYS_TRUE
     daily_tokens_spent: Callable[[], float] = float
+    #: Dollars spent today. Defaults to zero-spend for tests that gate on
+    #: nothing; `build_gate_ports` wires the real ledger reader.
+    cloud_spent_today: Callable[[], float] = float
     dial: Dial = Dial.ASSISTANT
 
 
@@ -244,6 +277,7 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         battery=adapters.battery,
         signed_in=adapters.signed_in,
         daily_tokens_spent=read_daily_tokens_spent,
+        cloud_spent_today=read_cloud_spent_today,
     )
 
 
@@ -262,14 +296,27 @@ def check_job_gates(
     runs; a job that declares none runs ungated, by its author's own choice.
     """
     wanted = set(job.gates)
-    ledger = CostLedger(ceiling_usd=1.0, spent=lambda: 0.0)
-    check_gates(
-        change_gate=_ALWAYS_TRUE,
-        afk_gate=ports.afk if "afk" in wanted else _ALWAYS_TRUE,
-        ledger=ledger,
-        battery_gate=ports.battery if "battery" in wanted else _ALWAYS_TRUE,
-        signed_in_gate=ports.signed_in if wanted & {"signed-in", "signed_in"} else _ALWAYS_TRUE,
+    # The dial's daily dollar cap, but only for a job that asked to be budget
+    # gated: a job declaring no gates runs ungated by its author's choice, and
+    # `check_gates` always checks whatever ledger it is handed.
+    ledger = (
+        CostLedger(budget_for(ports.dial).daily_usd, ports.cloud_spent_today)
+        if wanted & {"soft-budget", "soft_budget"}
+        else CostLedger(cap_usd=math.inf, spent=lambda: 0.0)
     )
+    try:
+        check_gates(
+            change_gate=_ALWAYS_TRUE,
+            afk_gate=ports.afk if "afk" in wanted else _ALWAYS_TRUE,
+            ledger=ledger,
+            battery_gate=ports.battery if "battery" in wanted else _ALWAYS_TRUE,
+            signed_in_gate=ports.signed_in if wanted & {"signed-in", "signed_in"} else _ALWAYS_TRUE,
+        )
+    except CostCeilingReached as over:
+        # The dollar cap is the same gate the manifest calls `soft-budget`, so
+        # it is reported under that name: a caller reads one blocked gate,
+        # whichever of the day's two allowances ran out.
+        raise TickBlocked("soft-budget", str(over)) from over
     if wanted & {"soft-budget", "soft_budget"}:
         budget = budget_for(ports.dial)
         if daily_budget_mode(ports.daily_tokens_spent(), budget) == "blocked":
@@ -511,6 +558,7 @@ __all__ = [
     "load_jobs",
     "main",
     "parse_duration",
+    "read_cloud_spent_today",
     "read_daily_tokens_spent",
     "run_all",
     "run_job",

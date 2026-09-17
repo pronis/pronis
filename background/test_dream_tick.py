@@ -270,21 +270,22 @@ def test_default_gates_preserve_the_pre_r9_behaviour():
     check_gates(change_gate=lambda: True, afk_gate=lambda: True, ledger=CostLedger(1.0, lambda: 0.0))
 
 
-def test_cost_ceiling_blocks_the_tick(tmp_path):
+def test_daily_dollar_cap_blocks_the_tick(tmp_path):
     result = run_tick(
-        make_config(tmp_path, cost_ceiling_usd=0.10),
-        make_ports(tmp_path, cost_so_far=lambda: 0.10),
+        make_config(tmp_path, dial=Dial.OBSERVER),
+        make_ports(tmp_path, cost_so_far=lambda: budget_for(Dial.OBSERVER).daily_usd),
         TickState(),
     )
     assert result.ran is False
     assert result.blocked_by == "budget"
 
 
-def test_ceiling_reached_mid_tick_stops_where_it_is(tmp_path):
+def test_cap_reached_mid_tick_stops_where_it_is(tmp_path):
     """The briefing is paid for; the steps after it are not attempted."""
-    spend = iter([0.0, 0.0, 0.30, 0.30, 0.30, 0.30])
+    over = budget_for(Dial.ASSISTANT).daily_usd + 0.05
+    spend = iter([0.0, 0.0, over, over, over, over])
     ports = make_ports(tmp_path, cost_so_far=lambda: next(spend))
-    result = run_tick(make_config(tmp_path, cost_ceiling_usd=0.25), ports, TickState())
+    result = run_tick(make_config(tmp_path, dial=Dial.ASSISTANT), ports, TickState())
     assert result.ran is True
     assert result.stopped_on_budget is True
     assert result.briefing_commit is not None
@@ -296,21 +297,28 @@ def test_ceiling_reached_mid_tick_stops_where_it_is(tmp_path):
 # --------------------------------------------------------------------------
 
 
-def test_from_dial_fills_the_per_tick_ceiling_from_the_table(tmp_path):
+def test_the_dial_alone_decides_the_dollar_cap_the_ledger_holds(tmp_path):
+    """No config path carries a spend number any more (2026-09-17): whichever
+    way the tick is configured, the cap it stops at is its dial's `daily_usd`.
+    Observer's cap with Partner's spend runs; Observer's cap with Observer's
+    spend does not."""
     config = TickConfig.from_dial(
         Dial.OBSERVER, conductor_path=tmp_path / "Conductor.md", review_dir=tmp_path / "review"
     )
-    assert config.cost_ceiling_usd == budget_for(Dial.OBSERVER).per_tick_ceiling_usd
     assert config.dial is Dial.OBSERVER
+    assert not hasattr(config, "cost_ceiling_usd")
 
-
-def test_dial_alone_sets_the_per_tick_ceiling_without_from_dial(tmp_path):
-    """The dial is the single source: building `TickConfig` directly (as
-    `make_config` does) must land on the table's ceiling, not the field's
-    plain default — a caller that names only `dial=OBSERVER` never gets
-    Assistant's 0.25."""
-    config = TickConfig(conductor_path=tmp_path / "Conductor.md", review_dir=tmp_path / "review", dial=Dial.OBSERVER)
-    assert config.cost_ceiling_usd == budget_for(Dial.OBSERVER).per_tick_ceiling_usd
+    under = budget_for(Dial.OBSERVER).daily_usd - 0.01
+    assert run_tick(config, make_ports(tmp_path, cost_so_far=lambda: under), TickState()).ran
+    over = budget_for(Dial.OBSERVER).daily_usd
+    stopped = run_tick(config, make_ports(tmp_path, cost_so_far=lambda: over), TickState())
+    assert stopped.ran is False and stopped.blocked_by == "budget"
+    # Partner's own cap is far above that spend — the number really does move
+    # with the dial rather than being one constant for every position.
+    partner = TickConfig.from_dial(
+        Dial.PARTNER, conductor_path=tmp_path / "Conductor.md", review_dir=tmp_path / "review"
+    )
+    assert run_tick(partner, make_ports(tmp_path, cost_so_far=lambda: over), TickState()).ran
 
 
 def test_daily_budget_hard_stop_blocks_before_any_step_runs(tmp_path):
@@ -818,7 +826,6 @@ def test_entrypoint_run_the_way_run_job_does_blocks_and_exits_zero(tmp_path):
         'afk_gate = "fakerepo:adapters.dream_gate.away_for_at_least"\n'
         "afk_minutes = 10.0\n"
         'dial = "assistant"\n'
-        "cost_ceiling_usd = 0.25\n"
         "spec_search_every_k = 6\n"
         "wrap_timeout_s = 120.0\n"
     )
@@ -844,14 +851,14 @@ def test_entrypoint_run_the_way_run_job_does_blocks_and_exits_zero(tmp_path):
     assert not review_dir.exists()  # a blocked tick never touches the review dir
 
 
-def test_cli_takes_its_ceiling_from_the_dial_when_the_file_names_none(tmp_path):
-    """An absent `cost_ceiling_usd` must resolve to the dial's own number.
+def test_cli_prints_the_dials_daily_cap(tmp_path):
+    """The entrypoint reports the cap it is actually held to, per dial.
 
-    Until 2026-09-08 the parse defaulted it to a literal 0.25 — Assistant's
-    ceiling — so a `dream.toml` naming any other dial ran the ledger on the
-    wrong budget and nothing said so. Driven through the real entrypoint
-    because the defect lived in the argument the entrypoint passed, not in
-    `TickConfig`, which resolved `None` correctly the whole time.
+    Until 2026-09-08 the parse defaulted the (then per-tick) ceiling to a
+    literal 0.25 — Assistant's — so a `dream.toml` naming any other dial ran
+    the ledger on the wrong budget and nothing said so. Driven through the
+    real entrypoint because that defect lived in the argument the entrypoint
+    passed, not in `TickConfig`.
     """
     fake_repo = tmp_path / "fakerepo"
     (fake_repo / "adapters").mkdir(parents=True)
@@ -886,17 +893,18 @@ def test_cli_takes_its_ceiling_from_the_dial_when_the_file_names_none(tmp_path):
         check=True,
     )
 
-    expected = budget_for(Dial.PARTNER).per_tick_ceiling_usd
-    assert f"dial=partner ceiling=${expected:.2f}" in result.stdout
-    assert f"ceiling=${budget_for(Dial.ASSISTANT).per_tick_ceiling_usd:.2f}" not in result.stdout
+    expected = budget_for(Dial.PARTNER).daily_usd
+    assert f"dial=partner cap=${expected:.2f}/day" in result.stdout
+    assert f"cap=${budget_for(Dial.ASSISTANT).daily_usd:.2f}/day" not in result.stdout
 
 
-def test_shipped_dream_toml_leaves_every_ceiling_to_the_dial(tmp_path):
-    """The config this box actually runs names a dial and no ceiling override.
+def test_shipped_dream_toml_leaves_every_budget_to_the_dial(tmp_path):
+    """The config this box actually runs names a dial and no spend override.
 
     Guards the pair, not the value: whichever dial the owner sets, the ledger
-    gets that dial's per-tick number rather than one that has to be edited in
-    step with it.
+    gets that dial's daily cap rather than one that has to be edited in step
+    with it. `cost_ceiling_usd` is gone for good — the key is no longer read,
+    so a line left behind in this file would be silently inert.
     """
     gates = tomllib.loads(
         Path(__file__).with_name("dream.toml").read_text()

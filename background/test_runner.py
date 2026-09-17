@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import runner
-from dream_tick import GateConfigError
+from dream_tick import GateConfigError, TickBlocked
 from runner import (
     DEFAULT_REPOS_BASE,
     GATED_ENV,
@@ -34,7 +34,7 @@ from runner import (
     run_all,
     run_job,
 )
-from trust import Dial
+from trust import Dial, budget_for
 
 
 def _write_manifest(tmp_path: Path, body: str) -> Path:
@@ -179,6 +179,39 @@ def test_soft_budget_gate_blocks_once_the_daily_ceiling_is_spent(tmp_path):
     ran = run_job(job, ports)
     assert ran is False
     assert not marker.exists()
+
+
+def test_soft_budget_gate_blocks_once_the_dials_daily_dollars_are_spent(tmp_path):
+    """The other half of the same gate (2026-09-17): a job whose tokens are
+    nowhere near the line still stops once the day's cloud spend reaches the
+    dial's `daily_usd`, and it stops under the gate name the manifest uses."""
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("soft-budget",))
+    cap = budget_for(Dial.OBSERVER).daily_usd
+    ports = GatePorts(
+        daily_tokens_spent=lambda: 0.0, cloud_spent_today=lambda: cap, dial=Dial.OBSERVER
+    )
+    with pytest.raises(TickBlocked) as caught:
+        check_job_gates(job, ports)
+    assert caught.value.gate == "soft-budget"
+    assert run_job(job, ports) is False
+    assert not marker.exists()
+    # A cent under the cap is not blocked — the number is the dial's, not a
+    # gate that says no to everything.
+    under = GatePorts(
+        daily_tokens_spent=lambda: 0.0, cloud_spent_today=lambda: cap - 0.01, dial=Dial.OBSERVER
+    )
+    check_job_gates(job, under)
+
+
+def test_a_job_that_asks_for_no_budget_gate_is_never_stopped_by_the_dollar_cap(tmp_path):
+    """`cloud_spent_today` is not even asked: gates apply by declaration."""
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
+
+    def unreadable() -> float:
+        raise AssertionError("the ledger must not be read for an ungated job")
+
+    check_job_gates(job, GatePorts(cloud_spent_today=unreadable, dial=Dial.OBSERVER))
+    assert marker.exists() is False
 
 
 def test_check_job_gates_only_evaluates_requested_gates():
@@ -472,7 +505,6 @@ def _write_dream_toml(tmp_path: Path, *, name: str = "dream.toml") -> Path:
             afk_gate = "fakerepo:adapters.dream_gate.away_for_at_least"
             afk_minutes = 10.0
             dial = "assistant"
-            cost_ceiling_usd = 0.25
             spec_search_every_k = 6
             wrap_timeout_s = 120.0
             """

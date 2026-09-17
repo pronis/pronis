@@ -55,12 +55,20 @@ One owner-facing knob, `Dial` (`observer` / `assistant` / `partner`), collapses
 what used to be four sliders — `TRUST_TABLE` is the only place the numbers
 live:
 
-| Dial | per-tick ceiling | daily tokens | auto-approves | max proactive items/tick | approval bars (interactive / autonomous / headless) |
+| Dial | daily $ cap | daily tokens | auto-approves | max proactive items/tick | approval bars (interactive / autonomous / headless) |
 | --- | --- | --- | --- | --- | --- |
-| `observer` | $0.05 | 20,000 | (none) | 0 | write / none / none |
-| `assistant` | $0.25 | 150,000 | `info` | 1 | write / read / none |
-| `partner` | $1.00 | 750,000 | `info`, `review` | 1 | write / write / read |
-| `experimental` | $1.00 | no limit | `info`, `review` | 1 | write / write / read |
+| `observer` | $0.25 | 20,000 | (none) | 0 | write / none / none |
+| `assistant` | $2.00 | 150,000 | `info` | 1 | write / read / none |
+| `partner` | $10.00 | 750,000 | `info`, `review` | 1 | write / write / read |
+| `experimental` | $25.00 | no limit | `info`, `review` | 1 | write / write / read |
+
+The dollar column is a hard cap on the day's cloud spend, and every dial has
+one — Experimental included, which is the position that drops the token stop
+on purpose. It replaced a per-tick ceiling on 2026-09-17, along with the
+`cost_ceiling_usd` line `dream.toml` used to be able to override it with: a
+tick is not a boundary the owner can see, so the number he was being asked to
+set did not answer the question he was asking ("how much can this spend while
+I am asleep"). One number per dial, set in `TRUST_TABLE` and nowhere else.
 
 The last column is the same knob asked of the gateway rather than of this
 loop: the engine's own approval policy ranks a command none < read < write <
@@ -101,14 +109,16 @@ anyway already has the stricter gate in front of it, and a deny there would
 remove the owner's own chance to approve it.
 
 No dial ever exceeds one proactive item per tick — the table can only tighten
-that to zero, never loosen it. Any `TickConfig` fills `cost_ceiling_usd`
-from the table when no explicit ceiling is given, `from_dial(dial, …)` included; `run_tick` reads
-`daily_tokens_spent` against the same table to decide **normal** / **terse**
-(80% of the daily line, `SOFT_BUDGET_RATIO`) / **blocked** (mercury-agent's
-soft-then-hard shape) and sets `TickResult.terse_mode` for the caller to
-switch to a cheaper model. `experimental` is the one row with no daily line
-at all, so it is never terse and never blocked on tokens — the per-tick
-ceiling is the only spend gate left standing there. `TriggerKind` (`heartbeat` / `cron`, on
+that to zero, never loosen it. `CostLedger` holds the tick to the dial's
+`daily_usd` against hai-context's cloud ledger, before the gates and again
+between every phase, so a run that crosses the cap stops where it is;
+`runner.py` applies the same cap to any job declaring the `soft-budget` gate.
+`run_tick` reads `daily_tokens_spent` against the same table to decide
+**normal** / **terse** (80% of the daily line, `SOFT_BUDGET_RATIO`) /
+**blocked** (mercury-agent's soft-then-hard shape) and sets
+`TickResult.terse_mode` for the caller to switch to a cheaper model.
+`experimental` is the one row with no token line at all, so it is never terse
+and never blocked on tokens — its dollar cap is what stops it. `TriggerKind` (`heartbeat` / `cron`, on
 `DreamPorts.trigger`) decides `TickResult.reported`: cron always reports,
 heartbeat only when the tick actually has a proposal, a repo-work line, or a
 review finding to show (nanobot's split).

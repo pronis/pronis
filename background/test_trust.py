@@ -35,7 +35,27 @@ def test_every_dial_is_in_the_table_with_no_dial_exceeding_the_proactive_cap():
         assert budget.max_proactive_items <= 1
 
 
-def test_experimental_is_the_only_dial_with_no_daily_stop():
+def test_every_dial_has_a_hard_daily_dollar_cap():
+    """The one budget number the owner is shown, and the reason it replaced the
+    per-tick ceiling (2026-09-17): a tick is not a boundary he can see, and
+    Experimental — the position that drops the token stop on purpose — must
+    still not be able to spend the night unbounded."""
+    caps = {dial: budget_for(dial).daily_usd for dial in Dial}
+    assert len(caps) == len(Dial)
+    for dial, cap in caps.items():
+        assert isinstance(cap, float) and cap > 0, (dial, cap)
+    assert (
+        caps[Dial.OBSERVER]
+        < caps[Dial.ASSISTANT]
+        < caps[Dial.PARTNER]
+        < caps[Dial.EXPERIMENTAL]
+    ), caps
+    # The cap the tick is held to is this field and nothing else: no dial
+    # carries a per-tick ceiling any more.
+    assert not hasattr(budget_for(Dial.EXPERIMENTAL), "per_tick_ceiling_usd")
+
+
+def test_experimental_is_the_only_dial_with_no_daily_token_stop():
     for dial in (Dial.OBSERVER, Dial.ASSISTANT, Dial.PARTNER):
         assert budget_for(dial).daily_tokens is not None
     budget = budget_for(Dial.EXPERIMENTAL)
@@ -66,7 +86,7 @@ def test_observer_auto_approves_nothing_and_never_surfaces_unprompted():
 
 def test_partner_has_the_largest_ceiling_and_widest_auto_approve():
     assistant, partner = budget_for(Dial.ASSISTANT), budget_for(Dial.PARTNER)
-    assert partner.per_tick_ceiling_usd > assistant.per_tick_ceiling_usd
+    assert partner.daily_usd > assistant.daily_usd
     assert partner.daily_tokens > assistant.daily_tokens
     assert partner.auto_approve_tiers >= assistant.auto_approve_tiers
     assert partner.auto_approves("review") and not assistant.auto_approves("review")
