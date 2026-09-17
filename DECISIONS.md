@@ -1850,3 +1850,36 @@ are edited in the repo as a diff like any other code.
 **Who:** the owner: he asked for `USER.md` and the `CLAUDE.md` files to be
 reachable from the face too, with the documentation separated from the agent
 files by a tab.
+
+## D.32 — The budget is a hard daily cap the dial sets, and every position has one
+
+**Date:** 2026-09-17
+
+**What:** `TrustBudget.per_tick_ceiling_usd` and `dream.toml`'s
+`cost_ceiling_usd` override are gone. `TRUST_TABLE` now carries `daily_usd` —
+Observer $0.25, Assistant $2.00, Partner $10.00, Experimental $25.00 — and
+`CostLedger` holds the dream tick to that number against the day's cloud
+spend, before the gates and again between every phase. `runner.py` applies the
+same cap to any job declaring the `soft-budget` gate, reported under that gate
+name. The cockpit's trust bar is now money (`$3.40 / $10.00 today`), the
+per-tick input and the `ceiling` socket message are deleted, and the token
+line moved under the bar.
+
+**Why:** The owner could not say what the per-tick number did. A tick is not a
+boundary he can see — there is no way to know how many of them a night holds —
+so the one editable number on the trust panel did not answer the question he
+was actually asking, which is how much the box may spend while he is asleep.
+A daily cap answers it, and it is the same shape as the token stop beside it.
+
+**Experimental gets one too.** That position exists to drop the daily *token*
+stop, which is about how long the box may think. Money is a separate question,
+and the answer there was never "unbounded" — it only looked that way because
+the per-tick ceiling was the sole spend gate standing at that position.
+
+**The cap counts cloud dollars**, which is the only spend there is: local
+inference on this box costs nothing, and the tokens it burns are what
+`daily_tokens` stops. `dream_ports.CloudSpend` reports the day's total rather
+than a delta from the tick's first read, since the cap it feeds is a daily one.
+
+**Who:** the owner: "make it a hard budget cap that is set per level (and
+experimental mode also gets a budget cap)". The numbers above are his.

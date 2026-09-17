@@ -501,8 +501,9 @@ venv's editable install answers first — so no result above changes.
   `DreamPorts`, and a gate that cannot answer returns `None`, which blocks.
   Any new gate a later lane adds should be `Callable[[], bool | None]` and go
   through `check_gates`, not around it.
-- **`TickConfig.from_dial(dial, …)` is the one place a ceiling comes from** —
-  no later caller should pass `cost_ceiling_usd` by hand.
+- **The dial is the one place a spend cap comes from** — `TRUST_TABLE`'s
+  `daily_usd`, read by `CostLedger`. No later caller passes a dollar figure of
+  its own, and `dream.toml` carries no override (2026-09-17).
 - **W2's `MemoryPolicy` is the only path to instruction-grade memory**, and it
   is stdlib-only precisely so a background pass can import it. Refusals arrive
   as a staged, 30-day-expiring proposal, not an exception to swallow.
