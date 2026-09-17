@@ -1,0 +1,30 @@
+// Only the session transcripts cross boxes. Everything else under ~/.omp is
+// this box's own state: the credential vault (config.yml, agent.db — 0600,
+// unlike the world-readable files beside them), install-id, natives/,
+// logs/, run/, terminal-sessions/, cache/, and the live SQLite databases
+// (agent.db, history.db, history.db-wal, history.db-shm, models.db) that
+// sit next to the transcripts inside agent/ and profiles/*/agent/. Syncing
+// a live .db risks pairing a synced file with a mismatched -wal on the
+// other box, same trap as ~/.levain/.levain/memory.db and ~/.openjarvis's
+// knowledge.db/memory.db. This is a fail-closed allowlist rather than a
+// denylist for that reason and the credential one together: a denylist
+// only stops what someone remembered to name, so a new secret file or
+// database omp adds later would sync by default. An allowlist only lets in
+// what is spelled out below; anything new is excluded until someone adds
+// it here on purpose.
+//
+// Session transcripts live at:
+//   agent/sessions/<cwd-slug>/<ISO>_<id>.jsonl
+//   profiles/<profile>/agent/sessions/<cwd-slug>/<ISO>_<id>.jsonl
+// Both the bare directory and its /** form are listed for each path.
+// Syncthing matches patterns in order and stops at the first match, so an
+// include only works when it is tested before the trailing "**" catch-all
+// below it — reversing the order (catch-all first) would make the
+// includes dead code. The bare directory pattern is kept for clarity but
+// the /** form is what is actually relied on to reach the .jsonl files
+// nested inside each <cwd-slug> subdirectory.
+!/agent/sessions
+!/agent/sessions/**
+!/profiles/*/agent/sessions
+!/profiles/*/agent/sessions/**
+**

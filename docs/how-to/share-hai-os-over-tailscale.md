@@ -501,7 +501,7 @@ and changes nothing about the existing ones.
 
 ## Part 5 — What Syncthing still carries
 
-Forgejo replaces one of the eight Syncthing folders, and only the tracked
+Forgejo replaces one of the nine Syncthing folders, and only the tracked
 contents of that one. This is worth being precise about, because "move to git"
 sounds like it retires Syncthing and it does not.
 
@@ -511,6 +511,7 @@ sounds like it retires Syncthing and it does not.
 | `models` | Stays. Model weights do not belong in git. |
 | `dot-claude`, `dot-levain`, `dot-openjarvis`, `dot-config-nvim` | Stay. Not git repositories. |
 | `HAI`, `conductor` | Stay. |
+| `dot-omp` | Stays, added 2026-09-17. It carries omp's session transcripts and nothing else, so a coding tab can be resumed on either box. |
 
 Inside the `hai-os` tree specifically, git will not carry: every `.venv`
 (rebuilt per machine, and the bulk of the 7.6 GB), the whisper and llama model
@@ -519,11 +520,36 @@ files, `local.env` and every other `*.env`, `.hai-shared/`, the generated
 are gitignored there and exist on both machines only because Syncthing carries
 them.
 
-So Syncthing goes from eight folders to eight folders carrying less. Retiring it
+So Syncthing goes from nine folders to nine folders carrying less. Retiring it
 entirely is a separate piece of work and a separate decision: model weights
 would move to a periodic `rsync` over the tailnet, `~/.claude` would need to
 become its own repository, and virtual environments would stop being synced at
 all and simply be rebuilt on each machine.
+
+Two of those folders sync only a sliver of the directory they point at, through
+a `.stignore` that is a fail-closed allowlist — a few `!` patterns, then `**`.
+`dot-openjarvis` carries `config.toml` and its backups; `dot-omp` carries
+`agent/sessions/` and `profiles/*/agent/sessions/`. Everything else in those
+directories — omp's credential vault (`config.yml`, `agent.db`), every live
+SQLite database and its `-wal` — is excluded, and anything those programs add in
+future is excluded too until someone lists it on purpose. The order matters:
+Syncthing stops at the first matching pattern and only descends into an ignored
+directory when a negation above it forces the traversal, so a `**` placed first
+would sync nothing at all.
+
+**A `.stignore` is not itself synced.** Each box needs its own copy, and a box
+that accepts the `dot-omp` folder offer without one will send its whole `~/.omp`
+— credential vault included — to the other machine. The file to copy is kept in
+this repository, which does sync:
+
+```bash
+cp ~/Documents/GitHub/hai-os/machine/boot/omp.stignore ~/.omp/.stignore
+```
+
+Do that *before* accepting the folder in the Syncthing GUI. Afterwards, check
+that the allowlist held: `syncthing cli debug file dot-omp config.yml` should
+report an empty record with `size` 0, while a real transcript under
+`agent/sessions/` reports its true size.
 
 ### Pinning Syncthing to the tailnet
 
