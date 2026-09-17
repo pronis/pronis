@@ -16,13 +16,13 @@ infrastructure belonging to anyone else.
 | Name here | Tailscale name | Tailscale IP | Role |
 |---|---|---|---|
 | `omarchy` | `omarchy` | `100.64.0.2` | Arch workstation. Where the code is written. Syncthing device `DEVICE1`. |
-| `box1` | `my-laptop` | `100.64.0.1` | Ubuntu. Hosts Forgejo. Syncthing device `DEVICE2`. |
+| `box1` | `hai` (renamed from `my-laptop` on 2026-09-17) | `100.64.0.1` | Ubuntu 24.04.4. Hosts Forgejo. Syncthing device `DEVICE2`. |
 
 Tailnet suffix: `example.ts.net`.
 
 ## The shape
 
-Forgejo listens on `127.0.0.1:3000` on `box1` and is not reachable on any
+Forgejo listens on `127.0.0.1:18705` on `box1` and is not reachable on any
 network interface. `tailscale serve` fronts it with real HTTPS on the box's
 Tailscale name, on port 443. The tailnet access policy then permits exactly two
 things: the owner's own devices talking to each other on any port, and
@@ -32,6 +32,44 @@ Three independent layers have to fail before anything leaks: the Tailscale
 policy, the `serve` proxy, and Forgejo's own bind address. That redundancy is
 deliberate — each layer is one config line away from being wrong.
 
+## As built, 2026-09-17
+
+This section is the record of what is actually on the machine, where it differs
+from the recipe below. The recipe is kept as written because it is the right
+shape for a machine where you do have root; four things changed in practice.
+
+**The install is user-level, with no root anywhere.** No `sudo` was used, so
+there is no `git` system user and nothing under `/etc`. Everything runs as
+`user` through `systemctl --user`, which survives logout because
+`Linger=yes` is already set on the account.
+
+| Recipe path | Actually |
+|---|---|
+| `/usr/local/bin/forgejo` | `~/.local/bin/forgejo` |
+| `/etc/forgejo/app.ini` | `~/.config/forgejo/app.ini` (mode 600) |
+| `/etc/forgejo/secret_key`, `internal_token` | same names under `~/.config/forgejo/` (mode 600) |
+| `/var/lib/forgejo` | `~/.local/share/forgejo/` |
+| `/etc/systemd/system/forgejo.service` | `~/.config/systemd/user/forgejo.service` |
+| `sudo -u git forgejo …` | `forgejo -c ~/.config/forgejo/app.ini …` |
+
+**The port is 18705, not 3000.** Port 3000 on this machine is held by
+`cyberspace/dashboard/server.js`. `RULES.md` reserves `18700`–`18705` for HAI
+services and `18705` was free, which is the fallback section 2.1 already names.
+
+**The node is named `hai`.** Renamed with `tailscale set --hostname=hai` before
+any certificate was issued, so no earlier name reached a transparency log.
+`ROOT_URL` is `https://hai.example.ts.net/`.
+
+**The binary's GPG signature was not verified** — only its SHA256, which
+matched. Forgejo's signing key is served from `keys.openpgp.org`, which was
+outside the network allowlist of the run that did the install. A checksum
+fetched from the same host as the binary proves the download was not corrupted;
+it does not prove who built it. Still open.
+
+Verified on the machine after install: the service is `active`, it listens on
+`127.0.0.1:18705` and not `0.0.0.0`, `curl` returns 200, and the journal has no
+error or warning lines.
+
 ---
 
 ## Part 1 — Tailscale
@@ -39,7 +77,9 @@ deliberate — each layer is one config line away from being wrong.
 ### 1.1 Rename the server node first
 
 Before enabling HTTPS certificates, rename `my-laptop` to something
-neutral, such as `git`, in the admin console under **Machines**.
+neutral, such as `hai`, either in the admin console under **Machines** or
+with `tailscale set --hostname=hai` on the machine itself (no root needed when
+your user is the Tailscale operator).
 
 The reason is not cosmetic. Enabling HTTPS on a tailnet issues a Let's Encrypt
 certificate for the machine's name, and every certificate ever issued is
@@ -47,7 +87,7 @@ recorded permanently in public Certificate Transparency logs. Tailscale's own
 documentation warns against enabling HTTPS when machine names contain sensitive
 information. The tailnet suffix (`example`) is a random string that reveals
 nothing, but `my-laptop` publishes a first name and a laptop model to a
-permanent public record. `git.example.ts.net` publishes nothing.
+permanent public record. `hai.example.ts.net` publishes nothing.
 
 Do this before the certificate is issued. Renaming afterwards does not retract
 the log entry.
@@ -115,7 +155,7 @@ Enable MagicDNS and HTTPS certificates in the admin console under **DNS**, then
 on `box1`:
 
 ```sh
-tailscale serve --bg --https=443 localhost:3000
+tailscale serve --bg --https=443 localhost:18705
 ```
 
 `--bg` is load-bearing. Without it the proxy configuration does not survive a
@@ -131,13 +171,15 @@ On `box1`:
 ```sh
 tailscale funnel status     # must read "tailnet only" — this is the proof that
                             # nothing is published to the public internet
-ss -ltnp | grep 3000        # must show 127.0.0.1:3000, never 0.0.0.0:3000
+ss -ltnp | grep 18705       # must show 127.0.0.1:18705, never 0.0.0.0
+                            # run this OUTSIDE the bash sandbox: a sandboxed ss
+                            # has its own netns and reports an empty table
 ```
 
 From `omarchy`:
 
 ```sh
-curl -sI https://git.example.ts.net/     # expect 200 with a valid certificate
+curl -sI https://hai.example.ts.net/     # expect 200 with a valid certificate
 ```
 
 ---
@@ -192,10 +234,10 @@ Before starting it, check that nothing on `box1` already holds port 3000
 ```ini
 [server]
 PROTOCOL   = http
-DOMAIN     = git.example.ts.net
-ROOT_URL   = https://git.example.ts.net/
+DOMAIN     = hai.example.ts.net
+ROOT_URL   = https://hai.example.ts.net/
 HTTP_ADDR  = 127.0.0.1
-HTTP_PORT  = 3000
+HTTP_PORT  = 18705
 DISABLE_SSH      = true
 START_SSH_SERVER = false
 OFFLINE_MODE     = true
@@ -443,7 +485,7 @@ for r in . EvolveJarvis hai-context hai-hands hai-research \
          hai-senses hai-surface hai-texting hai-voice; do
   name=$([ "$r" = "." ] && echo hai-os || echo "$r")
   git -C "$r" remote add forgejo \
-    "https://git.example.ts.net/hai/$name.git"
+    "https://hai.example.ts.net/hai/$name.git"
   git -C "$r" push forgejo --all && git -C "$r" push forgejo --tags
 done
 ```
@@ -549,10 +591,14 @@ that will be the first complaint. Either stop it suspending (disable
 suspend-on-lid, `systemd-inhibit`) or move Forgejo to something always on.
 Nothing else in this document fixes that.
 
-**There is a dead `tailscale serve` on omarchy**, publishing port 443 to the
-tailnet and proxying to `127.0.0.1:8471`, where nothing listens and which no
-file in this repository references. `tailscale serve reset` on `omarchy`
-clears it. Left undone pending a decision on what it was for.
+**Port 443 is contested on both machines.** Each box carries a `tailscale
+serve` entry proxying 443 to `127.0.0.1:8471` — that is `hyperscope`'s dev
+server (`hyperscope/serve.sh`, `.conductor-check`), published to the tailnet on
+purpose, not leftover junk. Renaming this node to `hai` orphaned its entry here,
+since a serve entry is keyed to the DNS name it was created under. Forgejo needs
+the same slot. Resolving it means one of the two moves to another HTTPS port
+(`tailscale serve --bg --https=8443 localhost:8471`), which gives that service a
+new origin and so a cold service-worker cache.
 
 **Seat count.** Adding collaborators as tailnet users consumes user seats,
 which the free Personal plan limits. Check the **Users** page in the admin
