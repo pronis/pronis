@@ -42,7 +42,8 @@ across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
 | `HAI_CONTEXT_UPSTREAM` | Which model server the context proxy forwards to | `http://127.0.0.1:18703` — never a port OpenJarvis probes, or the engine discovers the backend and bypasses the proxy |
 | `HAI_CONTEXT_WINDOW` | The context budget the proxy plans against | see `hai-context/src/hai_context/config.py` |
 | `HAI_CONTEXT_LOCAL_ONLY` | Refuse every non-local call outright | off |
-| `HAI_CLOUD_DAY_USD` / `HAI_CLOUD_TASK_USD` | Hard spend caps on cloud escalation | 5.00 / 1.00 USD |
+| `HAI_CLOUD_DAY_USD` / `HAI_CLOUD_TASK_USD` | Hard spend caps on cloud escalation, used wherever the trust dial has published no cap of its own | 5.00 / 1.00 USD |
+| `HAI_CLOUD_CAPS_FILE` | Where the trust dial publishes the lit level's three caps, read per escalation (D.32) | `~/.config/hai/cloud-caps.json` |
 | `HAI_CLOUD_BASE_URL` | The cloud provider endpoint | OpenRouter |
 | `HAI_CLOUD_CREDENTIAL` | The credential filename to read the key from | `openrouter` |
 | `HAI_INSTRUCTION_TIER` | Which instruction tier the proxy assembles | see `policy.py` |
@@ -1851,35 +1852,58 @@ are edited in the repo as a diff like any other code.
 reachable from the face too, with the documentation separated from the agent
 files by a tab.
 
-## D.32 — The budget is a hard daily cap the dial sets, and every position has one
+## D.32 — The trust dial sets three money caps per level, and the cockpit edits them
 
 **Date:** 2026-09-17
 
 **What:** `TrustBudget.per_tick_ceiling_usd` and `dream.toml`'s
-`cost_ceiling_usd` override are gone. `TRUST_TABLE` now carries `daily_usd` —
-Observer $0.25, Assistant $2.00, Partner $10.00, Experimental $25.00 — and
-`CostLedger` holds the dream tick to that number against the day's cloud
-spend, before the gates and again between every phase. `runner.py` applies the
-same cap to any job declaring the `soft-budget` gate, reported under that gate
-name. The cockpit's trust bar is now money (`$3.40 / $10.00 today`), the
-per-tick input and the `ceiling` socket message are deleted, and the token
-line moved under the bar.
+`cost_ceiling_usd` override are gone. Every dial position now presets three
+caps — per task, per day, per month:
+
+| Dial | per task | per day | per month | daily tokens |
+| --- | --- | --- | --- | --- |
+| Observer | $0.05 | $0.25 | $2.00 | 20,000 |
+| Assistant | $0.25 | $2.00 | $20.00 | 150,000 |
+| Partner | $1.00 | $10.00 | $100.00 | 750,000 |
+| Experimental | $2.50 | $25.00 | $250.00 | no stop |
+
+The trust panel shows all three as editable boxes for the level that is lit,
+and typing over one writes `[operator.budget.<dial>].<field>` into `dream.toml`
+— per field, so the other two stay on the preset and follow it if the table
+ever changes. Emptying a box clears the override rather than writing today's
+preset into the file. `CostLedger` holds the dream tick to the per-day cap
+against the day's cloud spend, before the gates and again between every phase;
+`runner.py` applies the same cap to any job declaring the `soft-budget` gate.
 
 **Why:** The owner could not say what the per-tick number did. A tick is not a
 boundary he can see — there is no way to know how many of them a night holds —
 so the one editable number on the trust panel did not answer the question he
 was actually asking, which is how much the box may spend while he is asleep.
-A daily cap answers it, and it is the same shape as the token stop beside it.
+Per task, per day and per month are the periods he does reason about, and the
+level he picks is exactly the question "how much do I trust this box on its
+own", so the level is what presets them. The first cut of this decision deleted
+the control instead of re-expressing it, which took the answer away along with
+the confusing question.
 
-**Experimental gets one too.** That position exists to drop the daily *token*
+**Experimental gets caps too.** That position exists to drop the daily *token*
 stop, which is about how long the box may think. Money is a separate question,
 and the answer there was never "unbounded" — it only looked that way because
 the per-tick ceiling was the sole spend gate standing at that position.
 
-**The cap counts cloud dollars**, which is the only spend there is: local
+**One source of truth, live.** hai-context had its own caps from
+`HAI_CLOUD_*_USD`, read once at startup: the dial promised $25/day while the
+proxy refused past $5. It now merges `~/.config/hai/cloud-caps.json` over its
+configured numbers on every escalation, and hai-surface writes that file on
+every dial click and every cap edit — so the change binds the next call rather
+than the next restart. Any unusable state there (absent, unreadable, not JSON,
+a non-positive number) drops that field back to the configured cap: a bad file
+can lower a cap by being ignored, never raise one.
+
+**The caps count cloud dollars**, which is the only spend there is: local
 inference on this box costs nothing, and the tokens it burns are what
 `daily_tokens` stops. `dream_ports.CloudSpend` reports the day's total rather
 than a delta from the tick's first read, since the cap it feeds is a daily one.
 
 **Who:** the owner: "make it a hard budget cap that is set per level (and
-experimental mode also gets a budget cap)". The numbers above are his.
+experimental mode also gets a budget cap)", then "just make it have pre-set per
+day month etc depending on the mode". The numbers above are his.

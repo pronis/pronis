@@ -56,7 +56,13 @@ from machine.doctor.doctor import (  # noqa: E402
     read_tokens,
     token_for,
 )
-from trust import Dial, budget_for, daily_budget_mode  # noqa: E402
+from trust import (  # noqa: E402
+    Dial,
+    budget_for,
+    caps_for,
+    daily_budget_mode,
+    read_overrides,
+)
 
 #: A manifest entry naming anything else fails to load, loud, rather than
 #: silently never firing. Supported shape is "idle" (gated, offered whenever
@@ -257,6 +263,9 @@ class GatePorts:
     #: nothing; `build_gate_ports` wires the real ledger reader.
     cloud_spent_today: Callable[[], float] = float
     dial: Dial = Dial.ASSISTANT
+    #: The owner's own daily cap for that dial, when `dream.toml` names one.
+    #: None means his level's preset applies.
+    daily_usd: float | None = None
 
 
 def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> GatePorts:
@@ -271,6 +280,10 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
     while the owner sat at the keyboard.
     """
     adapters = load_gate_adapters(dream_toml_path, repos_base=repos_base)
+    # The dial comes off the same file, so a job is gated at the level the box
+    # is actually set to. Until 2026-09-17 this was left at `GatePorts`'s
+    # default, and every job was budget-gated as Assistant whatever the owner
+    # had the dial on.
     return GatePorts(
         change=adapters.change,
         afk=adapters.afk,
@@ -278,6 +291,8 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         signed_in=adapters.signed_in,
         daily_tokens_spent=read_daily_tokens_spent,
         cloud_spent_today=read_cloud_spent_today,
+        dial=adapters.dial,
+        daily_usd=caps_for(adapters.dial, read_overrides(dream_toml_path)).per_day_usd,
     )
 
 
@@ -300,7 +315,7 @@ def check_job_gates(
     # gated: a job declaring no gates runs ungated by its author's choice, and
     # `check_gates` always checks whatever ledger it is handed.
     ledger = (
-        CostLedger(budget_for(ports.dial).daily_usd, ports.cloud_spent_today)
+        CostLedger(ports.daily_usd or budget_for(ports.dial).caps.per_day_usd, ports.cloud_spent_today)
         if wanted & {"soft-budget", "soft_budget"}
         else CostLedger(cap_usd=math.inf, spent=lambda: 0.0)
     )

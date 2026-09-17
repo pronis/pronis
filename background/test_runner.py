@@ -186,7 +186,7 @@ def test_soft_budget_gate_blocks_once_the_dials_daily_dollars_are_spent(tmp_path
     nowhere near the line still stops once the day's cloud spend reaches the
     dial's `daily_usd`, and it stops under the gate name the manifest uses."""
     job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("soft-budget",))
-    cap = budget_for(Dial.OBSERVER).daily_usd
+    cap = budget_for(Dial.OBSERVER).caps.per_day_usd
     ports = GatePorts(
         daily_tokens_spent=lambda: 0.0, cloud_spent_today=lambda: cap, dial=Dial.OBSERVER
     )

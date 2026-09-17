@@ -41,7 +41,7 @@ from dream_tick import (
 )
 from hooks_policy import LayerPaths
 from memory_policy import MemoryWrite, Provenance, StagedProposal, Target
-from trust import Dial, TriggerKind, budget_for
+from trust import Dial, TriggerKind, budget_for, caps_for
 
 NOW = datetime(2026, 9, 4, 3, 0, tzinfo=UTC)
 
@@ -273,7 +273,7 @@ def test_default_gates_preserve_the_pre_r9_behaviour():
 def test_daily_dollar_cap_blocks_the_tick(tmp_path):
     result = run_tick(
         make_config(tmp_path, dial=Dial.OBSERVER),
-        make_ports(tmp_path, cost_so_far=lambda: budget_for(Dial.OBSERVER).daily_usd),
+        make_ports(tmp_path, cost_so_far=lambda: budget_for(Dial.OBSERVER).caps.per_day_usd),
         TickState(),
     )
     assert result.ran is False
@@ -282,7 +282,7 @@ def test_daily_dollar_cap_blocks_the_tick(tmp_path):
 
 def test_cap_reached_mid_tick_stops_where_it_is(tmp_path):
     """The briefing is paid for; the steps after it are not attempted."""
-    over = budget_for(Dial.ASSISTANT).daily_usd + 0.05
+    over = budget_for(Dial.ASSISTANT).caps.per_day_usd + 0.05
     spend = iter([0.0, 0.0, over, over, over, over])
     ports = make_ports(tmp_path, cost_so_far=lambda: next(spend))
     result = run_tick(make_config(tmp_path, dial=Dial.ASSISTANT), ports, TickState())
@@ -297,20 +297,20 @@ def test_cap_reached_mid_tick_stops_where_it_is(tmp_path):
 # --------------------------------------------------------------------------
 
 
-def test_the_dial_alone_decides_the_dollar_cap_the_ledger_holds(tmp_path):
-    """No config path carries a spend number any more (2026-09-17): whichever
-    way the tick is configured, the cap it stops at is its dial's `daily_usd`.
-    Observer's cap with Partner's spend runs; Observer's cap with Observer's
-    spend does not."""
+def test_the_dial_decides_the_dollar_cap_the_ledger_holds(tmp_path):
+    """A tick given no number is held to its level's own daily cap (2026-09-17).
+    Observer's cap with a spend under it runs; the same spend at Observer's cap
+    does not, and Partner's cap is far above it."""
     config = TickConfig.from_dial(
         Dial.OBSERVER, conductor_path=tmp_path / "Conductor.md", review_dir=tmp_path / "review"
     )
     assert config.dial is Dial.OBSERVER
+    assert config.daily_usd == budget_for(Dial.OBSERVER).caps.per_day_usd
     assert not hasattr(config, "cost_ceiling_usd")
 
-    under = budget_for(Dial.OBSERVER).daily_usd - 0.01
+    under = budget_for(Dial.OBSERVER).caps.per_day_usd - 0.01
     assert run_tick(config, make_ports(tmp_path, cost_so_far=lambda: under), TickState()).ran
-    over = budget_for(Dial.OBSERVER).daily_usd
+    over = budget_for(Dial.OBSERVER).caps.per_day_usd
     stopped = run_tick(config, make_ports(tmp_path, cost_so_far=lambda: over), TickState())
     assert stopped.ran is False and stopped.blocked_by == "budget"
     # Partner's own cap is far above that spend — the number really does move
@@ -319,6 +319,16 @@ def test_the_dial_alone_decides_the_dollar_cap_the_ledger_holds(tmp_path):
         Dial.PARTNER, conductor_path=tmp_path / "Conductor.md", review_dir=tmp_path / "review"
     )
     assert run_tick(partner, make_ports(tmp_path, cost_so_far=lambda: over), TickState()).ran
+    # And the owner's own number for a level wins over that level's preset —
+    # this is the control the cockpit writes into `[operator.budget.<dial>]`.
+    his = TickConfig.from_dial(
+        Dial.PARTNER,
+        conductor_path=tmp_path / "Conductor.md",
+        review_dir=tmp_path / "review",
+        daily_usd=caps_for(Dial.PARTNER, {"partner": {"per_day_usd": over}}).per_day_usd,
+    )
+    stopped_at_his = run_tick(his, make_ports(tmp_path, cost_so_far=lambda: over), TickState())
+    assert stopped_at_his.ran is False and stopped_at_his.blocked_by == "budget"
 
 
 def test_daily_budget_hard_stop_blocks_before_any_step_runs(tmp_path):
@@ -893,9 +903,9 @@ def test_cli_prints_the_dials_daily_cap(tmp_path):
         check=True,
     )
 
-    expected = budget_for(Dial.PARTNER).daily_usd
+    expected = budget_for(Dial.PARTNER).caps.per_day_usd
     assert f"dial=partner cap=${expected:.2f}/day" in result.stdout
-    assert f"cap=${budget_for(Dial.ASSISTANT).daily_usd:.2f}/day" not in result.stdout
+    assert f"cap=${budget_for(Dial.ASSISTANT).caps.per_day_usd:.2f}/day" not in result.stdout
 
 
 def test_shipped_dream_toml_leaves_every_budget_to_the_dial(tmp_path):

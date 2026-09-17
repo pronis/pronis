@@ -55,20 +55,25 @@ One owner-facing knob, `Dial` (`observer` / `assistant` / `partner`), collapses
 what used to be four sliders — `TRUST_TABLE` is the only place the numbers
 live:
 
-| Dial | daily $ cap | daily tokens | auto-approves | max proactive items/tick | approval bars (interactive / autonomous / headless) |
-| --- | --- | --- | --- | --- | --- |
-| `observer` | $0.25 | 20,000 | (none) | 0 | write / none / none |
-| `assistant` | $2.00 | 150,000 | `info` | 1 | write / read / none |
-| `partner` | $10.00 | 750,000 | `info`, `review` | 1 | write / write / read |
-| `experimental` | $25.00 | no limit | `info`, `review` | 1 | write / write / read |
+| Dial | $/task | $/day | $/month | daily tokens | auto-approves | max proactive items/tick | approval bars (interactive / autonomous / headless) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `observer` | $0.05 | $0.25 | $2.00 | 20,000 | (none) | 0 | write / none / none |
+| `assistant` | $0.25 | $2.00 | $20.00 | 150,000 | `info` | 1 | write / read / none |
+| `partner` | $1.00 | $10.00 | $100.00 | 750,000 | `info`, `review` | 1 | write / write / read |
+| `experimental` | $2.50 | $25.00 | $250.00 | no limit | `info`, `review` | 1 | write / write / read |
 
-The dollar column is a hard cap on the day's cloud spend, and every dial has
-one — Experimental included, which is the position that drops the token stop
-on purpose. It replaced a per-tick ceiling on 2026-09-17, along with the
+The three dollar columns are hard caps on cloud spend, and every dial has all
+three — Experimental included, which is the position that drops the token stop
+on purpose. They replaced a per-tick ceiling on 2026-09-17, along with the
 `cost_ceiling_usd` line `dream.toml` used to be able to override it with: a
 tick is not a boundary the owner can see, so the number he was being asked to
 set did not answer the question he was asking ("how much can this spend while
-I am asleep"). One number per dial, set in `TRUST_TABLE` and nowhere else.
+I am asleep"). `TRUST_TABLE` holds the presets; the owner's own numbers, typed
+into the cockpit's trust panel, live in `[operator.budget.<dial>]` in
+`dream.toml` and are read by `read_overrides()` / `caps_for()` per field, so a
+level he never touched follows the table. The same edit is published to
+`~/.config/hai/cloud-caps.json`, which is where hai-context reads the caps it
+judges an escalation against (D.32).
 
 The last column is the same knob asked of the gateway rather than of this
 loop: the engine's own approval policy ranks a command none < read < write <
@@ -110,7 +115,7 @@ remove the owner's own chance to approve it.
 
 No dial ever exceeds one proactive item per tick — the table can only tighten
 that to zero, never loosen it. `CostLedger` holds the tick to the dial's
-`daily_usd` against hai-context's cloud ledger, before the gates and again
+per-day cap against hai-context's cloud ledger, before the gates and again
 between every phase, so a run that crosses the cap stops where it is;
 `runner.py` applies the same cap to any job declaring the `soft-budget` gate.
 `run_tick` reads `daily_tokens_spent` against the same table to decide

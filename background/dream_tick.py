@@ -71,7 +71,9 @@ from trust import (  # noqa: E402
     TriggerKind,
     budget_for,
     cap_proactive_items,
+    caps_for,
     daily_budget_mode,
+    read_overrides,
     should_report,
 )
 
@@ -106,6 +108,11 @@ class TickConfig:
 
     conductor_path: Path
     review_dir: Path
+    #: The day's dollar cap this tick is held to. None means "no number was
+    #: passed", which resolves to this dial's preset; the CLI passes the
+    #: owner's own number for the level when `dream.toml` names one. A plain
+    #: float default could not tell those two apart.
+    daily_usd: float | None = None
     afk_minutes: float = 10.0
     spec_search_every_k: int = 6
     wrap_timeout_s: float = 120.0
@@ -113,12 +120,16 @@ class TickConfig:
     artefact_word_budget: int = DEFAULT_ARTEFACT_WORD_BUDGET
     approval_rate_alarm: float = APPROVAL_RATE_ALARM
     approval_rate_min_samples: int = APPROVAL_RATE_MIN_SAMPLES
-    #: R7/R9's single owner-facing knob. Every budget number this tick obeys —
-    #: the daily dollar cap, the daily token stop, the approval tiers, the
-    #: proactive-item cap — is read from `TRUST_TABLE` for this dial. There is
-    #: no second place to set a spend number.
+    #: R7/R9's single owner-facing knob. Every number this tick obeys — the
+    #: daily dollar cap, the daily token stop, the approval tiers, the
+    #: proactive-item cap — belongs to this dial. The owner sets the dollar
+    #: one per dial from the cockpit; the rest come from `TRUST_TABLE`.
     dial: Dial = Dial.ASSISTANT
     daily_token_soft_ratio: float = SOFT_BUDGET_RATIO
+
+    def __post_init__(self) -> None:
+        if self.daily_usd is None:
+            object.__setattr__(self, "daily_usd", budget_for(self.dial).caps.per_day_usd)
 
     @classmethod
     def from_dial(cls, dial: Dial, *, conductor_path: Path, review_dir: Path, **overrides: Any) -> "TickConfig":
@@ -401,6 +412,10 @@ class GateAdapters:
     battery: Callable[[], bool | None]
     signed_in: Callable[[], bool | None]
     afk_minutes: float
+    #: The dial the file names — the one every budget in the tick comes from,
+    #: so a caller that builds gates from `dream.toml` never has to parse it
+    #: a second time to find out which level it is running at.
+    dial: Dial
 
 
 def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapters:
@@ -425,6 +440,10 @@ def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapte
             f"{dream_toml_path} [operator.gates] missing {missing.args[0]!r}"
         ) from missing
     afk_minutes = float(gates.get("afk_minutes", 10.0))
+    try:
+        dial = Dial(gates.get("dial", Dial.ASSISTANT.value))
+    except ValueError as unknown:
+        raise GateConfigError(f"{dream_toml_path} names an unknown dial: {unknown}") from unknown
     if battery_spec != "upower":
         raise GateConfigError(f"unrecognised battery gate spec {battery_spec!r}")
     if signed_in_spec != "loginctl":
@@ -435,6 +454,7 @@ def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapte
         battery=upower_battery_gate(),
         signed_in=loginctl_signed_in_gate(),
         afk_minutes=afk_minutes,
+        dial=dial,
     )
 
 
@@ -781,7 +801,7 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
     """One pass of Blueprint slot 13's default, gates first, nothing silent."""
     now = ports.now()
     budget = budget_for(config.dial)
-    ledger = CostLedger(budget.daily_usd, ports.cost_so_far)
+    ledger = CostLedger(config.daily_usd, ports.cost_so_far)
     try:
         check_gates(
             change_gate=ports.change_gate,
@@ -1140,6 +1160,10 @@ def main(argv: list[str] | None = None) -> int:
             dial,
             conductor_path=args.conductor_path,
             review_dir=args.review_dir,
+            # The owner's own cap for this level, if he has set one from the
+            # cockpit; `daily_cap` falls back to the table for a level he has
+            # not touched.
+            daily_usd=caps_for(dial, read_overrides(args.dream_toml)).per_day_usd,
             afk_minutes=adapters.afk_minutes,
             spec_search_every_k=int(gate_cfg.get("spec_search_every_k", 6)),
             wrap_timeout_s=float(gate_cfg.get("wrap_timeout_s", 120.0)),
@@ -1182,10 +1206,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)
         return 1
 
-    print(
-        f"dream-tick: dial={config.dial.value} "
-        f"cap=${budget_for(config.dial).daily_usd:.2f}/day"
-    )
+    print(f"dream-tick: dial={config.dial.value} cap=${config.daily_usd:.2f}/day")
 
     try:
         result = run_tick(config, ports, TickState())

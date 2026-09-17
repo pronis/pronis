@@ -750,13 +750,14 @@ def context() -> dict:
     Both paths a token can leave by are counted: `traces.db` for local
     inference, hai-context's `cloud_calls` ledger for anything that went out.
     Both caps come from `trust.py`, the same import `runner.py` uses;
-    `TRUST_TABLE` stays the only copy of those numbers. `daily_usd` is the
-    hard dollar stop the dream tick's `CostLedger` enforces against this same
-    cloud figure; `daily_tokens` is the token stop, which Experimental alone
+    `TRUST_TABLE` is the preset and `[operator.budget]` in `dream.toml` is
+    whatever the owner set from the cockpit over it. `daily_usd` is the one of
+    the three the dream tick's `CostLedger` enforces against this same cloud
+    figure; `daily_tokens` is the token stop, which Experimental alone
     does without.
     """
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from trust import Dial, budget_for, daily_budget_mode  # noqa: PLC0415
+    from trust import Dial, budget_for, caps_for, daily_budget_mode, read_overrides  # noqa: PLC0415
 
     day = datetime.now().astimezone().date().isoformat()
     since = datetime.fromisoformat(f"{day}T00:00:00").astimezone().timestamp()
@@ -789,6 +790,7 @@ def context() -> dict:
     except ValueError:
         dial = Dial.ASSISTANT
     budget = budget_for(dial)
+    caps = caps_for(dial, read_overrides(REPO / "background/dream.toml"))
     return {
         "day": day,
         "tokens_spent": spent,
@@ -800,7 +802,8 @@ def context() -> dict:
         "dial": dial.value,
         "dial_from_gateway": published is not None,
         "daily_tokens": budget.daily_tokens,
-        "daily_usd": budget.daily_usd,
+        "caps_usd": caps.as_dict(),
+        "daily_usd": caps.per_day_usd,
         "mode": daily_budget_mode(spent, budget),
     }
 

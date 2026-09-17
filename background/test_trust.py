@@ -7,20 +7,26 @@ from __future__ import annotations
 
 import math
 import tomllib
+from pathlib import Path
 
 import pytest
 from openjarvis.core.config import load_config
 
 from trust import (
+    MAX_CAP_USD,
     SOFT_BUDGET_RATIO,
     TRUST_TABLE,
+    CloudCaps,
     Dial,
     TriggerKind,
     budget_for,
     cap_proactive_items,
+    caps_for,
     daily_budget_mode,
+    read_overrides,
     security_toml,
     should_report,
+    valid_cap,
 )
 
 
@@ -35,24 +41,59 @@ def test_every_dial_is_in_the_table_with_no_dial_exceeding_the_proactive_cap():
         assert budget.max_proactive_items <= 1
 
 
-def test_every_dial_has_a_hard_daily_dollar_cap():
-    """The one budget number the owner is shown, and the reason it replaced the
-    per-tick ceiling (2026-09-17): a tick is not a boundary he can see, and
-    Experimental — the position that drops the token stop on purpose — must
-    still not be able to spend the night unbounded."""
-    caps = {dial: budget_for(dial).daily_usd for dial in Dial}
-    assert len(caps) == len(Dial)
-    for dial, cap in caps.items():
-        assert isinstance(cap, float) and cap > 0, (dial, cap)
-    assert (
-        caps[Dial.OBSERVER]
-        < caps[Dial.ASSISTANT]
-        < caps[Dial.PARTNER]
-        < caps[Dial.EXPERIMENTAL]
-    ), caps
-    # The cap the tick is held to is this field and nothing else: no dial
-    # carries a per-tick ceiling any more.
+def test_every_dial_presets_all_three_caps_and_experimental_is_capped_too():
+    """The dial presets what a level may spend per task, per day and per month
+    (2026-09-17). A tick is not one of those periods, which is why the per-tick
+    ceiling it replaced could not be reasoned about; and Experimental — the
+    position that drops the token stop on purpose — is capped in money like
+    every other level."""
+    for dial in Dial:
+        caps = budget_for(dial).caps
+        for name in CloudCaps.FIELDS:
+            value = getattr(caps, name)
+            assert isinstance(value, float) and value > 0, (dial, name, value)
+        assert caps.per_task_usd <= caps.per_day_usd <= caps.per_month_usd, dial
+    for name in CloudCaps.FIELDS:
+        rising = [getattr(budget_for(dial).caps, name) for dial in Dial]
+        assert rising == sorted(rising) and rising[0] < rising[-1], (name, rising)
+    # There is no per-tick number left anywhere on a dial.
     assert not hasattr(budget_for(Dial.EXPERIMENTAL), "per_tick_ceiling_usd")
+    assert "per_tick" not in str(CloudCaps.FIELDS)
+
+
+def test_an_owner_cap_wins_per_field_and_the_rest_stay_on_the_preset():
+    """He edits one number on one level; the other two must not freeze at
+    whatever the preset said the day he edited it."""
+    partner = budget_for(Dial.PARTNER).caps
+    caps = caps_for(Dial.PARTNER, {"partner": {"per_day_usd": 7.5}})
+    assert caps.per_day_usd == 7.5
+    assert caps.per_task_usd == partner.per_task_usd
+    assert caps.per_month_usd == partner.per_month_usd
+    # Another level is untouched by it.
+    assert caps_for(Dial.OBSERVER, {"partner": {"per_day_usd": 7.5}}) == budget_for(Dial.OBSERVER).caps
+    assert caps_for(Dial.PARTNER) == partner
+
+
+def test_unusable_caps_are_ignored_rather_than_taking_the_file_down(tmp_path):
+    """A cap that is not a cap leaves that level on its preset. Read on every
+    tick and every budget poll, so a bad line must never be a tick that cannot
+    start."""
+    toml = tmp_path / "dream.toml"
+    toml.write_text(
+        "[operator.budget.partner]\n"
+        "per_day_usd = 7.5\n"
+        "per_task_usd = -1\n"
+        "per_month_usd = 99999\n"
+        "\n[operator.budget.observer]\n"
+        'per_day_usd = "free"\n'
+    )
+    overrides = read_overrides(toml)
+    assert overrides == {"partner": {"per_day_usd": 7.5}}
+    assert caps_for(Dial.OBSERVER, overrides) == budget_for(Dial.OBSERVER).caps
+    assert read_overrides(tmp_path / "absent.toml") == {}
+    for bad in ("2.5", -1, 0, 5000.0, True, float("inf"), float("nan"), []):
+        with pytest.raises(ValueError):
+            valid_cap(bad)
 
 
 def test_experimental_is_the_only_dial_with_no_daily_token_stop():
@@ -86,7 +127,7 @@ def test_observer_auto_approves_nothing_and_never_surfaces_unprompted():
 
 def test_partner_has_the_largest_ceiling_and_widest_auto_approve():
     assistant, partner = budget_for(Dial.ASSISTANT), budget_for(Dial.PARTNER)
-    assert partner.daily_usd > assistant.daily_usd
+    assert partner.caps.per_day_usd > assistant.caps.per_day_usd
     assert partner.daily_tokens > assistant.daily_tokens
     assert partner.auto_approve_tiers >= assistant.auto_approve_tiers
     assert partner.auto_approves("review") and not assistant.auto_approves("review")
@@ -203,3 +244,20 @@ def test_no_dial_lowers_the_bar_of_a_less_trusted_one():
         bars = [getattr(budget_for(dial).approval_bars, context) for dial in ladder]
         ranks = [rank[bar] for bar in bars]
         assert ranks == sorted(ranks), (context, bars)
+
+
+def test_the_surfaces_restated_caps_are_still_this_tables():
+    """hai-surface's venv cannot import hai-os, so `caps.py` restates the
+    money of every level. This repo's venv can read both, so this is where a
+    table edited here but not there is caught (hai-surface/CLAUDE.md)."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "hai-surface/src/hai_surface/caps.py"
+    spec = importlib.util.spec_from_file_location("hai_surface_caps", path)
+    surface = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(surface)
+    assert set(surface.PRESETS) == {dial.value for dial in Dial}
+    for dial in Dial:
+        assert surface.PRESETS[dial.value] == budget_for(dial).caps.as_dict(), dial
+    assert surface.FIELDS == CloudCaps.FIELDS
+    assert surface.MAX_CAP_USD == MAX_CAP_USD

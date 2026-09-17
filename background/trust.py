@@ -27,9 +27,11 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import tomllib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import TypeVar
 
 T = TypeVar("T")
@@ -72,20 +74,41 @@ class TriggerKind(Enum):
 
 
 @dataclass(frozen=True)
+class CloudCaps:
+    """The three dollar bounds a dial position sets, in the three periods money is spent in.
+
+    The same three `hai-context`'s ledger enforces (`Caps` in its `ledger.py`),
+    named the same way on purpose: the dial is where they are decided, the
+    proxy is where they are applied, and `caps.json` is how the first reaches
+    the second.
+    """
+
+    per_task_usd: float
+    per_day_usd: float
+    per_month_usd: float
+
+    #: The field order above, which is also the order the panel shows them in.
+    FIELDS = ("per_task_usd", "per_day_usd", "per_month_usd")
+
+    def as_dict(self) -> dict[str, float]:
+        return {name: getattr(self, name) for name in CloudCaps.FIELDS}
+
+
+@dataclass(frozen=True)
 class TrustBudget:
     """What one dial position collapses into. Read, never hand-assembled."""
 
     dial: Dial
-    #: The day's hard spend cap in dollars, per dial. Every position has one,
-    #: Experimental included: "no daily token stop" is about how long the box
-    #: may think, and this is about how much money it may spend doing it, and
-    #: the owner never wanted the second one unbounded. It counts cloud
-    #: spend, which is the only spend there is — local inference is free.
-    #: There is no per-tick ceiling and no per-box override: one number per
-    #: dial is the whole budget surface (2026-09-17, replacing
-    #: `per_tick_ceiling_usd` plus `dream.toml`'s `cost_ceiling_usd`, which
-    #: capped a run nobody could see the boundaries of).
-    daily_usd: float
+    #: What this level may spend, as the three periods money is actually
+    #: bounded by — one call, a day, a month. They are hard caps on cloud
+    #: spend, which is the only spend there is (local inference is free; the
+    #: tokens it burns are what `daily_tokens` stops). The dial presets them
+    #: per level and the owner edits them per level from the cockpit; a level
+    #: he has edited is in `dream.toml`'s `[operator.budget.<dial>]`.
+    #: They replaced a single per-tick ceiling on 2026-09-17: a tick is not a
+    #: boundary anyone can see the edges of, and per-task/day/month is how the
+    #: question is actually asked.
+    caps: CloudCaps
     #: The day's hard token stop, or None for no token stop at all. Only
     #: Experimental is None: it is the position the owner turns to when the
     #: box must not stop thinking on its own. `daily_usd` still applies there.
@@ -110,7 +133,7 @@ class TrustBudget:
 TRUST_TABLE: dict[Dial, TrustBudget] = {
     Dial.OBSERVER: TrustBudget(
         dial=Dial.OBSERVER,
-        daily_usd=0.25,
+        caps=CloudCaps(per_task_usd=0.05, per_day_usd=0.25, per_month_usd=2.00),
         daily_tokens=20_000,
         auto_approve_tiers=frozenset(),
         max_proactive_items=0,
@@ -120,7 +143,7 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
     ),
     Dial.ASSISTANT: TrustBudget(
         dial=Dial.ASSISTANT,
-        daily_usd=2.00,
+        caps=CloudCaps(per_task_usd=0.25, per_day_usd=2.00, per_month_usd=20.00),
         daily_tokens=150_000,
         auto_approve_tiers=frozenset({"info"}),
         max_proactive_items=1,
@@ -130,7 +153,7 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
     ),
     Dial.PARTNER: TrustBudget(
         dial=Dial.PARTNER,
-        daily_usd=10.00,
+        caps=CloudCaps(per_task_usd=1.00, per_day_usd=10.00, per_month_usd=100.00),
         daily_tokens=750_000,
         auto_approve_tiers=frozenset({"info", "review"}),
         max_proactive_items=1,
@@ -140,7 +163,7 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
     ),
     Dial.EXPERIMENTAL: TrustBudget(
         dial=Dial.EXPERIMENTAL,
-        daily_usd=25.00,
+        caps=CloudCaps(per_task_usd=2.50, per_day_usd=25.00, per_month_usd=250.00),
         daily_tokens=None,
         auto_approve_tiers=frozenset({"info", "review"}),
         max_proactive_items=1,
@@ -154,6 +177,80 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
 
 def budget_for(dial: Dial) -> TrustBudget:
     return TRUST_TABLE[dial]
+
+
+#: The owner's own caps, per dial, in `dream.toml`: `[operator.budget.<dial>]`
+#: with any of `CloudCaps.FIELDS`. The table above is what a box starts on;
+#: this section is what he sets from the cockpit, and a level he has not
+#: touched is simply absent from it.
+CAPS_SECTION = ("operator", "budget")
+#: A fat-finger guard, not a spending policy — it is his box. A month's cap is
+#: the largest of the three and four figures is a decimal point in the wrong
+#: place on a box that spends while he is asleep.
+MAX_CAP_USD = 1_000.0
+
+
+def valid_cap(value: object) -> float:
+    """One cap rounded to cents, or `ValueError` if it is not a usable one.
+
+    NaN and inf fail the range comparison too, which is why the bound is
+    written as a range rather than as two separate checks.
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"a cap must be a number, got {value!r}")
+    value = float(value)
+    if not 0 < value <= MAX_CAP_USD:
+        raise ValueError(f"a cap must be over 0 and at most {MAX_CAP_USD}")
+    return round(value, 2)
+
+
+def read_overrides(path: str | Path) -> dict[str, dict[str, float]]:
+    """`[operator.budget]` from `dream.toml`, as {dial name: {field: cap}}.
+
+    Absent file, absent section, an unknown field and an entry that is not a
+    usable cap all read the same way — nothing for that field, so `caps_for`
+    falls back to the table. A bad line must never take the readable ones down
+    with it: this is read on every tick and every budget poll, and an
+    unreadable cap is a level running on its preset, not a tick that cannot
+    start.
+    """
+    try:
+        with open(Path(path).expanduser(), "rb") as handle:
+            document = tomllib.load(handle)
+    except (OSError, ValueError):
+        return {}
+    node: object = document
+    for key in CAPS_SECTION:
+        node = node.get(key) if isinstance(node, dict) else None
+    if not isinstance(node, dict):
+        return {}
+    found: dict[str, dict[str, float]] = {}
+    for name, entry in node.items():
+        if not isinstance(entry, dict):
+            continue
+        for field_name, value in entry.items():
+            if field_name not in CloudCaps.FIELDS:
+                continue
+            try:
+                found.setdefault(name, {})[field_name] = valid_cap(value)
+            except ValueError:
+                continue
+    return found
+
+
+def caps_for(
+    dial: Dial, overrides: Mapping[str, Mapping[str, float]] | None = None
+) -> CloudCaps:
+    """This level's three caps: the owner's numbers where he set them, the preset elsewhere.
+
+    Per field, not per level: editing one number must not silently pin the
+    other two to whatever the preset said on the day it was edited.
+    """
+    preset = TRUST_TABLE[dial].caps
+    own = (overrides or {}).get(dial.value) or {}
+    if not own:
+        return preset
+    return CloudCaps(**{name: own.get(name, getattr(preset, name)) for name in CloudCaps.FIELDS})
 
 
 def security_toml(dial: Dial) -> str:
@@ -276,15 +373,21 @@ def should_report(trigger: TriggerKind, *, actionable: bool) -> bool:
 
 
 __all__ = [
+    "CAPS_SECTION",
+    "MAX_CAP_USD",
     "SOFT_BUDGET_RATIO",
     "TRUST_TABLE",
     "ApprovalBars",
+    "CloudCaps",
     "Dial",
     "TriggerKind",
     "TrustBudget",
     "budget_for",
     "cap_proactive_items",
+    "caps_for",
     "daily_budget_mode",
+    "read_overrides",
     "security_toml",
     "should_report",
+    "valid_cap",
 ]

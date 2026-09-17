@@ -247,7 +247,9 @@ all before the socket opens:
    leak. (The README says `vault:private`; the code excludes the whole `vault:` prefix.)
 2. Spend caps are checked (`Ledger.over_cap`, `ledger.py:373-397` — day, then month,
    then task; `HAI_CLOUD_DAY_USD`/`HAI_CLOUD_TASK_USD` default 5.00/1.00 at
-   `cloud.py:34-35`). A breach returns HTTP 402 and sends nothing (`app.py:634-637`).
+   `cloud.py:34-35`, with the trust dial's published caps replacing them
+   field by field per call — `published_caps`, where an unusable file leaves that field
+   on the configured number rather than on a guess). A breach returns HTTP 402 and sends nothing (`app.py:634-637`).
 3. Twelve secret and PII patterns are rewritten out of the body (`redact_secrets`,
    `egress.py:178-184`). It rewrites and counts; it never blocks, and no caller treats
    the count as a refusal.
