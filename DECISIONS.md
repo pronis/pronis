@@ -1597,45 +1597,6 @@ scroll-assembly is the point of it.
 recorded blocker did not actually answer.
 
 
-## D.26 — A terminal that was open comes back, as the same conversation
-
-**2026-09-16.** A tmux session already outlived its socket; it did not outlive a
-reboot. `hai-surface`'s terminal now writes one record per live session to
-`.hai-shared/terminals/sessions.json` and, on the first connect that finds a tmux server
-with nothing in it, starts each of them again in the directory it had. A `stop`,
-or a program ending with a socket attached, drops the record: what the file holds
-is what the owner would expect back, not everything that ever ran.
-
-**Restoring the tab is not restoring the conversation.** For `lazygit` or
-`hai-doctor` the command is the whole state and re-running it is the answer. For
-a coding agent it is not, so each resumable launcher is handed flags rather than
-saved state. Claude Code takes an id we mint — `--session-id <uuid>` at the first
-launch, `--resume <uuid>` after — and both were checked against the real binary on
-2026-09-16: a codeword given in the first turn came back in the resumed one. omp
-has no `--session-id`, so each tab is given a `--session-dir` of its own and is
-resumed with `--resume <newest .jsonl in it>`; measured the same day, that appends
-to the same transcript rather than opening a second one. A per-tab directory,
-rather than the newest file in omp's own cwd-keyed store, is what keeps two tabs
-open on the same repository from resuming each other.
-
-**Why the state sits in the repository.** `~/.local/state/hai` is the composition's
-usual home for per-box state and is deliberately not synced; this is state that
-must cross. The two boxes share eight Syncthing folders, and the hai-os checkout
-is one of them, so `.hai-shared/terminals/` (gitignored) is carried to the Omarchy box
-along with omp's transcripts, and Claude Code's own transcripts already travel in
-`~/.claude/projects`. Resuming a tab on the other box therefore has something to
-read on both sides. `HAI_TERMINAL_STATE` moves the directory for anyone who does
-not want it there.
-
-**What this leaves open.** Both boxes write the same `sessions.json`, so running
-the cockpit on both at once can produce a Syncthing conflict on that one file; it
-is a record of intent, small, and the loser of an mtime race costs one tab. omp's
-transcripts now live inside a synced folder and will grow there. Neither is worth
-a lock today, and both are visible the moment they bite.
-
-**Who:** the owner: terminals that come back after a restart, on either box.
-
-
 ## D.27 — What a box publishes is a reading, and the owner's day is the sum of them
 
 **2026-09-16.** The question "how much of my day, and how many of my tokens" was
@@ -1907,3 +1868,77 @@ than a delta from the tick's first read, since the cap it feeds is a daily one.
 **Who:** the owner: "make it a hard budget cap that is set per level (and
 experimental mode also gets a budget cap)", then "just make it have pre-set per
 day month etc depending on the mode". The numbers above are his.
+
+
+## D.33 — A terminal that was open comes back, as the same conversation
+
+**2026-09-16.** A tmux session already outlived its socket; it did not outlive a
+reboot. `hai-surface`'s terminal now writes one record per live session to
+`.hai-shared/terminals/sessions.json` and, on the first connect that finds a tmux server
+with nothing in it, starts each of them again in the directory it had. A `stop`,
+or a program ending with a socket attached, drops the record: what the file holds
+is what the owner would expect back, not everything that ever ran.
+
+**Restoring the tab is not restoring the conversation.** For `lazygit` or
+`hai-doctor` the command is the whole state and re-running it is the answer. For
+a coding agent it is not, so each resumable launcher is handed flags rather than
+saved state. Claude Code takes an id we mint — `--session-id <uuid>` at the first
+launch, `--resume <uuid>` after — and both were checked against the real binary on
+2026-09-16: a codeword given in the first turn came back in the resumed one. omp
+has no `--session-id`, so each tab is given a `--session-dir` of its own and is
+resumed with `--resume <newest .jsonl in it>`; measured the same day, that appends
+to the same transcript rather than opening a second one. A per-tab directory,
+rather than the newest file in omp's own cwd-keyed store, is what keeps two tabs
+open on the same repository from resuming each other.
+
+**Why the state sits in the repository.** `~/.local/state/hai` is the composition's
+usual home for per-box state and is deliberately not synced; this is state that
+must cross. The two boxes share nine Syncthing folders, and the hai-os checkout
+is one of them, so `.hai-shared/terminals/` (gitignored) is carried to the Omarchy box
+along with omp's transcripts, and Claude Code's own transcripts already travel in
+`~/.claude/projects`. Resuming a tab on the other box therefore has something to
+read on both sides. `HAI_TERMINAL_STATE` moves the directory for anyone who does
+not want it there.
+
+**What this leaves open.** Both boxes write the same `sessions.json`, so running
+the cockpit on both at once can produce a Syncthing conflict on that one file; it
+is a record of intent, small, and the loser of an mtime race costs one tab. omp's
+transcripts now live inside a synced folder and will grow there. Neither is worth
+a lock today, and both are visible the moment they bite.
+
+**Who:** the owner: terminals that come back after a restart, on either box.
+
+
+## D.34 — omp's transcripts cross the boxes through an allowlist, and nothing else under `~/.omp` does
+
+**2026-09-17.** Resuming a coding tab on the other box only works if the
+transcript is there to resume from. Claude Code's already travels, because
+`~/.claude/projects` is a Syncthing folder. omp's did not: `~/.omp` was not
+shared at all, and could not simply be shared, because the same directory holds
+omp's credential vault (`config.yml`, `agent.db`, both `0600` among
+world-readable neighbours) and several live SQLite databases (`history.db` and
+its `-wal`, `models.db`). Syncing a live `.db` either drops what sits in its
+`-wal` or pairs a synced half with a mismatched one — the standing
+`~/.levain/.levain/memory.db` problem, and the reason `~/.openjarvis` has shared
+nothing but `config.toml` since it was added.
+
+`~/.omp` is therefore a ninth Syncthing folder (`dot-omp`, `sendreceive`, both
+boxes) whose `.stignore` is a **fail-closed allowlist**: four negated patterns
+naming `agent/sessions` and `profiles/*/agent/sessions`, then `**`. A denylist
+was rejected on the ground that it only stops what someone remembered to name,
+so the next secret file or database omp ships would sync by default; an
+allowlist excludes anything new until a person adds it on purpose.
+
+**The pattern order is load-bearing.** Syncthing stops at the first matching
+pattern and only descends into an ignored directory when a negation that
+appears *earlier* forces it to, so putting the `**` first would make every
+include below it dead code and sync nothing. Checked on this box after the
+folder was added: the session `.jsonl` is in the index at its real size, while
+`config.yml` and `agent/agent.db` have no record at all.
+
+**What this leaves open.** The transcripts grow inside a synced folder, and a
+session written on both boxes at once is the usual Syncthing conflict rather
+than anything smarter. Both are visible the moment they bite.
+
+**Who:** the owner: "all these things need sharing ... omp too, the tokens is
+fine".
