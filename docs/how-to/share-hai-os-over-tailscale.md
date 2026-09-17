@@ -1,0 +1,561 @@
+# Sharing HAI OS over Tailscale with Forgejo
+
+Docs only — nothing here has been executed. Every command is written for a cold
+reader to run on the machine named in its heading, not run by the task that
+wrote this file. Facts were checked against live Tailscale and Forgejo
+documentation on 2026-09-17; the version numbers and config keys below are from
+that date, not from memory.
+
+The goal: the nine git repositories that make up HAI OS become pullable by a
+small number of trusted people, over a private network, without any of it
+touching the public internet — and without the code travelling through
+infrastructure belonging to anyone else.
+
+## The two machines
+
+| Name here | Tailscale name | Tailscale IP | Role |
+|---|---|---|---|
+| `omarchy` | `omarchy` | `100.64.0.2` | Arch workstation. Where the code is written. Syncthing device `DEVICE1`. |
+| `box1` | `my-laptop` | `100.64.0.1` | Ubuntu. Hosts Forgejo. Syncthing device `DEVICE2`. |
+
+Tailnet suffix: `example.ts.net`.
+
+## The shape
+
+Forgejo listens on `127.0.0.1:3000` on `box1` and is not reachable on any
+network interface. `tailscale serve` fronts it with real HTTPS on the box's
+Tailscale name, on port 443. The tailnet access policy then permits exactly two
+things: the owner's own devices talking to each other on any port, and
+collaborators reaching port 443 on `box1` and nothing else, anywhere.
+
+Three independent layers have to fail before anything leaks: the Tailscale
+policy, the `serve` proxy, and Forgejo's own bind address. That redundancy is
+deliberate — each layer is one config line away from being wrong.
+
+---
+
+## Part 1 — Tailscale
+
+### 1.1 Rename the server node first
+
+Before enabling HTTPS certificates, rename `my-laptop` to something
+neutral, such as `git`, in the admin console under **Machines**.
+
+The reason is not cosmetic. Enabling HTTPS on a tailnet issues a Let's Encrypt
+certificate for the machine's name, and every certificate ever issued is
+recorded permanently in public Certificate Transparency logs. Tailscale's own
+documentation warns against enabling HTTPS when machine names contain sensitive
+information. The tailnet suffix (`example`) is a random string that reveals
+nothing, but `my-laptop` publishes a first name and a laptop model to a
+permanent public record. `git.example.ts.net` publishes nothing.
+
+Do this before the certificate is issued. Renaming afterwards does not retract
+the log entry.
+
+### 1.2 The access policy
+
+Admin console → **Access controls**. This replaces the file entirely.
+
+```json
+{
+  "hosts": {
+    "forgejo": "100.64.0.1"
+  },
+
+  "groups": {
+    "group:owner":  ["owner@github"],
+    "group:collab": ["REPLACE-WITH-REAL-LOGIN"]
+  },
+
+  "grants": [
+    // The owner's own devices reach each other on every port.
+    // This is the grant that keeps Syncthing working between the two boxes.
+    { "src": ["group:owner"], "dst": ["*"], "ip": ["*"] },
+
+    // Every other member reaches only devices they themselves own.
+    // Never widen this to "dst": ["*"] — invited users land in
+    // autogroup:member exactly like the owner does.
+    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"] },
+
+    // Collaborators: the git server over HTTPS. Nothing else, nowhere else.
+    { "src": ["group:collab"],     "dst": ["forgejo"], "ip": ["tcp:443"] },
+    { "src": ["autogroup:shared"], "dst": ["forgejo"], "ip": ["tcp:443"] }
+  ],
+
+  // An empty ssh block denies Tailscale SSH everywhere. Stated rather than
+  // omitted so that an audit of this file finds an answer, not a silence.
+  "ssh": []
+}
+```
+
+Tailscale denies by default, so there is no rule to write for everything that
+is not listed. Both collaborator grants are present because a tailnet user
+invite and a node-share link produce different sources: invited users become
+`group:collab` members, people who accept a share link become
+`autogroup:shared`. Whichever route was used, one grant applies and the other
+is inert.
+
+Two notes on what is deliberately absent:
+
+**No tags.** An earlier draft tagged `box1` with `tag:forgejo`. Tagging
+transfers ownership of a node from the user to the tailnet, which would remove
+`box1` from the owner's own devices — and then `box1` could no longer open a
+connection back to `omarchy`, because no grant would name it as a source.
+Syncthing needs that return path. Tags are correct for single-purpose servers;
+`box1` is a laptop and a git server at once, so a host alias pinned to its
+Tailscale IP is the right tool. The alias must be updated if the node is ever
+deleted and re-added to the tailnet, since that reassigns the IP.
+
+**Port 3000 is not granted.** Collaborators reach 443 only. Forgejo's own port
+is never exposed to the tailnet at all — see 2.2.
+
+### 1.3 HTTPS and the proxy, on box1
+
+Enable MagicDNS and HTTPS certificates in the admin console under **DNS**, then
+on `box1`:
+
+```sh
+tailscale serve --bg --https=443 localhost:3000
+```
+
+`--bg` is load-bearing. Without it the proxy configuration does not survive a
+reboot or a Tailscale restart, and has to be re-entered by hand.
+
+Do not set `--shields-up` on this machine. It blocks all inbound connections
+from other tailnet devices, which is precisely what `serve` needs to accept.
+
+### 1.4 Verify
+
+On `box1`:
+
+```sh
+tailscale funnel status     # must read "tailnet only" — this is the proof that
+                            # nothing is published to the public internet
+ss -ltnp | grep 3000        # must show 127.0.0.1:3000, never 0.0.0.0:3000
+```
+
+From `omarchy`:
+
+```sh
+curl -sI https://git.example.ts.net/     # expect 200 with a valid certificate
+```
+
+---
+
+## Part 2 — Forgejo on box1
+
+### 2.1 Version and install method
+
+Use the **LTS release, v15.0.8** (supported to 2027-07-15) rather than current
+stable v16.0.4 (supported to 2026-10-29). Stable takes a new minor roughly every
+seven weeks; LTS takes backports only. This machine is not going to be
+babysitted weekly.
+
+Ubuntu ships no official Forgejo package. Install the official binary with a
+systemd unit rather than Docker: the only route into this box is Tailscale, so
+Docker's daemon and extra network layer would add attack surface and another
+thing to reason about for no benefit at this scale.
+
+```sh
+# system user
+sudo adduser --system --shell /bin/bash --gecos 'Git Version Control' \
+  --group --disabled-password --home /home/git git
+
+# data and config directories
+sudo mkdir /var/lib/forgejo
+sudo chown git:git /var/lib/forgejo && sudo chmod 750 /var/lib/forgejo
+sudo mkdir /etc/forgejo
+sudo chown root:git /etc/forgejo && sudo chmod 770 /etc/forgejo
+
+# binary — download the v15.0.8 asset plus its .asc and .sha256 from
+# https://codeberg.org/forgejo/forgejo/releases and verify both before this step
+sudo cp forgejo-15.0.8-linux-amd64 /usr/local/bin/forgejo
+sudo chmod 755 /usr/local/bin/forgejo
+
+# service
+sudo wget -O /etc/systemd/system/forgejo.service \
+  https://codeberg.org/forgejo/forgejo/raw/branch/forgejo/contrib/systemd/forgejo.service
+sudo systemctl daemon-reload
+sudo systemctl enable forgejo.service
+```
+
+Before starting it, check that nothing on `box1` already holds port 3000
+(`ss -ltnp | grep 3000`). The v0.3 prototype in `nexus` claims 3001 and 3002 and
+3000 sits next to them. If it is taken, use `18705` — inside the block
+`RULES.md` already reserves for HAI services — and change `HTTP_PORT` and the
+`serve` command together.
+
+### 2.2 The configuration
+
+`/etc/forgejo/app.ini`, owned `root:git`, mode `640`.
+
+```ini
+[server]
+PROTOCOL   = http
+DOMAIN     = git.example.ts.net
+ROOT_URL   = https://git.example.ts.net/
+HTTP_ADDR  = 127.0.0.1
+HTTP_PORT  = 3000
+DISABLE_SSH      = true
+START_SSH_SERVER = false
+OFFLINE_MODE     = true
+LFS_START_SERVER = false
+```
+
+Four of those deserve an explanation, because getting them wrong is how this
+setup fails quietly rather than loudly.
+
+`PROTOCOL = http` with `ROOT_URL = https://...` is correct and is not a
+contradiction. `tailscale serve` terminates TLS and forwards plain HTTP to
+localhost, so Forgejo speaks HTTP on the wire. But `ROOT_URL` is what Forgejo
+uses to build every link, every clone URL and every CSRF check, and it must
+match exactly what a user types into a browser. Users type `https://` on port
+443. A `ROOT_URL` of `http://...:3000/` would produce broken clone URLs and
+failing CSRF validation from the first page load.
+
+`HTTP_ADDR = 127.0.0.1` rather than the Tailscale IP. Binding to the Tailscale
+address would make Forgejo directly reachable on port 3000 by anyone on the
+tailnet. The access policy in 1.2 already denies that, but a bind to localhost
+means the policy is not the only thing standing in the way. The proxy runs on
+the same machine, so localhost is all it needs.
+
+`DISABLE_SSH = true` is a consequence of the access policy, not an independent
+preference. The policy grants collaborators `tcp:443` and nothing else, so port
+22 is unreachable for them regardless of what Forgejo offers. Leaving SSH
+clone URLs advertised would hand people a protocol that cannot work. Everyone
+authenticates over HTTPS with a personal access token as the password.
+
+`OFFLINE_MODE = true` stops Forgejo fetching anything from a CDN or an avatar
+service. No request leaves the box to render a page.
+
+```ini
+[database]
+DB_TYPE = sqlite3
+```
+
+SQLite is a supported production backend for Forgejo and defaults to WAL mode.
+At five users and under a hundred megabytes of git data, PostgreSQL would be a
+second service to patch and back up for no measurable benefit. Reconsider if
+Actions is ever turned on, since CI means heavier concurrent writes.
+
+```ini
+[security]
+INSTALL_LOCK       = true
+SECRET_KEY_URI     = file:/etc/forgejo/secret_key
+INTERNAL_TOKEN_URI = file:/etc/forgejo/internal_token
+PASSWORD_HASH_ALGO = pbkdf2
+MIN_PASSWORD_LENGTH = 12
+PASSWORD_COMPLEXITY = lower,upper,digit,spec
+DISABLE_GIT_HOOKS   = true
+DISABLE_WEBHOOKS    = true
+ONLY_ALLOW_PUSH_IF_GITEA_ENVIRONMENT_SET = true
+IMPORT_LOCAL_PATHS  = false
+GLOBAL_TWO_FACTOR_REQUIREMENT = all
+```
+
+Generate the two secrets rather than inventing them:
+
+```sh
+sudo -u git forgejo generate secret SECRET_KEY     > /etc/forgejo/secret_key
+sudo -u git forgejo generate secret INTERNAL_TOKEN > /etc/forgejo/internal_token
+sudo chmod 600 /etc/forgejo/secret_key /etc/forgejo/internal_token
+sudo chown git:git /etc/forgejo/secret_key /etc/forgejo/internal_token
+```
+
+`INSTALL_LOCK = true` closes the web installation wizard. An open installer on
+a reachable Forgejo is a complete takeover of the instance by whoever finds it.
+
+`DISABLE_GIT_HOOKS = true` blocks custom server-side git hooks. Those run
+arbitrary code as the `git` user and can be used to write directly to Forgejo's
+own database, including granting administrator rights.
+
+`GLOBAL_TWO_FACTOR_REQUIREMENT = all` forces every account to enrol TOTP or a
+WebAuthn key at next sign-in. **Save the recovery codes somewhere outside this
+machine when you enrol.** No SMTP relay is configured, so there is no
+email-based account recovery path — a lost second factor means repairing the
+database by hand.
+
+The entire `REVERSE_PROXY_*` block stays unset, and
+`ENABLE_REVERSE_PROXY_AUTHENTICATION` stays off. That feature treats an
+`X-WEBAUTH-USER` header as proof of identity, with no signature and no shared
+secret. It is safe only when a proxy is the single network path in and
+overwrites that header on every request. Anyone able to reach Forgejo directly
+could otherwise set the header themselves and log in as any user.
+
+```ini
+[service]
+DISABLE_REGISTRATION              = true
+REQUIRE_SIGNIN_VIEW               = true
+DEFAULT_KEEP_EMAIL_PRIVATE        = true
+DEFAULT_ALLOW_CREATE_ORGANIZATION = false
+ENABLE_NOTIFY_MAIL                = false
+DEFAULT_USER_VISIBILITY           = private
+DEFAULT_ORG_VISIBILITY            = private
+
+[repository]
+ENABLE_PUSH_CREATE_USER = false
+ENABLE_PUSH_CREATE_ORG  = false
+
+[picture]
+DISABLE_GRAVATAR        = true
+ENABLE_FEDERATED_AVATAR = false
+
+[log]
+MODE  = console
+LEVEL = Info
+LOGGER_ROUTER_MODE =
+
+[metrics]
+ENABLED = false
+```
+
+An empty `LOGGER_ROUTER_MODE` disables the per-request access log. (The key
+often quoted for this, `DISABLE_ROUTER_LOG`, does not exist in current Forgejo
+— it is a Gitea-era name.) Everything else goes to the journal:
+`journalctl -u forgejo`.
+
+### 2.3 Switching off what is not used
+
+```ini
+[packages]
+ENABLED = false
+
+[actions]
+ENABLED = false
+
+[mirror]
+ENABLED = false
+
+[oauth2]
+ENABLED = false
+
+[federation]
+ENABLED = false
+
+[api]
+ENABLE_SWAGGER = false
+
+[migrations]
+ALLOW_LOCALNETWORKS = false
+
+[webhook]
+ALLOWED_HOST_LIST = loopback
+```
+
+`[actions] ENABLED` defaults to **true** in current Forgejo. It is the one
+entry on this list that is on unless switched off, and it is the one most worth
+switching off while there is no CI: it is the path by which pushed repository
+content becomes executed code.
+
+`[migrations] ALLOW_LOCALNETWORKS = false` matters more than it looks. Repo
+import fetches a URL that the *server* resolves, which makes it a
+server-side-request-forgery primitive: a user could otherwise ask Forgejo to
+fetch an address on the tailnet or the local network and report what came back.
+A residual remains — `ALLOWED_DOMAINS` is blank, which permits any public
+domain as an import source. That is acceptable here because every account is
+created by hand for someone trusted, but it is the loosest setting in this file
+and worth revisiting if the user list ever grows.
+
+---
+
+## Part 3 — Accounts
+
+### 3.1 The admin
+
+```sh
+sudo -u git forgejo migrate --config /etc/forgejo/app.ini
+
+sudo -u git forgejo admin user create \
+  --config /etc/forgejo/app.ini \
+  --username alexandre \
+  --email <your-address> \
+  --random-password \
+  --must-change-password=false \
+  --admin
+```
+
+The generated password is printed once. Store it before the terminal scrolls.
+
+Forgejo has no scoped administrator role: `is_admin` is a single global bit,
+site administrator or not. The way to limit blast radius is therefore to keep
+this flag on exactly one account and express everything else through teams.
+
+### 3.2 The other people
+
+With registration disabled there is no self-service signup or email invite —
+the administrator creates each account directly:
+
+```sh
+sudo -u git forgejo admin user create --config /etc/forgejo/app.ini \
+  --username <name> --email <email> --random-password --must-change-password
+```
+
+Hand the generated password over out of band, once. They change it on first
+login and enrol a second factor at the same time.
+
+### 3.3 Org and team
+
+Create one organisation (`hai`) and add the nine repositories to it. The
+automatic **Owners** team has full administrative access to every repository —
+keep it to yourself alone.
+
+Create one further team, `devs`, and set its permissions per unit:
+
+| Unit | Access |
+|---|---|
+| Code | Write |
+| Issues | Write |
+| Pull Requests | Write |
+| Releases | Read |
+| Wiki | Write |
+| Packages | No access |
+| Actions | No access |
+
+Add the collaborators to `devs` and add the repositories they should see. A
+repository that should stay private to you is simply never added to the team.
+Do not give the team Admin-level access instead: that grants every unit at once
+and disables the per-unit control above.
+
+For anything automated that only needs to clone one repository — a backup job,
+a build machine — use a per-repository **deploy key** rather than a personal
+access token. A token carries everything its owner can reach; a deploy key
+carries one repository, read-only unless explicitly granted write.
+
+---
+
+## Part 4 — Moving the nine repositories
+
+The repositories are `hai-os` itself plus the eight that live inside it with
+their own histories: `EvolveJarvis`, `hai-context`, `hai-hands`, `hai-research`,
+`hai-senses`, `hai-surface`, `hai-texting`, `hai-voice`.
+
+The whole tree is 7.6 GB on disk, but that is virtual environments and model
+weights. The git content is about 85 MB, and 81 MB of that is the EvolveJarvis
+fork's history. Forgejo will carry all of it comfortably.
+
+`ENABLE_PUSH_CREATE_*` is off, so each repository is created deliberately
+first — through the web interface, or with the admin's token against the API.
+Then, from `omarchy`:
+
+```sh
+cd ~/Documents/GitHub/hai-os
+for r in . EvolveJarvis hai-context hai-hands hai-research \
+         hai-senses hai-surface hai-texting hai-voice; do
+  name=$([ "$r" = "." ] && echo hai-os || echo "$r")
+  git -C "$r" remote add forgejo \
+    "https://git.example.ts.net/hai/$name.git"
+  git -C "$r" push forgejo --all && git -C "$r" push forgejo --tags
+done
+```
+
+Authentication is the personal access token as the password, scoped to
+`repository` read/write — not `all`.
+
+`EvolveJarvis` already has two remotes (`origin` pointing at the upstream
+OpenJarvis project, `upstream` likewise). Adding `forgejo` as a third is fine
+and changes nothing about the existing ones.
+
+---
+
+## Part 5 — What Syncthing still carries
+
+Forgejo replaces one of the eight Syncthing folders, and only the tracked
+contents of that one. This is worth being precise about, because "move to git"
+sounds like it retires Syncthing and it does not.
+
+| Syncthing folder | After Forgejo |
+|---|---|
+| `hai-os` | Tracked files move to git. The folder itself still syncs everything git ignores. |
+| `models` | Stays. Model weights do not belong in git. |
+| `dot-claude`, `dot-levain`, `dot-openjarvis`, `dot-config-nvim` | Stay. Not git repositories. |
+| `HAI`, `conductor` | Stay. |
+
+Inside the `hai-os` tree specifically, git will not carry: every `.venv`
+(rebuilt per machine, and the bulk of the 7.6 GB), the whisper and llama model
+files, `local.env` and every other `*.env`, `.hai-shared/`, the generated
+`.codegraph/` index, and `EvolveJarvis`'s `PATCHES.md` and `PROGRESS.md` — which
+are gitignored there and exist on both machines only because Syncthing carries
+them.
+
+So Syncthing goes from eight folders to eight folders carrying less. Retiring it
+entirely is a separate piece of work and a separate decision: model weights
+would move to a periodic `rsync` over the tailnet, `~/.claude` would need to
+become its own repository, and virtual environments would stop being synced at
+all and simply be rebuilt on each machine.
+
+### Pinning Syncthing to the tailnet
+
+Independent of Forgejo, and worth doing regardless. Syncthing is currently
+configured with `listenAddress = default`, global announce on, relaying on and
+NAT traversal on — which means the two machines find each other through
+Syncthing's public discovery servers, may move data through third-party relay
+servers, and have opened a port on the router by UPnP. The traffic is encrypted
+and device-authenticated throughout, so this is an exposure of metadata and a
+dependency on other people's infrastructure rather than a hole. It is still the
+loosest part of the current setup.
+
+On both machines, in the web interface at `http://127.0.0.1:8384`:
+
+| Setting | On omarchy | On box1 |
+|---|---|---|
+| Listen address | `tcp://100.64.0.2:22000` | `tcp://100.64.0.1:22000` |
+| Other device's address | `tcp://100.64.0.1:22000` | `tcp://100.64.0.2:22000` |
+| Global discovery | off | off |
+| Local discovery | off | off |
+| Relaying | off | off |
+| NAT traversal | off | off |
+
+**Do this in two passes.** First set only the static device addresses on both
+machines and confirm the two still connect. Only then switch off discovery,
+relaying and NAT traversal. Changing everything at once, on one machine, while
+the other is offline, removes every fallback path the two have for finding each
+other — and the repair has to happen by hand on both.
+
+The trade being accepted: Syncthing now requires Tailscale to be up on both
+ends. Two machines on the same physical network with no tailnet will no longer
+sync.
+
+---
+
+## Part 6 — Backups
+
+```sh
+sudo -u git forgejo dump --config /etc/forgejo/app.ini \
+  -f /var/backups/forgejo/forgejo-$(date +%F).zip --skip-log
+```
+
+The dump contains the database, the git repositories, LFS data, attachments,
+avatars and the custom directory. It does **not** contain `app.ini`, nor the
+`secret_key` and `internal_token` files. Back those up separately — losing
+`SECRET_KEY` makes stored two-factor secrets unrecoverable, and a dump without
+it will not restore into a working instance.
+
+As a cron entry for the `git` user:
+
+```
+0 3 * * * forgejo dump -c /etc/forgejo/app.ini -f /var/backups/forgejo/forgejo-$(date +\%F).zip --skip-log
+```
+
+A dump that has never been restored is a hypothesis. Restore one into a throwaway
+directory once, before trusting the schedule.
+
+---
+
+## Open questions this file does not answer
+
+**The git server is a laptop.** `box1` was offline for a day at the time of
+writing. Collaborators can only fetch while it is awake and on the tailnet, and
+that will be the first complaint. Either stop it suspending (disable
+suspend-on-lid, `systemd-inhibit`) or move Forgejo to something always on.
+Nothing else in this document fixes that.
+
+**There is a dead `tailscale serve` on omarchy**, publishing port 443 to the
+tailnet and proxying to `127.0.0.1:8471`, where nothing listens and which no
+file in this repository references. `tailscale serve reset` on `omarchy`
+clears it. Left undone pending a decision on what it was for.
+
+**Seat count.** Adding collaborators as tailnet users consumes user seats,
+which the free Personal plan limits. Check the **Users** page in the admin
+console before assuming four invitations will land. Node sharing, the
+alternative, has no such cost and scopes guests to a single machine
+automatically — it was considered and not chosen.
