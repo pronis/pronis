@@ -1369,7 +1369,7 @@ only.
 **Facts established against the real binary** (Claude Code 2.1.272), not from
 docs: the hook runs concurrently with the terminal dialog; whichever answers
 first wins, and a hook decision closes the dialog while a terminal answer kills
-the hook (which is why the hook withdraws its row on SIGTERM); it never fires
+the hook (which is why the hook withdraws its row on SIGTERM — no longer true on 2.1.274, see D.38); it never fires
 under `bypassPermissions`; printing no decision leaves the normal dialog in
 charge, which is what every failure path in the hook does.
 
@@ -2082,3 +2082,41 @@ correct now; the model on the local tier is not up to the lane
 (`background/tiers.toml`, `local`), and its judge is the same 4B.
 
 **Who:** the owner, asked which of three fixes to take: "do 1".
+
+## D.38 — A parked permission row is retired by the tool call, not by the hook being killed
+
+**2026-09-18.** D.29 built the Claude Code relay on one verified fact: a
+terminal answer kills the waiting hook, whose SIGTERM handler withdraws the
+parked row, so the orb's card goes away with the dialog. On Claude Code 2.1.274
+that is no longer true. A prompt parked at 09:30:53 was answered in the
+terminal, the tool ran within seconds, and the hook was still polling
+`/v1/approvals/89c7910ba349` fifty minutes later — one GET a second — with the
+amber card still on the orb over a dialog that had been gone the whole time.
+Nothing was broken in the card, the queue or the answer path: the row really was
+still pending, because the only thing that ever retired it was a signal that
+stopped being sent.
+
+**The rule now:** the hook does not rely on being killed. It writes the parked
+row's id to `$XDG_STATE_HOME/hai/claude-approvals/<session_id>/<tool_use_id>`
+and clears it on every exit, and the same file run as `--sweep` retires what is
+left: `PostToolUse` / `PostToolUseFailure` withdraw the row named by that exact
+`tool_use_id` — the call ran, so its dialog is gone — and `Stop` /
+`StopFailure` withdraw everything the session has left parked, because no
+dialog can still be open once the turn has ended. A sibling dialog's row is
+left alone, which is why the key is the tool call and not the session.
+
+**Why not the clock.** The row's own hour-long TTL already bounds this, and
+shortening it was the smaller change. It was rejected: the TTL is what holds a
+genuine question on screen while he is away from the desk, and a question that
+expires in five minutes is a relay that drops what he stepped out to think
+about. The signal that a dialog closed is the call that ran or the turn that
+ended, and both are hooks Claude Code already fires.
+
+**What it costs.** The withdraw is best-effort, as before: a sweep against an
+engine that is down leaves the row to its TTL, which is the behaviour this
+replaced, never a worse one. An orphaned hook that is already polling exits on
+its own once the sweep withdraws the row out from under it, so nothing has to
+find and kill it.
+
+**Who:** the owner, reporting the card that stayed on the orb after he had
+answered; the seam was read afterwards.

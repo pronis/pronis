@@ -5,8 +5,12 @@ cockpit's `claude` terminal by `claude_hooks.json`). Claude Code runs it at the
 moment it shows its permission dialog, and keeps that dialog on screen while
 the hook waits, so the question can be answered from two places:
 
-* the terminal, as always — Claude Code then kills this process, which
-  withdraws the parked row so the orb's card goes away with it;
+* the terminal, as always — Claude Code kills this process where it can,
+  which withdraws the parked row so the orb's card goes away with it. It does
+  not always kill it (2.1.274 leaves the hook polling an answered dialog), so
+  the row is also keyed on disk and swept by `--sweep`, wired into
+  `PostToolUse` and `Stop`: the call that ran, or the turn that ended, is what
+  says the question is closed;
 * the orb or the cockpit — this process sees the row resolved and answers the
   dialog on the owner's behalf: approved allows, denied denies with the owner's
   message (or a plain one) as what Claude is told.
@@ -38,6 +42,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -61,6 +66,33 @@ WAIT_S = float(os.environ.get("HAI_APPROVAL_WAIT_S", str(55 * 60)))
 PLAIN_DENIAL = "The owner denied this from HAI OS."
 #: Dialogs whose answer is more than yes or no: announced, never parked.
 TERMINAL_ONLY = frozenset({"AskUserQuestion", "ExitPlanMode"})
+#: Where a parked row is remembered while its dialog is up, so `--sweep` can
+#: retire it when the dialog closes without this process being killed. Per box,
+#: never synced: a row is only live on the machine whose engine holds it.
+STATE_DIR = Path(
+    os.environ.get("HAI_APPROVAL_STATE_DIR")
+    or (Path(os.environ.get("XDG_STATE_HOME", "~/.local/state")).expanduser()
+        / "hai" / "claude-approvals")
+).expanduser()
+
+
+def _safe(value: object) -> str:
+    """One path segment out of an id the hook was handed, or "" for anything else."""
+    text = str(value or "")
+    return text if text and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", text) else ""
+
+
+def marker(event: dict, action_id: str) -> Path | None:
+    """The file that says "this row belongs to that tool call", or None.
+
+    Named for the tool call rather than the row: `PostToolUse` carries the same
+    `tool_use_id` back, so the sweep retires exactly the question that was
+    answered and leaves a sibling dialog's row parked.
+    """
+    session = _safe(event.get("session_id"))
+    if not session:
+        return None
+    return STATE_DIR / session / f"{_safe(event.get('tool_use_id')) or action_id}"
 
 
 def call(method: str, path: str, token: str, body: dict | None = None) -> dict:
@@ -109,7 +141,54 @@ def point_at_terminal(event: dict) -> None:
         pass  # no notifier on this box: the dialog is still on screen
 
 
+def sweep() -> int:
+    """`PostToolUse` / `Stop`: retire rows whose dialog is gone.
+
+    Claude Code does not reliably kill the waiting hook when the owner answers
+    in the terminal, and an orphan left polling keeps a card on the orb for the
+    row's whole hour. The call that ran names its own `tool_use_id`; the end of
+    a turn retires whatever is left, because no dialog can still be open then.
+    """
+    try:
+        event = json.load(sys.stdin)
+    except ValueError:
+        return 0
+    if not isinstance(event, dict):
+        return 0
+    session = _safe(event.get("session_id"))
+    if not session:
+        return 0
+    folder = STATE_DIR / session
+    ends_turn = str(event.get("hook_event_name") or "").startswith("Stop")
+    one = _safe(event.get("tool_use_id"))
+    if not one and not ends_turn:
+        return 0  # a tool call that does not name itself retires nothing
+    try:
+        trails = sorted(folder.iterdir()) if ends_turn else [folder / one]
+    except OSError:
+        return 0
+    try:
+        token = TOKEN_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return 0
+    for trail in trails:
+        try:
+            action_id = trail.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        trail.unlink(missing_ok=True)
+        if not action_id or not token:
+            continue
+        try:
+            call("POST", f"/v1/approvals/{action_id}/withdraw", token)
+        except (OSError, ValueError, urllib.error.URLError):
+            pass  # the row still expires on the engine's own clock
+    return 0
+
+
 def main() -> int:
+    if "--sweep" in sys.argv[1:]:
+        return sweep()
     try:
         event = json.load(sys.stdin)
     except ValueError:
@@ -133,8 +212,23 @@ def main() -> int:
     except (OSError, ValueError, KeyError, urllib.error.URLError):
         return 0
     poll = str(parked.get("poll") or f"/v1/approvals/{action_id}")
+    trail = marker(event, action_id)
+    try:
+        if trail is not None:
+            trail.parent.mkdir(parents=True, exist_ok=True)
+            trail.write_text(action_id, encoding="utf-8")
+    except OSError:
+        trail = None  # no trail is a card that waits out its TTL, never a failed call
+
+    def forget() -> None:
+        try:
+            if trail is not None:
+                trail.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def withdraw(*_: object) -> None:
+        forget()
         try:
             call("POST", f"/v1/approvals/{action_id}/withdraw", token)
         except (OSError, ValueError, urllib.error.URLError):
@@ -157,6 +251,7 @@ def main() -> int:
         status = row.get("status")
         if status == "pending":
             continue
+        forget()  # answered, denied or expired: the row is the engine's now
         if status == "approved":
             decision("allow")
         elif status == "denied":

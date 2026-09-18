@@ -207,3 +207,88 @@ def test_an_answer_in_the_terminal_withdraws_the_card(token_file: Path) -> None:
         assert "POST /v1/approvals/r1/withdraw" in engine.paths()
     finally:
         engine.server.shutdown()
+
+
+PARKED = {**PROMPT, "session_id": "s1", "tool_use_id": "toolu_01"}
+
+
+def sweep(url: str, token_file: Path, state: Path, event: dict) -> Engine | None:
+    """`--sweep` as a hook runs it, against the same stub engine."""
+    proc = subprocess.Popen(
+        [sys.executable, str(HOOK), "--sweep"], stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        env={"HAI_POLICY_URL": url, "HAI_CLAUDE_TOKEN_FILE": str(token_file),
+             "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin"},
+    )
+    proc.stdin.write(json.dumps(event))
+    proc.stdin.close()
+    assert proc.wait(timeout=10) == 0, proc.stderr.read()
+    assert proc.stdout.read().strip() == "", "a sweep decides nothing"
+    return None
+
+
+def test_a_parked_row_is_remembered_under_its_tool_call(token_file: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    engine = Engine([{"status": "pending"}])
+    env_proc = None
+    try:
+        env_proc = subprocess.Popen(
+            [sys.executable, str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+            env={"HAI_POLICY_URL": engine.url, "HAI_CLAUDE_TOKEN_FILE": str(token_file),
+                 "HAI_APPROVAL_POLL_S": "0.02", "HAI_APPROVAL_WAIT_S": "30",
+                 "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin"},
+        )
+        env_proc.stdin.write(json.dumps(PARKED))
+        env_proc.stdin.close()
+        trail = state / "s1" / "toolu_01"
+        for _ in range(250):
+            if trail.exists():
+                break
+            time.sleep(0.02)
+        assert trail.read_text().strip() == "r1"
+
+        # The call ran, so the dialog is gone: the orphaned hook never saw it.
+        sweep(engine.url, token_file, state,
+              {"hook_event_name": "PostToolUse", "session_id": "s1",
+               "tool_use_id": "toolu_01", "tool_name": "Bash"})
+        assert "POST /v1/approvals/r1/withdraw" in engine.paths()
+        assert not trail.exists()
+    finally:
+        if env_proc is not None:
+            env_proc.kill()
+            env_proc.wait(timeout=10)
+        engine.server.shutdown()
+
+
+def test_a_sweep_leaves_a_sibling_dialogs_row_parked(token_file: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state" / "s1"
+    state.mkdir(parents=True)
+    (state / "toolu_01").write_text("r1")
+    (state / "toolu_02").write_text("r2")
+    engine = Engine([{"status": "pending"}])
+    try:
+        sweep(engine.url, token_file, tmp_path / "state",
+              {"hook_event_name": "PostToolUse", "session_id": "s1", "tool_use_id": "toolu_01"})
+        assert engine.paths() == ["POST /v1/approvals/r1/withdraw"]
+        assert (state / "toolu_02").exists()
+
+        # The turn ended: nothing can still be on screen, so the rest goes too.
+        sweep(engine.url, token_file, tmp_path / "state",
+              {"hook_event_name": "Stop", "session_id": "s1"})
+        assert "POST /v1/approvals/r2/withdraw" in engine.paths()
+        assert list(state.iterdir()) == []
+    finally:
+        engine.server.shutdown()
+
+
+def test_a_sweep_with_nothing_parked_asks_nobody(token_file: Path, tmp_path: Path) -> None:
+    engine = Engine([{"status": "pending"}])
+    try:
+        for event in ({"hook_event_name": "Stop", "session_id": "s1"},
+                      {"hook_event_name": "Stop", "session_id": "../../etc"},
+                      {"hook_event_name": "PostToolUse", "session_id": "s1"}):
+            sweep(engine.url, token_file, tmp_path / "state", event)
+        assert engine.hits == []
+    finally:
+        engine.server.shutdown()
