@@ -19,6 +19,54 @@ cd ~/Documents/GitHub/hai-os
 Everything below is run from that directory. The other nine repos are not
 cloned by hand — the installer does it in step 3.
 
+### If the repositories are hosted on someone else's machine
+
+HAI OS can be served from a private Forgejo instance reachable only over a
+Tailscale network, which is how the author shares it. In that case the person
+running the server owes you three things before you start: an invitation to the
+Tailscale network, an account on the Forgejo instance, and the address the
+instance answers on (for this composition,
+`https://hai.example.ts.net/hai`).
+
+Accept the invitation, install Tailscale on your own machine and bring it up.
+Confirm you can reach the server before going further, since every step below
+depends on it:
+
+```sh
+curl -sI https://hai.example.ts.net/ | head -1
+```
+
+A `HTTP/2 200` or a redirect to a login page both mean the network is working.
+Anything else — a hang, `Could not resolve host`, or `Connection refused` —
+means the network is not, and no amount of retrying the clone will help.
+
+The repositories are private, so git asks for a username and password on each
+one, and the installer clones eight of them without stopping to let you type.
+Store the credential once instead, before anything clones:
+
+```sh
+git config --global credential.helper store
+git clone https://hai.example.ts.net/hai/hai-os.git ~/Documents/GitHub/hai-os
+```
+
+That first clone is the one that prompts. Give your Forgejo username and, as
+the password, an access token generated in the web interface under
+**Settings → Applications** — not your login password. Every later clone and
+fetch reuses it silently. The token is written in plain text to
+`~/.git-credentials`, so the file should be readable only by you (`chmod 600`).
+
+Finally, tell the installer where the repositories live. Without this it looks
+for them on GitHub, where they are not published:
+
+```sh
+export HAI_GIT_BASE=https://hai.example.ts.net/hai
+```
+
+Keep that variable set for the rest of this page. One thing to expect: the
+server is a laptop rather than a machine that is always on, so clones and
+fetches only work while it is awake and connected. A failure at three in the
+morning is usually that, not a broken setup.
+
 ## 2. See what the installer will do
 
 ```sh
