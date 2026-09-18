@@ -70,6 +70,52 @@ Verified on the machine after install: the service is `active`, it listens on
 `127.0.0.1:18705` and not `0.0.0.0`, `curl` returns 200, and the journal has no
 error or warning lines.
 
+### Second pass, 2026-09-18
+
+The instance is serving. What changed from the recipe on this pass:
+
+**Two-factor authentication is not enforced yet.**
+`GLOBAL_TWO_FACTOR_REQUIREMENT` was set to `all` during the install, and that
+setting refuses every API request from an account that has not enrolled a TOTP
+device, including requests made with a valid token. Nothing could be created
+through the API until it was relaxed, so it is `none` for now. Turning it back
+on is a one-line edit followed by a service restart, and should happen before
+anyone other than the owner has an account:
+
+```ini
+GLOBAL_TWO_FACTOR_REQUIREMENT = all
+```
+
+Enrol the owner's own device in the web interface first, or the same lock
+applies to him.
+
+**A certificate has to be requested once for a renamed node.** After the rename
+to `hai`, `tailscale serve` answered TLS handshakes with `tlsv1 alert internal
+error` because no certificate existed for the new name. One `tailscale cert
+hai.example.ts.net` fixed it permanently. That command also writes a copy of
+the certificate and its private key into the working directory; delete both,
+the proxy keeps its own copy.
+
+**Both services share port 443 by name, not by number.** Forgejo is published
+at `https://hai.example.ts.net/` and the hyperscope development server moved
+to `https://hai.example.ts.net:8443/`. A `serve` entry created under the old
+machine name still appears in `tailscale serve status` pointing at
+`my-laptop`; that name no longer resolves, so the entry is inert, but it
+is untidy and only `tailscale serve reset` clears it, which would remove the
+two working entries as well.
+
+**The nine repositories are pushed.** They live in a private organisation
+called `hai`, and every one of them was verified afterwards by comparing the
+commit at `main` on the server against the local one. The eight sidecars are
+directories inside the `hai-os` checkout, not siblings of it, which is worth
+knowing before copying the push loop below.
+
+**Pushing from this machine uses git's credential store.** A scoped access
+token (`write:organization`, `write:repository`, `write:user`) sits in
+`~/.git-credentials` at mode 600, and `credential.helper=store` is set
+globally. Revoking it is a matter of deleting the line and deleting the token
+in the web interface under **Settings → Applications**.
+
 ---
 
 ## Part 1 — Tailscale
