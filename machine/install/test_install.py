@@ -160,6 +160,35 @@ def test_a_forgejo_origin_is_renamed_and_a_foreign_one_is_not(box: dict) -> None
     assert f"would: git -C {theirs} fetch --quiet origin evolve" in out
 
 
+def test_the_installer_says_whether_forgejo_accepts_a_push(box: dict, tmp_path: Path) -> None:
+    """Write access is invisible until something pushes, and the first push is the
+    sync timer's a quarter of an hour later — so install.sh asks while someone is
+    still watching, and says where to mint a better token when the answer is no."""
+    bare = tmp_path / "bare.git"
+    subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(bare)], check=True)
+    make_checkouts(box)
+    repo = box["repos"] / "hai-context"
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True,
+                                    capture_output=True, text=True)
+    git("remote", "add", "forgejo", str(bare))
+    git("add", "pyproject.toml")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first")
+    git("branch", "--move", "main")
+    git("push", "--quiet", "forgejo", "main")
+
+    out = install(box).stdout
+    assert "forgejo accepts a push from this box" in out
+    # And the one line that turns the sync on, which nothing else enables.
+    assert "systemctl --user enable --now hai-git-sync.timer" in out
+
+    # A read-only token is a remote that fetches and refuses the push, so the
+    # push URL alone is broken here — a broken fetch URL would stop step 2 first.
+    git("remote", "set-url", "--push", "forgejo", str(tmp_path / "gone.git"))
+    out = install(box).stdout
+    assert "forgejo refuses a push from this box" in out
+    assert "user/settings/applications" in out
+
+
 def test_real_run_installs_the_whole_box_then_says_unchanged(
     box: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:

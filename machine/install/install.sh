@@ -163,6 +163,7 @@ for entry in $REPO_LIST; do
   else
     remote=origin
   fi
+  if [ "$remote" = forgejo ]; then PUSH_PROBE="${PUSH_PROBE:-$dir}"; fi
   if ! git -C "$dir" remote get-url "$remote" >/dev/null 2>&1; then
     # The checkouts on the owner's boxes are carried by Syncthing and have no
     # remote to fetch from — their content is already whatever the other box has.
@@ -178,6 +179,28 @@ done
 if ! git -C "$ROOT" remote get-url forgejo >/dev/null 2>&1 \
    && [ "$(git -C "$ROOT" remote get-url origin 2>/dev/null)" = "$GIT_BASE/hai-os.git" ]; then
   run "git -C $ROOT remote rename origin forgejo"
+fi
+
+# Whether the server accepts a push from this box is invisible until something
+# pushes, and the first push is the sync timer's, fifteen minutes after everyone
+# has stopped watching — so ask now. `push --dry-run` sends no objects and still
+# runs the server's receive-pack authorization, which is the part a read-only
+# access token fails. A server that does not answer is the ordinary case (it is
+# a laptop) and never fails the install.
+if [ "$DRY" = 0 ] && [ -n "${PUSH_PROBE:-}" ]; then
+  probe_out="$(GIT_TERMINAL_PROMPT=0 git -C "$PUSH_PROBE" push --dry-run forgejo HEAD 2>&1)" && probe=0 || probe=$?
+  dashboard="$(git -C "$PUSH_PROBE" remote get-url forgejo | sed 's|/[^/]*/[^/]*$||')/user/settings/applications"
+  if [ "$probe" = 0 ]; then
+    note "forgejo accepts a push from this box — the sync can move commits both ways"
+  elif echo "$probe_out" | grep -qiE "could not resolve|couldn't connect|failed to connect|timed out|no route to host"; then
+    note "forgejo did not answer — asleep or off the tailnet; the sync will catch up later"
+  else
+    note "forgejo refuses a push from this box:"
+    echo "$probe_out" | sed 's/^/     /'
+    note "that is usually a read-only or missing access token. Mint one with write"
+    note "scope at $dashboard, then store it and re-run this script:"
+    note "  git config --global credential.helper store && git -C $PUSH_PROBE fetch forgejo"
+  fi
 fi
 
 # --------------------------------------------------------------------------
@@ -535,6 +558,11 @@ echo
 echo "hai-install: done"
 echo "  start:   systemctl --user enable --now hai.target"
 echo "  status:  $ROOT/machine/doctor/hai-doctor"
+# Not enabled here: this script starts nothing, and a box whose repositories are
+# its own has nothing to sync with (machine/sync/README.md).
+if [ -n "${PUSH_PROBE:-}" ]; then
+  echo "  sync:    systemctl --user enable --now hai-git-sync.timer"
+fi
 # The model backend is not installed here on purpose — see model-backend.sh's
 # header. Without it hai-llama-server.service skips silently (its own
 # ConditionPathExists) and the box comes up with no model behind the proxy, so

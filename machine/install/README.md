@@ -18,8 +18,16 @@ Six steps, in this order:
    failing seven syncs later inside step 3.
 2. **repositories** — clone or update EvolveJarvis (branch `evolve`) and the
    seven `hai-*` sidecars into the composition root, `~/Documents/GitHub/hai-os`
-   (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the origin). A checkout with no
-   `origin` is a Syncthing copy — reported and left alone, never re-cloned over.
+   (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the server they come from). The
+   remote is named `forgejo`, because `machine/sync/git_sync.py` syncs a
+   repository only through a remote by that name; an `origin` left by an older
+   clone is renamed when it points at `HAI_GIT_BASE`, and one pointing anywhere
+   else is somebody else's remote and is left alone. A checkout with no remote
+   at all is a Syncthing copy — reported and left alone, never re-cloned over.
+   With a Forgejo remote present the step ends by asking the server whether it
+   accepts a push (`push --dry-run`, which sends nothing), so a read-only access
+   token is named here rather than fifteen minutes later in the sync timer's
+   journal. A server that does not answer is normal and never fails the run.
 3. **dependencies** — `uv sync --locked --python 3.12` in each: the committed
    `uv.lock` decides every version, and 3.12 is inside every repo's
    `requires-python` (`HAI_PYTHON` overrides). EvolveJarvis alone gets
@@ -247,7 +255,7 @@ hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.c
    uv       uv 0.11.32 (x86_64-unknown-linux-gnu) at ~/.local/share/../bin/uv
 
 == 2/6  repositories
-   EvolveJarvis has no origin remote (Syncthing checkout) — left as is
+   EvolveJarvis has no remote (Syncthing checkout) — left as is
    … (the seven sidecars, same line)
 
 == 3/6  dependencies (uv sync --locked, python 3.12)

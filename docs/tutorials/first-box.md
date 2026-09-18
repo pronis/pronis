@@ -76,7 +76,11 @@ file should be readable only by you (`chmod 600`).
 `--origin forgejo` names the remote. It is not cosmetic: the sync in step 5
 moves commits only through a remote called `forgejo`, and skips any repository
 that has none. If you have already cloned without it, the installer renames the
-remote for you in step 3, as long as it points at the same server.
+remote for you in step 3, as long as it points at the same server — and then
+asks the server whether it accepts a push, so you find out about a read-only
+token there, while you are still at the keyboard. If it prints a refusal, mint
+a token with write scope, store it, and run the installer again: it is
+idempotent, and re-running is the intended way to pick up a fixed credential.
 
 Finally, tell the installer where the repositories live. Without this it looks
 for them on GitHub, where they are not published:
@@ -167,9 +171,10 @@ the cockpit page, three sense adapters, and the background timer.
 ### If the repositories are hosted on someone else's machine
 
 One more thing to switch on, and only on a box whose repositories live on a
-Forgejo server: a timer that keeps the ten checkouts level with it. `hai.target`
-deliberately does not pull it up, because the checkouts should stay level
-whether or not the composition itself is running:
+Forgejo server — the installer prints this line at the end of its run for
+exactly that box. It is a timer that keeps the ten checkouts level with the
+server. `hai.target` deliberately does not pull it up, because the checkouts
+should stay level whether or not the composition itself is running:
 
 ```sh
 systemctl --user enable --now hai-git-sync.timer
