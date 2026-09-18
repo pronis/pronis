@@ -110,6 +110,22 @@ commit at `main` on the server against the local one. The eight sidecars are
 directories inside the `hai-os` checkout, not siblings of it, which is worth
 knowing before copying the push loop below.
 
+**Backups run nightly and were proved by restoring one.** A systemd user timer,
+`forgejo-backup.timer`, runs `forgejo dump` every night into
+`~/.local/state/forgejo-backups/`, keeping the last seven archives and deleting
+older ones. One archive is about 79 MB compressed.
+
+The archive is not a database file — it holds `forgejo-db.sql`, the `app.ini`,
+the uploaded data and a bare copy of every repository. That was checked rather
+than assumed: the first archive was extracted, all nine repositories were
+present, cloning `hai-os.git` out of it produced the current commit, and `git
+fsck` on the result reported nothing.
+
+An archive contains the configuration, the password hashes and every access
+token, so it is written mode 600 and belongs nowhere that syncs to another
+machine. Extract one only somewhere private, and delete the extraction
+afterwards.
+
 **Pushing from this machine uses git's credential store.** A scoped access
 token (`write:organization`, `write:repository`, `write:user`) sits in
 `~/.git-credentials` at mode 600, and `credential.helper=store` is set
