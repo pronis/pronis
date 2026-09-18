@@ -38,12 +38,16 @@ once, then the next tier up the ladder), and a clean-up agent reviews the whole
 change at the end. The same principle holds at both scales: what crosses a task
 boundary is a written report, never context.
 
-A tier runs either omp through hai-context and the HAI hook (`runner = "omp"`),
-or Claude Code headless on the owner's subscription (`runner = "claude"`). A
-`claude` tier is not behind the HAI hook. What holds it is Claude Code's own
-bubblewrap sandbox, a tool whitelist, and a settings object that switches the
-owner's hooks, plugins, memory and MCP servers off, so a run sees only the repo it
-was pointed at. Its child environment carries no variable named like a secret.
+A tier runs on one of three runners. `runner = "ctx"` is the harness-free one:
+one completion through hai-context, the task's files inlined, whole files back,
+no tool loop at all — the rung a small local model can actually use, because a
+harness would spend its window on itself before the task was read. `runner =
+"omp"` is omp through hai-context and the HAI hook, `runner = "claude"` is
+Claude Code headless on the owner's subscription. A `claude` tier is not behind
+the HAI hook: what holds it is Claude Code's own bubblewrap sandbox, a tool
+whitelist, and a settings object that switches the owner's hooks, plugins, memory
+and MCP servers off, so a run sees only the repo it was pointed at. Its child
+environment carries no variable named like a secret.
 
 ## What this does not do
 
@@ -81,7 +85,9 @@ HOOK = Path(__file__).resolve().parent.parent / "machine" / "policy" / "omp_hook
 #: it launches itself, and hai-os python is scripts rather than a package, so the
 #: import is by path — the way the tests reach `coder` itself.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine" / "bench"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
+from dream_ports import ask_model  # noqa: E402
 
 #: Where the sandbox mounts what omp needs and `/usr` does not carry. omp is a
 #: binary under `~/.bun` and the gate is a file in this repo; neither is inside
@@ -598,7 +604,7 @@ class Tier:
     blocked: str = ""
 
 
-RUNNERS = ("omp", "claude")
+RUNNERS = ("ctx", "omp", "claude")
 
 #: The provider in omp's `hai` profile, and the only one an `omp` tier may name. It points
 #: at hai-context, which prices, redacts, announces and records whatever leaves the box —
@@ -898,6 +904,224 @@ def run_claude(
     )
 
 
+# --- the context runner ------------------------------------------------------------
+
+
+#: How much of one file the model is shown. A file over this is *named* and not shown:
+#: a model that answers with the whole text of a file it saw only the first half of
+#: deletes the second half, so the choice is show it whole or not at all.
+CTX_FILE_MAX_CHARS = 24_000
+#: What all the shown files may come to together. `hai-local` is a 4B model with a
+#: 32k-token window and the protocol asks for whole files back, so the answer needs
+#: at least as much room as the question.
+CTX_TOTAL_MAX_CHARS = 48_000
+#: The sentinels the answer is parsed on. Deliberately not a Markdown fence: a fence
+#: is what the model is most likely to write *inside* a file it is editing.
+CTX_OPEN = "<<<FILE "
+CTX_END = ">>>END"
+#: Paths in an instruction look like this. A heuristic on purpose — the planner writes
+#: prose, not a manifest.
+# ponytail: paths are read out of the instruction; a task whose files the planner named
+# only in words gets an empty context and refuses. The upgrade is a `files` field in the
+# plan, which is a change to the planner's schema, not to this runner.
+CTX_PATH = re.compile(r"[\w./-]*[\w-]/[\w./-]*\w|\b[\w-]+\.(?:py|md|toml|json|js|ts|sh|yml|yaml|cfg|txt)\b")
+
+CTX_PROTOCOL = """You have no tools. You cannot read files, run commands, search, or ask
+anything: everything you may work from is in this message. The check named in the task is
+run for you after you answer, so do not try to run it yourself.
+
+Answer with the complete new text of every file you change, each one exactly like this:
+
+{open}path/to/file.py
+(the whole file, its first line to its last)
+{end}
+
+Rules:
+- A file you do not write out is left exactly as it is. Never write out a file you did
+  not change.
+- Write files whole. Never a diff, never an excerpt, never `... unchanged ...`.
+- A new file has the same shape, with a path that does not exist yet.
+- You may create a new file, but you may only rewrite a file shown to you below.
+- If the task cannot be done from what you were shown, answer `REFUSE:` and one line
+  naming the file you would have needed.
+
+Anything you want the next agent to know goes before the first {open}, in two or three
+lines.
+
+The files, as they are now:
+{files}"""
+
+
+def ctx_paths(instruction: str, cwd: Path) -> list[Path]:
+    """The files named in an instruction, as repo-relative paths that exist.
+
+    Only what is inside `cwd`: the model is shown the repo it is working in and
+    nothing else of the box, whatever a task's text asks for."""
+    found: list[Path] = []
+    root = cwd.resolve()
+    for match in CTX_PATH.finditer(instruction):
+        raw = match.group(0).removeprefix("./")
+        if not raw or Path(raw).is_absolute():
+            continue
+        target = (root / raw).resolve()
+        if not target.is_relative_to(root) or not target.is_file():
+            continue
+        rel = target.relative_to(root)
+        if rel not in found:
+            found.append(rel)
+    return found
+
+
+def ctx_context(paths: Sequence[Path], cwd: Path) -> str:
+    """The files, whole, in one block — or their names alone when they are too big.
+
+    A file that is only named is still named, so the model can refuse for a reason
+    the judge can read rather than inventing the half it was not shown."""
+    if not paths:
+        return "(none — the task named no file that exists in this repository)"
+    out: list[str] = []
+    budget = CTX_TOTAL_MAX_CHARS
+    for rel in paths:
+        try:
+            text = (cwd / rel).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as err:
+            out.append(f"{CTX_OPEN}{rel}\n(cannot be read: {err})\n{CTX_END}")
+            continue
+        if len(text) > CTX_FILE_MAX_CHARS or len(text) > budget:
+            out.append(f"({rel} is {len(text)} characters, too long to show you in full)")
+            continue
+        budget -= len(text)
+        out.append(f"{CTX_OPEN}{rel}\n{text.rstrip()}\n{CTX_END}")
+    return "\n\n".join(out)
+
+
+def parse_answer(answer: str) -> tuple[dict[str, str], str]:
+    """Split an answer into the files it writes and what it says about them.
+
+    The prose is everything outside the blocks, which is the run's own handover."""
+    files: dict[str, str] = {}
+    said: list[str] = []
+    path: str | None = None
+    body: list[str] = []
+    for line in answer.splitlines():
+        if path is None:
+            if line.startswith(CTX_OPEN) and line[len(CTX_OPEN):].strip():
+                path = line[len(CTX_OPEN):].strip().strip("`\"'")
+            else:
+                said.append(line)
+        elif line.rstrip() == CTX_END:
+            files[path] = "\n".join(body).strip("\n") + "\n"
+            path, body = None, []
+        else:
+            body.append(line)
+    # A block the model never closed is dropped whole: a file truncated at the
+    # answer's last line is worse than a task that failed.
+    return files, "\n".join(said).strip()
+
+
+def apply_answer(files: dict[str, str], cwd: Path, shown: Sequence[Path]) -> tuple[list[str], str]:
+    """Write the answer's files into `cwd`. Returns what was written, and a refusal.
+
+    Two boundaries, both on the same principle — the model may only touch what it
+    was actually given. A path that leaves the repo is refused, and so is a rewrite
+    of a file the model was not shown, which would be a whole file written blind.
+    """
+    root = cwd.resolve()
+    allowed = {str(p) for p in shown}
+    checked: list[tuple[Path, str]] = []
+    for raw, text in files.items():
+        target = (root / raw).resolve()
+        if Path(raw).is_absolute() or not target.is_relative_to(root):
+            return [], f"the answer wrote outside the repository: {raw}"
+        rel = str(target.relative_to(root))
+        if target.exists() and rel not in allowed:
+            return [], f"the answer rewrote {rel}, which it was never shown"
+        checked.append((target, text))
+    # Every path first, then every write: a refused answer leaves the repo as it
+    # was, rather than half of an answer whose other half was refused.
+    for target, text in checked:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    return [str(t.relative_to(root)) for t, _ in checked], ""
+
+
+def run_ctx(
+    tier: Tier,
+    prompt: str,
+    *,
+    session_dir: Path,
+    cwd: Path,
+    max_time_s: int = DEFAULT_MAX_TIME_S,
+    read_only: bool = False,
+    ask: Callable[..., str] | None = None,
+) -> StepResult:
+    """One completion through hai-context, and the files it answered with, written.
+
+    The harness-free rung. An agent harness spends a model's context on its own
+    system prompt, tool schemas and tool results before the task is even read,
+    which a 4B model with a 32k window cannot afford (DECISIONS.md D.46). Here the
+    whole window goes to the task: the instruction, the named files, the answer.
+    The price is that the model cannot look anything up — the planner's instruction
+    has to name the files, and a task that needs exploring belongs on a harness tier.
+    The second price is that a file comes back as the model retyped it, so blank
+    lines and formatting the task never mentioned can shift (measured against the
+    live local model, 2026-09-18); the judge sees that in the diff like any other
+    change.
+
+    `read_only` is how the planner and the judge run on this rung: one completion,
+    nothing written, the answer returned as text.
+
+    The cost is 0.0 and that is not an omission: hai-context prices and records
+    every call that leaves the box, and this one goes through it (D.43), so the
+    ledger there is the figure, not a number this process would be guessing at.
+    """
+    session_dir.mkdir(parents=True, exist_ok=True)
+    log = session_dir / f"{time.strftime('%Y%m%dT%H%M%S')}-{tier.name}-{uuid.uuid4().hex[:8]}.jsonl"
+    ask = ask or ask_model
+    shown = [] if read_only else ctx_paths(prompt, cwd)
+    framed = prompt if read_only else "\n\n".join(
+        (prompt, CTX_PROTOCOL.format(open=CTX_OPEN, end=CTX_END, files=ctx_context(shown, cwd)))
+    )
+    started = time.monotonic()
+    try:
+        answer = ask(framed, model=tier.model, timeout=float(max_time_s))
+    except (RuntimeError, OSError) as err:
+        answer, failed = "", str(err)
+    else:
+        failed = ""
+    files, said = ({}, answer.strip()) if read_only else parse_answer(answer)
+    written, refused = apply_answer(files, cwd, shown) if files else ([], "")
+    ok = not failed and not refused and (bool(said) if read_only else bool(written))
+    text = said or answer.strip()
+    if written:
+        text = f"{text}\n\nFiles written: {', '.join(written)}".strip()
+    if failed:
+        text = f"the model could not be asked: {failed}"
+    elif refused:
+        text = f"the answer was refused: {refused}\n{text}"
+    elif not read_only and not written:
+        text = f"the answer changed no file.\n{text}"
+    log.write_text(
+        json.dumps({
+            "tier": tier.name, "model": tier.model, "read_only": read_only,
+            "shown": [str(p) for p in shown], "written": written, "refused": refused,
+            "prompt": framed, "answer": answer,
+        }) + "\n",
+        encoding="utf-8",
+    )
+    return StepResult(
+        instruction=prompt,
+        ok=ok,
+        session_id=log.stem,
+        session_path=log,
+        text=text.strip(),
+        exit_code=0 if ok else 1,
+        tier=tier.name,
+        cost_usd=0.0,
+        seconds=round(time.monotonic() - started, 1),
+    )
+
+
 def record_run(step: StepResult, tier: Tier, *, path: Path = RUNS) -> StepResult:
     """Append what this run cost to `RUNS`, and hand the step back unchanged.
 
@@ -944,6 +1168,15 @@ def run_tier(
     next."""
     if tier.blocked:
         raise CoderError(f"tier {tier.name!r} is blocked: {tier.blocked}")
+    if tier.runner == "ctx":
+        return record_run(
+            run_ctx(
+                tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
+                read_only=read_only,
+            ),
+            tier,
+            path=runs,
+        )
     if tier.runner == "claude":
         return record_run(
             run_claude(

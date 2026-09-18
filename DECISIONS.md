@@ -2498,3 +2498,48 @@ correct in the meantime.
 
 **Who:** the owner — "these things should have ran within our custom sandbox
 that comes with hai-os".
+
+## D.46 — A small model gets the task, not a harness: the default ladder starts harness-free
+
+**2026-09-18.** An agent harness spends a model's context on itself before the
+task is read: its system prompt, the schema of every tool it offers, and then
+every tool result it accumulates. On `opus` that overhead is affordable and buys
+real autonomy — the agent finds its own files. On the local 4B model with a
+32k-token window it is most of the window, and what is left is too little to
+hold the task and the file it edits. `tiers.local` was exactly that combination,
+and it sat at the bottom of the ladder, so every task started on the shape least
+able to do it.
+
+**The third runner.** `runner = "ctx"` is no harness at all: one completion
+through hai-context with the files the task names inlined whole, and whole files
+back between `<<<FILE`/`>>>END` sentinels, which `background/coder.py` writes.
+No tool loop, no schemas, no turns. The whole window goes to the task. Proven
+against the live local model the same day: a constant renamed in a real file in
+2.5 seconds, against tens of seconds for the same edit through omp.
+
+**What it cannot do, and why that is the point.** A `ctx` run cannot look
+anything up, so the planner's instruction has to name every file it needs —
+which is a plan the planner was already asked to write. It also rewrites a file
+as the model retypes it, so blank lines and formatting the task never mentioned
+can shift; that is the price of whole files, and the judge sees it in the diff.
+A task that genuinely has to explore belongs on a harness tier, and the ladder
+climbs onto one after two attempts.
+
+**Two boundaries, both on the same principle: the model may only touch what it
+was given.** A path that resolves outside the repo is refused, and so is a
+rewrite of a file the model was not shown — under a whole-file protocol that
+would be a file written from a guess at its contents. A file too long to show is
+named rather than shown in part, because a model shown half a file answers with
+half a file.
+
+**The default, and the options.** The ladder is now `ctx-local → haiku →
+sonnet → opus`: harness-free at the bottom, a harness only where the model has
+context to spare for one. Nothing was taken away — `local` (omp on the same
+model) stays in the catalogue for a task where exploring is the point,
+`ctx-coder` is the harness-free rung on a large cloud model, and a plan can name
+any of them. What changed is which one a run reaches for when nobody chose.
+
+**Who:** the owner — "when the model is too small a harness like omp does not
+help I think as it fills so much of its context, and so the simple decision ->
+task 1 -> task 2 etc -> review works better, with each element choosing the right
+model for the task".

@@ -835,3 +835,140 @@ def test_a_cleanup_that_breaks_the_check_is_undone(tmp_path: Path) -> None:
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+# --- the context runner ------------------------------------------------------------
+
+
+CTX = coder.Tier(name="ctx-local", runner="ctx", model="local", use_for="x")
+
+
+def answer(*files: tuple[str, str], said: str = "changed it") -> str:
+    blocks = "".join(f"{coder.CTX_OPEN}{path}\n{text}\n{coder.CTX_END}\n" for path, text in files)
+    return f"{said}\n{blocks}"
+
+
+def test_a_ctx_run_writes_the_files_it_answered_with_and_keeps_the_rest_as_its_handover(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "thing.py").write_text("VALUE = 1\n")
+    asked: dict = {}
+
+    def ask(prompt, **kwargs):
+        asked.update(kwargs, prompt=prompt)
+        return answer(("thing.py", "VALUE = 2"), said="raised it to 2")
+
+    step = coder.run_ctx(CTX, "edit thing.py", session_dir=tmp_path / "s", cwd=tmp_path, ask=ask)
+    assert step.ok and (tmp_path / "thing.py").read_text() == "VALUE = 2\n"
+    assert asked["model"] == "local"
+    # The model is shown the file whole, and told it has nothing else.
+    assert "VALUE = 1" in asked["prompt"] and "You have no tools" in asked["prompt"]
+    assert step.handover.startswith("raised it to 2")
+    assert "thing.py" in step.handover
+    assert step.session_path is not None and "raised it to 2" in step.session_path.read_text()
+
+
+def test_a_ctx_run_that_changed_nothing_is_not_ok(tmp_path: Path) -> None:
+    """A model that answers about the task instead of doing it must not pass as a run
+    that did it — the judge would then be grading an empty diff as the agent's work."""
+    step = coder.run_ctx(
+        CTX, "edit nothing", session_dir=tmp_path / "s", cwd=tmp_path,
+        ask=lambda prompt, **kw: "REFUSE: I would have needed background/coder.py",
+    )
+    assert not step.ok and "REFUSE" in step.text
+
+
+def test_a_ctx_run_writes_nothing_outside_the_repository(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.py"
+    outside.write_text("untouched\n")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    step = coder.run_ctx(
+        CTX, "x", session_dir=tmp_path / "s", cwd=repo,
+        ask=lambda prompt, **kw: answer(("../outside.py", "owned")),
+    )
+    assert not step.ok and "outside the repository" in step.text
+    assert outside.read_text() == "untouched\n"
+
+
+def test_a_ctx_run_never_rewrites_a_file_it_was_not_shown(tmp_path: Path) -> None:
+    """The protocol is whole files, so a rewrite of a file the model never saw is a
+    file written from a guess at its contents. New files are fine; blind ones are not."""
+    (tmp_path / "named.py").write_text("shown = 1\n")
+    (tmp_path / "other.py").write_text("keep = 1\n")
+    step = coder.run_ctx(
+        CTX, "edit named.py", session_dir=tmp_path / "s", cwd=tmp_path,
+        ask=lambda prompt, **kw: answer(("other.py", "keep = 2")),
+    )
+    assert not step.ok and "never shown" in step.text
+    assert (tmp_path / "other.py").read_text() == "keep = 1\n"
+
+
+def test_a_ctx_run_may_create_a_file_the_task_asks_for(tmp_path: Path) -> None:
+    step = coder.run_ctx(
+        CTX, "add a test", session_dir=tmp_path / "s", cwd=tmp_path,
+        ask=lambda prompt, **kw: answer(("tests/test_new.py", "def test_x():\n    assert True")),
+    )
+    assert step.ok and (tmp_path / "tests" / "test_new.py").read_text().startswith("def test_x")
+
+
+def test_a_file_too_long_to_show_is_named_and_never_shown_in_part(tmp_path: Path) -> None:
+    """Truncating it would be the dangerous option: the model answers with the whole
+    file, so a model shown half of one deletes the other half."""
+    (tmp_path / "huge.py").write_text("x = 1\n" * coder.CTX_FILE_MAX_CHARS)
+    block = coder.ctx_context([Path("huge.py")], tmp_path)
+    assert "too long to show" in block and "x = 1" not in block
+
+
+def test_an_unclosed_block_is_dropped_rather_than_written_half(tmp_path: Path) -> None:
+    files, said = coder.parse_answer(f"here\n{coder.CTX_OPEN}a.py\nline one\nline two\n")
+    assert files == {} and said == "here"
+
+
+def test_a_read_only_ctx_run_writes_nothing_and_returns_what_the_model_said(
+    tmp_path: Path,
+) -> None:
+    """How a planner or a judge sits on this rung: one completion, no protocol, no write."""
+    (tmp_path / "thing.py").write_text("VALUE = 1\n")
+    seen: dict = {}
+
+    def ask(prompt, **kwargs):
+        seen["prompt"] = prompt
+        return answer(("thing.py", "VALUE = 9"), said="VERDICT: pass\nWHY: it is right")
+
+    step = coder.run_ctx(
+        CTX, "judge thing.py", session_dir=tmp_path / "s", cwd=tmp_path, read_only=True, ask=ask
+    )
+    assert step.ok and "VERDICT: pass" in step.text
+    assert (tmp_path / "thing.py").read_text() == "VALUE = 1\n"
+    assert "You have no tools" not in seen["prompt"]
+
+
+def test_a_ctx_tier_goes_through_run_tier_and_is_recorded(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "thing.py").write_text("VALUE = 1\n")
+    monkeypatch.setattr(coder, "ask_model", lambda prompt, **kw: answer(("thing.py", "VALUE = 2")))
+    runs = tmp_path / "runs.jsonl"
+    step = coder.run_tier(
+        CTX, "edit thing.py", cwd=tmp_path, session_dir=tmp_path / "s", runs=runs, runner=None
+    )
+    assert step.ok
+    assert json.loads(runs.read_text().splitlines()[0])["runner"] == "ctx"
+
+
+def test_the_ladder_starts_harness_free() -> None:
+    """The default: a small model gets its whole window for the task, and the run only
+    climbs onto a harness where the model has context to spare for one (D.46)."""
+    catalogue = coder.load_catalogue()
+    assert catalogue.tier(catalogue.ladder[0]).runner == "ctx"
+    assert not any(catalogue.tier(name).runner == "omp" for name in catalogue.ladder)
+
+
+def test_a_refused_answer_leaves_the_repository_as_it_was(tmp_path: Path) -> None:
+    """One answer, one outcome: half an answer written is a state neither the task
+    nor the judge ever asked about."""
+    (tmp_path / "named.py").write_text("ok = 1\n")
+    step = coder.run_ctx(
+        CTX, "edit named.py", session_dir=tmp_path / "s", cwd=tmp_path,
+        ask=lambda prompt, **kw: answer(("named.py", "ok = 2"), ("/etc/passwd", "owned")),
+    )
+    assert not step.ok and (tmp_path / "named.py").read_text() == "ok = 1\n"

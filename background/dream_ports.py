@@ -274,9 +274,13 @@ def ask_model(
     urlopen: Callable | None = None,
     escalate: str | None = None,
     session: str | None = None,
+    model: str = MODEL,
 ) -> str:
     """One non-streaming completion through hai-context: the local model, or with
-    `escalate` the cloud model hai-context pins to that purpose."""
+    `escalate` the cloud model hai-context pins to that purpose.
+
+    `model` is a name hai-context routes on, never a GGUF path and never omp's
+    `provider/slug` (`coder.py`'s `ctx` runner passes a tier's model through here)."""
     headers: dict[str, str] = {}
     if escalate:
         headers["x-hai-escalate"] = escalate
@@ -287,7 +291,7 @@ def ask_model(
     answer = context_call(
         "/v1/chat/completions",
         {
-            "model": MODEL,
+            "model": model,
             "messages": [{"role": "user", "content": prompt}],
             "stream": False,
             # Nemotron otherwise writes the whole answer into `reasoning_content`

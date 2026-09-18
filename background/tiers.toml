@@ -4,11 +4,21 @@
 # 30B open model, is an edit here and nothing else. `use_for` is what the planner
 # reads when it picks a tier for a task, so write it as advice to a planner.
 #
+# runner = "ctx"         no harness at all: one completion through hai-context with the
+#                        task's files inlined, whole files back. The model's whole window
+#                        goes to the task instead of to a tool loop, so this is the rung a
+#                        small model can use — and the one that cannot look anything up,
+#                        so the plan must name the files. `model` is a name hai-context
+#                        routes on ("local", or a cloud slug it forwards).
 # runner = "omp"         a model omp's `hai` profile can reach: the local one through
 #                        hai-context and the HAI policy hook, or a provider omp calls
 #                        itself (`~/.omp/profiles/hai/agent/models.yml`)
 # runner = "claude"      Claude Code headless on the owner's subscription, in its own
 #                        sandbox, with the owner's plugins, hooks and skills switched off
+#
+# The default ladder is harness-free at the bottom and only climbs onto a harness where
+# the model has context to spare for one (DECISIONS.md D.46). A harness tier is still
+# offered: a plan names it, or it sits on a rung above.
 #
 # A tier with `blocked` set is never offered to the planner and never run.
 
@@ -18,13 +28,21 @@ judge = "haiku"
 cleanup = "sonnet"
 # The tiers a failing task climbs, cheapest first. A task starts at the tier its plan
 # gave it, retries there `same_tier_retries` times with the judge's reason, then climbs.
-ladder = ["local", "haiku", "sonnet", "opus"]
+ladder = ["ctx-local", "haiku", "sonnet", "opus"]
 same_tier_retries = 1
 
+[tiers.ctx-local]
+runner = "ctx"
+model = "local"
+use_for = "one edit to files the task names in full (a rename, a constant, a small function, one new small file); the local 4B model sees those files whole and nothing else, so it cannot search the repository — name every file it must read"
+
+# The same model behind omp's tool loop. Off the ladder: the harness spends most of a 32k
+# window on its own prompt and tool results before the task is read, which is what the
+# ctx-local rung exists to avoid. Kept because an attended run may still want the tools.
 [tiers.local]
 runner = "omp"
 model = "hai/hai-local"
-use_for = "one mechanical edit to one named file (a rename, a constant, a single small function); a 4B model with a 32k window, so nothing that needs reading several files"
+use_for = "a small task on the local model where the agent genuinely has to look around the repository first; slower and far tighter on context than ctx-local, so prefer that unless the exploring is the point"
 
 [tiers.haiku]
 runner = "claude"
@@ -60,3 +78,11 @@ use_for = "any planned task of sonnet's size or smaller, when spending OpenRoute
 runner = "omp"
 model = "hai/qwen/qwen3.8-27b"
 use_for = "a planned task on the largest model a single machine can serve; slower than openrouter-coder and no more capable, so pick it only when self-hostability is the point"
+
+# Harness-free, on a large cloud model through hai-context — the same metering, redaction
+# and ledger as any other cloud call (D.43). Off the ladder: it spends OpenRouter credit,
+# so a plan has to name it.
+[tiers.ctx-coder]
+runner = "ctx"
+model = "deepseek/deepseek-v4.1-flash"
+use_for = "a task whose files are all named, when a much larger model is wanted without a harness around it; one completion, whole files back, OpenRouter credit rather than the subscription"

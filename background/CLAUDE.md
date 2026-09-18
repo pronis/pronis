@@ -25,6 +25,14 @@ The composition's own rules are in `../CLAUDE.md`.
 - An omp child with an inherited stdin parks in its `readPipedInput` phase until EOF and burns the run's budget before the first token; `run_step` hands it `stdin=DEVNULL`.
 - The hook blocks a parked approval at 20s and remembers the row, so the model's retry resumes it rather than parking a second one — that is what makes a wait shorter than a person honest.
 
+## The harness-free runner
+
+- `runner = "ctx"` is one completion through hai-context: the files the task names inlined whole, whole files back between `<<<FILE`/`>>>END`, no tool loop (D.46). The default ladder starts there and climbs onto a harness only above it.
+- A `ctx` task's instruction must name every file the model needs; it cannot search, and `ctx_paths` reads the paths out of the instruction text.
+- A `ctx` answer may create a new file but may only rewrite a file it was shown, and never one outside the repo — under whole files, a rewrite of an unseen file is written from a guess.
+- A file over `CTX_FILE_MAX_CHARS` is named to the model and not shown: half a file shown comes back as half a file written.
+- A `ctx` step's `cost_usd` is 0.0 on purpose — hai-context's ledger prices the call, this process would be guessing.
+
 ## Driving a headless claude
 
 - A headless `claude -p` Bash tool snapshots the owner's login zsh outside its sandbox, so stripping the child env leaks rc exports; `sandbox.credentials.envVars` deny is the fence (`coder.py` `claude_settings`).
