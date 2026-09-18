@@ -46,16 +46,22 @@ Every fifteen minutes, on a calendar schedule rather than the
 `hai.target` at boot and so have something to anchor to, while this one is
 standalone and would end up with no next elapse at all.
 
-The box needs to be able to authenticate to Forgejo without a person present:
+The box needs to be able to authenticate to Forgejo without a person present,
+which means answering the password prompt once, by hand, while someone is there
+to answer it. Nothing has to be cloned — the checkouts already exist, and a
+fetch in one of them prompts just as well:
 
 ```sh
 git config --global credential.helper store
-git clone https://hai.example.ts.net/hai/hai-os.git /tmp/auth-once && rm -rf /tmp/auth-once
+cd ~/Documents/GitHub/hai-os
+git fetch forgejo
+chmod 600 ~/.git-credentials
 ```
 
 Give your username and an access token — **Settings → Applications** in the web
-interface — rather than your password. The token is stored in plain text at
-`~/.git-credentials`, so that file should be mode 600.
+interface — rather than your password, and give each box its own token so one
+can be revoked without taking the other down. The helper writes the token in
+plain text, which is what the `chmod` is for.
 
 ## Checking on it
 
