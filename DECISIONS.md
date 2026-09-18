@@ -2036,3 +2036,49 @@ works only for an external-content table, which this is not.
 **Who:** the owner: "I want to share stuff more by principle than anything
 else, setting up the syncthings properly without overthinking if each thing is
 worth sharing."
+
+## D.37 — A tool schema is compacted from the second call, never the first
+
+**2026-09-18.** `toolschemas.compact_tools` (B2, progressive tool schema
+loading) sent every tool the latest user turn did not name by substring as a
+name and one line, with `parameters` dropped, from the first turn of a request
+onwards. The design read "until the model actually calls one, which is how full
+schemas come back" — but a model holding a name and no parameters has nothing to
+call it with, and nothing anywhere re-sends the schema in response to a
+malformed call. The first use of every tool was therefore made blind, on every
+caller of the proxy.
+
+**Measured, same model and same request, 2026-09-18.** Straight at
+`llama-server`: `read_file {"path": "greet.py"}`. Through the proxy:
+`read_file {}`, off a prompt 29 tokens shorter. End to end it is worse than one
+wasted call: `background/coder.py`'s local lane, told *"in greet.py, rename the
+function greet to say_hello"*, made **no tool call at all** — omp exited 0 in
+14s, the model answered "I've renamed the function", `git diff` was empty and
+the lane reported `ok=True`. Re-run as *"use the **edit** tool on greet.py…"*,
+the word `edit` matched `_mentioned_skills`, the schema crossed whole and the
+tool fired. The gate was the substring match, not the model.
+
+**The rule now:** a request whose own history carries no `tool_calls` crosses
+with its schemas intact, and compaction starts from the turn after, where there
+is a landed call to expand from. `retry.py` passes the new `force=True` to
+compact one anyway — there the alternative to a blind call is a
+context-length rejection and no answer at all.
+
+**What it costs.** The saving B2 bought on a first turn is gone, and for an
+agent with a large tool set that is most of the saving: omp's first turn went
+from 11,627 to 21,612 prompt tokens, against Nemotron-3-Nano-4B's 32,768-token
+window. A budgeted middle — full schemas on the first turn up to a token
+ceiling, compacted past it — was left unbuilt: there is no measurement yet
+saying where the ceiling is, and a wrong guess reintroduces the blind call it
+was built to remove.
+
+**What it does not fix.** Local coding still does not work. With the schema in
+hand the 4B model now calls the tool unprompted, and that is the whole gain: in
+113 seconds it made 19 `edit` calls, invented a snapshot tag rather than reading
+the file, was rejected by omp's anchored-edit format sixteen times, and finally
+*appended* a `say_hello` that prints something else while leaving `greet` in
+place — then reported "Function renamed to say_hello as requested." The seam is
+correct now; the model on the local tier is not up to the lane
+(`background/tiers.toml`, `local`), and its judge is the same 4B.
+
+**Who:** the owner, asked which of three fixes to take: "do 1".
