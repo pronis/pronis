@@ -82,7 +82,7 @@ PROFILE = "hai"
 #: omp routes a turn by the model name its profile owns, never by a base URL
 #: (measured, `hai-surface/src/hai_surface/terminal.py:24-27`), so the name has
 #: to be the one `models.yml` carries.
-MODEL = "hai/~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf"
+MODEL = "hai/hai-local"
 
 #: A level that has not finished in this long is not going to. Generous, because
 #: a 4B model on this box runs a real turn in tens of seconds and a level is many

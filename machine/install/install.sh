@@ -470,6 +470,28 @@ if [ "$FRESH_CONFIG" = 1 ]; then
   run "sed -i 's/^dial = .*/dial = \"$TRUST\"/' $DREAM_TOML"
 fi
 
+# The coding lane's omp profile. `background/coder.py` and the cockpit's
+# "omp — through hai-context" terminal both spawn omp with `--profile hai
+# --model hai/hai-local`, and omp routes a turn by the model name its profile
+# carries: with no such profile on disk both fail inside omp on a fresh box.
+# The template is the repo's own, copied verbatim — `hai-local` is the alias
+# hai-llama-server.service serves under, so nothing in it is box-specific.
+# Never overwritten: the file may carry a second provider the owner added.
+OMP_PROFILE="$HOME/.omp/profiles/hai/agent/models.yml"
+echo
+note "omp coding profile — $OMP_PROFILE"
+if [ -f "$OMP_PROFILE" ]; then
+  note "$OMP_PROFILE exists — unchanged"
+  if ! grep -q 'id: hai-local' "$OMP_PROFILE" 2>/dev/null; then
+    note "it does not carry the model id \`hai-local\`, which is what the coding lane"
+    note "and the gated terminal ask for. Compare it with $REPOS/hai-surface/omp-hai-models.yml"
+  fi
+elif [ "$DRY" = 0 ] && [ ! -f "$REPOS/hai-surface/omp-hai-models.yml" ]; then
+  note "no template at $REPOS/hai-surface/omp-hai-models.yml — the coding lane has no profile"
+else
+  run "mkdir -p $(dirname "$OMP_PROFILE") && cp $REPOS/hai-surface/omp-hai-models.yml $OMP_PROFILE"
+fi
+
 # --------------------------------------------------------------------------
 step "6/6  hai-doctor"
 if [ "$DRY" = 1 ]; then

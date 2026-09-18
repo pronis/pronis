@@ -102,8 +102,9 @@ conductor tasks commit as evidence, always).
   against it at the model-testing phase (D2, AL1). The ≤2 GB test GGUF above is
   plumbing only. Installed 2026-09-08 as
   `~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf` (arch
-  `nemotron_h`, 2.9 GB) and served by `hai-llama-server.service` at `n_ctx`
-  32768 — that window is a floor, not a preference: omp's smallest prompt is
+  `nemotron_h`, 2.9 GB) and served by `hai-llama-server.service` under the alias
+  `hai-local` — the name every caller routes by, since the path differs per box —
+  at `n_ctx` 32768 — that window is a floor, not a preference: omp's smallest prompt is
   ~10,500 tokens. No nomic-embed fallback for generation — `nomic-embed-text` is
   the embedding model, a separate role.
 - GUI verification: `xvfb-run` + xprop/xdotool for native windows, headless chromium

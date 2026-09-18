@@ -60,6 +60,14 @@ Six steps, in this order:
    (`systemctl --user enable --now hai.target`) is the owner's call, not the
    installer's. The doctor's exit code is reported, never inherited.
 
+One file is written between steps 5 and 6 without being a step of its own:
+`~/.omp/profiles/hai/agent/models.yml`, copied from
+`hai-surface/omp-hai-models.yml` when it is absent and never overwritten. It is
+the profile `background/coder.py` and the cockpit's gated terminal both spawn
+omp with, and omp routes a turn by the model name it carries — `hai-local`, the
+alias `hai-llama-server.service` serves the local model under, so no box's own
+paths appear in it (D.40).
+
 ## The model backend is a seventh step you run yourself
 
 `install.sh` stops at a box that boots. It does not put a model on it, and

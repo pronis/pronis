@@ -2231,3 +2231,46 @@ no outcome. That ceiling is a defect in the gate, recorded separately.
 
 **Who:** the owner, who asked for the small sizes and the cheaper DeepSeek to be
 measured rather than assumed, and for the ladder to be wired from what came back.
+
+## D.40 — The local model is reached by an alias, and the installer writes the profile that names it
+
+**2026-09-18.** A second person installed the composition on their own machine
+for the first time. Past the build-dependency failure that stopped the
+installer (`machine/install/install.sh` step 1 now checks for it), what waited
+was a set of paths that exist on exactly one box. The coding lane, the cockpit's
+gated terminal and the omp profile all named the local model as
+`hai//home/<the author>/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`
+— the file's absolute path, which is a different string under a different home
+directory. The two `--hook=` arguments in `hai-surface/terminals.toml` carried
+the same absolute prefix, because the loader expanded `~` only at the start of
+an argument and `--hook=~/…` is one argument.
+
+**The model is named, not located.** llama-server ignores the `model` field of
+a request entirely — measured on 2026-09-18, a request naming
+`totally-bogus-name` is answered normally by the one loaded model — so that
+string is only ever read by the callers: omp routes a turn by the model name its
+profile carries, and hai-context's ledger compares the name requested against
+the name answered. `hai-llama-server.service` therefore sets
+`LLAMA_ARG_ALIAS=hai-local`, and `background/tiers.toml`, `background/coder.py`,
+`hai-surface/terminals.toml` and `hai-surface/omp-hai-models.yml` all name
+`hai-local`. One string, the same on every box, and the ledger's requested and
+answered names finally match.
+
+**The profile that carries it is now installed, not assumed.** omp reads
+`~/.omp/profiles/hai/agent/models.yml`, which nothing ever wrote — it existed on
+the author's box because he made it by hand, so the coding lane and the gated
+terminal failed inside omp on any other. The installer copies the repo's
+template there when it is absent, and never overwrites one that exists: a
+profile may carry a provider its owner added.
+
+**What still assumes a location.** The units say
+`%h/Documents/GitHub/hai-os`; systemd expands `%h`, not a checkout, so a
+composition root anywhere else installs units that point at nothing.
+`machine/boot/install.sh` now says so once, loudly, instead of leaving twelve
+units to fail at start, and writes its D-Bus claim from its own checkout rather
+than from `$HOME`. `machine/contracts/test_no_box_specific_paths.py` sweeps every
+tracked config and script in this repo and the sidecars for a
+`/home/<somebody>/` literal, so the next one is caught before another cold box
+finds it.
+
+**Who:** the owner, from the first collaborator's install report.

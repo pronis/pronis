@@ -119,7 +119,10 @@ def test_the_script_runs_and_prints_one_json_object():
 
 def test_every_config_section_install_sh_checks_is_checked_here():
     """`install.sh`'s own greps over an existing engine config, one for one."""
-    patterns = re.findall(r"grep -q '([^']+)'", INSTALL_SH.read_text())
+    # Only the greps against the engine config: the script greps other files
+    # too (the omp profile for its model id), and those are not config sections.
+    pin = re.compile(r"""grep -q '([^']+)' "\$ENGINE_CONFIG\"""")
+    patterns = pin.findall(INSTALL_SH.read_text())
     assert patterns, "install.sh's grep line shape changed — this pin reads nothing"
     assert [p for p, _ in setup_state.CONFIG_KEYS] == patterns
 

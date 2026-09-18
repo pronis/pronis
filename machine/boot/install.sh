@@ -5,6 +5,15 @@
 # explicit below rather than folded into "install".
 set -eu
 UNITS_DIR="$(cd "$(dirname "$0")/units" && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# The units say %h/Documents/GitHub/hai-os — systemd expands %h, not a
+# checkout location — so a composition root anywhere else installs units
+# that point at a directory which does not exist, and every one of them
+# fails at start with no hint of why. Said here, once, while it is cheap.
+if [ "$ROOT" != "$HOME/Documents/GitHub/hai-os" ]; then
+  echo "warning: this checkout is $ROOT, but every unit names" >&2
+  echo "         \$HOME/Documents/GitHub/hai-os. They will not start from here." >&2
+fi
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$DEST"
 for unit in "$UNITS_DIR"/*; do
@@ -25,7 +34,7 @@ mkdir -p "$DBUS_DEST"
 cat > "$DBUS_DEST/org.freedesktop.Notifications.service" <<EOF
 [D-BUS Service]
 Name=org.freedesktop.Notifications
-Exec=$HOME/Documents/GitHub/hai-os/hai-surface/.venv/bin/hai-surface
+Exec=$ROOT/hai-surface/.venv/bin/hai-surface
 SystemdService=hai-surface.service
 EOF
 
