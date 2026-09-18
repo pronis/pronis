@@ -2388,3 +2388,40 @@ exemption is now the only one.
 **Who:** the owner — "we can't have stuff happening outside of our
 limitations".
 
+
+## D.44 — The panel counts what the agents spend; the cap still only counts what it can refuse
+
+**Date:** 2026-09-18 · **Files:** `hai-surface/src/hai_surface/agent_spend.py`,
+`hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/app.js`,
+`hai-surface/cockpit/index.html`
+
+The cockpit's trust panel read `$0.00 today` on a day of solid work. It was not
+broken: hai-context's ledger records one thing, calls that crossed the egress
+fence, and the ledger held two rows from 2026-09-15 against eighty chat
+completions served locally since. Everything else this box spends on AI goes
+through the coding agents, which talk to Anthropic directly on the owner's
+subscription — the exemption D.43 left standing as the only one. So the number
+was honest and told the owner nothing about his day.
+
+**The panel now shows both.** `agent_spend.py` reads the agents' own session
+transcripts (`~/.claude/projects/*/*.jsonl`), prices the tokens at published
+list rates, and the trust panel prints the agents' spend beside the fenced
+spend, with the day's combined total in the headline. On the day it was built,
+the fenced figure was $0.31 and the agents' was $114.24 — which is the point.
+
+**It is a record, not a cap, and the panel is built so the two cannot be
+confused.** `Ledger.over_cap` charges fenced rows only, because a refusal has
+to act on a call before it is sent; a figure derived from a transcript on disk
+can refuse nothing. So the bar, and the `normal`/`terse`/`blocked` word beside
+it, stay graded on the fenced number alone. Folding the agents' spend into them
+would have printed `blocked` every day while nothing was being blocked, which
+is how a budget display stops being read at all. The agents' line says
+`uncapped` instead, and the hover text says the rest: subscription work, valued
+at list price, no invoice behind it.
+
+**What this does not become.** It is not a step toward capping the agents from
+here. D.43 settled that the way to put a lane inside the limits is to route it
+through the meter, not to watch it from outside; nothing in this panel changes
+what any agent may do.
+
+**Who:** the owner — "I want the counter to include that in it too".
