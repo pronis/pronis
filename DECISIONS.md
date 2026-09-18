@@ -2122,45 +2122,6 @@ find and kill it.
 answered; the seam was read afterwards.
 
 
-## D.38 — A generated page never leaves the box; a learned one is the only shareable kind
-
-**2026-09-18.** Asked whether the memoryfield could be handed to another person
-and shared between users so it gets smarter. The plumbing would work — a page's
-id hashes its body, so two authors collide no more than two boxes do (D.35).
-Two other things say not yet, and one says what the shape must be when it is.
-
-**What is in there today is not knowledge.** All 158 pages carry
-`generated_by:`: one per Claude Code skill, repo, installed tool and script on
-this machine. They describe *this* box's filesystem. Handed to someone else
-they name paths that do not exist there and, in a ranking that scans every page
-linearly, they crowd out whatever real hit exists. Measured: "syncthing ignore
-patterns" ranks `skill: sync-conflicts` first, which is right, while "how does
-the trust dial decide money caps" returns `code: hai-hands` and
-`skill: ponytail-debt`, because no page holds that. Zero pages have ever been
-written about something learned.
-
-**The marker that decides it already exists.** `generated_by:` separates the
-inventory from the rest at no cost. A shared field carries only pages without
-it — a measured number, a seam that turned out different from its docs — and
-those travel well precisely because they are about how something behaves rather
-than where it sits. Nothing needs inventing for this; it needs not being mixed
-up later, which is why it is written down before anyone builds the sharing.
-
-**Sharing between users is a trust change, not a sync change.** `hai-os`'s
-`memory/memory_policy.py` holds that a page is never instruction-grade, so any
-provenance may write one; the memoryfield is deliberately stricter and refuses
-`external_untrusted` outright (`REFUSED_PROVENANCE`), staging it as JSON. A page
-authored on another person's HAI OS is neither `owner_decision` nor
-`external_untrusted`, so today it would be staged and never read. Crossing
-users therefore needs a provenance that does not exist yet, and that decision
-is about what this machine is willing to believe — not about a folder.
-
-**So the prerequisite is the same either way: pages have to start being
-written.** That costs nothing and needs no design, and until it happens the
-field is good plumbing around an empty catalogue.
-
-**Who:** the owner: "only share those not the basic generated pages yes."
-
 ## D.39 — The open coding tier is deepseek-v4.1-flash, and there is no rung under 30B
 
 **2026-09-18.** With D.37's schema fix in, the question was which open model the
@@ -2274,3 +2235,89 @@ tracked config and script in this repo and the sidecars for a
 finds it.
 
 **Who:** the owner, from the first collaborator's install report.
+## D.41 — A generated page never leaves the box; a learned one is the only shareable kind
+
+**2026-09-18.** Asked whether the memoryfield could be handed to another person
+and shared between users so it gets smarter. The plumbing would work — a page's
+id hashes its body, so two authors collide no more than two boxes do (D.35).
+Two other things say not yet, and one says what the shape must be when it is.
+
+**What is in there today is not knowledge.** All 158 pages carry
+`generated_by:`: one per Claude Code skill, repo, installed tool and script on
+this machine. They describe *this* box's filesystem. Handed to someone else
+they name paths that do not exist there and, in a ranking that scans every page
+linearly, they crowd out whatever real hit exists. Measured: "syncthing ignore
+patterns" ranks `skill: sync-conflicts` first, which is right, while "how does
+the trust dial decide money caps" returns `code: hai-hands` and
+`skill: ponytail-debt`, because no page holds that. Zero pages have ever been
+written about something learned.
+
+**The marker that decides it already exists.** `generated_by:` separates the
+inventory from the rest at no cost. A shared field carries only pages without
+it — a measured number, a seam that turned out different from its docs — and
+those travel well precisely because they are about how something behaves rather
+than where it sits. Nothing needs inventing for this; it needs not being mixed
+up later, which is why it is written down before anyone builds the sharing.
+
+**Sharing between users is a trust change, not a sync change.** `hai-os`'s
+`memory/memory_policy.py` holds that a page is never instruction-grade, so any
+provenance may write one; the memoryfield is deliberately stricter and refuses
+`external_untrusted` outright (`REFUSED_PROVENANCE`), staging it as JSON. A page
+authored on another person's HAI OS is neither `owner_decision` nor
+`external_untrusted`, so today it would be staged and never read. Crossing
+users therefore needs a provenance that does not exist yet, and that decision
+is about what this machine is willing to believe — not about a folder.
+
+**So the prerequisite is the same either way: pages have to start being
+written.** That costs nothing and needs no design, and until it happens the
+field is good plumbing around an empty catalogue.
+
+**Who:** the owner: "only share those not the basic generated pages yes."
+
+
+## D.42 — The memoryfield embeds through llama.cpp, the runtime the box already has
+
+**2026-09-18.** The memoryfield's only embedder was Ollama on `:11434`, which
+means a fresh box needs a second model runtime installed, running and serving
+`nomic-embed-text` before a single page can be written or searched — for a tier
+whose whole point is that it works without configuration. The composition
+already ships llama.cpp and runs `llama-server` for chat, and that same binary
+serves embeddings: `--embeddings` ("restrict to only support embedding use
+case") plus `--pooling mean` answers OpenAI's `/v1/embeddings`. Verified against
+the real binary the same day — `POST /v1/embeddings` with `{"model", "input":
+[...]}` returns `{"object": "list", "data": [{"embedding", "index",
+"object"}, ...], "model", "usage"}`, sorted by `index` on the way out since
+nothing in that shape promises order — and a full round trip (write three pages
+with the real model, drop the index, rebuild from the pages alone, retrieve by a
+paraphrase sharing almost no words) passes in
+`hai-context/tests/test_memory_integration_llamacpp.py`.
+
+**One binary, two instances, not one instance with a flag.** `--embeddings`
+restricts the instance, so the chat model cannot carry it; the embedder is a
+second `llama-server` on `:18706` with its own small GGUF
+(`machine/boot/units/hai-llama-embed.service`, 139 MB of nomic-embed-text-v1.5
+Q8_0 — the same underlying model Ollama was serving). Not `:18703` (chat) and
+not `:11434` (Ollama, a port OpenJarvis's engine registry probes — RULES.md).
+
+**Ollama stays, demoted.** `ollama_embedder()` is unchanged and reachable with
+`HAI_MEMORYFIELD_EMBED_BACKEND=ollama`, for a box already running it. Two
+embedders put the same page at different coordinates, so the index now records
+which one built it (`meta.embedder`, `llamacpp:nomic-embed-text`) and a mismatch
+re-embeds every page through the same `_heal_stale_index()` seam a stale index
+already used — a changed embedder is a catch-up, not an error. EvolveJarvis's
+own modules keep their Ollama dependency; nothing here touches them.
+
+**A missing embedder degrades rather than crashes.** `hai-memory` turns
+`httpx.RequestError` into `memoryfield unavailable: no embedder answered at
+<url>`, and opens the field without the catch-up step when the embedder is down
+at start, so `memory_read` — pages are plain files — keeps working while search
+and write report a readable reason.
+
+**Installed, never started.** `machine/install/model-backend.sh` fetches the
+embedding GGUF beside the chat one, reading its path out of the embed unit the
+same way it reads the chat model's; `machine/boot/install.sh` symlinks the unit
+and `hai.target` wants it. Nothing here enables or starts anything (RULES.md).
+
+**Who:** the owner: "why ollama anyway isn't there a better way to host it on
+lama.cpp like our other models? it should get installed properly with the
+install script yeah."
