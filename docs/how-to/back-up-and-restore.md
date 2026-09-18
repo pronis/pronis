@@ -127,6 +127,22 @@ it's slow and the point of the smaller drills is that they exercise the same
   built from — the vault notes and the distilled per-person notes under
   `Data Mining/` — since KnowledgeStore is a derived index (see below), not
   the corpus itself.
+- **KnowledgeStore / document store, cross-box (D.36)**: `background/stores.py`
+  (job `stores` in `jobs.toml`) dumps this box's `knowledge_chunks` and
+  `documents` rows — never the live `.db` — to
+  `.hai-shared/stores/<hostname>-{knowledge,documents}.sql` on every idle
+  pass, since a live SQLite file cannot itself cross a sync (see above). To
+  pull the *other* box's rows into this box's store: `sqlite3
+  ~/.openjarvis/knowledge.db < .hai-shared/stores/<other-host>-knowledge.sql`
+  (`~/.openjarvis/memory.db` for the `-documents.sql` half). Both tables key
+  `id` on `uuid.uuid4()` per row (`EvolveJarvis/src/openjarvis/connectors/
+  store.py:244`), so a real cross-box collision is not expected in practice;
+  the dump's plain `INSERT` (not `INSERT OR REPLACE`) means one that *does*
+  happen fails loudly with `UNIQUE constraint failed` and aborts the whole
+  statement rather than silently overwriting a row — rerun after dropping the
+  colliding line, don't force it through. Stop whatever holds the target db
+  open (the engine) before importing: the same live-write caveat as the
+  anneal db above, and this command opens the store read-write.
 - **Texting corpus**: the rendered vault notes (per the vault export above)
   are the corpus; KnowledgeStore's `texting:<platform>` chunks are its index.
   Raw platform exports (the WhatsApp/Signal database files `hai-texting`'s
