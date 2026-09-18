@@ -56,6 +56,12 @@ class Pane:
             capture_output=True, text=True, timeout=5,
         ).stdout.strip()
 
+    def session(self) -> str:
+        return subprocess.run(
+            [*self.tmux, "show-options", "-pqv", "-t", self.id, "@hai_session"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+
     def clear(self) -> None:
         subprocess.run([*self.tmux, "set-option", "-pu", "-t", self.id, "@hai_state"], timeout=5)
 
@@ -78,11 +84,46 @@ def test_each_claude_code_hook_marks_its_moment(pane: Pane) -> None:
         for event, groups in hooks.items()
     }
     # Exactly one marker per event it matters for, and none anywhere else.
-    assert {e: len(c) for e, c in marking.items() if c} == {e: 1 for e in CLAUDE_STATES}
+    # SessionStart carries the same script but not a state: it records which
+    # conversation the pane is in (`test_session_start_records_the_conversation`).
+    assert {e: len(c) for e, c in marking.items() if c} == {
+        e: 1 for e in [*CLAUDE_STATES, "SessionStart"]
+    }
     for event, want in CLAUDE_STATES.items():
         pane.clear()
         subprocess.run(["sh", "-c", marking[event][0]], env=pane.env, check=True, timeout=5)
         assert pane.state() == want, event
+
+
+def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> None:
+    """Claude Code owns its conversation id and a resume can come back under a
+    new one, so the id the tab was launched with is not the one to resume next
+    time. hai-surface reads `@hai_session` back into its record of what to bring
+    back after a reboot (`terminal.SESSION_ID_OPTION`)."""
+    hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
+    [command] = [h["command"] for g in hooks["SessionStart"] for h in g["hooks"]]
+    event = json.dumps({
+        "session_id": "5e6b0f22-1d3c-4a55-9b77-0c1d2e3f4a5b",
+        "source": "resume",
+        "cwd": "/tmp",
+    })
+    subprocess.run(
+        ["sh", "-c", command], input=event, text=True, env=pane.env, check=True, timeout=5,
+    )
+    assert pane.session() == "5e6b0f22-1d3c-4a55-9b77-0c1d2e3f4a5b"
+    # The state dot is a different option and this event says nothing about it.
+    assert pane.state() == ""
+
+
+def test_an_event_with_no_id_in_it_writes_nothing(pane: Pane) -> None:
+    """A hook that exits non-zero interrupts the agent, so a payload this cannot
+    read is silence, not a failure — and never an empty id in the record."""
+    for payload in ["", "{}", "not json at all", '{"session_id":"../../etc/passwd"}']:
+        done = subprocess.run(
+            ["sh", str(SCRIPT), "session"], input=payload, text=True, env=pane.env, timeout=5,
+        )
+        assert done.returncode == 0, payload
+        assert pane.session() == "", payload
 
 
 def test_the_script_never_fails_and_writes_only_a_known_word(pane: Pane) -> None:
