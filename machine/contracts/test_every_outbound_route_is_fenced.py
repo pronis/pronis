@@ -121,7 +121,16 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("hai_context/memory/memoryfield.py", "ollama_embedder.embed"): (
             LOCAL,
             "the local embedding model, http://127.0.0.1:11434 by default; embedding is"
-            " the one thing that must see unredacted text, which is why it stays local",
+            " the one thing that must see unredacted text, which is why it stays local."
+            " Opt-in since D.42 (HAI_MEMORYFIELD_EMBED_BACKEND=ollama) — llamacpp_embedder"
+            " below is the default",
+        ),
+        ("hai_context/memory/memoryfield.py", "llamacpp_embedder.embed"): (
+            LOCAL,
+            "the default local embedding model (D.42): a second llama-server, :18706 by"
+            " default (hai-llama-embed.service) — a fresh box needs no second model"
+            " runtime beyond llama.cpp, which it already ships for chat. Same reason as"
+            " ollama_embedder: embedding sees unredacted text and stays local",
         ),
     },
     "hai-research": {

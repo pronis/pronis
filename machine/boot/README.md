@@ -48,6 +48,7 @@ auto-run or gated on here.
 | Unit | Runs | Port | Health |
 |---|---|---|---|
 | `hai-llama-server.service` | `llama-server` (llama.cpp, built per `TIINY.md`) | `:18703` | `GET /health` |
+| `hai-llama-embed.service` | a second `llama-server`, `--embeddings` only, on the embedding GGUF — the memoryfield's embedder (D.42) | `:18706` | `GET /health` |
 | `hai-context.service` | `hai-context` (context proxy) | `:18701` | `GET /healthz` |
 | `hai-gateway.service` | `jarvis serve` (EvolveJarvis) | `:8000` | `GET /health` |
 | `hai-surface.service` | `hai-surface` (AG-UI gateway) | `:18700` | plain reachability (WS-only, no health path) |

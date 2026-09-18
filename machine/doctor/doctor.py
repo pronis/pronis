@@ -117,6 +117,7 @@ def _check_research(mod) -> str:
 PARTS: tuple[Part, ...] = (
     Part("openjarvis server", "http", "http://127.0.0.1:8000/health", unit="hai-gateway.service"),
     Part("model endpoint", "http", "http://127.0.0.1:18703/health", unit="hai-llama-server.service"),
+    Part("embed endpoint", "http", "http://127.0.0.1:18706/health", unit="hai-llama-embed.service"),
     Part("surface :18700", "http", "http://127.0.0.1:18700/", unit="hai-surface.service",
          strict=False, auth=True,
          note="WebSocket-only, no health path: any HTTP answer proves the process is alive"),

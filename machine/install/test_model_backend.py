@@ -17,6 +17,7 @@ SCRIPT = ROOT / "machine" / "install" / "model-backend.sh"
 
 ASSET_BYTES = 16_746_939
 MODEL_BYTES = 639_446_688
+EMBED_BYTES = 146_146_432
 
 
 def stub(bin_dir: Path, name: str, body: str) -> None:
@@ -50,6 +51,7 @@ def box(tmp_path: Path) -> dict:
     stub(bin_dir, "curl", f'''echo "curl $*" >> {calls}
 for a in "$@"; do case "$a" in
   *.tar.gz) size={ASSET_BYTES} ;;
+  *nomic*) size={EMBED_BYTES} ;;
   *.gguf)   size={MODEL_BYTES} ;;
 esac; done
 case " $* " in
@@ -70,7 +72,7 @@ exit 0''')
     return {"home": home, "env": env, "unit": unit, "calls": calls, "tmp": tmp_path}
 
 
-def run(box: dict, *args: str) -> subprocess.CompletedProcess:
+def run(box: dict, *args: str, embed_unit: bool = False) -> subprocess.CompletedProcess:
     # The script resolves the unit from its own location, so the fake unit is
     # installed over a copy of the tree's layout.
     script_dir = box["tmp"] / "tree" / "machine" / "install"
@@ -80,6 +82,16 @@ def run(box: dict, *args: str) -> subprocess.CompletedProcess:
     (units / "hai-llama-server.service").write_text(
         box["unit"].read_text(encoding="utf-8"), encoding="utf-8"
     )
+    # Off by default so the two-unit case is one explicit test rather than a
+    # change to every assertion about step counts.
+    if embed_unit:
+        (units / "hai-llama-embed.service").write_text(
+            "[Service]\n"
+            "ConditionPathExists=%h/somewhere/llama-server\n"
+            "Environment=LLAMA_EMBED_MODEL=%h/models/embed.gguf\n"
+            "Environment=LLAMA_EMBED_PORT=18706\n",
+            encoding="utf-8",
+        )
     copy = script_dir / "model-backend.sh"
     copy.write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
     copy.chmod(0o755)
@@ -135,3 +147,25 @@ exit 0''')
     result = run(box)
     assert result.returncode != 0
     assert "server said" in result.stderr
+
+
+def test_the_embedding_gguf_comes_from_its_own_unit(box: dict) -> None:
+    """D.42's second llama-server: same binary, its own GGUF, its own unit —
+    and the path is read out of that unit, never written here."""
+    result = run(box, "--dry-run", embed_unit=True)
+    assert result.returncode == 0, result.stderr
+    assert str(box["home"] / "models" / "embed.gguf") in result.stdout
+    assert "3/3  embedding model (embed.gguf)" in result.stdout
+    assert "139.4 MB" in result.stdout
+
+    real = run(box, embed_unit=True)
+    assert real.returncode == 0, real.stdout + real.stderr
+    assert (box["home"] / "models" / "embed.gguf").stat().st_size == EMBED_BYTES
+
+
+def test_a_checkout_without_the_embed_unit_skips_that_step(box: dict) -> None:
+    result = run(box, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert "3/3  embedding model" in result.stdout
+    assert "skipped" in result.stdout
+    assert "would download" in result.stdout  # step 2 still ran to completion

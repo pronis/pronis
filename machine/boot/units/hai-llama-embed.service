@@ -1,0 +1,34 @@
+[Unit]
+Description=HAI OS memoryfield embedder (llama.cpp llama-server, --embeddings)
+# Same skip-cleanly convention as hai-llama-server.service — a fresh box
+# without llama.cpp built yet is silent, not a failure (B5/TIINY.md's recipe).
+# One binary, two instances: this is not the chat model on :18703, it is a
+# second llama-server serving a dedicated embedding GGUF on its own port —
+# `--embeddings` "restrict to only support embedding use case" (llama-server
+# --help), which the chat model must not carry (D.42).
+ConditionPathExists=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
+PartOf=hai.target
+
+[Service]
+Type=exec
+# D.42's default embedder (memoryfield.py's llamacpp_embedder/DEFAULT_LLAMACPP_EMBED_URL):
+# nomic-embed-text-v1.5, Q8_0 GGUF — same underlying model Ollama served as
+# `nomic-embed-text`, fetched by machine/install/model-backend.sh. Not 18703
+# (the chat model) or 11434 (ollama, RULES.md's MultiEngine discovery port).
+Environment=LLAMA_EMBED_MODEL=%h/Documents/models/nomic-embed-text-v1.5.Q8_0.gguf
+Environment=LLAMA_EMBED_PORT=18706
+# 2048 is a generous ceiling for a memoryfield page (PAGE_SOFT_CAP is 8 KB of
+# text, well under 2048 tokens in practice) — an embedding call is one page
+# or one query, never a conversation, so this carries none of
+# hai-llama-server.service's 32768 coding-agent-prompt floor.
+Environment=LLAMA_EMBED_CTX_SIZE=2048
+# Same GPU-optional reasoning as hai-llama-server.service: -ngl on a box with
+# no Vulkan device offloads nothing rather than failing.
+Environment=LLAMA_EMBED_NGL=99
+ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_PORT" -c "$LLAMA_EMBED_CTX_SIZE" -ngl "$LLAMA_EMBED_NGL" --embeddings --pooling mean -t "$(nproc)"'
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_EMBED_PORT}/health 30 strict
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=hai.target

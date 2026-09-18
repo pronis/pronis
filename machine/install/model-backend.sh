@@ -35,6 +35,10 @@ unset DISPLAY WAYLAND_DISPLAY
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 UNIT="$ROOT/machine/boot/units/hai-llama-server.service"
+# The memoryfield's embedder is a second instance of the same binary on its own
+# port (D.42), so it needs no second download but its own GGUF. Its unit is the
+# single source of truth for that path, exactly as $UNIT is for the chat one.
+EMBED_UNIT="$ROOT/machine/boot/units/hai-llama-embed.service"
 
 # The upstream prebuilt Vulkan build, pinned. Not built from source: cmake is
 # not installed on every box and needs an admin, and the release ships
@@ -56,6 +60,11 @@ BUILD="${HAI_LLAMA_BUILD:-b10853}"
 ASSET="${HAI_LLAMA_ASSET:-llama-$BUILD-bin-ubuntu-vulkan-x64.tar.gz}"
 ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
 MODEL_URL="${HAI_MODEL_URL:-https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf}"
+# 140 MB, so it is fetched by default where the 3.5 GB chat model is a decision:
+# without it `hai-memory` answers every search with an unreachable embedder, and
+# a fresh box's memoryfield is unusable rather than merely empty. The same model
+# Ollama served as `nomic-embed-text` (D.42), in the Q8_0 quant.
+EMBED_MODEL_URL="${HAI_EMBED_MODEL_URL:-https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q8_0.gguf}"
 
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
@@ -70,12 +79,17 @@ fail() { echo "hai-model-backend: FAIL — $*" >&2; exit 1; }
 # %h is systemd's specifier for the user's home; the unit is the only place
 # these two paths are written down.
 unit_path() {
-  sed -n "s|^$1=||p" "$UNIT" | head -1 | sed "s|%h|$HOME|"
+  sed -n "s|^$2=||p" "$1" | head -1 | sed "s|%h|$HOME|"
 }
-BIN="$(unit_path ConditionPathExists)"
-MODEL="$(unit_path 'Environment=LLAMA_MODEL')"
+BIN="$(unit_path "$UNIT" ConditionPathExists)"
+MODEL="$(unit_path "$UNIT" 'Environment=LLAMA_MODEL')"
 [ -n "$BIN" ] || fail "$UNIT has no ConditionPathExists naming the binary"
 [ -n "$MODEL" ] || fail "$UNIT has no Environment=LLAMA_MODEL naming the GGUF"
+EMBED_MODEL=""
+if [ -f "$EMBED_UNIT" ]; then
+  EMBED_MODEL="$(unit_path "$EMBED_UNIT" 'Environment=LLAMA_EMBED_MODEL')"
+  [ -n "$EMBED_MODEL" ] || fail "$EMBED_UNIT has no Environment=LLAMA_EMBED_MODEL naming the GGUF"
+fi
 
 # The size the server advertises, so a partial download is caught and the cost
 # is printable before anything is spent. HuggingFace answers the real length in
@@ -90,10 +104,11 @@ mb() { [ -n "${1:-}" ] && echo "$1" | awk '{printf "%.1f MB", $1/1048576}' || ec
 
 echo "hai-model-backend: binary -> $BIN"
 echo "hai-model-backend: model  -> $MODEL"
+[ -n "$EMBED_MODEL" ] && echo "hai-model-backend: embed  -> $EMBED_MODEL"
 [ "$DRY" = 1 ] && echo "hai-model-backend: DRY RUN — nothing below is downloaded"
 
 # --------------------------------------------------------------------------
-step "1/2  llama-server ($BUILD, prebuilt Vulkan build — GPU where there is one)"
+step "1/3  llama-server ($BUILD, prebuilt Vulkan build — GPU where there is one)"
 if [ -x "$BIN" ]; then
   note "$BIN exists — unchanged ($("$BIN" --version 2>&1 | head -1))"
 elif [ "$DRY" = 1 ]; then
@@ -116,38 +131,57 @@ else
 fi
 
 # --------------------------------------------------------------------------
-step "2/2  model ($(basename "$MODEL"))"
-want="$(remote_size "$MODEL_URL")"
-have=""
-[ -f "$MODEL" ] && have="$(wc -c < "$MODEL" | tr -d ' ')"
-if [ -n "$have" ] && [ -n "$want" ] && [ "$have" = "$want" ]; then
-  note "$MODEL is $(mb "$have") — unchanged"
-elif [ "$DRY" = 1 ]; then
-  note "would download $MODEL_URL  ($(mb "$want"))"
-  [ -n "$have" ] && note "(a partial $(mb "$have") is already there and would be resumed)"
-else
-  note "downloading $(mb "$want") to $MODEL"
-  mkdir -p "$(dirname "$MODEL")"
-  # -C - resumes a partial file: on a metered link a retry must not re-spend
-  # what is already on disk.
-  curl -fL -C - --retry 3 -o "$MODEL" "$MODEL_URL" || fail "download failed: $MODEL_URL"
-  got="$(wc -c < "$MODEL" | tr -d ' ')"
-  # Size, not a checksum: the realistic failure here is a truncated transfer,
-  # not a tampered file, and the server states the length up front.
-  if [ -n "$want" ] && [ "$got" != "$want" ]; then
-    # Delimited: this fired once on 2026-09-08 with both numbers printing the
-    # same, and a bare "$got vs $want" could not say which side carried the
-    # stray byte. The re-run against the same file passed.
-    fail "downloaded [$got] bytes, server said [$want] — delete $MODEL and re-run"
+# One GGUF: $1 the destination the unit named, $2 where it comes from.
+fetch_model() {
+  dest="$1"; src="$2"
+  want="$(remote_size "$src")"
+  have=""
+  [ -f "$dest" ] && have="$(wc -c < "$dest" | tr -d ' ')"
+  if [ -n "$have" ] && [ -n "$want" ] && [ "$have" = "$want" ]; then
+    note "$dest is $(mb "$have") — unchanged"
+  elif [ "$DRY" = 1 ]; then
+    note "would download $src  ($(mb "$want"))"
+    # An `if`, not `[ … ] && note`: as a function's last command that test's
+    # exit 1 is the function's, and `set -e` then kills the run mid-dry-run.
+    if [ -n "$have" ]; then
+      note "(a partial $(mb "$have") is already there and would be resumed)"
+    fi
+  else
+    note "downloading $(mb "$want") to $dest"
+    mkdir -p "$(dirname "$dest")"
+    # -C - resumes a partial file: on a metered link a retry must not re-spend
+    # what is already on disk.
+    curl -fL -C - --retry 3 -o "$dest" "$src" || fail "download failed: $src"
+    got="$(wc -c < "$dest" | tr -d ' ')"
+    # Size, not a checksum: the realistic failure here is a truncated transfer,
+    # not a tampered file, and the server states the length up front.
+    if [ -n "$want" ] && [ "$got" != "$want" ]; then
+      # Delimited: this fired once on 2026-09-08 with both numbers printing the
+      # same, and a bare "$got vs $want" could not say which side carried the
+      # stray byte. The re-run against the same file passed.
+      fail "downloaded [$got] bytes, server said [$want] — delete $dest and re-run"
+    fi
+    note "$(mb "$got") written"
   fi
-  note "$(mb "$got") written"
+}
+
+step "2/3  chat model ($(basename "$MODEL"))"
+fetch_model "$MODEL" "$MODEL_URL"
+
+# --------------------------------------------------------------------------
+step "3/3  embedding model${EMBED_MODEL:+ ($(basename "$EMBED_MODEL"))}"
+if [ -z "$EMBED_MODEL" ]; then
+  note "no $EMBED_UNIT on this checkout — skipped"
+else
+  fetch_model "$EMBED_MODEL" "$EMBED_MODEL_URL"
 fi
+
 
 echo
 if [ "$DRY" = 1 ]; then
   echo "hai-model-backend: dry run complete — nothing was downloaded"
 else
   echo "hai-model-backend: done"
-  echo "  start:   systemctl --user restart hai-llama-server.service"
+  echo "  start:   systemctl --user restart hai-llama-server.service hai-llama-embed.service"
   echo "  status:  $ROOT/machine/doctor/hai-doctor"
 fi

@@ -193,6 +193,7 @@ def test_every_registered_unit_check_covers_all_real_services():
     names = {svc.name for svc in haictl.SERVICES}
     assert names == {
         "llama-server",
+        "llama-embed",
         "context proxy",
         "gateway",
         "surface gateway",

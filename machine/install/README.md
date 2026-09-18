@@ -77,13 +77,18 @@ path its `ConditionPathExists` names — so on a fresh box that unit skips
 
 ```sh
 machine/install/model-backend.sh --dry-run   # print the sizes, download nothing
-machine/install/model-backend.sh             # ~2.9 GB
+machine/install/model-backend.sh             # ~3.1 GB
 ```
 
-It installs llama.cpp's pinned upstream prebuilt Vulkan build (32.7 MB) and the
+It installs llama.cpp's pinned upstream prebuilt Vulkan build (32.7 MB), the
 default model `RULES.md` names — Nemotron 3 Nano 4B, unsloth's dynamic Q4_K_XL,
-2.9 GB — reading both destination paths out of the unit rather than repeating
-them. Not folded into `install.sh` on purpose: the local model is a decision,
+2.9 GB — and the memoryfield's embedding GGUF (nomic-embed-text-v1.5 Q8_0,
+139 MB, D.42), reading every destination path out of the unit that names it
+rather than repeating them here. The embedding model is the same binary served a
+second time with `--embeddings` on `:18706`, so it costs a download and no new
+runtime; without it `hai-memory` answers every search with
+`memoryfield unavailable`. A checkout with no `hai-llama-embed.service` skips
+that step instead of failing. Not folded into `install.sh` on purpose: the local model is a decision,
 and an installer that quietly spends 2.9 GB of a tethered connection is wrong
 even when the bytes are right. Point `HAI_MODEL_URL` and the unit at the ≤2 GB
 Qwen3 0.6B GGUF instead to get the plumbing model the R10 benchmark is sized

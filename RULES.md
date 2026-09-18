@@ -54,6 +54,9 @@ conductor tasks commit as evidence, always).
 - Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses
   ingest `:18702`, cockpit static root `:18704`. The v0.3 prototype's `18789/3001/3002`
   stay untouched.
+- The memoryfield's embedder is a second `llama-server` on `18706`, `--embeddings`
+  only, serving its own GGUF (`hai-llama-embed.service`, DECISIONS D.42) — the chat
+  model must not carry `--embeddings`, which restricts the instance to that use.
 - The local model backend (`llama-server`) listens on `18703`, and no HAI process
   may take a port OpenJarvis's engine registry probes by default (`8080` is `mlx`'s,
   `30000` `sglang`'s, `11434` `ollama`'s, …): discovery finds the backend there,
