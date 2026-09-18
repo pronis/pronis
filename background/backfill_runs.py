@@ -46,6 +46,10 @@ def rows_to_add(results: Path, runs: Path) -> list[dict]:
                 "at": f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]}T{stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}",
                 "tier": step.get("tier", ""),
                 "runner": "omp",
+                # These arms ran before D.43 put the cloud tiers behind
+                # hai-context, so they called OpenRouter directly and left no
+                # ledger row. Unfenced: the panel's day total must include them.
+                "fenced": False,
                 "model": "",
                 "cost_usd": step.get("cost_usd", 0.0),
                 "seconds": step.get("seconds", 0.0),

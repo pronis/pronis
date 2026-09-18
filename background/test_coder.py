@@ -608,6 +608,26 @@ def test_a_run_is_recorded_where_the_panel_reads_it(tmp_path: Path) -> None:
     assert len(rows) == 1
     assert rows[0]["cost_usd"] == pytest.approx(0.4) == step.cost_usd
     assert rows[0]["tier"] == HAIKU.name and rows[0]["runner"] == "claude"
+    # A `claude` tier never crosses the egress fence, so no cloud-ledger row
+    # holds this money and the panel must add it into the day's total.
+    assert rows[0]["fenced"] is False
+
+
+def test_an_omp_run_is_recorded_as_already_fenced(tmp_path: Path) -> None:
+    """Since D.43 an `omp` tier reaches its model through hai-context.
+
+    Its cost is a cloud-ledger row as well, so the panel adds it once: the flag
+    is what tells the two apart, and without it every such run is charged twice.
+    """
+    omp = coder.Tier("hai/sonnet", "omp", "hai/sonnet", "cloud coding")
+
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream("done", cost=0.4), "")
+
+    runs = tmp_path / "runs.jsonl"
+    coder.run_tier(omp, "p", cwd=tmp_path, session_dir=tmp_path, runner=runner, runs=runs)
+    rows = [json.loads(line) for line in runs.read_text().splitlines()]
+    assert rows[0]["runner"] == "omp" and rows[0]["fenced"] is True
 
 
 def test_a_run_whose_record_cannot_be_written_still_returns(tmp_path: Path) -> None:

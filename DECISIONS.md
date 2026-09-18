@@ -2588,3 +2588,40 @@ from D.19's dunst, and wrong on a Plasma box. It now asks the bus and logs the
 holder's pid.
 
 **Who:** the owner — "hai-surface should own it".
+
+## D.48 — The lane's runs count against the day; the fence's own rows are what keeps them from counting twice
+
+**Date:** 2026-09-18 · **Files:** `background/coder.py`,
+`background/backfill_runs.py`, `hai-surface/src/hai_surface/agent_spend.py`,
+`hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/app.js`
+
+D.44 put three money figures in the trust panel and added none of them. The
+owner asked for the middle one to count: the runs the composition launches are
+work this box decided to do, spending his OpenRouter credit, and a daily budget
+that leaves them out is not the budget he is watching.
+
+**The headline is now the fenced ledger plus the runs no ledger row holds.**
+Since D.43 an `omp` tier reaches its model through hai-context, so its cost is
+already a fenced row; adding the run record on top would charge the same money
+twice. `record_run` therefore writes a `fenced` field — true for an `omp`
+runner, false for a `claude` one, which never crosses the fence — and
+`run_totals` reports `unfenced_today_usd` beside the full figure. Only that part
+joins `spent_usd`. A row written before D.43 carries no such key, and a reader
+takes its absence as unfenced: those arms called OpenRouter directly, which is
+exactly why their $1.53 was missing from the day.
+
+**The runs line stays, showing the whole figure.** Two numbers that differ by
+what the fence saw would be unreadable as one; the line prints what the lane
+cost and the hover says how much of it is in the total above.
+
+**What did not change is the refusal.** `Ledger.over_cap` still charges fenced
+rows only, because a refusal has to act on a call before it is sent and nothing
+derived from a file on disk can do that. So `spent_usd` is deliberately wider
+than what the fence enforces, in one direction only: the panel may show the
+owner money the fence cannot refuse, and may say `terse` or `blocked` a little
+before hai-context would. That is a display running ahead of a gate, never a
+gate running off a file. The agents line — the owner's own interactive sessions
+— stays out of the total entirely, for the reason D.44 gave.
+
+**Who:** the owner — "I would want the runs thing to count towards the daily
+budget too".

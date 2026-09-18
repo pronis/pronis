@@ -1130,6 +1130,14 @@ def record_run(step: StepResult, tier: Tier, *, path: Path | None = None) -> Ste
     it, because the two are different money — an `omp` tier spends the owner's
     OpenRouter credit through hai-context, a `claude` tier spends nothing and
     reports what the same work would have cost on the API.
+
+    `fenced` says whether this same money is already a cloud-ledger row. Since
+    D.43 an `omp` tier reaches its model through hai-context, so it is; a
+    `claude` tier never crosses the fence. The trust panel adds only the
+    unfenced rows into the day's total, which is how the lane's spend counts
+    once rather than twice. A row written before D.43 has no such key at all,
+    and a reader must take that absence as unfenced — those runs called
+    OpenRouter directly.
     """
     # Read off the module rather than bound as a default: a default argument is
     # evaluated once at import, so a suite that redirects `RUNS` would still be
@@ -1139,6 +1147,7 @@ def record_run(step: StepResult, tier: Tier, *, path: Path | None = None) -> Ste
         "at": datetime.now(UTC).isoformat(),
         "tier": tier.name,
         "runner": tier.runner,
+        "fenced": tier.runner == "omp",
         "model": tier.model,
         "cost_usd": step.cost_usd,
         "seconds": step.seconds,
