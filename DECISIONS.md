@@ -2220,5 +2220,14 @@ the planner, judge and cleanup roles, because those run read-only and only the
 `claude` runner can be held to that. An all-open ladder needs that seam opened,
 which is a separate change.
 
+**Two things the seconds column does not mean.** Three batches of arms ran
+concurrently on this box, so wall-clock is contaminated by whatever else was
+running — the scores and the dollars are per-arm and unaffected, but a
+50-second difference between two arms is noise. And every arm ran through
+`machine/policy/omp_hook.js`, which parked thirteen calls at the gate during
+these runs; omp abandons a `tool_call` handler after 30 seconds and lets the
+call through, so the parked rows cost each arm about half a minute and changed
+no outcome. That ceiling is a defect in the gate, recorded separately.
+
 **Who:** the owner, who asked for the small sizes and the cheaper DeepSeek to be
 measured rather than assumed, and for the ladder to be wired from what came back.

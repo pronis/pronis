@@ -15,6 +15,7 @@ The composition's own rules are in `../CLAUDE.md`.
 ## Driving omp
 
 - omp's session JSONL nests role, content and usage under `message`; a tool call is a `custom` row whose `customType` is `tool_execution_start`, and the exit is one carrying `data.kind` (`normal` when clean).
+- An omp hook has 30 seconds to answer a `tool_call`; past that omp logs `Extension handler timed out` and runs the call as if no hook objected, so a gate that waits longer than 30s fails *open* (`machine/policy/omp_hook.js`'s `APPROVAL_WAIT_MS` cannot be reached).
 - `omp -p --mode json` prints the whole session to stdout — never pass that on as a summary; the transcript's last assistant message is the run's own handover.
 
 ## Driving a headless claude
