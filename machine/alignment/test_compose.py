@@ -15,6 +15,7 @@ from compose import (
     ComposeError,
     audiences_of,
     compose,
+    preamble,
     sections,
 )
 
@@ -141,3 +142,36 @@ def test_the_template_stands_in_for_an_absent_user_model():
     assert compose(text, "unknown").strip() == ""
     if not USER_MD.exists():
         assert user_source() == USER_TEMPLATE
+
+
+def test_the_shared_constitution_stands_alone_on_a_fresh_box():
+    """A box whose owner has written nothing yet still gets a constitution.
+
+    SOUL.md is not tracked, so a new checkout has only the shared file and the
+    template. Joined, they must carry every section and compose for everyone."""
+    from compose import SOUL_LOCAL_TEMPLATE, SOUL_SHARED
+
+    assert SOUL_SHARED.exists() and SOUL_LOCAL_TEMPLATE.exists()
+    text = SOUL_SHARED.read_text(encoding="utf-8") + SOUL_LOCAL_TEMPLATE.read_text(encoding="utf-8")
+    for audience in AUDIENCES:
+        compose(text, audience)
+    assert "## Priorities, in order" in text
+
+
+def test_a_shared_section_cannot_drift_on_one_box():
+    """The reason the file is split at all: the sections that are the same
+    everywhere are checkable, so editing one locally fails here instead of
+    diverging quietly between two machines."""
+    from compose import shared_sections_drifted
+
+    assert shared_sections_drifted() == []
+
+
+def test_an_editing_note_never_reaches_the_prompt():
+    """SOUL.md opens with an HTML comment explaining the split. The preamble is
+    shipped verbatim at the top of the system prompt, so the comment has to be
+    stripped or the model reads it as an instruction."""
+    text = "# T\n\n<!-- do not ship me -->\n\nReal preamble.\n\n## S\n\n**Audience:** owner.\n\nBody.\n"
+    assert "do not ship me" not in preamble(text)
+    assert "Real preamble." in preamble(text)
+    assert "do not ship me" not in compose(text, "owner")

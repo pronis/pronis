@@ -63,6 +63,26 @@ describes: MEMORY is dropped for an unknown sender (`private_session`), while
 USER is still loaded — whether the builder should drop USER too is a fork
 decision, not made here.
 
+`SOUL.md` is not tracked either, and is split rather than simply excluded.
+Two boxes belong to two people whose preferences differ, and a constitution held
+in one shared file turns every difference in taste into a merge conflict — but
+some of it is not taste at all. So the file is split by who owns each section.
+`proposals/SOUL.shared.md` is tracked and carries the four sections that are the
+same on every box: the priority order, the principal hierarchy, what the system
+is running on, and the scope of the file itself. Those stay a reviewable diff on
+`main` with the evals in front of them. `proposals/SOUL.local.template.md` is
+tracked too, and carries the shape of the five that belong to whoever owns the
+box — the rulebook, how to work with them, the working principles, the voice —
+with the bodies empty. `proposals/SOUL.md` is the two joined and filled in, is
+what actually loads, and is local to the machine.
+
+`compose.shared_sections_drifted()` reports any shared section whose text in
+`SOUL.md` no longer matches the tracked one, and `test_compose.py` asserts it is
+empty. That is what keeps the split honest: a shared section edited on one box
+fails the suite instead of diverging quietly. `compose.soul_text()` falls back to
+the shared file joined to the unfilled template, so a fresh checkout composes a
+constitution rather than raising.
+
 `USER.md` and `SEEDING.md` are not tracked. They describe one particular person
 and are generated from that person's own global configuration, so every box
 writes its own rather than inheriting someone else's: a checkout that is not

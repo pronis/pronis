@@ -38,3 +38,4 @@ local.env
 # `proposals/USER.template.md` is what a new checkout gets instead.
 machine/alignment/proposals/USER.md
 machine/alignment/proposals/SEEDING.md
+machine/alignment/proposals/SOUL.md

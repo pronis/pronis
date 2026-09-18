@@ -26,7 +26,9 @@ PROPOSALS = Path(__file__).parent / "proposals"
 #: from that person's own global configuration and are not tracked, so a
 #: checkout belonging to anyone else has neither. Only the template is shipped.
 owner_proposals_only = pytest.mark.skipif(
-    not (PROPOSALS / "USER.md").is_file() or not (PROPOSALS / "SEEDING.md").is_file(),
+    not (PROPOSALS / "USER.md").is_file()
+    or not (PROPOSALS / "SEEDING.md").is_file()
+    or not (PROPOSALS / "SOUL.md").is_file(),
     reason="USER.md and SEEDING.md are per-owner and untracked",
 )
 
