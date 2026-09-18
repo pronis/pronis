@@ -2543,3 +2543,48 @@ any of them. What changed is which one a run reaches for when nobody chose.
 help I think as it fills so much of its context, and so the simple decision ->
 task 1 -> task 2 etc -> review works better, with each element choosing the right
 model for the task".
+
+## D.47 — hai-surface owns the notification name by starting first; Plasma's applet is the fallback
+
+**2026-09-18.** D.19 settled that HAI OS is the box's notification server, and
+`dbus_daemon.py` has implemented that since. On this box it had not been true
+for some time, and nothing said so: notifications were being accepted and
+silently discarded. The owner heard the hook's sound and saw no popup, and the
+Plasma notification history was empty too.
+
+**Removing Plasma's tray applet does not release the name.** That was D.19's
+remedy against plasmashell and it cannot work. plasmashell registers
+`org.freedesktop.Notifications` whether or not the notifications applet is
+loaded in the system tray, so taking the applet out left the shell owning the
+name with nothing behind it to draw a popup or record one in history. Every
+`Notify` call returned a fresh id and went nowhere. The tray applet was the one
+entry present in the system tray's `knownItems` and missing from its
+`extraItems` in `~/.config/plasma-org.kde.plasma.desktop-appletsrc`.
+
+**A running plasmashell cannot be replaced.** `_request_name` asks with
+`REPLACE_EXISTING`, which the D-Bus spec honours only against an owner that
+itself asked `ALLOW_REPLACEMENT`; plasmashell does not. The retry loop therefore
+never wins while the shell is up — three hours of five-second retries at this
+boot, and the daemon took the name within seconds of plasmashell being stopped,
+which is what proved both halves.
+
+**So ownership is decided by who starts first.** A drop-in at
+`~/.config/systemd/user/plasma-plasmashell.service.d/hai-notifications.conf`
+orders plasmashell `After=hai-surface.service`; both are in the session's
+startup transaction, since `hai.target` is `WantedBy=default.target`. The cost
+is real and accepted: plasmashell now waits for `hai-surface.service` to finish
+starting, including its `wait-healthy.sh … 20` `ExecStartPost`, so the panel can
+appear later at login. The ordering is unproven until a reboot; the check is
+that `GetConnectionUnixProcessID` for the name answers hai-surface's pid.
+
+**Plasma's applet goes back in as the fallback.** With it enabled, whichever
+process wins the name draws something, so a lost race degrades to Plasma's
+popups instead of to silence. That is the part that failed here for want of a
+belt alongside the braces.
+
+**The log line that hid it is fixed.** The daemon logged
+`already owned elsewhere (dunst?)` on every failed claim — a guess carried over
+from D.19's dunst, and wrong on a Plasma box. It now asks the bus and logs the
+holder's pid.
+
+**Who:** the owner — "hai-surface should own it".
