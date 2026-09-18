@@ -1122,7 +1122,7 @@ def run_ctx(
     )
 
 
-def record_run(step: StepResult, tier: Tier, *, path: Path = RUNS) -> StepResult:
+def record_run(step: StepResult, tier: Tier, *, path: Path | None = None) -> StepResult:
     """Append what this run cost to `RUNS`, and hand the step back unchanged.
 
     Best effort on purpose: a state directory that cannot be written is not a
@@ -1131,6 +1131,10 @@ def record_run(step: StepResult, tier: Tier, *, path: Path = RUNS) -> StepResult
     OpenRouter credit through hai-context, a `claude` tier spends nothing and
     reports what the same work would have cost on the API.
     """
+    # Read off the module rather than bound as a default: a default argument is
+    # evaluated once at import, so a suite that redirects `RUNS` would still be
+    # writing the owner's own record (`background/conftest.py`).
+    path = path or RUNS
     row = {
         "at": datetime.now(UTC).isoformat(),
         "tier": tier.name,
@@ -1158,7 +1162,7 @@ def run_tier(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     read_only: bool = False,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
-    runs: Path = RUNS,
+    runs: Path | None = None,
 ) -> StepResult:
     """One agent run on one tier, whatever runs that tier.
 
