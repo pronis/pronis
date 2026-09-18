@@ -111,9 +111,9 @@ def test_an_unparseable_audience_name_is_refused():
 
 def test_the_real_soul_and_user_compose_for_every_audience():
     """The shipped files, not a fixture: every section tagged, every name known."""
-    from compose import SOUL_MD, USER_MD
+    from compose import SOUL_MD, user_source
 
-    for path in (SOUL_MD, USER_MD):
+    for path in (SOUL_MD, user_source()):
         text = path.read_text(encoding="utf-8")
         for audience in AUDIENCES:
             compose(text, audience)  # raises on an untagged or misspelled section
@@ -122,6 +122,22 @@ def test_the_real_soul_and_user_compose_for_every_audience():
 def test_the_stranger_gets_no_user_model_at_all():
     """SOUL says a stranger is answered from public knowledge only. This is
     what makes that true rather than written down."""
-    from compose import USER_MD
+    from compose import user_source
 
-    assert compose(USER_MD.read_text(encoding="utf-8"), "unknown").strip() == ""
+    assert compose(user_source().read_text(encoding="utf-8"), "unknown").strip() == ""
+
+
+def test_the_template_stands_in_for_an_absent_user_model():
+    """A fresh checkout has no USER.md — only the template, which is tracked.
+
+    Every section of it must still compose for every audience, or the first
+    box someone else builds crashes on a file they were never given."""
+    from compose import USER_MD, USER_TEMPLATE, user_source
+
+    assert USER_TEMPLATE.exists(), "the template is tracked and must be present"
+    text = USER_TEMPLATE.read_text(encoding="utf-8")
+    for audience in AUDIENCES:
+        compose(text, audience)
+    assert compose(text, "unknown").strip() == ""
+    if not USER_MD.exists():
+        assert user_source() == USER_TEMPLATE

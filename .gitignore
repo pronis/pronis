@@ -32,3 +32,9 @@ background/jobs_status.json
 local.env
 *.env
 !*.example.env
+
+# The owner's own user model and the evidence it was seeded from. Every box
+# belongs to a different person, so these are written locally and never shared:
+# `proposals/USER.template.md` is what a new checkout gets instead.
+machine/alignment/proposals/USER.md
+machine/alignment/proposals/SEEDING.md

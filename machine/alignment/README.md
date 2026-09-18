@@ -63,6 +63,15 @@ describes: MEMORY is dropped for an unknown sender (`private_session`), while
 USER is still loaded — whether the builder should drop USER too is a fork
 decision, not made here.
 
+`USER.md` and `SEEDING.md` are not tracked. They describe one particular person
+and are generated from that person's own global configuration, so every box
+writes its own rather than inheriting someone else's: a checkout that is not
+the owner's has `proposals/USER.template.md`, which carries every heading and
+audience line with the bodies unfilled. `compose.py` falls back to the template
+when `USER.md` is absent, so a fresh box composes a persona that knows nothing
+about its owner instead of failing to start. Filling it in is the first thing
+to do on a new box; `seed.py` can draft it from your own `~/.claude/CLAUDE.md`.
+
 ## Seeding (`seed.py`, `proposals/SEEDING.md`)
 
 The PRD's "alignment seeding" candidate: SOUL.md/USER.md are drafted from the

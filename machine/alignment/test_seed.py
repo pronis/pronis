@@ -20,6 +20,16 @@ pytestmark = pytest.mark.skipif(
     reason="seed.py's sources are outside this repo; skip where they don't exist",
 )
 
+PROPOSALS = Path(__file__).parent / "proposals"
+
+#: USER.md and SEEDING.md describe one particular person — they are generated
+#: from that person's own global configuration and are not tracked, so a
+#: checkout belonging to anyone else has neither. Only the template is shipped.
+owner_proposals_only = pytest.mark.skipif(
+    not (PROPOSALS / "USER.md").is_file() or not (PROPOSALS / "SEEDING.md").is_file(),
+    reason="USER.md and SEEDING.md are per-owner and untracked",
+)
+
 
 def test_extract_section_cites_source_and_line():
     quotes = seed.extract_section(seed.CLAUDE_MD, seed.CLAUDE_MD_DISPLAY, "Partnership")
@@ -66,6 +76,7 @@ def test_each_addendum_cites_every_line(seeder):
         assert line.isdigit()
 
 
+@owner_proposals_only
 def test_soul_and_user_proposals_point_at_the_seeding_evidence():
     here = Path(__file__).parent
     soul = (here / "proposals" / "SOUL.md").read_text(encoding="utf-8")

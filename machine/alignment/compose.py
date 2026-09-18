@@ -36,6 +36,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SOUL_MD = HERE / "proposals" / "SOUL.md"
 USER_MD = HERE / "proposals" / "USER.md"
+#: `USER.md` describes one particular person, so it is not tracked by git and a
+#: fresh checkout does not have one. The template is: it carries every heading
+#: and audience line with the bodies unfilled, which composes to a persona that
+#: is honest about knowing nothing rather than to a crash at import time.
+USER_TEMPLATE = HERE / "proposals" / "USER.template.md"
 
 #: `security.trust.TrustTier` values, then the two loopless lanes. Restated
 #: rather than imported: this runs under the composition's interpreter, not the
@@ -133,6 +138,11 @@ def compose(text: str, audience: str) -> str:
     return "\n\n".join(p for p in parts if p) + "\n"
 
 
+def user_source() -> Path:
+    """The user model to compose from: the owner's own file, else the template."""
+    return USER_MD if USER_MD.exists() else USER_TEMPLATE
+
+
 def write_personas(root: Path = PERSONAS) -> dict[str, list[str]]:
     """Write every audience's persona directory. Returns what each one got.
 
@@ -141,7 +151,8 @@ def write_personas(root: Path = PERSONAS) -> dict[str, list[str]]:
     by the builder exactly as if it had been composed today.
     """
     written: dict[str, list[str]] = {}
-    soul, user = SOUL_MD.read_text(encoding="utf-8"), USER_MD.read_text(encoding="utf-8")
+    soul = SOUL_MD.read_text(encoding="utf-8")
+    user = user_source().read_text(encoding="utf-8")
     for audience in AUDIENCES:
         directory = root / audience
         directory.mkdir(parents=True, exist_ok=True)
