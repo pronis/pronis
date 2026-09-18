@@ -109,6 +109,87 @@ def test_cron_trigger_is_rejected_with_a_migration_hint(tmp_path):
     assert "min_interval" in str(excinfo.value)
 
 
+def test_jobs_load_highest_priority_first_and_ties_keep_file_order(tmp_path):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.first-in-file]
+        repo = "hai-os"
+        entrypoint = "a.py"
+        trigger = "idle"
+
+        [jobs.urgent]
+        repo = "hai-os"
+        entrypoint = "b.py"
+        trigger = "idle"
+        priority = 10
+
+        [jobs.second-in-file]
+        repo = "hai-os"
+        entrypoint = "c.py"
+        trigger = "idle"
+
+        [jobs.last]
+        repo = "hai-os"
+        entrypoint = "d.py"
+        trigger = "idle"
+        priority = -5
+        """,
+    )
+    jobs = load_jobs(manifest, repos_base=tmp_path)
+    assert [job.id for job in jobs] == ["urgent", "first-in-file", "second-in-file", "last"]
+    assert [job.priority for job in jobs] == [10, 0, 0, -5]
+
+
+@pytest.mark.parametrize("value", ["'high'", "true", "1.5"])
+def test_a_priority_that_is_not_a_whole_number_is_rejected(tmp_path, value):
+    manifest = _write_manifest(
+        tmp_path,
+        f"""
+        [jobs.bad]
+        repo = "hai-os"
+        entrypoint = "run.py"
+        trigger = "idle"
+        priority = {value}
+        """.replace("'", '"'),
+    )
+    with pytest.raises(JobManifestError, match="priority"):
+        load_jobs(manifest, repos_base=tmp_path)
+
+
+def test_a_pass_runs_jobs_in_priority_order(tmp_path):
+    repo = tmp_path / "hai-os"
+    repo.mkdir()
+    log = tmp_path / "order.txt"
+    for name in ("a", "b", "c"):
+        (repo / f"{name}.py").write_text(
+            f"from pathlib import Path\nwith Path({str(log)!r}).open('a') as f: f.write({name!r} + chr(10))\n"
+        )
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.a]
+        repo = "hai-os"
+        entrypoint = "a.py"
+        trigger = "idle"
+
+        [jobs.b]
+        repo = "hai-os"
+        entrypoint = "b.py"
+        trigger = "idle"
+        priority = 7
+
+        [jobs.c]
+        repo = "hai-os"
+        entrypoint = "c.py"
+        trigger = "idle"
+        priority = -7
+        """,
+    )
+    run_all(load_jobs(manifest, repos_base=tmp_path), GatePorts())
+    assert log.read_text().split() == ["b", "a", "c"]
+
+
 def test_missing_field_is_rejected(tmp_path):
     manifest = _write_manifest(
         tmp_path,

@@ -8,8 +8,9 @@ stdlib-only environment can never hold even in principle — reuse that
 substrate without copying its gate-calls inline.
 
 `jobs.toml` names jobs: id, owning repo, entrypoint (relative to that
-repo), trigger, which BG2 gates it needs, and an optional `min_interval`
-cadence floor. `run_job` here checks those gates — regardless of trigger,
+repo), trigger, which BG2 gates it needs, an optional `min_interval`
+cadence floor and an optional `priority` (higher goes first when several
+jobs come due on the same pass). `run_job` here checks those gates — regardless of trigger,
 since the trigger only decides when a job is offered — and, on a pass,
 subprocess-invokes the entrypoint inside the job's own repo and venv — it
 never imports the job's code, so the job's real dependencies never touch
@@ -110,6 +111,11 @@ class Job:
     gates: tuple[str, ...] = ()
     min_interval: timedelta | None = None
     enabled: bool = True
+    #: Which job goes first when several pass their gates on the same pass.
+    #: Higher runs earlier; equal priorities keep manifest order. The cockpit
+    #: lists jobs in this same order, so what the panel shows top to bottom is
+    #: the order they are offered a turn.
+    priority: int = 0
 
     @property
     def script(self) -> Path:
@@ -121,7 +127,8 @@ class Job:
 
 
 def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]:
-    """Parse `jobs.toml` into `Job`s. A bad trigger is rejected at load time."""
+    """Parse `jobs.toml` into `Job`s, highest `priority` first. A bad trigger
+    is rejected at load time."""
     raw = tomllib.loads(path.read_text())
     jobs = []
     for job_id, entry in raw.get("jobs", {}).items():
@@ -151,6 +158,12 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
             enabled = entry.get("enabled", True)
             if not isinstance(enabled, bool):
                 raise JobManifestError(f"{job_id}: enabled must be true or false, got {enabled!r}")
+            priority = entry.get("priority", 0)
+            # bool is an int to Python, and `priority = true` is a typo, not a rank.
+            if isinstance(priority, bool) or not isinstance(priority, int):
+                raise JobManifestError(
+                    f"{job_id}: priority must be a whole number, got {priority!r}"
+                )
             jobs.append(
                 Job(
                     id=job_id,
@@ -160,10 +173,13 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     gates=tuple(entry.get("gates", ())),
                     min_interval=min_interval,
                     enabled=enabled,
+                    priority=priority,
                 )
             )
         except KeyError as missing:
             raise JobManifestError(f"{job_id}: missing {missing.args[0]!r}") from missing
+    # Stable, so jobs sharing a priority stay in the order the file lists them.
+    jobs.sort(key=lambda job: -job.priority)
     return jobs
 
 

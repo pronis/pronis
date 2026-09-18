@@ -6,6 +6,11 @@
 # `~/Documents/GitHub/` or an absolute/`~`-rooted path; `entrypoint` is
 # relative to `repo`. Gate names: "afk", "change", "battery", "signed-in",
 # "soft-budget" — see runner.py's `check_job_gates`.
+#
+# `priority` (default 0) orders a pass: every job that passes its gates runs
+# in the same pass, highest priority first, and jobs sharing a priority keep
+# the order this file lists them in. The cockpit panel lists them the same
+# way, so the panel's order is the running order.
 
 [jobs.dream-tick]
 enabled = false
@@ -46,7 +51,7 @@ gates = ["afk", "battery", "soft-budget"]
 # status page is least useful when it is stale — an AFK or budget gate would
 # stop it exactly while the box is idle and the page is the only thing looking.
 [jobs.observe]
-enabled = true
+enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/observe.py"
 trigger = "idle"
