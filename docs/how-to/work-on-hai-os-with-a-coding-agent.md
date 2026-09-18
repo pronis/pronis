@@ -37,17 +37,24 @@ front of them, so another machine overrides rather than edits:
 | variable | what it names | default |
 | --- | --- | --- |
 | `HAI_MEMORY_BIN` | the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `…/hai-os/hai-context/.venv/bin/hai-memory` |
-| `HAI_MEMORYFIELD_ROOT` | the pages directory and its index | `~/.local/state/hai/memoryfield` |
+| `HAI_MEMORYFIELD_ROOT` | the pages directory, synced across boxes (D.35) | `…/hai-os/.hai-shared/memoryfield` |
 
 Export the ones that differ before starting the agent. An unset variable with no
 default is reported as a warning by `claude mcp list` and the server starts with
 the literal `${VAR}` text, so a server that will not connect is worth checking
 there first.
 
+The disposable vector index is a separate, per-box setting the code itself
+defaults (`HAI_MEMORYFIELD_INDEX_ROOT`, unset by default, falling back to
+`~/.local/state/hai/memoryfield`) rather than a path in this file — it must
+never sync, so nothing here names it.
+
 ## 3. Fill the field on a new box
 
-The pages are per-box: `~/.local/state/hai/memoryfield` is not synced, and a
-fresh box starts with nothing to search. One command writes them all:
+Pages sync across both boxes (D.35), so a fresh box may already see the other
+one's pages once Syncthing has caught up — but nothing here describes *this*
+box (its own repos, its own installed tools) until it seeds its own. One
+command writes them all:
 
 ```sh
 hai-context/.venv/bin/hai-memory seed

@@ -12,5 +12,5 @@ WorkingDirectory=%h/Documents/GitHub/hai-os/background
 # and a second process on it would unlink that server's WAL. Keep both paths
 # identical to hai-gateway.service's, which is what actually writes them.
 Environment=HAI_ANNEAL_DB=%h/.local/state/hai/anneal/memory.db
-Environment=HAI_MEMORYFIELD_ROOT=%h/.local/state/hai/memoryfield
+Environment=HAI_MEMORYFIELD_ROOT=%h/Documents/GitHub/hai-os/.hai-shared/memoryfield
 ExecStart=%h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python %h/Documents/GitHub/hai-os/background/runner.py

@@ -25,7 +25,11 @@ Environment=PYTHONPATH=%h/Documents/GitHub/hai-os/hai-senses/src:%h/Documents/Gi
 # the Syncthing set (D.9, closed 2026-09-08).
 Environment="HAI_ANNEAL_MCP_COMMAND=%h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db serve"
 Environment=HAI_ANNEAL_OPERATOR=hai
-Environment=HAI_MEMORYFIELD_ROOT=%h/.local/state/hai/memoryfield
+# Pages sync across the two boxes (D.35): the composition root is a Syncthing
+# folder, so pages live under its gitignored `.hai-shared/`. The index stays
+# per-box at HAI_MEMORYFIELD_INDEX_ROOT's default (unset here on purpose —
+# `~/.local/state/hai/memoryfield`, never synced, is a live SQLite file).
+Environment=HAI_MEMORYFIELD_ROOT=%h/Documents/GitHub/hai-os/.hai-shared/memoryfield
 # `serve` on a store that was never initialised answers nothing, and the plugin
 # import then fails as a startup warning — silently, since load_plugins never
 # treats one as fatal. Creating it here costs one stat on every other start.
