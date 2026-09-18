@@ -2425,3 +2425,51 @@ through the meter, not to watch it from outside; nothing in this panel changes
 what any agent may do.
 
 **Who:** the owner — "I want the counter to include that in it too".
+
+## D.45 — The unattended coder runs inside the sandbox, and its gate answers inside omp's thirty seconds
+
+**2026-09-18.** Two halves of the same hole, found by measuring the ten-model
+benchmark rather than by reading the code. The permission gate in front of an
+omp tool call decides whether a call is allowed; it had never decided what the
+call could *reach*. And the gate itself was not deciding at all: omp gives a
+hook thirty seconds to answer a `tool_call` and then runs the call as if no hook
+objected, while `omp_hook.js` parked an approval and waited ten minutes for it.
+Thirteen calls across the benchmark's arms — twelve `bash`, one `write` — were
+executed that way, each logged by omp as `Extension handler timed out`, with no
+`HAI OS gate:` line anywhere in the transcripts. An agent that looked governed
+was not.
+
+**The lane is confined, not merely asked.** `background/coder.py` now builds
+every omp level as `machine/bench/sandbox.py`'s bwrap command: the task's repo
+writable at `/repo`, the omp binary and the policy directory read-only, a
+throwaway `~/.omp` holding nothing but the model catalogue, the transcript
+directory bound out so the judge can still read it, and nothing else of his
+mounted at all. Every one of those mounts goes through the same `denied_root`
+check the repo does, so "the agent needs its profile" can never become the way
+`~/.ssh` gets inside. A box without `bwrap` does not run the lane: an
+unattended agent with no sandbox is the thing this exists to prevent. Proven
+against the real binary the same day — omp executes inside the mount set,
+reaches only `127.0.0.1`, consults the gate *from inside* the sandbox, and its
+`write` lands in the bound repo and nowhere else.
+
+**The gate answers in twenty seconds and keeps the row open.** A wait that
+cannot be reached is worse than a short one, so the hook now blocks at twenty
+seconds with "parked, nobody answered", naming the row. What makes that honest
+rather than a refusal is the second half: the hook remembers the parked row, and
+when the model retries the same call it resumes that row instead of parking a
+second one — so an answer the owner gives on his own clock, minutes later, still
+lands. A retry of a row still unanswered blocks again without re-parking.
+
+**Measured on the way:** an omp child with an inherited stdin parks in its
+`readPipedInput` phase waiting for an EOF that never comes and spends the run's
+whole budget before the first token. The instruction is an argument; the child
+gets `stdin=DEVNULL`.
+
+**What this does not fix.** The thirty-second ceiling is omp's, inside
+`#runHandlerWithTimeout`, and no plugin can widen it — a plugin's handler is
+what the timeout wraps. A timed-out handler should block rather than allow;
+that belongs upstream, and the retry seam above is what makes the local gate
+correct in the meantime.
+
+**Who:** the owner — "these things should have ran within our custom sandbox
+that comes with hai-os".
