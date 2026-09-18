@@ -34,3 +34,26 @@ def test_dry_run_trust_flag_prints_the_dials_own_approval_bars(tmp_path: Path) -
     bars = budget_for(Dial.OBSERVER).approval_bars
     assert f'autonomous = "{bars.autonomous}"' in result.stdout
     assert 'autonomous = "none"' in result.stdout
+
+
+def test_missing_cairo_headers_fail_in_step_1_with_the_apt_line(tmp_path: Path) -> None:
+    """The pygobject build dependencies are checked before anything is cloned."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    # A pkg-config that answers "not installed" for everything, which is what a
+    # stock desktop's missing libcairo2-dev looks like.
+    stub = bin_dir / "pkg-config"
+    stub.write_text("#!/bin/sh\nexit 1\n")
+    stub.chmod(0o755)
+    env = dict(os.environ)
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["HOME"] = str(tmp_path / "home")
+    (tmp_path / "home").mkdir()
+    result = subprocess.run(
+        ["sh", str(INSTALL), "--dry-run"],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 1, result.stdout
+    assert "libcairo2-dev libgirepository1.0-dev" in result.stderr
+    # Step 1 — nothing was cloned or synced first.
+    assert "2/6" not in result.stdout

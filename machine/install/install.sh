@@ -106,6 +106,29 @@ command -v git >/dev/null || fail "git is not installed (apt install git — nee
 command -v python3 >/dev/null || fail "python3 is not installed"
 note "git      $(git --version)"
 note "python3  $(python3 --version 2>&1)"
+# pygobject (hai-hands) publishes no wheel, so step 3's `uv sync` builds it —
+# and pycairo under it — from source against the system cairo and
+# gobject-introspection headers. A stock Ubuntu/Mint desktop has neither, and
+# the failure otherwise lands deep in step 3 as
+# `meson.build:31:12: ERROR: Dependency "cairo" not found (tried pkg-config)`
+# (reported 2026-09-18 on Linux Mint 22). Checked here so it costs a second,
+# not seven syncs.
+MISSING=""
+if command -v pkg-config >/dev/null 2>&1; then
+  for mod in cairo gobject-introspection-1.0; do
+    pkg-config --exists "$mod" 2>/dev/null || MISSING="$MISSING $mod"
+  done
+else
+  MISSING=" pkg-config"
+fi
+if [ -n "$MISSING" ]; then
+  fail "missing build dependencies for pygobject (hai-hands):$MISSING
+   These are system packages, so this is the one step that needs an admin:
+     sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
+   (or your distribution's equivalent). Then re-run this script."
+fi
+note "headers  cairo, gobject-introspection-1.0 — pygobject builds from source"
+
 UV="$(command -v uv || true)"
 if [ -z "$UV" ] && [ -x "$HOME/.local/bin/uv" ]; then UV="$HOME/.local/bin/uv"; fi
 if [ -n "$UV" ]; then

@@ -6,7 +6,22 @@ produced by a model on your disk, through the context proxy, with nothing
 leaving the machine.
 
 Allow forty minutes, most of it downloads. You need a Linux account with
-`git` and `python3`. You do not need `sudo`: nothing here is installed outside
+`git` and `python3`.
+
+One prerequisite does need an administrator, once. `hai-hands` depends on
+pygobject, which publishes no wheel, so the installer builds it from source
+against the system cairo and gobject-introspection headers. A stock
+Ubuntu/Mint desktop does not ship them, and without them step 3 fails with
+`ERROR: Dependency "cairo" not found (tried pkg-config)`:
+
+```sh
+sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
+```
+
+(Fedora: `cairo-devel gobject-introspection-devel pkgconf-pkg-config
+python3-devel`. Arch: `cairo gobject-introspection pkgconf`.) The installer
+checks for these in step 1 and stops there with this command if they are
+missing. Beyond them you do not need `sudo`: nothing else is installed outside
 your home directory.
 
 ## 1. Get the composition root
@@ -88,8 +103,11 @@ machine/install/install.sh
 ```
 
 The same six steps, for real: it checks your tools, clones the ten repos,
-resolves each one's locked dependencies, mints a single secret at
-`~/.config/hai/token` with mode `0600`, installs twelve systemd user units,
+resolves each one's locked dependencies, mints one secret per caller under
+`~/.config/hai/tokens/` (mode `0600` each — `gateway`, `cockpit`, `senses` and
+the rest, which is what steps 7 and 8 read; `~/.config/hai/token` is kept as a
+copy of the gateway's for anything predating the split), installs twelve
+systemd user units,
 points the engine at the context proxy, and finishes by running the doctor.
 
 **The doctor's red lines here are correct.** Nothing is started yet. The last

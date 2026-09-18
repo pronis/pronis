@@ -5,10 +5,17 @@ machine/install/install.sh --dry-run   # print every action, execute none
 machine/install/install.sh             # do it
 ```
 
-No sudo, nothing outside `$HOME`. Six steps, in this order:
+Nothing outside `$HOME`, and no sudo past one set of system headers (step 1).
+Six steps, in this order:
 
 1. **tools** — `git`, `python3`, `uv`; a missing `uv` is installed user-locally
-   from astral.sh (the official standalone installer, `~/.local/bin`).
+   from astral.sh (the official standalone installer, `~/.local/bin`). Also the
+   two pkg-config modules pygobject builds against, `cairo` and
+   `gobject-introspection-1.0`: `hai-hands` depends on pygobject, which has no
+   wheel, so step 3 compiles it and pycairo from source. Missing, the run stops
+   here naming `sudo apt install libcairo2-dev libgirepository1.0-dev
+   pkg-config python3-dev` — the one thing an admin has to do — rather than
+   failing seven syncs later inside step 3.
 2. **repositories** — clone or update EvolveJarvis (branch `evolve`) and the
    seven `hai-*` sidecars into the composition root, `~/Documents/GitHub/hai-os`
    (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the origin). A checkout with no
