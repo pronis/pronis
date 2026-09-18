@@ -50,5 +50,13 @@ use_for = "design-heavy or subtle work: data model changes, tricky edge cases, c
 # so nothing climbs onto it by itself — a plan has to name it (DECISIONS.md D.26).
 [tiers.openrouter-coder]
 runner = "omp"
-model = "openrouter/qwen/qwen3-coder"
-use_for = "a 30B-class open model executing a planned task, when spending OpenRouter credit is wanted instead of the subscription"
+model = "openrouter/deepseek/deepseek-v4.1-flash"
+use_for = "any planned task of sonnet's size or smaller, when spending OpenRouter credit is wanted instead of the subscription; a large open model, cheap enough that size is rarely the reason to pick something else"
+
+# The same lane, pinned to a model somebody could serve themselves on one 24-32GB
+# machine. It exists so the composition has a rung that does not depend on anyone's
+# API, not because it is cheaper — it is five times deepseek-v4.1-flash's price here.
+[tiers.openrouter-selfhost]
+runner = "omp"
+model = "openrouter/qwen/qwen3.8-27b"
+use_for = "a planned task on the largest model a single machine can serve; slower than openrouter-coder and no more capable, so pick it only when self-hostability is the point"

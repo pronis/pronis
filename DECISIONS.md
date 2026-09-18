@@ -2160,3 +2160,65 @@ written.** That costs nothing and needs no design, and until it happens the
 field is good plumbing around an empty catalogue.
 
 **Who:** the owner: "only share those not the basic generated pages yes."
+
+## D.39 — The open coding tier is deepseek-v4.1-flash, and there is no rung under 30B
+
+**2026-09-18.** With D.37's schema fix in, the question was which open model the
+coding lane should actually name. Ten candidates ran the same arm of
+`machine/evals/orchestra.py` — the ledger fixture, graded by 21 tests no agent
+sees, with `--selfcheck` first proving the untouched fixture scores 9/21 and the
+reference solution 21/21.
+
+| model | score | time | cost |
+| --- | --- | --- | --- |
+| deepseek-v4.1-flash | 21/21 | 341s | $0.023 |
+| qwen3.8-27b | 21/21, 21/21 | 387s, 901s | $0.112 |
+| gemma-4-31b | 20/21, 21/21 | 216s, 320s | $0.391 |
+| deepseek-v4-flash | 20/21 | 746s | $0.051 |
+| kimi-k3 | 19/21 | 422s | $0.371 |
+| qwen3-coder (the tier's old pin) | 18/21, 19/21 | 305s | $0.303, $0.471 |
+| nemotron-3-nano-30b-a3b | 17/21 | 136s | $0.082 |
+| qwen3.5-9b | 9/21 | 144s | $0.032 |
+| gemma-3-12b | 9/21 | 23s | $0.001 |
+| qwen3-14b | 0/21 | 78s | $0.009 |
+
+**The tier was pinned to the worst model on the list.** `qwen3-coder` scored
+below every other 30B-class candidate and cost more than all but two. It is
+replaced by `deepseek-v4.1-flash`, which is simultaneously the highest score,
+the cheapest run and mid-pack on time.
+
+**Price per token is not price per task.** `deepseek-v4-flash` is the cheaper
+model per token and cost more than twice as much to do the job: 44 tool calls
+and 746 seconds against 23 and 341. A model that needs fewer turns is cheaper
+even when its tokens are dearer, which is why a tier is pinned on a measured
+task and never on a price list.
+
+**There is no cheap-opus rung.** `kimi-k3` was the candidate for one and scored
+19/21 at sixteen times the winner's price. Nothing on the list beats
+`deepseek-v4.1-flash` at anything, so the open lane is one tier, not a ladder.
+
+**Under 30B nothing works at all.** `gemma-3-12b` made zero tool calls in 23
+seconds and reported a full implementation; `qwen3.5-9b` committed nothing;
+`qwen3-14b` edited three files and left an `IndentationError` in `cli.py`,
+scoring below the untouched fixture. The only sub-30B-dense thing that coded is
+`nemotron-3-nano-30b-a3b`, a mixture of experts with about 3B active: 17/21 in
+136 seconds, roughly 18GB of weights. That is the honest recommendation for
+someone who wants to run the coding lane on their own machine; a 8–14B dense
+model is not a smaller rung, it is a no-op that reports success.
+
+**A second tier exists for self-hostability, not for cost.**
+`openrouter-selfhost` pins `qwen3.8-27b`, which scored 21/21 twice and costs
+five times the winner. It is there so the composition has a rung somebody could
+serve themselves, and its `use_for` says exactly that so a planner does not pick
+it for the wrong reason.
+
+**Planning was measured separately and is not yet wired.**
+`deepseek-v4-pro` given the lane's own planner prompt produced a valid four-task
+plan first try, left the repository untouched, and took 137 seconds for $0.092.
+It cannot be made the planner today: `coder.run_tier` refuses an `omp` tier for
+the planner, judge and cleanup roles, because those run read-only and only the
+`claude` runner can be held to that. An all-open ladder needs that seam opened,
+which is a separate change.
+
+**Who:** the owner, who asked for the small sizes and the cheaper DeepSeek to be
+measured rather than assumed, and for the ladder to be wired from what came back.

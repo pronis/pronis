@@ -354,10 +354,34 @@ def test_an_offbox_omp_tier_refuses_to_start_without_its_own_key(
         coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
 
 
-def test_the_offbox_tier_is_not_on_the_ladder() -> None:
-    """Nothing climbs onto the owner's OpenRouter credit on its own; a plan names it."""
+def test_no_offbox_tier_is_on_the_ladder() -> None:
+    """Nothing climbs onto the owner's OpenRouter credit on its own; a plan names it.
+    Every tier whose model names a provider omp calls itself, not only the first one."""
     catalogue = coder.load_catalogue()
-    assert "openrouter-coder" not in catalogue.ladder
+    offbox = [n for n, t in catalogue.tiers.items() if t.model.startswith("openrouter/")]
+    assert offbox
+    for name in offbox:
+        assert name not in catalogue.ladder
+
+
+def test_every_tier_model_is_one_the_shipped_omp_profile_can_reach() -> None:
+    """omp routes by model name, so a tier naming a model no `models.yml` carries
+    fails inside omp on a fresh box. The template diverged once already: it shipped
+    no openrouter provider at all while `openrouter-coder` was an offered tier."""
+    template = (
+        Path(__file__).resolve().parent.parent / "hai-surface" / "omp-hai-models.yml"
+    ).read_text()
+    served = {
+        line.split("- id:", 1)[1].strip()
+        for line in template.splitlines()
+        if "- id:" in line
+    }
+    assert served
+    for tier in coder.load_catalogue().tiers.values():
+        if tier.runner != "omp":
+            continue
+        _provider, _, model_id = tier.model.partition("/")
+        assert model_id in served, f"{tier.name} names {model_id}, not in the template"
 
 
 def test_a_role_on_a_missing_tier_fails_at_load_not_mid_run(tmp_path: Path) -> None:
