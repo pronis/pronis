@@ -2120,3 +2120,43 @@ find and kill it.
 
 **Who:** the owner, reporting the card that stayed on the orb after he had
 answered; the seam was read afterwards.
+
+
+## D.38 — A generated page never leaves the box; a learned one is the only shareable kind
+
+**2026-09-18.** Asked whether the memoryfield could be handed to another person
+and shared between users so it gets smarter. The plumbing would work — a page's
+id hashes its body, so two authors collide no more than two boxes do (D.35).
+Two other things say not yet, and one says what the shape must be when it is.
+
+**What is in there today is not knowledge.** All 158 pages carry
+`generated_by:`: one per Claude Code skill, repo, installed tool and script on
+this machine. They describe *this* box's filesystem. Handed to someone else
+they name paths that do not exist there and, in a ranking that scans every page
+linearly, they crowd out whatever real hit exists. Measured: "syncthing ignore
+patterns" ranks `skill: sync-conflicts` first, which is right, while "how does
+the trust dial decide money caps" returns `code: hai-hands` and
+`skill: ponytail-debt`, because no page holds that. Zero pages have ever been
+written about something learned.
+
+**The marker that decides it already exists.** `generated_by:` separates the
+inventory from the rest at no cost. A shared field carries only pages without
+it — a measured number, a seam that turned out different from its docs — and
+those travel well precisely because they are about how something behaves rather
+than where it sits. Nothing needs inventing for this; it needs not being mixed
+up later, which is why it is written down before anyone builds the sharing.
+
+**Sharing between users is a trust change, not a sync change.** `hai-os`'s
+`memory/memory_policy.py` holds that a page is never instruction-grade, so any
+provenance may write one; the memoryfield is deliberately stricter and refuses
+`external_untrusted` outright (`REFUSED_PROVENANCE`), staging it as JSON. A page
+authored on another person's HAI OS is neither `owner_decision` nor
+`external_untrusted`, so today it would be staged and never read. Crossing
+users therefore needs a provenance that does not exist yet, and that decision
+is about what this machine is willing to believe — not about a folder.
+
+**So the prerequisite is the same either way: pages have to start being
+written.** That costs nothing and needs no design, and until it happens the
+field is good plumbing around an empty catalogue.
+
+**Who:** the owner: "only share those not the basic generated pages yes."
