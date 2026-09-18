@@ -48,7 +48,8 @@ across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
 | `HAI_CLOUD_CREDENTIAL` | The credential filename to read the key from | `openrouter` |
 | `HAI_INSTRUCTION_TIER` | Which instruction tier the proxy assembles | see `policy.py` |
 | `HAI_ANNEAL_MCP_COMMAND` | The anneal-memory server the engine's memory plugin talks to, and through `--db`, which store it opens | none — the plugin refuses to guess (see below) |
-| `HAI_MEMORYFIELD_ROOT` | Where the agent's own pages and their disposable index live | unset; the tier does not register without it |
+| `HAI_MEMORYFIELD_ROOT` | Where the agent's own pages live — synced across both boxes since D.35 | unset; the tier does not register without it |
+| `HAI_MEMORYFIELD_INDEX_ROOT` | Where the disposable index that searches those pages lives — per-box, never synced (D.35) | `~/.local/state/hai/memoryfield` |
 
 `HAI_ANNEAL_MCP_COMMAND` has no default, and that is the decision rather than
 an omission (2026-09-08, closing D.9). Anneal keeps one SQLite store per
@@ -380,10 +381,11 @@ on this box), searched by meaning.
 
 - Recall becomes a tool call the model has to decide to make; the index is in
   context today without one.
-- The notes cross both boxes inside `~/.claude`. The pages live in
-  `~/.local/state/hai/memoryfield`, which is per-box, and the server runs from
-  `hai-context/.venv`, which Syncthing ignores. Shared pages would need a synced
-  pages directory with the disposable index kept per-box.
+- The notes cross both boxes inside `~/.claude`. The pages did not, at the time
+  this was answered: they lived in `~/.local/state/hai/memoryfield`, which is
+  per-box, and the server runs from `hai-context/.venv`, which Syncthing
+  ignores. The shape named here as the way out — a synced pages directory with
+  the disposable index kept per-box — is what D.35 went on to build.
 - Search needs Ollama running; the notes need nothing.
 
 **What it would buy:** one store across every project instead of one per working
@@ -1548,8 +1550,10 @@ a page, this file — a thing you just learned belongs in.
 `~/.claude/projects/*/memory/` stay where they are and keep loading themselves;
 nothing is migrated. anneal keeps continuity. `~/.claude/CLAUDE.md` keeps the
 standing instructions that are true regardless of which repo is open. The
-memoryfield is per-box and unsynced, which is now a property rather than a
-problem: a new box runs `hai-memory seed` and gets pages describing *that* box.
+memoryfield was per-box and unsynced, called a property rather than a problem
+here: a new box ran `hai-memory seed` and got pages describing *that* box. D.35
+reversed that on 2026-09-18 — the pages cross and each one names the box that
+wrote it, which answers the same need without keeping the pages apart.
 
 **Who:** the owner: a Claude configuration specific to this composition,
 shipped with it for others as well, using anneal as it is meant to be used and
@@ -1942,3 +1946,48 @@ than anything smarter. Both are visible the moment they bite.
 
 **Who:** the owner: "all these things need sharing ... omp too, the tokens is
 fine".
+
+
+## D.35 — The memoryfield's pages cross the boxes; its index stays where it is built
+
+**2026-09-18.** D.25 called the memoryfield being per-box "a property rather
+than a problem": a page describes the machine it was seeded on, so a second box
+seeds its own. Asked for the sum of both machines rather than a reading from
+one, that framing does not hold — a page recording a measured number or a seam
+that turned out different from its docs is worth the same on either box, and
+re-deriving it once per machine is the waste the memoryfield exists to prevent.
+
+The pages now live at `.hai-shared/memoryfield/pages` inside the hai-os
+checkout, which Syncthing carries. **Nothing had to be invented to make that
+conflict-free:** a page's id is a hash of its body, so two boxes writing about
+different things write different filenames and never collide on one. What the
+move needed instead was a way to tell whose machine a page describes, so every
+page gained a `host:` frontmatter field, and the 158 pages already on disk were
+backfilled with this box's name, copied and verified byte-for-byte before the
+originals were removed.
+
+**The index does not travel, and that is the whole reason this needed a
+change.** `index.sqlite3` is a live SQLite file: Syncthing copies the `.db`
+without whatever sits in its `-wal`, or pairs mismatched halves. So the single
+`HAI_MEMORYFIELD_ROOT` that used to yield both paths was split —
+`HAI_MEMORYFIELD_INDEX_ROOT` now names the index's home and defaults to
+`~/.local/state/hai/memoryfield` with no configuration required, while
+`MemoryField(index_root=None)` still falls back to the pages root so every
+direct construction in the tests kept working unchanged.
+
+**A synced page arrives without passing through `write()`**, so the index would
+never hear about it. `_heal_stale_index()` runs once when the field is opened:
+it diffs the page ids on disk against the ids the index holds and embeds only
+the difference. Once at open rather than once per search, deliberately — the
+index is contracted to be disposable and rebuilt explicitly, and healing on
+every query would quietly make it authoritative instead.
+
+**Verified here, not predicted.** After `daemon-reload` and a restart of
+`hai-gateway` and `hai-scheduler`, the observability snapshot reports the
+memoryfield tier at the new path with 158 pages and `wired: true`, and the
+per-box index holds 158 rows against 158 files on disk. The existing index
+needed no re-embedding at all: page ids hash the body, and the backfill only
+touched frontmatter.
+
+**Who:** the owner: "I want the sum of both", and share by principle rather
+than by arguing each item.
