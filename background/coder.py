@@ -66,6 +66,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 import tomllib
 import uuid
 from collections.abc import Callable, Sequence
@@ -74,6 +75,36 @@ from pathlib import Path
 
 OMP = Path.home() / ".bun" / "bin" / "omp"
 HOOK = Path(__file__).resolve().parent.parent / "machine" / "policy" / "omp_hook.js"
+
+#: `machine/bench`'s bwrap runner is the composition's only sandbox for an agent
+#: it launches itself, and hai-os python is scripts rather than a package, so the
+#: import is by path — the way the tests reach `coder` itself.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine" / "bench"))
+from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
+
+#: Where the sandbox mounts what omp needs and `/usr` does not carry. omp is a
+#: binary under `~/.bun` and the gate is a file in this repo; neither is inside
+#: the mount set until it is named here.
+SANDBOX_OMP = "/opt/omp"
+SANDBOX_POLICY = "/opt/policy"
+#: The transcript has to outlive the sandbox: the judge reads it afterwards.
+SANDBOX_SESSIONS = "/sessions"
+#: `bwrap_argv` puts HOME on the tmpfs, and omp keeps its profile under it.
+SANDBOX_OMP_HOME = "/tmp/.omp"
+
+#: What the sandboxed child is handed out of this process's environment, and
+#: nothing else: the provider key the tier calls with, and the two the gate needs
+#: to be reachable and authenticated. Taken from the environment the unit
+#: supplied, never read out of the file that holds it.
+SANDBOX_ENV = ("HAI_TOKEN", "HAI_POLICY_URL")
+
+#: bwrap cannot filter egress by host (`machine/bench/sandbox.py` says so in
+#: full), so this is not a firewall: it is where the run is expected to go, and
+#: passing it is what keeps the namespace's network up at all. The protection
+#: that holds is the mount set, which carries no credential to steal — and since
+#: D.43 there is no cloud key to carry: the cloud models are reached through
+#: hai-context on 127.0.0.1 like the local one.
+SANDBOX_EGRESS = ("127.0.0.1",)
 
 #: The profile whose only model provider is hai-context, so every token this
 #: lane spends is metered and logged (`hai-surface/omp-hai-models.yml`).
@@ -223,17 +254,22 @@ def argv_for(
     cwd: Path,
     *,
     model: str = MODEL,
+    binary: str | None = None,
+    hook: str | Path = HOOK,
 ) -> list[str]:
     """The command one level runs. Separate from running it so a test can assert
     the gate is actually in the argv — a lane that quietly dropped `--hook` would
-    be an ungoverned agent that looks governed."""
+    be an ungoverned agent that looks governed.
+
+    `binary` and `hook` are the sandbox's seam: inside bwrap the same command has
+    to name the paths the mount set put them at, not the ones on this box."""
     return [
-        _omp_binary(),
+        binary or _omp_binary(),
         "-p",
         "--mode",
         "json",
         "--no-lsp",
-        f"--hook={HOOK}",
+        f"--hook={hook}",
         "--profile",
         PROFILE,
         "--model",
@@ -246,6 +282,71 @@ def argv_for(
         str(max_time_s),
         instruction,
     ]
+
+
+def sandbox_profile(root: Path) -> Path:
+    """A throwaway `~/.omp` for one run, carrying only the model catalogue.
+
+    omp's profile directory holds auth, sessions and caches as well as the
+    catalogue, so binding the owner's own would put every other run's transcript
+    inside the sandbox. The catalogue is the only part a run needs, and omp
+    routes by a name only it carries (`hai-surface/omp-hai-models.yml`)."""
+    agent = root / "profiles" / PROFILE / "agent"
+    agent.mkdir(parents=True, exist_ok=True)
+    models = Path.home() / ".omp" / "profiles" / PROFILE / "agent" / "models.yml"
+    if not models.exists():
+        raise CoderError(
+            f"no model catalogue at {models}; install.sh writes it from"
+            " hai-surface/omp-hai-models.yml, and omp cannot route a model without it"
+        )
+    shutil.copy(models, agent / "models.yml")
+    return root
+
+
+def sandbox_argv(
+    instruction: str,
+    *,
+    session_dir: Path,
+    cwd: Path,
+    max_time_s: int,
+    model: str,
+    profile_root: Path,
+) -> list[str]:
+    """The whole command for one sandboxed level: bwrap, then omp inside it.
+
+    The gate in front of a tool call decides whether a call is allowed; it has
+    never decided what the call could *reach*. This is that second half — one
+    writable repo, omp and the gate read-only, and nothing else of his mounted
+    at all (`machine/bench/sandbox.py`'s `DENIED` is checked per mount)."""
+    if shutil.which("bwrap") is None:
+        # Fail closed: an unattended agent with no sandbox is the thing this
+        # exists to prevent, so a box without bwrap does not run the lane.
+        raise CoderError(
+            "bwrap is not installed, so an omp tier cannot be confined; install"
+            " bubblewrap or run this lane on a box that has it"
+        )
+    inner = argv_for(
+        instruction,
+        Path(SANDBOX_SESSIONS),
+        max_time_s,
+        Path(SANDBOX_ROOT),
+        model=model,
+        binary=SANDBOX_OMP,
+        hook=f"{SANDBOX_POLICY}/omp_hook.js",
+    )
+    passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
+    passed["OMP_SKIP_SETUP"] = "1"
+    passed.setdefault("HAI_POLICY_URL", "http://127.0.0.1:8000")
+    return bwrap_argv(
+        inner,
+        cwd,
+        SANDBOX_EGRESS,
+        env=passed,
+        # The hook imports `pane_state.js` from beside it, so the directory is
+        # the unit that gets mounted, not the one file.
+        ro_binds=((_omp_binary(), SANDBOX_OMP), (HOOK.parent, SANDBOX_POLICY)),
+        rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
+    )
 
 
 def _newest_session(session_dir: Path, before: set[Path]) -> Path | None:
@@ -275,21 +376,30 @@ def run_step(
     the model on its own."""
     session_dir.mkdir(parents=True, exist_ok=True)
     before = set(session_dir.rglob("*.jsonl"))
-    argv = argv_for(instruction, session_dir, max_time_s, cwd, model=model)
-    try:
-        proc = runner(
-            argv,
-            capture_output=True,
-            text=True,
-            env=_env(),
-            cwd=str(cwd),
-            # The wall clock is omp's own --max-time plus slack: killing the
-            # process ourselves first would orphan the session file half-written.
-            timeout=max_time_s + 60,
+    # The profile copy lives exactly as long as the run that writes into it.
+    with tempfile.TemporaryDirectory(prefix="hai-coder-omp-") as home:
+        argv = sandbox_argv(
+            instruction,
+            session_dir=session_dir,
+            cwd=cwd,
+            max_time_s=max_time_s,
+            model=model,
+            profile_root=sandbox_profile(Path(home)),
         )
-    except subprocess.TimeoutExpired:
-        path = _newest_session(session_dir, before)
-        return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
+        try:
+            proc = runner(
+                argv,
+                capture_output=True,
+                text=True,
+                env=_env(),
+                cwd=str(cwd),
+                # The wall clock is omp's own --max-time plus slack: killing the
+                # process ourselves first would orphan the session file half-written.
+                timeout=max_time_s + 60,
+            )
+        except subprocess.TimeoutExpired:
+            path = _newest_session(session_dir, before)
+            return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
 
     path = _newest_session(session_dir, before)
     summary = read_session(path) if path else None
@@ -477,11 +587,11 @@ class Tier:
 
 RUNNERS = ("omp", "claude")
 
-#: The provider in omp's `hai` profile that points at hai-context. Any other provider
-#: omp is pointed at is an off-box call this lane does not meter, and it needs its own
-#: key in the child's environment.
+#: The provider in omp's `hai` profile, and the only one an `omp` tier may name. It points
+#: at hai-context, which prices, redacts, announces and records whatever leaves the box —
+#: for the cloud coding models as much as for the local one (DECISIONS D.43). omp would
+#: call a provider directly just as happily, and such a call carries none of it.
 LOCAL_PROVIDER = "hai"
-OFFBOX_KEY_ENV = {"openrouter": "OPENROUTER_API_KEY"}
 
 
 @dataclass(frozen=True)
@@ -795,13 +905,11 @@ def run_tier(
         )
     if tier.runner == "omp":
         provider = tier.model.split("/", 1)[0]
-        key = OFFBOX_KEY_ENV.get(provider)
-        if provider != LOCAL_PROVIDER and not os.environ.get(key or ""):
-            # Failing here beats omp failing on the first token with a provider error,
-            # and it says which environment variable the unit has to supply.
+        if provider != LOCAL_PROVIDER:
             raise CoderError(
-                f"tier {tier.name!r} calls the {provider!r} provider, which is off-box and"
-                f" unmetered, and {key or 'its key'} is not in this process's environment"
+                f"tier {tier.name!r} names the {provider!r} provider, which omp would call"
+                f" itself: off this box with no ledger row, no budget cap, no redaction and"
+                f" no egress descriptor. Only {LOCAL_PROVIDER!r}, which is hai-context, runs here"
             )
         if read_only:
             # The HAI hook gates a call; it does not take the edit tools away. A

@@ -67,13 +67,29 @@ def session_lines(
     return "\n".join(json.dumps(r) for r in rows) + "\n"
 
 
+def host_side(argv: list[str], inside: str) -> Path:
+    """The real directory a sandboxed path names.
+
+    omp runs under bwrap, so the `--session-dir` in its argv is the mount point
+    (`/sessions`), not a directory on this box. A fake that wrote there would be
+    writing to a path the bind is standing in for — and on a box where `/` is
+    read-only, would simply fail. The bind is in the same argv, so the fixture
+    reads the mapping instead of assuming one.
+    """
+    for flag in ("--bind", "--ro-bind"):
+        for i, arg in enumerate(argv):
+            if arg == flag and i + 2 < len(argv) and argv[i + 2] == inside:
+                return Path(argv[i + 1])
+    return Path(inside)
+
+
 def fake_omp(stdout: str = "done", returncode: int = 0, *, writes: str | None = None):
     """An omp that writes a session file where the real one would, then exits."""
     calls: list[list[str]] = []
 
     def runner(argv, **kwargs):
         calls.append(list(argv))
-        session_dir = Path(argv[argv.index("--session-dir") + 1])
+        session_dir = host_side(argv, argv[argv.index("--session-dir") + 1])
         session_dir.mkdir(parents=True, exist_ok=True)
         # The real omp says the same thing twice: its closing message is in the
         # transcript and its stdout. A fixture where they disagree would let a
@@ -114,6 +130,89 @@ def test_the_lane_never_puts_the_bearer_secret_in_the_child_env() -> None:
     env = coder._env()
     assert "HAI_TOKEN" not in env or env["HAI_TOKEN"] == __import__("os").environ.get("HAI_TOKEN")
     assert env["OMP_SKIP_SETUP"] == "1"
+
+
+# --- the sandbox cannot be dropped either ----------------------------------
+
+
+def sandboxed(tmp_path: Path, **kwargs) -> list[str]:
+    return coder.sandbox_argv(
+        "do a thing",
+        session_dir=tmp_path / "sessions",
+        cwd=tmp_path,
+        max_time_s=60,
+        model=coder.MODEL,
+        profile_root=coder.sandbox_profile(tmp_path / "home"),
+        **kwargs,
+    )
+
+
+def test_a_level_runs_inside_bwrap_over_one_writable_repo(tmp_path: Path) -> None:
+    """The gate decides whether a call is allowed; it never decided what the
+    call could reach. This is the other half, and it is asserted on the argv
+    that actually runs — `argv_for` alone stopped being that."""
+    argv = sandboxed(tmp_path)
+    assert argv[0] == "bwrap"
+    assert argv[argv.index("--chdir") + 1] == coder.SANDBOX_ROOT
+    assert ["--bind", str(tmp_path.resolve()), coder.SANDBOX_ROOT] == argv[
+        argv.index("--chdir") - 3 : argv.index("--chdir")
+    ]
+    assert "--unshare-user" in argv
+
+
+def test_the_sandboxed_level_still_carries_the_gate(tmp_path: Path) -> None:
+    argv = sandboxed(tmp_path)
+    assert f"--hook={coder.SANDBOX_POLICY}/omp_hook.js" in argv
+    # The hook imports pane_state.js from beside it, so the mount is the directory.
+    assert ["--ro-bind", str(coder.HOOK.parent), coder.SANDBOX_POLICY] == argv[
+        argv.index(coder.SANDBOX_POLICY) - 2 : argv.index(coder.SANDBOX_POLICY) + 1
+    ]
+
+
+def test_the_sandbox_hands_the_child_named_variables_and_nothing_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HAI_TOKEN", "local-token")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-key")
+    monkeypatch.setenv("CONTEXT7_API_KEY", "must-not-cross")
+    argv = sandboxed(tmp_path)
+    assert "--clearenv" in argv
+    handed = {argv[i + 1] for i, a in enumerate(argv) if a == "--setenv"}
+    assert "HAI_TOKEN" in handed
+    # Since D.43 the cloud models are reached through hai-context, so the child has no
+    # business holding the cloud key: it could only be used to go around the meter.
+    assert "OPENROUTER_API_KEY" not in handed
+    assert "CONTEXT7_API_KEY" not in handed, "the parent's other secrets crossed the boundary"
+
+
+def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
+    tmp_path: Path,
+) -> None:
+    root = coder.sandbox_profile(tmp_path / "home")
+    inside = sorted(p.name for p in root.rglob("*") if p.is_file())
+    assert inside == ["models.yml"], "something other than the catalogue was copied in"
+
+
+@pytest.mark.parametrize("denied", ["cwd", "profile_root", "session_dir"])
+def test_a_mount_under_a_denied_root_is_refused_rather_than_mounted(
+    tmp_path: Path, denied: str
+) -> None:
+    """Every mount goes through `denied_root`, not just the repo — otherwise
+    "the agent needs its profile" becomes the way `~/.ssh` gets inside."""
+    args = {
+        "session_dir": tmp_path / "sessions",
+        "cwd": tmp_path,
+        "profile_root": coder.sandbox_profile(tmp_path / "home"),
+    }
+    args[denied] = Path.home() / ".ssh"
+    with pytest.raises(coder.SandboxRefused):
+        coder.sandbox_argv("do a thing", max_time_s=60, model=coder.MODEL, **args)
+
+
+def test_the_run_itself_is_the_sandboxed_command(tmp_path: Path) -> None:
+    runner = fake_omp("finished")
+    coder.run_step("add a test", session_dir=tmp_path / "s", cwd=tmp_path, runner=runner)
+    assert runner.calls[0][0] == "bwrap"
 
 
 # --- one level -------------------------------------------------------------
@@ -342,25 +441,29 @@ def test_a_blocked_tier_is_neither_offered_nor_run(tmp_path: Path) -> None:
         coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
 
 
-def test_an_offbox_omp_tier_refuses_to_start_without_its_own_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A tier omp calls off-box passes neither the meter nor the egress fence, so it
-    must fail on the missing key here rather than somewhere inside omp."""
-    tier = coder.load_catalogue().tiers["openrouter-coder"]
-    assert tier.runner == "omp" and not tier.blocked
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    with pytest.raises(coder.CoderError, match="OPENROUTER_API_KEY"):
+def test_an_omp_tier_off_the_local_provider_is_refused(tmp_path: Path) -> None:
+    """Whatever a catalogue says, a provider omp would call itself never runs here: that
+    call would carry no ledger row, no cap, no redaction and no egress descriptor."""
+    tier = coder.Tier(
+        name="direct", runner="omp", model="openrouter/deepseek/deepseek-v4.1-flash", use_for="x"
+    )
+    with pytest.raises(coder.CoderError, match="no ledger row"):
         coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
 
 
-def test_no_offbox_tier_is_on_the_ladder() -> None:
-    """Nothing climbs onto the owner's OpenRouter credit on its own; a plan names it.
-    Every tier whose model names a provider omp calls itself, not only the first one."""
+def test_every_omp_tier_is_on_the_provider_that_goes_through_hai_context() -> None:
+    for tier in coder.load_catalogue().offered():
+        if tier.runner == "omp":
+            assert tier.model.split("/", 1)[0] == coder.LOCAL_PROVIDER, tier.name
+
+
+def test_no_cloud_tier_is_on_the_ladder() -> None:
+    """Metered is not free: nothing climbs onto the owner's OpenRouter credit by itself,
+    a plan has to name the tier."""
     catalogue = coder.load_catalogue()
-    offbox = [n for n, t in catalogue.tiers.items() if t.model.startswith("openrouter/")]
-    assert offbox
-    for name in offbox:
+    cloud = [n for n, t in catalogue.tiers.items() if t.model.startswith("hai/") and "/" in t.model.removeprefix("hai/")]
+    assert cloud
+    for name in cloud:
         assert name not in catalogue.ladder
 
 

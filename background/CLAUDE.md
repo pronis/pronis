@@ -18,6 +18,9 @@ The composition's own rules are in `../CLAUDE.md`.
 - An omp hook has 30 seconds to answer a `tool_call`; past that omp logs `Extension handler timed out` and runs the call as if no hook objected, so a gate that waits longer than 30s fails *open* (`machine/policy/omp_hook.js`'s `APPROVAL_WAIT_MS` cannot be reached).
 - `omp -p --mode json` prints the whole session to stdout — never pass that on as a summary; the transcript's last assistant message is the run's own handover.
 
+- An `omp` tier names the `hai` provider and nothing else: hai-context meters and fences the cloud models as well as the local one, and `run_tier` refuses any other provider (DECISIONS D.43).
+- The coder sandbox carries no cloud key and allows no egress but `127.0.0.1`; a tier that needs a cloud model gets it through hai-context.
+
 ## Driving a headless claude
 
 - A headless `claude -p` Bash tool snapshots the owner's login zsh outside its sandbox, so stripping the child env leaks rc exports; `sandbox.credentials.envVars` deny is the fence (`coder.py` `claude_settings`).

@@ -2334,3 +2334,57 @@ and `hai.target` wants it. Nothing here enables or starts anything (RULES.md).
 **Who:** the owner: "why ollama anyway isn't there a better way to host it on
 lama.cpp like our other models? it should get installed properly with the
 install script yeah."
+
+
+## D.43 — A coding agent reaches a cloud model through the meter, not around it
+
+**Date:** 2026-09-18 · **Files:** `hai-context/src/hai_context/app.py`,
+`hai-context/src/hai_context/cloud.py`, `hai-surface/omp-hai-models.yml`,
+`background/tiers.toml`, `background/coder.py`,
+`machine/contracts/test_every_outbound_route_is_fenced.py`
+
+D.26 opened the open coding tier by pointing omp straight at OpenRouter, and
+D.39 measured ten models through it. Every one of those runs left the box with
+no ledger row, no budget cap, no secrets pass and no egress descriptor — the
+same exemption the `claude` tiers have. the owner's call, asked and answered on
+2026-09-18: **nothing runs outside the limits we built**, and the way to keep
+the measured lane is to put it back inside them.
+
+**The lane.** hai-context's proxy recognises a small allowlist of cloud slugs
+(`cloud.PASSTHROUGH_MODELS`, `HAI_CLOUD_PASSTHROUGH` to override) and forwards
+that request to OpenRouter itself: the agent's own messages, its tools and its
+stream, with only the usage fields added so the ledger records what the
+provider charged. A body naming anything else goes to the local upstream as
+before. The tiers therefore name `hai/deepseek/deepseek-v4.1-flash`, not
+`openrouter/…`, and `run_tier` refuses any omp tier on another provider.
+
+**Why not `escalate()`.** It assembles the body itself out of a
+provenance-filtered retrieval, which is exactly what lets it promise where
+every chunk came from. An agent's body is its own, so there is nothing to
+assemble — and nothing to filter.
+
+**What the lane keeps, and what it cannot.** Kept: the model allowlist, the
+secrets pass over what actually goes on the wire, the caps (a flat
+`PASSTHROUGH_RESERVE_USD` reservation per call, since these slugs' per-token
+prices are unverified and an answer's length is unknown in advance), the egress
+descriptor written before the send and resolved against the model that
+answered, and one ledger row per call — `blocked` when a cap refuses it,
+`failed` when it breaks, priced from the provider's own reported cost when it
+works. Not kept: provenance. Nothing in a tool result says which file it read.
+What keeps the private vault out of an agent's body is the sandbox the agent
+runs in, not this fence, and the contract records that honestly: the two new
+sockets are classified `metered-no-provenance`, with their own assertion that
+every *other* fence step is applied.
+
+**The key left the child.** `coder.py`'s sandbox no longer passes
+`OPENROUTER_API_KEY` and no longer allows `openrouter.ai` egress. The agent
+cannot reach the provider even if a tier named one.
+
+**Still true of the `claude` tiers.** They speak Anthropic's protocol on the
+owner's subscription and remain outside all of this; the most a local proxy
+could give them is a record that a call happened, never a cost cap. That
+exemption is now the only one.
+
+**Who:** the owner — "we can't have stuff happening outside of our
+limitations".
+
