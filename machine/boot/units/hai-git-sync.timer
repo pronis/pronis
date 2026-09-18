@@ -1,0 +1,16 @@
+[Unit]
+Description=Sync the checkouts with Forgejo every fifteen minutes
+
+[Timer]
+# OnCalendar rather than the OnUnitActiveSec= this repo's other timers use:
+# those are started with hai.target at boot, so their first elapse is anchored
+# to something. This timer is standalone and may be enabled at any moment, and
+# an OnStartupSec= anchor that has already passed leaves it with no next elapse
+# at all — `systemctl list-timers` shows NEXT empty and it never fires.
+OnCalendar=*:0/15
+Persistent=true
+RandomizedDelaySec=60
+Unit=hai-git-sync.service
+
+[Install]
+WantedBy=timers.target

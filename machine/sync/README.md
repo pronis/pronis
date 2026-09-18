@@ -1,0 +1,69 @@
+# machine/sync — keeping the two boxes level
+
+Syncthing used to carry the `.git` directories between the boxes. That is what
+made a ref arrive before its objects, what let an index be swapped out from
+under a running command, and what put `.sync-conflict` files inside `.git`.
+Git is the right transport for git. This directory is what replaces it, and
+Syncthing keeps only the per-box state that has no history.
+
+## What runs
+
+`git_sync.py` walks the composition root and every sidecar checkout inside it,
+and on the branch each one already has checked out:
+
+1. fetches from the `forgejo` remote;
+2. fast-forwards to the remote when the worktree has no modified tracked file
+   and no git operation is in progress;
+3. pushes commits that exist here and not there.
+
+It never commits, never merges anything that is not a fast-forward, never
+rebases, resets, stashes, or forces a push. Every case it cannot handle safely
+— a divergence, a dirty worktree, an index another process holds — is reported
+and skipped, and a skip is not a failure. The rule behind all of it: an
+unattended process may move work between machines, but it may not decide
+anything about it.
+
+Two details worth knowing before changing it. It only ever touches the current
+branch, because `EvolveJarvis` keeps `main` tracking the OpenJarvis upstream
+while the box works on `evolve`, and a sync that assumed `main` would fight
+that. And it probes the server once before the loop and exits when nothing
+answers: the server is a laptop that sleeps, and without the probe nine fetches
+each wait out their own timeout while the next tick queues up behind them.
+
+## Installing it on a box
+
+```sh
+ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.service \
+       ~/.config/systemd/user/
+ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.timer \
+       ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now hai-git-sync.timer
+```
+
+Every fifteen minutes, on a calendar schedule rather than the
+`OnUnitActiveSec=` the other timers here use — those are started with
+`hai.target` at boot and so have something to anchor to, while this one is
+standalone and would end up with no next elapse at all.
+
+The box needs to be able to authenticate to Forgejo without a person present:
+
+```sh
+git config --global credential.helper store
+git clone https://hai.example.ts.net/hai/hai-os.git /tmp/auth-once && rm -rf /tmp/auth-once
+```
+
+Give your username and an access token — **Settings → Applications** in the web
+interface — rather than your password. The token is stored in plain text at
+`~/.git-credentials`, so that file should be mode 600.
+
+## Checking on it
+
+```sh
+machine/sync/git_sync.py --dry-run     # what it would do, right now
+systemctl --user list-timers hai-git-sync.timer
+journalctl --user -u hai-git-sync.service -n 20
+```
+
+One line per repository per run. `level at <sha>` is the boring case and the
+one you should see most.

@@ -1,0 +1,14 @@
+[Unit]
+Description=Keep this box's checkouts level with the Forgejo instance (machine/sync/git_sync.py)
+# Deliberately not PartOf=hai.target: the checkouts should stay level whether or
+# not the composition itself is running, and a box with hai.target stopped is
+# exactly the box that has been away and is furthest behind.
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/GitHub/hai-os
+# Fetches nine repositories over the tailnet. The script probes the server once
+# before the loop and exits when it is asleep, so this ceiling is for a server
+# that answers and then stalls, not for the common offline case.
+TimeoutStartSec=600
+ExecStart=%h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python %h/Documents/GitHub/hai-os/machine/sync/git_sync.py
