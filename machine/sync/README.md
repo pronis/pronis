@@ -60,7 +60,9 @@ chmod 600 ~/.git-credentials
 
 Give your username and an access token — **Settings → Applications** in the web
 interface — rather than your password, and give each box its own token so one
-can be revoked without taking the other down. The helper writes the token in
+can be revoked without taking the other down. The token needs write access as
+well as read: step 3 above pushes, and a read-only token fetches perfectly well
+and then fails every push. The helper writes the token in
 plain text, which is what the `chmod` is for.
 
 ## Checking on it

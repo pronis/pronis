@@ -61,14 +61,22 @@ Store the credential once instead, before anything clones:
 
 ```sh
 git config --global credential.helper store
-git clone https://hai.example.ts.net/hai/hai-os.git ~/Documents/GitHub/hai-os
+git clone --origin forgejo https://hai.example.ts.net/hai/hai-os.git ~/Documents/GitHub/hai-os
 ```
 
 That first clone is the one that prompts. Give your Forgejo username and, as
 the password, an access token generated in the web interface under
-**Settings → Applications** — not your login password. Every later clone and
-fetch reuses it silently. The token is written in plain text to
-`~/.git-credentials`, so the file should be readable only by you (`chmod 600`).
+**Settings → Applications** — not your login password. Give the token both read
+and write scope on the repositories: the sync in step 5 pushes this box's own
+commits back, and a read-only token turns every one of those pushes into an
+authentication failure. Every later clone and fetch reuses the credential
+silently. The token is written in plain text to `~/.git-credentials`, so the
+file should be readable only by you (`chmod 600`).
+
+`--origin forgejo` names the remote. It is not cosmetic: the sync in step 5
+moves commits only through a remote called `forgejo`, and skips any repository
+that has none. If you have already cloned without it, the installer renames the
+remote for you in step 3, as long as it points at the same server.
 
 Finally, tell the installer where the repositories live. Without this it looks
 for them on GitHub, where they are not published:
@@ -106,7 +114,7 @@ The same six steps, for real: it checks your tools, clones the ten repos,
 resolves each one's locked dependencies, mints one secret per caller under
 `~/.config/hai/tokens/` (mode `0600` each — `gateway`, `cockpit`, `senses` and
 the rest, which is what steps 7 and 8 read; `~/.config/hai/token` is kept as a
-copy of the gateway's for anything predating the split), installs twelve
+copy of the gateway's for anything predating the split), installs sixteen
 systemd user units,
 points the engine at the context proxy, and finishes by running the doctor.
 
@@ -155,6 +163,23 @@ systemctl --user enable --now hai.target
 Nothing prints. That one target pulls up the whole composition: the model
 server, the context proxy, the engine, the surface gateway, the ingest door,
 the cockpit page, three sense adapters, and the background timer.
+
+### If the repositories are hosted on someone else's machine
+
+One more thing to switch on, and only on a box whose repositories live on a
+Forgejo server: a timer that keeps the ten checkouts level with it. `hai.target`
+deliberately does not pull it up, because the checkouts should stay level
+whether or not the composition itself is running:
+
+```sh
+systemctl --user enable --now hai-git-sync.timer
+```
+
+Every fifteen minutes it fetches each repository, fast-forwards the ones that
+have nothing of yours in the way, and pushes the commits you made here. It never
+commits, never merges anything that is not a fast-forward, and skips whatever it
+cannot do safely. `journalctl --user -u hai-git-sync.service -n 20` shows what
+it did; `level at <sha>` on every repository is the ordinary case.
 
 ## 6. Ask the box what state it is in
 

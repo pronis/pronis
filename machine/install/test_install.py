@@ -119,7 +119,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     out = result.stdout
 
     for name in REPO_NAMES:
-        assert f"would: git clone --branch " in out
+        assert "would: git clone --origin forgejo --branch " in out
         assert f"{box['repos']}/{name}\n" in out or f"{box['repos']}/{name} " in out
         assert f"would: cd {box['repos']}/{name} && " in out
     assert out.count("uv sync --locked --python 3.12") == len(REPO_NAMES)
@@ -138,6 +138,26 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert not box["repos"].exists()
     # uv was asked its version and nothing else — that probe is the only call.
     assert box["calls"].read_text(encoding="utf-8").split() == ["uv", "--version"]
+
+
+def test_a_forgejo_origin_is_renamed_and_a_foreign_one_is_not(box: dict) -> None:
+    """machine/sync/git_sync.py syncs only a remote named `forgejo`, so a checkout
+    cloned before that convention has to be renamed — but only when it points at
+    the Forgejo instance this installer was told about."""
+    base = "https://hai.example.ts.net/hai"
+    box["env"]["HAI_GIT_BASE"] = base
+    make_checkouts(box)
+    ours = box["repos"] / "hai-context"
+    theirs = box["repos"] / "EvolveJarvis"
+    for repo, url in ((ours, f"{base}/hai-context.git"),
+                      (theirs, "https://github.com/Hurleveur/EvolveJarvis.git")):
+        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+
+    out = install(box, "--dry-run").stdout
+
+    assert f"would: git -C {ours} remote rename origin forgejo" in out
+    assert f"would: git -C {theirs} remote rename" not in out
+    assert f"would: git -C {theirs} fetch --quiet origin evolve" in out
 
 
 def test_real_run_installs_the_whole_box_then_says_unchanged(
@@ -194,8 +214,8 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
         "uv sync --locked --python 3.12 --extra server"
     ] + ["uv sync --locked --python 3.12"] * (len(REPO_NAMES) - 1)
     assert "systemctl --user daemon-reload" in calls
-    # No checkout had an origin, so nothing was fetched and nothing was cloned.
-    assert "no origin remote" in first.stdout
+    # No checkout had a remote, so nothing was fetched and nothing was cloned.
+    assert "no remote" in first.stdout
     assert "git clone" not in first.stdout
     # hai-doctor ran last, and it read the token this run minted.
     assert first.stdout.index("6/6  hai-doctor") > first.stdout.index("4/6  local tokens")

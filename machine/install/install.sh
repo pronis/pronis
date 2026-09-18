@@ -141,18 +141,44 @@ fi
 
 # --------------------------------------------------------------------------
 step "2/6  repositories"
+# The remote is named `forgejo`, not `origin`: machine/sync/git_sync.py syncs a
+# repository only when it has a remote by that name, and reports "no forgejo
+# remote, skipped" for anything else — so a box cloned as `origin` looks healthy
+# in the timer's log while never fetching or pushing anything.
 for entry in $REPO_LIST; do
   name="${entry%%:*}"; branch="${entry#*:}"; dir="$REPOS/$name"
   if [ ! -d "$dir/.git" ]; then
-    run "git clone --branch $branch $GIT_BASE/$name.git $dir"
-  elif ! git -C "$dir" remote get-url origin >/dev/null 2>&1; then
+    run "git clone --origin forgejo --branch $branch $GIT_BASE/$name.git $dir"
+    continue
+  fi
+  # A checkout cloned before 2026-09-18 calls that same remote `origin`. Rename
+  # it, but only when it points at $GIT_BASE — a checkout whose origin is GitHub
+  # is somebody else's remote and git_sync is right to leave it alone.
+  if ! git -C "$dir" remote get-url forgejo >/dev/null 2>&1 \
+     && [ "$(git -C "$dir" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$name.git" ]; then
+    run "git -C $dir remote rename origin forgejo"
+  fi
+  if git -C "$dir" remote get-url forgejo >/dev/null 2>&1; then
+    remote=forgejo
+  else
+    remote=origin
+  fi
+  if ! git -C "$dir" remote get-url "$remote" >/dev/null 2>&1; then
     # The checkouts on the owner's boxes are carried by Syncthing and have no
     # remote to fetch from — their content is already whatever the other box has.
-    note "$name has no origin remote (Syncthing checkout) — left as is"
+    note "$name has no remote (Syncthing checkout) — left as is"
   else
-    run "git -C $dir fetch --quiet origin $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet origin/$branch"
+    run "git -C $dir fetch --quiet $remote $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet $remote/$branch"
   fi
 done
+
+# The composition root is cloned by hand before this script exists on the box
+# (docs/tutorials/first-box.md), so it is the one checkout the loop never sees —
+# and the one whose commits matter most. Same rename, same rule.
+if ! git -C "$ROOT" remote get-url forgejo >/dev/null 2>&1 \
+   && [ "$(git -C "$ROOT" remote get-url origin 2>/dev/null)" = "$GIT_BASE/hai-os.git" ]; then
+  run "git -C $ROOT remote rename origin forgejo"
+fi
 
 # --------------------------------------------------------------------------
 step "3/6  dependencies (uv sync --locked, python $PYTHON_PIN)"
