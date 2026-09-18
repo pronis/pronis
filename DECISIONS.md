@@ -1991,3 +1991,48 @@ touched frontmatter.
 
 **Who:** the owner: "I want the sum of both", and share by principle rather
 than by arguing each item.
+
+
+## D.36 — A live database does not cross; its content does, as a dump
+
+**2026-09-18.** With the memoryfield's pages crossing (D.35) and omp's
+transcripts crossing (D.34), the only content left on one machine was the
+content that is not a file: the KnowledgeStore (`~/.openjarvis/knowledge.db`,
+211 chunks) and the engine's document store (`~/.openjarvis/memory.db`). Asked
+to share by principle rather than to argue each item, the principle that
+actually decides these is not about worth: **a file crosses, a live SQLite
+database never does**, because Syncthing copies the `.db` without whatever sits
+in its `-wal` or pairs mismatched halves. That is the standing
+`~/.levain/.levain/memory.db` problem and the reason `~/.openjarvis` has shared
+nothing but `config.toml`.
+
+`background/stores.py` (job `stores`, no gates, the same reasoning as
+`observe`: it reads two files, costs no tokens and touches no model) writes
+`.hai-shared/stores/<hostname>-knowledge.sql` and `-documents.sql` on every
+idle pass. It reads through `observe.py`'s read-only open — `mode=ro` first,
+`immutable=1` only as a fallback — so it never creates a `-wal` beside a live
+database, and the ordering matters: `immutable=1` cannot see the WAL, and the
+one row in `documents` is WAL-resident, so the stricter open alone would have
+dumped an empty file and called it a success. The dump carries `INSERT`
+statements for the content table only; FTS5 shadow tables are excluded as
+rebuildable. One writer per file per box, as with `.hai-shared/boxes/`.
+
+**Import stays manual and stays documented.** It opens the target database
+read-write, which is exactly what no unattended job may do to a store the
+engine is holding. Both tables key `id` on `uuid4`, so a real collision is not
+expected; the dump uses a plain `INSERT` rather than `INSERT OR REPLACE`, so
+one that does happen fails loudly instead of overwriting a row.
+
+**The two halves are not symmetric on search, and only one says so.**
+`knowledge.db` carries insert/update/delete triggers on `knowledge_chunks`, so
+an imported chunk is indexed as it lands. `memory.db` has no triggers and its
+`documents_fts` is an ordinary FTS5 table holding its own copy of the text
+rather than one pointed at `documents` — the engine writes both sides itself.
+An imported document is therefore present but unfindable until the index is
+refreshed from the table, which `docs/how-to/back-up-and-restore.md` now spells
+out as two repeatable statements. `VALUES('rebuild')` is not the command: that
+works only for an external-content table, which this is not.
+
+**Who:** the owner: "I want to share stuff more by principle than anything
+else, setting up the syncthings properly without overthinking if each thing is
+worth sharing."
