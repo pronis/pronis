@@ -100,7 +100,43 @@ def test_a_terminal_approval_the_store_refuses_is_not_an_approval() -> None:
 
 def test_an_ask_nobody_answers_blocks() -> None:
     result, _ = run("ask_nobody_answers")
+    reason = blocked(result)
+    assert "nobody answered" in reason
+    # The block is "not yet", not "never": the row it names is what the retry resumes.
+    assert "a1" in reason
+
+
+def run_retry(case: str) -> tuple[dict | None, dict | None, list[str]]:
+    """The same call decided twice in one process: its block, its retry, the hits."""
+    proc = subprocess.run(
+        [str(BUN if BUN.exists() else "bun"), str(CASES), case],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=HERE,
+    )
+    assert proc.returncode == 0, f"{case}: bun exited {proc.returncode}\n{proc.stderr}"
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+    return out["result"], out["retry"], out["hits"]
+
+
+def test_a_retry_resumes_the_row_the_owner_answered_meanwhile() -> None:
+    """The wait has to fit inside omp's 30s handler ceiling, which is shorter
+    than a person. What makes that honest rather than a refusal is this: the row
+    stays open, and the model's retry finds the answer that arrived late."""
+    result, retry, hits = run_retry("retry_resumes_an_answered_row")
     assert "nobody answered" in blocked(result)
+    assert retry is None, "the answered row did not let the retry through"
+    assert [h for h in hits if h == "POST /v1/policy/decide"] == ["POST /v1/policy/decide"], (
+        "the retry parked a second row instead of resuming the first"
+    )
+
+
+def test_a_retry_of_a_still_unanswered_call_blocks_without_parking_again() -> None:
+    result, retry, hits = run_retry("retry_while_still_pending")
+    assert "nobody answered" in blocked(result)
+    assert "still parked" in blocked(retry)
+    assert [h for h in hits if h == "POST /v1/policy/decide"] == ["POST /v1/policy/decide"]
 
 
 def test_an_unreachable_gate_blocks() -> None:
