@@ -178,8 +178,10 @@ def test_the_installer_says_whether_forgejo_accepts_a_push(box: dict, tmp_path: 
 
     out = install(box).stdout
     assert "forgejo accepts a push from this box" in out
-    # And the one line that turns the sync on, which nothing else enables.
-    assert "systemctl --user enable --now hai-git-sync.timer" in out
+    # And the sync timer is enabled: the one unit this installer starts, because
+    # nothing else pulls it up and a box behind on commits is behind from day one.
+    assert "systemctl --user enable --now hai-git-sync.timer" in \
+        box["calls"].read_text(encoding="utf-8")
 
     # A read-only token is a remote that fetches and refuses the push, so the
     # push URL alone is broken here — a broken fetch URL would stop step 2 first.

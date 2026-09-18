@@ -170,21 +170,22 @@ the cockpit page, three sense adapters, and the background timer.
 
 ### If the repositories are hosted on someone else's machine
 
-One more thing to switch on, and only on a box whose repositories live on a
-Forgejo server — the installer prints this line at the end of its run for
-exactly that box. It is a timer that keeps the ten checkouts level with the
-server. `hai.target` deliberately does not pull it up, because the checkouts
-should stay level whether or not the composition itself is running:
-
-```sh
-systemctl --user enable --now hai-git-sync.timer
-```
+On a box whose repositories live on a Forgejo server, one more thing is already
+running: a timer that keeps the ten checkouts level with the server. Step 3
+enabled it, and it is the only unit the installer starts by itself — `hai.target`
+deliberately does not pull it up, because the checkouts should stay level whether
+or not the composition itself is running.
 
 Every fifteen minutes it fetches each repository, fast-forwards the ones that
 have nothing of yours in the way, and pushes the commits you made here. It never
 commits, never merges anything that is not a fast-forward, and skips whatever it
-cannot do safely. `journalctl --user -u hai-git-sync.service -n 20` shows what
-it did; `level at <sha>` on every repository is the ordinary case.
+cannot do safely:
+
+```sh
+journalctl --user -u hai-git-sync.service -n 20
+```
+
+`level at <sha>` on every repository is the ordinary case.
 
 ## 6. Ask the box what state it is in
 

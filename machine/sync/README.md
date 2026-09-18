@@ -32,6 +32,10 @@ each wait out their own timeout while the next tick queues up behind them.
 
 ## Installing it on a box
 
+`machine/install/install.sh` does this for you on any box whose checkouts have a
+`forgejo` remote: step 5 enables the timer, and re-running the script is safe.
+By hand:
+
 ```sh
 ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.service \
        ~/.config/systemd/user/

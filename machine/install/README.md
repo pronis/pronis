@@ -28,6 +28,10 @@ Six steps, in this order:
    accepts a push (`push --dry-run`, which sends nothing), so a read-only access
    token is named here rather than fifteen minutes later in the sync timer's
    journal. A server that does not answer is normal and never fails the run.
+   A Forgejo remote also makes step 5 enable `hai-git-sync.timer` — the one unit
+   this script starts on its own, because nothing else pulls it up (the service
+   is deliberately not `PartOf=hai.target`) and a box built from someone else's
+   server is behind on commits from the moment it exists.
 3. **dependencies** — `uv sync --locked --python 3.12` in each: the committed
    `uv.lock` decides every version, and 3.12 is inside every repo's
    `requires-python` (`HAI_PYTHON` overrides). EvolveJarvis alone gets

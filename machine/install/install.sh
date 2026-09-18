@@ -295,6 +295,16 @@ fi
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
 
+# The one unit this script does enable. Everything else waits for the owner,
+# because starting the composition is their call — but a box whose repositories
+# live on someone else's server is behind from the moment it is built, and a
+# sync that only fetches and pushes commits decides nothing. It is also the unit
+# nothing else pulls up: hai-git-sync.service is deliberately not PartOf=
+# hai.target, so without this line it would sit installed and idle.
+if [ -n "${PUSH_PROBE:-}" ]; then
+  run "systemctl --user enable --now hai-git-sync.timer"
+fi
+
 # Where OpenJarvis reads its config is NOT a fixed path: get_config_dir()
 # takes $OPENJARVIS_HOME, then $XDG_DATA_HOME/openjarvis, then ~/.openjarvis.
 # A box that exports XDG_DATA_HOME (Arch/Omarchy does, and so does its systemd
@@ -556,12 +566,10 @@ fi
 
 echo
 echo "hai-install: done"
-echo "  start:   systemctl --user enable --now hai.target"
+echo "  start:   $ROOT/machine/boot/haictl.py start"
 echo "  status:  $ROOT/machine/doctor/hai-doctor"
-# Not enabled here: this script starts nothing, and a box whose repositories are
-# its own has nothing to sync with (machine/sync/README.md).
 if [ -n "${PUSH_PROBE:-}" ]; then
-  echo "  sync:    systemctl --user enable --now hai-git-sync.timer"
+  echo "  sync:    enabled — journalctl --user -u hai-git-sync.service -n 20"
 fi
 # The model backend is not installed here on purpose — see model-backend.sh's
 # header. Without it hai-llama-server.service skips silently (its own
