@@ -121,6 +121,40 @@ commit at `main` on the server against the local one. The eight sidecars are
 directories inside the `hai-os` checkout, not siblings of it, which is worth
 knowing before copying the push loop below.
 
+**The first collaborator is set up.** The account is `friend`
+(`friend@example.org`), whose tailnet login is `friend-login@github` — that
+is the string `group:collab` needs, and the device they joined with is called
+`friend`.
+
+Three things were chosen for that account, each of which can be widened later:
+
+*Restricted.* A restricted user sees only what they are explicitly given and
+nothing else on the instance — no other user's profile, no repository outside
+their teams. On an instance whose whole purpose is one shared org, that costs
+nothing.
+
+*Read, not write.* The team `collaborators` has `permission: read` over
+`repo.code`, `repo.issues`, `repo.pulls` and `repo.releases`, with
+`includes_all_repositories: true` so a tenth repository is covered the day it
+exists, and `can_create_org_repo: false`. Read is what lets someone clone the
+composition and build a box, which is what this instance was set up for.
+Contributing needs `write`, which is one field on the team.
+
+*Forced password change.* The account was created with a random 24-character
+password and `--must-change-password`. Note what that implies: **until the
+password is changed in the web interface, the account cannot do anything at
+all** — an API call returns 403 `You must change your password`, and a clone
+fails the same way. The first step for a new collaborator is a browser, not a
+terminal.
+
+The permission was verified from the server's own model rather than from the
+team settings that produced it: `/api/v1/repos/hai/<repo>/collaborators/friend/permission`
+answers `read` with `is_admin: false` and `restricted: true` on every repository
+checked.
+
+With a second person holding an account, `GLOBAL_TWO_FACTOR_REQUIREMENT` stops
+being a formality — it is what keeps a stolen password from being enough.
+
 **Backups run nightly and were proved by restoring one.** A systemd user timer,
 `forgejo-backup.timer`, runs `forgejo dump` every night into
 `~/.local/state/forgejo-backups/`, keeping the last seven archives and deleting
@@ -177,7 +211,7 @@ Admin console → **Access controls**. This replaces the file entirely.
 
   "groups": {
     "group:owner":  ["owner@github"],
-    "group:collab": ["REPLACE-WITH-REAL-LOGIN"]
+    "group:collab": ["friend-login@github"]
   },
 
   "grants": [
