@@ -17,15 +17,24 @@ Type=exec
 # (the chat model) or 11434 (ollama, RULES.md's MultiEngine discovery port).
 Environment=LLAMA_EMBED_MODEL=%h/Documents/models/nomic-embed-text-v1.5.Q8_0.gguf
 Environment=LLAMA_EMBED_PORT=18706
-# 2048 is a generous ceiling for a memoryfield page (PAGE_SOFT_CAP is 8 KB of
-# text, well under 2048 tokens in practice) — an embedding call is one page
-# or one query, never a conversation, so this carries none of
-# hai-llama-server.service's 32768 coding-agent-prompt floor.
+# 2048 is nomic-embed-text-v1.5's own trained window and asking for more only
+# warns ("n_ctx_seq (8192) > n_ctx_train (2048) -- possible training context
+# overflow"), so this is a ceiling the model sets, not a choice.
+#
+# What it buys has to reach ONE request, and two things took it away on
+# 2026-09-18. An embedding request must fit in a single physical batch —
+# pooling carries no KV across batches — and llama-server's default batch is
+# 512, so a real 989-token page answered 500 with "input (989 tokens) is too
+# large to process. increase the physical batch size". Raising -c alone did not
+# fix it either: the server opens 4 slots by default and splits the context
+# between them (n_ctx_slot = n_ctx / 4). Hence -b and -ub at the same value (the
+# server forces n_batch = n_ubatch when embeddings are on) and -np 1, the same
+# single-slot shape hai-llama-server.service uses.
 Environment=LLAMA_EMBED_CTX_SIZE=2048
 # Same GPU-optional reasoning as hai-llama-server.service: -ngl on a box with
 # no Vulkan device offloads nothing rather than failing.
 Environment=LLAMA_EMBED_NGL=99
-ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_PORT" -c "$LLAMA_EMBED_CTX_SIZE" -ngl "$LLAMA_EMBED_NGL" --embeddings --pooling mean -t "$(nproc)"'
+ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_PORT" -c "$LLAMA_EMBED_CTX_SIZE" -b "$LLAMA_EMBED_CTX_SIZE" -ub "$LLAMA_EMBED_CTX_SIZE" -np 1 -ngl "$LLAMA_EMBED_NGL" --embeddings --pooling mean -t "$(nproc)"'
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_EMBED_PORT}/health 30 strict
 Restart=on-failure
 RestartSec=2

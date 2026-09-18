@@ -2313,6 +2313,19 @@ own modules keep their Ollama dependency; nothing here touches them.
 at start, so `memory_read` — pages are plain files — keeps working while search
 and write report a readable reason.
 
+**What the measurement changed.** Three defaults had to go, each found live
+rather than reasoned about. `llama-server` opens 4 slots and splits the context
+between them, so `-c 2048` gave each request 512 and a real 989-token page
+answered 500 — `-np 1`, the same single-slot shape the chat unit uses. An
+embedding request must fit one physical batch (pooling carries no KV across
+batches), so `-b`/`-ub` are raised to the context and the server forces them
+equal when embeddings are on. And the model's window is 2048 whatever is asked
+for (`n_ctx_seq (8192) > n_ctx_train (2048)`), which is smaller than the page
+cap — a warning, not a limit — so the index truncates what it embeds to
+`EMBED_CHAR_BUDGET` while the page on disk keeps every byte. Untruncated, an
+over-long page is written and then fails to index, and fails again at every
+later open, because the catch-up retries exactly the pages the index is missing.
+
 **Installed, never started.** `machine/install/model-backend.sh` fetches the
 embedding GGUF beside the chat one, reading its path out of the embed unit the
 same way it reads the chat model's; `machine/boot/install.sh` symlinks the unit
