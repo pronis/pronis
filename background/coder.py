@@ -393,6 +393,11 @@ def run_step(
                 text=True,
                 env=_env(),
                 cwd=str(cwd),
+                # Measured 2026-09-18: with an inherited stdin omp blocks in its
+                # `readPipedInput` phase waiting for an EOF that never comes, and
+                # spends the run's whole budget before the first token. The
+                # instruction is an argument, so the child has nothing to read.
+                stdin=subprocess.DEVNULL,
                 # The wall clock is omp's own --max-time plus slack: killing the
                 # process ourselves first would orphan the session file half-written.
                 timeout=max_time_s + 60,

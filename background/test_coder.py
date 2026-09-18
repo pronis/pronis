@@ -215,6 +215,20 @@ def test_the_run_itself_is_the_sandboxed_command(tmp_path: Path) -> None:
     assert runner.calls[0][0] == "bwrap"
 
 
+def test_the_run_is_handed_no_stdin_to_wait_on(tmp_path: Path) -> None:
+    """Measured 2026-09-18: an inherited stdin parks omp in `readPipedInput`
+    until EOF, so a lane launched from a pipe spends its whole budget starting
+    up. The instruction is an argument; the child has nothing to read."""
+    seen: dict = {}
+
+    def runner(argv, **kwargs):
+        seen.update(kwargs)
+        return fake_omp("finished")(argv, **kwargs)
+
+    coder.run_step("add a test", session_dir=tmp_path / "s", cwd=tmp_path, runner=runner)
+    assert seen["stdin"] == subprocess.DEVNULL
+
+
 # --- one level -------------------------------------------------------------
 
 
