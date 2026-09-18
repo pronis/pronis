@@ -143,6 +143,23 @@ it's slow and the point of the smaller drills is that they exercise the same
   colliding line, don't force it through. Stop whatever holds the target db
   open (the engine) before importing: the same live-write caveat as the
   anneal db above, and this command opens the store read-write.
+  **The two halves differ on full-text search, and only one repairs itself.**
+  `knowledge.db` carries `AFTER INSERT/UPDATE/DELETE` triggers on
+  `knowledge_chunks` (`knowledge_ai`, `knowledge_au`, `knowledge_ad`), so
+  imported chunks are indexed as they land and nothing else is needed.
+  `memory.db` has no triggers, and `documents_fts` is an ordinary FTS5 table
+  holding its own copy of the text rather than one pointed at `documents`
+  (`EvolveJarvis/src/openjarvis/tools/storage/sqlite.py:69`) — the engine
+  writes both sides itself on `store()`. So imported documents land unfindable
+  until the index is refreshed from the table, which is two statements and
+  safe to repeat:
+  ```sql
+  DELETE FROM documents_fts;
+  INSERT INTO documents_fts(content, source) SELECT content, source FROM documents;
+  ```
+  `INSERT INTO documents_fts(documents_fts) VALUES('rebuild')` is *not* the
+  command here: that only works for an external-content FTS5 table, which this
+  is not.
 - **Texting corpus**: the rendered vault notes (per the vault export above)
   are the corpus; KnowledgeStore's `texting:<platform>` chunks are its index.
   Raw platform exports (the WhatsApp/Signal database files `hai-texting`'s
