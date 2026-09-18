@@ -656,6 +656,63 @@ The trade being accepted: Syncthing now requires Tailscale to be up on both
 ends. Two machines on the same physical network with no tailnet will no longer
 sync.
 
+#### What was actually done, 2026-09-18
+
+Measuring the live connection before changing it turned up something the plan
+above had assumed away: the two machines were not talking over the tailnet at
+all. They were connected directly over a public IPv6 address on the same home
+network, flagged `isLocal`, found by local discovery. Nothing was being relayed
+and nothing needed the tailnet, because the machines were side by side.
+
+That makes local discovery the path that is actually carrying the sync, so it
+was left **on**, against the table above. Local discovery is a broadcast on the
+local network; it reaches no third party and leaks nothing off the wire. The
+table's "off" was written for two machines that are always apart.
+
+On box1, four settings were changed and one deliberately was not:
+
+```sh
+syncthing cli config options global-ann-enabled set false
+syncthing cli config options relays-enabled     set false
+syncthing cli config options natenabled         set false
+syncthing cli config options uraccepted         set -- -1
+```
+
+`syncthing cli` reads the instance's own API key, so none of this needs a
+secret on the command line. No restart is required — `syncthing cli show
+config-status` reported `requiresRestart: false` — and the connection to
+omarchy stayed up through all four.
+
+What was left alone is `listenAddresses`, still `default`. Narrowing it to the
+Tailscale address would drop the local-network path that is currently doing the
+work, and it buys nothing once relaying is off: `relays-enabled false` already
+stops this machine from listening on or dialling through a relay. The reason to
+narrow it would be to stop listening on the LAN, which is not the threat here.
+
+Both fallbacks were then checked rather than assumed. The static Tailscale
+address is in omarchy's device entry (`['dynamic', 'tcp://100.64.0.2:22000']`),
+and a connection to `100.64.0.2:22000` over the tailnet succeeds — so if the
+two machines are ever apart, box1 can still reach omarchy without any discovery
+server. That also confirms the access policy from Part 1 is live and still
+grants an owner's devices every port to each other.
+
+**omarchy's half is not done.** It still announces globally, still allows
+relaying and NAT traversal, and still has usage reporting on, and it does not
+have box1's static address. Until both sides carry the other's address, the two
+are one network change away from needing a repair by hand. On omarchy:
+
+```sh
+syncthing cli config options global-ann-enabled set false
+syncthing cli config options relays-enabled     set false
+syncthing cli config options natenabled         set false
+syncthing cli config options uraccepted         set -- -1
+syncthing cli config devices AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD-EEEEEEE-FFFFFFF-GGGGGGG-HHHHHHH \
+  addresses add tcp://100.64.0.1:22000
+```
+
+Run `syncthing cli show connections` afterwards and confirm box1 is still
+`connected: true` before walking away from it.
+
 ---
 
 ## Part 6 — Backups
