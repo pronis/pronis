@@ -60,11 +60,22 @@ services and `18705` was free, which is the fallback section 2.1 already names.
 any certificate was issued, so no earlier name reached a transparency log.
 `ROOT_URL` is `https://hai.example.ts.net/`.
 
-**The binary's GPG signature was not verified** — only its SHA256, which
-matched. Forgejo's signing key is served from `keys.openpgp.org`, which was
-outside the network allowlist of the run that did the install. A checksum
-fetched from the same host as the binary proves the download was not corrupted;
-it does not prove who built it. Still open.
+**The binary's GPG signature is verified.** This was open for a day — the
+install run could only check the SHA256, and a checksum fetched from the same
+host as the binary proves the download was not corrupted without proving who
+built it. It was closed on 2026-09-18:
+
+```sh
+gpg --keyserver keys.openpgp.org --recv-keys EB114F5E6C0DC2BCDD183550A4B61A2DC5923710
+gpg --verify forgejo-15.0.8-linux-amd64.asc forgejo-15.0.8-linux-amd64
+```
+
+`gpg: Good signature from "Forgejo <contact@forgejo.org>"`, and the primary key
+fingerprint it reports matches the one published on <https://forgejo.org/download/>
+— which is the part that matters, since anyone can upload a key to a keyserver
+under any name. The installed `~/.local/bin/forgejo` was then compared to the
+signed file by SHA256 and is byte-identical, so the verification covers the
+binary that actually runs.
 
 Verified on the machine after install: the service is `active`, it listens on
 `127.0.0.1:18705` and not `0.0.0.0`, `curl` returns 200, and the journal has no
