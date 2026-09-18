@@ -73,3 +73,23 @@ journalctl --user -u hai-git-sync.service -n 20
 
 One line per repository per run. `level at <sha>` is the boring case and the
 one you should see most.
+
+## What Syncthing still carries
+
+Syncthing used to carry this whole tree, `.git` included. Two boxes each writing
+their own object store into the same folder is how purged history came back, so
+the tree left Syncthing when the repositories moved to Forgejo. `hai-os.stignore`
+in this directory is the canonical ignore list: git carries the code, Syncthing
+carries the handful of files git does not — the memoryfield under `.hai-shared/`,
+`local.env`, and the owner's own `USER.md` / `SOUL.md` / `SEEDING.md`.
+
+Syncthing never syncs `.stignore` itself, so each box installs its own copy:
+
+```sh
+cd ~/Documents/GitHub/hai-os && cp machine/sync/hai-os.stignore .stignore
+syncthing cli config folders hai-os paused set false
+```
+
+Both boxes must hold the same copy. A box still running the old ignore list keeps
+offering `.git` to a box that now refuses it, which shows up as a folder that
+never reaches "Up to Date".
