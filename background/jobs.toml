@@ -51,3 +51,14 @@ repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/observe.py"
 trigger = "idle"
 gates = []
+
+# D.36: SQL dumps of the two live stores (KnowledgeStore, the document store)
+# that can never sync as themselves — the same "no gates" reasoning as observe
+# above: it reads two files read-only, costs no tokens, touches no model, and
+# a dump that only refreshes while the box is otherwise idle is dump enough.
+[jobs.stores]
+enabled = true
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/stores.py"
+trigger = "idle"
+gates = []
