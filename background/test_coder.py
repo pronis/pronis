@@ -590,6 +590,39 @@ def test_a_claude_run_reads_back_its_answer_and_cost_and_keeps_its_transcript(tm
     assert step.session_path is not None and "all good" in step.session_path.read_text()
 
 
+def test_a_run_is_recorded_where_the_panel_reads_it(tmp_path: Path) -> None:
+    """Every lane goes through `run_tier`, so that is where the row is written.
+
+    The trust panel has no other source for what the box spends driving agents:
+    a `claude` tier never reaches the cloud ledger at all, and an `omp` tier's
+    ledger row says what left the box, not what the run cost.
+    """
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream("done", cost=0.4), "")
+
+    runs = tmp_path / "runs.jsonl"
+    step = coder.run_tier(
+        HAIKU, "p", cwd=tmp_path, session_dir=tmp_path, runner=runner, runs=runs
+    )
+    rows = [json.loads(line) for line in runs.read_text().splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["cost_usd"] == pytest.approx(0.4) == step.cost_usd
+    assert rows[0]["tier"] == HAIKU.name and rows[0]["runner"] == "claude"
+
+
+def test_a_run_whose_record_cannot_be_written_still_returns(tmp_path: Path) -> None:
+    """The record is a display; losing it must never lose the run itself."""
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream("done", cost=0.4), "")
+
+    blocked = tmp_path / "file" / "runs.jsonl"
+    blocked.parent.write_text("not a directory")
+    step = coder.run_tier(
+        HAIKU, "p", cwd=tmp_path, session_dir=tmp_path, runner=runner, runs=blocked
+    )
+    assert step.ok and step.cost_usd == pytest.approx(0.4)
+
+
 def test_a_claude_run_that_loaded_a_plugin_is_refused(tmp_path: Path) -> None:
     def runner(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 0, stream(plugins=[{"name": "caveman"}]), "")

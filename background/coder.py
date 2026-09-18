@@ -70,6 +70,7 @@ import tempfile
 import tomllib
 import uuid
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -126,6 +127,13 @@ HANDOVER_MAX_CHARS = 4000
 #: `~/.bun/bin` is not on a systemd user service's PATH, and omp's shebang is
 #: `#!/usr/bin/env bun` — the same gap `terminal.py:_child_env` closes.
 USER_BIN = (Path.home() / ".bun" / "bin", Path.home() / ".local" / "bin")
+
+#: One line per agent run this lane launched, appended by `run_tier`. The cloud
+#: ledger in hai-context answers a different question — what left the box through
+#: the fence — and a `claude` tier never appears there at all, so this is the only
+#: record of what the composition spent driving agents. `hai-surface` reads it for
+#: the trust panel and has the path written out again, being another repo.
+RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs.jsonl"
 
 #: The model catalogue `orchestrate` plans against.
 TIERS = Path(__file__).resolve().parent / "tiers.toml"
@@ -890,6 +898,33 @@ def run_claude(
     )
 
 
+def record_run(step: StepResult, tier: Tier, *, path: Path = RUNS) -> StepResult:
+    """Append what this run cost to `RUNS`, and hand the step back unchanged.
+
+    Best effort on purpose: a state directory that cannot be written is not a
+    reason to lose a run that already happened. The row says which runner spent
+    it, because the two are different money — an `omp` tier spends the owner's
+    OpenRouter credit through hai-context, a `claude` tier spends nothing and
+    reports what the same work would have cost on the API.
+    """
+    row = {
+        "at": datetime.now(UTC).isoformat(),
+        "tier": tier.name,
+        "runner": tier.runner,
+        "model": tier.model,
+        "cost_usd": step.cost_usd,
+        "seconds": step.seconds,
+        "session": str(step.session_path) if step.session_path else None,
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+    except OSError as err:
+        print(f"could not record the run in {path}: {err}", file=sys.stderr)
+    return step
+
+
 def run_tier(
     tier: Tier,
     prompt: str,
@@ -899,14 +934,24 @@ def run_tier(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     read_only: bool = False,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    runs: Path = RUNS,
 ) -> StepResult:
-    """One agent run on one tier, whatever runs that tier."""
+    """One agent run on one tier, whatever runs that tier.
+
+    Both branches end at `record_run`, because this is the one function every
+    lane goes through — `run_levels`, `orchestrate` and the bench arms all call
+    it, and a row written anywhere else would miss whichever lane was added
+    next."""
     if tier.blocked:
         raise CoderError(f"tier {tier.name!r} is blocked: {tier.blocked}")
     if tier.runner == "claude":
-        return run_claude(
-            tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
-            read_only=read_only, runner=runner,
+        return record_run(
+            run_claude(
+                tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
+                read_only=read_only, runner=runner,
+            ),
+            tier,
+            path=runs,
         )
     if tier.runner == "omp":
         provider = tier.model.split("/", 1)[0]
@@ -925,11 +970,15 @@ def run_tier(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model
         )
         summary = read_session(step.session_path) if step.session_path else None
-        return dataclasses.replace(
-            step,
-            tier=tier.name,
-            cost_usd=summary.cost_usd if summary else 0.0,
-            seconds=round(time.monotonic() - started, 1),
+        return record_run(
+            dataclasses.replace(
+                step,
+                tier=tier.name,
+                cost_usd=summary.cost_usd if summary else 0.0,
+                seconds=round(time.monotonic() - started, 1),
+            ),
+            tier,
+            path=runs,
         )
     raise CoderError(f"tier {tier.name!r} names runner {tier.runner!r}, which this lane cannot run yet")
 

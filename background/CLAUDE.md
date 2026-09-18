@@ -20,6 +20,7 @@ The composition's own rules are in `../CLAUDE.md`.
 
 - An `omp` tier names the `hai` provider and nothing else: hai-context meters and fences the cloud models as well as the local one, and `run_tier` refuses any other provider (DECISIONS D.43).
 - The coder sandbox carries no cloud key and allows no egress but `127.0.0.1`; a tier that needs a cloud model gets it through hai-context.
+- `run_tier` appends every run it launches to `coder.RUNS` (`~/.local/state/hai/coder/runs.jsonl`), which the trust panel reads; a new lane records nothing unless it goes through `run_tier`.
 - Every omp level runs inside `machine/bench/sandbox.py`'s bwrap (D.45): repo writable at `/repo`, omp and `machine/policy` read-only, a throwaway `~/.omp` holding only `models.yml`, and no lane at all on a box without `bwrap`.
 - An omp child with an inherited stdin parks in its `readPipedInput` phase until EOF and burns the run's budget before the first token; `run_step` hands it `stdin=DEVNULL`.
 - The hook blocks a parked approval at 20s and remembers the row, so the model's retry resumes it rather than parking a second one — that is what makes a wait shorter than a person honest.

@@ -2403,28 +2403,53 @@ through the coding agents, which talk to Anthropic directly on the owner's
 subscription — the exemption D.43 left standing as the only one. So the number
 was honest and told the owner nothing about his day.
 
-**The panel now shows both.** `agent_spend.py` reads the agents' own session
-transcripts (`~/.claude/projects/*/*.jsonl`), prices the tokens at published
-list rates, and the trust panel prints the agents' spend beside the fenced
-spend, with the day's combined total in the headline. On the day it was built,
-the fenced figure was $0.31 and the agents' was $114.24 — which is the point.
+**Corrected the same day, and the correction is the decision.** The first
+version read the owner's own interactive Claude Code sessions and put their
+$114.24 in the headline. That answered the wrong question: what the owner types
+at is not work the box decided to do, and $114 of it drowned the number he
+actually wanted, which was the $1.53 of OpenRouter credit the morning's bench
+arms had spent. The panel now shows three figures on three lines and adds none
+of them together:
 
-**It is a record, not a cap, and the panel is built so the two cannot be
+* **fenced** — hai-context's ledger, in the headline, because it is the only
+  one the cap governs and the only one the bar can honestly grade.
+* **runs** — what the composition spent driving agents itself. `run_tier`
+  records every run it launches to `~/.local/state/hai/coder/runs.jsonl`, which
+  is the only place a `claude` tier's cost appears at all, and the bench arms
+  that predate the file were backfilled from their own results.
+* **agents** — the owner's interactive sessions, priced from their transcripts,
+  outside the day's budget and labelled as such.
+
+An `omp` tier's run is a fenced ledger row as well since D.43, so runs and
+fenced overlap on purpose: they are the same money seen from the lane's side
+and from the fence's. Summing them would charge it twice.
+
+**They are records, not caps, and the panel is built so the two cannot be
 confused.** `Ledger.over_cap` charges fenced rows only, because a refusal has
-to act on a call before it is sent; a figure derived from a transcript on disk
-can refuse nothing. So the bar, and the `normal`/`terse`/`blocked` word beside
-it, stay graded on the fenced number alone. Folding the agents' spend into them
-would have printed `blocked` every day while nothing was being blocked, which
-is how a budget display stops being read at all. The agents' line says
-`uncapped` instead, and the hover text says the rest: subscription work, valued
-at list price, no invoice behind it.
+to act on a call before it is sent; a figure read off a file on disk can refuse
+nothing. So the bar, and the `normal`/`terse`/`blocked` word beside it, stay
+graded on the fenced number alone. Folding the others in would have printed
+`blocked` every day while nothing was being blocked, which is how a budget
+display stops being read at all. The agents' line says `uncapped` instead, and
+the hover text says the rest: subscription work, valued at list price, no
+invoice behind it.
 
 **What this does not become.** It is not a step toward capping the agents from
 here. D.43 settled that the way to put a lane inside the limits is to route it
 through the meter, not to watch it from outside; nothing in this panel changes
 what any agent may do.
 
-**Who:** the owner — "I want the counter to include that in it too".
+**Files, as built:** `hai-surface/src/hai_surface/agent_spend.py` (both
+readers), `background/coder.py` (`RUNS`, `record_run`),
+`background/backfill_runs.py`, `hai-surface/src/hai_surface/sources.py`,
+`hai-surface/cockpit/{app.js,index.html,style.css}`. The trust panel's line gap
+went 7px to 4px in the same change: its cockpit item is four rows at the bottom
+of a twelve-row page and cannot grow, and at 7px the sixth line hung 21px below
+the panel.
+
+**Who:** the owner — "I want the counter to include that in it too", then "don't
+include the claude cost in the same place ... but I do want to have that 1.53
+shown there".
 
 ## D.45 — The unattended coder runs inside the sandbox, and its gate answers inside omp's thirty seconds
 
