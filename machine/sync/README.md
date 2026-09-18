@@ -93,3 +93,9 @@ syncthing cli config folders hai-os paused set false
 Both boxes must hold the same copy. A box still running the old ignore list keeps
 offering `.git` to a box that now refuses it, which shows up as a folder that
 never reaches "Up to Date".
+
+A file that is tracked by git *and* carried by Syncthing gets deleted twice over:
+git removing it on one box (a checkout, an untrack) records a deletion that
+Syncthing then replays on the other. `SOUL.md` was lost that way on 2026-09-18
+and restored from `29810e8^`. Nothing in the ignore list above is tracked by git,
+which is what keeps the two from fighting; keep it that way when adding to it.
