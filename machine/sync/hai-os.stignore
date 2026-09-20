@@ -1,0 +1,28 @@
+// Syncthing scope for the hai-os tree, 2026-09-18.
+//
+// The nine git repositories in this tree now travel over Forgejo, pulled and
+// pushed by machine/sync/git_sync.py. Syncthing therefore carries only what git
+// does not: the owner's own alignment files and the shared memoryfield. Every
+// .git directory is ignored — syncing two object stores over each other is what
+// re-merged purged history.
+//
+// Syncthing does not sync .stignore itself, so both boxes must hold the same
+// copy. Install, on each box:
+//
+//     cd ~/Documents/GitHub/hai-os && cp machine/sync/hai-os.stignore .stignore
+//
+// Negations come first: a `**` above them ignores everything and is never
+// reached. Each directory needs both its own line and a `/**` line — the bare
+// name un-ignores the directory, not its contents.
+
+!/.hai-shared
+!/.hai-shared/**
+!/local.env
+!/machine/alignment/proposals/USER.md
+!/machine/alignment/proposals/SOUL.md
+!/machine/alignment/proposals/SEEDING.md
+!/EvolveJarvis/PATCHES.md
+!/EvolveJarvis/PROGRESS.md
+!/EvolveJarvis/.leak-words
+
+**

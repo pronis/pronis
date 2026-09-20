@@ -61,10 +61,10 @@ hai-context/.venv/bin/hai-memory seed
 ```
 
 It writes a page per Claude Code skill, per repository (nested ones included),
-per installed tool and per script, and takes a few seconds. It needs Ollama
-serving `nomic-embed-text`, because a page is indexed by meaning rather than by
-its words — with Ollama down, seeding fails rather than writing unsearchable
-pages.
+per installed tool and per script, and takes a few seconds. It needs the
+embedding model running (`systemctl --user start hai-llama-embed.service`),
+because a page is indexed by meaning rather than by its words — with the
+embedder down, seeding fails rather than writing unsearchable pages.
 
 Re-run it when you install a skill, clone a repo or add a tool. Pages you or the
 agent wrote by hand carry no `generated_by` marker and are never overwritten.

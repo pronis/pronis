@@ -119,7 +119,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     out = result.stdout
 
     for name in REPO_NAMES:
-        assert f"would: git clone --branch " in out
+        assert "would: git clone --origin forgejo --branch " in out
         assert f"{box['repos']}/{name}\n" in out or f"{box['repos']}/{name} " in out
         assert f"would: cd {box['repos']}/{name} && " in out
     assert out.count("uv sync --locked --python 3.12") == len(REPO_NAMES)
@@ -138,6 +138,57 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert not box["repos"].exists()
     # uv was asked its version and nothing else — that probe is the only call.
     assert box["calls"].read_text(encoding="utf-8").split() == ["uv", "--version"]
+
+
+def test_a_forgejo_origin_is_renamed_and_a_foreign_one_is_not(box: dict) -> None:
+    """machine/sync/git_sync.py syncs only a remote named `forgejo`, so a checkout
+    cloned before that convention has to be renamed — but only when it points at
+    the Forgejo instance this installer was told about."""
+    base = "https://hai.example.ts.net/hai"
+    box["env"]["HAI_GIT_BASE"] = base
+    make_checkouts(box)
+    ours = box["repos"] / "hai-context"
+    theirs = box["repos"] / "EvolveJarvis"
+    for repo, url in ((ours, f"{base}/hai-context.git"),
+                      (theirs, "https://github.com/Hurleveur/EvolveJarvis.git")):
+        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+
+    out = install(box, "--dry-run").stdout
+
+    assert f"would: git -C {ours} remote rename origin forgejo" in out
+    assert f"would: git -C {theirs} remote rename" not in out
+    assert f"would: git -C {theirs} fetch --quiet origin evolve" in out
+
+
+def test_the_installer_says_whether_forgejo_accepts_a_push(box: dict, tmp_path: Path) -> None:
+    """Write access is invisible until something pushes, and the first push is the
+    sync timer's a quarter of an hour later — so install.sh asks while someone is
+    still watching, and says where to mint a better token when the answer is no."""
+    bare = tmp_path / "bare.git"
+    subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(bare)], check=True)
+    make_checkouts(box)
+    repo = box["repos"] / "hai-context"
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True,
+                                    capture_output=True, text=True)
+    git("remote", "add", "forgejo", str(bare))
+    git("add", "pyproject.toml")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first")
+    git("branch", "--move", "main")
+    git("push", "--quiet", "forgejo", "main")
+
+    out = install(box).stdout
+    assert "forgejo accepts a push from this box" in out
+    # And the sync timer is enabled: the one unit this installer starts, because
+    # nothing else pulls it up and a box behind on commits is behind from day one.
+    assert "systemctl --user enable --now hai-git-sync.timer" in \
+        box["calls"].read_text(encoding="utf-8")
+
+    # A read-only token is a remote that fetches and refuses the push, so the
+    # push URL alone is broken here — a broken fetch URL would stop step 2 first.
+    git("remote", "set-url", "--push", "forgejo", str(tmp_path / "gone.git"))
+    out = install(box).stdout
+    assert "forgejo refuses a push from this box" in out
+    assert "user/settings/applications" in out
 
 
 def test_real_run_installs_the_whole_box_then_says_unchanged(
@@ -194,8 +245,8 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
         "uv sync --locked --python 3.12 --extra server"
     ] + ["uv sync --locked --python 3.12"] * (len(REPO_NAMES) - 1)
     assert "systemctl --user daemon-reload" in calls
-    # No checkout had an origin, so nothing was fetched and nothing was cloned.
-    assert "no origin remote" in first.stdout
+    # No checkout had a remote, so nothing was fetched and nothing was cloned.
+    assert "no remote" in first.stdout
     assert "git clone" not in first.stdout
     # hai-doctor ran last, and it read the token this run minted.
     assert first.stdout.index("6/6  hai-doctor") > first.stdout.index("4/6  local tokens")

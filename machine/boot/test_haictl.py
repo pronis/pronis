@@ -5,6 +5,7 @@ server started outside it) — no real systemctl, no real socket.
 from __future__ import annotations
 
 import urllib.error
+from pathlib import Path
 
 import haictl
 
@@ -193,6 +194,7 @@ def test_every_registered_unit_check_covers_all_real_services():
     names = {svc.name for svc in haictl.SERVICES}
     assert names == {
         "llama-server",
+        "llama-embed",
         "context proxy",
         "gateway",
         "surface gateway",
@@ -205,3 +207,158 @@ def test_every_registered_unit_check_covers_all_real_services():
         "voice",
         "mcp servers",
     }
+
+
+# ---------------------------------------------------------------------------
+# start
+
+
+def _fake_run_start(*, remote_ok: bool, systemctl_returncode: int = 0, systemctl_stderr: str = ""):
+    """Records every command haictl hands to `run`, so a test can assert what
+    ran (and what did not) without a real git or systemctl on the machine."""
+    calls: list[list[str]] = []
+
+    class _Result:
+        def __init__(self, returncode: int, stdout: str = "", stderr: str = "") -> None:
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = stderr
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[0] == "git":
+            return _Result(0 if remote_ok else 1, stdout="", stderr="" if remote_ok else "fatal: no such remote 'forgejo'\n")
+        return _Result(systemctl_returncode, stdout="", stderr=systemctl_stderr)
+
+    return run, calls
+
+
+def test_has_forgejo_remote_true_when_git_succeeds():
+    run, _ = _fake_run_start(remote_ok=True)
+    assert haictl.has_forgejo_remote(Path("/fake/root"), run=run) is True
+
+
+def test_has_forgejo_remote_false_when_git_fails():
+    run, _ = _fake_run_start(remote_ok=False)
+    assert haictl.has_forgejo_remote(Path("/fake/root"), run=run) is False
+
+
+def test_start_commands_with_remote_names_both_units():
+    run, _ = _fake_run_start(remote_ok=True)
+    assert haictl.start_commands(Path("/fake/root"), run=run) == [
+        ["systemctl", "--user", "enable", "--now", "hai.target"],
+        ["systemctl", "--user", "enable", "--now", "hai-git-sync.timer"],
+    ]
+
+
+def test_start_commands_without_remote_names_only_target():
+    run, _ = _fake_run_start(remote_ok=False)
+    assert haictl.start_commands(Path("/fake/root"), run=run) == [
+        ["systemctl", "--user", "enable", "--now", "hai.target"],
+    ]
+
+
+def test_start_dry_run_executes_nothing(capsys):
+    run, calls = _fake_run_start(remote_ok=True)
+    code = haictl.cmd_start(dry_run=True, root=Path("/fake/root"), run=run)
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "would:" in out
+    assert "hai.target" in out
+    assert "hai-git-sync.timer" in out
+    # only the read-only remote query ran — no systemctl call was executed.
+    assert all(c[0] == "git" for c in calls)
+
+
+def test_start_with_forgejo_remote_enables_both_units(monkeypatch):
+    run, calls = _fake_run_start(remote_ok=True)
+    monkeypatch.setattr(haictl, "wait_healthy", lambda **kwargs: (True, []))
+    code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)
+    assert code == 0
+    systemctl_calls = [c for c in calls if c[0] == "systemctl"]
+    assert systemctl_calls == [
+        ["systemctl", "--user", "enable", "--now", "hai.target"],
+        ["systemctl", "--user", "enable", "--now", "hai-git-sync.timer"],
+    ]
+
+
+def test_start_without_forgejo_remote_enables_only_target(monkeypatch):
+    run, calls = _fake_run_start(remote_ok=False)
+    monkeypatch.setattr(haictl, "wait_healthy", lambda **kwargs: (True, []))
+    code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)
+    assert code == 0
+    systemctl_calls = [c for c in calls if c[0] == "systemctl"]
+    assert systemctl_calls == [["systemctl", "--user", "enable", "--now", "hai.target"]]
+
+
+def test_start_failing_systemctl_exits_nonzero_and_prints_stderr(capsys):
+    run, _ = _fake_run_start(
+        remote_ok=False,
+        systemctl_returncode=5,
+        systemctl_stderr="Failed to enable unit: Unit hai.target not found.\n",
+    )
+    code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)
+    assert code == 5
+    assert "Unit hai.target not found" in capsys.readouterr().err
+
+
+def test_start_prints_status_table_after_starting(monkeypatch, capsys):
+    run, _ = _fake_run_start(remote_ok=False)
+    rows = [{"name": "gateway", "state": "active", "detail": "ok", "ok": True}]
+    monkeypatch.setattr(haictl, "wait_healthy", lambda **kwargs: (True, rows))
+    code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)
+    assert code == 0
+    assert "gateway" in capsys.readouterr().out
+
+
+def test_start_reports_degraded_service_after_waiting(monkeypatch, capsys):
+    run, _ = _fake_run_start(remote_ok=False)
+    rows = [{"name": "gateway", "state": "failed", "detail": "unreachable", "ok": False}]
+    monkeypatch.setattr(haictl, "wait_healthy", lambda **kwargs: (False, rows))
+    code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)
+    assert code == 1
+    out = capsys.readouterr().out
+    assert "gateway" in out
+    assert "gave up waiting" in out
+
+
+def test_wait_healthy_returns_true_once_all_rows_are_ok(monkeypatch):
+    calls = {"n": 0}
+
+    def fake_collect(**kwargs):
+        calls["n"] += 1
+        ok = calls["n"] >= 2
+        return [{"name": "gateway", "state": "active", "detail": "ok" if ok else "unreachable", "ok": ok}]
+
+    monkeypatch.setattr(haictl, "collect", fake_collect)
+    sleeps: list[float] = []
+    ok, rows = haictl.wait_healthy(sleep=sleeps.append, attempts=5, interval=0.01)
+    assert ok is True
+    assert calls["n"] == 2
+    assert sleeps == [0.01]
+    assert rows[0]["ok"] is True
+
+
+def test_wait_healthy_gives_up_after_bounded_attempts(monkeypatch):
+    monkeypatch.setattr(
+        haictl,
+        "collect",
+        lambda **kwargs: [{"name": "gateway", "state": "failed", "detail": "unreachable", "ok": False}],
+    )
+    sleeps: list[float] = []
+    ok, rows = haictl.wait_healthy(sleep=sleeps.append, attempts=3, interval=0.01)
+    assert ok is False
+    assert len(sleeps) == 2  # bounded: attempts - 1, never an unbounded poll
+    assert rows[0]["ok"] is False
+
+
+def test_main_routes_start_and_passes_dry_run(monkeypatch):
+    seen = {}
+
+    def fake_cmd_start(*, dry_run):
+        seen["dry_run"] = dry_run
+        return 0
+
+    monkeypatch.setattr(haictl, "cmd_start", fake_cmd_start)
+    assert haictl.main(["start", "--dry-run"]) == 0
+    assert seen["dry_run"] is True

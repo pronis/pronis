@@ -29,13 +29,17 @@ shows up the same as a stopped one.
 
 ```sh
 machine/boot/install.sh              # symlinks units into ~/.config/systemd/user, daemon-reload
-systemctl --user enable --now hai.target
-machine/boot/haictl.py status
+machine/boot/haictl.py start         # enable --now hai.target (+ the sync timer, if wired), then status
 ```
 
 `install.sh` never enables or starts anything itself — that's the line where
 this stops being "commit as evidence" and starts touching the owner's running
-session.
+session. `haictl.py start` is that line: it runs `systemctl --user enable
+--now hai.target`, and `hai-git-sync.timer` too when the composition root has
+a `forgejo` remote (nothing to sync otherwise), prints each command before
+running it, and finishes by polling health and printing the same table
+`status` prints — bounded, so a dead service still returns control instead of
+hanging. `--dry-run` prints the commands and executes nothing.
 
 The first `haictl.py status` after install also prints a one-line suggestion
 to run `hai-scientist` (the interview, built in hai-research), gated on
@@ -48,6 +52,7 @@ auto-run or gated on here.
 | Unit | Runs | Port | Health |
 |---|---|---|---|
 | `hai-llama-server.service` | `llama-server` (llama.cpp, built per `TIINY.md`) | `:18703` | `GET /health` |
+| `hai-llama-embed.service` | a second `llama-server`, `--embeddings` only, on the embedding GGUF — the memoryfield's embedder (D.42) | `:18706` | `GET /health` |
 | `hai-context.service` | `hai-context` (context proxy) | `:18701` | `GET /healthz` |
 | `hai-gateway.service` | `jarvis serve` (EvolveJarvis) | `:8000` | `GET /health` |
 | `hai-surface.service` | `hai-surface` (AG-UI gateway) | `:18700` | plain reachability (WS-only, no health path) |

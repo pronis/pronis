@@ -1,0 +1,168 @@
+"""git_sync against real git repositories, not a fake.
+
+Every assertion here is about what an unattended process must *refuse* to do.
+A sync that only ever fast-forwards a clean checkout is easy; the value is in
+the cases where it stops — a dirty worktree, a divergence, an operation in
+progress — because those are the ones that lose work when they go wrong.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import git_sync
+
+
+def run(cwd: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+@pytest.fixture
+def pair(tmp_path: Path) -> tuple[Path, Path]:
+    """A bare 'server' with one commit, and a clone of it whose remote is named
+    `forgejo` — the shape the real boxes are in."""
+    server = tmp_path / "server.git"
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    run(seed, "init", "--quiet", "--initial-branch=main")
+    run(seed, "config", "user.email", "t@example.invalid")
+    run(seed, "config", "user.name", "Test")
+    (seed / "file.txt").write_text("one\n")
+    run(seed, "add", "file.txt")
+    run(seed, "commit", "--quiet", "-m", "one")
+    run(seed, "clone", "--bare", "--quiet", str(seed), str(server))
+
+    clone = tmp_path / "clone"
+    run(tmp_path, "clone", "--quiet", "--origin", "forgejo", str(server), str(clone))
+    run(clone, "config", "user.email", "t@example.invalid")
+    run(clone, "config", "user.name", "Test")
+    return server, clone
+
+
+def commit(repo: Path, text: str, message: str) -> None:
+    (repo / "file.txt").write_text(text)
+    run(repo, "add", "file.txt")
+    run(repo, "commit", "--quiet", "-m", message)
+
+
+def test_nothing_to_do_is_said_plainly(pair):
+    _, clone = pair
+    assert "level at" in git_sync.sync(clone)
+
+
+def test_a_local_commit_is_pushed(pair):
+    server, clone = pair
+    commit(clone, "two\n", "two")
+    assert "pushed 1 commit" in git_sync.sync(clone)
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+
+
+def test_a_remote_commit_is_fast_forwarded(pair):
+    server, clone = pair
+    other = clone.parent / "other"
+    run(clone.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "config", "user.email", "t@example.invalid")
+    run(other, "config", "user.name", "Test")
+    commit(other, "three\n", "three")
+    run(other, "push", "--quiet", "origin", "main")
+
+    assert "fast-forwarded 1 commit" in git_sync.sync(clone)
+    assert (clone / "file.txt").read_text() == "three\n"
+
+
+def test_a_dirty_worktree_is_never_fast_forwarded_over(pair):
+    """The case that would destroy work: uncommitted edits here, new commits
+    there. The edit must survive and the sync must decline."""
+    server, clone = pair
+    other = clone.parent / "other"
+    run(clone.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "config", "user.email", "t@example.invalid")
+    run(other, "config", "user.name", "Test")
+    commit(other, "theirs\n", "theirs")
+    run(other, "push", "--quiet", "origin", "main")
+
+    (clone / "file.txt").write_text("mine, not committed\n")
+    report = git_sync.sync(clone)
+    assert "skipped" in report and "worktree has changes" in report
+    assert (clone / "file.txt").read_text() == "mine, not committed\n"
+
+
+def test_untracked_files_do_not_block_a_fast_forward(pair):
+    """These checkouts are full of untracked and ignored files by design; a
+    fast-forward does not touch them, so they must not stop one."""
+    server, clone = pair
+    other = clone.parent / "other"
+    run(clone.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "config", "user.email", "t@example.invalid")
+    run(other, "config", "user.name", "Test")
+    commit(other, "four\n", "four")
+    run(other, "push", "--quiet", "origin", "main")
+
+    (clone / "local.env").write_text("SECRET=1\n")
+    assert "fast-forwarded" in git_sync.sync(clone)
+    assert (clone / "local.env").exists()
+
+
+def test_divergence_is_handed_back_not_merged(pair):
+    """Both sides committed. Anything automatic here — a merge, a rebase, a
+    force — is a decision an unattended process must not make."""
+    server, clone = pair
+    other = clone.parent / "other"
+    run(clone.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "config", "user.email", "t@example.invalid")
+    run(other, "config", "user.name", "Test")
+    commit(other, "theirs\n", "theirs")
+    run(other, "push", "--quiet", "origin", "main")
+    commit(clone, "mine\n", "mine")
+
+    before = run(clone, "rev-parse", "HEAD")
+    report = git_sync.sync(clone)
+    assert "diverged" in report and "needs a person" in report
+    assert run(clone, "rev-parse", "HEAD") == before
+    assert run(server, "rev-parse", "main") != before
+
+
+def test_an_index_lock_stops_it(pair):
+    """Another git process — or an agent mid-commit — owns the repository."""
+    server, clone = pair
+    other = clone.parent / "other"
+    run(clone.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "config", "user.email", "t@example.invalid")
+    run(other, "config", "user.name", "Test")
+    commit(other, "five\n", "five")
+    run(other, "push", "--quiet", "origin", "main")
+
+    (clone / ".git" / "index.lock").write_text("")
+    report = git_sync.sync(clone)
+    assert "holds the index" in report and "skipped" in report
+
+
+def test_a_repository_without_the_remote_is_left_alone(tmp_path):
+    repo = tmp_path / "stranger"
+    repo.mkdir()
+    run(repo, "init", "--quiet", "--initial-branch=main")
+    assert "no forgejo remote" in git_sync.sync(repo)
+
+
+def test_dry_run_changes_nothing(pair):
+    server, clone = pair
+    commit(clone, "two\n", "two")
+    before = run(server, "rev-parse", "main")
+    assert "would push 1 commit" in git_sync.sync(clone, dry_run=True)
+    assert run(server, "rev-parse", "main") == before
+
+
+def test_the_real_composition_is_discovered(tmp_path):
+    """Repositories are found, not listed, so a new sidecar is carried the day
+    it is cloned rather than the day someone remembers this file."""
+    root = tmp_path / "root"
+    (root / ".git").mkdir(parents=True)
+    for name in ("alpha", "beta"):
+        (root / name / ".git").mkdir(parents=True)
+    (root / "not-a-repo").mkdir()
+    assert [p.name for p in git_sync.repos(root)] == ["root", "alpha", "beta"]

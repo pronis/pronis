@@ -6,7 +6,22 @@ produced by a model on your disk, through the context proxy, with nothing
 leaving the machine.
 
 Allow forty minutes, most of it downloads. You need a Linux account with
-`git` and `python3`. You do not need `sudo`: nothing here is installed outside
+`git` and `python3`.
+
+One prerequisite does need an administrator, once. `hai-hands` depends on
+pygobject, which publishes no wheel, so the installer builds it from source
+against the system cairo and gobject-introspection headers. A stock
+Ubuntu/Mint desktop does not ship them, and without them step 3 fails with
+`ERROR: Dependency "cairo" not found (tried pkg-config)`:
+
+```sh
+sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
+```
+
+(Fedora: `cairo-devel gobject-introspection-devel pkgconf-pkg-config
+python3-devel`. Arch: `cairo gobject-introspection pkgconf`.) The installer
+checks for these in step 1 and stops there with this command if they are
+missing. Beyond them you do not need `sudo`: nothing else is installed outside
 your home directory.
 
 ## 1. Get the composition root
@@ -46,14 +61,26 @@ Store the credential once instead, before anything clones:
 
 ```sh
 git config --global credential.helper store
-git clone https://hai.example.ts.net/hai/hai-os.git ~/Documents/GitHub/hai-os
+git clone --origin forgejo https://hai.example.ts.net/hai/hai-os.git ~/Documents/GitHub/hai-os
 ```
 
 That first clone is the one that prompts. Give your Forgejo username and, as
 the password, an access token generated in the web interface under
-**Settings → Applications** — not your login password. Every later clone and
-fetch reuses it silently. The token is written in plain text to
-`~/.git-credentials`, so the file should be readable only by you (`chmod 600`).
+**Settings → Applications** — not your login password. Give the token both read
+and write scope on the repositories: the sync in step 5 pushes this box's own
+commits back, and a read-only token turns every one of those pushes into an
+authentication failure. Every later clone and fetch reuses the credential
+silently. The token is written in plain text to `~/.git-credentials`, so the
+file should be readable only by you (`chmod 600`).
+
+`--origin forgejo` names the remote. It is not cosmetic: the sync in step 5
+moves commits only through a remote called `forgejo`, and skips any repository
+that has none. If you have already cloned without it, the installer renames the
+remote for you in step 3, as long as it points at the same server — and then
+asks the server whether it accepts a push, so you find out about a read-only
+token there, while you are still at the keyboard. If it prints a refusal, mint
+a token with write scope, store it, and run the installer again: it is
+idempotent, and re-running is the intended way to pick up a fixed credential.
 
 Finally, tell the installer where the repositories live. Without this it looks
 for them on GitHub, where they are not published:
@@ -88,8 +115,11 @@ machine/install/install.sh
 ```
 
 The same six steps, for real: it checks your tools, clones the ten repos,
-resolves each one's locked dependencies, mints a single secret at
-`~/.config/hai/token` with mode `0600`, installs twelve systemd user units,
+resolves each one's locked dependencies, mints one secret per caller under
+`~/.config/hai/tokens/` (mode `0600` each — `gateway`, `cockpit`, `senses` and
+the rest, which is what steps 7 and 8 read; `~/.config/hai/token` is kept as a
+copy of the gateway's for anything predating the split), installs sixteen
+systemd user units,
 points the engine at the context proxy, and finishes by running the doctor.
 
 **The doctor's red lines here are correct.** Nothing is started yet. The last
@@ -137,6 +167,25 @@ systemctl --user enable --now hai.target
 Nothing prints. That one target pulls up the whole composition: the model
 server, the context proxy, the engine, the surface gateway, the ingest door,
 the cockpit page, three sense adapters, and the background timer.
+
+### If the repositories are hosted on someone else's machine
+
+On a box whose repositories live on a Forgejo server, one more thing is already
+running: a timer that keeps the ten checkouts level with the server. Step 3
+enabled it, and it is the only unit the installer starts by itself — `hai.target`
+deliberately does not pull it up, because the checkouts should stay level whether
+or not the composition itself is running.
+
+Every fifteen minutes it fetches each repository, fast-forwards the ones that
+have nothing of yours in the way, and pushes the commits you made here. It never
+commits, never merges anything that is not a fast-forward, and skips whatever it
+cannot do safely:
+
+```sh
+journalctl --user -u hai-git-sync.service -n 20
+```
+
+`level at <sha>` on every repository is the ordinary case.
 
 ## 6. Ask the box what state it is in
 

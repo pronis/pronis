@@ -2122,45 +2122,6 @@ find and kill it.
 answered; the seam was read afterwards.
 
 
-## D.38 — A generated page never leaves the box; a learned one is the only shareable kind
-
-**2026-09-18.** Asked whether the memoryfield could be handed to another person
-and shared between users so it gets smarter. The plumbing would work — a page's
-id hashes its body, so two authors collide no more than two boxes do (D.35).
-Two other things say not yet, and one says what the shape must be when it is.
-
-**What is in there today is not knowledge.** All 158 pages carry
-`generated_by:`: one per Claude Code skill, repo, installed tool and script on
-this machine. They describe *this* box's filesystem. Handed to someone else
-they name paths that do not exist there and, in a ranking that scans every page
-linearly, they crowd out whatever real hit exists. Measured: "syncthing ignore
-patterns" ranks `skill: sync-conflicts` first, which is right, while "how does
-the trust dial decide money caps" returns `code: hai-hands` and
-`skill: ponytail-debt`, because no page holds that. Zero pages have ever been
-written about something learned.
-
-**The marker that decides it already exists.** `generated_by:` separates the
-inventory from the rest at no cost. A shared field carries only pages without
-it — a measured number, a seam that turned out different from its docs — and
-those travel well precisely because they are about how something behaves rather
-than where it sits. Nothing needs inventing for this; it needs not being mixed
-up later, which is why it is written down before anyone builds the sharing.
-
-**Sharing between users is a trust change, not a sync change.** `hai-os`'s
-`memory/memory_policy.py` holds that a page is never instruction-grade, so any
-provenance may write one; the memoryfield is deliberately stricter and refuses
-`external_untrusted` outright (`REFUSED_PROVENANCE`), staging it as JSON. A page
-authored on another person's HAI OS is neither `owner_decision` nor
-`external_untrusted`, so today it would be staged and never read. Crossing
-users therefore needs a provenance that does not exist yet, and that decision
-is about what this machine is willing to believe — not about a folder.
-
-**So the prerequisite is the same either way: pages have to start being
-written.** That costs nothing and needs no design, and until it happens the
-field is good plumbing around an empty catalogue.
-
-**Who:** the owner: "only share those not the basic generated pages yes."
-
 ## D.39 — The open coding tier is deepseek-v4.1-flash, and there is no rung under 30B
 
 **2026-09-18.** With D.37's schema fix in, the question was which open model the
@@ -2231,3 +2192,436 @@ no outcome. That ceiling is a defect in the gate, recorded separately.
 
 **Who:** the owner, who asked for the small sizes and the cheaper DeepSeek to be
 measured rather than assumed, and for the ladder to be wired from what came back.
+
+## D.40 — The local model is reached by an alias, and the installer writes the profile that names it
+
+**2026-09-18.** A second person installed the composition on their own machine
+for the first time. Past the build-dependency failure that stopped the
+installer (`machine/install/install.sh` step 1 now checks for it), what waited
+was a set of paths that exist on exactly one box. The coding lane, the cockpit's
+gated terminal and the omp profile all named the local model as
+`hai//home/<the author>/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`
+— the file's absolute path, which is a different string under a different home
+directory. The two `--hook=` arguments in `hai-surface/terminals.toml` carried
+the same absolute prefix, because the loader expanded `~` only at the start of
+an argument and `--hook=~/…` is one argument.
+
+**The model is named, not located.** llama-server ignores the `model` field of
+a request entirely — measured on 2026-09-18, a request naming
+`totally-bogus-name` is answered normally by the one loaded model — so that
+string is only ever read by the callers: omp routes a turn by the model name its
+profile carries, and hai-context's ledger compares the name requested against
+the name answered. `hai-llama-server.service` therefore sets
+`LLAMA_ARG_ALIAS=hai-local`, and `background/tiers.toml`, `background/coder.py`,
+`hai-surface/terminals.toml` and `hai-surface/omp-hai-models.yml` all name
+`hai-local`. One string, the same on every box, and the ledger's requested and
+answered names finally match.
+
+**The profile that carries it is now installed, not assumed.** omp reads
+`~/.omp/profiles/hai/agent/models.yml`, which nothing ever wrote — it existed on
+the author's box because he made it by hand, so the coding lane and the gated
+terminal failed inside omp on any other. The installer copies the repo's
+template there when it is absent, and never overwrites one that exists: a
+profile may carry a provider its owner added.
+
+**What still assumes a location.** The units say
+`%h/Documents/GitHub/hai-os`; systemd expands `%h`, not a checkout, so a
+composition root anywhere else installs units that point at nothing.
+`machine/boot/install.sh` now says so once, loudly, instead of leaving twelve
+units to fail at start, and writes its D-Bus claim from its own checkout rather
+than from `$HOME`. `machine/contracts/test_no_box_specific_paths.py` sweeps every
+tracked config and script in this repo and the sidecars for a
+`/home/<somebody>/` literal, so the next one is caught before another cold box
+finds it.
+
+**Who:** the owner, from the first collaborator's install report.
+## D.41 — A generated page never leaves the box; a learned one is the only shareable kind
+
+**2026-09-18.** Asked whether the memoryfield could be handed to another person
+and shared between users so it gets smarter. The plumbing would work — a page's
+id hashes its body, so two authors collide no more than two boxes do (D.35).
+Two other things say not yet, and one says what the shape must be when it is.
+
+**What is in there today is not knowledge.** All 158 pages carry
+`generated_by:`: one per Claude Code skill, repo, installed tool and script on
+this machine. They describe *this* box's filesystem. Handed to someone else
+they name paths that do not exist there and, in a ranking that scans every page
+linearly, they crowd out whatever real hit exists. Measured: "syncthing ignore
+patterns" ranks `skill: sync-conflicts` first, which is right, while "how does
+the trust dial decide money caps" returns `code: hai-hands` and
+`skill: ponytail-debt`, because no page holds that. Zero pages have ever been
+written about something learned.
+
+**The marker that decides it already exists.** `generated_by:` separates the
+inventory from the rest at no cost. A shared field carries only pages without
+it — a measured number, a seam that turned out different from its docs — and
+those travel well precisely because they are about how something behaves rather
+than where it sits. Nothing needs inventing for this; it needs not being mixed
+up later, which is why it is written down before anyone builds the sharing.
+
+**Sharing between users is a trust change, not a sync change.** `hai-os`'s
+`memory/memory_policy.py` holds that a page is never instruction-grade, so any
+provenance may write one; the memoryfield is deliberately stricter and refuses
+`external_untrusted` outright (`REFUSED_PROVENANCE`), staging it as JSON. A page
+authored on another person's HAI OS is neither `owner_decision` nor
+`external_untrusted`, so today it would be staged and never read. Crossing
+users therefore needs a provenance that does not exist yet, and that decision
+is about what this machine is willing to believe — not about a folder.
+
+**So the prerequisite is the same either way: pages have to start being
+written.** That costs nothing and needs no design, and until it happens the
+field is good plumbing around an empty catalogue.
+
+**Who:** the owner: "only share those not the basic generated pages yes."
+
+
+## D.42 — The memoryfield embeds through llama.cpp, the runtime the box already has
+
+**2026-09-18.** The memoryfield's only embedder was Ollama on `:11434`, which
+means a fresh box needs a second model runtime installed, running and serving
+`nomic-embed-text` before a single page can be written or searched — for a tier
+whose whole point is that it works without configuration. The composition
+already ships llama.cpp and runs `llama-server` for chat, and that same binary
+serves embeddings: `--embeddings` ("restrict to only support embedding use
+case") plus `--pooling mean` answers OpenAI's `/v1/embeddings`. Verified against
+the real binary the same day — `POST /v1/embeddings` with `{"model", "input":
+[...]}` returns `{"object": "list", "data": [{"embedding", "index",
+"object"}, ...], "model", "usage"}`, sorted by `index` on the way out since
+nothing in that shape promises order — and a full round trip (write three pages
+with the real model, drop the index, rebuild from the pages alone, retrieve by a
+paraphrase sharing almost no words) passes in
+`hai-context/tests/test_memory_integration_llamacpp.py`.
+
+**One binary, two instances, not one instance with a flag.** `--embeddings`
+restricts the instance, so the chat model cannot carry it; the embedder is a
+second `llama-server` on `:18706` with its own small GGUF
+(`machine/boot/units/hai-llama-embed.service`, 139 MB of nomic-embed-text-v1.5
+Q8_0 — the same underlying model Ollama was serving). Not `:18703` (chat) and
+not `:11434` (Ollama, a port OpenJarvis's engine registry probes — RULES.md).
+
+**Ollama stays, demoted.** `ollama_embedder()` is unchanged and reachable with
+`HAI_MEMORYFIELD_EMBED_BACKEND=ollama`, for a box already running it. Two
+embedders put the same page at different coordinates, so the index now records
+which one built it (`meta.embedder`, `llamacpp:nomic-embed-text`) and a mismatch
+re-embeds every page through the same `_heal_stale_index()` seam a stale index
+already used — a changed embedder is a catch-up, not an error. EvolveJarvis's
+own modules keep their Ollama dependency; nothing here touches them.
+
+**A missing embedder degrades rather than crashes.** `hai-memory` turns
+`httpx.RequestError` into `memoryfield unavailable: no embedder answered at
+<url>`, and opens the field without the catch-up step when the embedder is down
+at start, so `memory_read` — pages are plain files — keeps working while search
+and write report a readable reason.
+
+**What the measurement changed.** Three defaults had to go, each found live
+rather than reasoned about. `llama-server` opens 4 slots and splits the context
+between them, so `-c 2048` gave each request 512 and a real 989-token page
+answered 500 — `-np 1`, the same single-slot shape the chat unit uses. An
+embedding request must fit one physical batch (pooling carries no KV across
+batches), so `-b`/`-ub` are raised to the context and the server forces them
+equal when embeddings are on. And the model's window is 2048 whatever is asked
+for (`n_ctx_seq (8192) > n_ctx_train (2048)`), which is smaller than the page
+cap — a warning, not a limit — so the index truncates what it embeds to
+`EMBED_CHAR_BUDGET` while the page on disk keeps every byte. Untruncated, an
+over-long page is written and then fails to index, and fails again at every
+later open, because the catch-up retries exactly the pages the index is missing.
+
+**Installed, never started.** `machine/install/model-backend.sh` fetches the
+embedding GGUF beside the chat one, reading its path out of the embed unit the
+same way it reads the chat model's; `machine/boot/install.sh` symlinks the unit
+and `hai.target` wants it. Nothing here enables or starts anything (RULES.md).
+
+**Who:** the owner: "why ollama anyway isn't there a better way to host it on
+lama.cpp like our other models? it should get installed properly with the
+install script yeah."
+
+
+## D.43 — A coding agent reaches a cloud model through the meter, not around it
+
+**Date:** 2026-09-18 · **Files:** `hai-context/src/hai_context/app.py`,
+`hai-context/src/hai_context/cloud.py`, `hai-surface/omp-hai-models.yml`,
+`background/tiers.toml`, `background/coder.py`,
+`machine/contracts/test_every_outbound_route_is_fenced.py`
+
+D.26 opened the open coding tier by pointing omp straight at OpenRouter, and
+D.39 measured ten models through it. Every one of those runs left the box with
+no ledger row, no budget cap, no secrets pass and no egress descriptor — the
+same exemption the `claude` tiers have. the owner's call, asked and answered on
+2026-09-18: **nothing runs outside the limits we built**, and the way to keep
+the measured lane is to put it back inside them.
+
+**The lane.** hai-context's proxy recognises a small allowlist of cloud slugs
+(`cloud.PASSTHROUGH_MODELS`, `HAI_CLOUD_PASSTHROUGH` to override) and forwards
+that request to OpenRouter itself: the agent's own messages, its tools and its
+stream, with only the usage fields added so the ledger records what the
+provider charged. A body naming anything else goes to the local upstream as
+before. The tiers therefore name `hai/deepseek/deepseek-v4.1-flash`, not
+`openrouter/…`, and `run_tier` refuses any omp tier on another provider.
+
+**Why not `escalate()`.** It assembles the body itself out of a
+provenance-filtered retrieval, which is exactly what lets it promise where
+every chunk came from. An agent's body is its own, so there is nothing to
+assemble — and nothing to filter.
+
+**What the lane keeps, and what it cannot.** Kept: the model allowlist, the
+secrets pass over what actually goes on the wire, the caps (a flat
+`PASSTHROUGH_RESERVE_USD` reservation per call, since these slugs' per-token
+prices are unverified and an answer's length is unknown in advance), the egress
+descriptor written before the send and resolved against the model that
+answered, and one ledger row per call — `blocked` when a cap refuses it,
+`failed` when it breaks, priced from the provider's own reported cost when it
+works. Not kept: provenance. Nothing in a tool result says which file it read.
+What keeps the private vault out of an agent's body is the sandbox the agent
+runs in, not this fence, and the contract records that honestly: the two new
+sockets are classified `metered-no-provenance`, with their own assertion that
+every *other* fence step is applied.
+
+**The key left the child.** `coder.py`'s sandbox no longer passes
+`OPENROUTER_API_KEY` and no longer allows `openrouter.ai` egress. The agent
+cannot reach the provider even if a tier named one.
+
+**Still true of the `claude` tiers.** They speak Anthropic's protocol on the
+owner's subscription and remain outside all of this; the most a local proxy
+could give them is a record that a call happened, never a cost cap. That
+exemption is now the only one.
+
+**Who:** the owner — "we can't have stuff happening outside of our
+limitations".
+
+
+## D.44 — The panel counts what the agents spend; the cap still only counts what it can refuse
+
+**Date:** 2026-09-18 · **Files:** `hai-surface/src/hai_surface/agent_spend.py`,
+`hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/app.js`,
+`hai-surface/cockpit/index.html`
+
+The cockpit's trust panel read `$0.00 today` on a day of solid work. It was not
+broken: hai-context's ledger records one thing, calls that crossed the egress
+fence, and the ledger held two rows from 2026-09-15 against eighty chat
+completions served locally since. Everything else this box spends on AI goes
+through the coding agents, which talk to Anthropic directly on the owner's
+subscription — the exemption D.43 left standing as the only one. So the number
+was honest and told the owner nothing about his day.
+
+**Corrected the same day, and the correction is the decision.** The first
+version read the owner's own interactive Claude Code sessions and put their
+$114.24 in the headline. That answered the wrong question: what the owner types
+at is not work the box decided to do, and $114 of it drowned the number he
+actually wanted, which was the $1.53 of OpenRouter credit the morning's bench
+arms had spent. The panel now shows three figures on three lines and adds none
+of them together:
+
+* **fenced** — hai-context's ledger, in the headline, because it is the only
+  one the cap governs and the only one the bar can honestly grade.
+* **runs** — what the composition spent driving agents itself. `run_tier`
+  records every run it launches to `~/.local/state/hai/coder/runs.jsonl`, which
+  is the only place a `claude` tier's cost appears at all, and the bench arms
+  that predate the file were backfilled from their own results.
+* **agents** — the owner's interactive sessions, priced from their transcripts,
+  outside the day's budget and labelled as such.
+
+An `omp` tier's run is a fenced ledger row as well since D.43, so runs and
+fenced overlap on purpose: they are the same money seen from the lane's side
+and from the fence's. Summing them would charge it twice.
+
+**They are records, not caps, and the panel is built so the two cannot be
+confused.** `Ledger.over_cap` charges fenced rows only, because a refusal has
+to act on a call before it is sent; a figure read off a file on disk can refuse
+nothing. So the bar, and the `normal`/`terse`/`blocked` word beside it, stay
+graded on the fenced number alone. Folding the others in would have printed
+`blocked` every day while nothing was being blocked, which is how a budget
+display stops being read at all. The agents' line says `uncapped` instead, and
+the hover text says the rest: subscription work, valued at list price, no
+invoice behind it.
+
+**What this does not become.** It is not a step toward capping the agents from
+here. D.43 settled that the way to put a lane inside the limits is to route it
+through the meter, not to watch it from outside; nothing in this panel changes
+what any agent may do.
+
+**Files, as built:** `hai-surface/src/hai_surface/agent_spend.py` (both
+readers), `background/coder.py` (`RUNS`, `record_run`),
+`background/backfill_runs.py`, `hai-surface/src/hai_surface/sources.py`,
+`hai-surface/cockpit/{app.js,index.html,style.css}`. The trust panel's line gap
+went 7px to 4px in the same change: its cockpit item is four rows at the bottom
+of a twelve-row page and cannot grow, and at 7px the sixth line hung 21px below
+the panel.
+
+**Who:** the owner — "I want the counter to include that in it too", then "don't
+include the claude cost in the same place ... but I do want to have that 1.53
+shown there".
+
+## D.45 — The unattended coder runs inside the sandbox, and its gate answers inside omp's thirty seconds
+
+**2026-09-18.** Two halves of the same hole, found by measuring the ten-model
+benchmark rather than by reading the code. The permission gate in front of an
+omp tool call decides whether a call is allowed; it had never decided what the
+call could *reach*. And the gate itself was not deciding at all: omp gives a
+hook thirty seconds to answer a `tool_call` and then runs the call as if no hook
+objected, while `omp_hook.js` parked an approval and waited ten minutes for it.
+Thirteen calls across the benchmark's arms — twelve `bash`, one `write` — were
+executed that way, each logged by omp as `Extension handler timed out`, with no
+`HAI OS gate:` line anywhere in the transcripts. An agent that looked governed
+was not.
+
+**The lane is confined, not merely asked.** `background/coder.py` now builds
+every omp level as `machine/bench/sandbox.py`'s bwrap command: the task's repo
+writable at `/repo`, the omp binary and the policy directory read-only, a
+throwaway `~/.omp` holding nothing but the model catalogue, the transcript
+directory bound out so the judge can still read it, and nothing else of his
+mounted at all. Every one of those mounts goes through the same `denied_root`
+check the repo does, so "the agent needs its profile" can never become the way
+`~/.ssh` gets inside. A box without `bwrap` does not run the lane: an
+unattended agent with no sandbox is the thing this exists to prevent. Proven
+against the real binary the same day — omp executes inside the mount set,
+reaches only `127.0.0.1`, consults the gate *from inside* the sandbox, and its
+`write` lands in the bound repo and nowhere else.
+
+**The gate answers in twenty seconds and keeps the row open.** A wait that
+cannot be reached is worse than a short one, so the hook now blocks at twenty
+seconds with "parked, nobody answered", naming the row. What makes that honest
+rather than a refusal is the second half: the hook remembers the parked row, and
+when the model retries the same call it resumes that row instead of parking a
+second one — so an answer the owner gives on his own clock, minutes later, still
+lands. A retry of a row still unanswered blocks again without re-parking.
+
+**Measured on the way:** an omp child with an inherited stdin parks in its
+`readPipedInput` phase waiting for an EOF that never comes and spends the run's
+whole budget before the first token. The instruction is an argument; the child
+gets `stdin=DEVNULL`.
+
+**What this does not fix.** The thirty-second ceiling is omp's, inside
+`#runHandlerWithTimeout`, and no plugin can widen it — a plugin's handler is
+what the timeout wraps. A timed-out handler should block rather than allow;
+that belongs upstream, and the retry seam above is what makes the local gate
+correct in the meantime.
+
+**Who:** the owner — "these things should have ran within our custom sandbox
+that comes with hai-os".
+
+## D.46 — A small model gets the task, not a harness: the default ladder starts harness-free
+
+**2026-09-18.** An agent harness spends a model's context on itself before the
+task is read: its system prompt, the schema of every tool it offers, and then
+every tool result it accumulates. On `opus` that overhead is affordable and buys
+real autonomy — the agent finds its own files. On the local 4B model with a
+32k-token window it is most of the window, and what is left is too little to
+hold the task and the file it edits. `tiers.local` was exactly that combination,
+and it sat at the bottom of the ladder, so every task started on the shape least
+able to do it.
+
+**The third runner.** `runner = "ctx"` is no harness at all: one completion
+through hai-context with the files the task names inlined whole, and whole files
+back between `<<<FILE`/`>>>END` sentinels, which `background/coder.py` writes.
+No tool loop, no schemas, no turns. The whole window goes to the task. Proven
+against the live local model the same day: a constant renamed in a real file in
+2.5 seconds, against tens of seconds for the same edit through omp.
+
+**What it cannot do, and why that is the point.** A `ctx` run cannot look
+anything up, so the planner's instruction has to name every file it needs —
+which is a plan the planner was already asked to write. It also rewrites a file
+as the model retypes it, so blank lines and formatting the task never mentioned
+can shift; that is the price of whole files, and the judge sees it in the diff.
+A task that genuinely has to explore belongs on a harness tier, and the ladder
+climbs onto one after two attempts.
+
+**Two boundaries, both on the same principle: the model may only touch what it
+was given.** A path that resolves outside the repo is refused, and so is a
+rewrite of a file the model was not shown — under a whole-file protocol that
+would be a file written from a guess at its contents. A file too long to show is
+named rather than shown in part, because a model shown half a file answers with
+half a file.
+
+**The default, and the options.** The ladder is now `ctx-local → haiku →
+sonnet → opus`: harness-free at the bottom, a harness only where the model has
+context to spare for one. Nothing was taken away — `local` (omp on the same
+model) stays in the catalogue for a task where exploring is the point,
+`ctx-coder` is the harness-free rung on a large cloud model, and a plan can name
+any of them. What changed is which one a run reaches for when nobody chose.
+
+**Who:** the owner — "when the model is too small a harness like omp does not
+help I think as it fills so much of its context, and so the simple decision ->
+task 1 -> task 2 etc -> review works better, with each element choosing the right
+model for the task".
+
+## D.47 — hai-surface owns the notification name by starting first; Plasma's applet is the fallback
+
+**2026-09-18.** D.19 settled that HAI OS is the box's notification server, and
+`dbus_daemon.py` has implemented that since. On this box it had not been true
+for some time, and nothing said so: notifications were being accepted and
+silently discarded. The owner heard the hook's sound and saw no popup, and the
+Plasma notification history was empty too.
+
+**Removing Plasma's tray applet does not release the name.** That was D.19's
+remedy against plasmashell and it cannot work. plasmashell registers
+`org.freedesktop.Notifications` whether or not the notifications applet is
+loaded in the system tray, so taking the applet out left the shell owning the
+name with nothing behind it to draw a popup or record one in history. Every
+`Notify` call returned a fresh id and went nowhere. The tray applet was the one
+entry present in the system tray's `knownItems` and missing from its
+`extraItems` in `~/.config/plasma-org.kde.plasma.desktop-appletsrc`.
+
+**A running plasmashell cannot be replaced.** `_request_name` asks with
+`REPLACE_EXISTING`, which the D-Bus spec honours only against an owner that
+itself asked `ALLOW_REPLACEMENT`; plasmashell does not. The retry loop therefore
+never wins while the shell is up — three hours of five-second retries at this
+boot, and the daemon took the name within seconds of plasmashell being stopped,
+which is what proved both halves.
+
+**So ownership is decided by who starts first.** A drop-in at
+`~/.config/systemd/user/plasma-plasmashell.service.d/hai-notifications.conf`
+orders plasmashell `After=hai-surface.service`; both are in the session's
+startup transaction, since `hai.target` is `WantedBy=default.target`. The cost
+is real and accepted: plasmashell now waits for `hai-surface.service` to finish
+starting, including its `wait-healthy.sh … 20` `ExecStartPost`, so the panel can
+appear later at login. The ordering is unproven until a reboot; the check is
+that `GetConnectionUnixProcessID` for the name answers hai-surface's pid.
+
+**Plasma's applet goes back in as the fallback.** With it enabled, whichever
+process wins the name draws something, so a lost race degrades to Plasma's
+popups instead of to silence. That is the part that failed here for want of a
+belt alongside the braces.
+
+**The log line that hid it is fixed.** The daemon logged
+`already owned elsewhere (dunst?)` on every failed claim — a guess carried over
+from D.19's dunst, and wrong on a Plasma box. It now asks the bus and logs the
+holder's pid.
+
+**Who:** the owner — "hai-surface should own it".
+
+## D.48 — The lane's runs count against the day; the fence's own rows are what keeps them from counting twice
+
+**Date:** 2026-09-18 · **Files:** `background/coder.py`,
+`background/backfill_runs.py`, `hai-surface/src/hai_surface/agent_spend.py`,
+`hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/app.js`
+
+D.44 put three money figures in the trust panel and added none of them. The
+owner asked for the middle one to count: the runs the composition launches are
+work this box decided to do, spending his OpenRouter credit, and a daily budget
+that leaves them out is not the budget he is watching.
+
+**The headline is now the fenced ledger plus the runs no ledger row holds.**
+Since D.43 an `omp` tier reaches its model through hai-context, so its cost is
+already a fenced row; adding the run record on top would charge the same money
+twice. `record_run` therefore writes a `fenced` field — true for an `omp`
+runner, false for a `claude` one, which never crosses the fence — and
+`run_totals` reports `unfenced_today_usd` beside the full figure. Only that part
+joins `spent_usd`. A row written before D.43 carries no such key, and a reader
+takes its absence as unfenced: those arms called OpenRouter directly, which is
+exactly why their $1.53 was missing from the day.
+
+**The runs line stays, showing the whole figure.** Two numbers that differ by
+what the fence saw would be unreadable as one; the line prints what the lane
+cost and the hover says how much of it is in the total above.
+
+**What did not change is the refusal.** `Ledger.over_cap` still charges fenced
+rows only, because a refusal has to act on a call before it is sent and nothing
+derived from a file on disk can do that. So `spent_usd` is deliberately wider
+than what the fence enforces, in one direction only: the panel may show the
+owner money the fence cannot refuse, and may say `terse` or `blocked` a little
+before hai-context would. That is a display running ahead of a gate, never a
+gate running off a file. The agents line — the owner's own interactive sessions
+— stays out of the total entirely, for the reason D.44 gave.
+
+**Who:** the owner — "I would want the runs thing to count towards the daily
+budget too".

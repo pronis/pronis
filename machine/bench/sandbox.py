@@ -72,12 +72,30 @@ def bwrap_argv(
     egress_allowlist: Iterable[str] = (),
     *,
     env: Mapping[str, str] | None = None,
+    ro_binds: Iterable[tuple[str | Path, str]] = (),
+    rw_binds: Iterable[tuple[str | Path, str]] = (),
 ) -> list[str]:
-    """The argv that runs `cmd` over a writable `repo_copy` and nothing else."""
+    """The argv that runs `cmd` over a writable `repo_copy` and nothing else.
+
+    `ro_binds` is for an agent whose own program does not live under `/usr` —
+    omp is a binary in `~/.bun` with a profile beside it, and without its own
+    mounts there is nothing in the sandbox to exec. `rw_binds` is the same for
+    what the agent must write back out, such as the transcript the judge reads.
+    Both go through `denied_root` exactly like the repo does, so "the agent
+    needs it" can never be the reason `~/.ssh` gets mounted.
+    """
     repo_copy = Path(repo_copy).expanduser().resolve()
     exposed = denied_root(repo_copy)
     if exposed:
         raise SandboxRefused(f"{repo_copy} is inside or over {exposed}, which is never mounted")
+    extra = []
+    for flag, entries in (("--ro-bind", ro_binds), ("--bind", rw_binds)):
+        for source, target in entries:
+            source = Path(source).expanduser().resolve()
+            exposed = denied_root(source)
+            if exposed:
+                raise SandboxRefused(f"{source} is inside or over {exposed}, which is never mounted")
+            extra += [flag, str(source), target]
     allowlist = [host for host in egress_allowlist]
 
     argv = ["bwrap", "--die-with-parent", "--new-session"]
@@ -90,6 +108,7 @@ def bwrap_argv(
         argv += ["--ro-bind", path, path]
     for target, link in SYMLINK:
         argv += ["--symlink", target, link]
+    argv += extra
     argv += ["--bind", str(repo_copy), SANDBOX_ROOT, "--chdir", SANDBOX_ROOT]
     argv += ["--clearenv", "--setenv", "PATH", "/usr/bin:/bin:/usr/sbin:/sbin"]
     # HOME on the tmpfs: the child gets a writable home that is discarded with
@@ -109,8 +128,10 @@ def bwrap_run(
     egress_allowlist: Iterable[str] = (),
     *,
     env: Mapping[str, str] | None = None,
+    ro_binds: Iterable[tuple[str | Path, str]] = (),
+    rw_binds: Iterable[tuple[str | Path, str]] = (),
     timeout: int | None = None,
 ) -> subprocess.CompletedProcess:
     """Run `cmd` under bwrap. Nests fine inside a task's own sandbox (`README.md`)."""
-    argv = bwrap_argv(cmd, repo_copy, egress_allowlist, env=env)
+    argv = bwrap_argv(cmd, repo_copy, egress_allowlist, env=env, ro_binds=ro_binds, rw_binds=rw_binds)
     return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)

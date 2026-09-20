@@ -54,11 +54,43 @@ export const GATE_TIMEOUT_MS = 5_000;
 /** How often a parked row is re-read while waiting for an answer. */
 export const APPROVAL_POLL_MS = 1_000;
 
-/** How long an `ask` may stay unanswered before it becomes a block. Long,
- *  because the owner may be away from the terminal — but not unbounded, or a
- *  gate that dies mid-ask would leave the agent hanging forever instead of
- *  failing closed. */
-export const APPROVAL_WAIT_MS = 10 * 60 * 1_000;
+/** How long an `ask` may stay unanswered before this call becomes a block.
+ *
+ *  It has to fit inside omp's own ceiling, not the owner's patience: omp gives
+ *  a `tool_call` handler 30 seconds (`handlerTimeoutForEvent` →
+ *  `#runHandlerWithTimeout`), logs `Extension handler timed out`, and then runs
+ *  the tool as if no hook had objected. A hook that waits longer than that does
+ *  not fail closed, it fails *open* — measured 2026-09-18, when thirteen parked
+ *  rows were bypassed this way while the owner was still reading the
+ *  notification (DECISIONS.md D.40).
+ *
+ *  Waiting less than the owner needs is not a refusal to wait: the row stays
+ *  open at the engine, this call blocks, and the model's retry resumes the same
+ *  row through `pendingApprovals` — so an answer that arrives in a minute still
+ *  lands, on the retry rather than on this call. */
+export const APPROVAL_WAIT_MS = 20 * 1_000;
+
+/** The row a given call is already parked behind, keyed by the call itself.
+ *
+ *  Without this, every retry of a blocked call POSTs `/v1/policy/decide` again
+ *  and parks a *new* row, so the owner's answer to the first one is answered
+ *  into the void and the agent can never get past a gated call. Keyed by tool
+ *  and arguments, and the entry is dropped the moment the row resolves, so this
+ *  resumes one question — it never becomes standing permission for a tool.
+ *
+ *  Exported so a test can clear it between cases in one process. */
+export const pendingApprovals = new Map();
+
+/** The key a call is remembered by: the same tool with the same arguments is
+ *  the same question. `JSON.stringify` over sorted keys so argument order in
+ *  the model's output does not mint a second row for one question. */
+export function approvalKey(event) {
+  const input = event.input ?? {};
+  const sorted = Object.keys(input)
+    .sort()
+    .map((k) => [k, input[k]]);
+  return JSON.stringify([event.toolName, sorted]);
+}
 
 const APPROVED = new Set(["approved", "approve", "allow", "allowed"]);
 const DENIED = new Set(["denied", "deny", "rejected", "blocked"]);
@@ -162,6 +194,35 @@ export async function decide(event, opts = {}) {
 
   const call = (url, init) => callJson(fetchImpl, url, token, init, timeoutMs);
 
+  // A retry of a call this process already parked resumes that row rather than
+  // asking for a second one. Anything other than a plain "still pending" —
+  // an answer, or a gate that will not say — falls through to a fresh decide,
+  // because a stale id is not a reason to stop asking the gate.
+  const key = approvalKey(event);
+  const resumed = pendingApprovals.get(key);
+  if (resumed) {
+    try {
+      const row = await call(resumed.pollUrl, { method: "GET" });
+      const state = readState(row);
+      if (state !== null) {
+        pendingApprovals.delete(key);
+        if (state === true) return undefined;
+        const said = typeof row.payload?.message === "string" ? row.payload.message : "";
+        return block(
+          said
+            ? `the owner denied this call and said: ${said}`
+            : `the approval for this call was denied (${resumed.reason}).`,
+        );
+      }
+      return block(
+        `this call is still parked and unanswered (${resumed.reason}). It stays open as` +
+          ` ${resumed.id}; answer it in the cockpit and run the call again.`,
+      );
+    } catch {
+      pendingApprovals.delete(key);
+    }
+  }
+
   let verdict;
   try {
     verdict = await call(`${base}/v1/policy/decide`, {
@@ -190,8 +251,12 @@ export async function decide(event, opts = {}) {
   // omp's own approval events never see a row parked here, so this hook is
   // the one that shows the tab as waiting on the owner (omp_state_hook.js).
   markPane("waiting", env);
+  // Remembered before the wait, not after it: omp may abandon this handler
+  // mid-wait, and the row it left open is exactly what the retry has to find.
+  pendingApprovals.set(key, { id, pollUrl, reason });
   const answered = await race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs);
   markPane("working", env);
+  if (answered === true || answered === false) pendingApprovals.delete(key);
   return answered === true ? undefined : block(answered === false ? `the approval for this call was denied (${reason}).` : answered);
 }
 
@@ -246,8 +311,12 @@ async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs) 
     if (winner === false && ownerMessage) return `the owner denied this call and said: ${ownerMessage}`;
     if (winner === true || winner === false) return winner;
     // The poll ran out its deadline (the terminal race never resolves on its
-    // own), so nobody answered.
-    return `nobody answered the parked approval within ${Math.round(waitMs / 1000)}s, so the call was not allowed.`;
+    // own), so nobody answered *yet* — the row is still open, and a retry of
+    // this same call resumes it instead of parking another.
+    return (
+      `nobody answered the parked approval within ${Math.round(waitMs / 1000)}s, so the call was not` +
+      ` allowed. It stays open as ${id}; answer it in the cockpit and run the call again.`
+    );
   } catch (err) {
     return `the answer could not be written back to the approvals store (${err.message ?? err}), so it does not count.`;
   } finally {

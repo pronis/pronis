@@ -50,7 +50,10 @@ def test_the_claim_names_this_boxs_own_home_since_a_service_file_has_no_percent_
     claim = home / ".local/share/dbus-1/services/org.freedesktop.Notifications.service"
     exec_line = next(l for l in claim.read_text().splitlines() if l.startswith("Exec="))
     path = exec_line.removeprefix("Exec=")
-    assert path.startswith(str(home)), path
+    # The checkout this script was run from, which on a real box is under $HOME
+    # and in this test is the repo itself: a .service file has no %h, so the
+    # Exec line has to carry a real path, and the right one is the binary's.
+    assert path == str(ROOT / "hai-surface/.venv/bin/hai-surface"), path
     assert "%h" not in path and "$HOME" not in path
 
 

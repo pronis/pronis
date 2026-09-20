@@ -106,6 +106,29 @@ command -v git >/dev/null || fail "git is not installed (apt install git — nee
 command -v python3 >/dev/null || fail "python3 is not installed"
 note "git      $(git --version)"
 note "python3  $(python3 --version 2>&1)"
+# pygobject (hai-hands) publishes no wheel, so step 3's `uv sync` builds it —
+# and pycairo under it — from source against the system cairo and
+# gobject-introspection headers. A stock Ubuntu/Mint desktop has neither, and
+# the failure otherwise lands deep in step 3 as
+# `meson.build:31:12: ERROR: Dependency "cairo" not found (tried pkg-config)`
+# (reported 2026-09-18 on Linux Mint 22). Checked here so it costs a second,
+# not seven syncs.
+MISSING=""
+if command -v pkg-config >/dev/null 2>&1; then
+  for mod in cairo gobject-introspection-1.0; do
+    pkg-config --exists "$mod" 2>/dev/null || MISSING="$MISSING $mod"
+  done
+else
+  MISSING=" pkg-config"
+fi
+if [ -n "$MISSING" ]; then
+  fail "missing build dependencies for pygobject (hai-hands):$MISSING
+   These are system packages, so this is the one step that needs an admin:
+     sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
+   (or your distribution's equivalent). Then re-run this script."
+fi
+note "headers  cairo, gobject-introspection-1.0 — pygobject builds from source"
+
 UV="$(command -v uv || true)"
 if [ -z "$UV" ] && [ -x "$HOME/.local/bin/uv" ]; then UV="$HOME/.local/bin/uv"; fi
 if [ -n "$UV" ]; then
@@ -118,18 +141,67 @@ fi
 
 # --------------------------------------------------------------------------
 step "2/6  repositories"
+# The remote is named `forgejo`, not `origin`: machine/sync/git_sync.py syncs a
+# repository only when it has a remote by that name, and reports "no forgejo
+# remote, skipped" for anything else — so a box cloned as `origin` looks healthy
+# in the timer's log while never fetching or pushing anything.
 for entry in $REPO_LIST; do
   name="${entry%%:*}"; branch="${entry#*:}"; dir="$REPOS/$name"
   if [ ! -d "$dir/.git" ]; then
-    run "git clone --branch $branch $GIT_BASE/$name.git $dir"
-  elif ! git -C "$dir" remote get-url origin >/dev/null 2>&1; then
+    run "git clone --origin forgejo --branch $branch $GIT_BASE/$name.git $dir"
+    continue
+  fi
+  # A checkout cloned before 2026-09-18 calls that same remote `origin`. Rename
+  # it, but only when it points at $GIT_BASE — a checkout whose origin is GitHub
+  # is somebody else's remote and git_sync is right to leave it alone.
+  if ! git -C "$dir" remote get-url forgejo >/dev/null 2>&1 \
+     && [ "$(git -C "$dir" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$name.git" ]; then
+    run "git -C $dir remote rename origin forgejo"
+  fi
+  if git -C "$dir" remote get-url forgejo >/dev/null 2>&1; then
+    remote=forgejo
+  else
+    remote=origin
+  fi
+  if [ "$remote" = forgejo ]; then PUSH_PROBE="${PUSH_PROBE:-$dir}"; fi
+  if ! git -C "$dir" remote get-url "$remote" >/dev/null 2>&1; then
     # The checkouts on the owner's boxes are carried by Syncthing and have no
     # remote to fetch from — their content is already whatever the other box has.
-    note "$name has no origin remote (Syncthing checkout) — left as is"
+    note "$name has no remote (Syncthing checkout) — left as is"
   else
-    run "git -C $dir fetch --quiet origin $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet origin/$branch"
+    run "git -C $dir fetch --quiet $remote $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet $remote/$branch"
   fi
 done
+
+# The composition root is cloned by hand before this script exists on the box
+# (docs/tutorials/first-box.md), so it is the one checkout the loop never sees —
+# and the one whose commits matter most. Same rename, same rule.
+if ! git -C "$ROOT" remote get-url forgejo >/dev/null 2>&1 \
+   && [ "$(git -C "$ROOT" remote get-url origin 2>/dev/null)" = "$GIT_BASE/hai-os.git" ]; then
+  run "git -C $ROOT remote rename origin forgejo"
+fi
+
+# Whether the server accepts a push from this box is invisible until something
+# pushes, and the first push is the sync timer's, fifteen minutes after everyone
+# has stopped watching — so ask now. `push --dry-run` sends no objects and still
+# runs the server's receive-pack authorization, which is the part a read-only
+# access token fails. A server that does not answer is the ordinary case (it is
+# a laptop) and never fails the install.
+if [ "$DRY" = 0 ] && [ -n "${PUSH_PROBE:-}" ]; then
+  probe_out="$(GIT_TERMINAL_PROMPT=0 git -C "$PUSH_PROBE" push --dry-run forgejo HEAD 2>&1)" && probe=0 || probe=$?
+  dashboard="$(git -C "$PUSH_PROBE" remote get-url forgejo | sed 's|/[^/]*/[^/]*$||')/user/settings/applications"
+  if [ "$probe" = 0 ]; then
+    note "forgejo accepts a push from this box — the sync can move commits both ways"
+  elif echo "$probe_out" | grep -qiE "could not resolve|couldn't connect|failed to connect|timed out|no route to host"; then
+    note "forgejo did not answer — asleep or off the tailnet; the sync will catch up later"
+  else
+    note "forgejo refuses a push from this box:"
+    echo "$probe_out" | sed 's/^/     /'
+    note "that is usually a read-only or missing access token. Mint one with write"
+    note "scope at $dashboard, then store it and re-run this script:"
+    note "  git config --global credential.helper store && git -C $PUSH_PROBE fetch forgejo"
+  fi
+fi
 
 # --------------------------------------------------------------------------
 step "3/6  dependencies (uv sync --locked, python $PYTHON_PIN)"
@@ -222,6 +294,16 @@ fi
 # --------------------------------------------------------------------------
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
+
+# The one unit this script does enable. Everything else waits for the owner,
+# because starting the composition is their call — but a box whose repositories
+# live on someone else's server is behind from the moment it is built, and a
+# sync that only fetches and pushes commits decides nothing. It is also the unit
+# nothing else pulls up: hai-git-sync.service is deliberately not PartOf=
+# hai.target, so without this line it would sit installed and idle.
+if [ -n "${PUSH_PROBE:-}" ]; then
+  run "systemctl --user enable --now hai-git-sync.timer"
+fi
 
 # Where OpenJarvis reads its config is NOT a fixed path: get_config_dir()
 # takes $OPENJARVIS_HOME, then $XDG_DATA_HOME/openjarvis, then ~/.openjarvis.
@@ -447,6 +529,28 @@ if [ "$FRESH_CONFIG" = 1 ]; then
   run "sed -i 's/^dial = .*/dial = \"$TRUST\"/' $DREAM_TOML"
 fi
 
+# The coding lane's omp profile. `background/coder.py` and the cockpit's
+# "omp — through hai-context" terminal both spawn omp with `--profile hai
+# --model hai/hai-local`, and omp routes a turn by the model name its profile
+# carries: with no such profile on disk both fail inside omp on a fresh box.
+# The template is the repo's own, copied verbatim — `hai-local` is the alias
+# hai-llama-server.service serves under, so nothing in it is box-specific.
+# Never overwritten: the file may carry a second provider the owner added.
+OMP_PROFILE="$HOME/.omp/profiles/hai/agent/models.yml"
+echo
+note "omp coding profile — $OMP_PROFILE"
+if [ -f "$OMP_PROFILE" ]; then
+  note "$OMP_PROFILE exists — unchanged"
+  if ! grep -q 'id: hai-local' "$OMP_PROFILE" 2>/dev/null; then
+    note "it does not carry the model id \`hai-local\`, which is what the coding lane"
+    note "and the gated terminal ask for. Compare it with $REPOS/hai-surface/omp-hai-models.yml"
+  fi
+elif [ "$DRY" = 0 ] && [ ! -f "$REPOS/hai-surface/omp-hai-models.yml" ]; then
+  note "no template at $REPOS/hai-surface/omp-hai-models.yml — the coding lane has no profile"
+else
+  run "mkdir -p $(dirname "$OMP_PROFILE") && cp $REPOS/hai-surface/omp-hai-models.yml $OMP_PROFILE"
+fi
+
 # --------------------------------------------------------------------------
 step "6/6  hai-doctor"
 if [ "$DRY" = 1 ]; then
@@ -462,8 +566,11 @@ fi
 
 echo
 echo "hai-install: done"
-echo "  start:   systemctl --user enable --now hai.target"
+echo "  start:   $ROOT/machine/boot/haictl.py start"
 echo "  status:  $ROOT/machine/doctor/hai-doctor"
+if [ -n "${PUSH_PROBE:-}" ]; then
+  echo "  sync:    enabled — journalctl --user -u hai-git-sync.service -n 20"
+fi
 # The model backend is not installed here on purpose — see model-backend.sh's
 # header. Without it hai-llama-server.service skips silently (its own
 # ConditionPathExists) and the box comes up with no model behind the proxy, so

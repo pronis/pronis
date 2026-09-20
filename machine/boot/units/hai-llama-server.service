@@ -33,6 +33,14 @@ Environment=LLAMA_NGL=99
 # DECISIONS.md D.22 picks where thinking belongs. `--reasoning off`, not
 # `--chat-template-kwargs '{"enable_thinking":false}'`, which this build warns is deprecated.
 Environment=LLAMA_ARG_REASONING=off
+# The name every caller routes by. llama-server ignores the `model` field of a
+# request (measured 2026-09-18: a bogus name answers normally), so this alias
+# exists for the callers: omp routes a turn by model name, and hai-context's
+# ledger compares the name requested against the name answered. Without it that
+# name is the model's absolute path, which differs on every box — one alias and
+# `background/tiers.toml`, `background/coder.py`, `hai-surface/terminals.toml`
+# and `hai-surface/omp-hai-models.yml` all name the same string everywhere.
+Environment=LLAMA_ARG_ALIAS=hai-local
 ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)"'
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_PORT}/health 30 strict
 Restart=on-failure

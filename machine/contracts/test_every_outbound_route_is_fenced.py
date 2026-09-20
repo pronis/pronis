@@ -77,6 +77,12 @@ FENCE_CALLS = frozenset({"redact_secrets", "over_cap", "describe", "record_egres
 FENCE_NAME = "CLOUD_EXCLUDED_PROVENANCE"
 
 FENCED = "fenced"  # cloud-bound; must resolve through a fence lane
+# Cloud-bound, metered, redacted and announced, but carrying a body this proxy did not
+# assemble — an agent's own conversation, tool output included — so step 1, provenance at
+# retrieval, has nothing to filter. The other four steps are asserted below exactly as for
+# FENCED; what keeps a private file out of such a body is the sandbox the agent runs in
+# (`background/coder.py`), not this fence (D.43).
+METERED = "metered-no-provenance"
 LOCAL = "local"  # loopback only; never leaves the box
 UNFENCED_BY_DESIGN = "unfenced-by-design"  # leaves the box, fence deliberately not applied
 
@@ -87,6 +93,18 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("hai_context/cloud.py", "CloudUpstream.complete"): (
             FENCED,
             "the escalation POST to OpenRouter — the lane the fence was built for",
+        ),
+        ("hai_context/app.py", "create_app.cloud_passthrough"): (
+            METERED,
+            "the pass-through lane's POST to OpenRouter: an agent's own body, with its"
+            " tools and its stream, under the caps, the redaction pass, the descriptor"
+            " and the ledger — but not the provenance filter, which needs a body this"
+            " proxy assembled (D.43)",
+        ),
+        ("hai_context/cloud.py", "CloudUpstream.passthrough_request"): (
+            METERED,
+            "builds that request and nothing else; it is opened by cloud_passthrough"
+            " above, which is where the four fence steps are applied",
         ),
         ("hai_context/refine.py", "CloudRefiner.refine"): (
             FENCED,
@@ -121,7 +139,16 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("hai_context/memory/memoryfield.py", "ollama_embedder.embed"): (
             LOCAL,
             "the local embedding model, http://127.0.0.1:11434 by default; embedding is"
-            " the one thing that must see unredacted text, which is why it stays local",
+            " the one thing that must see unredacted text, which is why it stays local."
+            " Opt-in since D.42 (HAI_MEMORYFIELD_EMBED_BACKEND=ollama) — llamacpp_embedder"
+            " below is the default",
+        ),
+        ("hai_context/memory/memoryfield.py", "llamacpp_embedder.embed"): (
+            LOCAL,
+            "the default local embedding model (D.42): a second llama-server, :18706 by"
+            " default (hai-llama-embed.service) — a fresh box needs no second model"
+            " runtime beyond llama.cpp, which it already ships for chat. Same reason as"
+            " ollama_embedder: embedding sees unredacted text and stays local",
         ),
     },
     "hai-research": {
@@ -259,7 +286,7 @@ def _own_body(func: ast.AST):
             stack.extend(ast.iter_child_nodes(node))
 
 
-def _fence_lanes(src_root: Path) -> dict[str, set[str]]:
+def _fence_lanes(src_root: Path, require_provenance: bool = True) -> dict[str, set[str]]:
     """Functions applying all four fence steps, mapped to the method names they reach.
 
     A method is "reached" when the lane calls it or hands it to something that will
@@ -290,7 +317,7 @@ def _fence_lanes(src_root: Path) -> dict[str, set[str]]:
                         called.add(callee.attr)
                     elif isinstance(callee, ast.Name):
                         called.add(callee.id)
-            if FENCE_CALLS <= called and FENCE_NAME in names:
+            if FENCE_CALLS <= called and (FENCE_NAME in names or not require_provenance):
                 lanes[where[id(func)]] = called
     return lanes
 
@@ -335,6 +362,25 @@ def test_cloud_sockets_resolve_through_the_escalation_branch() -> None:
             f"{path} ({qualname}) opens a cloud socket but no fence lane reaches it:"
             f" it runs around the provenance filter, the spend cap, the redaction pass"
             f" and the ledger. Lanes today: {sorted(lanes)}"
+        )
+
+
+def test_metered_sockets_apply_every_fence_step_a_foreign_body_allows() -> None:
+    """A `METERED` route is a cloud socket carrying a body this proxy did not assemble, so
+    the provenance filter has nothing to run on. Every other step still holds, and this is
+    what says so: drop the cap check or the ledger row from that lane and it goes red."""
+    lanes = _fence_lanes(CONTEXT_SRC, require_provenance=False)
+    assert lanes, "no function applies the four fence calls — the fence moved or was renamed"
+    metered = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == METERED]
+    assert metered, "no metered route recorded — the pass-through lane lost its record"
+    reached = set().union(*lanes.values())
+    for path, qualname in metered:
+        method = qualname.rsplit(".", 1)[-1]
+        # Either the socket sits inside the lane that fences it, or a lane reaches it.
+        assert qualname in lanes or method in reached, (
+            f"{path} ({qualname}) opens a cloud socket with no lane applying"
+            f" {sorted(FENCE_CALLS)}: it runs around the spend cap, the redaction pass,"
+            f" the egress descriptor and the ledger. Lanes today: {sorted(lanes)}"
         )
 
 

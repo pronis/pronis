@@ -54,6 +54,9 @@ conductor tasks commit as evidence, always).
 - Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses
   ingest `:18702`, cockpit static root `:18704`. The v0.3 prototype's `18789/3001/3002`
   stay untouched.
+- The memoryfield's embedder is a second `llama-server` on `18706`, `--embeddings`
+  only, serving its own GGUF (`hai-llama-embed.service`, DECISIONS D.42) — the chat
+  model must not carry `--embeddings`, which restricts the instance to that use.
 - The local model backend (`llama-server`) listens on `18703`, and no HAI process
   may take a port OpenJarvis's engine registry probes by default (`8080` is `mlx`'s,
   `30000` `sglang`'s, `11434` `ollama`'s, …): discovery finds the backend there,
@@ -102,8 +105,9 @@ conductor tasks commit as evidence, always).
   against it at the model-testing phase (D2, AL1). The ≤2 GB test GGUF above is
   plumbing only. Installed 2026-09-08 as
   `~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf` (arch
-  `nemotron_h`, 2.9 GB) and served by `hai-llama-server.service` at `n_ctx`
-  32768 — that window is a floor, not a preference: omp's smallest prompt is
+  `nemotron_h`, 2.9 GB) and served by `hai-llama-server.service` under the alias
+  `hai-local` — the name every caller routes by, since the path differs per box —
+  at `n_ctx` 32768 — that window is a floor, not a preference: omp's smallest prompt is
   ~10,500 tokens. No nomic-embed fallback for generation — `nomic-embed-text` is
   the embedding model, a separate role.
 - GUI verification: `xvfb-run` + xprop/xdotool for native windows, headless chromium

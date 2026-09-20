@@ -5,14 +5,33 @@ machine/install/install.sh --dry-run   # print every action, execute none
 machine/install/install.sh             # do it
 ```
 
-No sudo, nothing outside `$HOME`. Six steps, in this order:
+Nothing outside `$HOME`, and no sudo past one set of system headers (step 1).
+Six steps, in this order:
 
 1. **tools** — `git`, `python3`, `uv`; a missing `uv` is installed user-locally
-   from astral.sh (the official standalone installer, `~/.local/bin`).
+   from astral.sh (the official standalone installer, `~/.local/bin`). Also the
+   two pkg-config modules pygobject builds against, `cairo` and
+   `gobject-introspection-1.0`: `hai-hands` depends on pygobject, which has no
+   wheel, so step 3 compiles it and pycairo from source. Missing, the run stops
+   here naming `sudo apt install libcairo2-dev libgirepository1.0-dev
+   pkg-config python3-dev` — the one thing an admin has to do — rather than
+   failing seven syncs later inside step 3.
 2. **repositories** — clone or update EvolveJarvis (branch `evolve`) and the
    seven `hai-*` sidecars into the composition root, `~/Documents/GitHub/hai-os`
-   (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the origin). A checkout with no
-   `origin` is a Syncthing copy — reported and left alone, never re-cloned over.
+   (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the server they come from). The
+   remote is named `forgejo`, because `machine/sync/git_sync.py` syncs a
+   repository only through a remote by that name; an `origin` left by an older
+   clone is renamed when it points at `HAI_GIT_BASE`, and one pointing anywhere
+   else is somebody else's remote and is left alone. A checkout with no remote
+   at all is a Syncthing copy — reported and left alone, never re-cloned over.
+   With a Forgejo remote present the step ends by asking the server whether it
+   accepts a push (`push --dry-run`, which sends nothing), so a read-only access
+   token is named here rather than fifteen minutes later in the sync timer's
+   journal. A server that does not answer is normal and never fails the run.
+   A Forgejo remote also makes step 5 enable `hai-git-sync.timer` — the one unit
+   this script starts on its own, because nothing else pulls it up (the service
+   is deliberately not `PartOf=hai.target`) and a box built from someone else's
+   server is behind on commits from the moment it exists.
 3. **dependencies** — `uv sync --locked --python 3.12` in each: the committed
    `uv.lock` decides every version, and 3.12 is inside every repo's
    `requires-python` (`HAI_PYTHON` overrides). EvolveJarvis alone gets
@@ -53,6 +72,14 @@ No sudo, nothing outside `$HOME`. Six steps, in this order:
    (`systemctl --user enable --now hai.target`) is the owner's call, not the
    installer's. The doctor's exit code is reported, never inherited.
 
+One file is written between steps 5 and 6 without being a step of its own:
+`~/.omp/profiles/hai/agent/models.yml`, copied from
+`hai-surface/omp-hai-models.yml` when it is absent and never overwritten. It is
+the profile `background/coder.py` and the cockpit's gated terminal both spawn
+omp with, and omp routes a turn by the model name it carries — `hai-local`, the
+alias `hai-llama-server.service` serves the local model under, so no box's own
+paths appear in it (D.40).
+
 ## The model backend is a seventh step you run yourself
 
 `install.sh` stops at a box that boots. It does not put a model on it, and
@@ -62,13 +89,18 @@ path its `ConditionPathExists` names — so on a fresh box that unit skips
 
 ```sh
 machine/install/model-backend.sh --dry-run   # print the sizes, download nothing
-machine/install/model-backend.sh             # ~2.9 GB
+machine/install/model-backend.sh             # ~3.1 GB
 ```
 
-It installs llama.cpp's pinned upstream prebuilt Vulkan build (32.7 MB) and the
+It installs llama.cpp's pinned upstream prebuilt Vulkan build (32.7 MB), the
 default model `RULES.md` names — Nemotron 3 Nano 4B, unsloth's dynamic Q4_K_XL,
-2.9 GB — reading both destination paths out of the unit rather than repeating
-them. Not folded into `install.sh` on purpose: the local model is a decision,
+2.9 GB — and the memoryfield's embedding GGUF (nomic-embed-text-v1.5 Q8_0,
+139 MB, D.42), reading every destination path out of the unit that names it
+rather than repeating them here. The embedding model is the same binary served a
+second time with `--embeddings` on `:18706`, so it costs a download and no new
+runtime; without it `hai-memory` answers every search with
+`memoryfield unavailable`. A checkout with no `hai-llama-embed.service` skips
+that step instead of failing. Not folded into `install.sh` on purpose: the local model is a decision,
 and an installer that quietly spends 2.9 GB of a tethered connection is wrong
 even when the bytes are right. Point `HAI_MODEL_URL` and the unit at the ≤2 GB
 Qwen3 0.6B GGUF instead to get the plumbing model the R10 benchmark is sized
@@ -227,7 +259,7 @@ hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.c
    uv       uv 0.11.32 (x86_64-unknown-linux-gnu) at ~/.local/share/../bin/uv
 
 == 2/6  repositories
-   EvolveJarvis has no origin remote (Syncthing checkout) — left as is
+   EvolveJarvis has no remote (Syncthing checkout) — left as is
    … (the seven sidecars, same line)
 
 == 3/6  dependencies (uv sync --locked, python 3.12)

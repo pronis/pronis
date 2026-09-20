@@ -67,13 +67,29 @@ def session_lines(
     return "\n".join(json.dumps(r) for r in rows) + "\n"
 
 
+def host_side(argv: list[str], inside: str) -> Path:
+    """The real directory a sandboxed path names.
+
+    omp runs under bwrap, so the `--session-dir` in its argv is the mount point
+    (`/sessions`), not a directory on this box. A fake that wrote there would be
+    writing to a path the bind is standing in for — and on a box where `/` is
+    read-only, would simply fail. The bind is in the same argv, so the fixture
+    reads the mapping instead of assuming one.
+    """
+    for flag in ("--bind", "--ro-bind"):
+        for i, arg in enumerate(argv):
+            if arg == flag and i + 2 < len(argv) and argv[i + 2] == inside:
+                return Path(argv[i + 1])
+    return Path(inside)
+
+
 def fake_omp(stdout: str = "done", returncode: int = 0, *, writes: str | None = None):
     """An omp that writes a session file where the real one would, then exits."""
     calls: list[list[str]] = []
 
     def runner(argv, **kwargs):
         calls.append(list(argv))
-        session_dir = Path(argv[argv.index("--session-dir") + 1])
+        session_dir = host_side(argv, argv[argv.index("--session-dir") + 1])
         session_dir.mkdir(parents=True, exist_ok=True)
         # The real omp says the same thing twice: its closing message is in the
         # transcript and its stdout. A fixture where they disagree would let a
@@ -114,6 +130,103 @@ def test_the_lane_never_puts_the_bearer_secret_in_the_child_env() -> None:
     env = coder._env()
     assert "HAI_TOKEN" not in env or env["HAI_TOKEN"] == __import__("os").environ.get("HAI_TOKEN")
     assert env["OMP_SKIP_SETUP"] == "1"
+
+
+# --- the sandbox cannot be dropped either ----------------------------------
+
+
+def sandboxed(tmp_path: Path, **kwargs) -> list[str]:
+    return coder.sandbox_argv(
+        "do a thing",
+        session_dir=tmp_path / "sessions",
+        cwd=tmp_path,
+        max_time_s=60,
+        model=coder.MODEL,
+        profile_root=coder.sandbox_profile(tmp_path / "home"),
+        **kwargs,
+    )
+
+
+def test_a_level_runs_inside_bwrap_over_one_writable_repo(tmp_path: Path) -> None:
+    """The gate decides whether a call is allowed; it never decided what the
+    call could reach. This is the other half, and it is asserted on the argv
+    that actually runs — `argv_for` alone stopped being that."""
+    argv = sandboxed(tmp_path)
+    assert argv[0] == "bwrap"
+    assert argv[argv.index("--chdir") + 1] == coder.SANDBOX_ROOT
+    assert ["--bind", str(tmp_path.resolve()), coder.SANDBOX_ROOT] == argv[
+        argv.index("--chdir") - 3 : argv.index("--chdir")
+    ]
+    assert "--unshare-user" in argv
+
+
+def test_the_sandboxed_level_still_carries_the_gate(tmp_path: Path) -> None:
+    argv = sandboxed(tmp_path)
+    assert f"--hook={coder.SANDBOX_POLICY}/omp_hook.js" in argv
+    # The hook imports pane_state.js from beside it, so the mount is the directory.
+    assert ["--ro-bind", str(coder.HOOK.parent), coder.SANDBOX_POLICY] == argv[
+        argv.index(coder.SANDBOX_POLICY) - 2 : argv.index(coder.SANDBOX_POLICY) + 1
+    ]
+
+
+def test_the_sandbox_hands_the_child_named_variables_and_nothing_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HAI_TOKEN", "local-token")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-key")
+    monkeypatch.setenv("CONTEXT7_API_KEY", "must-not-cross")
+    argv = sandboxed(tmp_path)
+    assert "--clearenv" in argv
+    handed = {argv[i + 1] for i, a in enumerate(argv) if a == "--setenv"}
+    assert "HAI_TOKEN" in handed
+    # Since D.43 the cloud models are reached through hai-context, so the child has no
+    # business holding the cloud key: it could only be used to go around the meter.
+    assert "OPENROUTER_API_KEY" not in handed
+    assert "CONTEXT7_API_KEY" not in handed, "the parent's other secrets crossed the boundary"
+
+
+def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
+    tmp_path: Path,
+) -> None:
+    root = coder.sandbox_profile(tmp_path / "home")
+    inside = sorted(p.name for p in root.rglob("*") if p.is_file())
+    assert inside == ["models.yml"], "something other than the catalogue was copied in"
+
+
+@pytest.mark.parametrize("denied", ["cwd", "profile_root", "session_dir"])
+def test_a_mount_under_a_denied_root_is_refused_rather_than_mounted(
+    tmp_path: Path, denied: str
+) -> None:
+    """Every mount goes through `denied_root`, not just the repo — otherwise
+    "the agent needs its profile" becomes the way `~/.ssh` gets inside."""
+    args = {
+        "session_dir": tmp_path / "sessions",
+        "cwd": tmp_path,
+        "profile_root": coder.sandbox_profile(tmp_path / "home"),
+    }
+    args[denied] = Path.home() / ".ssh"
+    with pytest.raises(coder.SandboxRefused):
+        coder.sandbox_argv("do a thing", max_time_s=60, model=coder.MODEL, **args)
+
+
+def test_the_run_itself_is_the_sandboxed_command(tmp_path: Path) -> None:
+    runner = fake_omp("finished")
+    coder.run_step("add a test", session_dir=tmp_path / "s", cwd=tmp_path, runner=runner)
+    assert runner.calls[0][0] == "bwrap"
+
+
+def test_the_run_is_handed_no_stdin_to_wait_on(tmp_path: Path) -> None:
+    """Measured 2026-09-18: an inherited stdin parks omp in `readPipedInput`
+    until EOF, so a lane launched from a pipe spends its whole budget starting
+    up. The instruction is an argument; the child has nothing to read."""
+    seen: dict = {}
+
+    def runner(argv, **kwargs):
+        seen.update(kwargs)
+        return fake_omp("finished")(argv, **kwargs)
+
+    coder.run_step("add a test", session_dir=tmp_path / "s", cwd=tmp_path, runner=runner)
+    assert seen["stdin"] == subprocess.DEVNULL
 
 
 # --- one level -------------------------------------------------------------
@@ -342,25 +455,29 @@ def test_a_blocked_tier_is_neither_offered_nor_run(tmp_path: Path) -> None:
         coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
 
 
-def test_an_offbox_omp_tier_refuses_to_start_without_its_own_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A tier omp calls off-box passes neither the meter nor the egress fence, so it
-    must fail on the missing key here rather than somewhere inside omp."""
-    tier = coder.load_catalogue().tiers["openrouter-coder"]
-    assert tier.runner == "omp" and not tier.blocked
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    with pytest.raises(coder.CoderError, match="OPENROUTER_API_KEY"):
+def test_an_omp_tier_off_the_local_provider_is_refused(tmp_path: Path) -> None:
+    """Whatever a catalogue says, a provider omp would call itself never runs here: that
+    call would carry no ledger row, no cap, no redaction and no egress descriptor."""
+    tier = coder.Tier(
+        name="direct", runner="omp", model="openrouter/deepseek/deepseek-v4.1-flash", use_for="x"
+    )
+    with pytest.raises(coder.CoderError, match="no ledger row"):
         coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
 
 
-def test_no_offbox_tier_is_on_the_ladder() -> None:
-    """Nothing climbs onto the owner's OpenRouter credit on its own; a plan names it.
-    Every tier whose model names a provider omp calls itself, not only the first one."""
+def test_every_omp_tier_is_on_the_provider_that_goes_through_hai_context() -> None:
+    for tier in coder.load_catalogue().offered():
+        if tier.runner == "omp":
+            assert tier.model.split("/", 1)[0] == coder.LOCAL_PROVIDER, tier.name
+
+
+def test_no_cloud_tier_is_on_the_ladder() -> None:
+    """Metered is not free: nothing climbs onto the owner's OpenRouter credit by itself,
+    a plan has to name the tier."""
     catalogue = coder.load_catalogue()
-    offbox = [n for n, t in catalogue.tiers.items() if t.model.startswith("openrouter/")]
-    assert offbox
-    for name in offbox:
+    cloud = [n for n, t in catalogue.tiers.items() if t.model.startswith("hai/") and "/" in t.model.removeprefix("hai/")]
+    assert cloud
+    for name in cloud:
         assert name not in catalogue.ladder
 
 
@@ -471,6 +588,59 @@ def test_a_claude_run_reads_back_its_answer_and_cost_and_keeps_its_transcript(tm
     assert step.ok and step.text == "all good" and step.cost_usd == pytest.approx(0.4)
     assert seen["input"] == "the prompt"
     assert step.session_path is not None and "all good" in step.session_path.read_text()
+
+
+def test_a_run_is_recorded_where_the_panel_reads_it(tmp_path: Path) -> None:
+    """Every lane goes through `run_tier`, so that is where the row is written.
+
+    The trust panel has no other source for what the box spends driving agents:
+    a `claude` tier never reaches the cloud ledger at all, and an `omp` tier's
+    ledger row says what left the box, not what the run cost.
+    """
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream("done", cost=0.4), "")
+
+    runs = tmp_path / "runs.jsonl"
+    step = coder.run_tier(
+        HAIKU, "p", cwd=tmp_path, session_dir=tmp_path, runner=runner, runs=runs
+    )
+    rows = [json.loads(line) for line in runs.read_text().splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["cost_usd"] == pytest.approx(0.4) == step.cost_usd
+    assert rows[0]["tier"] == HAIKU.name and rows[0]["runner"] == "claude"
+    # A `claude` tier never crosses the egress fence, so no cloud-ledger row
+    # holds this money and the panel must add it into the day's total.
+    assert rows[0]["fenced"] is False
+
+
+def test_an_omp_run_is_recorded_as_already_fenced(tmp_path: Path) -> None:
+    """Since D.43 an `omp` tier reaches its model through hai-context.
+
+    Its cost is a cloud-ledger row as well, so the panel adds it once: the flag
+    is what tells the two apart, and without it every such run is charged twice.
+    """
+    omp = coder.Tier("hai/sonnet", "omp", "hai/sonnet", "cloud coding")
+
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream("done", cost=0.4), "")
+
+    runs = tmp_path / "runs.jsonl"
+    coder.run_tier(omp, "p", cwd=tmp_path, session_dir=tmp_path, runner=runner, runs=runs)
+    rows = [json.loads(line) for line in runs.read_text().splitlines()]
+    assert rows[0]["runner"] == "omp" and rows[0]["fenced"] is True
+
+
+def test_a_run_whose_record_cannot_be_written_still_returns(tmp_path: Path) -> None:
+    """The record is a display; losing it must never lose the run itself."""
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream("done", cost=0.4), "")
+
+    blocked = tmp_path / "file" / "runs.jsonl"
+    blocked.parent.write_text("not a directory")
+    step = coder.run_tier(
+        HAIKU, "p", cwd=tmp_path, session_dir=tmp_path, runner=runner, runs=blocked
+    )
+    assert step.ok and step.cost_usd == pytest.approx(0.4)
 
 
 def test_a_claude_run_that_loaded_a_plugin_is_refused(tmp_path: Path) -> None:
@@ -685,3 +855,140 @@ def test_a_cleanup_that_breaks_the_check_is_undone(tmp_path: Path) -> None:
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+# --- the context runner ------------------------------------------------------------
+
+
+CTX = coder.Tier(name="ctx-local", runner="ctx", model="local", use_for="x")
+
+
+def answer(*files: tuple[str, str], said: str = "changed it") -> str:
+    blocks = "".join(f"{coder.CTX_OPEN}{path}\n{text}\n{coder.CTX_END}\n" for path, text in files)
+    return f"{said}\n{blocks}"
+
+
+def test_a_ctx_run_writes_the_files_it_answered_with_and_keeps_the_rest_as_its_handover(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "thing.py").write_text("VALUE = 1\n")
+    asked: dict = {}
+
+    def ask(prompt, **kwargs):
+        asked.update(kwargs, prompt=prompt)
+        return answer(("thing.py", "VALUE = 2"), said="raised it to 2")
+
+    step = coder.run_ctx(CTX, "edit thing.py", session_dir=tmp_path / "s", cwd=tmp_path, ask=ask)
+    assert step.ok and (tmp_path / "thing.py").read_text() == "VALUE = 2\n"
+    assert asked["model"] == "local"
+    # The model is shown the file whole, and told it has nothing else.
+    assert "VALUE = 1" in asked["prompt"] and "You have no tools" in asked["prompt"]
+    assert step.handover.startswith("raised it to 2")
+    assert "thing.py" in step.handover
+    assert step.session_path is not None and "raised it to 2" in step.session_path.read_text()
+
+
+def test_a_ctx_run_that_changed_nothing_is_not_ok(tmp_path: Path) -> None:
+    """A model that answers about the task instead of doing it must not pass as a run
+    that did it — the judge would then be grading an empty diff as the agent's work."""
+    step = coder.run_ctx(
+        CTX, "edit nothing", session_dir=tmp_path / "s", cwd=tmp_path,
+        ask=lambda prompt, **kw: "REFUSE: I would have needed background/coder.py",
+    )
+    assert not step.ok and "REFUSE" in step.text
+
+
+def test_a_ctx_run_writes_nothing_outside_the_repository(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.py"
+    outside.write_text("untouched\n")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    step = coder.run_ctx(
+        CTX, "x", session_dir=tmp_path / "s", cwd=repo,
+        ask=lambda prompt, **kw: answer(("../outside.py", "owned")),
+    )
+    assert not step.ok and "outside the repository" in step.text
+    assert outside.read_text() == "untouched\n"
+
+
+def test_a_ctx_run_never_rewrites_a_file_it_was_not_shown(tmp_path: Path) -> None:
+    """The protocol is whole files, so a rewrite of a file the model never saw is a
+    file written from a guess at its contents. New files are fine; blind ones are not."""
+    (tmp_path / "named.py").write_text("shown = 1\n")
+    (tmp_path / "other.py").write_text("keep = 1\n")
+    step = coder.run_ctx(
+        CTX, "edit named.py", session_dir=tmp_path / "s", cwd=tmp_path,
+        ask=lambda prompt, **kw: answer(("other.py", "keep = 2")),
+    )
+    assert not step.ok and "never shown" in step.text
+    assert (tmp_path / "other.py").read_text() == "keep = 1\n"
+
+
+def test_a_ctx_run_may_create_a_file_the_task_asks_for(tmp_path: Path) -> None:
+    step = coder.run_ctx(
+        CTX, "add a test", session_dir=tmp_path / "s", cwd=tmp_path,
+        ask=lambda prompt, **kw: answer(("tests/test_new.py", "def test_x():\n    assert True")),
+    )
+    assert step.ok and (tmp_path / "tests" / "test_new.py").read_text().startswith("def test_x")
+
+
+def test_a_file_too_long_to_show_is_named_and_never_shown_in_part(tmp_path: Path) -> None:
+    """Truncating it would be the dangerous option: the model answers with the whole
+    file, so a model shown half of one deletes the other half."""
+    (tmp_path / "huge.py").write_text("x = 1\n" * coder.CTX_FILE_MAX_CHARS)
+    block = coder.ctx_context([Path("huge.py")], tmp_path)
+    assert "too long to show" in block and "x = 1" not in block
+
+
+def test_an_unclosed_block_is_dropped_rather_than_written_half(tmp_path: Path) -> None:
+    files, said = coder.parse_answer(f"here\n{coder.CTX_OPEN}a.py\nline one\nline two\n")
+    assert files == {} and said == "here"
+
+
+def test_a_read_only_ctx_run_writes_nothing_and_returns_what_the_model_said(
+    tmp_path: Path,
+) -> None:
+    """How a planner or a judge sits on this rung: one completion, no protocol, no write."""
+    (tmp_path / "thing.py").write_text("VALUE = 1\n")
+    seen: dict = {}
+
+    def ask(prompt, **kwargs):
+        seen["prompt"] = prompt
+        return answer(("thing.py", "VALUE = 9"), said="VERDICT: pass\nWHY: it is right")
+
+    step = coder.run_ctx(
+        CTX, "judge thing.py", session_dir=tmp_path / "s", cwd=tmp_path, read_only=True, ask=ask
+    )
+    assert step.ok and "VERDICT: pass" in step.text
+    assert (tmp_path / "thing.py").read_text() == "VALUE = 1\n"
+    assert "You have no tools" not in seen["prompt"]
+
+
+def test_a_ctx_tier_goes_through_run_tier_and_is_recorded(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "thing.py").write_text("VALUE = 1\n")
+    monkeypatch.setattr(coder, "ask_model", lambda prompt, **kw: answer(("thing.py", "VALUE = 2")))
+    runs = tmp_path / "runs.jsonl"
+    step = coder.run_tier(
+        CTX, "edit thing.py", cwd=tmp_path, session_dir=tmp_path / "s", runs=runs, runner=None
+    )
+    assert step.ok
+    assert json.loads(runs.read_text().splitlines()[0])["runner"] == "ctx"
+
+
+def test_the_ladder_starts_harness_free() -> None:
+    """The default: a small model gets its whole window for the task, and the run only
+    climbs onto a harness where the model has context to spare for one (D.46)."""
+    catalogue = coder.load_catalogue()
+    assert catalogue.tier(catalogue.ladder[0]).runner == "ctx"
+    assert not any(catalogue.tier(name).runner == "omp" for name in catalogue.ladder)
+
+
+def test_a_refused_answer_leaves_the_repository_as_it_was(tmp_path: Path) -> None:
+    """One answer, one outcome: half an answer written is a state neither the task
+    nor the judge ever asked about."""
+    (tmp_path / "named.py").write_text("ok = 1\n")
+    step = coder.run_ctx(
+        CTX, "edit named.py", session_dir=tmp_path / "s", cwd=tmp_path,
+        ask=lambda prompt, **kw: answer(("named.py", "ok = 2"), ("/etc/passwd", "owned")),
+    )
+    assert not step.ok and (tmp_path / "named.py").read_text() == "ok = 1\n"

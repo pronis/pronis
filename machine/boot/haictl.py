@@ -21,6 +21,8 @@ from __future__ import annotations
 import argparse
 import os
 import subprocess
+import sys
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -29,10 +31,15 @@ from pathlib import Path
 
 DEFAULT_RUN: Callable = subprocess.run
 DEFAULT_URLOPEN: Callable = urllib.request.urlopen
+DEFAULT_SLEEP: Callable = time.sleep
 
 # Same state dir as the shared token (machine/doctor/doctor.py,
 # machine/install/install.sh) — one place, not a second convention.
 DEFAULT_SCIENTIST_MARKER = Path("~/.config/hai/scientist-suggested")
+
+# boot/haictl.py -> machine -> hai-os: the composition root, same depth
+# install.sh's own $ROOT resolves from (machine/boot/install.sh's HERE/../..).
+DEFAULT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 @dataclass(frozen=True)
@@ -45,6 +52,7 @@ class ServiceCheck:
 
 SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("llama-server", "hai-llama-server.service", "http://127.0.0.1:18703/health"),
+    ServiceCheck("llama-embed", "hai-llama-embed.service", "http://127.0.0.1:18706/health"),
     ServiceCheck("context proxy", "hai-context.service", "http://127.0.0.1:18701/healthz"),
     ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/health"),
     ServiceCheck("surface gateway", "hai-surface.service", "http://127.0.0.1:18700/"),
@@ -133,17 +141,116 @@ def scientist_suggestion(*, marker: Path = DEFAULT_SCIENTIST_MARKER) -> str | No
     return "hai-os: no profile yet — run `hai-scientist` when you have a minute (won't ask again; re-run it anytime)."
 
 
+def note(msg: str) -> str:
+    """install.sh's own convention (its `note()`): one indented line, built
+    as a string so the caller decides whether to print or collect it — same
+    pure-builder shape `render()` above already uses."""
+    return f"   {msg}"
+
+
+def degraded(rows: list[dict]) -> bool:
+    return any(not row["ok"] and row["state"] != "n/a" for row in rows)
+
+
+def has_forgejo_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
+    """No `forgejo` remote means this composition root has nothing to sync
+    against: git_sync.py would report "no forgejo remote, skipped" for every
+    repository, quietly, every fifteen minutes (machine/sync/README.md). A
+    read-only query, so it runs the same under --dry-run as install.sh's own
+    remote checks do."""
+    result = run(
+        ["git", "-C", str(root), "remote", "get-url", "forgejo"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def start_commands(root: Path, *, run: Callable = DEFAULT_RUN) -> list[list[str]]:
+    """Every systemctl call `start` will make, decided up front so a
+    `--dry-run` and the real run share one source of truth."""
+    commands = [["systemctl", "--user", "enable", "--now", "hai.target"]]
+    if has_forgejo_remote(root, run=run):
+        commands.append(["systemctl", "--user", "enable", "--now", "hai-git-sync.timer"])
+    return commands
+
+
+def run_start_command(cmd: list[str], *, dry_run: bool, run: Callable = DEFAULT_RUN) -> int:
+    """Mirrors install.sh's own run(): the exact command printed either way,
+    executed only when this is not a dry run. A failure's stderr is printed
+    verbatim — never re-worded — so systemd's own message reaches the owner."""
+    rendered = " ".join(cmd)
+    if dry_run:
+        print(note(f"would: {rendered}"))
+        return 0
+    print(note(f"+ {rendered}"))
+    result = run(cmd, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr or "")
+        return result.returncode
+    return 0
+
+
+def wait_healthy(
+    *,
+    run: Callable = DEFAULT_RUN,
+    urlopen: Callable = DEFAULT_URLOPEN,
+    sleep: Callable = DEFAULT_SLEEP,
+    attempts: int = 5,
+    interval: float = 1.0,
+) -> tuple[bool, list[dict]]:
+    """`enable --now` returns before a service has opened its health path —
+    poll `collect()` a few times rather than printing a table that's wrong a
+    second later. Bounded: a genuinely dead service must still return control."""
+    rows: list[dict] = []
+    for attempt in range(attempts):
+        rows = collect(run=run, urlopen=urlopen)
+        if all(row["ok"] or row["state"] == "n/a" for row in rows):
+            return True, rows
+        if attempt < attempts - 1:
+            sleep(interval)
+    return False, rows
+
+
+def cmd_start(
+    *,
+    dry_run: bool = False,
+    root: Path = DEFAULT_ROOT,
+    run: Callable = DEFAULT_RUN,
+    urlopen: Callable = DEFAULT_URLOPEN,
+    sleep: Callable = DEFAULT_SLEEP,
+) -> int:
+    for cmd in start_commands(root, run=run):
+        code = run_start_command(cmd, dry_run=dry_run, run=run)
+        if code != 0:
+            return code
+    if dry_run:
+        return 0
+    ok, rows = wait_healthy(run=run, urlopen=urlopen, sleep=sleep)
+    print(render(rows))
+    if not ok:
+        print(note("gave up waiting for services to come up — the table above may already be stale"))
+    return 1 if degraded(rows) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="haictl — HAI OS composition status")
-    parser.add_argument("command", choices=["status"], nargs="?", default="status")
-    parser.parse_args(argv)
+    parser.add_argument("command", choices=["status", "start"], nargs="?", default="status")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="start: print what would run, execute nothing"
+    )
+    args = parser.parse_args(argv)
+
+    if args.command == "start":
+        return cmd_start(dry_run=args.dry_run)
+
     rows = collect()
     print(render(rows))
     suggestion = scientist_suggestion()
     if suggestion:
         print(suggestion)
-    degraded = any(not row["ok"] and row["state"] != "n/a" for row in rows)
-    return 1 if degraded else 0
+    return 1 if degraded(rows) else 0
 
 
 if __name__ == "__main__":
@@ -154,10 +261,17 @@ __all__ = [
     "SERVICES",
     "ServiceCheck",
     "check_service",
+    "cmd_start",
     "collect",
+    "degraded",
+    "has_forgejo_remote",
     "main",
+    "note",
     "render",
+    "run_start_command",
     "scientist_suggestion",
+    "start_commands",
     "systemctl_state",
     "probe_health",
+    "wait_healthy",
 ]

@@ -134,8 +134,16 @@ review finding to show (nanobot's split).
 into `dream.toml`'s schedule) had no sibling for. Each entry names a job id,
 its owning repo, an entrypoint relative to that repo, a trigger
 (`idle` / `event`), which of BG2's gates it needs
-(`afk`, `change`, `battery`, `signed-in`, `soft-budget`), and an optional
-`min_interval` cadence floor (`"7d"`, `"12h"` — one integer, one unit).
+(`afk`, `change`, `battery`, `signed-in`, `soft-budget`), an optional
+`min_interval` cadence floor (`"7d"`, `"12h"` — one integer, one unit) and an
+optional `priority` (a whole number, default 0).
+
+`priority` is the order of one pass, not a second scheduler: every job whose
+gates pass still runs on the pass it came due, highest priority first, and
+jobs sharing a priority keep the order the manifest lists them in.
+`load_jobs` does that ranking, so the runner and the cockpit's Background
+panel read one order — the panel lists jobs top to bottom in the order they
+are offered a turn, and raising a job there moves its row up.
 
 There is no `cron` trigger. It loaded cleanly but `run_job` gated only
 `idle` jobs, so a `cron` entry would have skipped every AFK/battery/budget
@@ -174,7 +182,7 @@ writes `jobs_status.json` beside the manifest — each job's last status
 (`ran`, `skipped (<gate>)`, `FAILED`) with the pass time, and `ran_at`, which
 carries over until the job next runs. The cockpit's Background panel
 (`hai-surface/src/hai_surface/jobs.py`) reads that file and edits `enabled`,
-`gates` and `min_interval` here, plus `afk_minutes`, `spec_search_every_k`
+`gates`, `min_interval` and `priority` here, plus `afk_minutes`, `spec_search_every_k`
 and `wrap_timeout_s` in `dream.toml`, one line at a time; the runner reads
 both files fresh each pass, so a change lands on the next timer fire.
 

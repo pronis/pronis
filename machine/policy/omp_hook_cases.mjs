@@ -23,6 +23,10 @@ const spawn = (command, args) => {
   return { unref() {} };
 };
 
+/** The owner's hand on a parked row: `armed` while this case is the late-answer
+ *  one, and `state` is what he answered, set between the two decides. */
+const answeredLate = { armed: false, state: "pending" };
+
 /** A gate that answers `decide` with `verdict` and each poll with the next
  *  entry of `states` (the last one repeating), optionally breaking the
  *  write-back. */
@@ -38,6 +42,11 @@ function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0, p
       if (path === "/v1/policy/decide") return Response.json(verdict);
       if (path.endsWith("/approve") || path.endsWith("/deny")) {
         return new Response("{}", { status: resolveStatus, headers: { "content-type": "application/json" } });
+      }
+      if (answeredLate.armed) {
+        // A row the owner answers on his own clock, not on the agent's: pending
+        // for the first call's whole wait, answered before the retry polls it.
+        return Response.json({ action_id: "a1", status: answeredLate.state, payload });
       }
       const state = states.length > 1 ? states.shift() : (states[0] ?? "pending");
       return Response.json({ action_id: "a1", status: state, payload });
@@ -67,6 +76,15 @@ const cases = {
   ask_nobody_answers: () => [serve({ verdict: parked, states: ["pending"] }), never],
   // Unattended (`omp -p`): omp passes no ui, so the row is announced instead.
   ask_unattended_notifies: () => [serve({ verdict: parked, states: ["pending", "approved"] }), null],
+  // Two decides in one process, the way a blocked model retries the same call.
+  // The row is answered between them, so the retry must resume it rather than
+  // park a second one — that resume is the whole reason the wait can be shorter
+  // than omp's 30s handler ceiling.
+  retry_resumes_an_answered_row: () => {
+    answeredLate.armed = true;
+    return [serve({ verdict: parked }), null];
+  },
+  retry_while_still_pending: () => [serve({ verdict: parked, states: ["pending"] }), null],
   malformed: () => [serve({ body: "<html>not the gate</html>" }), null],
   not_a_decision: () => [serve({ verdict: { decision: "maybe" } }), null],
   timeout: () => [serve({ verdict: { decision: "allow" }, delayMs: TIMEOUT_MS * 4 }), null],
@@ -103,6 +121,12 @@ if (process.env.HAI_TEST_TMUX_PANE) {
   });
 }
 
-const result = await decide(event, { env, ui, spawn, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS });
+const opts = { env, ui, spawn, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS };
+const result = await decide(event, opts);
+// A `retry_` case is the same call coming back after its block, in the same
+// process — which is the only place `pendingApprovals` lives.
+// Between the block and the retry is where the owner gets to the cockpit.
+if (answeredLate.armed) answeredLate.state = "approved";
+const retry = name.startsWith("retry_") ? ((await decide(event, opts)) ?? null) : undefined;
 server?.stop(true);
-console.log(JSON.stringify({ result: result ?? null, hits, notified }));
+console.log(JSON.stringify({ result: result ?? null, retry, hits, notified }));

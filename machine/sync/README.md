@@ -1,0 +1,107 @@
+# machine/sync — keeping the two boxes level
+
+Syncthing used to carry the `.git` directories between the boxes. That is what
+made a ref arrive before its objects, what let an index be swapped out from
+under a running command, and what put `.sync-conflict` files inside `.git`.
+Git is the right transport for git. This directory is what replaces it, and
+Syncthing keeps only the per-box state that has no history.
+
+## What runs
+
+`git_sync.py` walks the composition root and every sidecar checkout inside it,
+and on the branch each one already has checked out:
+
+1. fetches from the `forgejo` remote;
+2. fast-forwards to the remote when the worktree has no modified tracked file
+   and no git operation is in progress;
+3. pushes commits that exist here and not there.
+
+It never commits, never merges anything that is not a fast-forward, never
+rebases, resets, stashes, or forces a push. Every case it cannot handle safely
+— a divergence, a dirty worktree, an index another process holds — is reported
+and skipped, and a skip is not a failure. The rule behind all of it: an
+unattended process may move work between machines, but it may not decide
+anything about it.
+
+Two details worth knowing before changing it. It only ever touches the current
+branch, because `EvolveJarvis` keeps `main` tracking the OpenJarvis upstream
+while the box works on `evolve`, and a sync that assumed `main` would fight
+that. And it probes the server once before the loop and exits when nothing
+answers: the server is a laptop that sleeps, and without the probe nine fetches
+each wait out their own timeout while the next tick queues up behind them.
+
+## Installing it on a box
+
+`machine/install/install.sh` does this for you on any box whose checkouts have a
+`forgejo` remote: step 5 enables the timer, and re-running the script is safe.
+By hand:
+
+```sh
+ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.service \
+       ~/.config/systemd/user/
+ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.timer \
+       ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now hai-git-sync.timer
+```
+
+Every fifteen minutes, on a calendar schedule rather than the
+`OnUnitActiveSec=` the other timers here use — those are started with
+`hai.target` at boot and so have something to anchor to, while this one is
+standalone and would end up with no next elapse at all.
+
+The box needs to be able to authenticate to Forgejo without a person present,
+which means answering the password prompt once, by hand, while someone is there
+to answer it. Nothing has to be cloned — the checkouts already exist, and a
+fetch in one of them prompts just as well:
+
+```sh
+git config --global credential.helper store
+cd ~/Documents/GitHub/hai-os
+git fetch forgejo
+chmod 600 ~/.git-credentials
+```
+
+Give your username and an access token — **Settings → Applications** in the web
+interface — rather than your password, and give each box its own token so one
+can be revoked without taking the other down. The token needs write access as
+well as read: step 3 above pushes, and a read-only token fetches perfectly well
+and then fails every push. The helper writes the token in
+plain text, which is what the `chmod` is for.
+
+## Checking on it
+
+```sh
+machine/sync/git_sync.py --dry-run     # what it would do, right now
+systemctl --user list-timers hai-git-sync.timer
+journalctl --user -u hai-git-sync.service -n 20
+```
+
+One line per repository per run. `level at <sha>` is the boring case and the
+one you should see most.
+
+## What Syncthing still carries
+
+Syncthing used to carry this whole tree, `.git` included. Two boxes each writing
+their own object store into the same folder is how purged history came back, so
+the tree left Syncthing when the repositories moved to Forgejo. `hai-os.stignore`
+in this directory is the canonical ignore list: git carries the code, Syncthing
+carries the handful of files git does not — the memoryfield under `.hai-shared/`,
+`local.env`, and the owner's own `USER.md` / `SOUL.md` / `SEEDING.md`.
+
+Syncthing never syncs `.stignore` itself, so each box installs its own copy:
+
+```sh
+cd ~/Documents/GitHub/hai-os && cp machine/sync/hai-os.stignore .stignore
+syncthing cli config folders hai-os paused set false
+```
+
+Both boxes must hold the same copy. A box still running the old ignore list keeps
+offering `.git` to a box that now refuses it, which shows up as a folder that
+never reaches "Up to Date".
+
+A file that is tracked by git *and* carried by Syncthing gets deleted twice over:
+git removing it on one box (a checkout, an untrack) records a deletion that
+Syncthing then replays on the other. `SOUL.md` was lost that way on 2026-09-18
+and restored from `29810e8^`. Nothing in the ignore list above is tracked by git,
+which is what keeps the two from fighting; keep it that way when adding to it.
