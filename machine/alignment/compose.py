@@ -160,7 +160,22 @@ def soul_text() -> str:
     if SOUL_MD.exists():
         return SOUL_MD.read_text(encoding="utf-8")
     shared = SOUL_SHARED.read_text(encoding="utf-8")
-    return shared.rstrip("\n") + "\n\n" + SOUL_LOCAL_TEMPLATE.read_text(encoding="utf-8")
+    return shared.rstrip("\n") + "\n\n" + _local_sections(SOUL_LOCAL_TEMPLATE)
+
+
+def _local_sections(path: Path) -> str:
+    """The local file from its first `##`, dropping its own title and preamble.
+
+    The template opens with an `# ` title and an HTML comment telling whoever
+    fills it in what to keep. Neither is part of the constitution, and joining
+    the file whole put both inside the last *shared* section's body — so the
+    composed persona carried instructions addressed to the template's editor,
+    and `shared_sections_drifted()` reported "Scope of this file" the moment a
+    box materialised SOUL.md from this fallback (measured 2026-09-19).
+    """
+    text = path.read_text(encoding="utf-8")
+    at = text.find("\n## ")
+    return text if at == -1 else text[at + 1:]
 
 
 def shared_sections_drifted() -> list[str]:

@@ -119,6 +119,21 @@ def test_dry_run_downloads_nothing(box: dict) -> None:
     assert not any(line.startswith("tar ") for line in box["calls"].read_text().splitlines())
 
 
+def test_a_comma_locale_still_prints_a_dot(box: dict) -> None:
+    """awk's printf takes its decimal point from the locale, so every size this
+    script reports came out as "609,8 MB" on a box with LC_NUMERIC=nl_BE — wrong
+    to a reader and to anything parsing it. Measured 2026-09-19 on a real box."""
+    have = subprocess.run(["locale", "-a"], capture_output=True, text=True).stdout
+    comma = next((n for n in ("nl_BE.utf8", "de_DE.utf8", "fr_FR.utf8") if n in have), None)
+    if comma is None:
+        pytest.skip("no comma-decimal locale generated on this box")
+    box["env"]["LC_ALL"] = comma
+    result = run(box, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert "609.8 MB" in result.stdout, result.stdout
+    assert "609,8" not in result.stdout
+
+
 def test_real_run_installs_both_then_says_unchanged(box: dict) -> None:
     first = run(box)
     assert first.returncode == 0, first.stdout + first.stderr

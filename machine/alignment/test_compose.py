@@ -158,6 +158,29 @@ def test_the_shared_constitution_stands_alone_on_a_fresh_box():
     assert "## Priorities, in order" in text
 
 
+def test_the_fallback_join_ships_no_editing_note_and_drifts_nothing(monkeypatch):
+    """`test_an_editing_note_never_reaches_the_prompt` covers the *preamble*,
+    which is the only place a comment was expected to be. The template carries
+    one too, and joining the file whole dropped its title and comment into the
+    body of the last shared section — past the preamble stripper, into every
+    audience's constitution, and reported by `shared_sections_drifted()` as
+    soon as a box wrote the join out as its SOUL.md."""
+    import compose as c
+
+    monkeypatch.setattr(c, "SOUL_MD", c.HERE / "proposals" / "no-such-SOUL.md")
+    text = c.soul_text()
+    assert "## The owner's rulebook" in text, "the local sections have to survive"
+    assert text.count("# SOUL.md") == 1, "the template's own title came along"
+    # The shared file's own comment sits in the preamble, where the stripper
+    # reaches it; the template's sat in a section body, where it does not.
+    for audience in AUDIENCES:
+        assert "<!--" not in compose(text, audience), f"editing note reached {audience}"
+    scope = {s.heading: s.body for s in c.sections(text)}["Scope of this file"]
+    canonical = {s.heading: s.body
+                 for s in c.sections(c.SOUL_SHARED.read_text(encoding="utf-8"))}
+    assert scope == canonical["Scope of this file"]
+
+
 def test_a_shared_section_cannot_drift_on_one_box():
     """The reason the file is split at all: the sections that are the same
     everywhere are checkable, so editing one locally fails here instead of
