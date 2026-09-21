@@ -2625,3 +2625,54 @@ gate running off a file. The agents line — the owner's own interactive session
 
 **Who:** the owner — "I would want the runs thing to count towards the daily
 budget too".
+
+## D.49 — A second Claude launcher carries the composition's setup; the owner's own stays untouched
+
+**Date:** 2026-09-21 · **Files:** `hai-surface/terminals.toml`,
+`hai-surface/src/hai_surface/terminal.py`,
+`machine/policy/claude_hai_settings.json`,
+`machine/system/test_agent_config.py`
+
+D.25 asked what this composition hands an agent arriving at it, and answered
+with files in the repo: a project-scoped `.mcp.json`, a root `CLAUDE.md` split
+per area. Nothing started Claude Code *on* that answer alone. The cockpit's one
+`claude` entry is the owner's install with his account, his plugins, his global
+instructions and his user-scope MCP servers, plus this system's hooks — so
+trying a different setup meant editing the launcher he works in every day.
+
+**The split is omp's split.** `[terminals.claude]` keeps `claude_hooks.json`
+and stays the agent as he already runs it. `[terminals.claude-hai]` is the same
+binary with `--setting-sources project`, `--strict-mcp-config --mcp-config` on
+this repo's own file, and a settings file of its own,
+`machine/policy/claude_hai_settings.json`. What loads is then this repo's
+`CLAUDE.md`, its memoryfield server and that file — none of his. The file
+starts as a copy of `claude_hooks.json` and is the surface to experiment on:
+permissions, a status line, an appended system prompt, whatever the next
+question is.
+
+**It is not the metered variant, and cannot be.** `omp-hai`'s whole point is
+that its model traffic goes through hai-context; Claude Code speaks the
+Anthropic Messages API and hai-context speaks the OpenAI shape on `/v1`, so
+this entry is the same account and the same tokens as `claude`. The difference
+is whose configuration is loaded. Naming it `claude-hai` alongside `omp-hai`
+invites the reading that it is metered too, which is why both the table's
+comment and this entry say outright that it is not.
+
+**Both Claude launchers behave the same everywhere else.** `CLAUDE_KEY` became
+`CLAUDE_KEYS`, so `claude-hai` mints and resumes a session id like its sibling
+and follows the dial at Experimental. A tab of it restored after a reboot comes
+back as the conversation it was; a launcher that only followed one of the two
+would be a quieter bug than a missing entry.
+
+**What the check holds.** The settings file is meant to drift — that is what it
+is for — so the test asserts only the two things an edit may not drop: the
+`PermissionRequest` hook, without which that launcher's questions never reach
+the orb, and `pane_state.sh`, without which its tab dot never moves.
+
+**Skipped:** an isolated `CLAUDE_CONFIG_DIR`. It would be the exact analogue of
+omp's isolated profile, and it costs a second login, since credentials live in
+that directory. Add it if the experimenting starts to need its own history and
+its own installed plugins rather than its own settings.
+
+**Who:** the owner — "keep claude but add a new claude-hai option which uses
+custom settings for hai only so ppl can experiment with it".
