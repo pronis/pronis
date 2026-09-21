@@ -34,6 +34,16 @@ def _load(path: Path, name: str):
 
 
 pc = _load(SCRIPT, "propose_change")
+
+#: `conductor` is the owner's own task queue, checked out at `~/Documents/GitHub/
+#: conductor` on his box and cloned by no installer, so any other box has none.
+#: The tests that need its real `parse` skip there, the way
+#: `test_agent_config.py` skips an area that is not checked out, rather than
+#: holding every other box's gate red on a repo it was never meant to have.
+needs_conductor = pytest.mark.skipif(
+    not pc.CONDUCTOR_PY.exists(),
+    reason=f"no {pc.CONDUCTOR_PY}: conductor is the owner's own checkout",
+)
 OK = dict(
     repo="~/Documents/GitHub/hai-os/hai-context",
     title="Cache the embedding call",
@@ -49,6 +59,7 @@ def _reason(**overrides) -> str:
     return excinfo.value.reason
 
 
+@needs_conductor
 def test_a_proposal_round_trips_through_the_real_conductor_parse():
     parse = pc.load_parse()
     line = pc.propose(**OK)
@@ -97,6 +108,7 @@ def test_each_refusal_names_its_own_reason(reason, overrides):
     assert _reason(**overrides) == reason
 
 
+@needs_conductor
 def test_needs_owner_in_the_title_lets_a_trust_boundary_change_through():
     line = pc.propose(
         **{
@@ -108,6 +120,7 @@ def test_needs_owner_in_the_title_lets_a_trust_boundary_change_through():
     assert pc.NEEDS_OWNER in line
 
 
+@needs_conductor
 def test_an_engine_change_carrying_a_patches_row_is_accepted():
     line = pc.propose(
         **{**OK, "repo": "~/Documents/GitHub/hai-os/EvolveJarvis"},
@@ -116,6 +129,7 @@ def test_an_engine_change_carrying_a_patches_row_is_accepted():
     assert "PATCHES.md row:" in line
 
 
+@needs_conductor
 def test_the_line_lands_parked_under_the_notes_top_heading(tmp_path):
     note = tmp_path / "Conductor.md"
     note.write_text("### HAI OS week\n- [ ] ~/x | t | p\n")
@@ -149,5 +163,14 @@ def test_the_skill_is_within_r5s_budget_and_its_script_carries_a_self_check():
     assert "# self-check:" in SCRIPT.read_text()
 
 
+@needs_conductor
 def test_the_scripts_self_check_passes():
     assert pc.self_check() == 0
+
+
+def test_a_box_with_no_conductor_is_refused_by_name(tmp_path):
+    """What the skipped tests leave behind on such a box: the refusal itself,
+    named, rather than an ImportError from a module that is not there."""
+    with pytest.raises(pc.ProposalRejected) as excinfo:
+        pc.load_parse(tmp_path / "conductor.py")
+    assert excinfo.value.reason == "conductor-missing"
