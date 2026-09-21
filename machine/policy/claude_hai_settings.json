@@ -1,4 +1,8 @@
 {
+  "claudeMdExcludes": [
+    "**/.claude/CLAUDE.md",
+    "**/.claude/rules/**"
+  ],
   "hooks": {
     "SessionStart": [
       {

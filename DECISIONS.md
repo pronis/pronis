@@ -2644,11 +2644,23 @@ trying a different setup meant editing the launcher he works in every day.
 and stays the agent as he already runs it. `[terminals.claude-hai]` is the same
 binary with `--setting-sources project`, `--strict-mcp-config --mcp-config` on
 this repo's own file, and a settings file of its own,
-`machine/policy/claude_hai_settings.json`. What loads is then this repo's
-`CLAUDE.md`, its memoryfield server and that file — none of his. The file
-starts as a copy of `claude_hooks.json` and is the surface to experiment on:
-permissions, a status line, an appended system prompt, whatever the next
-question is.
+`machine/policy/claude_hai_settings.json`. The file starts as a copy of
+`claude_hooks.json` and is the surface to experiment on: permissions, a status
+line, an appended system prompt, whatever the next question is.
+
+**Three flags and a file, because no one of them does the job.** `--settings`
+*adds* a file on top of whatever the sources loaded; it replaces nothing and
+excludes nothing, so it cannot be the fence by itself. `--setting-sources
+project` is what drops the owner's user settings, and with them which of his
+plugins are enabled. `--strict-mcp-config --mcp-config` is what leaves his
+user-scope MCP servers out. None of the three touches `~/.claude/CLAUDE.md`,
+which is memory rather than settings: measured 2026-09-21, "Seat on, seat off"
+was in a `claude-hai` child's context on all three. `claudeMdExcludes` in the
+settings file is what keeps it out, and its patterns are globs with no
+expansion — `~/.claude/CLAUDE.md` and `$HOME/.claude/CLAUDE.md` both matched
+nothing and the file loaded anyway, while `**/.claude/CLAUDE.md` excluded it
+and stays true on a box whose home is not this one. What loads is then this
+repo's `CLAUDE.md`, its memoryfield server and that settings file.
 
 **It is not the metered variant, and cannot be.** `omp-hai`'s whole point is
 that its model traffic goes through hai-context; Claude Code speaks the

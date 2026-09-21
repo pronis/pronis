@@ -67,7 +67,8 @@ def test_the_experimental_claude_settings_still_park_and_still_stamp_the_tab():
     reach the orb from nowhere; without the state hooks its tab row dot never
     moves, and `effective_state` reads a pane that has simply gone quiet as
     still working."""
-    hooks = json.loads((REPO / "machine/policy/claude_hai_settings.json").read_text())["hooks"]
+    settings = json.loads((REPO / "machine/policy/claude_hai_settings.json").read_text())
+    hooks = settings["hooks"]
     commands = [
         hook["command"] for event in hooks.values() for entry in event for hook in entry["hooks"]
     ]
@@ -80,4 +81,26 @@ def test_the_experimental_claude_settings_still_park_and_still_stamp_the_tab():
     )
     assert "PermissionRequest" in hooks and "Stop" in hooks, (
         "a parked row is swept by Stop; without it an answered dialog leaves a card behind"
+    )
+
+
+def test_the_experimental_claude_settings_keep_the_owner_out_of_their_context():
+    """`--setting-sources project` drops the owner's user *settings*; his
+    `~/.claude/CLAUDE.md` is not one of them and loads anyway — measured
+    2026-09-21, the phrase "Seat on, seat off" was in a `claude-hai` child's
+    context until `claudeMdExcludes` named that file. The patterns are globs
+    with no expansion: `~/...` and `$HOME/...` both matched nothing and the
+    file still loaded, `**/.claude/CLAUDE.md` is what kept it out and stays
+    true on a box that is not this one.
+    """
+    excludes = json.loads(
+        (REPO / "machine/policy/claude_hai_settings.json").read_text()
+    )["claudeMdExcludes"]
+    assert any(p.startswith("**/") for p in excludes), (
+        "an absolute or ~-prefixed exclude: the first is this box's home, the second "
+        "expands to nothing and silently excludes no file"
+    )
+    assert any(p.endswith(".claude/CLAUDE.md") for p in excludes), (
+        "nothing excludes the owner's global instructions, so they load into a "
+        "launcher whose whole point is that they do not"
     )
