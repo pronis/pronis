@@ -1,10 +1,10 @@
 {
   "mcpServers": {
     "hai-memory": {
-      "command": "${HAI_MEMORY_BIN:-~/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-memory}",
+      "command": "${HOME}/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-memory",
       "args": ["serve"],
       "env": {
-        "HAI_MEMORYFIELD_ROOT": "${HAI_MEMORYFIELD_ROOT:-~/Documents/GitHub/hai-os/.hai-shared/memoryfield}"
+        "HAI_MEMORYFIELD_ROOT": "${HOME}/Documents/GitHub/hai-os/.hai-shared/memoryfield"
       }
     }
   }

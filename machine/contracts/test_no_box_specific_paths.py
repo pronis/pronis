@@ -6,12 +6,16 @@ naming `/home/<the author>/…`: paths that exist on exactly one machine. The
 units say `%h`, `terminals.toml` says `~`, and the local model is reached by
 the alias `hai-local` rather than by its file path — this is what holds that.
 
-Two deliberate exceptions, each for a reader that cannot expand anything:
+One deliberate exception: test files, whose fake homes (`/home/someone`,
+`/home/x`) are fixtures.
 
-* `.mcp.json` — a client spawns the command verbatim and resolves a relative
-  path against its own working directory, so the shipped default is absolute
-  behind `${VAR:-default}` (`machine/system/test_agent_config.py`).
-* test files, whose fake homes (`/home/someone`, `/home/x`) are fixtures.
+`.mcp.json` was a second one until 2026-09-21, on the belief that a command a
+client spawns verbatim could only be box-independent by being relative. It
+can be `${HOME}/…`: Claude Code expands `${HOME}` in `command` and `env` alike,
+measured by connecting a server so configured with nothing else set. What it
+does not expand is a `${VAR}` nested in a `:-` default — `${X:-${HOME}/y}`
+reaches the spawn as `${X}/y}` — which is why the file's old
+`${HAI_MEMORY_BIN:-/home/<author>/…}` could not simply be rewritten in place.
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ FIXTURE_HOMES = {"x", "box", "owner", "someone", "you", "user", "test", "alice",
 
 SHIPPED_SUFFIXES = {".toml", ".yml", ".yaml", ".service", ".target", ".sh", ".js", ".py", ".json"}
 
-ALLOWED = {".mcp.json"}
+ALLOWED: set[str] = set()
 
 
 def _checkouts() -> list[Path]:

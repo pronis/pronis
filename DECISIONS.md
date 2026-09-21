@@ -2688,3 +2688,45 @@ its own installed plugins rather than its own settings.
 
 **Who:** the owner — "keep claude but add a new claude-hai option which uses
 custom settings for hai only so ppl can experiment with it".
+
+## D.50 — `.mcp.json` names `${HOME}`, and gives up the override it had
+
+**Date:** 2026-09-21 · **Files:** `.mcp.json`,
+`machine/system/test_agent_config.py`,
+`machine/contracts/test_no_box_specific_paths.py`,
+`docs/how-to/work-on-hai-os-with-a-coding-agent.md`
+
+`.mcp.json` shipped `${HAI_MEMORY_BIN:-/home/<author>/…}` and the same shape for
+`HAI_MEMORYFIELD_ROOT`: an override in front, one box's home as the default.
+On any other box the server needs the variable exported or it fails with
+ENOENT at session start. D.49 made that visible: `claude-hai` loads this file
+through `--strict-mcp-config` with `--setting-sources project`, so a box's
+`.claude/settings.local.json` — where the export had been placed on the second
+box — is not read, and the surface's own environment carries neither variable.
+Every `claude-hai` tab on that box started without its memoryfield.
+
+**`${HOME}` is expanded; a variable nested in a default is not.** Measured on
+2026-09-21 by connecting two throwaway servers through `claude -p
+--strict-mcp-config --mcp-config` with no override set: `${HOME}/…` in both
+`command` and `env` connected, `${X:-${HOME}/…}` did not — the first `}` closes
+the outer variable, and `claude mcp list` shows the spawn as `${X}/…}`. So the
+override and a box-independent default cannot both be kept in this file, and
+the override goes. The composition root is `~/Documents/GitHub/hai-os` in every
+systemd unit already (`%h/Documents/GitHub/hai-os`), so the path names no
+constraint that did not already hold.
+
+**The exemption that hid it goes with it.** `test_no_box_specific_paths.py`
+allowed `.mcp.json` on the belief that a command spawned verbatim could only be
+box-independent by being relative. It now sweeps the file like any other.
+`test_agent_config.py` passed on the second box only because the Claude Code
+session running the gate had the per-box export in its environment; run with
+the variables unset it failed, which is how it should have read all along. It
+now also refuses a nested default outright, since that is the obvious way to
+reach for the override again.
+
+**Rejected:** exporting both variables from `hai-surface.service` so tabs
+inherit them. It would fix the tabs and leave every other client — a plain
+`claude` started in this directory, the conductor, a fresh checkout — on the
+author's home, and it adds a second place that has to agree with this file.
+
+**Who:** a friend, 2026-09-21 — "yes fix the .mcp.json defaults".

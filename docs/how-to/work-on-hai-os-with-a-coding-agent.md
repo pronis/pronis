@@ -31,18 +31,21 @@ memoryfield to the agent as three tools: `memory_search`, `memory_read` and
 session in this directory asks you to approve it, and `claude mcp list` shows it
 as `✔ Connected` once you have.
 
-Two paths in the file have defaults for this box and an environment variable in
-front of them, so another machine overrides rather than edits:
+Both paths in the file are written from `${HOME}`, which Claude Code expands,
+so the same file works on every box with nothing to export:
 
-| variable | what it names | default |
-| --- | --- | --- |
-| `HAI_MEMORY_BIN` | the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `…/hai-os/hai-context/.venv/bin/hai-memory` |
-| `HAI_MEMORYFIELD_ROOT` | the pages directory, synced across boxes (D.35) | `…/hai-os/.hai-shared/memoryfield` |
+| what | path |
+| --- | --- |
+| the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `${HOME}/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-memory` |
+| the pages directory, synced across boxes (D.35), passed as `HAI_MEMORYFIELD_ROOT` | `${HOME}/Documents/GitHub/hai-os/.hai-shared/memoryfield` |
 
-Export the ones that differ before starting the agent. An unset variable with no
-default is reported as a warning by `claude mcp list` and the server starts with
-the literal `${VAR}` text, so a server that will not connect is worth checking
-there first.
+That assumes the composition root is `~/Documents/GitHub/hai-os`, which every
+systemd unit already does (`%h/Documents/GitHub/hai-os`), so it is no new
+constraint. There used to be a `HAI_MEMORY_BIN` override in front of the
+command, with one author's home as its default; it cannot be kept alongside
+`${HOME}`, because Claude Code does not expand a variable nested in a `:-`
+default — `${X:-${HOME}/y}` reaches the spawn as `${X}/y}` and the server never
+connects. `claude mcp list` is where to look when one does not.
 
 The disposable vector index is a separate, per-box setting the code itself
 defaults (`HAI_MEMORYFIELD_INDEX_ROOT`, unset by default, falling back to

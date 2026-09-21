@@ -41,6 +41,23 @@ def test_every_declared_server_names_an_executable_that_exists():
         assert os.access(command, os.X_OK), f"{name}: {command} is not an executable on this box"
 
 
+def test_no_default_nests_another_variable():
+    """Claude Code does not expand a `${VAR}` inside a `:-` default: the first
+    `}` closes the outer one, so `${X:-${HOME}/y}` is spawned as `${X}/y}`
+    (measured 2026-09-21 — the server simply never connected). It is the
+    obvious way to keep an override and lose the box-specific default at once,
+    which is why this says so before the next edit tries it."""
+    nested = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*:-[^}]*\$\{")
+    values = []
+    for server in _servers().values():
+        values.append(server["command"])
+        values.extend(server.get("args", []))
+        values.extend(server.get("env", {}).values())
+    assert values, f"{MCP.name} carries no values to check"
+    offenders = [v for v in values if nested.search(v)]
+    assert not offenders, f"a variable nested in a default is never expanded: {offenders}"
+
+
 def test_the_memoryfield_server_is_pointed_at_a_field():
     root = _expand(_servers()["hai-memory"]["env"]["HAI_MEMORYFIELD_ROOT"])
     assert "${" not in root, f"{root} has no default to fall back on"
