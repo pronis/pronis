@@ -63,9 +63,11 @@ What survives is the *list*: `.hai-shared/terminals/sessions.json` keeps every
 session name with its agent's own resume id, and `restore_sessions` brings
 them back when a page next opens the terminal socket. That is a connect-time
 restore, not a startup one — `haictl up` alone leaves tmux empty until
-something connects (measured 2026-09-22; a page with no token has its socket
-closed before the restore runs, so this was verified by reading the connect
-handler, not end to end).
+something connects. Verified end to end on 2026-09-22: a `down` killed
+`hai-claude-1`, and after the next `up` the window's own connect brought it
+back under the same name running `claude --resume <its id>`. A page with no
+token has its socket closed before the restore runs, so a headless check of
+this proves nothing — the window is what exercises it.
 
 This is deliberately *not* `systemctl stop hai.target` — that would propagate
 to every `PartOf=` unit uniformly with no way to order the tmux kill after the

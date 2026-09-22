@@ -316,8 +316,9 @@ def stop_commands() -> list[list[str]]:
     `.hai-shared/terminals/sessions.json` still names every session and its
     agent's own id, and `restore_sessions` runs when a page opens the terminal
     socket (hai-surface `terminal.py`, at the connect handler, not at startup)
-    — so `haictl up` on its own leaves tmux empty until something connects;
-    measured here 2026-09-22. What a kill does cost is whatever an agent was
+    — so `haictl up` on its own leaves tmux empty until something connects.
+    Verified end to end here 2026-09-22: a `down` killed hai-claude-1 and the
+    next `up` brought it back resumed once the window connected. What a kill does cost is whatever an agent was
     mid-turn on, which is why the count is printed first.
 
     tmux is killed *after* hai-surface.service is already stopped: the surface
