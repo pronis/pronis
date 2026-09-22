@@ -69,6 +69,13 @@ back under the same name running `claude --resume <its id>`. A page with no
 token has its socket closed before the restore runs, so a headless check of
 this proves nothing — the window is what exercises it.
 
+What `down` deliberately does *not* stop is `hai-git-sync.timer`. That timer
+is not `PartOf=hai.target` and is not in `STOP_ORDER`: the checkouts should
+stay level with Forgejo whether or not the composition is running, and a box
+with the interface down is exactly the box that has been away and is furthest
+behind. Stopping the sync is its own command — `systemctl --user stop
+hai-git-sync.timer`.
+
 This is deliberately *not* `systemctl stop hai.target` — that would propagate
 to every `PartOf=` unit uniformly with no way to order the tmux kill after the
 surface. The 2026-09-17 incident (memory:

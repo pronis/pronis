@@ -443,6 +443,15 @@ def test_stop_commands_takes_the_surface_down_with_the_rest():
     assert "hai-surface.service" in units
 
 
+def test_stop_commands_leaves_the_git_sync_timer_running():
+    """`down` takes the interface down, not the checkouts' link to Forgejo:
+    hai-git-sync.timer is deliberately not PartOf=hai.target, and a box with
+    the composition stopped is the one furthest behind (owner, 2026-09-22)."""
+    for cmd in haictl.stop_commands():
+        assert "hai-git-sync.timer" not in cmd
+        assert "hai-git-sync.service" not in cmd
+
+
 def test_stop_commands_kills_the_tmux_server_last():
     """After hai-surface is already stopped — it rewrites sessions.json as
     sessions come and go, so a server killed while it is still watching is

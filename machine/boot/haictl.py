@@ -270,6 +270,9 @@ def cmd_start(
 # dependency already gone. Not a `systemctl stop hai.target`: every unit here
 # is `PartOf=hai.target`, so a target stop would propagate to hai-surface.service
 # too and there would be no way to skip just that one (see surface_tmux_at_risk).
+# hai-git-sync.timer is deliberately absent: it is not PartOf=hai.target either
+# (its unit says why), so `down` takes the interface down and leaves the
+# checkouts' fifteen-minute sync with Forgejo running.
 STOP_ORDER: tuple[str, ...] = (
     "hai-senses-activitywatch.service",
     "hai-senses-watchdog.service",
