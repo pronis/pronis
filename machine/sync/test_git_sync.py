@@ -157,6 +157,89 @@ def test_dry_run_changes_nothing(pair):
     assert run(server, "rev-parse", "main") == before
 
 
+def test_notice_reason_classifies_report_lines():
+    """Routine lines (level, fast-forwarded, pushed, no remote, a dry-run
+    'would ...') never match; the rest name the stuck conditions T12 named:
+    dirty, busy (rebase/merge/cherry-pick/index lock), diverged, a failed
+    fetch or push, and a detached HEAD."""
+    cases = {
+        "x: 5 behind but the worktree has changes, skipped": "dirty",
+        "x: 5 behind but a rebase is in progress, skipped": "busy",
+        "x: 5 behind but a merge is in progress, skipped": "busy",
+        "x: 5 behind but a cherry-pick is in progress, skipped": "busy",
+        "x: 5 behind but another git process holds the index, skipped": "busy",
+        "x: diverged, 1 here and 2 there — needs a person, skipped": "diverged",
+        "x: fetch failed (boom), skipped": "fetch-failed",
+        "x: push failed (boom), skipped": "push-failed",
+        "x: detached HEAD, skipped": "detached",
+        "x: level at abc1234": None,
+        "x: fast-forwarded 1 commit(s) to abc1234": None,
+        "x: pushed 1 commit(s)": None,
+        "x: no forgejo remote, skipped": None,
+        "x: would push 1 commit(s)": None,
+        "x: would fast-forward 1 commit(s)": None,
+    }
+    assert cases  # non-empty: the assertions below would vacuously pass otherwise
+    for report, expected in cases.items():
+        assert git_sync.notice_reason(report) == expected, report
+
+
+def _dirty_and_behind(pair, run_, commit_) -> None:
+    """Push a commit from a second clone, then leave `clone`'s worktree dirty
+    — the exact T12 shape: behind, and unable to fast-forward over the edit."""
+    server, clone = pair
+    other = clone.parent / "other"
+    run_(clone.parent, "clone", "--quiet", str(server), str(other))
+    run_(other, "config", "user.email", "t@example.invalid")
+    run_(other, "config", "user.name", "Test")
+    commit_(other, "theirs\n", "theirs")
+    run_(other, "push", "--quiet", "origin", "main")
+    (clone / "file.txt").write_text("mine, not committed\n")
+
+
+def test_main_notifies_once_for_a_notice_worthy_repo(pair, monkeypatch):
+    _, clone = pair
+    _dirty_and_behind(pair, run, commit)
+
+    notified: list[str] = []
+    cleared: list[set[str]] = []
+    monkeypatch.setattr(git_sync.notify, "notice", lambda key, *a, **kw: notified.append(key))
+    monkeypatch.setattr(
+        git_sync.notify, "clear_resolved", lambda active, **kw: cleared.append(set(active))
+    )
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert notified == [f"git_sync:{clone.name}:dirty"]
+    # The still-active key is passed through to housekeeping so a later,
+    # genuinely resolved tick is what prunes it — not this one.
+    assert cleared == [{f"git_sync:{clone.name}:dirty"}]
+
+
+def test_main_does_not_notify_for_a_routine_sync(pair, monkeypatch):
+    _, clone = pair
+    notified: list[str] = []
+    monkeypatch.setattr(git_sync.notify, "notice", lambda key, *a, **kw: notified.append(key))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda active, **kw: None)
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert notified == []
+
+
+def test_dry_run_never_calls_notify_even_when_dirty_and_behind(pair, monkeypatch):
+    """sync() still reports 'worktree has changes' under --dry-run (the dirty
+    check runs before the dry-run branch) — main() must not let that reach
+    notify regardless, so checking on it by hand never fires a notice."""
+    _, clone = pair
+    _dirty_and_behind(pair, run, commit)
+
+    calls: list[str] = []
+    monkeypatch.setattr(git_sync.notify, "notice", lambda *a, **kw: calls.append("notice"))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: calls.append("clear"))
+
+    assert git_sync.main(["--root", str(clone), "--dry-run"]) == 0
+    assert calls == []
+
+
 def test_the_real_composition_is_discovered(tmp_path):
     """Repositories are found, not listed, so a new sidecar is carried the day
     it is cloned rather than the day someone remembers this file."""

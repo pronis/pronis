@@ -16,7 +16,13 @@ What it will do, per repository, on the branch that is already checked out:
 What it will never do, because an unattended process doing any of it is how
 work disappears: commit, merge non-trivially, rebase, reset, checkout a
 different branch, stash, or force a push. Anything it cannot do safely it
-reports and skips, and a skip is not a failure.
+reports and skips, and a skip is not a failure — but a skip that keeps
+repeating is a condition the owner must hear about (T12, see
+`machine/notify.py`): most of `sync()`'s report lines are routine (level,
+fast-forwarded, pushed) and never notify; the rest name a stuck condition —
+diverged, dirty, busy, an unreachable or rejecting remote — and go through
+`notify.notice()`, which speaks once when the condition starts and again
+every few hours while it persists, never on every 15-minute tick.
 
 `EvolveJarvis` is why this only ever touches the current branch: `main` there
 tracks the OpenJarvis upstream and the box works on `evolve`. A sync that
@@ -43,10 +49,44 @@ from pathlib import Path
 #: cloned, and a list here would silently not carry it.
 ROOT = Path(__file__).resolve().parents[2]
 
+sys.path.insert(0, str(ROOT))
+from machine import notify  # noqa: E402 — needs ROOT on sys.path first
+
 #: The remote every checkout is expected to share. A repository without it is
 #: skipped rather than guessed at — a checkout with only a GitHub `origin` is
 #: somebody else's repository that happens to live here.
 REMOTE = "forgejo"
+
+#: Substrings of a `sync()` report line that name a condition the owner must
+#: see, mapped to a short, stable slug used in the notice key — never the
+#: line itself, which carries a commit count that would mint a fresh key
+#: every tick and defeat suppression. Order matters: "behind but" lines match
+#: two entries ("behind but the worktree has changes" also contains "behind
+#: but"), so the more specific reason markers come first. Anything not
+#: matched here (level, fast-forwarded, pushed, no remote, a dry-run
+#: "would ...") is routine and never notifies.
+NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
+    ("worktree has changes", "dirty"),
+    ("rebase is in progress", "busy"),
+    ("merge is in progress", "busy"),
+    ("cherry-pick is in progress", "busy"),
+    ("holds the index", "busy"),
+    ("diverged", "diverged"),
+    ("fetch failed", "fetch-failed"),
+    ("push failed", "push-failed"),
+    ("detached HEAD", "detached"),
+)
+
+
+def notice_reason(report: str) -> str | None:
+    """The slug `report` matches, or None when it is routine. `dry_run` output
+    ("would push ...", "would fast-forward ...") never contains any marker
+    above, so a `--dry-run` call never notifies — checking on it by hand
+    must never itself trigger a notice."""
+    for marker, slug in NOTICE_MARKERS:
+        if marker in report:
+            return slug
+    return None
 
 #: Longest a single git call may take. A fetch against a sleeping laptop hangs
 #: on the TCP connect, and an unattended job that hangs is worse than one that
@@ -188,15 +228,33 @@ def main(argv: list[str] | None = None) -> int:
     probe = next((r for r in found
                   if REMOTE in git(r, "remote", check=False).split()), None)
     if probe is not None and not server_answers(probe):
-        print(f"{REMOTE} is not answering — the server is probably asleep; "
-              f"nothing done", flush=True)
+        line = f"{REMOTE} is not answering — the server is probably asleep; nothing done"
+        print(line, flush=True)
+        if not args.dry_run:
+            notify.notice("git_sync:_server:asleep", "git sync: remote unreachable", line)
         return 0
 
+    # Keys reported this tick — anything reported before and not reported
+    # again this time has resolved, so it is pruned below rather than left to
+    # silently keep escalating from whenever it first happened.
+    active_keys: set[str] = set()
     for repo in found:
         try:
-            print(sync(repo, dry_run=args.dry_run), flush=True)
+            report = sync(repo, dry_run=args.dry_run)
         except (GitError, subprocess.TimeoutExpired) as exc:
-            print(f"{repo.name}: {exc}", flush=True)
+            report = f"{repo.name}: {exc}"
+        print(report, flush=True)
+        if args.dry_run:
+            continue
+        reason = notice_reason(report)
+        if reason is None:
+            continue
+        key = f"git_sync:{repo.name}:{reason}"
+        active_keys.add(key)
+        notify.notice(key, f"git sync: {repo.name} needs a look", report)
+
+    if not args.dry_run:
+        notify.clear_resolved(active_keys, prefix="git_sync:")
     return 0
 
 
