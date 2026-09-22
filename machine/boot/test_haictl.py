@@ -362,3 +362,280 @@ def test_main_routes_start_and_passes_dry_run(monkeypatch):
     monkeypatch.setattr(haictl, "cmd_start", fake_cmd_start)
     assert haictl.main(["start", "--dry-run"]) == 0
     assert seen["dry_run"] is True
+
+
+# ---------------------------------------------------------------------------
+# live_terminal_sessions — what `stop` reports before closing the terminals
+
+
+def _fake_run_tmux(stdout: str = "", returncode: int = 0):
+    class _Result:
+        def __init__(self) -> None:
+            self.stdout = stdout
+            self.returncode = returncode
+
+    def run(cmd, **kwargs):
+        assert cmd[0] == "tmux", f"unexpected command: {cmd}"
+        return _Result()
+
+    return run
+
+
+def test_live_terminal_sessions_counts_what_tmux_lists():
+    run = _fake_run_tmux("hai-claude-1: 1 windows\nhai-claude-2: 1 windows\n")
+    assert haictl.live_terminal_sessions(run=run) == 2
+
+
+def test_live_terminal_sessions_is_zero_with_no_server():
+    # `tmux list-sessions` against a dead socket exits non-zero; that is "none
+    # open", never an error worth failing a stop over.
+    assert haictl.live_terminal_sessions(run=_fake_run_tmux("", returncode=1)) == 0
+
+
+def test_live_terminal_sessions_ignores_blank_lines():
+    assert haictl.live_terminal_sessions(run=_fake_run_tmux("hai-claude-1: 1 windows\n\n")) == 1
+
+
+# ---------------------------------------------------------------------------
+# STOP_ORDER — must actually be the reverse of what the units' After= says
+
+
+def test_stop_order_is_reverse_of_the_units_after_chain():
+    order = list(haictl.STOP_ORDER)
+
+    def stops_before(a, b):
+        return order.index(a) < order.index(b)
+
+    # hai-cockpit After=hai-surface, hai-window After=hai-cockpit
+    assert stops_before("hai-window.service", "hai-cockpit.service")
+    assert stops_before("hai-cockpit.service", "hai-surface.service")
+    # hai-surface After=hai-gateway
+    assert stops_before("hai-surface.service", "hai-gateway.service")
+    # hai-gateway After=hai-llama-server, hai-context
+    assert stops_before("hai-gateway.service", "hai-context.service")
+    assert stops_before("hai-gateway.service", "hai-llama-server.service")
+    # hai-context After=hai-llama-server
+    assert stops_before("hai-context.service", "hai-llama-server.service")
+    # the three senses adapters After=hai-senses
+    for adapter in (
+        "hai-senses-activitywatch.service",
+        "hai-senses-watchdog.service",
+        "hai-senses-dbus-notify.service",
+    ):
+        assert stops_before(adapter, "hai-senses.service")
+
+
+# ---------------------------------------------------------------------------
+# stop_commands
+
+
+def test_stop_commands_is_every_unit_in_reverse_order():
+    commands = haictl.stop_commands()
+    units = [c[-1] for c in commands if c[0] == "systemctl"]
+    assert units, "stop issues no systemctl calls at all"
+    assert units == list(haictl.STOP_ORDER)
+
+
+def test_stop_commands_takes_the_surface_down_with_the_rest():
+    """The terminals are part of the composition (owner, 2026-09-22): `down`
+    is not allowed to quietly leave hai-surface running to spare them."""
+    units = [c[-1] for c in haictl.stop_commands() if c[0] == "systemctl"]
+    assert "hai-surface.service" in units
+
+
+def test_stop_commands_kills_the_tmux_server_last():
+    """After hai-surface is already stopped — it rewrites sessions.json as
+    sessions come and go, so a server killed while it is still watching is
+    recorded as empty and there is nothing left for `up` to restore."""
+    commands = haictl.stop_commands()
+    assert commands[-1] == ["tmux", "-L", haictl.SURFACE_TMUX_SOCKET, "kill-server"]
+    surface = commands.index(["systemctl", "--user", "stop", "hai-surface.service"])
+    assert surface < len(commands) - 1
+
+
+# ---------------------------------------------------------------------------
+# cmd_stop
+
+
+def _fake_run_stop(
+    *, systemctl_returncode: int = 0, systemctl_stderr: str = "", still_active: set[str] | None = None
+):
+    """Records every systemctl call; `is-active` answers from *still_active*
+    so a test can simulate a stop that didn't actually take."""
+    still_active = still_active or set()
+    calls: list[list[str]] = []
+
+    class _Result:
+        def __init__(self, stdout: str = "", returncode: int = 0, stderr: str = "") -> None:
+            self.stdout = stdout
+            self.returncode = returncode
+            self.stderr = stderr
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[0] == "systemctl" and len(cmd) > 2 and cmd[2] == "is-active":
+            unit = cmd[-1]
+            return _Result(stdout="active\n" if unit in still_active else "inactive\n")
+        if cmd[0] == "systemctl" and len(cmd) > 2 and cmd[2] == "stop":
+            return _Result(returncode=systemctl_returncode, stderr=systemctl_stderr)
+        return _Result()
+
+    return run, calls
+
+
+def test_stop_dry_run_executes_nothing(monkeypatch, capsys):
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
+    run, calls = _fake_run_stop()
+    code = haictl.cmd_stop(dry_run=True, run=run)
+    assert code == 0
+    assert "would:" in capsys.readouterr().out
+    assert [c for c in calls if c[:3] == ["systemctl", "--user", "stop"]] == []
+
+
+def test_stop_stops_units_in_reverse_order(monkeypatch):
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
+    monkeypatch.setattr(haictl, "collect", lambda **kwargs: [])
+    run, calls = _fake_run_stop()
+    code = haictl.cmd_stop(dry_run=False, run=run)
+    assert code == 0
+    stop_calls = [c[-1] for c in calls if c[:3] == ["systemctl", "--user", "stop"]]
+    assert stop_calls == list(haictl.STOP_ORDER)
+
+
+def test_stop_failing_systemctl_exits_nonzero_and_prints_stderr(monkeypatch, capsys):
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
+    run, _ = _fake_run_stop(systemctl_returncode=5, systemctl_stderr="Failed to stop unit.\n")
+    code = haictl.cmd_stop(dry_run=False, run=run)
+    assert code == 5
+    assert "Failed to stop unit" in capsys.readouterr().err
+
+
+def test_stop_prints_status_table_after_stopping(monkeypatch, capsys):
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
+    monkeypatch.setattr(
+        haictl,
+        "collect",
+        lambda **kwargs: [{"name": "gateway", "state": "inactive", "detail": "-", "ok": False}],
+    )
+    run, _ = _fake_run_stop()
+    code = haictl.cmd_stop(dry_run=False, run=run)
+    assert code == 0
+    assert "gateway" in capsys.readouterr().out
+
+
+def test_stop_exits_nonzero_when_a_unit_is_still_active_after_stop(monkeypatch, capsys):
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
+    monkeypatch.setattr(haictl, "collect", lambda **kwargs: [])
+    run, _ = _fake_run_stop(still_active={"hai-gateway.service"})
+    code = haictl.cmd_stop(dry_run=False, run=run)
+    assert code == 1
+    assert "hai-gateway.service" in capsys.readouterr().out
+
+
+def test_stop_closes_the_terminals_and_says_how_many(monkeypatch, capsys):
+    """The inverse of what this check used to assert. Leaving hai-surface up to
+    spare the terminals was the agent's design; the owner's is that they go
+    down with everything else (2026-09-22), announced rather than silent."""
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 6)
+    monkeypatch.setattr(haictl, "collect", lambda **kwargs: [])
+    run, calls = _fake_run_stop()
+    code = haictl.cmd_stop(dry_run=False, run=run)
+    assert code == 0
+    stop_calls = [c[-1] for c in calls if c[:3] == ["systemctl", "--user", "stop"]]
+    assert "hai-surface.service" in stop_calls
+    assert ["tmux", "-L", haictl.SURFACE_TMUX_SOCKET, "kill-server"] in calls
+    assert "closing 6 cockpit terminal sessions" in capsys.readouterr().out
+
+
+def test_stop_singular_wording_for_one_session(monkeypatch, capsys):
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 1)
+    monkeypatch.setattr(haictl, "collect", lambda **kwargs: [])
+    run, _ = _fake_run_stop()
+    haictl.cmd_stop(dry_run=False, run=run)
+    assert "closing 1 cockpit terminal session " in capsys.readouterr().out
+
+
+def test_stop_treats_a_unit_that_was_never_installed_as_already_stopped(monkeypatch, capsys):
+    """Measured on this box: hai-llama-embed.service has no symlink, so every
+    `haictl down` exited non-zero on systemd's "Unit ... not loaded" — a unit
+    that does not exist is already in the state stop is asking for."""
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
+    monkeypatch.setattr(haictl, "collect", lambda **kwargs: [])
+    run, _ = _fake_run_stop(
+        systemctl_returncode=5,
+        systemctl_stderr="Failed to stop hai-llama-embed.service: Unit hai-llama-embed.service not loaded.\n",
+    )
+    code = haictl.cmd_stop(dry_run=False, run=run)
+    assert code == 0
+    # Still printed: benign never means hidden.
+    assert "not loaded" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# cmd_restart — down then up, never a raw `systemctl restart hai-surface`
+
+
+def test_cmd_restart_stops_then_starts(monkeypatch):
+    order = []
+    monkeypatch.setattr(haictl, "cmd_stop", lambda **kwargs: order.append("stop") or 0)
+    monkeypatch.setattr(haictl, "cmd_start", lambda **kwargs: order.append("start") or 0)
+    assert haictl.cmd_restart(dry_run=False) == 0
+    assert order == ["stop", "start"]
+
+
+def test_cmd_restart_final_exit_code_is_starts(monkeypatch):
+    monkeypatch.setattr(haictl, "cmd_stop", lambda **kwargs: 1)
+    monkeypatch.setattr(haictl, "cmd_start", lambda **kwargs: 0)
+    assert haictl.cmd_restart(dry_run=False) == 0
+
+
+# ---------------------------------------------------------------------------
+# main — stop/restart routing and the up/down aliases
+
+
+def test_main_routes_stop_and_passes_dry_run(monkeypatch):
+    seen = {}
+
+    def fake_cmd_stop(*, dry_run):
+        seen["dry_run"] = dry_run
+        return 0
+
+    monkeypatch.setattr(haictl, "cmd_stop", fake_cmd_stop)
+    assert haictl.main(["stop", "--dry-run"]) == 0
+    assert seen["dry_run"] is True
+
+
+def test_main_routes_restart(monkeypatch):
+    seen = {}
+
+    def fake_cmd_restart(*, dry_run):
+        seen["dry_run"] = dry_run
+        return 0
+
+    monkeypatch.setattr(haictl, "cmd_restart", fake_cmd_restart)
+    assert haictl.main(["restart"]) == 0
+    assert seen["dry_run"] is False
+
+
+def test_main_up_alias_routes_to_start(monkeypatch):
+    seen = {}
+
+    def fake_cmd_start(*, dry_run):
+        seen["hit"] = True
+        return 0
+
+    monkeypatch.setattr(haictl, "cmd_start", fake_cmd_start)
+    assert haictl.main(["up"]) == 0
+    assert seen.get("hit") is True
+
+
+def test_main_down_alias_routes_to_stop(monkeypatch):
+    seen = {}
+
+    def fake_cmd_stop(*, dry_run):
+        seen["hit"] = True
+        return 0
+
+    monkeypatch.setattr(haictl, "cmd_stop", fake_cmd_stop)
+    assert haictl.main(["down"]) == 0
+    assert seen.get("hit") is True

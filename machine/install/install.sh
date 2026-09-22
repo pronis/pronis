@@ -295,6 +295,27 @@ fi
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
 
+# One command on PATH, matching the header's "one command" promise — a
+# two-line wrapper rather than a symlink because haictl.py's own shebang is
+# plain `env python3` and RULES.md's hai-os python runs under EvolveJarvis's
+# venv. Bypasses run() the same way the cloud key below does: it writes
+# content, not a single command line.
+HAICTL_BIN="$HOME/.local/bin/haictl"
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) note "$HOME/.local/bin is not on PATH — haictl will still be written there; add it to your shell rc yourself, this script never edits one" ;;
+esac
+if [ -f "$HAICTL_BIN" ] && grep -qF "$ROOT/machine/boot/haictl.py" "$HAICTL_BIN" 2>/dev/null; then
+  note "$HAICTL_BIN exists and already points at this checkout — unchanged"
+elif [ "$DRY" = 1 ]; then
+  echo "   would: write $HAICTL_BIN (wrapper to $ROOT/machine/boot/haictl.py under EvolveJarvis's venv)"
+else
+  mkdir -p "$HOME/.local/bin"
+  printf '#!/bin/sh\nexec "%s/EvolveJarvis/.venv/bin/python" "%s/machine/boot/haictl.py" "$@"\n' "$ROOT" "$ROOT" > "$HAICTL_BIN"
+  chmod +x "$HAICTL_BIN"
+  echo "   + wrote $HAICTL_BIN"
+fi
+
 # The one unit this script does enable. Everything else waits for the owner,
 # because starting the composition is their call — but a box whose repositories
 # live on someone else's server is behind from the moment it is built, and a
@@ -566,7 +587,11 @@ fi
 
 echo
 echo "hai-install: done"
-echo "  start:   $ROOT/machine/boot/haictl.py start"
+if command -v haictl >/dev/null 2>&1; then
+  echo "  up:      haictl up   (down/restart/status also work; haictl.py start still does)"
+else
+  echo "  up:      $ROOT/machine/boot/haictl.py start   ($HOME/.local/bin/haictl was written but is not on PATH yet — open a new shell)"
+fi
 echo "  status:  $ROOT/machine/doctor/hai-doctor"
 if [ -n "${PUSH_PROBE:-}" ]; then
   echo "  sync:    enabled — journalctl --user -u hai-git-sync.service -n 20"

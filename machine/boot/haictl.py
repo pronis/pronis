@@ -13,6 +13,15 @@ the `hai-scientist` interview (hai-research), gated on a marker file so it
 shows exactly once; the interview itself is never built or run from here,
 and stays invocable by hand at any time regardless of the marker.
 
+``start``/``stop``/``restart`` (``up``/``down`` alias the first two) bring
+the composition up or down through `hai.target` and, for stop, an explicit
+reverse-of-start unit order (see STOP_ORDER) — never a raw `systemctl
+restart hai-surface.service`, which is what forked the tmux server into that
+unit's cgroup and killed six live terminals with it on 2026-09-17
+(memory: surface-restart-killed-the-terminals). `stop` checks that cgroup
+before touching hai-surface.service and leaves it running, loudly, rather
+than repeat that.
+
 stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
 """
 
@@ -176,10 +185,26 @@ def start_commands(root: Path, *, run: Callable = DEFAULT_RUN) -> list[list[str]
     return commands
 
 
-def run_start_command(cmd: list[str], *, dry_run: bool, run: Callable = DEFAULT_RUN) -> int:
+#: Stderr fragments that mean "already in the state we asked for", not a
+#: failure: systemd says this for a unit whose file was never installed (this
+#: box has no hai-llama-embed.service, so every `down` exited non-zero on it),
+#: and tmux says its own when there is no server left to kill.
+ALREADY_STOPPED = ("not loaded", "no server running", "No such file or directory")
+
+
+def run_systemctl_command(
+    cmd: list[str],
+    *,
+    dry_run: bool,
+    run: Callable = DEFAULT_RUN,
+    benign: tuple[str, ...] = (),
+) -> int:
     """Mirrors install.sh's own run(): the exact command printed either way,
     executed only when this is not a dry run. A failure's stderr is printed
-    verbatim — never re-worded — so systemd's own message reaches the owner."""
+    verbatim — never re-worded — so systemd's own message reaches the owner.
+    Shared by start and stop — both are just a list of systemctl calls.
+    *benign* names stderr fragments that are not failures (see ALREADY_STOPPED);
+    they are still printed, so nothing is hidden, but they do not set the code."""
     rendered = " ".join(cmd)
     if dry_run:
         print(note(f"would: {rendered}"))
@@ -187,7 +212,10 @@ def run_start_command(cmd: list[str], *, dry_run: bool, run: Callable = DEFAULT_
     print(note(f"+ {rendered}"))
     result = run(cmd, capture_output=True, text=True, check=False)
     if result.returncode != 0:
-        sys.stderr.write(result.stderr or "")
+        stderr = result.stderr or ""
+        sys.stderr.write(stderr)
+        if any(fragment in stderr for fragment in benign):
+            return 0
         return result.returncode
     return 0
 
@@ -222,7 +250,7 @@ def cmd_start(
     sleep: Callable = DEFAULT_SLEEP,
 ) -> int:
     for cmd in start_commands(root, run=run):
-        code = run_start_command(cmd, dry_run=dry_run, run=run)
+        code = run_systemctl_command(cmd, dry_run=dry_run, run=run)
         if code != 0:
             return code
     if dry_run:
@@ -234,16 +262,150 @@ def cmd_start(
     return 1 if degraded(rows) else 0
 
 
+# Reverse of the After= chain hai.target and each unit encode (README.md's
+# "Ordering" paragraph, the units themselves): hai-context/hai-gateway/
+# hai-surface/hai-cockpit/hai-window each `After=`/`Wants=` the thing before
+# it here, and the three senses adapters `After=`/`Requires=` hai-senses.
+# Reversed so nothing's Restart=on-failure races the teardown by finding its
+# dependency already gone. Not a `systemctl stop hai.target`: every unit here
+# is `PartOf=hai.target`, so a target stop would propagate to hai-surface.service
+# too and there would be no way to skip just that one (see surface_tmux_at_risk).
+STOP_ORDER: tuple[str, ...] = (
+    "hai-senses-activitywatch.service",
+    "hai-senses-watchdog.service",
+    "hai-senses-dbus-notify.service",
+    "hai-scheduler.timer",
+    "hai-window.service",
+    "hai-cockpit.service",
+    "hai-senses.service",
+    "hai-surface.service",
+    "hai-gateway.service",
+    "hai-context.service",
+    "hai-llama-server.service",
+    "hai-llama-embed.service",
+)
+
+#: hai-surface/src/hai_surface/terminal.py's own TMUX_SOCKET — hai-os python
+#: cannot import that sidecar's venv-only package (RULES.md), so this is
+#: restated, same as background/coder.py and hai-surface/terminals.toml
+#: already restate other cross-repo constants.
+SURFACE_TMUX_SOCKET = "hai"
+
+
+def live_terminal_sessions(*, run: Callable = DEFAULT_RUN) -> int:
+    """How many cockpit terminal sessions the tmux server is holding, 0 if it
+    is not running. Reported by `stop` before it closes them, so a `down` says
+    what it is taking with it rather than doing it silently."""
+    result = run(
+        ["tmux", "-L", SURFACE_TMUX_SOCKET, "list-sessions"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return 0
+    return len([line for line in result.stdout.splitlines() if line.strip()])
+
+
+def stop_commands() -> list[list[str]]:
+    """STOP_ORDER's systemctl calls, then the tmux server itself.
+
+    The terminals are part of the composition, so `down` takes them down with
+    it rather than leaving a tmux server behind the stopped surface. Nothing
+    is lost that opening the cockpit again does not bring back:
+    `.hai-shared/terminals/sessions.json` still names every session and its
+    agent's own id, and `restore_sessions` runs when a page opens the terminal
+    socket (hai-surface `terminal.py`, at the connect handler, not at startup)
+    — so `haictl up` on its own leaves tmux empty until something connects;
+    measured here 2026-09-22. What a kill does cost is whatever an agent was
+    mid-turn on, which is why the count is printed first.
+
+    tmux is killed *after* hai-surface.service is already stopped: the surface
+    rewrites sessions.json as sessions come and go, so a server killed while it
+    is still watching would be recorded as legitimately empty and there would
+    be nothing left to restore.
+    """
+    commands = [["systemctl", "--user", "stop", unit] for unit in STOP_ORDER]
+    commands.append(["tmux", "-L", SURFACE_TMUX_SOCKET, "kill-server"])
+    return commands
+
+
+def cmd_stop(
+    *,
+    dry_run: bool = False,
+    run: Callable = DEFAULT_RUN,
+    urlopen: Callable = DEFAULT_URLOPEN,
+) -> int:
+    live = live_terminal_sessions(run=run)
+    if live:
+        plural = "" if live == 1 else "s"
+        print(note(
+            f"closing {live} cockpit terminal session{plural} with the rest of it — "
+            "each is remembered in .hai-shared/terminals/sessions.json and comes back "
+            "resumed when a cockpit page next connects, not on `up` alone; whatever an "
+            "agent is mid-turn on right now is lost."
+        ))
+    commands = stop_commands()
+    attempted_units = [cmd[-1] for cmd in commands if cmd[0] == "systemctl"]
+    failed = 0
+    for cmd in commands:
+        code = run_systemctl_command(cmd, dry_run=dry_run, run=run, benign=ALREADY_STOPPED)
+        if code != 0:
+            failed = code
+    if dry_run:
+        return 0
+    rows = collect(run=run, urlopen=urlopen)
+    print(render(rows))
+    still_active = [u for u in attempted_units if systemctl_state(u, run=run) == "active"]
+    if still_active:
+        print(note(f"still active after stop: {', '.join(still_active)}"))
+    return failed or (1 if still_active else 0)
+
+
+def cmd_restart(
+    *,
+    dry_run: bool = False,
+    root: Path = DEFAULT_ROOT,
+    run: Callable = DEFAULT_RUN,
+    urlopen: Callable = DEFAULT_URLOPEN,
+    sleep: Callable = DEFAULT_SLEEP,
+) -> int:
+    """Down then up through cmd_stop/cmd_start — never `systemctl restart
+    hai-surface.service` directly, which is the exact command that caused the
+    2026-09-17 incident before its tmux server had a cgroup of its own."""
+    print(note("-- stopping --"))
+    cmd_stop(dry_run=dry_run, run=run, urlopen=urlopen)
+    print(note("-- starting --"))
+    return cmd_start(dry_run=dry_run, root=root, run=run, urlopen=urlopen, sleep=sleep)
+
+
+#: `haictl up`/`haictl down` read better to some fingers than start/stop —
+#: both spellings do the same thing, so this is just which word reaches main().
+ALIASES: dict[str, str] = {"up": "start", "down": "stop"}
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="haictl — HAI OS composition status")
-    parser.add_argument("command", choices=["status", "start"], nargs="?", default="status")
+    parser = argparse.ArgumentParser(description="haictl — HAI OS composition control")
     parser.add_argument(
-        "--dry-run", action="store_true", help="start: print what would run, execute nothing"
+        "command",
+        choices=["status", "start", "stop", "restart", "up", "down"],
+        nargs="?",
+        default="status",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="start/stop/restart: print what would run, execute nothing",
     )
     args = parser.parse_args(argv)
+    command = ALIASES.get(args.command, args.command)
 
-    if args.command == "start":
+    if command == "start":
         return cmd_start(dry_run=args.dry_run)
+    if command == "stop":
+        return cmd_stop(dry_run=args.dry_run)
+    if command == "restart":
+        return cmd_restart(dry_run=args.dry_run)
 
     rows = collect()
     print(render(rows))
@@ -258,19 +420,25 @@ if __name__ == "__main__":
 
 
 __all__ = [
+    "ALIASES",
     "SERVICES",
+    "STOP_ORDER",
     "ServiceCheck",
     "check_service",
+    "cmd_restart",
     "cmd_start",
+    "cmd_stop",
     "collect",
     "degraded",
     "has_forgejo_remote",
     "main",
     "note",
     "render",
-    "run_start_command",
+    "run_systemctl_command",
     "scientist_suggestion",
     "start_commands",
+    "stop_commands",
+    "surface_tmux_at_risk",
     "systemctl_state",
     "probe_health",
     "wait_healthy",

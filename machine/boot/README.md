@@ -32,14 +32,51 @@ machine/boot/install.sh              # symlinks units into ~/.config/systemd/use
 machine/boot/haictl.py start         # enable --now hai.target (+ the sync timer, if wired), then status
 ```
 
+`machine/install/install.sh` (the top-level installer, step 5/6) also writes
+`~/.local/bin/haictl`, a two-line wrapper to this file run under
+EvolveJarvis's venv, so `haictl up|down|restart|status` works from anywhere
+once `~/.local/bin` is on `PATH`.
+
 `install.sh` never enables or starts anything itself — that's the line where
 this stops being "commit as evidence" and starts touching the owner's running
-session. `haictl.py start` is that line: it runs `systemctl --user enable
---now hai.target`, and `hai-git-sync.timer` too when the composition root has
-a `forgejo` remote (nothing to sync otherwise), prints each command before
-running it, and finishes by polling health and printing the same table
-`status` prints — bounded, so a dead service still returns control instead of
-hanging. `--dry-run` prints the commands and executes nothing.
+session. `haictl.py start` (alias `up`) is that line: it runs `systemctl
+--user enable --now hai.target`, and `hai-git-sync.timer` too when the
+composition root has a `forgejo` remote (nothing to sync otherwise), prints
+each command before running it, and finishes by polling health and printing
+the same table `status` prints — bounded, so a dead service still returns
+control instead of hanging. `--dry-run` prints the commands and executes
+nothing (`start`, `stop` and `restart` all take it).
+
+`haictl.py stop` (alias `down`) is the reverse: it stops every unit in
+`STOP_ORDER`, the reverse of the `After=` chain above (senses adapters and
+the window first, `llama-server`/`llama-embed` last), and then kills the
+cockpit's tmux server (`-L hai`). The terminals are part of the composition,
+so `down` takes them down with it rather than leaving a tmux server running
+behind a stopped surface (owner, 2026-09-22). The kill comes *after*
+`hai-surface.service` is already stopped: the surface rewrites
+`sessions.json` as sessions come and go, so a server killed while it is still
+watching would be recorded as legitimately empty and there would be nothing
+left to restore. The count of sessions being closed is printed first, because
+whatever an agent is mid-turn on is genuinely lost.
+
+What survives is the *list*: `.hai-shared/terminals/sessions.json` keeps every
+session name with its agent's own resume id, and `restore_sessions` brings
+them back when a page next opens the terminal socket. That is a connect-time
+restore, not a startup one — `haictl up` alone leaves tmux empty until
+something connects (measured 2026-09-22; a page with no token has its socket
+closed before the restore runs, so this was verified by reading the connect
+handler, not end to end).
+
+This is deliberately *not* `systemctl stop hai.target` — that would propagate
+to every `PartOf=` unit uniformly with no way to order the tmux kill after the
+surface. The 2026-09-17 incident (memory:
+`surface-restart-killed-the-terminals`) was a *restart* silently killing six
+terminals nobody asked to close; an explicit `down` closing them, announced,
+is the opposite case.
+
+`haictl.py restart` (no alias) is `stop` then `start` — never `systemctl
+restart hai-surface.service` directly, which is the exact command the
+2026-09-17 incident ran.
 
 The first `haictl.py status` after install also prints a one-line suggestion
 to run `hai-scientist` (the interview, built in hai-research), gated on
