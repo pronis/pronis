@@ -22,6 +22,13 @@ const spawn = (command, args) => {
   notified.push([command, ...args]);
   return { unref() {} };
 };
+// The surface's seam: refuses, so the notify-send fallback above is what the
+// cases see — except the one case where the live-surface path is the subject.
+const surfaced = [];
+const surface = async (_env, message) => {
+  surfaced.push(message);
+  return name === "ask_unattended_reaches_surface";
+};
 
 /** The owner's hand on a parked row: `armed` while this case is the late-answer
  *  one, and `state` is what he answered, set between the two decides. */
@@ -76,6 +83,7 @@ const cases = {
   ask_nobody_answers: () => [serve({ verdict: parked, states: ["pending"] }), never],
   // Unattended (`omp -p`): omp passes no ui, so the row is announced instead.
   ask_unattended_notifies: () => [serve({ verdict: parked, states: ["pending", "approved"] }), null],
+  ask_unattended_reaches_surface: () => [serve({ verdict: parked, states: ["pending", "approved"] }), null],
   // Two decides in one process, the way a blocked model retries the same call.
   // The row is answered between them, so the retry must resume it rather than
   // park a second one — that resume is the whole reason the wait can be shorter
@@ -121,7 +129,7 @@ if (process.env.HAI_TEST_TMUX_PANE) {
   });
 }
 
-const opts = { env, ui, spawn, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS };
+const opts = { env, ui, spawn, surface, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS };
 const result = await decide(event, opts);
 // A `retry_` case is the same call coming back after its block, in the same
 // process — which is the only place `pendingApprovals` lives.
@@ -129,4 +137,4 @@ const result = await decide(event, opts);
 if (answeredLate.armed) answeredLate.state = "approved";
 const retry = name.startsWith("retry_") ? ((await decide(event, opts)) ?? null) : undefined;
 server?.stop(true);
-console.log(JSON.stringify({ result: result ?? null, retry, hits, notified }));
+console.log(JSON.stringify({ result: result ?? null, retry, hits, notified, surfaced }));
