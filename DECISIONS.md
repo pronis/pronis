@@ -2735,7 +2735,8 @@ author's home, and it adds a second place that has to agree with this file.
 
 **Date:** 2026-09-27 · **Files:** `docs/coding-lane.md` (the design, and the
 page the avatar's library shows), `background/coder.py`, `background/tiers.toml`,
-`background/track_record.py` (planned), `hai-surface/src/hai_surface/library.py`,
+`background/track_record.py`, `hai-surface/src/hai_surface/skills.py`,
+`hai-context` `hai-memory search`, `hai-research` `skill-draft`,
 `background/trust.py`, `machine/policy/omp_hook.js`, EvolveJarvis
 `security/approval_policy.py`
 
@@ -2769,8 +2770,10 @@ in `background/tiers.toml`, so they can be changed without touching code.
 **A drafted skill may run before it is approved, but only in the sandbox.**
 learn-first's staging behind approval (Spec 5) stays: a staged skill runs as a
 trial only inside the unattended coder, under bwrap and the HAI gate (D.45),
-and reaches any other agent only through the owner's Approve, which the
-avatar's library will carry as a Skills tab. Inside the sandbox nothing stops to ask: the
+and reaches any other agent only through the owner's Approve, on the Skills
+tab of the avatar's library. Approve moves the directory out of `staged/`
+itself rather than through hai-research's `Library.approve`, which needs a
+`DECIDER.md` that `~/.agents/skills` does not have. Inside the sandbox nothing stops to ask: the
 engine gained a fourth approval context, `sandboxed`, whose bar (`destructive`
 on every dial but Observer) covers `install` too, and the coder's bwrap run
 sends it through `omp_hook.js`. Calls are still classified and logged.
@@ -2782,6 +2785,18 @@ Spec 5's rule that confidence is an annotation, applied to the lane.
 **The executor under test is Qwen3.8-27B**, reached on OpenRouter as
 `openrouter-selfhost` until the Tiiny serves it (`machine/TIINY.md`); the
 planner stays Claude until an open planner that fits the Tiiny is measured.
+
+**As built (2026-09-27).** The published skills the lane can find are the
+installed plugins' skills, which the memoryfield already pages; searching an
+online registry is deferred. A search with the whole goal ranked unrelated
+skills first for a long goal (measured on the ledger fixture,
+`docs/coding-lane.md`), so the judge's tier first names the kinds of work and
+the memoryfield is searched once per kind. No search score separates a fitting
+skill from a near miss, so the planner reads the descriptions and decides.
+The executor tier carries `thinking = "medium"`, because omp's default sends
+`high`, which Qwen3.8's template refuses. A turn that stops on a promise
+without a tool call is re-prompted by omp's own `unexpectedStopDetection`,
+switched on in the sandbox profile, rather than by code of ours.
 
 **Rejected:** a custom lighter omp prompt for the local model. D.46's reason
 for going harness-free was a 4B model in a 32k window; Qwen3.8 has 262k, and

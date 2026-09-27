@@ -4,8 +4,8 @@ HAI OS can take a coding goal, split it into tasks and have agents carry them
 out with nobody at the keyboard. A strong model plans the work and a cheaper
 model does it, preferably one the owner can run on his own hardware. Every
 run leaves a record behind, so the next plan can see what worked. This page
-describes that lane end to end, including the parts still being built. Each
-section is marked **built** or **planned**.
+describes that lane end to end. Every step below is built; what is not is
+listed under "Not covered yet".
 
 Most of it lives in `background/coder.py` (the runner), `background/tiers.toml`
 (the models it may use) and `hai-research` (research and skill drafting). The
@@ -47,22 +47,46 @@ empty again with that file inline. Clearing the model's memory between steps
 is therefore never a separate operation: a new process starts with an empty
 context.
 
-## 1. Plan — built, extended (planned)
+## 1. Plan — built
 
 `coder.orchestrate` sends the goal to the planner role (`[roles] planner` in
 `tiers.toml`, Claude opus today). The planner reads the repository and replies
 with a JSON plan of one to eight tasks, each with a title, a tier and a
 self-contained instruction.
 
-**Planned:** before planning, the runner searches the memoryfield for the
-goal and hands the planner the skill pages it finds, each with its track-record
-line (below). Each planned task gains two fields:
+Before it plans, the runner searches the memoryfield through `hai-memory
+search` (hai-context's CLI; the runner calls it as a subprocess, so
+`background/` stays on the standard library). The first search uses the goal as
+written and supplies notes: up to five pages that are not skills. Skills are
+searched differently, because a long goal embeds as the average of everything it
+mentions and finds no skill that fits (see "Measured"). The judge's tier (Claude
+haiku today) first names one to four kinds of work the goal involves, described
+as work rather than as the project ("exact decimal arithmetic for money"). Each
+kind is then searched as "skill for: <kind>", and the results are merged in
+turn, so one kind cannot fill the list alone. That call is made only once the
+memory has answered, so no model call is spent on a search that cannot run.
 
-- `skill`: the name of the one skill the executor should follow, or `null`.
+The planner is handed the skills found this way and every skill still staged
+for trial, each with where it came from, its description and its track-record
+line (below). The planner, not a score, decides whether a skill fits: no search
+score separates a fitting skill from a near miss (`help` scored 0.71 for
+"command-line interface with argument parsing" and does not fit;
+`frontend-design` scored 0.64 for "CSS layout that holds at phone width" and
+does). If the search cannot run (the embedder is down, the binary is missing),
+the planner is told so and plans without skills from memory.
+
+Each planned task carries three more fields:
+
 - `class`: a short label for the kind of work (`cockpit-ui`, `python-cli`,
-  `test-fix`), which is what a track record is counted by.
+  `test-fix`), which is what a track record is counted by. It defaults to
+  `general`.
+- `skill`: the name of the one skill the executor should follow, or `null`. A
+  name that is not among those listed sends the plan back once, like an unknown
+  tier.
+- `needs_skill`: `{"name": ..., "docs": [one to three URLs]}` when no listed
+  skill fits and a short one written from the primary documentation would help.
 
-## 2. Verdict — planned
+## 2. Verdict — built
 
 The branch is taken on observables only, never on a model's opinion of its
 own ability. A model's confidence is the least reliable number in the system
@@ -72,12 +96,15 @@ own ability. A model's confidence is the least reliable number in the system
 | --- | --- |
 | trusted | the task runs with it |
 | trial | the task runs with it; the attempt is recorded as a trial run |
-| `null`, and the planner marked the task as needing one | look for a published skill first; if none fits, run hai-research's learn-first to draft one; either way it is staged and runs as a trial |
+| `null`, with `needs_skill` | `hai-research skill-draft` reads the named docs and drafts a skill into `staged/`; the task runs with it as a trial. If the draft fails, the task runs without a skill and the reason is kept on the task (`draft_error`) |
 | `null` | the task runs without a skill |
 
 Finding a published skill beats drafting one: somebody has already used it.
-A drafted skill is written by a model from web pages, which makes it both less
-proven and a path for prompt injection, so it is held to more evidence (below).
+The published skills the lane knows are the installed plugins' skills, which
+the memoryfield already holds a page for, so the planner sees them in the same
+list as the owner's own. A drafted skill is written by a model from web pages,
+which makes it both less proven and a path for prompt injection, so it is held
+to more evidence (below).
 
 A skill that is not yet in the owner's library is staged under
 `~/.agents/skills/staged/`, and it may run **only** inside the sandboxed
@@ -92,12 +119,12 @@ included, so a sandboxed run never stops to ask the owner. The call is still
 classified and logged. Set the bar lower to be asked again; the Observer trust
 dial sets it to `none`.
 
-## 3. Define — built, extended (planned)
+## 3. Define — built
 
-The task prompt (`TASK_PROMPT` in `coder.py`) already carries the whole plan,
-the task, the reports of the tasks before it, and the check to run.
-**Planned:** it also carries the named skill's `SKILL.md` body inline, under a
-heading of its own. The skill travels as text in the instruction rather than
+The task prompt (`TASK_PROMPT` in `coder.py`) carries the whole plan, the task,
+the reports of the tasks before it, and the check to run. When the task names a
+skill, it also carries that skill's `SKILL.md` body inline, frontmatter
+removed and cut at 12,000 characters, under a heading of its own. The skill travels as text in the instruction rather than
 through a harness's own skill loader. The same task therefore runs the same
 way on every runner (`ctx`, `omp`, `claude`), and the lane stays independent
 of any one agent.
@@ -126,9 +153,18 @@ has, so it runs in two places:
   address, not of design.
 
 Qwen3.8 reasons at its highest effort by default and keeps its reasoning across
-turns, which can cost ten times the tokens of Qwen3.6 on the same task. How
-far that effort can be turned down without losing quality is being measured
-(see "Measured").
+turns, which can cost ten times the tokens of Qwen3.6 on the same task. An
+`omp` tier therefore carries a `thinking` field, which the runner passes to omp
+as `--thinking=<level>`; `openrouter-selfhost` sets `medium` (see "Measured").
+Left unset, omp sends its own default, `high`, which Qwen3.8's chat template
+refuses on llama-server.
+
+A small model sometimes ends a turn by announcing what it will do next ("I will
+now run the tests") without calling a tool. omp already retries an empty reply;
+the sandbox profile also turns on its `unexpectedStopDetection`, which asks a
+classifier model (the profile's `smol` role, set to the run's own model) whether
+the turn stopped mid-promise and, if so, prompts it to continue, at most three
+times.
 
 ## 5. Assess — built
 
@@ -138,7 +174,7 @@ attempt is reset away and retried once on the same tier with the reason
 attached, then climbs the ladder (`[roles] ladder`). A clean-up agent reviews
 the whole change at the end.
 
-## 6. Record — planned
+## 6. Record — built
 
 After every attempt the runner appends one JSON line to the usage ledger. No
 model is asked to do it: the write sits in `coder.py`'s task loop, next to the
@@ -161,7 +197,7 @@ append to, so each box writes only its own file and a reader sums them. This is 
 low-weight record. It says an element was used and what happened; on its own
 it decides nothing.
 
-## 7. Promote — planned
+## 7. Promote — built
 
 `background/track_record.py` folds every box's ledger into one state per skill
 and context. A context is the task class, the model and the runner: a skill
@@ -185,8 +221,11 @@ threshold depends on where the skill came from:
 
 **Control runs.** A skill can make a task worse: in SkillsBench, 13 of 87
 tasks scored lower with a skill than without one, and skills a model wrote for
-itself averaged below no skill at all. So one skilled task in five also runs
-once without its skill, marked `"control": true` in the ledger. A skill whose
+itself averaged below no skill at all. So one skilled task in five, starting
+with a skill's first, also runs once without its skill, on the tier the plan
+chose, before the skilled attempt. It is checked and judged like any attempt,
+recorded with `"control": true`, and then undone, so it never reaches the
+repository's history. A skill whose
 passes do not beat its controls in the same context is reported as adding
 nothing, and the page says so.
 
@@ -204,22 +243,35 @@ control_every = 5
 context = ["class", "model", "runner"]
 ```
 
-The fold then rewrites one memoryfield page per skill, marked
-`generated_by: track_record` and replaced whole on every fold, the way
-`skill_seed` replaces its own pages. For example: "frontend-design, class
-cockpit-ui: 4 runs, 3 kept, trusted since 2026-10-02; last failure: judge
-rejected a layout that broke at phone width." Any agent that searches the
-memoryfield for the skill finds its description and its record side by side.
+The fold runs at the end of every orchestrated run (and by hand with
+`python background/track_record.py`). It writes one memoryfield page per skill,
+marked `generated_by: track_record`, with one line per context. For example:
+"frontend-design, class cockpit-ui, model hai/qwen/qwen3.8-27b, runner omp: 4
+runs, 3 kept, trusted; last run failed: judge rejected a layout that broke at
+phone width." Any agent that searches the memoryfield for the skill finds its
+description and its record side by side.
+
 The fold writes page files directly into the pages directory, which the index
-rebuilds itself from, so `background/` stays on the standard library.
+rebuilds itself from, so `background/` stays on the standard library. A page's
+id carries a hash of its content, because the index notices a page only when
+its file appears or disappears; a changed record is therefore a new file, and
+the old one is deleted. Everything on a page comes from the ledger, including
+its date and host (the latest row's), so two boxes folding the same rows write
+identical files and Syncthing has nothing to reconcile. The fold also writes a
+summary for the avatar, `~/.local/state/hai/coder/skills.json`, one per box.
 
-## Approval in the avatar — planned
+## Approval in the avatar — built
 
-Clicking the avatar opens the library (D.31). It gains a **Skills** tab listing
-every skill the lane has used or staged, with its state, its record and where
-it came from. A skill in state *ready* shows an **Approve** button, which moves
-it out of `staged/` through hai-research's `Library.approve`. The lane itself
-never approves anything: a skill reaches other agents only through the owner.
+Clicking the avatar opens the library (D.31). Its **Skills** tab lists every
+skill the lane has used or staged, with its state, its record and where it came
+from. A skill in state *ready* shows an **Approve** button. Approving moves
+`~/.agents/skills/staged/<name>` to `~/.agents/skills/<name>` and refolds, so
+the tab shows the skill as trusted straight away (`hai-surface`
+`src/hai_surface/skills.py`). The move is refused unless the record calls the
+skill ready and no active skill already has its name. It does not go through
+hai-research's `Library.approve`, which needs a `DECIDER.md` that
+`~/.agents/skills` does not have. The lane itself never approves anything: a
+skill reaches other agents only through the owner.
 
 ## Measured
 
@@ -241,10 +293,24 @@ never approves anything: a skill reaches other agents only through the owner.
 - **Qwen3.8's reasoning effort** (one prompt, n=1 per setting). The default
   (the highest effort) spent 10,849 reasoning tokens in 140 s and was the only
   setting whose code had a bug. `medium` spent 1,617 tokens in 59 s, and its
-  code was clean. `medium` is therefore the executor's intended setting, which
-  a tier will carry as a field (planned). On llama-server the chat template
-  accepts only `low`, `medium` and `xhigh`, and raises on `high`. Memoryfield
-  page: `eval: Qwen3.8-27B reasoning effort on one coding prompt`.
+  code was clean. `medium` is therefore the executor tier's `thinking`
+  setting. On llama-server the chat template accepts only `low`, `medium` and
+  `xhigh`, and raises on `high`, which is exactly what omp sends when no level
+  is given (probed against a fake server, omp 18.1.17). Memoryfield page:
+  `eval: Qwen3.8-27B reasoning effort on one coding prompt`.
+- **Finding a skill by the goal** (2026-09-27, the ledger fixture's `TASK.md`).
+  Searched with the whole goal, the "skill for:" query ranked unrelated skills
+  first (`ponytail-debt`, `excalidraw`, all near a score of 0.63). A short
+  description of the kind of work, "test-driven development of a Python command
+  line tool", ranked `test-driven-development` first at 0.78. A long goal
+  embeds as an average of everything it mentions, so the search finds a
+  fitting skill only when the goal is short. The runner therefore searches per
+  kind of work. On the same `TASK.md`, haiku named four kinds in 15 s for
+  $0.012 ("exact decimal arithmetic for money", "JSON file persistence with
+  backward compatibility", "command-line interface with argument parsing",
+  "data filtering and monthly budget reporting"). None of them has a skill in
+  this library, and the search returned near misses (best 0.71), which the
+  planner is left to decline.
 
 ## Not covered yet
 
@@ -256,3 +322,5 @@ never approves anything: a skill reaches other agents only through the owner.
   on the Tiiny is the candidate; the choice waits on a comparison of open
   planners.
 - A fixture hard enough to tell a skill's contribution apart from the model's.
+- Searching an online skills registry. The published skills the lane can find
+  are the installed plugins' only.
