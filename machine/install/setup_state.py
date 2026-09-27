@@ -66,6 +66,7 @@ CONFIG_KEYS: tuple[tuple[str, str], ...] = (
     (r"^policy_decide_endpoint", "the omp-hai launcher blocks every tool call"),
     (r"^policy_write_principals", "the gate panel can read the bar but not change it"),
     (r"^memory_wrap_principals", "the dream tick cannot land its anneal wrap"),
+    (r"^sandboxed", "the coder lane's sandboxed runs ask you about every call"),
     (r"^\[channel\.identity\]", "a stranger and the owner are the same principal"),
 )
 

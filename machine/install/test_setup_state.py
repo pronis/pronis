@@ -66,7 +66,7 @@ def install_everything(root: Path) -> None:
         "[security.approval_policy]", "taint_tracking = true",
         "sink_policy_asks = true", "trust_local_mcp = true", "require_auth = true",
         "policy_decide_endpoint = true", 'policy_write_principals = ["cockpit"]',
-        'memory_wrap_principals = ["scheduler"]',
+        'memory_wrap_principals = ["scheduler"]', 'sandboxed = "destructive"',
     ]))
 
 

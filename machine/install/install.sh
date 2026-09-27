@@ -526,6 +526,16 @@ else
     note "cannot land its anneal wrap. Add this under [security], then restart hai-gateway:"
     note '    memory_wrap_principals = ["scheduler"]'
   fi
+  # A config written before 2026-09-27 has no sandboxed bar, and the engine then
+  # asks about every call the coder lane's bwrap run makes (D.51). The value is
+  # the dial's, taken from the same rendering a fresh config gets.
+  if grep -q '^sandboxed' "$ENGINE_CONFIG" 2>/dev/null; then
+    note "$ENGINE_CONFIG already sets a sandboxed bar — unchanged"
+  else
+    note "$ENGINE_CONFIG sets no sandboxed bar — the coder lane's sandboxed runs ask"
+    note "you about every call. Add this under [security.approval_policy], then restart hai-gateway:"
+    note "    $(printf '%s\n' "$SECURITY_TOML" | grep '^sandboxed')"
+  fi
   if grep -q '^\[channel\.identity\]' "$ENGINE_CONFIG" 2>/dev/null; then
     note "$ENGINE_CONFIG already has a [channel.identity] section — unchanged"
   else
