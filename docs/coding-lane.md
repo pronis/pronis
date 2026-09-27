@@ -320,19 +320,21 @@ id carries a hash of its content, because the index notices a page only when
 its file appears or disappears; a changed record is therefore a new file, and
 the old one is deleted. Everything on a page comes from the ledger, including
 its date and host (the latest row's), so two boxes folding the same rows write
-identical files and Syncthing has nothing to reconcile. The fold also writes a
-summary for the avatar, `~/.local/state/hai/coder/skills.json`, one per box.
+identical files and Syncthing has nothing to reconcile. Each page is filed
+under `coding-lane/skill-trials/` and written for the owner to read cold: where
+the skill came from, what its standing means, a table per context, and the last
+failure. The fold also writes a per-box summary,
+`~/.local/state/hai/coder/skills.json`, which nothing reads any more (D.58).
 
-## Approval in the avatar — built
+## Approval — by hand, from the page
 
-Clicking the avatar opens the library (D.31). Its **Skills** tab lists every
-skill the lane has used or staged, with its state, its record and where it came
-from. A skill in state *ready* shows an **Approve** button. Approving moves
-`~/.agents/skills/staged/<name>` to `~/.agents/skills/<name>` and refolds, so
-the tab shows the skill as trusted straight away (`hai-surface`
-`src/hai_surface/skills.py`). The move is refused unless the record calls the
-skill ready and no active skill already has its name. It does not go through
-hai-research's `Library.approve`, which needs a `DECIDER.md` that
+The owner reads the lane's skills in the memoryfield's Obsidian vault
+(`~/Documents/memoryfield`, folder `this-box/coding-lane/skill-trials`), which
+`hai-memoryfield/vault.py` sets up and `install.sh` runs (D.58). The cockpit's
+Skills tab and its Approve button were removed. A skill in state *ready* says on
+its own page how to approve it: move `~/.agents/skills/staged/<name>` to
+`~/.agents/skills/<name>`, and the next fold calls it trusted. Approving does not
+go through hai-research's `Library.approve`, which needs a `DECIDER.md` that
 `~/.agents/skills` does not have. The lane itself never approves anything: a
 skill reaches other agents only through the owner.
 

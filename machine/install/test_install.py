@@ -9,6 +9,7 @@ engine config, the real ``hai-doctor``.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
@@ -566,3 +567,28 @@ def test_every_sync_keeps_the_repo_s_test_tools(name: str) -> None:
     assert ("dev" in extras) == extra, extras
     group_pytest = any(str(d).startswith("pytest") for d in group)
     assert extra or group_pytest, f"{name} keeps pytest nowhere a sync installs"
+
+
+def test_the_memoryfield_vault_opens_from_the_app_menu_and_reruns_unchanged(tmp_path: Path) -> None:
+    """`hai-memoryfield/vault.py`, which install.sh runs once the checkout is cloned."""
+    script = ROOT / "hai-memoryfield" / "vault.py"
+    if not script.is_file():
+        pytest.skip("hai-memoryfield is not cloned beside this repo")
+    (tmp_path / ".config" / "obsidian").mkdir(parents=True)
+    listing = tmp_path / ".config" / "obsidian" / "obsidian.json"
+    listing.write_text('{"vaults": {"a": {"path": "/elsewhere", "ts": 1}}}')
+    env = {k: v for k, v in os.environ.items() if k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME")}
+    env.update(HOME=str(tmp_path), PATH="/usr/bin:/bin")  # no pgrep hit: Obsidian reads as closed
+    run = [sys.executable, str(script), "--local-pages", str(tmp_path / "local" / "pages")]
+
+    subprocess.run(run, env=env, check=True, capture_output=True)
+    vault = tmp_path / "Documents" / "memoryfield"
+    assert {p.name for p in vault.iterdir()} == {"shared", "skills", "this-box"}
+    assert (vault / "skills").resolve() == ROOT / "hai-memoryfield" / "plugins"
+    paths = [v["path"] for v in json.loads(listing.read_text())["vaults"].values()]
+    assert paths == ["/elsewhere", str(vault)]
+    entry = (tmp_path / ".local" / "share" / "applications" / "hai-memoryfield.desktop").read_text()
+    assert 'Exec=xdg-open "obsidian://open?vault=memoryfield"' in entry
+
+    again = subprocess.run(run, env=env, check=True, capture_output=True, text=True).stdout
+    assert again.count("unchanged") == 5, again

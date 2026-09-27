@@ -3076,3 +3076,39 @@ Two smaller changes came with it:
 
 **Who:** the owner, 2026-09-27, answering the three questions left open in
 D.54: "1. yes, it should. 2. sure. 3. sure".
+
+## D.58 — The memoryfield is read in Obsidian, and the cockpit's Skills tab moved there
+
+**Date:** 2026-09-27 · **Files:** `hai-memoryfield/vault.py`, `machine/install/install.sh`,
+`background/track_record.py`, `hai-surface/` (`cockpit/reader.js`, `cockpit/app.js`,
+`src/hai_surface/gateway.py`, `src/hai_surface/skills.py` removed), `docs/coding-lane.md`
+
+**Reading the memoryfield.** Pages are Markdown with frontmatter in category
+folders, which Obsidian already renders, so no cockpit panel was built for
+them. `vault.py` makes `~/Documents/memoryfield`, a folder of symlinks
+(`shared`, `skills`, `this-box`), registers it in Obsidian's vault list while
+Obsidian is closed, and writes a "Memoryfield" app-menu entry that opens it by
+`obsidian://` URI. The vault sits outside every checkout and outside Syncthing,
+so Obsidian's own settings never reach git or the other box. `install.sh` runs
+it once `hai-memoryfield` is cloned; a collaborator with only a clone runs it
+by hand.
+
+**The Skills tab.** The library's Skills tab showed the coding lane's track
+record under a name that read as "your skills", and without what a reader
+needs to judge it. The fold's pages now carry that: where the skill came from,
+what its standing means, a table per context against its controls, the last
+failure, and how to approve a ready skill. They are filed as
+`coding-lane/skill-trials/skill-trial-<name>-<hash>.md`. The tab, its Approve
+button and `skills.approve` on the gateway were removed.
+
+**Tradeoff.** Approving is now a `mv` the page spells out, rather than a
+button the gateway refused to every principal but the cockpit. What that gate
+guarded was the socket a coding agent can reach; an agent that could already
+move files in `~/.agents/skills` was never stopped by it, so no guarantee is
+lost. The per-box `skills.json` summary is still written and no longer read;
+removing it touches `background/coder.py`, which a peer session had open.
+
+**Who:** the owner, 2026-09-27: "I want a clear shortcut to that obsidian thing
+and also it to be setup automatically for others… just make this be part of
+obsidian view or whatever".
+

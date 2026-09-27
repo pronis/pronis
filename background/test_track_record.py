@@ -90,7 +90,7 @@ def test_two_folds_of_the_same_rows_write_the_same_page_once(tmp_path: Path) -> 
     assert tr.write_pages(tr.fold(rows, RULES, set()), tmp_path) == []
     # A new row replaces the page under a new id; the old one goes.
     second = tr.write_pages(tr.fold(rows + [row(at=at(1))], RULES, set()), tmp_path)
-    assert [p.name for p in tmp_path.iterdir()] == [second[0].name]
+    assert [p.name for p in (tmp_path / tr.CATEGORY).iterdir()] == [second[0].name]
 
 
 def test_a_page_the_fold_did_not_write_is_never_deleted(tmp_path: Path) -> None:
@@ -98,6 +98,23 @@ def test_a_page_the_fold_did_not_write_is_never_deleted(tmp_path: Path) -> None:
     mine.write_text("---\ntitle: \"mine\"\n---\n\nnotes\n")
     tr.write_pages(tr.fold([row()], RULES, set()), tmp_path)
     assert mine.exists()
+
+
+def test_a_page_says_what_its_standing_means_and_how_to_approve_a_ready_skill(tmp_path: Path) -> None:
+    [path] = tr.write_pages(tr.fold([row(source="drafted", at=at(n)) for n in range(3)], RULES, {"s"}), tmp_path)
+    text = path.read_text()
+    assert path.parent == tmp_path / "coding-lane" / "skill-trials"
+    assert 'category: "coding-lane/skill-trials"' in text
+    assert "ready: it passed the 3 run(s)" in text
+    assert "move `~/.agents/skills/staged/s` to `~/.agents/skills/s`" in text
+    assert "| Class | Model | Runner | Runs | Kept |" in text and "| ui | m | omp | 3 | 3 |" in text
+
+
+def test_a_page_filed_before_the_category_is_replaced_not_left_beside_it(tmp_path: Path) -> None:
+    flat = tmp_path / "track-record-s-00000000.md"
+    flat.write_text('---\ngenerated_by: "track_record"\n---\n\nold\n')
+    [path] = tr.write_pages(tr.fold([row()], RULES, set()), tmp_path)
+    assert not flat.exists() and path.exists()
 
 
 def test_the_summary_carries_what_the_skills_tab_shows(tmp_path: Path) -> None:
@@ -113,5 +130,5 @@ def test_main_folds_the_ledger_into_the_pages_and_the_summary(capsys) -> None:
     coder.USAGE.mkdir(parents=True)
     (coder.USAGE / "box.jsonl").write_text(json.dumps(row()) + "\n")
     assert tr.main() == 0
-    assert [p.name.startswith("track-record-s-") for p in coder.PAGES.iterdir()] == [True]
+    assert [p.name.startswith("skill-trial-s-") for p in coder.PAGES.rglob("*.md")] == [True]
     assert json.loads(coder.SKILLS_SUMMARY.read_text())[0]["state"] == "trusted"

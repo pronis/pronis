@@ -192,6 +192,11 @@ fi
 if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
   run "GIT_TERMINAL_PROMPT=0 git clone --quiet --origin forgejo $GIT_BASE/hai-memoryfield.git $REPOS/hai-memoryfield 2>/dev/null || echo '   no hai-memoryfield at $GIT_BASE — learned pages stay on this box'"
 fi
+# The owner reads the memoryfield in Obsidian: a vault of symlinks in
+# ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
+if [ -f "$REPOS/hai-memoryfield/vault.py" ] || [ "$DRY" = 1 ]; then
+  run "python3 $REPOS/hai-memoryfield/vault.py --local-pages ${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}/pages"
+fi
 
 # Whether the server accepts a push from this box is invisible until something
 # pushes, and the first push is the sync timer's, fifteen minutes after everyone

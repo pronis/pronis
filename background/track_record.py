@@ -21,16 +21,18 @@ reported as adding nothing.
 
 What comes out:
 
-- one memoryfield page per skill, `generated_by: track_record`, written straight
-  into the pages directory (the index catches up from disk the next time it
-  opens, D.35). The page id carries a hash of its content, like every page
+- one memoryfield page per skill, `generated_by: track_record`, filed under
+  `pages/coding-lane/skill-trials/` (the index catches up from disk the next
+  time it opens, D.35). The page is the owner's view of the record: he reads
+  it in the memoryfield's Obsidian vault, and it says how to approve a skill
+  that is ready. The page id carries a hash of its content, like every page
   `memory_write` makes, so a changed record is re-embedded rather than served
   under its old vector. Everything on a page is derived from the ledger —
   `written_at` and `host` are the latest row's, never this process's — so two
   boxes folding the same rows write byte-identical files and Syncthing has
   nothing to reconcile;
-- one summary JSON per box (`~/.local/state/hai/coder/skills.json`), which the
-  avatar's Skills tab reads.
+- one summary JSON per box (`~/.local/state/hai/coder/skills.json`). Nothing
+  reads it since the cockpit's Skills tab went to the vault (D.58).
 
 stdlib only, like the rest of `background/`.
 """
@@ -47,6 +49,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 GENERATED_BY = "track_record"
+CATEGORY = "coding-lane/skill-trials"
+SOURCES = {
+    "published": "published, from a marketplace plugin",
+    "curated": "curated, from the owner's own library",
+    "drafted": "drafted by the coding lane itself",
+}
+STANDING = {
+    "trial": "on trial: it has not yet passed the {need} run(s) its source needs, or its last run failed",
+    "ready": "ready: it passed the {need} run(s) a drafted skill needs and waits for the owner's approval",
+    "trusted": "trusted: it passed the {need} run(s) its source needs, and its last run passed",
+}
 STATES = ("trial", "ready", "trusted")
 
 
@@ -86,10 +99,12 @@ class SkillRecord:
     contexts: list[ContextRecord] = field(default_factory=list)
     last_at: str = ""
     last_host: str = ""
+    #: Passes its source needs before it is trusted (`tiers.toml [skills] passes`).
+    need: int = 0
 
     @property
     def state(self) -> str:
-        """The best state any context reached: what the Skills tab leads with."""
+        """The best state any context reached: what the page leads with."""
         return max((c.state for c in self.contexts), key=STATES.index, default="trial")
 
 
@@ -139,7 +154,7 @@ def fold(rows: list[dict], rules, staged: set[str]) -> dict[str, SkillRecord]:
         records[name] = SkillRecord(name, "drafted", True)
     for record in records.values():
         # A source the table does not know is held to the strictest threshold there is.
-        need = rules.passes.get(record.source, max(rules.passes.values()))
+        need = record.need = rules.passes.get(record.source, max(rules.passes.values()))
         for entry in record.contexts:
             if not entry.runs or entry.passes < need or not entry.last_ok:
                 entry.state = "trial"
@@ -161,39 +176,78 @@ def _frontmatter(data: dict) -> str:
 
 
 def render_page(record: SkillRecord) -> tuple[str, str]:
-    """(page id, file text) for one skill."""
+    """(page id, file text) for one skill, written for the owner reading it cold."""
+    skill = record.skill
     lines = [
-        f"Track record of the skill {record.skill} in the coding lane, from the usage ledger "
-        f"of every box. Where it came from: {record.source or 'unknown'}"
-        + (", still staged for the owner's approval." if record.staged else "."),
+        f"How the skill `{skill}` has done in the coding lane, counted from the usage "
+        "ledger of every box. The lane tries a skill on real tasks; a run counts as kept "
+        "when the task's check passed and the judge said keep.",
         "",
+        f"- **Where it came from:** {SOURCES.get(record.source, record.source or 'unknown')}.",
+        f"- **Standing:** {STANDING[record.state].format(need=record.need)}.",
     ]
-    lines += [f"- {entry.line(record.skill)}" for entry in record.contexts] or ["- not run yet"]
+    if record.state == "ready" and record.staged:
+        lines.append(
+            f"- **To approve it**, move `~/.agents/skills/staged/{skill}` to "
+            f"`~/.agents/skills/{skill}`. The next fold then calls it trusted."
+        )
+    if record.contexts:
+        keys = list(record.contexts[0].context)
+        lines += [
+            "",
+            "## By context",
+            "",
+            "A record is kept per context, because a skill proven with one model on one kind "
+            "of task is not thereby proven on another. A control is the same task run once "
+            "without the skill; a skill whose runs do no better than its controls adds nothing "
+            "measured.",
+            "",
+            "| " + " | ".join([*(k.capitalize() for k in keys), "Runs", "Kept",
+                               "Kept without the skill", "Standing"]) + " |",
+            "|" + "---|" * (len(keys) + 4),
+        ]
+        for entry in record.contexts:
+            control = f"{entry.control_passes} of {entry.controls}" if entry.controls else "no control yet"
+            if entry.adds_nothing:
+                control += " (adds nothing measured)"
+            cells = [*(entry.context[k] or "any" for k in keys), str(entry.runs), str(entry.passes),
+                     control, entry.state]
+            lines.append("| " + " | ".join(c.replace("|", "/") for c in cells) + " |")
+        failed = [e for e in record.contexts if e.runs and not e.last_ok]
+        if failed:
+            lines += ["", "## Last failures", ""]
+            lines += [f"- {', '.join(e.context.values())}: {e.last_reason[:300]}" for e in failed]
+    else:
+        lines += ["", "Not run yet."]
     body = "\n".join(lines)
     front = {
-        "title": f"track record: {record.skill}",
+        "title": f"skill trial: {skill}",
         "provenance": "tool_observed",
         "written_at": record.last_at,
         "host": record.last_host,
         "source": GENERATED_BY,
-        "skill_name": record.skill,
+        "skill_name": skill,
+        "category": CATEGORY,
         "generated_by": GENERATED_BY,
     }
     text = f"---\n{_frontmatter(front)}---\n\n{body.strip()}\n"
-    return f"track-record-{_slug(record.skill)}-{hashlib.sha256(text.encode()).hexdigest()[:8]}", text
+    return f"skill-trial-{_slug(skill)}-{hashlib.sha256(text.encode()).hexdigest()[:8]}", text
 
 
 def write_pages(records: dict[str, SkillRecord], pages: Path) -> list[Path]:
     """Replace this fold's pages whole: write what changed, delete what went stale.
-    Returns the files written; an unchanged record writes nothing."""
+    Returns the files written; an unchanged record writes nothing. Stale pages are
+    looked for anywhere under `pages`, so one filed before the category moves."""
     wanted = dict(render_page(r) for r in records.values() if r.contexts)
-    pages.mkdir(parents=True, exist_ok=True)
-    for old in pages.glob("track-record-*.md"):
+    folder = pages / CATEGORY
+    folder.mkdir(parents=True, exist_ok=True)
+    stale = [*pages.rglob("track-record-*.md"), *pages.rglob("skill-trial-*.md")]
+    for old in stale:
         if old.stem not in wanted and f'generated_by: "{GENERATED_BY}"' in old.read_text(encoding="utf-8"):
             old.unlink()
     written = []
     for page_id, text in wanted.items():
-        path = pages / f"{page_id}.md"
+        path = folder / f"{page_id}.md"
         if not path.exists():
             path.write_text(text, encoding="utf-8")
             written.append(path)
