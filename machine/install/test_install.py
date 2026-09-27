@@ -243,9 +243,9 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # exits 1 with "Server dependencies not installed" and hai-gateway.service
     # crash-loops, while every other command in the repo works fine — so the
     # gap only shows on a box nobody ever ran the extra on by hand.
-    assert [c for c in calls if c.startswith("uv sync")] == [
-        "uv sync --locked --python 3.12 --extra server"
-    ] + ["uv sync --locked --python 3.12"] * (len(REPO_NAMES) - 1)
+    syncs = [c for c in calls if c.startswith("uv sync")]
+    assert len(syncs) == len(REPO_NAMES)
+    assert syncs[0] == "uv sync --locked --python 3.12 --extra server --extra dev"
     assert "systemctl --user daemon-reload" in calls
     # No checkout had a remote, so nothing was fetched and nothing was cloned.
     assert "no remote" in first.stdout
@@ -545,3 +545,24 @@ def test_a_fresh_install_sets_the_dial_on_its_own_box(box: dict):
     result = install(box, "--trust", "experimental")
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'dial = "experimental"' in box["dream_toml"].read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", REPO_NAMES)
+def test_every_sync_keeps_the_repo_s_test_tools(name: str) -> None:
+    """A sync removes whatever the named extras leave out, pytest included, so
+    the installer names `dev` exactly where a repo keeps pytest in that extra.
+    A repo whose pyproject has no `dev` extra would make `--extra dev` fail."""
+    pyproject = ROOT / name / "pyproject.toml"
+    if not pyproject.is_file():
+        pytest.skip(f"{name} is not checked out beside this repo")
+    project = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    extra = "dev" in project.get("project", {}).get("optional-dependencies", {})
+    group = project.get("dependency-groups", {}).get("dev", [])
+    extras = subprocess.run(
+        ["bash", "-c", f'source <(sed -n "/^extras_for()/,/^}}/p" "$1"); extras_for {name}',
+         "_", str(INSTALL)],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert ("dev" in extras) == extra, extras
+    group_pytest = any(str(d).startswith("pytest") for d in group)
+    assert extra or group_pytest, f"{name} keeps pytest nowhere a sync installs"

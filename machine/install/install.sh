@@ -41,10 +41,14 @@ hai-voice:main hai-texting:main hai-research:main hai-hands:main"
 # `server` installs, imports and tests fine — and then `jarvis serve` exits 1
 # with "Server dependencies not installed", so hai-gateway.service crash-loops
 # on a box where nobody ever ran the extra by hand (seen 2026-09-08).
+# `dev` holds pytest: a sync without it uninstalls pytest, and every repo's test
+# gate then fails on the next run (seen 2026-09-27). hai-voice keeps pytest in a
+# dependency group, which `uv sync` installs by default, so it names no extra.
 extras_for() {
   case "$1" in
-    EvolveJarvis) echo "--extra server" ;;
-    *) echo "" ;;
+    EvolveJarvis) echo "--extra server --extra dev" ;;
+    hai-voice) echo "" ;;
+    *) echo "--extra dev" ;;
   esac
 }
 

@@ -36,7 +36,9 @@ Six steps, in this order:
    `uv.lock` decides every version, and 3.12 is inside every repo's
    `requires-python` (`HAI_PYTHON` overrides). EvolveJarvis alone gets
    `--extra server`, without which `jarvis serve` exits `Server dependencies not
-   installed.` and `hai-gateway.service` crash-loops.
+   installed.` and `hai-gateway.service` crash-loops. Every repo but hai-voice
+   also gets `--extra dev`, where it keeps pytest: a sync removes whatever the
+   named extras leave out, so without it a re-run strips the test tools.
 4. **tokens** — `~/.config/hai/tokens/<principal>`, one file per caller
    (`gateway`, `surface`, `senses`, `scheduler`, `doctor`, `evals`, `cockpit`),
    64 hex bytes each, mode `0600`, minted once under `umask 077` and never
@@ -268,6 +270,8 @@ real: the token mint, `machine/boot/install.sh`, the engine config, `hai-doctor`
 - an existing engine config is not overwritten
 - a checkout with no `pyproject.toml` stops the sync instead of resolving fresh
 - exactly one `uv sync` carries `--extra server`, and it is EvolveJarvis's
+- each repo's sync names `--extra dev` exactly when its `pyproject.toml` keeps
+  pytest in that extra
 
 The fixtures scrub `XDG_DATA_HOME`, `OPENJARVIS_HOME` and `XDG_CONFIG_HOME`
 along with `HOME`. Without that the suite inherits the real box's XDG vars and
@@ -300,9 +304,9 @@ hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.c
 
 == 3/6  dependencies (uv sync --locked, python 3.12)
    --locked: the committed uv.lock decides every version, never the resolver
-   would: cd …/hai-os/EvolveJarvis && …/uv sync --locked --python 3.12 --extra server
-   would: cd …/hai-os/hai-context   && …/uv sync --locked --python 3.12
-   … (one per remaining sidecar, no extras)
+   would: cd …/hai-os/EvolveJarvis && …/uv sync --locked --python 3.12 --extra server --extra dev
+   would: cd …/hai-os/hai-context   && …/uv sync --locked --python 3.12 --extra dev
+   … (one per remaining sidecar, each with --extra dev but hai-voice)
 
 == 4/6  shared local token
    one secret file, mode 0600, minted once and never rotated by a re-run

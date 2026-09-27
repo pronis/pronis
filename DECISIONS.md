@@ -2955,11 +2955,10 @@ alternatives were rejected. Having `install.sh` merge every missing key on a
 re-run would hand every future key the same silent consent. Leaving it as
 printed notes is what left the other user's box asking about every call.
 
-**Left open.** Turning the dial rewrites `dream.toml` and the cloud caps, but
-never the engine's approval bars. Those are written once, when the config is
-created (or when a key is ticked here). The engine's `/v1/policy/bar` also
-refuses a context whose line is absent from the config, rather than adding
-it. Whether the dial should move the engine's bars is a separate decision.
+**Left open, then decided.** Turning the dial rewrote `dream.toml` and the
+cloud caps, but never the engine's approval bars, and the engine's
+`/v1/policy/bar` refused a context whose line was absent from the config.
+Both were settled the same day in D.57.
 
 **Who:** the owner, 2026-09-27: "make it an option you tick in the dashboard".
 
@@ -3032,3 +3031,48 @@ the rest of the skills as plugins in a form that makes sense, different
 packages"; then "just put it in the memoryfield repo tbh, also memoryfield
 could take this existing classification into account … especially if we want a
 human to look at it at some point, which we do!"
+
+## D.57 — Turning the dial moves the engine's approval bars, and only the cockpit may turn it
+
+**Date:** 2026-09-27 · **Files:** `hai-surface/src/hai_surface/gateway.py`
+(`turn_dial`, `_set_cap`), `hai-surface/src/hai_surface/dial.py` (`BARS`),
+`hai-surface/cockpit/app.js`, `background/test_trust.py`,
+`EvolveJarvis/src/openjarvis/server/approval_routes.py` (`_rewrite_bar`),
+`machine/install/install.sh` (`extras_for`)
+
+The dial is meant to be one question: how much the owner trusts this box to act
+without him. Until now it answered only the money half. The approval bars, which
+decide what the agents may run without asking, were written into the engine
+config once, when the config was created, and never moved again. So a box set
+up on Observer kept Observer's bars after the owner turned the dial up, and its
+sandboxed coder runs kept asking about every call.
+
+**What changed.** A dial click in the cockpit now writes the dial and its caps as
+before, then sets all four engine bars (interactive, autonomous, headless,
+sandboxed) to that dial's values through `POST /v1/policy/bar`, as the cockpit
+principal. The change is live at once and persisted in the engine config.
+hai-surface cannot import `trust.py`, so `dial.py` restates the bar table and
+`background/test_trust.py` pins it, the same way the caps are pinned. If the
+engine refuses a bar, the dial stays turned and the panel names each bar the
+engine kept, and that note stays on the panel until a clean click clears it. An
+engine older than the sandboxed context is the likely cause. A bar the owner set
+by hand on the gate panel is overwritten by the next dial click, which is the
+point of one knob.
+
+Because the dial now loosens a gate, only the `cockpit` principal may turn it
+or set a cap, the same bar as `policy.bar` (D.21). Before this change any
+authenticated socket could, including the metered terminal's child, which holds
+the `surface` token.
+
+Two smaller changes came with it:
+
+- The engine's `/v1/policy/bar` now adds a missing context line inside
+  `[security.approval_policy]`, after that table's last setting, instead of
+  refusing. It still refuses a config with no such table.
+- `install.sh` now syncs every repo with its `dev` extra, where pytest lives.
+  A re-run of the installer had removed pytest from every venv, and every test
+  gate then failed. hai-voice keeps pytest in a dependency group, which a sync
+  installs anyway.
+
+**Who:** the owner, 2026-09-27, answering the three questions left open in
+D.54: "1. yes, it should. 2. sure. 3. sure".

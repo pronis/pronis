@@ -265,3 +265,17 @@ def test_the_surfaces_restated_caps_are_still_this_tables():
         assert surface.PRESETS[dial.value] == budget_for(dial).caps.as_dict(), dial
     assert surface.FIELDS == CloudCaps.FIELDS
     assert surface.MAX_CAP_USD == MAX_CAP_USD
+
+
+def test_the_surfaces_restated_bars_are_still_this_tables():
+    """A dial click sets the engine's bars from `dial.py`'s copy of them."""
+    import importlib.util
+    from dataclasses import asdict
+
+    path = Path(__file__).resolve().parent.parent / "hai-surface/src/hai_surface/dial.py"
+    spec = importlib.util.spec_from_file_location("hai_surface_dial", path)
+    surface = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(surface)
+    assert set(surface.BARS) == {dial.value for dial in Dial}
+    for dial in Dial:
+        assert surface.BARS[dial.value] == asdict(budget_for(dial).approval_bars), dial
