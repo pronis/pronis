@@ -116,6 +116,13 @@ def test_the_argv_carries_the_policy_hook(tmp_path: Path) -> None:
     assert str(coder.HOOK) in " ".join(argv)
 
 
+def test_the_executor_is_handed_no_subagent_web_or_todo_tool(tmp_path: Path) -> None:
+    argv = coder.argv_for("do a thing", tmp_path, 60, tmp_path, binary="omp")
+    tools = set(next(a for a in argv if a.startswith("--tools=")).removeprefix("--tools=").split(","))
+    assert {"read", "edit", "write", "bash"} <= tools
+    assert not {"task", "wait", "web_search", "todo"} & tools
+
+
 def test_the_argv_is_print_mode_against_the_metered_profile(tmp_path: Path) -> None:
     argv = coder.argv_for("do a thing", tmp_path, 60, tmp_path)
     assert "-p" in argv
@@ -620,6 +627,21 @@ def test_a_read_only_claude_run_has_no_tool_that_writes(tmp_path: Path) -> None:
     assert argv[argv.index("--permission-mode") + 1] != "acceptEdits"
 
 
+def test_only_a_run_that_asks_for_the_web_gets_it(tmp_path: Path) -> None:
+    def tools(argv):
+        return set(argv[argv.index("--tools") + 1].split(","))
+
+    def allowed(argv):
+        return set(json.loads(argv[argv.index("--settings") + 1])["permissions"].get("allow", []))
+
+    reader = coder.claude_argv(HAIKU, cwd=tmp_path, read_only=True)
+    planner = coder.claude_argv(HAIKU, cwd=tmp_path, read_only=True, web=True)
+    assert not {"WebSearch", "WebFetch"} & (tools(reader) | allowed(reader))
+    # dontAsk refuses a tool nothing pre-approved, so the web tools are allowed as well as offered.
+    assert {"WebSearch", "WebFetch"} <= tools(planner) & allowed(planner)
+    assert not {"Edit", "Write", "Bash", "NotebookEdit", "Agent", "Task"} & tools(planner)
+
+
 def test_a_claude_child_gets_no_secret_and_stays_on_the_subscription(monkeypatch) -> None:
     monkeypatch.setenv("HAI_TOKEN", "t")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
@@ -751,11 +773,13 @@ def fake_claude(plan: dict, *, act, judge=lambda prompt, cwd: "VERDICT: pass\nWH
     `act(model, prompt, cwd)` does the executor's work on disk and returns its report."""
     calls: list[tuple[str, str]] = []
     prompts: list[str] = []
+    tools: list[str] = []
 
     def runner(argv, **kwargs):
         model = argv[argv.index("--model") + 1]
         prompt, cwd = kwargs["input"], Path(kwargs["cwd"])
         prompts.append(prompt)
+        tools.append(argv[argv.index("--tools") + 1])
         if "You are the planner" in prompt:
             role, said = "plan", json.dumps(plan)
         elif "Name the kinds of work" in prompt:
@@ -771,6 +795,7 @@ def fake_claude(plan: dict, *, act, judge=lambda prompt, cwd: "VERDICT: pass\nWH
 
     runner.calls = calls  # type: ignore[attr-defined]
     runner.prompts = prompts  # type: ignore[attr-defined]
+    runner.tools = tools  # type: ignore[attr-defined]
     return runner
 
 
@@ -1293,6 +1318,9 @@ def test_the_planner_sees_the_skills_found_for_each_kind_of_work(tmp_path: Path,
                                runner=runner, check=[sys.executable, "-c", "pass"])
     # The kinds are named on the judge's tier, before the plan, and recorded on the result.
     assert runner.calls[:2] == [("kinds", "haiku"), ("plan", "opus")]
+    # Only the plan reaches the web: naming kinds and judging a diff read what they are handed.
+    web = ["WebFetch" in t for t in runner.tools]
+    assert web[1] and not web[0] and not any(web[2:])
     assert result.kinds == ["test-driven development of a CLI"]
     assert "skill for: test-driven development of a CLI" in log.read_text().splitlines()
     assert "- tdd (curated;" in runner.prompts[1]

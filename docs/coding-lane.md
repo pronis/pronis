@@ -52,7 +52,10 @@ context.
 `coder.orchestrate` sends the goal to the planner role (`[roles] planner` in
 `tiers.toml`, Claude opus today). The planner reads the repository and replies
 with a JSON plan of one to eight tasks, each with a title, a tier and a
-self-contained instruction.
+self-contained instruction. It is the one step allowed on the web: it runs with
+Read, Grep and Glob plus WebSearch and WebFetch, so it can check a library or an
+API before it writes the tasks. Naming the kinds of work and judging a diff get
+the three read tools only, and no step can edit or run a command.
 
 Before it plans, the runner searches the memoryfield through `hai-memory
 search` (hai-context's CLI; the runner calls it as a subprocess, so
@@ -138,7 +141,12 @@ to heaviest:
   files back. It is the rung for a small model, whose window a harness would
   fill before the task was read (D.46).
 - `omp`: the omp coding agent, routed through hai-context and gated by
-  `machine/policy/omp_hook.js`, inside bwrap.
+  `machine/policy/omp_hook.js`, inside bwrap. It is handed seven of omp's tools
+  by name (read, bash, edit, eval, glob, grep, write). Subagents (`task`,
+  `wait`), the to-do list and web search are left out: the planner has already
+  split the work, and the sandbox has no network. That brings the context omp
+  starts with from about 6,400 tokens to about 4,500 (measured on omp 18.3.4
+  against a fake server that recorded the request).
 - `claude`: Claude Code headless on the owner's subscription, with his
   plugins, hooks and memory switched off.
 

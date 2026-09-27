@@ -186,6 +186,13 @@ BUILTIN_PLUGINS = ("agents-md@builtin", "telemetry@builtin")
 #: to an unattended run by default. `Skill`, `Task` and the web tools stay out.
 EXECUTOR_TOOLS = "Read,Edit,Write,Bash,Grep,Glob"
 READER_TOOLS = "Read,Grep,Glob"
+#: Only the planner's: it may look up a library or an API before it writes the tasks.
+#: Pre-approved as well as offered, because `dontAsk` refuses anything not approved.
+WEB_TOOLS = ("WebSearch", "WebFetch")
+#: omp's executor, by whitelist like `EXECUTOR_TOOLS`. Left out: `task` and `wait`
+#: (subagents; the planner already split the work), `todo` (the task is the list) and
+#: `web_search` (the sandbox has no egress). About 1.5k tokens of schema per turn.
+OMP_TOOLS = "read,bash,edit,eval,glob,grep,write"
 #: Named like a credential, so kept out of a `claude` child. `ANTHROPIC_API_KEY` is the
 #: sharp one: present, it moves the run off the subscription onto paid API billing.
 SECRET_NAME = re.compile(r"TOKEN|SECRET|PASSW|API_KEY|_KEY$|CREDENTIAL", re.IGNORECASE)
@@ -320,6 +327,7 @@ def argv_for(
         "--mode",
         "json",
         "--no-lsp",
+        f"--tools={OMP_TOOLS}",
         f"--hook={hook}",
         "--profile",
         PROFILE,
@@ -818,7 +826,7 @@ def _reopened_paths(cwd: Path) -> list[str]:
     return list(dict.fromkeys(str(p) for p in paths))
 
 
-def claude_settings(cwd: Path, plugins_file: Path | None = None) -> dict:
+def claude_settings(cwd: Path, plugins_file: Path | None = None, *, web: bool = False) -> dict:
     """The settings a `claude` tier runs under: the owner's configuration switched off.
 
     Hooks, plugins, auto-memory and the owner's global instructions all load into a
@@ -837,7 +845,7 @@ def claude_settings(cwd: Path, plugins_file: Path | None = None) -> dict:
         "claudeMdExcludes": [str(home_claude / "CLAUDE.md"), str(home_claude / "rules" / "**")],
         "autoMemoryEnabled": False,
         # The sandbox holds Bash only; Read, Grep and Glob answer to this instead.
-        "permissions": {"blockReadsOutsideWorkingDirectories": True},
+        "permissions": {"blockReadsOutsideWorkingDirectories": True, **({"allow": list(WEB_TOOLS)} if web else {})},
         "sandbox": {
             "enabled": True,
             "autoAllowBashIfSandboxed": True,
@@ -868,7 +876,7 @@ def _claude_binary() -> str:
     return found
 
 
-def claude_argv(tier: Tier, *, cwd: Path, read_only: bool = False) -> list[str]:
+def claude_argv(tier: Tier, *, cwd: Path, read_only: bool = False, web: bool = False) -> list[str]:
     """The prompt is not in here: it goes on stdin, so no instruction is ever parsed
     as a flag and none shows up in `ps`."""
     return [
@@ -880,7 +888,7 @@ def claude_argv(tier: Tier, *, cwd: Path, read_only: bool = False) -> list[str]:
         "stream-json",
         "--verbose",
         "--settings",
-        json.dumps(claude_settings(cwd)),
+        json.dumps(claude_settings(cwd, web=web)),
         # The owner's user settings carry an `env` block that Claude Code injects into
         # the child whatever this process strips: it handed a probe run
         # CONTEXT7_API_KEY (2026-09-15). Plugins still load without user settings,
@@ -895,7 +903,7 @@ def claude_argv(tier: Tier, *, cwd: Path, read_only: bool = False) -> list[str]:
         "dontAsk" if read_only else "acceptEdits",
         *(["--max-budget-usd", f"{tier.max_usd:g}"] if tier.max_usd else []),
         "--tools",
-        READER_TOOLS if read_only else EXECUTOR_TOOLS,
+        ",".join([READER_TOOLS if read_only else EXECUTOR_TOOLS, *(WEB_TOOLS if web else ())]),
     ]
 
 
@@ -964,6 +972,7 @@ def run_claude(
     cwd: Path,
     max_time_s: int = DEFAULT_MAX_TIME_S,
     read_only: bool = False,
+    web: bool = False,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> StepResult:
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -971,7 +980,7 @@ def run_claude(
     started = time.monotonic()
     try:
         proc = runner(
-            claude_argv(tier, cwd=cwd, read_only=read_only),
+            claude_argv(tier, cwd=cwd, read_only=read_only, web=web),
             input=prompt,
             capture_output=True,
             text=True,
@@ -1269,6 +1278,7 @@ def run_tier(
     session_dir: Path,
     max_time_s: int = DEFAULT_MAX_TIME_S,
     read_only: bool = False,
+    web: bool = False,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     runs: Path | None = None,
 ) -> StepResult:
@@ -1277,7 +1287,7 @@ def run_tier(
     Both branches end at `record_run`, because this is the one function every
     lane goes through — `run_levels`, `orchestrate` and the bench arms all call
     it, and a row written anywhere else would miss whichever lane was added
-    next."""
+    next. `web` reaches only a `claude` tier; the other runners have no web tool to offer."""
     if tier.blocked:
         raise CoderError(f"tier {tier.name!r} is blocked: {tier.blocked}")
     if tier.runner == "ctx":
@@ -1293,7 +1303,7 @@ def run_tier(
         return record_run(
             run_claude(
                 tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
-                read_only=read_only, runner=runner,
+                read_only=read_only, web=web, runner=runner,
             ),
             tier,
             path=runs,
@@ -1885,10 +1895,10 @@ def orchestrate(
     result = OrchestraResult(base=git(cwd, "rev-parse", "HEAD").strip())
     check_text = shlex.join(check) if check else "(no check)"
 
-    def run(tier_name: str, prompt: str, *, read_only: bool = False) -> StepResult:
+    def run(tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False) -> StepResult:
         step = run_tier(
             catalogue.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
-            max_time_s=max_time_s, read_only=read_only, runner=runner,
+            max_time_s=max_time_s, read_only=read_only, web=web, runner=runner,
         )
         result.cost_usd += step.cost_usd
         return step
@@ -1918,7 +1928,7 @@ def orchestrate(
         )
         if rejected:
             prompt += f"\n\nYour previous plan was rejected: {rejected}. Reply with a corrected plan."
-        step = run(catalogue.planner, prompt, read_only=True)
+        step = run(catalogue.planner, prompt, read_only=True, web=True)
         result.planning.append(step_dict(step))
         if git(cwd, "status", "--porcelain").strip():
             _undo(cwd, result.base)
