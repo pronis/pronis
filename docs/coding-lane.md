@@ -319,6 +319,20 @@ skill reaches other agents only through the owner.
   "data filtering and monthly budget reporting"). None of them has a skill in
   this library, and the search returned near misses (best 0.71), which the
   planner is left to decline.
+- **The long goal, end to end** (2026-09-27, the whole `TASK.md`, the code
+  before the per-kind search). Opus planned three tasks, named no skill, and
+  Qwen3.8 at `medium` passed each on its first attempt: 21/21 in 30 minutes for
+  $1.02, of which planning was $0.17, the three tasks $0.45 and the clean-up
+  $0.21.
+- **The skill path, end to end** (2026-09-27, a short goal: section 1 of
+  `TASK.md`, "work test-driven"). Haiku named the kinds, the search surfaced
+  `test-driven-development`, and opus named it for the one task (class
+  `python-cli`, state trial). The control run without the skill passed ($0.21,
+  626 s, 29 turns); the run with it passed too ($0.24, 623 s). The inlined skill
+  raised the first turn from 8,638 to 10,999 input tokens. One pass made the
+  curated skill trusted, and its track record says it adds nothing measured,
+  because the control passed as well. The whole run cost $0.77. On this fixture
+  a skill cannot show its worth; a task the executor fails without one can.
 
 ## Not covered yet
 
