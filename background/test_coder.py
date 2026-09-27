@@ -1243,8 +1243,8 @@ def test_a_staged_skill_is_offered_without_memory_and_inlined_after_a_control_ru
         (True, "layout-fix", None), (False, "layout-fix", "trial")]
     # The control was undone: only the skilled attempt and the start are in the history.
     assert coder.git(root, "log", "--format=%s").splitlines()[-2:] == ["task 1: t [haiku]", "start"]
-    # The fold ran at the end: the summary the Skills tab reads names the skill.
-    assert json.loads(coder.SKILLS_SUMMARY.read_text())[0]["skill"] == "layout-fix"
+    # The fold ran at the end: the skill has its trial page.
+    assert [p.name.startswith("skill-trial-layout-fix-") for p in coder.PAGES.rglob("*.md")] == [True]
 
 
 def test_no_control_between_the_every_th_runs(tmp_path: Path, monkeypatch) -> None:

@@ -323,8 +323,7 @@ its date and host (the latest row's), so two boxes folding the same rows write
 identical files and Syncthing has nothing to reconcile. Each page is filed
 under `coding-lane/skill-trials/` and written for the owner to read cold: where
 the skill came from, what its standing means, a table per context, and the last
-failure. The fold also writes a per-box summary,
-`~/.local/state/hai/coder/skills.json`, which nothing reads any more (D.58).
+failure.
 
 ## Approval — by hand, from the page
 

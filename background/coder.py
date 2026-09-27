@@ -153,8 +153,6 @@ REPO = Path(__file__).resolve().parent.parent
 USAGE = REPO / ".hai-shared" / "usage"
 #: The memoryfield's pages, where the fold writes one track-record page per skill.
 PAGES = Path(os.environ.get("HAI_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
-#: The fold's per-box summary, which the avatar's Skills tab reads.
-SKILLS_SUMMARY = Path.home() / ".local" / "state" / "hai" / "coder" / "skills.json"
 #: hai-context's memoryfield CLI, in its own venv: the search needs the embedder, which
 #: this stdlib module cannot import.
 HAI_MEMORY = REPO / "hai-context" / ".venv" / "bin" / "hai-memory"
@@ -2019,11 +2017,8 @@ def fold_ledger(rules: SkillRules) -> dict:
 
 
 def write_track_record(rules: SkillRules) -> list[Path]:
-    """Refold every box's ledger into the pages and this box's summary; the files written."""
-    records = fold_ledger(rules)
-    written = track_record.write_pages(records, PAGES)
-    track_record.write_summary(records, SKILLS_SUMMARY)
-    return written
+    """Refold every box's ledger into the pages; the files written."""
+    return track_record.write_pages(fold_ledger(rules), PAGES)
 
 
 def _control_due(task: TaskRecord, rules: SkillRules) -> bool:

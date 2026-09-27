@@ -3105,8 +3105,7 @@ button and `skills.approve` on the gateway were removed.
 button the gateway refused to every principal but the cockpit. What that gate
 guarded was the socket a coding agent can reach; an agent that could already
 move files in `~/.agents/skills` was never stopped by it, so no guarantee is
-lost. The per-box `skills.json` summary is still written and no longer read;
-removing it touches `background/coder.py`, which a peer session had open.
+lost. The per-box `skills.json` summary the tab read is no longer written.
 
 **Who:** the owner, 2026-09-27: "I want a clear shortcut to that obsidian thing
 and also it to be setup automatically for others… just make this be part of

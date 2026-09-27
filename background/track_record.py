@@ -30,9 +30,7 @@ What comes out:
   under its old vector. Everything on a page is derived from the ledger —
   `written_at` and `host` are the latest row's, never this process's — so two
   boxes folding the same rows write byte-identical files and Syncthing has
-  nothing to reconcile;
-- one summary JSON per box (`~/.local/state/hai/coder/skills.json`). Nothing
-  reads it since the cockpit's Skills tab went to the vault (D.58).
+  nothing to reconcile.
 
 stdlib only, like the rest of `background/`.
 """
@@ -43,7 +41,7 @@ import hashlib
 import json
 import re
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -254,29 +252,17 @@ def write_pages(records: dict[str, SkillRecord], pages: Path) -> list[Path]:
     return written
 
 
-def write_summary(records: dict[str, SkillRecord], path: Path) -> None:
-    summary = [
-        {**asdict(r), "state": r.state, "lines": [c.line(r.skill) for c in r.contexts]}
-        for r in records.values()
-    ]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(summary, indent=1), encoding="utf-8")
-    tmp.replace(path)
-
-
 def staged_names(roots) -> set[str]:
     """The skills sitting in a `drafted` root (`coder.SKILL_ROOTS`), waiting for the owner."""
     return {p.parent.name for root, source in roots if source == "drafted" for p in root.glob("*/SKILL.md")}
 
 
 def main() -> int:
-    """Fold every box's ledger with the shipped rules; write the pages and the summary."""
+    """Fold every box's ledger with the shipped rules and write the pages."""
     import coder
 
     records = fold(load_rows(coder.USAGE), coder.load_catalogue().skills, staged_names(coder.SKILL_ROOTS))
     written = write_pages(records, coder.PAGES)
-    write_summary(records, coder.SKILLS_SUMMARY)
     print(json.dumps({"skills": len(records), "pages_written": [p.name for p in written]}))
     return 0
 

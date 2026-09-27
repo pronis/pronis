@@ -117,18 +117,9 @@ def test_a_page_filed_before_the_category_is_replaced_not_left_beside_it(tmp_pat
     assert not flat.exists() and path.exists()
 
 
-def test_the_summary_carries_what_the_skills_tab_shows(tmp_path: Path) -> None:
-    path = tmp_path / "skills.json"
-    tr.write_summary(tr.fold([row(source="drafted")] * 3, RULES, {"s"}), path)
-    [entry] = json.loads(path.read_text())
-    assert entry["skill"] == "s" and entry["state"] == "ready" and entry["staged"]
-    assert entry["lines"] and entry["source"] == "drafted"
-
-
-def test_main_folds_the_ledger_into_the_pages_and_the_summary(capsys) -> None:
+def test_main_folds_the_ledger_into_the_pages(capsys) -> None:
     # conftest points every one of these at a temp path.
     coder.USAGE.mkdir(parents=True)
     (coder.USAGE / "box.jsonl").write_text(json.dumps(row()) + "\n")
     assert tr.main() == 0
     assert [p.name.startswith("skill-trial-s-") for p in coder.PAGES.rglob("*.md")] == [True]
-    assert json.loads(coder.SKILLS_SUMMARY.read_text())[0]["state"] == "trusted"
