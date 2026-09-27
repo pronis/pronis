@@ -2,7 +2,7 @@
 
 Two jobs. The first is the check itself, run against a fake root and a fake
 home so a box mid-build and a finished one are both reachable from a test. The
-second is the pin: every constant here is a restatement of one in `install.sh`,
+second is the pin: every list here is a restatement of one in `install.sh`,
 and a restatement that drifts turns the banner into a confident lie — so each
 list is read back out of the script it came from.
 """
@@ -60,14 +60,11 @@ def install_everything(root: Path) -> None:
         (units / unit.name).symlink_to(unit)
     config = Path(setup_state.os.environ["OPENJARVIS_HOME"]) / "config.toml"
     config.parent.mkdir(parents=True)
-    config.write_text("\n".join([
-        '[engine.llamacpp]', 'host = "http://127.0.0.1:18701"',
-        "[tools]", "[plugins]", "[channel]", "[channel.identity]", "[analytics]",
-        "[security.approval_policy]", "taint_tracking = true",
-        "sink_policy_asks = true", "trust_local_mcp = true", "require_auth = true",
-        "policy_decide_endpoint = true", 'policy_write_principals = ["cockpit"]',
-        'memory_wrap_principals = ["scheduler"]', 'sandboxed = "destructive"',
-    ]))
+    # Every key the setup card could add, added the way it adds them.
+    text = ""
+    for key in setup_state.engine_config.keys(setup_state.engine_config.Dial.ASSISTANT):
+        text = setup_state.engine_config.add(text, key, "test")
+    config.write_text(text)
 
 
 def test_an_empty_box_is_not_done(box):
@@ -102,6 +99,8 @@ def test_a_config_missing_one_section_is_not_done(box):
     state = setup_state.read(str(box))
     engine = next(s for s in state["steps"] if s["id"] == "engine")
     assert engine["missing"] == ["require_auth"]
+    # The same key, as the option the setup card ticks.
+    assert [o["id"] for o in engine["options"]] == ["require_auth"]
     # The cost, not the pattern: the banner says what an absent line buys.
     assert "answer an approval" in engine["detail"]
     assert state["done"] is False
@@ -116,16 +115,6 @@ def test_the_script_runs_and_prints_one_json_object():
 
 
 # -- the pin ----------------------------------------------------------------
-
-
-def test_every_config_section_install_sh_checks_is_checked_here():
-    """`install.sh`'s own greps over an existing engine config, one for one."""
-    # Only the greps against the engine config: the script greps other files
-    # too (the omp profile for its model id), and those are not config sections.
-    pin = re.compile(r"""grep -q '([^']+)' "\$ENGINE_CONFIG\"""")
-    patterns = pin.findall(INSTALL_SH.read_text())
-    assert patterns, "install.sh's grep line shape changed — this pin reads nothing"
-    assert [p for p, _ in setup_state.CONFIG_KEYS] == patterns
 
 
 def test_the_principals_and_repos_are_install_sh_s_own():

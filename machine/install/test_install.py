@@ -260,7 +260,15 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
         assert f"{tokens_dir / principal} exists and is non-empty — unchanged" in second.stdout
         assert (tokens_dir / principal).read_text(encoding="utf-8") == secrets[principal]
     assert f"{token} exists and is non-empty — unchanged" in second.stdout
-    assert f"{config} already points the engine at http://127.0.0.1:18701 — unchanged" in second.stdout
+    assert f"{config} sets proxy — unchanged" in second.stdout
+    # A fresh config is a finished one: nothing the setup card could offer to add.
+    sys.path.insert(0, str(ROOT / "machine/install"))
+    try:
+        import engine_config
+    finally:
+        sys.path.pop(0)
+    written = config.read_text(encoding="utf-8")
+    assert [k.id for k in engine_config.missing(written, engine_config.Dial.ASSISTANT)] == []
     assert token.read_text(encoding="utf-8") == secret
 
 
@@ -328,8 +336,8 @@ def test_an_existing_config_with_no_tools_section_says_what_is_unreachable(
     assert result.returncode == 0, result.stdout + result.stderr
     # Silence here is what left the tools registered and unreachable on this box,
     # so the note has to name the consequence, not just print the section header.
-    assert "has no [tools] section" in result.stdout
-    assert "registered but never reachable" in result.stdout
+    assert "lacks tools" in result.stdout
+    assert "registered but never offered to the agent" in result.stdout
 
 
 def test_existing_engine_config_is_never_overwritten(box: dict) -> None:
@@ -465,30 +473,37 @@ def test_an_empty_answer_leaves_the_lane_unconfigured_but_the_file_loadable(box:
 def test_every_security_setting_written_is_also_checked_on_an_existing_config():
     """T01's actual failure: the installer refuses to rewrite a config it did not
     create, so on an already-installed box the only thing standing between the
-    owner and an unset control is a `grep` in the else-branch. A config written
-    before 2026-09-08 had `[security.approval_policy]` and nothing else, and the
-    one check that existed passed while the box ran with taint tracking off for
-    two days.
+    owner and an unset control is the check of an existing config. A config
+    written before 2026-09-08 had `[security.approval_policy]` and nothing else,
+    and the one check that existed passed while the box ran with taint tracking
+    off for two days.
 
-    So: whatever `security_toml` writes under `[security]`, this branch must look
-    for. Anchored on the emitted TOML rather than a hand-kept list, because a
-    hand-kept list is the thing that went stale.
+    So: every key `security_toml` writes, in every table, is a line some key of
+    `engine_config`'s table supplies — the table the installer's notes, the
+    setup card and its apply all read. Anchored on the emitted TOML rather than
+    a hand-kept list, because a hand-kept list is the thing that went stale.
     """
-    sys.path.insert(0, str(ROOT / "background"))
+    sys.path[:0] = [str(ROOT / "machine/install"), str(ROOT / "background")]
     try:
-        from trust import Dial, security_toml
+        import engine_config
+        from trust import security_toml
     finally:
-        sys.path.pop(0)
+        del sys.path[:2]
 
-    written = tomllib.loads(security_toml(Dial.PARTNER))["security"]
-    scalars = sorted(k for k, v in written.items() if not isinstance(v, dict))
-    assert scalars, "security_toml emits no scalar under [security] — the check below is vacuous"
-
-    script = INSTALL.read_text(encoding="utf-8")
-    for key in scalars:
-        assert f"'^{key}'" in script, (
-            f"security_toml writes security.{key}, but install.sh never greps an existing"
-            f" config for it — an already-installed box would run without it, unwarned"
+    for dial in engine_config.Dial:
+        written = tomllib.loads(security_toml(dial))
+        supplied = {(k.table, name) for k in engine_config.keys(dial) for name in k.lines}
+        emitted = set()
+        for table, body in (("security", written["security"]),
+                            *((f"security.{n}", v) for n, v in written["security"].items()
+                              if isinstance(v, dict)),
+                            ("acp.permissions", written["acp"]["permissions"]),
+                            ("channel.identity", written["channel"]["identity"])):
+            emitted |= {(table, name) for name, v in body.items() if not isinstance(v, dict)}
+        assert emitted, "security_toml emits nothing — the check below is vacuous"
+        assert emitted <= supplied, (
+            f"security_toml writes {sorted(emitted - supplied)}, but engine_config never"
+            f" checks an existing config for it — an already-installed box would run without it"
         )
 
 

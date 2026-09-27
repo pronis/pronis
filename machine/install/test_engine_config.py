@@ -1,0 +1,144 @@
+"""The setup card's apply: an existing config gains only the keys ticked.
+
+Run against configs in the shapes old boxes actually carry — one written before
+the sandboxed bar existed, one whose `[security]` is only implied by a subtable,
+one pointed at the engine's own default host — because the apply is what the
+installer refused to do for fear of a hand-edited file, and those are the files.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import tomllib
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import engine_config  # noqa: E402
+from engine_config import ConfigError, Dial  # noqa: E402
+
+INSTALL_SH = Path(__file__).resolve().parent / "install.sh"
+NOW = datetime(2026, 9, 27, 20, 0, 0)
+
+#: A box installed before 2026-09-27: every key but the sandboxed bar.
+BEFORE_SANDBOXED = """\
+# the owner's own note, which must survive
+[engine.llamacpp]
+host = "http://127.0.0.1:18701"
+
+[security]
+taint_tracking = true
+trust_local_mcp = true
+sink_policy_asks = true
+require_auth = true
+policy_decide_endpoint = true
+policy_write_principals = ["cockpit"]
+memory_wrap_principals = ["scheduler"]
+
+[security.approval_policy]
+enabled = true
+interactive = "write"
+autonomous = "network"
+headless = "read"
+# a trailing comment that belongs to the next table
+
+[acp.permissions]
+enabled = true
+context = "autonomous"
+
+[tools]
+enabled = ["think"]
+[plugins]
+modules = []
+[channel]
+enabled = true
+[analytics]
+enabled = false
+[channel.identity]
+enabled = true
+owner = []
+trusted = []
+"""
+
+
+def test_an_old_config_lacks_only_the_sandboxed_bar():
+    assert [k.id for k in engine_config.missing(BEFORE_SANDBOXED, Dial.PARTNER)] == ["sandboxed"]
+
+
+def test_apply_adds_the_bar_inside_its_table_and_keeps_everything_else(tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text(BEFORE_SANDBOXED)
+    result = engine_config.apply(["sandboxed"], path=config, dial=Dial.PARTNER, now=NOW)
+
+    text = config.read_text()
+    parsed = tomllib.loads(text)
+    assert parsed["security"]["approval_policy"]["sandboxed"] == "destructive"
+    assert engine_config.missing(text, Dial.PARTNER) == []
+    # Line-level: the original is a subsequence of the result, comments and all.
+    assert [line for line in text.splitlines() if line in BEFORE_SANDBOXED.splitlines()] \
+        == BEFORE_SANDBOXED.splitlines()
+    # Inserted after the table's last setting, not after the next table's comment.
+    lines = text.splitlines()
+    assert lines.index('sandboxed = "destructive"') < lines.index(
+        "# a trailing comment that belongs to the next table")
+    assert Path(result["backup"]).read_text() == BEFORE_SANDBOXED
+    assert result["applied"] == ["sandboxed"]
+
+
+def test_the_observer_dial_adds_its_own_bar(tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text(BEFORE_SANDBOXED)
+    engine_config.apply(["sandboxed"], path=config, dial=Dial.OBSERVER, now=NOW)
+    assert tomllib.loads(config.read_text())["security"]["approval_policy"]["sandboxed"] == "none"
+
+
+@pytest.mark.parametrize("ids, reason", [
+    (["sandboxed", "nonsense"], "unknown key nonsense"),
+    (["require_auth"], "already set"),
+    ([], "no key named"),
+])
+def test_a_refused_apply_writes_nothing(tmp_path, ids, reason):
+    config = tmp_path / "config.toml"
+    config.write_text(BEFORE_SANDBOXED)
+    with pytest.raises(ConfigError, match=reason):
+        engine_config.apply(ids, path=config, dial=Dial.PARTNER, now=NOW)
+    assert config.read_text() == BEFORE_SANDBOXED
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["config.toml"]
+
+
+def test_an_implied_table_gets_its_own_header(tmp_path):
+    """`[security.approval_policy]` alone makes `security` exist with no header of
+    its own; a key under `[security]` then needs one, appended at the end."""
+    config = tmp_path / "config.toml"
+    config.write_text('[security.approval_policy]\nenabled = true\nsandboxed = "none"\n')
+    engine_config.apply(["taint_tracking", "require_auth"], path=config, dial=Dial.PARTNER, now=NOW)
+    text = config.read_text()
+    assert text.count("[security]") == 1
+    security = tomllib.loads(text)["security"]
+    assert security["taint_tracking"] is True and security["require_auth"] is True
+
+
+def test_the_wrong_host_is_replaced_not_duplicated(tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text('[engine.llamacpp]\nhost = "http://127.0.0.1:8080"\n')
+    engine_config.apply(["proxy"], path=config, dial=Dial.PARTNER, now=NOW)
+    assert tomllib.loads(config.read_text())["engine"]["llamacpp"]["host"] == engine_config.PROXY
+
+
+def test_a_config_that_does_not_parse_is_refused(tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text("[security\n")
+    with pytest.raises(ConfigError, match="not valid TOML"):
+        engine_config.apply(["sandboxed"], path=config, dial=Dial.PARTNER, now=NOW)
+
+
+def test_the_values_are_install_sh_s_own():
+    text = INSTALL_SH.read_text()
+    for name in ("PROXY", "ENABLED_TOOLS", "PLUGIN_MODULES"):
+        found = re.search(rf"""^{name}=(["'])(.+)\1$""", text, re.MULTILINE)
+        assert found, f"install.sh no longer sets {name} on one line — this pin reads nothing"
+        assert found.group(2) == getattr(engine_config, name), name

@@ -53,8 +53,9 @@ Six steps, in this order:
 5. **units + engine config** — `machine/boot/install.sh` (D4's twelve units,
    symlinked, `daemon-reload`), then OpenJarvis's config file with the
    `[engine.llamacpp] host` of hai-context (`:18701`), from B6's example. An
-   existing config that already names the proxy is left unchanged; one that
-   does not is **never overwritten** — the two lines to add are printed instead.
+   existing config is **never overwritten**: for every key it lacks, the lines
+   to add are printed instead (`engine_config.py notes`), and the cockpit's
+   setup card can add the ones the owner ticks (see below).
 
    **Which config file** is not a constant. OpenJarvis resolves it
    `$OPENJARVIS_HOME > $XDG_DATA_HOME/openjarvis > ~/.openjarvis`, so a box that
@@ -136,17 +137,52 @@ machine/install/setup_state.py     # one JSON object: {"done": …, "steps": [..
 ```
 
 The same six steps, graded off disk: the checkouts, their venvs, the
-per-principal tokens, the units, every section of the engine config this script
-greps for, and the model backend. Nothing is started and nothing is probed, so
+per-principal tokens, the units, every key of the engine config in
+`engine_config.py`'s table, and the model backend. Nothing is started and nothing is probed, so
 it answers with the whole composition down — which is the box that needs
 telling. `done` ignores the model backend, because a re-run never installs one.
 
-It restates this script's `REPO_LIST`, `PRINCIPALS` and config greps rather than
-parsing the shell, and `test_setup_state.py` reads all three back out of
-`install.sh` so a drift fails there instead of turning the cockpit's banner into
-a confident lie. The cockpit is its one caller today: `hai-surface` spawns it
+It restates this script's `REPO_LIST` and `PRINCIPALS` rather than parsing the
+shell, and `test_setup_state.py` reads both back out of `install.sh` so a drift
+fails there instead of turning the cockpit's banner into a confident lie. The
+cockpit is its one caller today: `hai-surface` spawns it
 (`src/hai_surface/setup.py`) and the header banner offers the button that
 re-runs the installer in a terminal tab.
+
+## Adding what an existing engine config lacks — `engine_config.py`
+
+A box installed before a key existed keeps running without it, because the
+installer never edits a config it did not just create: the file may carry the
+owner's own edits. The sandboxed approval bar (2026-09-27) is the usual case.
+Without it, every call a confined coder run makes is put to the owner.
+
+`engine_config.py` is the one table of those keys: which table each belongs
+in, the lines that supply it and what its absence costs. The approval bars come
+from the dial `dream.toml` has lit (`background/trust.py`). Three callers read
+the table: this script's notes, `setup_state.py`'s grade, and the cockpit.
+
+```sh
+machine/install/engine_config.py missing            # the absent keys, as JSON
+machine/install/engine_config.py notes              # what install.sh prints
+machine/install/engine_config.py apply sandboxed --restart
+```
+
+On the cockpit, the setup card lists each absent key with a tick box, and
+**Add ticked** runs `apply` for exactly the ticked ones, from the cockpit's own
+socket only. An apply:
+
+- copies the config to `config.toml.bak-<timestamp>` first;
+- replaces a setting the table already has, adds the rest after its table's
+  last setting, or appends the table whole, with a comment naming the date and
+  the cost it fixes; every other line and comment is kept;
+- re-parses the result and refuses to write a file in which a ticked key is
+  still missing, and refuses a key that is unknown or already set;
+- with `--restart`, queues `systemctl --user try-restart hai-gateway.service`,
+  since the engine reads its config once. A stopped gateway stays stopped.
+
+`test_engine_config.py` runs it against the shapes old boxes carry: one
+written before the sandboxed bar, one whose `[security]` exists only through a
+subtable, and one pointed at the engine's default host.
 
 ## The interfaces, and what starts them
 

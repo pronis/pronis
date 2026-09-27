@@ -20,17 +20,19 @@ install (`model-backend.sh`, its seventh step).
 
 A re-run fixes a missing token, a missing unit and a missing venv. It does
 **not** edit an engine config that already exists: install.sh prints the lines
-to add and changes nothing. So a config row here names the section it wants,
-and the terminal that re-runs the installer is where the rest is printed.
+to add and changes nothing. So the config row names each absent key as an
+option (`engine_config.py` holds the table), and the setup card adds the keys
+the owner ticks.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 from datetime import UTC, datetime
 from pathlib import Path
+
+import engine_config
 
 #: The composition root: this file's own checkout, the way `install.sh` takes
 #: `$ROOT` from its own location rather than from a path written down anywhere.
@@ -47,27 +49,6 @@ REPOS = (
 PRINCIPALS = (
     "gateway", "surface", "senses", "scheduler", "doctor",
     "evals", "cockpit", "research", "claude-code",
-)
-
-#: Every section and key install.sh greps an existing engine config for, in its
-#: order, as (pattern, what it buys when it is missing). A `^` here is the same
-#: anchor its `grep -q '^\\[tools\\]'` uses.
-CONFIG_KEYS: tuple[tuple[str, str], ...] = (
-    (r"18701", "the engine still talks to its own default, not hai-context"),
-    (r"^\[tools\]", "the agent is offered the engine's default three tools only"),
-    (r"^\[plugins\]", "no sidecar registers with the engine"),
-    (r"^\[channel\]", "the senses queue never drains"),
-    (r"^\[analytics\]", "upstream's usage analytics stay on"),
-    (r"^\[security\.approval_policy\]", "no approval bars: the dial decides nothing"),
-    (r"^taint_tracking", "external content is not stamped"),
-    (r"^sink_policy_asks", "a sink-policy hit is refused rather than put to you"),
-    (r"^trust_local_mcp", "every MCP result counts as external"),
-    (r"^require_auth", "any local process can answer an approval"),
-    (r"^policy_decide_endpoint", "the omp-hai launcher blocks every tool call"),
-    (r"^policy_write_principals", "the gate panel can read the bar but not change it"),
-    (r"^memory_wrap_principals", "the dream tick cannot land its anneal wrap"),
-    (r"^sandboxed", "the coder lane's sandboxed runs ask you about every call"),
-    (r"^\[channel\.identity\]", "a stranger and the owner are the same principal"),
 )
 
 #: What the button starts: the key of `terminals.toml`'s installer entry.
@@ -183,20 +164,28 @@ def engine_config_path() -> Path:
 
 
 def _engine_config() -> dict:
+    """Graded by `engine_config`'s table; each absent key is also an option the
+    setup card can tick, with what its absence costs."""
     path = engine_config_path()
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
         return _step("engine", "engine config", ["the file itself"],
                      f"{path} does not exist — a run writes it whole")
-    absent = [(pattern, why) for pattern, why in CONFIG_KEYS
-              if not re.search(pattern, text, re.MULTILINE)]
-    missing = [pattern.lstrip("^").replace("\\", "") for pattern, _ in absent]
-    detail = f"{len(CONFIG_KEYS) - len(missing)}/{len(CONFIG_KEYS)} sections in {path}"
+    dial = engine_config.lit_dial()
+    total = len(engine_config.keys(dial))
+    try:
+        absent = engine_config.missing(text, dial)
+    except engine_config.ConfigError as exc:
+        return _step("engine", "engine config", ["valid TOML"], f"{path}: {exc}")
+    detail = f"{total - len(absent)}/{total} keys in {path}"
     if absent:
-        # A re-run refuses to edit a config that exists: it prints what to add.
-        detail += f" — {absent[0][1]}"
-    return _step("engine", "engine config", missing, detail)
+        detail += f" — {absent[0].why}"
+    step = _step("engine", "engine config", [key.id for key in absent], detail)
+    # A re-run never edits a config that exists; the setup card adds a ticked key.
+    step["options"] = [{"id": key.id, "table": key.table, "why": key.why,
+                        "lines": key.lines} for key in absent]
+    return step
 
 
 def _model(root: Path) -> dict:

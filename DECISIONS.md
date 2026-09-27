@@ -2921,6 +2921,72 @@ under `~/Documents/GitHub`, one run at a time, bounded at three hours.
 second implementation. Starting runs from a Claude Code session remains the
 main path for now.
 
+## D.54 — The cockpit adds a missing engine-config key the owner ticks; the installer still never edits one
+
+**Date:** 2026-09-27 · **Files:** `machine/install/engine_config.py` (new),
+`machine/install/setup_state.py`, `machine/install/install.sh`,
+`background/trust.py` (`security_toml`), `hai-surface/src/hai_surface/setup.py`,
+`hai-surface/src/hai_surface/gateway.py` (`setup.apply`),
+`hai-surface/cockpit/app.js` (`renderSetup`)
+
+The sandboxed bar of D.51 reached a box only through a fresh engine config. The
+installer never edits a config that already exists, because the file may carry
+the owner's own edits, so an older box only printed a note. Its coder runs
+kept asking about every call. Fifteen keys worked this way, each a grep and a
+hand-written note in `install.sh`. Two more gaps turned up in the same audit.
+`security_toml` never wrote `memory_wrap_principals`, so even a fresh box
+lacked it. And a missing `[acp.permissions]` was never checked at all.
+
+**What changed.** `engine_config.py` is now the single table of those keys:
+each key's table, the lines that supply it, and what its absence costs. The
+bar values come from the dial `dream.toml` has lit. The installer prints
+from the table and still writes nothing. `setup_state.py` grades from it
+and hands the cockpit each absent key as an option. The setup card shows
+those options as tick boxes, and **Add ticked** adds exactly the ticked keys
+and restarts `hai-gateway`. The edit copies the file aside first and keeps
+every other line. It re-parses the result, and refuses an unknown key, a key
+already set, or an edit that leaves a ticked key missing. Only the `cockpit`
+principal may ask for it, the same bar as a change to the agent's gate (D.21).
+
+**Why a tick and not a rewrite.** The installer's rule stands: nothing edits
+the owner's config without his consent. A tick is that consent, given one key
+at a time, with the cost of leaving it out shown beside the box. Two
+alternatives were rejected. Having `install.sh` merge every missing key on a
+re-run would hand every future key the same silent consent. Leaving it as
+printed notes is what left the other user's box asking about every call.
+
+**Left open.** Turning the dial rewrites `dream.toml` and the cloud caps, but
+never the engine's approval bars. Those are written once, when the config is
+created (or when a key is ticked here). The engine's `/v1/policy/bar` also
+refuses a context whose line is absent from the config, rather than adding
+it. Whether the dial should move the engine's bars is a separate decision.
+
+**Who:** the owner, 2026-09-27: "make it an option you tick in the dashboard".
+
+## D.55 — A claude tier's run is never money in the trust panel
+
+**Date:** 2026-09-27 · **Files:** `hai-surface/src/hai_surface/agent_spend.py`,
+`hai-surface/cockpit/app.js`, `hai-surface/README.md`
+
+D.48 added the runs no ledger row holds into the day's headline, on the premise
+that they spent OpenRouter credit. That held for the bench arms that called
+OpenRouter before D.43, and not for `claude` tiers: they run on the
+subscription (`apiKeySource: none` in every session), and their figure is list
+price nobody bills. On 2026-09-27 it was $2.37 of a $3.58 headline graded
+against the $5.00 cap. `run_totals` now counts a `runner: "claude"` row as a run
+and adds none of its cost. The same day the runs line stopped printing the
+lane's whole cost, which had shown the omp runs twice, at OpenRouter's bill
+($1.21) and at omp's own estimate ($1.84); it prints only what the cloud line
+lacks, so the two lines add to the headline.
+
+Checked at the same time: no Anthropic model has ever gone through OpenRouter.
+The `sonnet` tier is `runner = "claude"`, the hai-context ledger holds only Qwen
+and Gemma rows, and `coder.py` refuses an omp tier whose provider is not
+hai-context.
+
+**Who:** the owner, 2026-09-27: "I don't care about the cost of claude tiers, I
+don't pay them they're subscription".
+
 ## D.56 — The owner's skills are a plugin marketplace on Forgejo, and `~/.claude/skills` links into it
 
 **Date:** 2026-09-27 · **Files:** `claude-kit/` (new repository:

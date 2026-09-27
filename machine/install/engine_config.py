@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""What an existing engine config lacks, and the one way to add it.
+
+`install.sh` writes the engine config whole on a fresh box and never edits one
+that exists: a config may carry the owner's own hand edits, and a script that
+rewrites it on every run is how a live setting gets reset (the trust dial did,
+once). So a box installed before a key was introduced keeps running without
+it — the sandboxed bar of 2026-09-27 is the latest, and the coder lane's
+confined runs then ask the owner about every call.
+
+This module is the single table of those keys. Three callers read it:
+
+* `setup_state.py` grades the config with `missing()`, so the cockpit's setup
+  card names each absent key and what its absence costs;
+* `install.sh` prints `notes` for each absent key, and still writes nothing;
+* the cockpit's setup card applies the keys the owner ticked, with `apply`.
+
+Ticking a key is the owner's consent to that one key, which is the consent the
+installer never had. An apply copies the file aside first, adds only the ticked
+keys, re-parses the result and refuses to write a file that no longer parses.
+With `--restart` it then restarts `hai-gateway.service`, because the engine
+reads its config once, at start.
+
+    engine_config.py missing              # [{"id": ..., "why": ...}, ...]
+    engine_config.py notes                # install.sh's text, one key per block
+    engine_config.py apply ID... [--restart]
+
+Stdlib only, and the dial's bars come from `background/trust.py`, the one place
+they may live. `--config` overrides where the config is looked for, and
+`HAI_DREAM_TOML` which `dream.toml` names the lit dial.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "background"))
+
+from trust import Dial, budget_for  # noqa: E402
+
+#: install.sh's PROXY, ENABLED_TOOLS and PLUGIN_MODULES. Restated rather than
+#: parsed out of the shell; `test_engine_config.py` holds them together.
+PROXY = "http://127.0.0.1:18701"
+ENABLED_TOOLS = '["think", "calculator", "web_search", "research", "notify", "code"]'
+PLUGIN_MODULES = (
+    '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
+)
+
+
+@dataclass(frozen=True)
+class Key:
+    """One thing a config can lack, and the lines that supply it.
+
+    `check` is the key whose presence answers "is it there"; without one, the
+    table itself is the test. `contains` narrows that to a value holding a
+    substring — the proxy is present only when the host names its port.
+    A whole table is checked by its `enabled` key rather than by existing: a
+    `[channel.identity]` makes `channel` exist, and ticking `sandboxed` alone
+    makes `security.approval_policy` exist, with nothing else in either.
+    """
+
+    id: str
+    table: str
+    lines: dict[str, str]
+    why: str
+    check: str | None = None
+    contains: str = ""
+
+
+def keys(dial: Dial) -> tuple[Key, ...]:
+    """Every key, in the order `install.sh` has always checked them."""
+    bars = budget_for(dial).approval_bars
+    return (
+        Key("proxy", "engine.llamacpp", {"host": f'"{PROXY}"'},
+            "the engine still talks to its own default, not hai-context",
+            check="host", contains="18701"),
+        Key("tools", "tools", {"enabled": ENABLED_TOOLS},
+            "research, notify and code are registered but never offered to the agent"),
+        Key("plugins", "plugins", {"modules": PLUGIN_MODULES},
+            "no sidecar registers with the engine"),
+        Key("channel", "channel", {"enabled": "true", "default_channel": '"senses"'},
+            "the senses queue never drains", check="enabled"),
+        Key("analytics", "analytics", {"enabled": "false"},
+            "upstream's usage analytics stay on", check="enabled"),
+        Key("approval_policy", "security.approval_policy", {
+            "enabled": "true",
+            "interactive": f'"{bars.interactive}"',
+            "autonomous": f'"{bars.autonomous}"',
+            "headless": f'"{bars.headless}"',
+            "sandboxed": f'"{bars.sandboxed}"',
+        }, "no approval bars: the dial decides nothing", check="enabled"),
+        Key("taint_tracking", "security", {"taint_tracking": "true"},
+            "external content is not stamped", check="taint_tracking"),
+        Key("sink_policy_asks", "security", {"sink_policy_asks": "true"},
+            "a sink-policy hit is refused rather than put to you", check="sink_policy_asks"),
+        Key("trust_local_mcp", "security", {"trust_local_mcp": "true"},
+            "every MCP result counts as external", check="trust_local_mcp"),
+        Key("require_auth", "security", {"require_auth": "true"},
+            "any local process can answer an approval", check="require_auth"),
+        Key("policy_decide_endpoint", "security", {"policy_decide_endpoint": "true"},
+            "the omp-hai launcher blocks every tool call", check="policy_decide_endpoint"),
+        Key("policy_write_principals", "security", {"policy_write_principals": '["cockpit"]'},
+            "the gate panel can read the bar but not change it",
+            check="policy_write_principals"),
+        Key("memory_wrap_principals", "security", {"memory_wrap_principals": '["scheduler"]'},
+            "the dream tick cannot land its anneal wrap", check="memory_wrap_principals"),
+        Key("sandboxed", "security.approval_policy", {"sandboxed": f'"{bars.sandboxed}"'},
+            "the coder lane's sandboxed runs ask you about every call",
+            check="sandboxed"),
+        Key("acp_permissions", "acp.permissions", {"enabled": "true", "context": '"autonomous"'},
+            "an ACP agent's permission request is judged as the owner at a terminal",
+            check="enabled"),
+        Key("identity", "channel.identity",
+            {"enabled": "true", "owner": "[]", "trusted": "[]"},
+            "a stranger and the owner are the same principal", check="enabled"),
+    )
+
+
+class ConfigError(RuntimeError):
+    """The config could not be read, parsed or safely rewritten."""
+
+
+def engine_config_path() -> Path:
+    """Where OpenJarvis reads its config — `setup_state`'s own resolution."""
+    from setup_state import engine_config_path as resolve
+
+    return resolve()
+
+
+def lit_dial(dream_toml: Path | None = None) -> Dial:
+    """The dial `dream.toml` has lit, or Assistant, install.sh's default."""
+    import os
+
+    path = dream_toml or Path(os.environ.get("HAI_DREAM_TOML") or ROOT / "background/dream.toml")
+    try:
+        gates = tomllib.loads(path.read_text(encoding="utf-8"))["operator"]["gates"]
+        return Dial(gates["dial"])
+    except (OSError, KeyError, ValueError, tomllib.TOMLDecodeError):
+        return Dial.ASSISTANT
+
+
+def _table(parsed: dict, dotted: str) -> dict | None:
+    node: object = parsed
+    for part in dotted.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node if isinstance(node, dict) else None
+
+
+def _parse(text: str) -> dict:
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"the engine config is not valid TOML: {exc}") from None
+
+
+def missing(text: str, dial: Dial) -> list[Key]:
+    """The keys `text` lacks, in table order."""
+    parsed = _parse(text)
+    absent = []
+    for key in keys(dial):
+        table = _table(parsed, key.table)
+        if table is None:
+            absent.append(key)
+        elif key.check is not None and (
+            key.check not in table or key.contains not in str(table[key.check])
+        ):
+            absent.append(key)
+    return absent
+
+
+def _header(table: str) -> re.Pattern[str]:
+    return re.compile(rf"^\[{re.escape(table)}\][ \t]*(#.*)?$", re.MULTILINE)
+
+
+def add(text: str, key: Key, stamp: str) -> str:
+    """`text` with `key`'s lines in its table: a line already there is replaced,
+    a table that exists grows them after its last setting, and a table that does
+    not is appended whole. Line-level, so every comment the owner wrote stays."""
+    lines = text.splitlines()
+    head = next((i for i, line in enumerate(lines) if _header(key.table).match(line)), None)
+    comment = f"# {stamp}: without this, {key.why}."
+    if head is None:
+        block = ["", comment, f"[{key.table}]", *(f"{k} = {v}" for k, v in key.lines.items())]
+        return "\n".join(lines + block) + "\n"
+    end = next((i for i in range(head + 1, len(lines)) if lines[i].lstrip().startswith("[")),
+               len(lines))
+    last = head
+    for i in range(head + 1, end):
+        if lines[i].strip() and not lines[i].lstrip().startswith("#"):
+            last = i
+    inserted = [comment]
+    for name, value in key.lines.items():
+        setting = re.compile(rf"^{re.escape(name)}[ \t]*=")
+        found = next((i for i in range(head + 1, end) if setting.match(lines[i])), None)
+        if found is None:
+            inserted.append(f"{name} = {value}")
+        else:
+            lines[found] = f"{name} = {value}"
+    if len(inserted) > 1:
+        lines[last + 1:last + 1] = inserted
+    return "\n".join(lines) + "\n"
+
+
+def apply(ids: list[str], *, path: Path | None = None, dial: Dial | None = None,
+          now: datetime | None = None) -> dict:
+    """Add the keys named by `ids` to the config at `path`; what landed and where
+    the previous file went. An id that is unknown, or already present, is refused
+    rather than skipped: the cockpit sent it because it believed otherwise."""
+    path = path or engine_config_path()
+    dial = dial or lit_dial()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ConfigError(f"cannot read {path}: {exc.strerror}") from None
+    by_id = {key.id: key for key in missing(text, dial)}
+    known = {key.id for key in keys(dial)}
+    unknown = [i for i in ids if i not in known]
+    if unknown:
+        raise ConfigError(f"unknown key {', '.join(unknown)}")
+    present = [i for i in ids if i not in by_id]
+    if present:
+        raise ConfigError(f"{', '.join(present)} already set in {path} — nothing written")
+    if not ids:
+        raise ConfigError("no key named — nothing written")
+    when = now or datetime.now()
+    stamp = f"added {when:%Y-%m-%d} from the cockpit's setup card (trust dial {dial.value})"
+    rewritten = text
+    for i in ids:
+        rewritten = add(rewritten, by_id[i], stamp)
+    still = {key.id for key in missing(rewritten, dial)} & set(ids)
+    if still:
+        raise ConfigError(f"{', '.join(sorted(still))} still missing after the edit — nothing written")
+    backup = path.with_name(f"{path.name}.bak-{when:%Y%m%dT%H%M%S}")
+    shutil.copy2(path, backup)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(rewritten, encoding="utf-8")
+    tmp.replace(path)
+    return {"applied": list(ids), "config": str(path), "backup": str(backup), "dial": dial.value}
+
+
+def notes(text: str, dial: Dial, path: Path) -> list[str]:
+    """install.sh's lines for an existing config: one block per absent key."""
+    out = [f"{path} exists and is not overwritten; key by key:"]
+    absent = {key.id for key in missing(text, dial)}
+    for key in keys(dial):
+        if key.id not in absent:
+            out.append(f"{path} sets {key.id} — unchanged")
+            continue
+        out.append(f"{path} lacks {key.id} — {key.why}. Under [{key.table}]:")
+        out.extend(f"    {k} = {v}" for k, v in key.lines.items())
+    if absent:
+        out.append("Tick them on the cockpit's setup card to add them, or add them by hand;")
+        out.append("either way, restart hai-gateway afterwards.")
+    return out
+
+
+def restart_gateway() -> str:
+    """The engine reads its config once, at start. `try-restart` leaves a
+    stopped gateway stopped: starting the composition is the owner's call.
+    `--no-block` queues it and returns: the gateway takes longer to come up
+    than a caller waiting on this answer should, and the cockpit's strip is
+    where its health shows."""
+    proc = subprocess.run(
+        ["systemctl", "--user", "--no-block", "try-restart", "hai-gateway.service"],
+        capture_output=True, text=True, check=False,
+    )
+    return "restarting" if proc.returncode == 0 else (proc.stderr.strip() or f"exit {proc.returncode}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("command", choices=("missing", "notes", "apply"))
+    parser.add_argument("ids", nargs="*")
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--restart", action="store_true")
+    # Intermixed: `apply --restart -- ID...` is how the cockpit calls it, and
+    # plain parse_args has already closed `ids` by the time `--` arrives.
+    args = parser.parse_intermixed_args(argv)
+    path = args.config or engine_config_path()
+    dial = lit_dial()
+    try:
+        if args.command == "apply":
+            result = apply(args.ids, path=path, dial=dial)
+            if args.restart:
+                result["gateway"] = restart_gateway()
+            print(json.dumps(result))
+            return 0
+        text = path.read_text(encoding="utf-8")
+        if args.command == "notes":
+            print("\n".join(notes(text, dial, path)))
+        else:
+            print(json.dumps([{"id": k.id, "table": k.table, "why": k.why,
+                               "lines": k.lines} for k in missing(text, dial)]))
+        return 0
+    except (ConfigError, OSError) as exc:
+        print(f"engine_config: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
