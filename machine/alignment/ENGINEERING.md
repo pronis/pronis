@@ -1,0 +1,24 @@
+# Engineering rules
+
+The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` imports
+this file; `background/coder.py` hands `## Build` to every agent that edits or
+grades code, and both sections to the planner.
+
+## Build
+
+- Look before you build: the memoryfield, this repo, then the web. What exists is used or forked, never rebuilt; name what you found.
+- Change only what was asked: the smallest diff at the cause, in the code every caller goes through. No speculative option, file or abstraction.
+- What can be plain code is plain code; a model may oversee a run, never be needed for it to work.
+- Keep the source: raw input is stored as it came, so it can be processed another way later.
+- A choice someone else could make differently is a setting with a safe default, never a constant.
+- Nothing personal in a tracked file: no hostname, username, home path, key or real name.
+- A change to the machine lands in `machine/install/install.sh`, idempotent, so another box gets it by re-running it.
+- Model calls and agent runs go through hai-context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
+- Never work around a rule, a gate or a check; blocked means report blocked.
+
+## Plan and verify
+
+- A defect the owner reported gets a test on the real path that fails before the fix.
+- Done is seen, not predicted: the gate passes, the unit serving the change is restarted, and what the owner sees is looked at on the running system.
+- A step a person must run is documented in the same change.
+- The intent outlives the code: why goes in the commit or `DECISIONS.md`.

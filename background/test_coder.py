@@ -1327,6 +1327,27 @@ def test_the_planner_sees_the_skills_found_for_each_kind_of_work(tmp_path: Path,
     assert result.tasks[0].skill == "tdd" and result.tasks[0].status == "done"
 
 
+def test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_all_of_them(
+        tmp_path: Path) -> None:
+    build, verify = coder.engineering("Build"), coder.engineering("Plan and verify")
+    assert build.count("\n- ") >= 5 and verify.count("\n- ") >= 3
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "write x.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / ("README" if "the clean-up" in prompt else "x.txt")).write_text(model)
+        return "did it"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("a goal", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(),
+                      runner=runner, check=[sys.executable, "-c", "pass"])
+    by_role = dict(zip((role for role, _ in runner.calls), runner.prompts))
+    assert set(by_role) >= {"plan", "task", "judge", "cleanup"}
+    assert build in by_role["plan"] and verify in by_role["plan"]
+    for role in ("task", "judge", "cleanup"):
+        assert build in by_role[role] and verify not in by_role[role], role
+
+
 # --- a goal run from the CLI works in its own worktree ------------------------
 
 
