@@ -128,8 +128,10 @@ def repos(root: Path = ROOT) -> list[Path]:
 #: Checkouts every instance should have beside the composition root, cloned from
 #: the same server as hai-os when absent. The shared memoryfield (D.52) is the
 #: one repository a box gains after it was set up, so without this a second box
-#: would need a hand-run clone or a reinstall to ever see it.
-CLONED = ("hai-memoryfield",)
+#: would need a hand-run clone or a reinstall to ever see it. `claude-kit` is the
+#: owner's Claude Code skills as a plugin marketplace; `~/.claude/skills` links
+#: into it, and Syncthing carries those links to a box before any clone would.
+CLONED = ("hai-memoryfield", "claude-kit")
 
 
 def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:

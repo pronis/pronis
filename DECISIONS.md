@@ -2920,3 +2920,34 @@ under `~/Documents/GitHub`, one run at a time, bounded at three hours.
 `~/Documents/GitHub`, and the dashboard running `coder.py` rather than a
 second implementation. Starting runs from a Claude Code session remains the
 main path for now.
+
+## D.56 — The owner's skills are a plugin marketplace on Forgejo, and `~/.claude/skills` links into it
+
+**Date:** 2026-09-27 · **Files:** `claude-kit/` (new repository:
+`.claude-plugin/marketplace.json`, `plugins/*/`, `refresh.py`, `README.md`),
+`machine/sync/git_sync.py` (`CLONED`), `.gitignore`
+
+A collaborator could read the owner's skills only as memoryfield pages, which
+say that a skill exists and not what it does. `claude-kit` is a Claude Code
+marketplace that carries the skills themselves, in four packages: `hai-dev`,
+`hai-think`, `hai-write` and `hai-research`. It also re-lists every upstream
+plugin the owner has enabled. Those entries use a `url` or `git-subdir` source
+on the author's repository, so an install fetches the upstream code, never a
+copy. `refresh.py` rebuilds the manifest from the packages on disk and from
+`enabledPlugins`.
+
+The skills moved into the checkout, and `~/.claude/skills/<name>` became a
+relative symlink into it. That leaves one copy: an edit is published by
+`git_sync`, and Syncthing still carries the links to the second box.
+`CLONED` makes that box clone the repository on its next tick, and its links
+dangle until then. The owner keeps plain skill names by not installing his own
+packages; a collaborator installs them and gets `hai-dev:writing-code` and so on.
+
+Left out: `personal-writing-style`, `sync-conflicts`, the omarchy system skills,
+and `claude-office`, which serves one organisation. The memoryfield needs
+nothing new: `skill_seed` already reads installed plugins, so a collaborator's
+box pages the packages it installs.
+
+**Who:** the owner, 2026-09-27: "just put the plugins I have in there and then
+the rest of the skills as plugins in a form that makes sense, different
+packages"; all but the personal ones.

@@ -253,10 +253,12 @@ def test_the_real_composition_is_discovered(tmp_path):
 
 
 @pytest.fixture
-def forge(tmp_path: Path) -> tuple[Path, Path]:
+def forge(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
     """A 'server' directory holding hai-os.git and hai-memoryfield.git side by
     side, and a composition root cloned from the first — the shape a box is in
-    before anything has cloned the shared memoryfield (D.52)."""
+    before anything has cloned the shared memoryfield (D.52). One entry in
+    `CLONED` stands for all of them."""
+    monkeypatch.setattr(git_sync, "CLONED", ("hai-memoryfield",))
     server = tmp_path / "server"
     for name in ("hai-os", "hai-memoryfield"):
         seed = tmp_path / f"seed-{name}"
