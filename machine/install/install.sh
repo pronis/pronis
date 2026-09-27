@@ -590,6 +590,13 @@ else
   run "mkdir -p $(dirname "$OMP_PROFILE") && cp $REPOS/hai-surface/omp-hai-models.yml $OMP_PROFILE"
 fi
 
+# A re-run on a box that is already up: every running unit whose code moved after
+# it started comes back on the new code, and a stopped one stays stopped — the
+# same step hai-git-sync.timer takes after each pull (machine/sync/README.md).
+if [ -x "$REPOS/EvolveJarvis/.venv/bin/python" ]; then
+  run "$REPOS/EvolveJarvis/.venv/bin/python $ROOT/machine/sync/git_sync.py --restart-only"
+fi
+
 # --------------------------------------------------------------------------
 step "6/6  hai-doctor"
 if [ "$DRY" = 1 ]; then

@@ -11,7 +11,9 @@ What it will do, per repository, on the branch that is already checked out:
 * fetch from the `forgejo` remote;
 * fast-forward the branch to the remote, but only when the worktree has no
   modified tracked file and no operation is in progress;
-* push commits that exist here and not there, never forced.
+* push commits that exist here and not there, never forced;
+* restart each running systemd unit whose code changed after it started
+  (`restart_stale`, see machine/sync/README.md), even when the server is asleep.
 
 What it will never do, because an unattended process doing any of it is how
 work disappears: commit, merge non-trivially, rebase, reset, checkout a
@@ -39,6 +41,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -75,6 +78,8 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
     ("fetch failed", "fetch-failed"),
     ("push failed", "push-failed"),
     ("detached HEAD", "detached"),
+    ("restart failed", "restart-failed"),
+    ("dependencies not synced", "deps-failed"),
 )
 
 
@@ -152,6 +157,145 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         except (GitError, subprocess.TimeoutExpired) as exc:
             reports.append(f"{name}: not cloned — {exc}")
     return reports
+
+
+#: What each long-running unit executes, as (checkout, path prefix) pairs: "." is
+#: the composition root. A change under one of them after the unit started means
+#: the process is running code that is no longer on disk. Oneshot units (this
+#: sync, the scheduler) and the static cockpit read from disk on every start, and
+#: the memoryfield's pages are caught up per search, so none of those is listed.
+RUNS: dict[str, tuple[tuple[str, str], ...]] = {
+    "hai-gateway": (("EvolveJarvis", "src/"), ("EvolveJarvis", "uv.lock"),
+                    ("hai-context", "src/"), ("hai-research", "src/"),
+                    ("hai-senses", "src/"), (".", "background/")),
+    "hai-context": (("hai-context", "src/"), ("hai-context", "uv.lock")),
+    "hai-senses": (("hai-senses", "src/"), ("hai-senses", "uv.lock")),
+    "hai-senses-activitywatch": (("hai-senses", "adapters/"),),
+    "hai-senses-dbus-notify": (("hai-senses", "adapters/"),),
+    "hai-senses-watchdog": (("hai-senses", "adapters/"),),
+    "hai-surface": (("hai-surface", "src/"), ("hai-surface", "uv.lock"),
+                    ("hai-surface", "terminal.tmux.conf")),
+    "hai-window": (("hai-surface", "window/"),),
+}
+
+#: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
+EXTRAS = {"EvolveJarvis": ("--extra", "server")}
+
+#: A process in a unit's cgroup that means a restart would kill work in flight:
+#: a coding run the gateway's `code` tool started. The restart waits a tick.
+BUSY_PROGRAMS = ("omp", "claude")
+
+
+def systemctl(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["systemctl", "--user", *args],
+                          capture_output=True, text=True, timeout=TIMEOUT)
+
+
+def unit_started(unit: str) -> int | None:
+    """When `unit` last became active, in unix seconds; None when it is not running."""
+    done = systemctl("show", "--timestamp=unix", "-p", "ActiveState",
+                     "-p", "ActiveEnterTimestamp", unit)
+    fields = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
+    stamp = fields.get("ActiveEnterTimestamp", "")
+    if fields.get("ActiveState") != "active" or not stamp.startswith("@"):
+        return None
+    return int(stamp[1:])
+
+
+def unit_busy(unit: str) -> bool:
+    """Whether a `BUSY_PROGRAMS` process runs inside `unit`'s cgroup."""
+    group = systemctl("show", "-p", "ControlGroup", "--value", unit).stdout.strip()
+    try:
+        pids = Path(f"/sys/fs/cgroup{group}/cgroup.procs").read_text().split()
+    except OSError:
+        return False
+    for pid in pids:
+        try:
+            argv = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if any(Path(arg.decode(errors="replace")).name in BUSY_PROGRAMS for arg in argv[:2]):
+            return True
+    return False
+
+
+def changed_since(repo: Path, when: int, prefixes: list[str]) -> list[str]:
+    """Paths under `prefixes` that HEAD changed after `when`, tests and docs left out.
+
+    `HEAD@{@when}` is the reflog's answer to "what was checked out then", so a
+    fast-forward, a local commit and a pull all count, and a box whose reflog
+    starts later (a fresh clone) compares against its oldest entry.
+    """
+    try:
+        names = git(repo, "diff", "--name-only", f"HEAD@{{@{when}}}", "HEAD", "--", *prefixes)
+    except (GitError, subprocess.TimeoutExpired):
+        return []
+    return [p for p in names.splitlines()
+            if not p.endswith(".md") and not Path(p).name.startswith("test_")
+            and "/tests/" not in f"/{p}"]
+
+
+def restart_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Restart every running unit whose code changed after it started; one line each.
+
+    A lock file among the changes runs `uv sync --locked --inexact` in that
+    checkout first (`--inexact` so nothing installed by hand is removed), and a
+    failed sync leaves the unit on its old code rather than restarting it onto
+    dependencies it does not have.
+    """
+    stale: dict[str, dict[str, list[str]]] = {}
+    for unit, pairs in RUNS.items():
+        pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"))
+        present = [(name, prefix) for name, prefix in pairs if (root / name / ".git").exists()]
+        started = unit_started(unit)
+        if started is None:
+            continue
+        by_repo: dict[str, list[str]] = {}
+        for name in dict.fromkeys(name for name, _ in present):
+            prefixes = [prefix for n, prefix in present if n == name]
+            if changed := changed_since(root / name, started, prefixes):
+                by_repo[name] = changed
+        if by_repo:
+            stale[unit] = by_repo
+    if not stale:
+        return []
+
+    reports = []
+    synced: dict[str, bool] = {}
+    if not dry_run:
+        systemctl("daemon-reload")
+    for unit, by_repo in stale.items():
+        what = ", ".join(root.name if name == "." else name for name in by_repo)
+        if dry_run:
+            reports.append(f"{unit}: would restart — {what} changed since it started")
+            continue
+        if unit_busy(unit):
+            reports.append(f"{unit}: {what} changed, restart deferred — a coding run is live")
+            continue
+        for name, paths in by_repo.items():
+            if "uv.lock" in paths and name not in synced:
+                synced[name] = _uv_sync(root / name, EXTRAS.get(name, ()))
+        unsynced = [n for n in by_repo if synced.get(n) is False]
+        if unsynced:
+            reports.append(f"{unit}: dependencies not synced in {', '.join(unsynced)}, "
+                           f"left on its old code")
+            continue
+        done = systemctl("try-restart", f"{unit}.service")
+        if done.returncode != 0:
+            reports.append(f"{unit}: restart failed ({done.stderr.strip()})")
+        else:
+            reports.append(f"{unit}: restarted — {what} changed since it started")
+    return reports
+
+
+def _uv_sync(repo: Path, extras: tuple[str, ...]) -> bool:
+    uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
+    try:
+        done = subprocess.run([uv, "sync", "--locked", "--inexact", "--quiet", *extras],
+                              cwd=repo, capture_output=True, timeout=600)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
 
 
 def busy(repo: Path) -> str | None:
@@ -256,41 +400,56 @@ def main(argv: list[str] | None = None) -> int:
                         help="report what would happen and change nothing")
     parser.add_argument("--root", type=Path, default=ROOT,
                         help="composition root to scan (default: this checkout)")
+    parser.add_argument("--restart-only", action="store_true",
+                        help="only restart the units whose code changed (install.sh's last step)")
     args = parser.parse_args(argv)
 
+    reports: list[str] = []
+    synced = False
     found = repos(args.root)
     probe = next((r for r in found
                   if REMOTE in git(r, "remote", check=False).split()), None)
-    if probe is not None and not server_answers(probe):
-        line = f"{REMOTE} is not answering — the server is probably asleep; nothing done"
+    if args.restart_only:
+        pass  # install.sh has just cloned and synced; only the restarts are left
+    elif probe is not None and not server_answers(probe):
+        line = f"{REMOTE} is not answering — the server is probably asleep; nothing synced"
         print(line, flush=True)
         if not args.dry_run:
             notify.notice("git_sync:_server:asleep", "git sync: remote unreachable", line)
-        return 0
+    else:
+        synced = True
+        for report in clone_missing(args.root, dry_run=args.dry_run):
+            print(report, flush=True)
+        for repo in found:
+            try:
+                reports.append(sync(repo, dry_run=args.dry_run))
+            except (GitError, subprocess.TimeoutExpired) as exc:
+                reports.append(f"{repo.name}: {exc}")
+            print(reports[-1], flush=True)
 
-    for report in clone_missing(args.root, dry_run=args.dry_run):
+    # After the pulls, and even when the server is asleep: a local commit makes
+    # a running unit just as stale as a fast-forward does.
+    for report in restart_stale(args.root, dry_run=args.dry_run):
+        reports.append(report)
         print(report, flush=True)
 
+    if args.dry_run:
+        return 0
     # Keys reported this tick — anything reported before and not reported
     # again this time has resolved, so it is pruned below rather than left to
-    # silently keep escalating from whenever it first happened.
+    # silently keep escalating from whenever it first happened. Every report
+    # line starts with the repository or unit it is about.
     active_keys: set[str] = set()
-    for repo in found:
-        try:
-            report = sync(repo, dry_run=args.dry_run)
-        except (GitError, subprocess.TimeoutExpired) as exc:
-            report = f"{repo.name}: {exc}"
-        print(report, flush=True)
-        if args.dry_run:
-            continue
+    for report in reports:
         reason = notice_reason(report)
         if reason is None:
             continue
-        key = f"git_sync:{repo.name}:{reason}"
+        name = report.split(":", 1)[0]
+        key = f"git_sync:{name}:{reason}"
         active_keys.add(key)
-        notify.notice(key, f"git sync: {repo.name} needs a look", report)
-
-    if not args.dry_run:
+        notify.notice(key, f"git sync: {name} needs a look", report)
+    # Only a full pass has seen every condition, so only it may call the rest resolved.
+    if synced:
         notify.clear_resolved(active_keys, prefix="git_sync:")
     return 0
 

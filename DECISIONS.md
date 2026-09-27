@@ -2866,9 +2866,20 @@ A box set up before the repository existed gets it without anyone running
 anything: `machine/sync/git_sync.py` clones each repository in its `CLONED`
 list that has no directory beside the composition root, from the same server as
 hai-os, on its next tick. It clones only into a path that does not exist, so it
-decides nothing about work already on disk. The one step still left to a person
-is restarting `hai-gateway` so it runs the new code; until then the gateway
-writes learned pages under the Syncthing root, which loses nothing.
+decides nothing about work already on disk.
+
+Nobody restarts anything either. On every tick, after its pulls, `git_sync`
+restarts each running unit whose code changed after the unit started. It works
+that out by asking the reflog what was checked out at the unit's start time
+(`HEAD@{@<start>}`), and its `RUNS` table maps each unit to the checkout paths
+it executes. Changes to docs and tests are ignored. A new `uv.lock` runs
+`uv sync --locked --inexact` first. A gateway that has a coding run in its
+cgroup is left alone until a later tick. `install.sh` runs the same step
+(`--restart-only`) before the doctor. Pages need no restart at all, because the
+memoryfield now catches its index up before every search, not only at open.
+That second change came from finding that the gateway and the MCP server each
+hold one field for their whole life, so a collaborator's pulled page was
+invisible to them until they restarted.
 
 **Who:** the owner, 2026-09-27: share through Forgejo, with Forgejo access as
 the trust gate. The instances are his two boxes plus collaborators, and a page

@@ -37,6 +37,33 @@ that. And it probes the server once before the loop and exits when nothing
 answers: the server is a laptop that sleeps, and without the probe nine fetches
 each wait out their own timeout while the next tick queues up behind them.
 
+## Restarting what changed
+
+A pull only changes files. A running service keeps executing the code it
+started with. So after the pulls, every tick restarts each running unit whose
+code changed after the unit started. The same happens when the server is
+asleep, because a local commit makes a unit just as stale as a pull does.
+`install.sh` runs the same step with `--restart-only`.
+
+The check is stateless. `systemctl` gives the time the unit last became active,
+and the reflog gives what was checked out at that moment (`HEAD@{@<time>}`). A
+diff from there to `HEAD`, limited to the paths the unit executes, answers the
+question. Those paths are listed in `RUNS` in `git_sync.py`, together with each
+unit's own file under `machine/boot/units/`. Changes to docs and tests never
+count.
+
+Three things can hold a restart back:
+
+- A unit that is not running stays stopped. It uses `try-restart`, never
+  `start`.
+- A changed `uv.lock` first runs `uv sync --locked --inexact` in that checkout.
+  If the sync fails, the unit stays on its old code, which is still consistent,
+  and a notice goes out.
+- When a coding run (`omp` or `claude`) is live inside the unit's cgroup, the
+  restart waits for a later tick, because restarting would kill that run.
+
+A new unit, or a new path an existing unit runs, needs a line in `RUNS`.
+
 ## Installing it on a box
 
 `machine/install/install.sh` does this for you on any box whose checkouts have a

@@ -8,6 +8,7 @@ progress — because those are the ones that lose work when they go wrong.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -301,3 +302,134 @@ def test_dry_run_clones_nothing(forge):
     [report] = git_sync.clone_missing(root, dry_run=True)
     assert "would clone" in report
     assert not (root / "hai-memoryfield").exists()
+
+
+@pytest.fixture(autouse=True)
+def no_real_units(monkeypatch):
+    """No test reads or restarts this box's own systemd units."""
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(git_sync, "systemctl", lambda *args: calls.append(args)
+                        or subprocess.CompletedProcess(args, 0, "", ""))
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
+    monkeypatch.setattr(git_sync, "unit_busy", lambda unit: False)
+    return calls
+
+
+#: Before the change in every `composition` below, and after its first commit.
+STARTED = 1_500_000_000
+
+
+def backdate(repo: Path) -> None:
+    """Move every reflog entry so far to before `STARTED`."""
+    log = repo / ".git" / "logs" / "HEAD"
+    log.write_text(re.sub(r"> \d+ ", "> 1000000000 ", log.read_text()))
+
+
+@pytest.fixture
+def composition(tmp_path: Path, monkeypatch) -> Path:
+    """A root with one sidecar, both committed long before the units "started".
+
+    The reflog's timestamps are rewritten into the past rather than slept past:
+    `HEAD@{@STARTED}` then names the first commit, and whatever the test commits
+    next lands after it.
+    """
+    root = tmp_path / "hai-os"
+    for repo in (root, root / "hai-context"):
+        (repo / "src").mkdir(parents=True)
+        run(repo, "init", "--quiet", "--initial-branch=main")
+        run(repo, "config", "user.email", "t@example.invalid")
+        run(repo, "config", "user.name", "Test")
+        (repo / "src" / "code.py").write_text("one\n")
+        run(repo, "add", "src")
+        run(repo, "commit", "--quiet", "-m", "one")
+        backdate(repo)
+    monkeypatch.setattr(git_sync, "unit_started",
+                        lambda unit: STARTED if unit in ("hai-context", "hai-gateway") else None)
+    return root
+
+
+def change(repo: Path, path: str, text: str = "two\n") -> None:
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text(text)
+    run(repo, "add", path)
+    run(repo, "commit", "--quiet", "-m", f"change {path}")
+
+
+def restarted(calls) -> list[str]:
+    return [args[1] for args in calls if args[0] == "try-restart"]
+
+
+def test_a_unit_whose_code_changed_after_it_started_is_restarted(composition, no_real_units):
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert sorted(restarted(no_real_units)) == ["hai-context.service", "hai-gateway.service"]
+    assert ("daemon-reload",) in no_real_units
+    assert any(r.startswith("hai-context: restarted") for r in reports)
+
+
+def test_docs_and_tests_never_restart_anything(composition, no_real_units):
+    change(composition / "hai-context", "README.md")
+    change(composition / "hai-context", "src/tests/test_code.py")
+    change(composition / "hai-context", "src/test_code.py")
+
+    assert git_sync.restart_stale(composition) == []
+    assert no_real_units == []
+
+
+def test_a_changed_unit_file_restarts_that_unit(composition, no_real_units):
+    change(composition, "machine/boot/units/hai-context.service")
+
+    git_sync.restart_stale(composition)
+
+    assert restarted(no_real_units) == ["hai-context.service"]
+
+
+def test_a_unit_that_is_not_running_is_left_stopped(composition, no_real_units, monkeypatch):
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
+    change(composition / "hai-context", "src/code.py")
+
+    assert git_sync.restart_stale(composition) == []
+    assert no_real_units == []
+
+
+def test_a_live_coding_run_defers_the_restart(composition, no_real_units, monkeypatch):
+    monkeypatch.setattr(git_sync, "unit_busy", lambda unit: unit == "hai-gateway")
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert restarted(no_real_units) == ["hai-context.service"]
+    assert any("hai-gateway" in r and "deferred" in r for r in reports)
+
+
+def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restart(
+        composition, no_real_units, monkeypatch):
+    synced: list[str] = []
+    monkeypatch.setattr(git_sync, "_uv_sync",
+                        lambda repo, extras: synced.append(repo.name) or False)
+    change(composition / "hai-context", "uv.lock")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert synced == ["hai-context"]
+    assert restarted(no_real_units) == []
+    assert any("dependencies not synced" in r for r in reports)
+    assert git_sync.notice_reason(reports[0]) == "deps-failed"
+
+
+def test_dry_run_restarts_nothing(composition, no_real_units):
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition, dry_run=True)
+
+    assert no_real_units == []
+    assert any("would restart" in r for r in reports)
+
+
+def test_a_change_the_unit_already_started_on_restarts_nothing(composition, no_real_units):
+    change(composition / "hai-context", "src/code.py")
+    backdate(composition / "hai-context")
+
+    assert git_sync.restart_stale(composition) == []
