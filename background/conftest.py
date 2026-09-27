@@ -23,3 +23,11 @@ import coder  # noqa: E402
 @pytest.fixture(autouse=True)
 def runs_elsewhere(tmp_path, monkeypatch):
     monkeypatch.setattr(coder, "RUNS", tmp_path / "runs.jsonl")
+    # The ledger is synced to the other box, and the skill roots and the memory search
+    # are the owner's own: a test sees none of them unless it puts them there.
+    monkeypatch.setattr(coder, "USAGE", tmp_path / "usage")
+    monkeypatch.setattr(coder, "SKILL_ROOTS", ())
+    monkeypatch.setattr(coder, "INSTALLED_PLUGINS", tmp_path / "no-plugins.json")
+    monkeypatch.setattr(coder, "HAI_MEMORY", tmp_path / "no-hai-memory")
+    monkeypatch.setattr(coder, "SKILLS_SUMMARY", tmp_path / "skills.json")
+    monkeypatch.setattr(coder, "PAGES", tmp_path / "pages")

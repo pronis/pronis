@@ -143,6 +143,28 @@ RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs.jsonl"
 
 #: The model catalogue `orchestrate` plans against.
 TIERS = Path(__file__).resolve().parent / "tiers.toml"
+REPO = Path(__file__).resolve().parent.parent
+#: The usage ledger: one JSON line per task attempt, `<hostname>.jsonl`, one writer per
+#: file. `.hai-shared/` crosses the boxes by Syncthing and is ignored by git (D.35), and
+#: `track_record.py` sums every box's file into each skill's record.
+USAGE = REPO / ".hai-shared" / "usage"
+#: The memoryfield's pages, where the fold writes one track-record page per skill.
+PAGES = Path(os.environ.get("HAI_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
+#: The fold's per-box summary, which the avatar's Skills tab reads.
+SKILLS_SUMMARY = Path.home() / ".local" / "state" / "hai" / "coder" / "skills.json"
+#: hai-context's memoryfield CLI, in its own venv: the search needs the embedder, which
+#: this stdlib module cannot import.
+HAI_MEMORY = REPO / "hai-context" / ".venv" / "bin" / "hai-memory"
+#: Where the lane finds a skill it may inline, and where each root's skills came from.
+#: Earlier roots win a name: a staged draft never shadows a skill already in the library
+#: because learn-first refuses a name that exists. Installed plugins' skills are added as
+#: `published` by `skill_catalogue`, read off `INSTALLED_PLUGINS`.
+AGENT_SKILLS = Path.home() / ".agents" / "skills"
+SKILL_ROOTS: tuple[tuple[Path, str], ...] = (
+    (AGENT_SKILLS / "staged", "drafted"),
+    (Path.home() / ".claude" / "skills", "curated"),
+    (AGENT_SKILLS, "curated"),
+)
 CLAUDE = Path.home() / ".local" / "bin" / "claude"
 #: Every plugin the owner installed. A headless run inherits all of them, and their
 #: hooks and skills, unless each is switched off by name (measured 2026-09-15:
@@ -166,6 +188,8 @@ SECRET_NAME = re.compile(r"TOKEN|SECRET|PASSW|API_KEY|_KEY$|CREDENTIAL", re.IGNO
 QUOTA_EXHAUSTED = re.compile(r"session limit|usage limit|rate limit", re.IGNORECASE)
 
 MAX_TASKS = 8
+#: A task class is a label a record is counted by, so it is kept short and comparable.
+CLASS_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 #: How much of a task's diff its judge is shown; the judge can read files for the rest.
 DIFF_MAX_CHARS = 30_000
 CHECK_TAIL_CHARS = 3_000
@@ -1464,6 +1488,12 @@ class TaskRecord:
     attempts: list[Attempt] = field(default_factory=list)
     commit: str = ""
     handover: str = ""
+    #: The kind of work, which a skill's track record is counted by.
+    klass: str = "general"
+    #: The skill the executor follows, and where it came from and stood when planned.
+    skill: str | None = None
+    skill_source: str = ""
+    skill_state: str = ""
 
 
 @dataclass
@@ -1519,8 +1549,51 @@ def parse_plan(text: str, catalogue: Catalogue) -> list[TaskRecord]:
         if not instruction:
             raise CoderError(f"task {n} has no instruction")
         catalogue.tier(tier)
-        plan.append(TaskRecord(title or f"task {n}", tier, instruction))
+        klass = str(raw.get("class") or "general").strip().lower()
+        if not CLASS_SLUG.fullmatch(klass):
+            raise CoderError(f"task {n}'s class {klass!r} is not a short kebab-case label")
+        plan.append(TaskRecord(title or f"task {n}", tier, instruction, klass=klass))
     return plan
+
+
+def record_attempt(row: dict, *, path: Path | None = None) -> None:
+    """Append one attempt to this box's ledger file. Best effort, like `record_run`:
+    a ledger that cannot be written must not lose the run that already happened."""
+    target = (path or USAGE) / f"{os.uname().nodename}.jsonl"
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+    except OSError as err:
+        print(f"could not write the ledger row to {target}: {err}", file=sys.stderr)
+
+
+def ledger_row(
+    task: TaskRecord, goal: str, tier: Tier, step: StepResult, checked: CheckResult,
+    verdict: str, why: str, *, control: bool = False,
+) -> dict:
+    """What one attempt leaves behind (docs/coding-lane.md §6). A control ran without
+    the skill, so it names the skill it is a control for and carries no state."""
+    return {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "host": os.uname().nodename,
+        "goal": goal.strip().splitlines()[0][:200] if goal.strip() else "",
+        "task": task.title,
+        "class": task.klass,
+        "skill": task.skill,
+        "skill_source": task.skill_source or None,
+        "skill_state": None if control else (task.skill_state or None),
+        "control": control,
+        "tier": tier.name,
+        "model": tier.model,
+        "runner": tier.runner,
+        "check": "pass" if checked.ok else "fail",
+        "verdict": "keep" if verdict == "pass" else "reject",
+        "reason": why[:500],
+        "cost_usd": step.cost_usd,
+        "seconds": step.seconds,
+        "session": str(step.session_path) if step.session_path else None,
+    }
 
 
 def parse_verdict(step: StepResult) -> tuple[str, str]:
@@ -1674,6 +1747,8 @@ def _run_task(
             Attempt(tier_name, step.ok, checked.ok, verdict, why, step.cost_usd, step.seconds,
                     str(step.session_path or ""))
         )
+        # Written here, by the runner, next to the judge: no model is asked to keep it.
+        record_attempt(ledger_row(task, goal, catalogue.tier(tier_name), step, checked, verdict, why))
         if not step.ok and QUOTA_EXHAUSTED.search(step.text):
             _undo(cwd, head)
             task.status = "blocked"

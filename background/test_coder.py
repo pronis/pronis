@@ -7,6 +7,7 @@ Nothing here starts a process, reaches a model, or writes outside tmp_path. The
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -829,6 +830,36 @@ def test_a_rejected_attempt_is_undone_and_the_task_climbs(tmp_path: Path) -> Non
     # The retry was told why the first attempt was thrown away.
     retry_prompt_seen = [c for c in runner.calls if c[0] == "task"]
     assert len(retry_prompt_seen) == 2
+
+
+def ledger() -> list[dict]:
+    return [json.loads(line) for f in sorted(coder.USAGE.glob("*.jsonl")) for line in f.read_text().splitlines()]
+
+
+def test_every_attempt_leaves_one_ledger_row_whatever_its_verdict(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "hard", "tier": "haiku", "instruction": "write ok.txt", "class": "python-cli"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / ("ok.txt" if model == "sonnet" else "broken.txt")).write_text(model)
+        return f"{model} tried"
+
+    def judge(prompt, cwd):
+        return "VERDICT: pass\nWHY: ok." if "ok.txt" in prompt.split("The change it made")[1] else (
+            "VERDICT: fail\nWHY: ok.txt was never written.")
+
+    coder.orchestrate("the goal\nmore of it", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(),
+                      runner=fake_claude(plan, act=act, judge=judge), check=[sys.executable, "-c", "pass"])
+    rows = ledger()
+    assert [(r["tier"], r["check"], r["verdict"]) for r in rows] == [
+        ("haiku", "pass", "reject"), ("sonnet", "pass", "keep")]
+    first = rows[0]
+    assert first["goal"] == "the goal" and first["task"] == "hard" and first["class"] == "python-cli"
+    assert first["reason"] == "ok.txt was never written." and first["control"] is False
+    assert first["model"] == "haiku" and first["runner"] == "claude" and first["skill"] is None
+    assert set(first) >= {"at", "host", "skill_source", "skill_state", "cost_usd", "seconds", "session"}
+    # One file per box: Syncthing cannot merge a file two boxes append to.
+    assert [f.name for f in coder.USAGE.glob("*.jsonl")] == [f"{os.uname().nodename}.jsonl"]
 
 
 def test_a_failing_check_rejects_an_attempt_without_asking_the_judge(tmp_path: Path) -> None:
