@@ -27,17 +27,5 @@
   },
   "enabledMcpjsonServers": [
     "hai-memory"
-  ],
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "command -v codegraph >/dev/null 2>&1 && codegraph prompt-hook || true"
-          }
-        ]
-      }
-    ]
-  }
+  ]
 }
