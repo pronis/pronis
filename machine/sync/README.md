@@ -17,11 +17,10 @@ and on the branch each one already has checked out:
 3. pushes commits that exist here and not there.
 
 Before that, it clones each repository in `CLONED` that has no directory
-beside the composition root yet, from the same server as hai-os. Today those
-are `hai-memoryfield`, the shared learned pages (DECISIONS D.52), and
-`claude-kit`, the owner's Claude Code skills packaged as a plugin marketplace,
-so a box set up before a repository existed gains it on the next tick rather
-than by hand.
+beside the composition root yet, from the same server as hai-os. Today that is
+`hai-memoryfield`: the shared learned pages (DECISIONS D.52) and the owner's
+Claude Code skills as a plugin marketplace (D.56). A box set up before the
+repository existed gains it on the next tick rather than by hand.
 It clones only into a path that does not exist, and a server without the
 repository is a quiet report line rather than a notice.
 

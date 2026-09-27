@@ -2987,33 +2987,48 @@ hai-context.
 **Who:** the owner, 2026-09-27: "I don't care about the cost of claude tiers, I
 don't pay them they're subscription".
 
-## D.56 — The owner's skills are a plugin marketplace on Forgejo, and `~/.claude/skills` links into it
+## D.56 — The owner's skills are a plugin marketplace in hai-memoryfield, and every page has a category
 
-**Date:** 2026-09-27 · **Files:** `claude-kit/` (new repository:
-`.claude-plugin/marketplace.json`, `plugins/*/`, `refresh.py`, `README.md`),
-`machine/sync/git_sync.py` (`CLONED`), `.gitignore`
+**Date:** 2026-09-27 · **Files:** `hai-memoryfield/` (`.claude-plugin/marketplace.json`,
+`plugins/*/`, `refresh.py`, `README.md`), `hai-context/src/hai_context/memory/`
+(`memoryfield.py`, `skill_seed.py`, `code_seed.py`, `mcp_server.py`)
 
-A collaborator could read the owner's skills only as memoryfield pages, which
-say that a skill exists and not what it does. `claude-kit` is a Claude Code
-marketplace that carries the skills themselves, in four packages: `hai-dev`,
-`hai-think`, `hai-write` and `hai-research`. It also re-lists every upstream
-plugin the owner has enabled. Those entries use a `url` or `git-subdir` source
-on the author's repository, so an install fetches the upstream code, never a
-copy. `refresh.py` rebuilds the manifest from the packages on disk and from
-`enabledPlugins`.
+**Skills.** A collaborator could see the owner's skills only as memoryfield
+pages, which say that a skill exists and not what it does. `hai-memoryfield`
+is now also a Claude Code marketplace, `hai-kit`. It carries the skills
+themselves in four packages: `hai-dev`, `hai-think`, `hai-write` and
+`hai-research`. It also lists every upstream plugin the owner has enabled,
+using a `url` or `git-subdir` source on the author's repository, so an install
+fetches the upstream code rather than a copy. `refresh.py` rebuilds the
+manifest from the packages on disk and from `enabledPlugins`.
 
-The skills moved into the checkout, and `~/.claude/skills/<name>` became a
-relative symlink into it. That leaves one copy: an edit is published by
-`git_sync`, and Syncthing still carries the links to the second box.
-`CLONED` makes that box clone the repository on its next tick, and its links
-dangle until then. The owner keeps plain skill names by not installing his own
-packages; a collaborator installs them and gets `hai-dev:writing-code` and so on.
+The kit sits in the memoryfield repository rather than a repository of its own
+because that one is already the thing every instance clones, and access to it
+is already the gate (D.52). The skills moved into the checkout, and
+`~/.claude/skills/<name>` became a relative symlink into it, so there is one
+copy and `git_sync` publishes an edit. The owner does not install his own
+packages, so he keeps the plain skill names; a collaborator who installs them
+gets `hai-dev:writing-code` and so on. Push access therefore now reaches
+instructions and no longer only pages: a collaborator's edit to a skill lands
+in the owner's sessions on the next sync. That is the same trust hai-os code
+already carries.
 
-Left out: `personal-writing-style`, `sync-conflicts`, the omarchy system skills,
-and `claude-office`, which serves one organisation. The memoryfield needs
-nothing new: `skill_seed` already reads installed plugins, so a collaborator's
-box pages the packages it installs.
+Four things are left out. `personal-writing-style` and `sync-conflicts`
+describe one person, the omarchy skills are system links, and `claude-office`
+serves one organisation.
+
+**Categories.** Every page can carry a `category:`, and the page is filed in
+that folder, for example `pages/skills/hai-dev/` or `pages/code/local-repo/`.
+A person browsing the pages sees a tree instead of 160 flat files. `search`
+narrows to a category and everything below it, and `memory_search` and
+`memory_write` take the same argument. Skill pages are filed by package (the
+plugin, or the kit package a personal skill links into) and code pages by
+kind. A learned page's writer chooses its category. Page ids are unchanged,
+and a lookup finds a page in any folder, so the flat pages from before still
+resolve.
 
 **Who:** the owner, 2026-09-27: "just put the plugins I have in there and then
 the rest of the skills as plugins in a form that makes sense, different
-packages"; all but the personal ones.
+packages"; then "just put it in the memoryfield repo tbh, also memoryfield
+could take this existing classification into account … especially if we want a
+human to look at it at some point, which we do!"
