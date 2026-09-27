@@ -19,6 +19,7 @@ when you read a file there.
 
 - Something durable learned here goes somewhere the same turn: an instruction into the `CLAUDE.md` that governs it, a tradeoff into `DECISIONS.md`, a fact (a measured number, a seam that differs from its docs) into a memoryfield page.
 - A page is written only through `memory_write`, which commits and pushes it to every instance; it never holds an instruction, and `hai-memoryfield/` is never hand-edited.
+- Scripts that can serve again get committed in the repo they serve, never left in a scratchpad, and get a `scripts/<repo>` memoryfield page: what it does, how to run it, why it exists.
 - With the anneal MCP connected: `recall` before an architectural decision, `record` as you go, one wrap per session.
 - The composition's anneal store is written only through `HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`; never open either anneal store from a second process.
 
