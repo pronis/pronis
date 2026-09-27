@@ -24,6 +24,7 @@ The composition's own rules are in `../CLAUDE.md`.
 - Each row carries `fenced` (true for an `omp` runner, which reaches its model through hai-context): the panel adds only the unfenced rows to the fenced ledger, so a run is never charged twice. A row with no such key predates D.43 and counts as unfenced.
 - That path is read off the module per call, never bound as a default argument, and `background/conftest.py` redirects it for the whole suite — a fake runner otherwise writes fabricated spend into the owner's own record.
 - Every omp level runs inside `machine/bench/sandbox.py`'s bwrap (D.45): repo writable at `/repo`, omp and `machine/policy` read-only, a throwaway `~/.omp` holding only `models.yml`, and no lane at all on a box without `bwrap`.
+- A goal run (`run_goal`, `--goal`/`--goal-file`) works in its own worktree on branch `hai-coder/<run>`, never in the checkout it was pointed at; the branch is deleted when its tree matches the base, since the lane can leave empty commits.
 - An omp executor gets only `OMP_TOOLS` (`--tools=`, a whitelist); a new omp tool reaches it only by being added there.
 - Only the planner's `claude` run gets `WEB_TOOLS`, allowed in `permissions.allow` as well as listed: `dontAsk` refuses a tool nothing pre-approved.
 - `thinking` is set only on an `omp` tier (`load_catalogue` refuses it elsewhere); omp's own default is `high`, which Qwen3.8's template refuses.

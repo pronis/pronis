@@ -2113,10 +2113,56 @@ def _run_task(
     task.status = "failed"
 
 
+#: Where a goal run started from the CLI or the cockpit keeps its worktree, its
+#: sessions and its `result.json`, one directory per run.
+RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs"
+#: A run's branch, so the owner can list and delete them together.
+BRANCH_PREFIX = "hai-coder/"
+
+
+def run_goal(
+    goal: str,
+    repo: Path,
+    *,
+    runs: Path | None = None,
+    catalogue: Catalogue,
+    check: Sequence[str] | None = None,
+    max_time_s: int = DEFAULT_MAX_TIME_S,
+    runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> dict:
+    """Orchestrate a goal on a branch of its own, never in the owner's checkout.
+
+    The lane resets a rejected attempt with `git reset --hard` and `git clean`, and
+    a run lasts long enough for a person or a peer session to start editing the
+    same checkout. So the run gets a worktree of `repo`'s HEAD on `hai-coder/<run>`:
+    uncommitted work in `repo` is neither taken along nor touched. The worktree is
+    removed at the end and the branch kept for the owner to merge, unless it changes
+    no file (the lane can leave an empty commit), in which case it goes too."""
+    stamp = f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    run_dir = (runs or RUNS) / stamp
+    run_dir.mkdir(parents=True)
+    top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
+    base = git(top, "rev-parse", "HEAD").strip()
+    branch, work = BRANCH_PREFIX + stamp, run_dir / "repo"
+    git(top, "worktree", "add", "-q", "-b", branch, str(work), base)
+    try:
+        outcome = orchestrate(goal, cwd=work, session_dir=run_dir / "sessions", catalogue=catalogue,
+                              check=check, max_time_s=max_time_s, runner=runner)
+    finally:
+        git(top, "worktree", "remove", "--force", str(work))
+        if not git(top, "diff", "--name-only", base, branch).strip():
+            git(top, "branch", "-q", "-D", branch)
+            branch = None
+    out = {**outcome.as_dict(), "goal": goal, "repo": str(top), "branch": branch, "run_dir": str(run_dir)}
+    (run_dir / "result.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a coding plan through omp, one level per process.")
     parser.add_argument("level", nargs="*", help="one instruction per level, in order")
     parser.add_argument("--goal-file", type=Path, help="orchestrate this goal instead of running levels")
+    parser.add_argument("--goal", help="the goal as text; pass it as --goal=<text> if it starts with a dash")
     parser.add_argument("--check", help="the command that must pass after every task, e.g. 'python -m pytest -q'")
     parser.add_argument("--tiers", type=Path, default=TIERS, help="the tier catalogue to plan against")
     parser.add_argument("--cwd", type=Path, default=Path.cwd(), help="the repo the agent works in")
@@ -2130,23 +2176,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-judge", action="store_true", help="run the levels, grade nothing")
     args = parser.parse_args(argv)
 
-    if args.goal_file:
+    if args.goal_file or args.goal:
         try:
-            outcome = orchestrate(
-                args.goal_file.read_text(encoding="utf-8"),
-                cwd=args.cwd,
-                session_dir=args.session_dir / time.strftime("%Y%m%dT%H%M%S"),
+            outcome = run_goal(
+                args.goal or args.goal_file.read_text(encoding="utf-8"),
+                args.cwd,
                 catalogue=load_catalogue(args.tiers),
                 check=shlex.split(args.check) if args.check else None,
                 max_time_s=args.max_time,
             )
         except (CoderError, OSError) as err:
-            print(json.dumps({"error": str(err)}), file=sys.stderr)
+            # On stdout as well: a caller reading the one JSON object gets the reason.
+            print(json.dumps({"error": str(err)}))
             return 2
-        print(json.dumps(outcome.as_dict(), indent=2))
-        return 0 if outcome.ok else 1
+        print(json.dumps(outcome, indent=2))
+        return 0 if outcome["ok"] else 1
     if not args.level:
-        parser.error("give levels to run, or --goal-file to orchestrate")
+        parser.error("give levels to run, or --goal / --goal-file to orchestrate")
 
     if args.no_judge:
         ask = None

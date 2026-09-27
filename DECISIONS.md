@@ -2884,3 +2884,38 @@ invisible to them until they restarted.
 **Who:** the owner, 2026-09-27: share through Forgejo, with Forgejo access as
 the trust gate. The instances are his two boxes plus collaborators, and a page
 is committed on every write.
+
+## D.53 — A coding run works on a branch of its own, and only the cockpit starts one
+
+**Date:** 2026-09-27 · **Files:** `background/coder.py` (`run_goal`),
+`hai-surface/src/hai_surface/coding.py`, `hai-surface/src/hai_surface/gateway.py`,
+`hai-surface/cockpit/coder.js`, `docs/coding-lane.md` ("Starting a run")
+
+The coding lane could be started only by hand, and it worked in whatever
+checkout it was handed, committing onto the branch that happened to be checked
+out. That was fine for the evaluation fixtures, which are throwaway copies. It
+is not fine for the owner's own repositories, where another session may be
+editing the same checkout while the run commits into it.
+
+**Where the work lands.** A goal run now cuts a git worktree from the target
+repository's `HEAD` and commits on a new branch, `hai-coder/<run>`. The
+checkout the owner or another session is using is never written. The branch
+survives only if it changed a file, so a run that kept nothing leaves no trace
+in the repository, only its `result.json` under
+`~/.local/state/hai/coder/runs/<run>/`. Merging is the owner's review step. The
+alternatives were committing on `main` in place, which collides with live
+sessions on a shared checkout, and a scratch copy with a patch file, which
+loses the per-task commits.
+
+**Who may start one.** The cockpit's Coder panel starts the same command the
+shell does. The gateway accepts `coding.run` from the `cockpit` principal only,
+because every omp child, the lane's own executor included, holds the `surface`
+token and can reach the gateway on `127.0.0.1`: an agent able to start a run
+could spend money and write to any repository in a loop. The same check now
+guards `skills.approve`, which had none. A run may target any git repository
+under `~/Documents/GitHub`, one run at a time, bounded at three hours.
+
+**Who:** the owner, 2026-09-27: own worktree and branch, any repository under
+`~/Documents/GitHub`, and the dashboard running `coder.py` rather than a
+second implementation. Starting runs from a Claude Code session remains the
+main path for now.

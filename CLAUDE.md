@@ -43,6 +43,16 @@ documents the memoryfield and `hai-memory`.
 - llama-server runs with `LLAMA_ARG_REASONING=off` (D.22 stopgap); with thinking on, Nemotron can return `content` `""` with the answer in `reasoning_content`.
 - A lane that needs bare JSON still sends `"chat_template_kwargs": {"enable_thinking": false}` itself (`hai-research` `synth.proxy_chat`, `hai-texting` `call_ctxproxy`), so it survives thinking coming back on.
 
+## The coding lane
+
+`background/coder.py` turns a goal into tasks: opus plans, each task runs on the tier the plan names (Qwen3.8 through omp by default), a check and a judge grade it. `docs/coding-lane.md` is the whole system.
+
+- Start a run with `coder.py --goal="…" --cwd <repo> [--check="…"]` under `systemd-run --user --wait --pipe`, reading `HAI_TOKEN` from `~/.config/hai/tokens/gateway` inside the command; the exact line is in `docs/coding-lane.md` "Starting a run".
+- A run takes tens of minutes: launch it in the background and read `~/.local/state/hai/coder/runs/<run>/result.json` when it lands.
+- The work lands on branch `hai-coder/<run>` of the target repo, never in its checkout; review with `git diff main hai-coder/<run>`, merging or deleting it is the owner's call.
+- A `hai-coder/*` branch is the lane's own and needs no request; every other branch still does.
+- The cockpit's Coder panel starts the same command; only the `cockpit` principal may start a run or approve a skill.
+
 ## Sidecar seams
 
 - Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/hai/tokens/<principal>`; a box with only the legacy `~/.config/hai/token` authenticates that secret as `gateway`.

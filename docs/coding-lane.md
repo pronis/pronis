@@ -9,7 +9,7 @@ listed under "Not covered yet".
 
 Most of it lives in `background/coder.py` (the runner), `background/tiers.toml`
 (the models it may use) and `hai-research` (research and skill drafting). The
-decisions behind it are D.24, D.39, D.46 and D.51 in `DECISIONS.md`.
+decisions behind it are D.24, D.39, D.46, D.51 and D.53 in `DECISIONS.md`.
 
 ## The idea in one paragraph
 
@@ -46,6 +46,61 @@ empty and hands back one `SKILL.md`, and the task that asked for it starts
 empty again with that file inline. Clearing the model's memory between steps
 is therefore never a separate operation: a new process starts with an empty
 context.
+
+## Starting a run — built
+
+A run is one command, and each way of starting one runs that same command:
+
+```sh
+EvolveJarvis/.venv/bin/python background/coder.py \
+  --goal="<the goal>" --cwd <repository> --check="<command that must pass>"
+```
+
+`--goal-file <path>` reads the goal from a file instead. `--check` is optional;
+without one, only the judge grades each task.
+
+The run never touches the checkout it is pointed at. It cuts a git worktree
+from that repository's `HEAD` into `~/.local/state/hai/coder/runs/<run>/repo`,
+on a new branch named `hai-coder/<run>`, and every task commits there. When
+the run ends, the worktree is removed. The branch stays if it changed any file,
+and is deleted if it did not. The run's answer is one JSON object, printed on
+stdout and saved as `result.json` in the run's directory beside the agents'
+session transcripts. It names the branch, what each task did and what the run
+cost. Reviewing a run means reviewing that branch (`git diff main
+hai-coder/<run>`), then merging or deleting it. The command exits 0 when every
+task was kept, 1 when the run stopped part-way, and 2 when it could not start
+(`{"error": ...}`).
+
+The omp executor reaches its model through hai-context and asks the engine's
+gate before each tool call, so the command needs a credential in `HAI_TOKEN`.
+From a shell, that is the gateway principal's token, read inside the command
+so the secret never lands on a command line. A transient unit also keeps the
+run alive if the shell goes away:
+
+```sh
+systemd-run --user --wait --pipe --quiet --working-directory="$HOME/Documents/GitHub/hai-os" \
+  /bin/sh -c 'HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec \
+  EvolveJarvis/.venv/bin/python background/coder.py --goal="…" --cwd … --check="…"' </dev/null
+```
+
+A run takes tens of minutes (the ledger fixture took 25–30), so a Claude Code
+session launches it in the background and reads `result.json` when it lands.
+That is today's main way to start a run.
+
+The cockpit's **Coder** panel (`hai-surface`, `src/hai_surface/coding.py` and
+`cockpit/coder.js`) starts the same command from a goal, a repository and a
+check typed into it. The gateway refuses a run before any process exists when:
+
+- the caller is not the cockpit itself. A coding agent holds the `surface`
+  token and can reach the gateway's socket, and a run spends money and writes
+  to a repository, so no agent may start one. Approving a skill is refused the
+  same way.
+- the repository is not the top of a git checkout under `~/Documents/GitHub`.
+- another run is still going. One run at a time.
+
+The panel lists the last ten runs from their `result.json` files, and the
+avatar announces each run's end with the branch it left and what it cost. A run
+still going after three hours is killed and reported as failed.
 
 ## 1. Plan — built
 

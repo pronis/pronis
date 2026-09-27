@@ -1325,3 +1325,38 @@ def test_the_planner_sees_the_skills_found_for_each_kind_of_work(tmp_path: Path,
     assert "skill for: test-driven development of a CLI" in log.read_text().splitlines()
     assert "- tdd (curated;" in runner.prompts[1]
     assert result.tasks[0].skill == "tdd" and result.tasks[0].status == "done"
+
+
+# --- a goal run from the CLI works in its own worktree ------------------------
+
+
+def test_a_goal_run_commits_on_its_own_branch_and_leaves_the_checkout_alone(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    (root / "draft.txt").write_text("a peer's unfinished work\n")
+    before = coder.git(root, "rev-parse", "HEAD").strip()
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / ("tidy.txt" if "the clean-up" in prompt else "a.txt")).write_text(model)
+        return "did it"
+
+    out = coder.run_goal("write a.txt", root, runs=tmp_path / "runs", catalogue=catalogue(),
+                         runner=fake_claude(plan, act=act), check=[sys.executable, "-c", "pass"])
+    assert out["ok"] and out["branch"].startswith("hai-coder/")
+    # The owner's checkout: same commit, same branch, the uncommitted file still there, no a.txt.
+    assert coder.git(root, "rev-parse", "HEAD").strip() == before
+    assert (root / "draft.txt").exists() and not (root / "a.txt").exists()
+    # The work is on the branch, and the worktree it was done in is gone.
+    assert "a.txt" in coder.git(root, "ls-tree", "--name-only", out["branch"])
+    assert len(coder.git(root, "worktree", "list").splitlines()) == 1
+    assert json.loads((Path(out["run_dir"]) / "result.json").read_text())["branch"] == out["branch"]
+
+
+def test_a_goal_run_that_keeps_nothing_leaves_no_branch(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+    out = coder.run_goal("write a.txt", root, runs=tmp_path / "runs", catalogue=catalogue(),
+                         runner=fake_claude(plan, act=lambda model, prompt, cwd: "did nothing"),
+                         check=[sys.executable, "-c", "pass"])
+    assert out["branch"] is None
+    assert "hai-coder/" not in coder.git(root, "branch", "--list")
