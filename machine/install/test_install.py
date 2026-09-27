@@ -111,6 +111,8 @@ def make_checkouts(box: dict) -> None:
         repo.mkdir(parents=True)
         (repo / "pyproject.toml").write_text(f'[project]\nname = "{name}"\n', encoding="utf-8")
         subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+    # The shared memoryfield (D.52): cloned by the installer, never synced.
+    subprocess.run(["git", "init", "--quiet", str(box["repos"] / "hai-memoryfield")], check=True)
 
 
 def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:

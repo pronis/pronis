@@ -4,7 +4,8 @@
       "command": "${HOME}/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-memory",
       "args": ["serve"],
       "env": {
-        "HAI_MEMORYFIELD_ROOT": "${HOME}/Documents/GitHub/hai-os/.hai-shared/memoryfield"
+        "HAI_MEMORYFIELD_ROOT": "${HOME}/Documents/GitHub/hai-os/.hai-shared/memoryfield",
+        "HAI_MEMORYFIELD_SHARED_ROOT": "${HOME}/Documents/GitHub/hai-os/hai-memoryfield"
       }
     }
   }

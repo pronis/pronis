@@ -181,6 +181,14 @@ if ! git -C "$ROOT" remote get-url forgejo >/dev/null 2>&1 \
   run "git -C $ROOT remote rename origin forgejo"
 fi
 
+# The shared memoryfield (D.52): learned pages every instance on this Forgejo
+# reads and writes. Not in REPO_LIST — it has no code to `uv sync`, and it exists
+# only on the Forgejo instance, so a base without it is a note, not a failure;
+# pages stay local until it is cloned.
+if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
+  run "GIT_TERMINAL_PROMPT=0 git clone --quiet --origin forgejo $GIT_BASE/hai-memoryfield.git $REPOS/hai-memoryfield 2>/dev/null || echo '   no hai-memoryfield at $GIT_BASE — learned pages stay on this box'"
+fi
+
 # Whether the server accepts a push from this box is invisible until something
 # pushes, and the first push is the sync timer's, fifteen minutes after everyone
 # has stopped watching — so ask now. `push --dry-run` sends no objects and still

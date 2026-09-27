@@ -27,6 +27,7 @@ background/jobs_status.json
 /hai-surface/
 /hai-texting/
 /hai-voice/
+/hai-memoryfield/
 
 # Local secrets — never committed (OpenRouter key lives here)
 local.env

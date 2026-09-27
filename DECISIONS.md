@@ -2810,3 +2810,47 @@ left to the AI, and weighted below the works-or-not verdict; one confirmation
 for an online skill; a human in the loop for approval, through the avatar; a
 sandboxed run just runs; the counting rules extended with context and
 controls, and kept customizable.
+
+
+## D.52 — Learned memoryfield pages cross instances through a Forgejo repository
+
+**2026-09-27.** Asked to share the memoryfield across HAI OS instances through
+Forgejo, so several people work on the same version of it. D.41 had already
+drawn the line: only learned pages (no `generated_by:`) are worth sharing,
+because a generated page describes one box's filesystem. Seven of the field's
+165 pages were learned ones when this was built.
+
+**The shape.** A repository, `hai/hai-memoryfield`, holds the learned pages
+under `pages/`. Each instance clones it to `hai-os/hai-memoryfield/`
+(`machine/install/install.sh` does it when the base has one), and
+`hai-gateway.service` and `.mcp.json` point `HAI_MEMORYFIELD_SHARED_ROOT` at it.
+`MemoryField` (`hai-context/src/hai_context/memory/memoryfield.py`) reads,
+searches and heals that directory and `HAI_MEMORYFIELD_ROOT` as one field.
+It writes a page there only when it carries no `generated_by:`. Generated pages
+stay under `.hai-shared/memoryfield`, which Syncthing still carries between the
+owner's two boxes (D.35). Every page now names its `author:` beside its `host:`.
+
+**Commit on write, and the rebase lives in the writer.** `write()` and
+`delete()` commit the one file they touched, then `pull --rebase` and push.
+`git_sync` would not do: it never rebases, and several instances committing on
+`main` at once diverge on almost every write. That rebase is safe only here,
+because the writer knows each commit adds or removes its own content-hashed
+file, so replaying one instance's commits onto another's cannot conflict.
+`git_sync` still fast-forwards the checkout on its timer like any other
+repository, and a divergence left by an offline write is published by the next
+write. Any failure is logged and the page stays on disk.
+
+**Trust is Forgejo access.** Anyone who can push to the repository is trusted,
+and their pages are read like the owner's. D.41 asked for a provenance for
+pages authored elsewhere; this answers it by access control instead of a new
+label. A page is never instruction-grade (`memory/memory_policy.py`), and
+`external_untrusted` text is still refused at `write()` on every instance.
+
+**Rejected:** carrying the shared pages over Syncthing as well. A directory both
+Syncthing and git write to shows up dirty to git, and `git_sync` would skip it
+forever. Rejected too: a timer that batches commits, which leaves the tree
+dirty between runs for the same reason.
+
+**Who:** the owner, 2026-09-27: share through Forgejo, with Forgejo access as
+the trust gate. The instances are his two boxes plus collaborators, and a page
+is committed on every write.

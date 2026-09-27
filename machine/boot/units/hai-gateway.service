@@ -30,6 +30,10 @@ Environment=HAI_ANNEAL_OPERATOR=hai
 # per-box at HAI_MEMORYFIELD_INDEX_ROOT's default (unset here on purpose —
 # `~/.local/state/hai/memoryfield`, never synced, is a live SQLite file).
 Environment=HAI_MEMORYFIELD_ROOT=%h/Documents/GitHub/hai-os/.hai-shared/memoryfield
+# Learned pages (no `generated_by:`) go to the `hai-memoryfield` checkout instead,
+# committed and pushed on write so every instance on the Forgejo remote reads
+# them (D.52). Until it is cloned they stay under the root above.
+Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/Documents/GitHub/hai-os/hai-memoryfield
 # `serve` on a store that was never initialised answers nothing, and the plugin
 # import then fails as a startup warning — silently, since load_plugins never
 # treats one as fatal. Creating it here costs one stat on every other start.

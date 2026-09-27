@@ -38,6 +38,7 @@ so the same file works on every box with nothing to export:
 | --- | --- |
 | the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `${HOME}/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-memory` |
 | the pages directory, synced across boxes (D.35), passed as `HAI_MEMORYFIELD_ROOT` | `${HOME}/Documents/GitHub/hai-os/.hai-shared/memoryfield` |
+| the shared learned pages, a git checkout of `hai-memoryfield` (D.52), passed as `HAI_MEMORYFIELD_SHARED_ROOT` | `${HOME}/Documents/GitHub/hai-os/hai-memoryfield` |
 
 That assumes the composition root is `~/Documents/GitHub/hai-os`, which every
 systemd unit already does (`%h/Documents/GitHub/hai-os`), so it is no new
