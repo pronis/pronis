@@ -232,6 +232,10 @@ def memory() -> dict:
     anneal_db = _anneal_store()
     field_root = os.environ.get("HAI_MEMORYFIELD_ROOT")
     pages = Path(field_root) / "pages" if field_root else None
+    # Learned pages live in the shared checkout (D.52), under the same default
+    # hai-context's memoryfield.DEFAULT_SHARED_ROOT uses; it counts only once cloned.
+    shared = Path(os.environ.get("HAI_MEMORYFIELD_SHARED_ROOT") or REPO / "hai-memoryfield")
+    shared_pages = shared / "pages" if (shared / ".git").exists() else None
     staged = Path(field_root) / "staged" if field_root else None
 
     tiers = [
@@ -290,7 +294,10 @@ def memory() -> dict:
             "tier": "memoryfield",
             "holds": "pages the agent writes for itself, recalled semantically; the index is disposable",
             "store": field_root or "unset",
-            "count": len(list(pages.glob("*.md"))) if pages and pages.is_dir() else None,
+            "count": (
+                len({p.name for d in (pages, shared_pages) if d and d.is_dir() for p in d.glob("*.md")})
+                if pages and pages.is_dir() else None
+            ),
             "unit": "pages",
             "without": "The system cannot write anything down for itself — only "
                        "what you index for it.",

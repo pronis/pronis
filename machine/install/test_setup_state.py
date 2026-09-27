@@ -75,7 +75,7 @@ def test_an_empty_box_is_not_done(box):
     assert state["done"] is False
     by_id = {s["id"]: s for s in state["steps"]}
     assert [s for s in by_id if not by_id[s]["ok"]] == [
-        "repositories", "dependencies", "tokens", "units", "engine", "model"
+        "repositories", "dependencies", "tokens", "units", "engine", "model", "memoryfield"
     ]
     assert by_id["tokens"]["missing"] == list(setup_state.PRINCIPALS)
     assert by_id["engine"]["missing"] == ["the file itself"]
@@ -90,6 +90,7 @@ def test_an_installed_box_is_done_without_a_model(box):
     assert by_id["model"]["ok"] is False
     assert by_id["model"]["blocking"] is False
     assert by_id["model"]["fix"].endswith("machine/install/model-backend.sh")
+    assert by_id["memoryfield"]["blocking"] is False
     assert state["done"] is True
     assert all(s["ok"] for s in state["steps"] if s["blocking"])
 

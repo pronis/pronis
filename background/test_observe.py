@@ -50,6 +50,7 @@ def run(tmp: Path, **env: str) -> tuple[dict, Path]:
             "HAI_ANNEAL_DB": "",
             "HAI_ANNEAL_MCP_COMMAND": "",
             "HAI_MEMORYFIELD_ROOT": "",
+            "HAI_MEMORYFIELD_SHARED_ROOT": str(tmp / "missing-shared-memoryfield"),
             "HAI_SNAPSHOT": str(out),
             # Never the repository's own: a test that publishes into the synced
             # directory hands the other box a snapshot of a box that does not exist.
@@ -552,3 +553,18 @@ def test_what_a_box_publishes_is_its_own_reading_and_never_a_total(tmp_path):
     assert "boxes" not in published, "a box published a total of totals"
     assert published["host"] == os.uname().nodename
     assert "boxes" in data, "the local snapshot is the one that carries the sum"
+
+
+def test_the_memoryfield_count_includes_the_shared_checkout(tmp_path):
+    """D.52: learned pages live in the shared git checkout, generated ones under the root."""
+    root = tmp_path / "field"
+    (root / "pages").mkdir(parents=True)
+    (root / "pages" / "generated-00000001.md").write_text("---\n---\n")
+    shared = tmp_path / "hai-memoryfield"
+    (shared / ".git").mkdir(parents=True)
+    (shared / "pages").mkdir()
+    (shared / "pages" / "learned-00000002.md").write_text("---\n---\n")
+
+    data, _ = run(tmp_path, HAI_MEMORYFIELD_ROOT=str(root), HAI_MEMORYFIELD_SHARED_ROOT=str(shared))
+    tiers = {t["tier"]: t for t in data["memory"]["tiers"]}
+    assert tiers["memoryfield"]["count"] == 2

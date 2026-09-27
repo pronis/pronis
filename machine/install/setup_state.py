@@ -89,6 +89,7 @@ def read(root: str | None = None) -> dict:
         _units(here),
         _engine_config(),
         _model(here),
+        _shared_memoryfield(here),
     ]
     return {
         "checked": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -117,6 +118,17 @@ def _repositories(root: Path) -> dict:
     missing = [name for name in REPOS if not (root / name).is_dir()]
     return _step("repositories", "checkouts", missing,
                  f"{len(REPOS) - len(missing)}/{len(REPOS)} in {root}")
+
+
+def _shared_memoryfield(root: Path) -> dict:
+    """The `hai-memoryfield` checkout (D.52). Not blocking: without it, learned
+    pages stay on this box, which is how a box off the owner's Forgejo runs."""
+    missing = [] if (root / "hai-memoryfield" / ".git").is_dir() else ["hai-memoryfield"]
+    return _step("memoryfield", "shared memoryfield", missing,
+                 "learned pages shared through Forgejo" if not missing
+                 else "learned pages stay on this box", blocking=False,
+                 fix=f"git clone --origin forgejo <forgejo>/hai/hai-memoryfield.git "
+                     f"{root / 'hai-memoryfield'}")
 
 
 def _dependencies(root: Path) -> dict:

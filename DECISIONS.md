@@ -2851,6 +2851,17 @@ Syncthing and git write to shows up dirty to git, and `git_sync` would skip it
 forever. Rejected too: a timer that batches commits, which leaves the tree
 dirty between runs for the same reason.
 
+**As built (2026-09-27).** The shared root has a default,
+`memoryfield.DEFAULT_SHARED_ROOT` (`~/Documents/GitHub/hai-os/hai-memoryfield`),
+so every process that opens the field finds the checkout without its own
+environment line; `HAI_MEMORYFIELD_SHARED_ROOT` only overrides it. The seven
+learned pages moved into the repository with their bodies byte-identical and an
+`author:` added, and `.hai-shared/memoryfield/pages` now holds only the 158
+generated ones. The memory tile (`background/observe.py`) counts both
+directories, and `machine/install/setup_state.py` reports the checkout as a
+non-blocking step. Verified here: `hai-memory search` with no shared-root
+variable set returns the moved omp-gate page first.
+
 **Who:** the owner, 2026-09-27: share through Forgejo, with Forgejo access as
 the trust gate. The instances are his two boxes plus collaborators, and a page
 is committed on every write.
