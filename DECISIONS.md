@@ -2862,6 +2862,14 @@ directories, and `machine/install/setup_state.py` reports the checkout as a
 non-blocking step. Verified here: `hai-memory search` with no shared-root
 variable set returns the moved omp-gate page first.
 
+A box set up before the repository existed gets it without anyone running
+anything: `machine/sync/git_sync.py` clones each repository in its `CLONED`
+list that has no directory beside the composition root, from the same server as
+hai-os, on its next tick. It clones only into a path that does not exist, so it
+decides nothing about work already on disk. The one step still left to a person
+is restarting `hai-gateway` so it runs the new code; until then the gateway
+writes learned pages under the Syncthing root, which loses nothing.
+
 **Who:** the owner, 2026-09-27: share through Forgejo, with Forgejo access as
 the trust gate. The instances are his two boxes plus collaborators, and a page
 is committed on every write.

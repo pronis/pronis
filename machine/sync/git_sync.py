@@ -120,6 +120,40 @@ def repos(root: Path = ROOT) -> list[Path]:
     return found
 
 
+#: Checkouts every instance should have beside the composition root, cloned from
+#: the same server as hai-os when absent. The shared memoryfield (D.52) is the
+#: one repository a box gains after it was set up, so without this a second box
+#: would need a hand-run clone or a reinstall to ever see it.
+CLONED = ("hai-memoryfield",)
+
+
+def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Clone each `CLONED` repository that has no directory yet; one line per clone.
+
+    Only an absent path is cloned into, so nothing on disk is ever replaced. A
+    server without the repository (a collaborator's Forgejo, a GitHub base) is
+    a quiet report line, never a notice: pages simply stay on that box.
+    """
+    url = git(root, "remote", "get-url", REMOTE, check=False)
+    if not url.endswith("/hai-os.git"):
+        return []
+    reports = []
+    for name in CLONED:
+        target = root / name
+        if target.exists():
+            continue
+        source = f"{url.removesuffix('hai-os.git')}{name}.git"
+        if dry_run:
+            reports.append(f"{name}: would clone {source}")
+            continue
+        try:
+            git(root, "clone", "--quiet", "--origin", REMOTE, source, str(target))
+            reports.append(f"{name}: cloned from {source}")
+        except (GitError, subprocess.TimeoutExpired) as exc:
+            reports.append(f"{name}: not cloned — {exc}")
+    return reports
+
+
 def busy(repo: Path) -> str | None:
     """Why this repository must be left alone, or None when it is quiet.
 
@@ -233,6 +267,9 @@ def main(argv: list[str] | None = None) -> int:
         if not args.dry_run:
             notify.notice("git_sync:_server:asleep", "git sync: remote unreachable", line)
         return 0
+
+    for report in clone_missing(args.root, dry_run=args.dry_run):
+        print(report, flush=True)
 
     # Keys reported this tick — anything reported before and not reported
     # again this time has resolved, so it is pruned below rather than left to

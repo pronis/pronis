@@ -249,3 +249,55 @@ def test_the_real_composition_is_discovered(tmp_path):
         (root / name / ".git").mkdir(parents=True)
     (root / "not-a-repo").mkdir()
     assert [p.name for p in git_sync.repos(root)] == ["root", "alpha", "beta"]
+
+
+@pytest.fixture
+def forge(tmp_path: Path) -> tuple[Path, Path]:
+    """A 'server' directory holding hai-os.git and hai-memoryfield.git side by
+    side, and a composition root cloned from the first — the shape a box is in
+    before anything has cloned the shared memoryfield (D.52)."""
+    server = tmp_path / "server"
+    for name in ("hai-os", "hai-memoryfield"):
+        seed = tmp_path / f"seed-{name}"
+        seed.mkdir()
+        run(seed, "init", "--quiet", "--initial-branch=main")
+        run(seed, "-c", "user.name=T", "-c", "user.email=t", "commit", "--quiet",
+            "--allow-empty", "-m", name)
+        run(tmp_path, "clone", "--bare", "--quiet", str(seed), str(server / f"{name}.git"))
+    root = tmp_path / "hai-os"
+    run(tmp_path, "clone", "--quiet", "--origin", "forgejo", str(server / "hai-os.git"), str(root))
+    return server, root
+
+
+def test_a_missing_shared_checkout_is_cloned_beside_the_root(forge):
+    _, root = forge
+    [report] = git_sync.clone_missing(root)
+    assert "cloned" in report
+    assert run(root / "hai-memoryfield", "remote") == "forgejo"
+    assert git_sync.notice_reason(report) is None
+    assert git_sync.clone_missing(root) == []
+
+
+def test_an_existing_directory_is_never_cloned_over(forge):
+    _, root = forge
+    (root / "hai-memoryfield").mkdir()
+    (root / "hai-memoryfield" / "note.md").write_text("mine\n")
+    assert git_sync.clone_missing(root) == []
+    assert (root / "hai-memoryfield" / "note.md").read_text() == "mine\n"
+
+
+def test_a_server_without_the_repository_is_reported_quietly(forge):
+    server, root = forge
+    import shutil
+    shutil.rmtree(server / "hai-memoryfield.git")
+    [report] = git_sync.clone_missing(root)
+    assert "not cloned" in report
+    assert git_sync.notice_reason(report) is None
+    assert not (root / "hai-memoryfield").exists()
+
+
+def test_dry_run_clones_nothing(forge):
+    _, root = forge
+    [report] = git_sync.clone_missing(root, dry_run=True)
+    assert "would clone" in report
+    assert not (root / "hai-memoryfield").exists()

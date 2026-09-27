@@ -16,6 +16,13 @@ and on the branch each one already has checked out:
    and no git operation is in progress;
 3. pushes commits that exist here and not there.
 
+Before that, it clones each repository in `CLONED` that has no directory
+beside the composition root yet, from the same server as hai-os. Today that is
+`hai-memoryfield`, the shared learned pages (DECISIONS D.52), so a box set up
+before the repository existed gains it on the next tick rather than by hand.
+It clones only into a path that does not exist, and a server without the
+repository is a quiet report line rather than a notice.
+
 It never commits, never merges anything that is not a fast-forward, never
 rebases, resets, stashes, or forces a push. Every case it cannot handle safely
 — a divergence, a dirty worktree, an index another process holds — is reported
