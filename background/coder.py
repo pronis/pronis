@@ -1479,27 +1479,43 @@ def _memory_search(query: str, top_k: int) -> list[dict]:
         raise OSError(proc.stderr.strip()[-300:] or f"exit {proc.returncode}")
     hits = json.loads(proc.stdout)
     if not isinstance(hits, list):
-        raise ValueError("the search answered with something other than a list")
+        raise TypeError("the search answered with something other than a list")
     return [h for h in hits if isinstance(h, dict)]
 
 
-def memory_hits(goal: str) -> MemoryHits:
-    """Search the memoryfield twice: the goal as written, for anything that bears on it,
-    and phrased as a request for a skill, which is what brings skill pages forward
-    (measured 2026-09-27: the plain goal ranked six code pages above any skill).
+def memory_hits(goal: str, kinds: Callable[[], Sequence[str]] | None = None) -> MemoryHits:
+    """Search the memoryfield for notes that bear on the goal, then for skills.
+
+    Skills are searched as "skill for: <kind of work>", once per kind `kinds()` names,
+    because a long goal embeds as the average of everything it mentions and finds
+    no skill that fits (measured 2026-09-27 on the ledger fixture: the whole goal
+    ranked ponytail and excalidraw first; "test-driven development of a Python
+    command line tool" ranked test-driven-development first at 0.78). `kinds` is
+    called only once the memory has answered, so a model call is never spent on a
+    search that cannot run; with no kinds, the goal itself is the query.
 
     Never raises: a lane with no memory still plans, and says so to the planner."""
     try:
         plain = _memory_search(goal[:1000], 20)
-        asked = _memory_search(f"skill for: {goal[:1000]}", 20)
-    except (OSError, ValueError, subprocess.TimeoutExpired) as err:
+    except (OSError, TypeError, ValueError, subprocess.TimeoutExpired) as err:
         print(f"memory search unavailable: {err}", file=sys.stderr)
         return MemoryHits(False)
+    queries = list((kinds() if kinds else None) or [goal[:1000]])
+    ranked: list[list[str]] = []
+    for query in queries:
+        try:
+            hits = _memory_search(f"skill for: {query}", 10)
+        except (OSError, TypeError, ValueError, subprocess.TimeoutExpired) as err:
+            print(f"skill search for {query!r} failed: {err}", file=sys.stderr)
+            continue
+        hits.sort(key=lambda h: -float(h.get("score") or 0))
+        ranked.append([str(h["skill_name"]) for h in hits if h.get("skill_name")])
+    # Round-robin across the kinds, so one kind of work cannot fill the list alone.
     skills: list[str] = []
-    for hit in sorted(plain + asked, key=lambda h: -float(h.get("score") or 0)):
-        name = str(hit.get("skill_name") or "")
-        if name and name not in skills:
-            skills.append(name)
+    for rank in range(max(map(len, ranked), default=0)):
+        for names in ranked:
+            if rank < len(names) and names[rank] not in skills:
+                skills.append(names[rank])
     notes = [h for h in plain if not h.get("skill_name")][:5]
     return MemoryHits(True, skills[:8], notes)
 
@@ -1563,6 +1579,21 @@ def draft_skill(task: TaskRecord) -> SkillRef | None:
 
 # --- orchestration ---------------------------------------------------------------
 
+
+KINDS_PROMPT = """Name the kinds of work the coding goal below involves, so that a search
+can find the skills that describe how each kind is done well. Describe the work, not
+the project: "test-driven development of a Python command line tool", "exact decimal
+arithmetic for money", "CSS layout that holds at phone width". One to {max_kinds}
+kinds, each under fifteen words. Do not read any file; the goal is all you need.
+
+Reply with one JSON object, and nothing after it:
+{{"kinds": ["...", "..."]}}
+
+The goal:
+{goal}"""
+
+#: How many kinds of work a goal is searched by, one skill query each.
+MAX_KINDS = 4
 
 PLANNER_PROMPT = """You are the planner of an automated coding run in this repository. You do
 not write code. Read what you need of the repository, then split the goal below into
@@ -1702,6 +1733,8 @@ class OrchestraResult:
     final_check: CheckResult | None = None
     cost_usd: float = 0.0
     reason: str = ""
+    #: The kinds of work the skill search ran on (`KINDS_PROMPT`).
+    kinds: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -1716,8 +1749,8 @@ class OrchestraResult:
         return {**dataclasses.asdict(self), "ok": self.ok}
 
 
-def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | None = None) -> list[TaskRecord]:
-    """The last JSON object in the planner's reply that has `tasks`, validated.
+def _last_object_with(text: str, key: str) -> dict | None:
+    """The last JSON object in a model's reply that carries `key`.
 
     Decoded object by object rather than cut out of a code fence, because an
     instruction is free to contain a fence of its own."""
@@ -1730,9 +1763,23 @@ def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | No
         except ValueError:
             pos = text.find("{", pos + 1)
             continue
-        if isinstance(obj, dict) and "tasks" in obj:
+        if isinstance(obj, dict) and key in obj:
             found = obj
         pos = text.find("{", end)
+    return found
+
+
+def parse_kinds(text: str) -> list[str]:
+    """The kinds of work a reply to `KINDS_PROMPT` names; empty when it names none usable."""
+    found = _last_object_with(text, "kinds")
+    raw = found["kinds"] if found and isinstance(found["kinds"], list) else []
+    kinds = [" ".join(str(k).split())[:160] for k in raw if isinstance(k, str) and k.strip()]
+    return kinds[:MAX_KINDS]
+
+
+def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | None = None) -> list[TaskRecord]:
+    """The last JSON object in the planner's reply that has `tasks`, validated."""
+    found = _last_object_with(text, "tasks")
     if found is None:
         raise CoderError("the reply holds no JSON object with `tasks`")
     tasks = found["tasks"]
@@ -1848,7 +1895,16 @@ def orchestrate(
 
     tiers_text = "\n".join(f"- {t.name}: {t.use_for}" for t in catalogue.offered())
     catalogue_skills = skill_catalogue()
-    hits = memory_hits(goal)
+
+    def kinds() -> list[str]:
+        # The judge's tier, not the planner's: naming kinds of work is a short read
+        # of the goal, and it runs before every plan.
+        step = run(catalogue.judge, KINDS_PROMPT.format(max_kinds=MAX_KINDS, goal=goal), read_only=True)
+        result.planning.append({**step_dict(step), "role": "kinds"})
+        result.kinds = parse_kinds(step.text) if step.ok else []
+        return result.kinds
+
+    hits = memory_hits(goal, kinds)
     records = fold_ledger(catalogue.skills)
     # The planner sees what the memory turned up and every draft awaiting its trials;
     # a staged skill with no hit would otherwise never be run, and so never approved.

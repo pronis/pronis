@@ -745,7 +745,7 @@ def catalogue(same_tier_retries: int = 0) -> coder.Catalogue:
     return coder.Catalogue(tiers, "opus", "haiku", "sonnet", ("haiku", "sonnet", "opus"), same_tier_retries)
 
 
-def fake_claude(plan: dict, *, act, judge=lambda prompt, cwd: "VERDICT: pass\nWHY: ok."):
+def fake_claude(plan: dict, *, act, judge=lambda prompt, cwd: "VERDICT: pass\nWHY: ok.", kinds=("python work",)):
     """A claude that plans, acts and judges by which prompt it was handed.
 
     `act(model, prompt, cwd)` does the executor's work on disk and returns its report."""
@@ -758,6 +758,8 @@ def fake_claude(plan: dict, *, act, judge=lambda prompt, cwd: "VERDICT: pass\nWH
         prompts.append(prompt)
         if "You are the planner" in prompt:
             role, said = "plan", json.dumps(plan)
+        elif "Name the kinds of work" in prompt:
+            role, said = "kinds", json.dumps({"kinds": list(kinds)})
         elif "You are reviewing one task" in prompt:
             role, said = "judge", judge(prompt, cwd)
         elif "the clean-up" in prompt:
@@ -1132,16 +1134,46 @@ def fake_memory(tmp_path: Path, monkeypatch, answers: dict[str, list[dict]]) -> 
     return log
 
 
-def test_memory_hits_asks_twice_and_keeps_skills_apart_from_notes(tmp_path: Path, monkeypatch) -> None:
+def test_memory_hits_searches_skills_by_the_goal_when_no_kinds_are_named(tmp_path: Path, monkeypatch) -> None:
     log = fake_memory(tmp_path, monkeypatch, {
         "skill for:": [{"skill_name": "mine", "score": 0.9, "title": "skill: mine"}],
         "": [{"skill_name": "", "score": 0.8, "title": "code: x", "excerpt": "about x"},
              {"skill_name": "other", "score": 0.5, "title": "skill: other"}],
     })
     hits = coder.memory_hits("fix the layout")
-    assert hits.available and hits.skills == ["mine", "other"]
+    # The plain search is for notes; its skill hits are the long-goal noise the kinds replace.
+    assert hits.available and hits.skills == ["mine"]
     assert [n["title"] for n in hits.notes] == ["code: x"]
     assert log.read_text().splitlines() == ["fix the layout", "skill for: fix the layout"]
+
+
+def test_skills_are_searched_once_per_kind_and_every_kind_gets_a_turn(tmp_path: Path, monkeypatch) -> None:
+    log = fake_memory(tmp_path, monkeypatch, {
+        "skill for: css": [{"skill_name": f"css-{n}", "score": 0.9 - n / 10} for n in range(4)],
+        "skill for: money": [{"skill_name": "decimals", "score": 0.5}],
+        "": [],
+    })
+    hits = coder.memory_hits("a long goal", lambda: ["css layout", "money arithmetic"])
+    assert log.read_text().splitlines() == ["a long goal", "skill for: css layout", "skill for: money arithmetic"]
+    # A weaker hit for the second kind still beats the first kind's runners-up.
+    assert hits.skills == ["css-0", "decimals", "css-1", "css-2", "css-3"]
+
+
+def test_no_model_is_asked_for_kinds_when_the_memory_cannot_answer() -> None:
+    asked: list[int] = []
+    hits = coder.memory_hits("g", lambda: asked.append(1) or ["x"])
+    assert not hits.available and asked == []
+
+
+@pytest.mark.parametrize(("reply", "kinds"), [
+    ('Here: {"kinds": ["tdd of a CLI", "  exact   money  "]}', ["tdd of a CLI", "exact money"]),
+    ('{"kinds": ["a", "b", "c", "d", "e"]}', ["a", "b", "c", "d"]),
+    ('{"kinds": [1, "", "ok"]}', ["ok"]),
+    ('{"kinds": "not a list"}', []),
+    ("no json at all", []),
+])
+def test_parse_kinds_keeps_only_usable_short_phrases(reply: str, kinds: list[str]) -> None:
+    assert coder.parse_kinds(reply) == kinds
 
 
 def test_a_memory_that_cannot_answer_is_unavailable_not_fatal() -> None:
@@ -1241,3 +1273,27 @@ def test_a_drafted_skill_is_run_as_a_trial_straight_away(tmp_path: Path, monkeyp
     [task] = result.tasks
     assert (task.skill, task.skill_source, task.skill_state) == ("new-thing", "drafted", "trial")
     assert "Read the docs first." in runner.prompts[1]
+
+
+def test_the_planner_sees_the_skills_found_for_each_kind_of_work(tmp_path: Path, monkeypatch) -> None:
+    log = fake_memory(tmp_path, monkeypatch, {"skill for: test-driven": [{"skill_name": "tdd", "score": 0.8}],
+                                             "": []})
+    curated = tmp_path / "curated"
+    skill(curated, "tdd", "Red, green, refactor.", "test-driven development")
+    monkeypatch.setattr(coder, "SKILL_ROOTS", ((curated, "curated"),))
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "skill": "tdd", "instruction": "fix it"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "x.txt").write_text("x")
+        return "did it"
+
+    runner = fake_claude(plan, act=act, kinds=["test-driven development of a CLI"])
+    result = coder.orchestrate("a long goal", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(),
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    # The kinds are named on the judge's tier, before the plan, and recorded on the result.
+    assert runner.calls[:2] == [("kinds", "haiku"), ("plan", "opus")]
+    assert result.kinds == ["test-driven development of a CLI"]
+    assert "skill for: test-driven development of a CLI" in log.read_text().splitlines()
+    assert "- tdd (curated;" in runner.prompts[1]
+    assert result.tasks[0].skill == "tdd" and result.tasks[0].status == "done"
