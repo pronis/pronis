@@ -2114,8 +2114,9 @@ def _run_task(
 
 
 #: Where a goal run started from the CLI or the cockpit keeps its worktree, its
-#: sessions and its `result.json`, one directory per run.
-RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs"
+#: sessions and its `result.json`, one directory per run. Not `RUNS`, the spend record
+#: the trust panel reads: that name was reused here once and every run went unrecorded.
+GOAL_RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs"
 #: A run's branch, so the owner can list and delete them together.
 BRANCH_PREFIX = "hai-coder/"
 
@@ -2139,7 +2140,7 @@ def run_goal(
     removed at the end and the branch kept for the owner to merge, unless it changes
     no file (the lane can leave an empty commit), in which case it goes too."""
     stamp = f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
-    run_dir = (runs or RUNS) / stamp
+    run_dir = (runs or GOAL_RUNS) / stamp
     run_dir.mkdir(parents=True)
     top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
     base = git(top, "rev-parse", "HEAD").strip()

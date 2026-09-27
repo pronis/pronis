@@ -1340,9 +1340,12 @@ def test_a_goal_run_commits_on_its_own_branch_and_leaves_the_checkout_alone(tmp_
         (cwd / ("tidy.txt" if "the clean-up" in prompt else "a.txt")).write_text(model)
         return "did it"
 
-    out = coder.run_goal("write a.txt", root, runs=tmp_path / "runs", catalogue=catalogue(),
+    out = coder.run_goal("write a.txt", root, catalogue=catalogue(),
                          runner=fake_claude(plan, act=act), check=[sys.executable, "-c", "pass"])
     assert out["ok"] and out["branch"].startswith("hai-coder/")
+    assert Path(out["run_dir"]).parent == coder.GOAL_RUNS
+    # The run's steps still reach the spend record the trust panel reads.
+    assert coder.RUNS.is_file() and coder.RUNS.read_text().count("\n") >= 2
     # The owner's checkout: same commit, same branch, the uncommitted file still there, no a.txt.
     assert coder.git(root, "rev-parse", "HEAD").strip() == before
     assert (root / "draft.txt").exists() and not (root / "a.txt").exists()
