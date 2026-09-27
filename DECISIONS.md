@@ -2912,7 +2912,8 @@ shell does. The gateway accepts `coding.run` from the `cockpit` principal only,
 because every omp child, the lane's own executor included, holds the `surface`
 token and can reach the gateway on `127.0.0.1`: an agent able to start a run
 could spend money and write to any repository in a loop. The same check now
-guards `skills.approve`, which had none. A run may target any git repository
+guards `skills.approve` and `library.save` (which writes `SOUL.md` and
+`USER.md`); neither had one. A run may target any git repository
 under `~/Documents/GitHub`, one run at a time, bounded at three hours.
 
 **Who:** the owner, 2026-09-27: own worktree and branch, any repository under
