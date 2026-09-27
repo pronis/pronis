@@ -108,28 +108,64 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * run sits for `APPROVAL_WAIT_MS` and then fails closed, and the first the owner
  * hears of it is a dead run.
  *
- * A desktop notification is the composition's existing outbound path and needs
- * no new transport: hai-surface owns or monitors org.freedesktop.Notifications
- * and relays every one of them to every connected surface as a `notification`
- * CUSTOM event, replayed on reconnect. So one `notify-send` reaches the desktop,
- * the avatar's toast and the cockpit's activity row at once.
+ * The notice goes to hai-surface's socket as a `notify` message, the same door
+ * `machine/notify.py` uses, which relays it to the avatar's toast and the
+ * cockpit's activity row at once. `notify-send` is only the fallback for a
+ * surface that is down: on Omarchy the shell owns the desktop's notification
+ * name, and a `notify-send` there showed every notice twice (2026-09-25).
  *
- * Fire and forget, and never allowed to affect the gate: a box with no
- * `notify-send`, no session bus, or a notification daemon that refuses is a box
- * that does not get told, not a call that gets blocked.
+ * Fire and forget, and never allowed to affect the gate: a box with no surface,
+ * no `notify-send`, or a notification daemon that refuses is a box that does
+ * not get told, not a call that gets blocked.
  */
-function notifyParked(event, reason, spawnImpl) {
-  try {
-    spawnImpl("notify-send", [
-      "--app-name=HAI OS",
-      "--urgency=critical",
-      `Approval waiting — ${event.toolName}`,
-      `${reason}\n\n${summarise(event.input)}`,
-    ], { stdio: "ignore", detached: true }).unref();
-  } catch {
-    // No notifier on this box. The row is still parked and still answerable
-    // from the cockpit; the gate's behaviour is unchanged either way.
-  }
+function notifyParked(event, reason, spawnImpl, surfaceImpl, env) {
+  const summary = `Approval waiting — ${event.toolName}`;
+  const body = `${reason}\n\n${summarise(event.input)}`;
+  const message = { type: "notify", summary, body, urgency: 2, app_name: "HAI OS" };
+  Promise.resolve()
+    .then(() => surfaceImpl(env, message))
+    .catch(() => false)
+    .then((reached) => {
+      if (reached) return;
+      try {
+        spawnImpl("notify-send", ["--app-name=HAI OS", "--urgency=critical", summary, body],
+          { stdio: "ignore", detached: true }).unref();
+      } catch {
+        // No notifier on this box. The row is still parked and still answerable
+        // from the cockpit; the gate's behaviour is unchanged either way.
+      }
+    });
+}
+
+/**
+ * One `notify` message on hai-surface's socket; resolves whether it was taken.
+ * The token rides the first message, which the surface accepts in place of a
+ * header, and an accepted caller is sent the snapshot first — a refused one is
+ * closed instead, so the first frame is the proof the notice will land.
+ */
+export function toSurface(env, message, timeoutMs = GATE_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    let ws = null;
+    const done = (reached) => {
+      clearTimeout(timer);
+      try { ws?.close(); } catch { /* already closed */ }
+      resolve(reached);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    try {
+      ws = new WebSocket(String(env.HAI_SURFACE_URL ?? "ws://127.0.0.1:18700"));
+    } catch {
+      done(false);
+      return;
+    }
+    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: String(env.HAI_TOKEN ?? "") }));
+    ws.onmessage = () => {
+      ws.send(JSON.stringify(message));
+      done(true);
+    };
+    ws.onerror = () => done(false);
+    ws.onclose = () => done(false);
+  });
 }
 
 async function callJson(fetchImpl, url, token, init, timeoutMs) {
@@ -246,7 +282,7 @@ export async function decide(event, opts = {}) {
 
   // Nobody is sitting in front of this one, so the parked row has to come and
   // find him. Attended runs already show the dialog and must not also toast.
-  if (!ui) notifyParked(event, reason, opts.spawn ?? spawn);
+  if (!ui) notifyParked(event, reason, opts.spawn ?? spawn, opts.surface ?? toSurface, env);
 
   // omp's own approval events never see a row parked here, so this hook is
   // the one that shows the tab as waiting on the owner (omp_state_hook.js).

@@ -13,18 +13,12 @@ not *do*. The engine had no way to say something out loud outside the reply it
 was already writing, and no way to start a coding run at all, so every one of
 those had to be typed by the owner.
 
-`notify` is deliberately not a new bus. hai-surface owns
-``org.freedesktop.Notifications`` outright and relays every notification it sees
-to every attached body as a `notification` CUSTOM event, replayed on reconnect —
-so one ``notify-send`` already reaches the orb's toast and the cockpit's
-activity row together. A tool that writes to that name is the whole feature;
-anything more would be a second notification system beside the working one.
-
-Owning that name means HAI OS *is* the box's notification server: dunst is
-masked and the per-user D-Bus claim `machine/boot/install.sh` writes keeps the
-bus from activating it or plasma's daemon instead (2026-09-14). There is no
-separate desktop shade left behind the avatar — if hai-surface is down, nothing
-draws a notification at all.
+`notify` is deliberately not a new bus. It is `machine.notify.send`: one
+``notify`` message on hai-surface's socket, which relays it to every attached
+body as a `notification` CUSTOM event, replayed on reconnect — the orb's toast
+and the cockpit's activity row together — with ``notify-send`` behind it only
+for a box whose surface is down. Anything more would be a second notification
+system beside the working one.
 
 `code` hands a plan to ``coder.run_levels`` on a thread and returns at once. The
 run takes minutes and outlives the turn that started it, which is why the
@@ -37,7 +31,6 @@ from __future__ import annotations
 
 import json
 import logging
-import subprocess
 import threading
 import urllib.request
 from pathlib import Path
@@ -47,12 +40,12 @@ from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
+from machine import notify
+
 from . import coder
 
 logger = logging.getLogger(__name__)
 
-#: The app name every surface sees this composition's notifications under.
-APP_NAME = "HAI OS"
 #: What `notify-send --urgency` accepts. Anything else is a bad argument.
 URGENCIES = ("low", "normal", "critical")
 
@@ -74,20 +67,7 @@ JUDGE_TIMEOUT_S = 120.0
 _running = threading.Lock()
 
 
-def send(title: str, body: str, urgency: str = "normal") -> None:
-    """One desktop notification, which is one frame on every attached surface."""
-    subprocess.run(
-        [
-            "notify-send",
-            f"--app-name={APP_NAME}",
-            f"--urgency={urgency}",
-            title,
-            body,
-        ],
-        check=True,
-        capture_output=True,
-        timeout=10,
-    )
+send = notify.send
 
 
 #: hai-context's own header and audience name (`identity.py`), restated rather

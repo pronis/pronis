@@ -91,6 +91,9 @@ def start(url: str, token_file: Path, *, wait_s: float = 5.0, prompt: dict = PRO
         "HAI_APPROVAL_POLL_S": "0.02",
         "HAI_APPROVAL_WAIT_S": str(wait_s),
         "PATH": path,
+        # Nothing listens here, so the notice falls back to the fake notify-send
+        # rather than reaching a live surface's avatar.
+        "HAI_SURFACE_URL": "ws://127.0.0.1:9",
     }
     proc = subprocess.Popen(
         [sys.executable, str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

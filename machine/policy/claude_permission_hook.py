@@ -51,6 +51,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from machine import notify  # noqa: E402 — needs the hai-os root on sys.path first
+
 POLICY_URL = os.environ.get("HAI_POLICY_URL", "http://127.0.0.1:8000").rstrip("/")
 TOKEN_FILE = Path(
     os.environ.get("HAI_CLAUDE_TOKEN_FILE", "~/.config/hai/tokens/claude-code")
@@ -132,11 +135,7 @@ def point_at_terminal(event: dict) -> None:
             said += f" (+{len(questions) - 1} more)"
     body = f"{said}\n\nAnswer it in the claude terminal." if said else "Answer it in the claude terminal."
     try:
-        subprocess.run(
-            ["notify-send", "--app-name=Claude Code", "--urgency=critical", summary, body],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=CALL_TIMEOUT_S, check=False,
-        )
+        notify.send(summary, body, "critical", app_name="Claude Code", token_files=(TOKEN_FILE,))
     except (OSError, subprocess.SubprocessError):
         pass  # no notifier on this box: the dialog is still on screen
 

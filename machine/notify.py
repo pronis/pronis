@@ -1,13 +1,16 @@
 """One shared seam for a background job to surface a condition to the user.
 
-HAI OS's one notification path already exists: ``notify-send`` reaches
-hai-surface's dbus daemon, which owns ``org.freedesktop.Notifications``
-outright and relays every ``Notify`` call to every attached surface — the
-avatar's toast and the cockpit's activity row together
-(``background/plugin.py``'s ``notify`` tool shells out to the identical
-command for the engine's own turns, documented there as the whole feature).
-This module is the same call for a caller that is not a conversation turn at
-all — a systemd timer with no model in the loop to decide whether to speak.
+HAI OS's notices go to hai-surface's own socket (a ``notify`` message), which
+relays each one to every attached surface — the avatar's toast and the
+cockpit's activity row together. ``notify-send`` is only the fallback for a box
+whose surface is down. Going through the desktop's notification bus first was
+the original path, and on Omarchy it showed every notice twice: the Omarchy
+shell owns ``org.freedesktop.Notifications`` and popped it, and hai-surface,
+watching the bus, copied it onto the avatar (2026-09-25). Every HAI OS sender
+uses `send` below — ``background/plugin.py``'s ``notify`` tool, the Claude
+Code permission hook, and this module's `notice` for a systemd timer with no
+model in the loop to decide whether to speak; ``machine/policy/omp_hook.js``
+restates it in JavaScript.
 
 T12 (2026-09-21): ``machine/sync/git_sync.py`` printed "hai-surface: 25
 behind but the worktree has changes, skipped" on every one of its 15-minute
@@ -39,6 +42,14 @@ from pathlib import Path
 from typing import Callable
 
 APP_NAME = "HAI OS"
+SURFACE_URL = os.environ.get("HAI_SURFACE_URL") or "ws://127.0.0.1:18700"
+#: This composition's own principal, with the pre-migration shared file behind it.
+TOKEN_FILES = (
+    Path.home() / ".config" / "hai" / "tokens" / "gateway",
+    Path.home() / ".config" / "hai" / "token",
+)
+#: freedesktop's urgency names, as the surface's `notification` frame numbers them.
+URGENCY = {"low": 0, "normal": 1, "critical": 2}
 #: Per-box, not synced — the same shape as every other per-box state file
 #: under this prefix (background/plugin.py's SESSION_DIR, hai-senses' queue).
 STATE_FILE = Path(os.environ.get("HAI_NOTICE_STATE") or "~/.local/state/hai/notices.json").expanduser()
@@ -48,14 +59,41 @@ STATE_FILE = Path(os.environ.get("HAI_NOTICE_STATE") or "~/.local/state/hai/noti
 ESCALATE_S = 6 * 3600.0
 
 
-def send(title: str, body: str, urgency: str = "normal") -> None:
-    """One ``notify-send`` call — the same command background/plugin.py's
-    engine tool shells out to, so both callers land on the one channel
-    hai-surface already relays. Never wrapped in try/except here: `notice`
-    below is what swallows the failure, so a caller testing `send` directly
-    sees a real error."""
+def to_surface(
+    title: str, body: str, urgency: str = "normal", *, app_name: str = APP_NAME,
+    token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL,
+) -> None:
+    """One ``notify`` message on hai-surface's socket. Raises when there is no
+    token or no surface to take it, which `send` answers with the fallback."""
+    from websockets.sync.client import connect
+
+    token = next(f.read_text().strip() for f in token_files if f.is_file())
+    with connect(url, additional_headers={"x-hai-token": token}, open_timeout=3) as ws:
+        # An accepted caller is sent the snapshot first; a refused token gets a
+        # close instead, which raises here rather than dropping the notice.
+        ws.recv(timeout=3)
+        ws.send(json.dumps({
+            "type": "notify", "summary": title, "body": body,
+            "urgency": URGENCY.get(urgency, 1), "app_name": app_name,
+        }))
+
+
+def send(
+    title: str, body: str, urgency: str = "normal", *, app_name: str = APP_NAME,
+    token_files: tuple[Path, ...] = TOKEN_FILES,
+) -> None:
+    """One notice on the avatar, through the surface's socket; the desktop's
+    ``notify-send`` only when the surface cannot be reached, so a notice is
+    never shown twice and never lost to a stopped surface. The fallback is
+    never wrapped in try/except here: `notice` below is what swallows the
+    failure, so a caller testing `send` directly sees a real error."""
+    try:
+        to_surface(title, body, urgency, app_name=app_name, token_files=token_files)
+        return
+    except Exception:  # noqa: BLE001 - no token, no surface, no websockets: fall back
+        pass
     subprocess.run(
-        ["notify-send", f"--app-name={APP_NAME}", f"--urgency={urgency}", title, body],
+        ["notify-send", f"--app-name={app_name}", f"--urgency={urgency}", title, body],
         check=True,
         capture_output=True,
         timeout=10,

@@ -187,6 +187,22 @@ def test_an_unattended_ask_announces_the_parked_row() -> None:
     assert any("bash" in part for part in argv[1:])
 
 
+def test_an_unattended_ask_reaches_the_surface_alone_when_it_is_up() -> None:
+    # On Omarchy the shell owns the desktop's notification name, so a
+    # notify-send beside the surface's own toast showed every notice twice.
+    proc = subprocess.run(
+        [str(BUN if BUN.exists() else "bun"), str(CASES), "ask_unattended_reaches_surface"],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert out["notified"] == [], "a surface that took the notice must not also toast"
+    assert len(out["surfaced"]) == 1
+    message = out["surfaced"][0]
+    assert message["type"] == "notify" and message["urgency"] == 2
+    assert "bash" in message["summary"]
+
+
 def test_an_attended_ask_does_not_also_toast() -> None:
     # The dialog is already in front of him; a toast beside it is noise.
     _, _, notified = run_full("ask_approved_in_terminal")
