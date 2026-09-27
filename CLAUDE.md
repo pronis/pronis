@@ -66,3 +66,4 @@ documents the memoryfield and `hai-memory`.
 - Test file basenames must be unique repo-wide: pytest collects from the root and two `test_install_sh.py`
   abort the whole gate at collection.
 - Commit on `main`; never push from a conductor child.
+- `machine/sync/git_sync.py` pushes local commits on its timer, so a commit here is published within minutes: verify before committing, not before pushing.
