@@ -63,6 +63,10 @@ class ApprovalBars:
     interactive: str
     autonomous: str
     headless: str
+    #: A call its caller has already confined (the coder lane's bwrap run, D.45),
+    #: whose bar also covers `install`. The owner's rule (2026-09-27): a sandboxed
+    #: run just runs, so every dial but Observer approves it outright.
+    sandboxed: str = "destructive"
 
 
 class TriggerKind(Enum):
@@ -138,7 +142,7 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
         auto_approve_tiers=frozenset(),
         max_proactive_items=0,
         approval_bars=ApprovalBars(
-            interactive="write", autonomous="none", headless="none"
+            interactive="write", autonomous="none", headless="none", sandboxed="none"
         ),
     ),
     Dial.ASSISTANT: TrustBudget(
@@ -324,6 +328,7 @@ def security_toml(dial: Dial) -> str:
         f'interactive = "{bars.interactive}"\n'
         f'autonomous = "{bars.autonomous}"\n'
         f'headless = "{bars.headless}"\n'
+        f'sandboxed = "{bars.sandboxed}"\n'
         "\n"
         "[acp.permissions]\n"
         "enabled = true\n"

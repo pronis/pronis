@@ -2735,7 +2735,9 @@ author's home, and it adds a second place that has to agree with this file.
 
 **Date:** 2026-09-27 · **Files:** `docs/coding-lane.md` (the design, and the
 page the avatar's library shows), `background/coder.py`, `background/tiers.toml`,
-`background/track_record.py` (planned), `hai-surface/src/hai_surface/library.py`
+`background/track_record.py` (planned), `hai-surface/src/hai_surface/library.py`,
+`background/trust.py`, `machine/policy/omp_hook.js`, EvolveJarvis
+`security/approval_policy.py`
 
 The coding lane already planned with a strong model, ran each task in a fresh
 process on the tier it named, judged the result and climbed a ladder on
@@ -2758,13 +2760,20 @@ search for a skill finds its description and its record together.
 **The threshold depends on where the skill came from.** One judged pass for a
 published skill, because others have already used it; three for a skill a
 research run drafted from web pages. A skill the owner curated into his own
-library counts as published.
+library counts as published. A record is counted per context (task class,
+model, runner), and one skilled task in five also runs without its skill as a
+control, because a skill can lower a model's score (SkillsBench). The
+thresholds, the control rate and the context fields are one `[skills]` table
+in `background/tiers.toml`, so they can be changed without touching code.
 
 **A drafted skill may run before it is approved, but only in the sandbox.**
 learn-first's staging behind approval (Spec 5) stays: a staged skill runs as a
 trial only inside the unattended coder, under bwrap and the HAI gate (D.45),
 and reaches any other agent only through the owner's Approve, which the
-avatar's library will carry as a Skills tab.
+avatar's library will carry as a Skills tab. Inside the sandbox nothing stops to ask: the
+engine gained a fourth approval context, `sandboxed`, whose bar (`destructive`
+on every dial but Observer) covers `install` too, and the coder's bwrap run
+sends it through `omp_hook.js`. Calls are still classified and logged.
 
 **The model's own judgment of its ability is never the branch.** The planner
 proposes a skill and a task class; the verdict is taken on the record. That is
@@ -2783,4 +2792,6 @@ measured as a problem.
 
 **Who:** the owner, 2026-09-27 — run logs enforced by the system rather than
 left to the AI, and weighted below the works-or-not verdict; one confirmation
-for an online skill; a human in the loop for approval, through the avatar.
+for an online skill; a human in the loop for approval, through the avatar; a
+sandboxed run just runs; the counting rules extended with context and
+controls, and kept customizable.

@@ -188,6 +188,9 @@ def test_security_toml_parses_and_its_bars_are_the_dial_table():
         )
         bars = budget_for(dial).approval_bars
         assert (bars.interactive, bars.autonomous, bars.headless) == expected[dial]
+        assert policy["sandboxed"] == bars.sandboxed == (
+            "none" if dial is Dial.OBSERVER else "destructive"
+        )
         # ACP requests are judged in the autonomous context, never as the owner at a TTY.
         assert parsed["acp"]["permissions"] == {"enabled": True, "context": "autonomous"}
         # D.17: an engine that answers /v1/approvals/<id>/approve to anyone has
@@ -220,6 +223,7 @@ def test_security_toml_round_trips_through_the_real_config_loader(dial, tmp_path
         bars.autonomous,
         bars.headless,
     )
+    assert policy.sandboxed == bars.sandboxed
     assert cfg.acp.permissions.enabled is True
     assert cfg.security.require_auth is True
     assert cfg.security.policy_decide_endpoint is True
@@ -240,7 +244,7 @@ def test_no_dial_lowers_the_bar_of_a_less_trusted_one():
     rank = {"none": -1, **{cls: i for i, cls in enumerate(CLASSES)}}
     ladder = [Dial.OBSERVER, Dial.ASSISTANT, Dial.PARTNER, Dial.EXPERIMENTAL]
     assert set(ladder) == set(Dial)
-    for context in ("interactive", "autonomous", "headless"):
+    for context in ("interactive", "autonomous", "headless", "sandboxed"):
         bars = [getattr(budget_for(dial).approval_bars, context) for dial in ladder]
         ranks = [rank[bar] for bar in bars]
         assert ranks == sorted(ranks), (context, bars)

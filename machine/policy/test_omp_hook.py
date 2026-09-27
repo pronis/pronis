@@ -35,6 +35,12 @@ def run(case: str) -> tuple[dict | None, list[str]]:
 
 def run_full(case: str) -> tuple[dict | None, list[str], list[list[str]]]:
     """As `run`, plus the notifier argv the case recorded instead of spawning."""
+    out = _out(case)
+    return out["result"], out["hits"], out["notified"]
+
+
+def _out(case: str) -> dict:
+    """Everything the case printed."""
     proc = subprocess.run(
         [str(BUN if BUN.exists() else "bun"), str(CASES), case],
         capture_output=True,
@@ -43,8 +49,7 @@ def run_full(case: str) -> tuple[dict | None, list[str], list[list[str]]]:
         cwd=HERE,
     )
     assert proc.returncode == 0, f"{case}: bun exited {proc.returncode}\n{proc.stderr}"
-    out = json.loads(proc.stdout.strip().splitlines()[-1])
-    return out["result"], out["hits"], out["notified"]
+    return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
 def blocked(result: dict | None) -> str:
@@ -57,6 +62,13 @@ def test_allow_lets_the_call_through() -> None:
     result, hits = run("allow")
     assert result is None
     assert hits == ["POST /v1/policy/decide"]
+
+
+def test_the_engine_context_is_autonomous_unless_the_runner_names_one() -> None:
+    # The coder lane sets HAI_POLICY_CONTEXT=sandboxed for a bwrap run, which the
+    # engine judges against its own bar; everything else sends none (autonomous).
+    assert _out("allow")["contexts"] == [None]
+    assert _out("sandboxed_context")["contexts"] == ["sandboxed"]
 
 
 def test_deny_blocks_with_the_gate_s_own_reason() -> None:

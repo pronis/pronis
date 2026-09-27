@@ -355,6 +355,9 @@ def sandbox_argv(
     passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
     passed["OMP_SKIP_SETUP"] = "1"
     passed.setdefault("HAI_POLICY_URL", "http://127.0.0.1:8000")
+    # Confined, so the gate judges it against the engine's `sandboxed` bar: the
+    # owner is not asked about a call that can reach nothing but this repo.
+    passed["HAI_POLICY_CONTEXT"] = "sandboxed"
     return bwrap_argv(
         inner,
         cwd,

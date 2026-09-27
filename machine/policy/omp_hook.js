@@ -40,6 +40,9 @@
  *   HAI_POLICY_URL  base URL of the engine exposing /v1/policy and /v1/approvals
  *   HAI_TOKEN       this composition's bearer token, handed to the child by
  *                   `terminals.toml`'s `token_env`
+ *   HAI_POLICY_CONTEXT  optional; the engine context the call is judged in.
+ *                   Unset is `autonomous`. The coder lane sets `sandboxed` for a
+ *                   run it confined under bwrap, which meets its own bar.
  */
 
 import { spawn } from "node:child_process";
@@ -263,7 +266,7 @@ export async function decide(event, opts = {}) {
   try {
     verdict = await call(`${base}/v1/policy/decide`, {
       method: "POST",
-      body: JSON.stringify({ tool: event.toolName, input: event.input ?? {}, agent: AGENT }),
+      body: JSON.stringify({ tool: event.toolName, input: event.input ?? {}, agent: AGENT, context: env.HAI_POLICY_CONTEXT || undefined }),
     });
   } catch (err) {
     return block(`could not be reached (${err.message ?? err}), so nothing approved this call.`);

@@ -185,6 +185,12 @@ def test_the_sandbox_hands_the_child_named_variables_and_nothing_else(
     assert "CONTEXT7_API_KEY" not in handed, "the parent's other secrets crossed the boundary"
 
 
+def test_the_gate_judges_a_sandboxed_run_against_the_sandboxed_bar(tmp_path: Path) -> None:
+    argv = sandboxed(tmp_path)
+    i = argv.index("HAI_POLICY_CONTEXT")
+    assert argv[i - 1] == "--setenv" and argv[i + 1] == "sandboxed"
+
+
 def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
     tmp_path: Path,
 ) -> None:
