@@ -20,8 +20,24 @@ Each area carries its own file — `hai-surface/`, `hai-context/`, `hai-voice/`,
 it reads a file in that directory. A session touching the cockpit never pays for
 the voice rules, which is why the root file stays short enough to read.
 
+The root file imports `machine/alignment/ENGINEERING.md`, the rules every
+coding agent here works under; the coding lane hands the same file to its own
+agents. `WHERE.md` says which directory owns what.
+
 Nothing to run. To confirm what loaded, `/context` lists the memory files in
 play.
+
+## 1b. Accept the plugins
+
+`.claude/settings.json` names the plugins this repository is worked with:
+`hai-dev` (the writing-code process, commits, handoffs) from the `hai-kit`
+marketplace in `hai-memoryfield/`, `ponytail` (the smallest change that works),
+`caveman` (terse replies) and `context7` (current library docs). The first
+session after you trust the folder adds the marketplaces; `/plugin` shows the
+plugins and installs any that are not yet there.
+
+To turn one off for yourself only, set it to `false` under `enabledPlugins` in
+`.claude/settings.local.json`, which is never committed.
 
 ## 2. Approve the memoryfield server
 

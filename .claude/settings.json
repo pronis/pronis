@@ -1,0 +1,43 @@
+{
+  "extraKnownMarketplaces": {
+    "hai-kit": {
+      "source": {
+        "source": "directory",
+        "path": "./hai-memoryfield"
+      }
+    },
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
+    },
+    "caveman": {
+      "source": {
+        "source": "github",
+        "repo": "JuliusBrussee/caveman"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "hai-dev@hai-kit": true,
+    "ponytail@ponytail": true,
+    "caveman@caveman": true,
+    "context7@claude-plugins-official": true
+  },
+  "enabledMcpjsonServers": [
+    "hai-memory"
+  ],
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v codegraph >/dev/null 2>&1 && codegraph prompt-hook || true"
+          }
+        ]
+      }
+    ]
+  }
+}

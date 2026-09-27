@@ -1,0 +1,33 @@
+# Where things go
+
+## What each directory owns
+
+| path | owns |
+| --- | --- |
+| `machine/install/` | `install.sh`, the engine-config key table, setup state — every change to a box |
+| `machine/boot/` | systemd units under `hai.target`, `haictl` up/down/restart |
+| `machine/policy/` | Claude Code and omp permission hooks, the pane state the cockpit reads |
+| `machine/alignment/` | `SOUL.md`/`USER.md` (the box's constitution), `compose.py`, `ENGINEERING.md` |
+| `machine/contracts/` | tests that hold one repo to another's contract |
+| `machine/bench/`, `machine/evals/` | the agent sandbox (`sandbox.py`) and measurements |
+| `machine/sync/` | `git_sync` and the Syncthing setup between boxes |
+| `machine/system/`, `machine/doctor/` | the system map, the all-gates run, `hai-doctor` |
+| `background/` | the dream tick, the observer, the trust dial, the coding lane |
+| `memory/` | the instruction-grade memory policy |
+| `docs/` | documentation for people: tutorials, how-tos, `ARCHITECTURE.md`, `coding-lane.md` |
+| `.hai-shared/` | state carried between boxes, one writer per file (its hostname) |
+| `hai-memoryfield/` | learned pages and the `hai-kit` plugin marketplace, its own repo on Forgejo |
+| `hai-*/` | the sidecars, one repo each — `SYSTEM.md` says which process and port |
+| `EvolveJarvis/` | the engine fork; nothing describing HAI OS goes in it |
+
+## Where a piece of knowledge goes
+
+| what | where |
+| --- | --- |
+| how agents must work in one area | that area's `CLAUDE.md`, one rule per bullet, no reasoning |
+| how every coding agent must work | `machine/alignment/ENGINEERING.md` |
+| a choice weighed, with what it rejected | `DECISIONS.md` (`B.n` open, `D.n` decided) |
+| a fact: a measured number, a seam unlike its docs | a memoryfield page, through `memory_write` |
+| a step a person runs | `docs/` how-to or runbook, in the same change |
+| a task finished | one line in that repo's `PROGRESS.md` |
+| what the box itself values | `SOUL.md` / `USER.md`, edited from the cockpit |

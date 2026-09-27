@@ -3,6 +3,20 @@
 Install, boot and policy for the box. The composition's own rules are in
 `../CLAUDE.md`.
 
+## The engine config
+
+- Registering a tool does not offer it: `[tools] enabled` is what the agent is handed, and with no such section `cli/serve.py` falls back to `{think, calculator, web_search}`.
+- That list replaces the engine's defaults rather than extending them, so name the defaults again in it.
+- `require_auth = true` without `OPENJARVIS_TOKEN_DIR` on `hai-gateway.service` makes every `/v1/*` path 401, the engine's own callers included.
+- The engine routes chat by model name, so a request must carry a name its `MultiEngine` owns; `/v1/info` answers with the running backend, `/v1/models` leaves it out.
+- Every `##` section of `alignment/proposals/SOUL.md` and `USER.md` carries an `**Audience:**` line; `alignment/compose.py` splits them into `~/.openjarvis/personas/<audience>/`, the engine's `persona_name` seam.
+- Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/hai/tokens/<principal>`; a box with only the legacy `~/.config/hai/token` authenticates it as `gateway`.
+
+## Agent config
+
+- A `.mcp.json` command is spawned verbatim and a relative one resolves against the session's cwd; ship `${HOME}/…` paths and never nest a variable in a `:-` default (`${X:-${HOME}/y}` spawns as `${X}/y}`); `system/test_agent_config.py` is the check.
+- Never parse a prose bullet of `RULES.md`/`SYSTEM.md` one physical line at a time: they wrap, and the parse silently returns part of the list (`system/system_map.py` `ports_bullet`).
+
 ## Notifications on the bus
 
 - Two packaged files claim `org.freedesktop.Notifications` here (dunst's and plasma's); only the per-user `~/.local/share/dbus-1/services/` claim, written by `boot/install.sh`, outranks both.
