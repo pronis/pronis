@@ -274,6 +274,7 @@ def argv_for(
     model: str = MODEL,
     binary: str | None = None,
     hook: str | Path = HOOK,
+    thinking: str = "",
 ) -> list[str]:
     """The command one level runs. Separate from running it so a test can assert
     the gate is actually in the argv — a lane that quietly dropped `--hook` would
@@ -298,17 +299,27 @@ def argv_for(
         str(cwd),
         "--max-time",
         str(max_time_s),
+        *([f"--thinking={thinking}"] if thinking else []),
         instruction,
     ]
 
 
-def sandbox_profile(root: Path) -> Path:
-    """A throwaway `~/.omp` for one run, carrying only the model catalogue.
+def sandbox_profile(root: Path, model: str = MODEL) -> Path:
+    """A throwaway `~/.omp` for one run, carrying the model catalogue and one setting.
 
     omp's profile directory holds auth, sessions and caches as well as the
     catalogue, so binding the owner's own would put every other run's transcript
     inside the sandbox. The catalogue is the only part a run needs, and omp
-    routes by a name only it carries (`hai-surface/omp-hai-models.yml`)."""
+    routes by a name only it carries (`hai-surface/omp-hai-models.yml`).
+
+    The setting is the guard against a turn that ends without a tool call. An
+    open model says "I will now read the file" and stops, and a harness that
+    takes that as the end hands the judge an untouched tree (Qwen3.6 issue #150,
+    Qwen3.8 discussion 193). omp retries an empty stop by itself; with
+    `unexpectedStopDetection` it also has its `smol` model classify a stop with
+    text and re-prompts one that promised an action, three times at most
+    (probed in print mode against a fake model, 2026-09-27). The classifier is
+    the run's own model: the one model this run is known to reach."""
     agent = root / "profiles" / PROFILE / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     models = Path.home() / ".omp" / "profiles" / PROFILE / "agent" / "models.yml"
@@ -318,6 +329,9 @@ def sandbox_profile(root: Path) -> Path:
             " hai-surface/omp-hai-models.yml, and omp cannot route a model without it"
         )
     shutil.copy(models, agent / "models.yml")
+    (agent / "config.yml").write_text(
+        f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n", encoding="utf-8"
+    )
     return root
 
 
@@ -329,6 +343,7 @@ def sandbox_argv(
     max_time_s: int,
     model: str,
     profile_root: Path,
+    thinking: str = "",
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
 
@@ -351,6 +366,7 @@ def sandbox_argv(
         model=model,
         binary=SANDBOX_OMP,
         hook=f"{SANDBOX_POLICY}/omp_hook.js",
+        thinking=thinking,
     )
     passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
     passed["OMP_SKIP_SETUP"] = "1"
@@ -390,6 +406,7 @@ def run_step(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     model: str = MODEL,
+    thinking: str = "",
 ) -> StepResult:
     """Run one level to completion in its own omp process.
 
@@ -405,7 +422,8 @@ def run_step(
             cwd=cwd,
             max_time_s=max_time_s,
             model=model,
-            profile_root=sandbox_profile(Path(home)),
+            profile_root=sandbox_profile(Path(home), model=model),
+            thinking=thinking,
         )
         try:
             proc = runner(
@@ -609,9 +627,46 @@ class Tier:
     max_usd: float = 0.0
     #: Why this tier cannot run. A blocked tier is never offered to the planner.
     blocked: str = ""
+    #: omp's `--thinking` level, which it sends as `reasoning_effort`. Empty leaves
+    #: omp's default, `high` — which Qwen3.8's chat template raises on (it takes only
+    #: `low`, `medium` and `xhigh`; probed 2026-09-27).
+    thinking: str = ""
 
 
 RUNNERS = ("ctx", "omp", "claude")
+
+#: Where a skill came from, which sets how many passes it needs (docs/coding-lane.md §7).
+SKILL_SOURCES = ("published", "curated", "drafted")
+#: What a track record may be counted by.
+CONTEXT_FIELDS = ("class", "model", "runner")
+
+
+@dataclass(frozen=True)
+class SkillRules:
+    """`tiers.toml [skills]`: when a skill is trusted, how often it is checked against
+    no skill at all, and what a track record is counted by. Settings, not code."""
+
+    passes: dict[str, int] = field(default_factory=lambda: {"published": 1, "curated": 1, "drafted": 3})
+    #: One skilled task in this many also runs once without its skill. 0 never does.
+    control_every: int = 5
+    context: tuple[str, ...] = CONTEXT_FIELDS
+
+
+def _skill_rules(raw: dict) -> SkillRules:
+    default = SkillRules()
+    passes = {**default.passes, **{str(k): int(v) for k, v in (raw.get("passes") or {}).items()}}
+    rules = SkillRules(
+        passes=passes,
+        control_every=int(raw.get("control_every", default.control_every)),
+        context=tuple(raw.get("context", default.context)),
+    )
+    if set(rules.passes) - set(SKILL_SOURCES) or min(rules.passes.values()) < 1:
+        raise CoderError(f"[skills] passes takes a count of 1 or more for each of {SKILL_SOURCES}")
+    if rules.control_every < 0:
+        raise CoderError("[skills] control_every is 0 (never) or more")
+    if set(rules.context) - set(CONTEXT_FIELDS):
+        raise CoderError(f"[skills] context is made of {CONTEXT_FIELDS} only")
+    return rules
 
 #: The provider in omp's `hai` profile, and the only one an `omp` tier may name. It points
 #: at hai-context, which prices, redacts, announces and records whatever leaves the box —
@@ -628,6 +683,7 @@ class Catalogue:
     cleanup: str
     ladder: tuple[str, ...]
     same_tier_retries: int = 1
+    skills: SkillRules = field(default_factory=SkillRules)
 
     def tier(self, name: str) -> Tier:
         found = self.tiers.get(name)
@@ -662,9 +718,12 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             use_for=str(raw.get("use_for", "")),
             max_usd=float(raw.get("max_usd", 0.0)),
             blocked=str(raw.get("blocked", "")),
+            thinking=str(raw.get("thinking", "")),
         )
         if tier.runner not in RUNNERS or not tier.model:
             raise CoderError(f"tier {name!r} needs a model and a runner out of {RUNNERS}")
+        if tier.thinking and tier.runner != "omp":
+            raise CoderError(f"tier {name!r} sets thinking, which only an omp tier sends")
         tiers[name] = tier
     roles = data.get("roles") or {}
     catalogue = Catalogue(
@@ -674,6 +733,7 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
         cleanup=str(roles.get("cleanup", "")),
         ladder=tuple(roles.get("ladder") or ()),
         same_tier_retries=int(roles.get("same_tier_retries", 1)),
+        skills=_skill_rules(data.get("skills") or {}),
     )
     # A role or rung naming a missing or blocked tier fails here, at load, rather than
     # an hour into a run when the first task climbs onto it.
@@ -1220,7 +1280,8 @@ def run_tier(
             raise CoderError(f"tier {tier.name!r} runs omp, which this lane cannot hold read-only")
         started = time.monotonic()
         step = run_step(
-            prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model
+            prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
+            thinking=tier.thinking,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(

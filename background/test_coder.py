@@ -196,7 +196,16 @@ def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
 ) -> None:
     root = coder.sandbox_profile(tmp_path / "home")
     inside = sorted(p.name for p in root.rglob("*") if p.is_file())
-    assert inside == ["models.yml"], "something other than the catalogue was copied in"
+    assert inside == ["config.yml", "models.yml"], "something of the owner's was copied in"
+
+
+def test_the_sandbox_profile_turns_on_omps_guard_against_a_stop_without_a_tool_call(
+    tmp_path: Path,
+) -> None:
+    root = coder.sandbox_profile(tmp_path / "home", model="hai/qwen/qwen3.8-27b")
+    config = (root / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
+    assert "unexpectedStopDetection: true" in config
+    assert "smol: hai/qwen/qwen3.8-27b" in config
 
 
 @pytest.mark.parametrize("denied", ["cwd", "profile_root", "session_dir"])
@@ -514,6 +523,53 @@ def test_a_role_on_a_missing_tier_fails_at_load_not_mid_run(tmp_path: Path) -> N
         '[tiers.a]\nrunner = "claude"\nmodel = "haiku"\nuse_for = "x"\n'
     )
     with pytest.raises(coder.CoderError, match="nope"):
+        coder.load_catalogue(path)
+
+
+MINIMAL_ROLES = '[roles]\nplanner = "a"\njudge = "a"\ncleanup = "a"\nladder = ["a"]\n' \
+    '[tiers.a]\nrunner = "claude"\nmodel = "haiku"\nuse_for = "x"\n'
+
+
+def test_an_omp_tier_carries_its_thinking_level_onto_omps_command_line(tmp_path: Path) -> None:
+    # omp's own default sends `reasoning_effort: "high"`, which Qwen3.8's template raises
+    # on (probed 2026-09-27); the tier is where the level is chosen instead.
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/q"\nuse_for = "x"\nthinking = "medium"\n')
+    assert coder.load_catalogue(path).tiers["q"].thinking == "medium"
+    assert "--thinking=medium" in coder.argv_for("x", tmp_path, 60, tmp_path, thinking="medium", binary="omp")
+    assert not [a for a in coder.argv_for("x", tmp_path, 60, tmp_path, binary="omp") if a.startswith("--thinking")]
+
+
+@pytest.mark.parametrize("runner", ["claude", "ctx"])
+def test_a_thinking_level_on_a_runner_that_cannot_send_it_fails_at_load(tmp_path: Path, runner: str) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + f'[tiers.q]\nrunner = "{runner}"\nmodel = "m"\nuse_for = "x"\nthinking = "low"\n')
+    with pytest.raises(coder.CoderError, match="thinking"):
+        coder.load_catalogue(path)
+
+
+def test_the_skill_rules_are_read_from_the_catalogue(tmp_path: Path) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[skills]\npasses = { published = 2, curated = 1, drafted = 5 }\n'
+                    'control_every = 0\ncontext = ["class"]\n')
+    rules = coder.load_catalogue(path).skills
+    assert rules.passes == {"published": 2, "curated": 1, "drafted": 5}
+    assert rules.control_every == 0 and rules.context == ("class",)
+    # The shipped catalogue carries the defaults the docs name.
+    shipped = coder.load_catalogue().skills
+    assert shipped.passes == {"published": 1, "curated": 1, "drafted": 3}
+    assert shipped.control_every == 5 and shipped.context == ("class", "model", "runner")
+
+
+@pytest.mark.parametrize("table", [
+    'context = ["class", "colour"]\n',
+    'passes = { stolen = 1 }\n',
+    'control_every = -1\n',
+])
+def test_a_skill_rule_the_fold_cannot_apply_fails_at_load(tmp_path: Path, table: str) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + "[skills]\n" + table)
+    with pytest.raises(coder.CoderError, match="skills"):
         coder.load_catalogue(path)
 
 

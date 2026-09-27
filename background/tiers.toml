@@ -31,6 +31,16 @@ cleanup = "sonnet"
 ladder = ["ctx-local", "haiku", "sonnet", "opus"]
 same_tier_retries = 1
 
+# How a skill earns trust (docs/coding-lane.md §7). Change these here, nowhere else.
+[skills]
+# passes a skill needs before it is trusted, by where it came from: published (a
+# marketplace plugin), curated (the owner's own library), drafted (written by learn-first)
+passes = { published = 1, curated = 1, drafted = 3 }
+# one skilled task in this many also runs once without its skill, as a control (0 = never)
+control_every = 5
+# what a track record is counted by; drop a field to pool across it
+context = ["class", "model", "runner"]
+
 [tiers.ctx-local]
 runner = "ctx"
 model = "local"
@@ -77,6 +87,10 @@ use_for = "any planned task of sonnet's size or smaller, when spending OpenRoute
 [tiers.openrouter-selfhost]
 runner = "omp"
 model = "hai/qwen/qwen3.8-27b"
+# omp's default sends reasoning_effort "high": the most tokens, and a value Qwen3.8's
+# own template refuses on llama-server. "medium" spent 1,617 reasoning tokens against the
+# default's 10,849 on one coding prompt, and its code was the clean one (docs/coding-lane.md).
+thinking = "medium"
 use_for = "a planned task on the largest model a single machine can serve; slower than openrouter-coder and no more capable, so pick it only when self-hostability is the point"
 
 # Harness-free, on a large cloud model through hai-context — the same metering, redaction
