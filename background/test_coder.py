@@ -6,6 +6,7 @@ Nothing here starts a process, reaches a model, or writes outside tmp_path. The
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import subprocess
@@ -749,10 +750,12 @@ def fake_claude(plan: dict, *, act, judge=lambda prompt, cwd: "VERDICT: pass\nWH
 
     `act(model, prompt, cwd)` does the executor's work on disk and returns its report."""
     calls: list[tuple[str, str]] = []
+    prompts: list[str] = []
 
     def runner(argv, **kwargs):
         model = argv[argv.index("--model") + 1]
         prompt, cwd = kwargs["input"], Path(kwargs["cwd"])
+        prompts.append(prompt)
         if "You are the planner" in prompt:
             role, said = "plan", json.dumps(plan)
         elif "You are reviewing one task" in prompt:
@@ -765,6 +768,7 @@ def fake_claude(plan: dict, *, act, judge=lambda prompt, cwd: "VERDICT: pass\nWH
         return subprocess.CompletedProcess(argv, 0, stream(said, cost=0.1), "")
 
     runner.calls = calls  # type: ignore[attr-defined]
+    runner.prompts = prompts  # type: ignore[attr-defined]
     return runner
 
 
@@ -1087,3 +1091,153 @@ def test_a_refused_answer_leaves_the_repository_as_it_was(tmp_path: Path) -> Non
         ask=lambda prompt, **kw: answer(("named.py", "ok = 2"), ("/etc/passwd", "owned")),
     )
     assert not step.ok and (tmp_path / "named.py").read_text() == "ok = 1\n"
+
+
+def skill(root: Path, name: str, body: str, description: str = "does a thing") -> Path:
+    path = root / name / "SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"---\nname: {name}\ndescription: >\n  {description}\n  over two lines\n---\n\n{body}\n")
+    return path
+
+
+def test_the_catalogue_finds_staged_curated_and_plugin_skills_and_the_first_root_wins(
+    tmp_path: Path, monkeypatch
+) -> None:
+    staged, curated, plugin = tmp_path / "staged", tmp_path / "curated", tmp_path / "plugin"
+    skill(staged, "draft", "staged text")
+    skill(curated, "draft", "shadowed text")
+    skill(curated, "mine", "curated text", "folded")
+    skill(plugin / "skills", "theirs", "plugin text")
+    monkeypatch.setattr(coder, "SKILL_ROOTS", ((staged, "drafted"), (curated, "curated")))
+    coder.INSTALLED_PLUGINS.write_text(json.dumps({"plugins": {"p@m": [{"installPath": str(plugin)}]}}))
+    found = coder.skill_catalogue()
+    assert {n: (s.source, s.staged) for n, s in found.items()} == {
+        "draft": ("drafted", True), "mine": ("curated", False), "theirs": ("published", False)}
+    assert found["draft"].body() == "staged text"
+    assert found["mine"].description == "folded over two lines"
+
+
+def fake_memory(tmp_path: Path, monkeypatch, answers: dict[str, list[dict]]) -> Path:
+    """An executable standing in for `hai-memory search`: answers by query prefix, logs each query."""
+    log = tmp_path / "queries.log"
+    script = tmp_path / "fake-hai-memory"
+    script.write_text(
+        f"#!{sys.executable}\nimport json, sys\nq = sys.argv[2]\n"
+        f"open({str(log)!r}, 'a').write(q + '\\n')\n"
+        f"answers = {answers!r}\n"
+        "print(json.dumps(next((v for k, v in answers.items() if q.startswith(k)), [])))\n"
+    )
+    script.chmod(0o755)
+    monkeypatch.setattr(coder, "HAI_MEMORY", script)
+    return log
+
+
+def test_memory_hits_asks_twice_and_keeps_skills_apart_from_notes(tmp_path: Path, monkeypatch) -> None:
+    log = fake_memory(tmp_path, monkeypatch, {
+        "skill for:": [{"skill_name": "mine", "score": 0.9, "title": "skill: mine"}],
+        "": [{"skill_name": "", "score": 0.8, "title": "code: x", "excerpt": "about x"},
+             {"skill_name": "other", "score": 0.5, "title": "skill: other"}],
+    })
+    hits = coder.memory_hits("fix the layout")
+    assert hits.available and hits.skills == ["mine", "other"]
+    assert [n["title"] for n in hits.notes] == ["code: x"]
+    assert log.read_text().splitlines() == ["fix the layout", "skill for: fix the layout"]
+
+
+def test_a_memory_that_cannot_answer_is_unavailable_not_fatal() -> None:
+    hits = coder.memory_hits("g")  # conftest points HAI_MEMORY at nothing
+    assert not hits.available and hits.skills == []
+
+
+def skilled_run(tmp_path: Path, plan: dict, monkeypatch, *, control_every: int = 5):
+    staged = tmp_path / "skills" / "staged"
+    skill(staged, "layout-fix", "Measure before you move anything.")
+    monkeypatch.setattr(coder, "SKILL_ROOTS", ((staged, "drafted"),))
+    root = repo(tmp_path)
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing"
+        (cwd / f"{len(list(cwd.glob('*.txt')))}.txt").write_text(model)
+        return "did it"
+
+    runner = fake_claude(plan, act=act)
+    cat = dataclasses.replace(catalogue(), skills=coder.SkillRules(control_every=control_every))
+    result = coder.orchestrate("fix the layout", cwd=root, session_dir=tmp_path / "s", catalogue=cat,
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    return result, runner, root
+
+
+def test_a_staged_skill_is_offered_without_memory_and_inlined_after_a_control_run(
+    tmp_path: Path, monkeypatch
+) -> None:
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "class": "cockpit-ui", "skill": "layout-fix",
+                       "instruction": "fix it"}]}
+    result, runner, root = skilled_run(tmp_path, plan, monkeypatch)
+    [planner, control, _, skilled, *_] = runner.prompts
+    assert "memory search was unavailable" in planner and "layout-fix (drafted, staged" in planner
+    # The first skilled run of a skill is preceded by the same task without it.
+    assert "<skill>" not in control and "Measure before you move anything." in skilled
+    assert "name: layout-fix" not in skilled  # the frontmatter is not the skill
+    [task] = result.tasks
+    assert task.status == "done" and task.skill_state == "trial" and task.control["verdict"] == "pass"
+    rows = ledger()
+    assert [(r["control"], r["skill"], r["skill_state"]) for r in rows] == [
+        (True, "layout-fix", None), (False, "layout-fix", "trial")]
+    # The control was undone: only the skilled attempt and the start are in the history.
+    assert coder.git(root, "log", "--format=%s").splitlines()[-2:] == ["task 1: t [haiku]", "start"]
+    # The fold ran at the end: the summary the Skills tab reads names the skill.
+    assert json.loads(coder.SKILLS_SUMMARY.read_text())[0]["skill"] == "layout-fix"
+
+
+def test_no_control_between_the_every_th_runs(tmp_path: Path, monkeypatch) -> None:
+    coder.record_attempt({"at": "2026-09-27T00:00:00+00:00", "skill": "layout-fix", "control": False,
+                          "check": "pass", "verdict": "keep"})
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "skill": "layout-fix", "instruction": "fix it"}]}
+    result, _, _ = skilled_run(tmp_path, plan, monkeypatch, control_every=5)
+    assert not result.tasks[0].control
+    assert [r["control"] for r in ledger()[1:]] == [False]
+
+
+def test_a_plan_naming_an_unknown_skill_is_sent_back_once_then_refused(tmp_path: Path, monkeypatch) -> None:
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "skill": "made-up", "instruction": "fix it"}]}
+    result, runner, _ = skilled_run(tmp_path, plan, monkeypatch)
+    assert [role for role, _ in runner.calls] == ["plan", "plan"]
+    assert not result.tasks and "made-up" in result.reason
+
+
+@pytest.mark.parametrize("need", [{"name": "Bad Name", "docs": ["https://x"]}, {"name": "ok", "docs": []},
+                                  {"name": "ok", "docs": ["file:///etc/passwd"]}])
+def test_a_needs_skill_brief_learn_first_cannot_act_on_is_refused(need: dict) -> None:
+    text = json.dumps({"tasks": [{"title": "t", "tier": "haiku", "instruction": "x", "needs_skill": need}]})
+    with pytest.raises(coder.CoderError, match="needs_skill"):
+        coder.parse_plan(text, catalogue())
+
+
+def test_a_draft_that_fails_leaves_the_task_to_run_without_a_skill(tmp_path: Path, monkeypatch) -> None:
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "fix it",
+                       "needs_skill": {"name": "new-thing", "docs": ["https://docs.example/x"]}}]}
+    result, runner, _ = skilled_run(tmp_path, plan, monkeypatch)
+    [task] = result.tasks
+    assert task.status == "done" and task.skill is None and "learn-first could not run" in task.draft_error
+    assert "<skill>" not in runner.prompts[1]
+
+
+def test_a_drafted_skill_is_run_as_a_trial_straight_away(tmp_path: Path, monkeypatch) -> None:
+    staged = tmp_path / "drafts"
+    script = tmp_path / "fake-hai-research"
+    script.write_text(
+        f"#!{sys.executable}\nimport json, pathlib, sys\n"
+        f"p = pathlib.Path({str(staged)!r}) / 'new-thing' / 'SKILL.md'\n"
+        "p.parent.mkdir(parents=True)\n"
+        "p.write_text('---\\nname: new-thing\\ndescription: d\\n---\\nRead the docs first.\\n')\n"
+        "print(json.dumps({'name': 'new-thing', 'path': str(p), 'sources': sys.argv[sys.argv.index('--doc') + 1:]}))\n"
+    )
+    script.chmod(0o755)
+    monkeypatch.setattr(coder, "HAI_RESEARCH", script)
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "fix it",
+                       "needs_skill": {"name": "new-thing", "docs": ["https://docs.example/x"]}}]}
+    result, runner, _ = skilled_run(tmp_path, plan, monkeypatch, control_every=0)
+    [task] = result.tasks
+    assert (task.skill, task.skill_source, task.skill_state) == ("new-thing", "drafted", "trial")
+    assert "Read the docs first." in runner.prompts[1]

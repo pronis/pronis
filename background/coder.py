@@ -88,6 +88,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine" / "ben
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
 from dream_ports import ask_model  # noqa: E402
+import track_record  # noqa: E402
 
 #: Where the sandbox mounts what omp needs and `/usr` does not carry. omp is a
 #: binary under `~/.bun` and the gate is a file in this repo; neither is inside
@@ -160,6 +161,13 @@ HAI_MEMORY = REPO / "hai-context" / ".venv" / "bin" / "hai-memory"
 #: because learn-first refuses a name that exists. Installed plugins' skills are added as
 #: `published` by `skill_catalogue`, read off `INSTALLED_PLUGINS`.
 AGENT_SKILLS = Path.home() / ".agents" / "skills"
+#: hai-research's CLI, in its own venv: learn-first fetches the web and calls a model.
+HAI_RESEARCH = REPO / "hai-research" / ".venv" / "bin" / "hai-research"
+#: How much of a SKILL.md an instruction carries. A skill is guidance, not a manual;
+#: past this the executor's window pays for text it will not act on.
+SKILL_MAX_CHARS = 12_000
+#: How long learn-first may take to read the docs and draft.
+DRAFT_TIMEOUT_S = 600
 SKILL_ROOTS: tuple[tuple[Path, str], ...] = (
     (AGENT_SKILLS / "staged", "drafted"),
     (Path.home() / ".claude" / "skills", "curated"),
@@ -1383,6 +1391,176 @@ def run_check(check: Sequence[str] | None, cwd: Path) -> CheckResult:
     return CheckResult(proc.returncode == 0, proc.returncode, out[-CHECK_TAIL_CHARS:])
 
 
+# --- skills ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SkillRef:
+    """A skill the lane may inline: its SKILL.md, and where it came from."""
+
+    name: str
+    source: str
+    path: Path
+    description: str
+    staged: bool = False
+
+    def body(self) -> str:
+        """The skill's text without its frontmatter, capped."""
+        text = self.path.read_text(encoding="utf-8", errors="replace")
+        if text.startswith("---"):
+            end = text.find("\n---", 3)
+            text = text[end + 4 :] if end != -1 else text
+        text = text.strip()
+        return text if len(text) <= SKILL_MAX_CHARS else text[:SKILL_MAX_CHARS] + "\n[skill cut short here]"
+
+
+def _skill_meta(path: Path) -> tuple[str, str]:
+    """`name` and `description` out of a SKILL.md's flat frontmatter, folded blocks included."""
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return "", ""
+    meta: dict[str, str] = {}
+    key = ""
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if key and line[:1] in (" ", "\t"):
+            meta[key] = f"{meta[key]} {line.strip()}".strip()
+            continue
+        name, colon, rest = line.partition(":")
+        key = ""
+        if colon and not line[:1].isspace():
+            rest = rest.strip()
+            if rest in ("|", ">", "|-", ">-"):
+                key, meta[name.strip()] = name.strip(), ""
+            else:
+                meta[name.strip()] = rest.strip("\"'")
+    return meta.get("name", ""), meta.get("description", "")
+
+
+def skill_catalogue() -> dict[str, SkillRef]:
+    """Every skill the lane could name: the staged drafts, the owner's own library, and
+    the installed plugins' skills. The first root to carry a name wins it."""
+    roots = list(SKILL_ROOTS)
+    try:
+        installed = json.loads(INSTALLED_PLUGINS.read_text(encoding="utf-8")).get("plugins") or {}
+    except (OSError, ValueError, AttributeError):
+        installed = {}
+    for installs in installed.values():
+        for install in installs if isinstance(installs, list) else ():
+            if isinstance(install, dict) and install.get("installPath"):
+                roots.append((Path(install["installPath"]) / "skills", "published"))
+    found: dict[str, SkillRef] = {}
+    for root, source in roots:
+        for md in sorted(root.glob("*/SKILL.md")) if root.is_dir() else ():
+            name, description = _skill_meta(md)
+            name = name or md.parent.name
+            if name not in found:
+                found[name] = SkillRef(name, source, md, description, staged=source == "drafted")
+    return found
+
+
+@dataclass
+class MemoryHits:
+    """What the memoryfield turned up for a goal: skill names, and every other page."""
+
+    available: bool
+    skills: list[str] = field(default_factory=list)
+    notes: list[dict] = field(default_factory=list)
+
+
+def _memory_search(query: str, top_k: int) -> list[dict]:
+    proc = subprocess.run(
+        [str(HAI_MEMORY), "search", query, "--top-k", str(top_k)],
+        capture_output=True, text=True, timeout=120, check=False,
+        env={**os.environ, "HAI_MEMORYFIELD_ROOT": str(PAGES.parent)},
+    )
+    if proc.returncode:
+        raise OSError(proc.stderr.strip()[-300:] or f"exit {proc.returncode}")
+    hits = json.loads(proc.stdout)
+    if not isinstance(hits, list):
+        raise ValueError("the search answered with something other than a list")
+    return [h for h in hits if isinstance(h, dict)]
+
+
+def memory_hits(goal: str) -> MemoryHits:
+    """Search the memoryfield twice: the goal as written, for anything that bears on it,
+    and phrased as a request for a skill, which is what brings skill pages forward
+    (measured 2026-09-27: the plain goal ranked six code pages above any skill).
+
+    Never raises: a lane with no memory still plans, and says so to the planner."""
+    try:
+        plain = _memory_search(goal[:1000], 20)
+        asked = _memory_search(f"skill for: {goal[:1000]}", 20)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as err:
+        print(f"memory search unavailable: {err}", file=sys.stderr)
+        return MemoryHits(False)
+    skills: list[str] = []
+    for hit in sorted(plain + asked, key=lambda h: -float(h.get("score") or 0)):
+        name = str(hit.get("skill_name") or "")
+        if name and name not in skills:
+            skills.append(name)
+    notes = [h for h in plain if not h.get("skill_name")][:5]
+    return MemoryHits(True, skills[:8], notes)
+
+
+def skill_state(records: dict, skill: str, context: dict[str, str]) -> str:
+    """The skill's state in this context, from the fold; a context never run is a trial."""
+    record = records.get(skill)
+    for entry in record.contexts if record else ():
+        if all(entry.context.get(k) == v for k, v in context.items() if k in entry.context):
+            return entry.state
+    return "trial"
+
+
+def _record_line(records: dict, skill: str) -> str:
+    record = records.get(skill)
+    if not record or not record.contexts:
+        return "not run in this lane yet"
+    return "; ".join(entry.line(skill).split(": ", 1)[1] for entry in record.contexts[:3])
+
+
+def skills_text(offered: Sequence[SkillRef], records: dict, hits: MemoryHits) -> str:
+    """The planner's view of the skills and the memory, as one block of its prompt."""
+    if not hits.available:
+        head = ("The memory search was unavailable this run, so only skills staged for trial "
+                "are listed.\n")
+    else:
+        head = ""
+    lines = [
+        f"- {s.name} ({s.source}{', staged' if s.staged else ''}; {_record_line(records, s.name)}): "
+        f"{s.description[:240]}"
+        for s in offered
+    ]
+    text = head + ("\n".join(lines) if lines else "(none found for this goal)")
+    if hits.notes:
+        text += "\n\nNotes from memory that may bear on the goal (for you, not the agents):\n" + "\n".join(
+            f"- {h.get('title', '')}: {str(h.get('excerpt', ''))[:200]}" for h in hits.notes
+        )
+    return text
+
+
+def draft_skill(task: TaskRecord) -> SkillRef | None:
+    """learn-first (docs/coding-lane.md §2): hai-research reads the docs the planner named
+    and drafts a skill into `staged/`. None when it could not, with the reason kept."""
+    need = task.needs_skill or {}
+    argv = [str(HAI_RESEARCH), "skill-draft", "--root", str(AGENT_SKILLS), "--task",
+            f"{need.get('name', '')}: {task.instruction[:2000]}"]
+    for url in need.get("docs") or ():
+        argv += ["--doc", str(url)]
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=DRAFT_TIMEOUT_S, check=False)
+        out = json.loads((proc.stdout.strip().splitlines() or ["{}"])[-1])
+    except (OSError, ValueError, subprocess.TimeoutExpired) as err:
+        task.draft_error = f"learn-first could not run: {err}"
+        return None
+    if proc.returncode or "error" in out or not out.get("path"):
+        task.draft_error = f"learn-first drafted nothing: {out.get('error') or proc.stderr.strip()[-300:]}"
+        return None
+    path = Path(out["path"])
+    return SkillRef(str(out["name"]), "drafted", path, _skill_meta(path)[1], staged=True)
+
+
 # --- orchestration ---------------------------------------------------------------
 
 
@@ -1402,9 +1580,22 @@ Rules for the plan:
   behaviour and output formats (quote the goal's formats, never paraphrase them), and
   the tests to add.
 - Do not plan a clean-up or review task; one runs after all of yours.
+- Give every task a `class`: a short kebab-case label for the kind of work
+  (`cockpit-ui`, `python-cli`, `test-fix`), reused across tasks of the same kind.
+
+Skills. A task may name one skill for its agent to follow; the skill's text goes into
+that agent's instruction. Name one only when it plainly fits the task: most tasks need
+none, and a skill that does not fit makes the work worse. Each line gives where the skill
+came from and its record in this lane so far:
+{skills}
+
+If a task needs know-how none of these carries and a short skill written from the
+primary documentation would help, leave `skill` null and set
+`"needs_skill": {{"name": "kebab-case-name", "docs": ["https://..."]}}` with one to three
+URLs of the primary docs. Use this rarely.
 
 Reply with the plan as one JSON object, and nothing after it:
-{{"tasks": [{{"title": "...", "tier": "<tier name>", "instruction": "..."}}]}}
+{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "skill": null, "instruction": "..."}}]}}
 
 The goal:
 {goal}"""
@@ -1419,7 +1610,7 @@ The whole plan:
 Your task, number {index}: {title}
 {instruction}
 
-Before you stop, run `{check}` and make it pass.
+{skill}Before you stop, run `{check}` and make it pass.
 {previous}{retry}
 End with a short report for the agents after you: what you changed (files, functions)
 and anything they must know.
@@ -1494,6 +1685,12 @@ class TaskRecord:
     skill: str | None = None
     skill_source: str = ""
     skill_state: str = ""
+    skill_path: str = ""
+    #: learn-first's brief from the planner: `{"name": ..., "docs": [urls]}`.
+    needs_skill: dict | None = None
+    draft_error: str = ""
+    #: The no-skill control run, when this task drew one.
+    control: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -1519,7 +1716,7 @@ class OrchestraResult:
         return {**dataclasses.asdict(self), "ok": self.ok}
 
 
-def parse_plan(text: str, catalogue: Catalogue) -> list[TaskRecord]:
+def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | None = None) -> list[TaskRecord]:
     """The last JSON object in the planner's reply that has `tasks`, validated.
 
     Decoded object by object rather than cut out of a code fence, because an
@@ -1552,7 +1749,20 @@ def parse_plan(text: str, catalogue: Catalogue) -> list[TaskRecord]:
         klass = str(raw.get("class") or "general").strip().lower()
         if not CLASS_SLUG.fullmatch(klass):
             raise CoderError(f"task {n}'s class {klass!r} is not a short kebab-case label")
-        plan.append(TaskRecord(title or f"task {n}", tier, instruction, klass=klass))
+        record = TaskRecord(title or f"task {n}", tier, instruction, klass=klass)
+        skill = raw.get("skill")
+        if skill:
+            ref = (skills or {}).get(str(skill))
+            if ref is None:
+                raise CoderError(f"task {n} names the skill {skill!r}, which is not one of those listed")
+            record.skill, record.skill_source, record.skill_path = ref.name, ref.source, str(ref.path)
+        elif isinstance(raw.get("needs_skill"), dict):
+            need = raw["needs_skill"]
+            docs = [str(u) for u in need.get("docs") or () if str(u).startswith(("https://", "http://"))]
+            if not CLASS_SLUG.fullmatch(str(need.get("name") or "")) or not 1 <= len(docs) <= 3:
+                raise CoderError(f"task {n}'s needs_skill wants a kebab-case name and one to three doc URLs")
+            record.needs_skill = {"name": need["name"], "docs": docs}
+        plan.append(record)
     return plan
 
 
@@ -1637,9 +1847,19 @@ def orchestrate(
         return step
 
     tiers_text = "\n".join(f"- {t.name}: {t.use_for}" for t in catalogue.offered())
+    catalogue_skills = skill_catalogue()
+    hits = memory_hits(goal)
+    records = fold_ledger(catalogue.skills)
+    # The planner sees what the memory turned up and every draft awaiting its trials;
+    # a staged skill with no hit would otherwise never be run, and so never approved.
+    offered = {n: catalogue_skills[n] for n in hits.skills if n in catalogue_skills}
+    offered |= {n: s for n, s in catalogue_skills.items() if s.staged}
+    skills_block = skills_text(list(offered.values()), records, hits)
     rejected = ""
     for _ in range(2):
-        prompt = PLANNER_PROMPT.format(tiers=tiers_text, max_tasks=MAX_TASKS, check=check_text, goal=goal)
+        prompt = PLANNER_PROMPT.format(
+            tiers=tiers_text, max_tasks=MAX_TASKS, check=check_text, skills=skills_block, goal=goal
+        )
         if rejected:
             prompt += f"\n\nYour previous plan was rejected: {rejected}. Reply with a corrected plan."
         step = run(catalogue.planner, prompt, read_only=True)
@@ -1649,13 +1869,16 @@ def orchestrate(
             rejected = "the planner changed the repository"
             continue
         try:
-            result.tasks = parse_plan(step.text, catalogue)
+            result.tasks = parse_plan(step.text, catalogue, offered)
             break
         except CoderError as err:
             rejected = str(err)
     if not result.tasks:
         result.reason = f"no usable plan: {rejected}"
         return result
+    for task in result.tasks:
+        if task.skill:
+            task.skill_state = skill_state(records, task.skill, _context(task, catalogue.tier(task.tier)))
     session_dir.mkdir(parents=True, exist_ok=True)
     (session_dir / "plan.json").write_text(
         json.dumps([dataclasses.asdict(t) for t in result.tasks], indent=2), encoding="utf-8"
@@ -1688,7 +1911,40 @@ def orchestrate(
         result.cleanup = {"step": step_dict(step), "kept": kept, "check_ok": checked.ok}
 
     result.final_check = run_check(check, cwd)
+    try:
+        written = write_track_record(catalogue.skills)
+    except OSError as err:
+        print(f"could not fold the ledger: {err}", file=sys.stderr)
+    else:
+        if written:
+            print(f"track record pages written: {', '.join(p.name for p in written)}", file=sys.stderr)
     return result
+
+
+def _context(task: TaskRecord, tier: Tier) -> dict[str, str]:
+    """The fields a ledger row is counted by, as this task on this tier would write them."""
+    return {"class": task.klass, "model": tier.model, "runner": tier.runner}
+
+
+def fold_ledger(rules: SkillRules) -> dict:
+    return track_record.fold(track_record.load_rows(USAGE), rules, track_record.staged_names(SKILL_ROOTS))
+
+
+def write_track_record(rules: SkillRules) -> list[Path]:
+    """Refold every box's ledger into the pages and this box's summary; the files written."""
+    records = fold_ledger(rules)
+    written = track_record.write_pages(records, PAGES)
+    track_record.write_summary(records, SKILLS_SUMMARY)
+    return written
+
+
+def _control_due(task: TaskRecord, rules: SkillRules) -> bool:
+    """Every `control_every`-th skilled run of a skill, the first one included, is
+    preceded by the same task without it (docs/coding-lane.md §7)."""
+    if not task.skill or rules.control_every <= 0:
+        return False
+    runs = sum(1 for r in track_record.load_rows(USAGE) if r.get("skill") == task.skill and not r.get("control"))
+    return runs % rules.control_every == 0
 
 
 def _run_task(
@@ -1711,14 +1967,15 @@ def _run_task(
         for n, t in enumerate(result.tasks[: index - 1], 1)
         if t.status == "done"
     )
-    why = ""
-    for tier_name in catalogue.attempts(task.tier):
+
+    def attempt(tier_name: str, skill_block: str, retry: str) -> tuple[str, StepResult, CheckResult, str, str]:
+        """One run of the task on a tier, checked and judged; the tree is left as the agent left it."""
         head = git(cwd, "rev-parse", "HEAD").strip()
         prompt = TASK_PROMPT.format(
             outline=outline, index=index, title=task.title, instruction=task.instruction,
-            check=check_text,
+            skill=skill_block, check=check_text,
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
-            retry=f"\nAn earlier attempt at this task was rejected and undone, because: {why}\n" if why else "",
+            retry=f"\nAn earlier attempt at this task was rejected and undone, because: {retry}\n" if retry else "",
             goal=goal,
         )
         step = run(tier_name, prompt)
@@ -1743,6 +2000,35 @@ def _run_task(
                 read_only=True,
             )
             verdict, why = parse_verdict(judged)
+        return head, step, checked, verdict, why
+
+    if task.needs_skill and not task.skill:
+        drafted = draft_skill(task)
+        if drafted:
+            task.skill, task.skill_source, task.skill_path, task.skill_state = (
+                drafted.name, "drafted", str(drafted.path), "trial")
+    skill_block = ""
+    if task.skill:
+        body = SkillRef(task.skill, task.skill_source, Path(task.skill_path), "").body()
+        skill_block = f"Follow this skill, {task.skill}, for how to do the work:\n<skill>\n{body}\n</skill>\n\n"
+
+    if _control_due(task, catalogue.skills):
+        # The same task without its skill, on the tier the plan chose: what the skill is
+        # measured against. It is judged and recorded like any run, then always undone.
+        head, step, checked, verdict, why = attempt(task.tier, "", "")
+        record_attempt(ledger_row(task, goal, catalogue.tier(task.tier), step, checked, verdict, why, control=True))
+        task.control = {"tier": task.tier, "check_ok": checked.ok, "verdict": verdict, "why": why,
+                        "cost_usd": step.cost_usd, "session": str(step.session_path or "")}
+        _undo(cwd, head)
+        if not step.ok and QUOTA_EXHAUSTED.search(step.text):
+            task.status = "blocked"
+            task.attempts.append(Attempt(task.tier, False, checked.ok, verdict, why, step.cost_usd,
+                                         step.seconds, str(step.session_path or "")))
+            return
+
+    why = ""
+    for tier_name in catalogue.attempts(task.tier):
+        head, step, checked, verdict, why = attempt(tier_name, skill_block, why)
         task.attempts.append(
             Attempt(tier_name, step.ok, checked.ok, verdict, why, step.cost_usd, step.seconds,
                     str(step.session_path or ""))

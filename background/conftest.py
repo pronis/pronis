@@ -29,5 +29,6 @@ def runs_elsewhere(tmp_path, monkeypatch):
     monkeypatch.setattr(coder, "SKILL_ROOTS", ())
     monkeypatch.setattr(coder, "INSTALLED_PLUGINS", tmp_path / "no-plugins.json")
     monkeypatch.setattr(coder, "HAI_MEMORY", tmp_path / "no-hai-memory")
+    monkeypatch.setattr(coder, "HAI_RESEARCH", tmp_path / "no-hai-research")
     monkeypatch.setattr(coder, "SKILLS_SUMMARY", tmp_path / "skills.json")
     monkeypatch.setattr(coder, "PAGES", tmp_path / "pages")
