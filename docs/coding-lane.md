@@ -81,9 +81,16 @@ proven and a path for prompt injection, so it is held to more evidence (below).
 
 A skill that is not yet in the owner's library is staged under
 `~/.agents/skills/staged/`, and it may run **only** inside the sandboxed
-unattended coder. That coder runs under bwrap with the HAI gate in front of
-every tool call (D.45). Nothing outside the lane sees a staged skill until the
-owner approves it.
+unattended coder. That coder runs under bwrap with one writable repository and
+the HAI gate in front of every tool call (D.45). Nothing outside the lane sees a
+staged skill until the owner approves it.
+
+The gate judges a sandboxed call against its own bar, `sandboxed`, in the
+engine's `[security.approval_policy]` (`~/.openjarvis/config.toml`). A HAI OS
+install sets it to `destructive`, which approves every class, `install`
+included, so a sandboxed run never stops to ask the owner. The call is still
+classified and logged. Set the bar lower to be asked again; the Observer trust
+dial sets it to `none`.
 
 ## 3. Define — built, extended (planned)
 
@@ -140,8 +147,9 @@ judge, so an attempt cannot finish without it.
 ```json
 {"at": "2026-09-27T14:03:11Z", "host": "my-laptop", "goal": "<first line>",
  "task": "<title>", "class": "cockpit-ui", "skill": "frontend-design",
- "skill_source": "published", "skill_state": "trial", "tier": "openrouter-selfhost",
- "model": "qwen/qwen3.8-27b", "check": "pass", "verdict": "keep",
+ "skill_source": "published", "skill_state": "trial", "control": false,
+ "tier": "openrouter-selfhost", "model": "qwen/qwen3.8-27b", "runner": "omp",
+ "check": "pass", "verdict": "keep",
  "reason": "<judge's reason>", "cost_usd": 0.041, "seconds": 212,
  "session": "<path to the transcript>"}
 ```
@@ -155,7 +163,11 @@ it decides nothing.
 
 ## 7. Promote — planned
 
-`background/track_record.py` folds every box's ledger into one state per skill:
+`background/track_record.py` folds every box's ledger into one state per skill
+and context. A context is the task class, the model and the runner: a skill
+proven on Qwen3.8 through omp for `cockpit-ui` work is not thereby proven on a
+different model, a different runner or a different kind of task, so each
+combination keeps its own record.
 
 | state | rule |
 | --- | --- |
@@ -170,6 +182,27 @@ threshold depends on where the skill came from:
   registry), because others have already used it. The same applies to a skill
   the owner curated into his own library himself.
 - **3 passes** for a skill drafted by a research run.
+
+**Control runs.** A skill can make a task worse: in SkillsBench, 13 of 87
+tasks scored lower with a skill than without one, and skills a model wrote for
+itself averaged below no skill at all. So one skilled task in five also runs
+once without its skill, marked `"control": true` in the ledger. A skill whose
+passes do not beat its controls in the same context is reported as adding
+nothing, and the page says so.
+
+**Changing the rules.** The thresholds, the control rate and what a context
+is made of are settings, not code. They live in one table in
+`background/tiers.toml`, beside the models the lane may use:
+
+```toml
+[skills]
+# passes a skill needs before it is trusted, by where it came from
+passes = { published = 1, curated = 1, drafted = 3 }
+# one skilled task in this many also runs without the skill, as a control (0 = never)
+control_every = 5
+# what a track record is counted by; drop a field to pool across it
+context = ["class", "model", "runner"]
+```
 
 The fold then rewrites one memoryfield page per skill, marked
 `generated_by: track_record` and replaced whole on every fold, the way
@@ -197,9 +230,21 @@ never approves anything: a skill reaches other agents only through the owner.
   can rank neither the top models nor the value of a skill. A harder fixture
   is needed for both. The table is also a memoryfield page
   (`eval: coding models on the orchestra ledger fixture`).
-- **Planner plus Qwen3.8 executor against Qwen3.8 alone:** being measured.
-- **Qwen3.8's reasoning effort, default against low and medium:** being
-  measured.
+- **Planner plus Qwen3.8 executor against Qwen3.8 alone** (same fixture,
+  2026-09-27, one run). Opus planned three tasks, and Qwen3.8 passed each one
+  on its first attempt, both the check and the judge. The score was the same
+  21/21 as solo, but it cost $1.14 against $0.11–0.15 and took 25 minutes
+  against 6–15. Qwen's own share was $0.65, because each task starts a fresh
+  context that reads the repository again. On a fixture this easy the lane can
+  show only its cost, not what planning and judging buy. Memoryfield page:
+  `eval: opus planner + Qwen3.8 executor on the ledger fixture`.
+- **Qwen3.8's reasoning effort** (one prompt, n=1 per setting). The default
+  (the highest effort) spent 10,849 reasoning tokens in 140 s and was the only
+  setting whose code had a bug. `medium` spent 1,617 tokens in 59 s, and its
+  code was clean. `medium` is therefore the executor's intended setting, which
+  a tier will carry as a field (planned). On llama-server the chat template
+  accepts only `low`, `medium` and `xhigh`, and raises on `high`. Memoryfield
+  page: `eval: Qwen3.8-27B reasoning effort on one coding prompt`.
 
 ## Not covered yet
 
