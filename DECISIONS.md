@@ -2730,3 +2730,57 @@ inherit them. It would fix the tabs and leave every other client — a plain
 author's home, and it adds a second place that has to agree with this file.
 
 **Who:** a friend, 2026-09-21 — "yes fix the .mcp.json defaults".
+
+## D.51 — A skill earns trust from a ledger the runner writes, not from a model's opinion
+
+**Date:** 2026-09-27 · **Files:** `docs/coding-lane.md` (the design, and the
+page the avatar's library shows), `background/coder.py`, `background/tiers.toml`,
+`background/track_record.py` (planned), `hai-surface/src/hai_surface/library.py`
+
+The coding lane already planned with a strong model, ran each task in a fresh
+process on the tier it named, judged the result and climbed a ladder on
+failure (D.24, D.46). What it could not do was learn: nothing recorded which
+skill was used on which kind of task and whether the work was kept, so every
+plan started from nothing, and the memoryfield's skill pages described skills
+without saying whether they had ever worked here.
+
+**Two records, weighted differently.** The usage ledger is one JSON row per
+attempt, appended by `coder.py` in the same loop that runs the judge, so no
+model is asked to remember to write it and no attempt can finish without it.
+It lives at `.hai-shared/usage/<host>.jsonl`, one file per box, because
+Syncthing cannot merge a file two boxes append to. The track record is
+derived from it and never written by hand: a skill is *trial* until it has
+enough judged passes and its last run passed, *ready* when that holds but the
+owner has not approved it, and *trusted* once it is in his library. One
+memoryfield page per skill is regenerated from the ledgers on every fold, so a
+search for a skill finds its description and its record together.
+
+**The threshold depends on where the skill came from.** One judged pass for a
+published skill, because others have already used it; three for a skill a
+research run drafted from web pages. A skill the owner curated into his own
+library counts as published.
+
+**A drafted skill may run before it is approved, but only in the sandbox.**
+learn-first's staging behind approval (Spec 5) stays: a staged skill runs as a
+trial only inside the unattended coder, under bwrap and the HAI gate (D.45),
+and reaches any other agent only through the owner's Approve, which the
+avatar's library will carry as a Skills tab.
+
+**The model's own judgment of its ability is never the branch.** The planner
+proposes a skill and a task class; the verdict is taken on the record. That is
+Spec 5's rule that confidence is an annotation, applied to the lane.
+
+**The executor under test is Qwen3.8-27B**, reached on OpenRouter as
+`openrouter-selfhost` until the Tiiny serves it (`machine/TIINY.md`); the
+planner stays Claude until an open planner that fits the Tiiny is measured.
+
+**Rejected:** a custom lighter omp prompt for the local model. D.46's reason
+for going harness-free was a 4B model in a 32k window; Qwen3.8 has 262k, and
+its own reasoning, not the harness, is where its tokens go. Rejected too:
+KV-cache slot swapping to "clear" context for a research run; a fresh process
+already starts empty, and slot restore only saves prefill time nobody has
+measured as a problem.
+
+**Who:** the owner, 2026-09-27 — run logs enforced by the system rather than
+left to the AI, and weighted below the works-or-not verdict; one confirmation
+for an online skill; a human in the loop for approval, through the avatar.

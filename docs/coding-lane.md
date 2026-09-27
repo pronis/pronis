@@ -1,0 +1,213 @@
+# The coding lane
+
+HAI OS can take a coding goal, split it into tasks and have agents carry them
+out with nobody at the keyboard. A strong model plans the work and a cheaper
+model does it, preferably one the owner can run on his own hardware. Every
+run leaves a record behind, so the next plan can see what worked. This page
+describes that lane end to end, including the parts still being built. Each
+section is marked **built** or **planned**.
+
+Most of it lives in `background/coder.py` (the runner), `background/tiers.toml`
+(the models it may use) and `hai-research` (research and skill drafting). The
+decisions behind it are D.24, D.39, D.46 and D.51 in `DECISIONS.md`.
+
+## The idea in one paragraph
+
+A small model does good work when it is handed exactly what it needs and
+nothing else: one task, the files it touches, and the one skill that says how
+this kind of work is done well. Deciding what the task is, which skill applies
+and whether the work came out right takes a stronger model. The lane therefore
+splits the two jobs. A planner decides; an executor, ideally a local model,
+does the work in a fresh context; a judge grades the result; and the outcome is
+written down, so a skill earns trust by being seen to work instead of by
+anyone's opinion of it.
+
+## The flow
+
+```
+goal
+ 1 plan      a strong model reads the goal, the memoryfield and each skill's track
+             record, and splits the goal into tasks. Each task names its tier, its
+             skill (or none) and a short task class.
+ 2 verdict   per task, mechanical: a trusted skill runs as is; a trial skill runs,
+             marked trial; a task that needs a skill nobody has gets one looked for,
+             first among published skills, then drafted by a research run.
+ 3 define    the task instruction is written with the skill's text inline.
+ 4 execute   a fresh agent on the task's tier: Qwen3.8-27B through omp, or any other.
+ 5 assess    the repository's check, then a read-only judge.
+ 6 record    one row per attempt in the usage ledger, written by the runner.
+ 7 promote   the ledger is folded into one track-record page per skill.
+```
+
+What crosses from one step to the next is always something written: a plan, a
+report, a drafted skill, a ledger row. Context never crosses. Each step is a new
+process, so its window holds only what that step needs. A research run starts
+empty and hands back one `SKILL.md`, and the task that asked for it starts
+empty again with that file inline. Clearing the model's memory between steps
+is therefore never a separate operation: a new process starts with an empty
+context.
+
+## 1. Plan — built, extended (planned)
+
+`coder.orchestrate` sends the goal to the planner role (`[roles] planner` in
+`tiers.toml`, Claude opus today). The planner reads the repository and replies
+with a JSON plan of one to eight tasks, each with a title, a tier and a
+self-contained instruction.
+
+**Planned:** before planning, the runner searches the memoryfield for the
+goal and hands the planner the skill pages it finds, each with its track-record
+line (below). Each planned task gains two fields:
+
+- `skill`: the name of the one skill the executor should follow, or `null`.
+- `class`: a short label for the kind of work (`cockpit-ui`, `python-cli`,
+  `test-fix`), which is what a track record is counted by.
+
+## 2. Verdict — planned
+
+The branch is taken on observables only, never on a model's opinion of its
+own ability. A model's confidence is the least reliable number in the system
+(Spec 5), so the planner proposes and the record decides.
+
+| the task's skill | what happens |
+| --- | --- |
+| trusted | the task runs with it |
+| trial | the task runs with it; the attempt is recorded as a trial run |
+| `null`, and the planner marked the task as needing one | look for a published skill first; if none fits, run hai-research's learn-first to draft one; either way it is staged and runs as a trial |
+| `null` | the task runs without a skill |
+
+Finding a published skill beats drafting one: somebody has already used it.
+A drafted skill is written by a model from web pages, which makes it both less
+proven and a path for prompt injection, so it is held to more evidence (below).
+
+A skill that is not yet in the owner's library is staged under
+`~/.agents/skills/staged/`, and it may run **only** inside the sandboxed
+unattended coder. That coder runs under bwrap with the HAI gate in front of
+every tool call (D.45). Nothing outside the lane sees a staged skill until the
+owner approves it.
+
+## 3. Define — built, extended (planned)
+
+The task prompt (`TASK_PROMPT` in `coder.py`) already carries the whole plan,
+the task, the reports of the tasks before it, and the check to run.
+**Planned:** it also carries the named skill's `SKILL.md` body inline, under a
+heading of its own. The skill travels as text in the instruction rather than
+through a harness's own skill loader. The same task therefore runs the same
+way on every runner (`ctx`, `omp`, `claude`), and the lane stays independent
+of any one agent.
+
+## 4. Execute — built
+
+Every task runs in a new process on its tier. The three runners, from lightest
+to heaviest:
+
+- `ctx`: no harness. One completion with the named files inlined and whole
+  files back. It is the rung for a small model, whose window a harness would
+  fill before the task was read (D.46).
+- `omp`: the omp coding agent, routed through hai-context and gated by
+  `machine/policy/omp_hook.js`, inside bwrap.
+- `claude`: Claude Code headless on the owner's subscription, with his
+  plugins, hooks and memory switched off.
+
+**The executor under test is Qwen3.8-27B** (released 2026-08-14; 262k-token
+context). It needs about 17–18 GB at 4-bit quantization, more than this laptop
+has, so it runs in two places:
+
+- OpenRouter, as tier `openrouter-selfhost`. Same weights, metered by
+  hai-context (D.43).
+- The owner's Tiiny Pocket Lab (80 GB unified memory), once it serves the model
+  on the network (`machine/TIINY.md`). Moving the tier there is a change of
+  address, not of design.
+
+Qwen3.8 reasons at its highest effort by default and keeps its reasoning across
+turns, which can cost ten times the tokens of Qwen3.6 on the same task. How
+far that effort can be turned down without losing quality is being measured
+(see "Measured").
+
+## 5. Assess — built
+
+After each attempt the repository's check runs, then a judge (`[roles] judge`)
+reads the diff read-only and answers keep or reject with a reason. A rejected
+attempt is reset away and retried once on the same tier with the reason
+attached, then climbs the ladder (`[roles] ladder`). A clean-up agent reviews
+the whole change at the end.
+
+## 6. Record — planned
+
+After every attempt the runner appends one JSON line to the usage ledger. No
+model is asked to do it: the write sits in `coder.py`'s task loop, next to the
+judge, so an attempt cannot finish without it.
+
+```json
+{"at": "2026-09-27T14:03:11Z", "host": "my-laptop", "goal": "<first line>",
+ "task": "<title>", "class": "cockpit-ui", "skill": "frontend-design",
+ "skill_source": "published", "skill_state": "trial", "tier": "openrouter-selfhost",
+ "model": "qwen/qwen3.8-27b", "check": "pass", "verdict": "keep",
+ "reason": "<judge's reason>", "cost_usd": 0.041, "seconds": 212,
+ "session": "<path to the transcript>"}
+```
+
+The ledger is one file per box, `.hai-shared/usage/<host>.jsonl` in this repo.
+That directory crosses the boxes through Syncthing and is ignored by git, like
+the memoryfield pages beside it (D.35). Syncthing cannot merge a file two boxes
+append to, so each box writes only its own file and a reader sums them. This is the
+low-weight record. It says an element was used and what happened; on its own
+it decides nothing.
+
+## 7. Promote — planned
+
+`background/track_record.py` folds every box's ledger into one state per skill:
+
+| state | rule |
+| --- | --- |
+| trial | fewer passing runs than the skill's threshold, or its last run failed |
+| ready | enough passes, not yet approved by the owner (staged skills only) |
+| trusted | enough passes, the last run passed, and the skill is in the owner's library |
+
+A **pass** is an attempt whose check passed and whose judge said keep. The
+threshold depends on where the skill came from:
+
+- **1 pass** for a published skill (a marketplace plugin or a public skills
+  registry), because others have already used it. The same applies to a skill
+  the owner curated into his own library himself.
+- **3 passes** for a skill drafted by a research run.
+
+The fold then rewrites one memoryfield page per skill, marked
+`generated_by: track_record` and replaced whole on every fold, the way
+`skill_seed` replaces its own pages. For example: "frontend-design, class
+cockpit-ui: 4 runs, 3 kept, trusted since 2026-10-02; last failure: judge
+rejected a layout that broke at phone width." Any agent that searches the
+memoryfield for the skill finds its description and its record side by side.
+The fold writes page files directly into the pages directory, which the index
+rebuilds itself from, so `background/` stays on the standard library.
+
+## Approval in the avatar — planned
+
+Clicking the avatar opens the library (D.31). It gains a **Skills** tab listing
+every skill the lane has used or staged, with its state, its record and where
+it came from. A skill in state *ready* shows an **Approve** button, which moves
+it out of `staged/` through hai-research's `Library.approve`. The lane itself
+never approves anything: a skill reaches other agents only through the owner.
+
+## Measured
+
+- **Which models can execute at all** (D.39, the ledger fixture: a small
+  Python CLI graded by 21 hidden tests, run solo through omp). Qwen3.8-27B
+  scored 21/21 twice, for $0.11–0.15 a run. Every 27–31B-class model passed.
+  Nothing dense under 30B coded at all. The fixture saturates at 21/21, so it
+  can rank neither the top models nor the value of a skill. A harder fixture
+  is needed for both. The table is also a memoryfield page
+  (`eval: coding models on the orchestra ledger fixture`).
+- **Planner plus Qwen3.8 executor against Qwen3.8 alone:** being measured.
+- **Qwen3.8's reasoning effort, default against low and medium:** being
+  measured.
+
+## Not covered yet
+
+- Recording skills used in interactive Claude Code sessions. Their outcome is
+  unknown, because nobody judges an interactive turn, so they would enter the
+  ledger as "used" rows only. The seam is a `PostToolUse` hook on the `Skill`
+  tool.
+- A planner that runs on the owner's own hardware. A model of up to about 120B
+  on the Tiiny is the candidate; the choice waits on a comparison of open
+  planners.
+- A fixture hard enough to tell a skill's contribution apart from the model's.
