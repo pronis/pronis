@@ -148,6 +148,10 @@ CLAUDE = Path.home() / ".local" / "bin" / "claude"
 #: hooks and skills, unless each is switched off by name (measured 2026-09-15:
 #: `--setting-sources project` still loaded all 18).
 INSTALLED_PLUGINS = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
+#: Plugins Claude Code ships itself, which `installed_plugins.json` never lists
+#: (2.1.283 loads these two into every run). A new one still fails the run by name in
+#: `read_stream`; add it here once seen.
+BUILTIN_PLUGINS = ("agents-md@builtin", "telemetry@builtin")
 #: A whitelist, never a blacklist: a tool Claude Code adds next release is not handed
 #: to an unattended run by default. `Skill`, `Task` and the web tools stay out.
 EXECUTOR_TOOLS = "Read,Edit,Write,Bash,Grep,Glob"
@@ -734,7 +738,7 @@ def claude_settings(cwd: Path, plugins_file: Path | None = None) -> dict:
     home_claude = Path.home() / ".claude"
     return {
         "disableAllHooks": True,
-        "enabledPlugins": {name: False for name in installed},
+        "enabledPlugins": {name: False for name in (*installed, *BUILTIN_PLUGINS)},
         "claudeMdExcludes": [str(home_claude / "CLAUDE.md"), str(home_claude / "rules" / "**")],
         "autoMemoryEnabled": False,
         # The sandbox holds Bash only; Read, Grep and Glob answer to this instead.

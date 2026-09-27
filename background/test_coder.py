@@ -530,7 +530,9 @@ def test_a_claude_run_is_isolated_from_the_owners_setup(tmp_path: Path, monkeypa
     argv = coder.claude_argv(HAIKU, cwd=tmp_path)
     settings = json.loads(argv[argv.index("--settings") + 1])
     assert settings["disableAllHooks"] is True
-    assert settings["enabledPlugins"] == {"caveman@caveman": False, "x@y": False}
+    assert settings["enabledPlugins"] == {
+        "caveman@caveman": False, "x@y": False, "agents-md@builtin": False, "telemetry@builtin": False,
+    }
     sandbox = settings["sandbox"]
     assert sandbox["failIfUnavailable"] is True and sandbox["allowUnsandboxedCommands"] is False
     # The token store is out of Bash's reach, the repo the run works in is not.
