@@ -1,0 +1,155 @@
+# Dreaming
+
+While the owner is away from the machine, HAI OS can do quiet work on its own:
+write him a short briefing, look back at what went wrong, and pick out what his
+working sessions taught that is worth remembering. This is called dreaming. It
+never changes anything he relies on by itself: everything it produces is either
+a note for him to read or a proposal waiting for his decision.
+
+The code lives in `background/dream_tick.py` (the steps and their order),
+`background/dream_ports.py` (what each step reads and writes on this machine)
+and `background/dream_wrap.py` (the memory wrap). The decisions behind it are
+D.25, D.32, D.52, D.59 and D.60 in `DECISIONS.md`.
+
+## The idea in one paragraph
+
+A machine that only learns while someone watches it learns slowly, and a
+machine that learns unsupervised learns its own mistakes. Dreaming sits between
+the two. It runs only when the owner is not using the machine, only inside a
+daily budget, and it is not allowed to promote its own conclusions into
+anything that steers later behaviour. What it finds about itself comes back as
+a question; what it finds in his sessions comes back as a draft for him to
+check. The owner stays the one who decides what the machine believes.
+
+## Two jobs
+
+Dreaming is two background jobs, listed with the others in the Background
+panel of the cockpit and in `background/jobs.toml`:
+
+- **dream-tick** does the dreaming itself: the briefing, the reflection and
+  the harvest described below.
+- **dream-wrap** consolidates the machine's episodic memory (anneal) once an
+  hour, whether or not the owner is present, because the engine records
+  episodes while he works too.
+
+Both are driven by the same runner (`background/runner.py`), which a systemd
+timer wakes every five minutes. Neither job has its own loop.
+
+## When a tick is allowed to run
+
+Before any step runs, every gate must say yes. They are asked cheapest first,
+and a gate that cannot answer counts as a no, never as a guess:
+
+| Gate | Asks | A no means |
+| --- | --- | --- |
+| change | has anything changed since the last tick? | nothing new to dream about |
+| battery | is the machine on mains power? | it is on battery, or the battery state is unknown |
+| signed in | is a session logged in? | nobody is signed in, or it cannot tell |
+| away | has the owner been idle for at least 10 minutes (ActivityWatch)? | he is at the machine, or ActivityWatch cannot answer |
+| budget | is today's spend under the daily cap? | the cap is reached, or the spend cannot be read |
+
+The daily cap comes from the trust dial (the Trust panel). Each dial position
+carries a dollar cap per task, per day and per month, and a daily token limit;
+a tick that crosses the cap mid-way stops where it is.
+
+## What a tick does
+
+A tick that passes the gates runs these steps in order.
+
+**1. Briefing.** The local model reads the last day of the engine's own turns
+(its conversations and tool runs) and writes a short note into the owner's
+private vault at `Briefings/dream-briefing.md`. A day with no turns becomes one
+line and costs no model call. The note carries `generated-*` frontmatter so it
+is always recognisable as machine-written.
+
+**2. Reflection.** The engine's failed turns since the last tick are turned
+into proposals. A proposal names the files that were loaded when the failure
+happened and asks the owner which one caused it. It never names a cause
+itself: the model cannot observe its own generation, and a guessed cause is
+worse than an open question. The memory policy (`memory/memory_policy.py`)
+refuses to let such a finding become an instruction, so it can only ever be a
+proposal. Proposals and the owner's refusals both expire on their own after
+30 days, and a listing page shows every one with its dates.
+
+**3. Harvest.** The owner's finished coding sessions (Claude Code and omp
+transcripts, quiet for at least 30 minutes) are read for things worth
+remembering: a number that was measured, a tool that behaved differently from
+its documentation, a decision he stated. Only what was said is read, never tool
+calls, tool results or the model's thinking. Each long session is read in
+pieces of 20,000 characters with one model call per piece, because the local
+model reading one long window answered the session instead of the task. At
+most three sessions are read per tick, oldest first, so a busy day drains over
+later ticks. Sessions under 2,000 characters are skipped.
+
+What comes back is a set of candidate pages for the memoryfield, the knowledge
+base that every HAI OS instance shares. They are not written there. A page
+reaches every instance the moment it is written, and these drafts mix real
+findings with noise, so each one waits for the owner, or a session he is in,
+to check it against the transcript it came from.
+
+**4. State.** What carries from one tick to the next (the tick count, where
+the harvest stopped, open proposals, expired refusals, how often the owner has
+approved) is saved in `dream-state.json`. Only a tick that ran writes it.
+
+## Where the results are
+
+| What | Where |
+| --- | --- |
+| The briefing | the private vault, `Briefings/dream-briefing.md` |
+| Proposals from reflection | `~/.local/state/hai-os/dream-review/proposals/` |
+| Candidate pages from harvest | `~/.local/state/hai-os/dream-review/pages/`, one file per session |
+| The listing of proposals and refusals | `~/.local/state/hai-os/dream-review/listing/SUPPRESSED.md` |
+| What carries across ticks | `~/.local/state/hai-os/dream-state.json` |
+
+The review directory is a git repository with one commit per file written, so
+any earlier version can be restored.
+
+## Using what it found
+
+To keep a candidate page, open a coding session and ask it to promote the dream
+candidates. The session reads each file in `dream-review/pages/`, checks every
+claim against the transcript named at the top of the file, writes the ones that
+hold with `memory_write`, and deletes the file. Nothing else writes those pages.
+
+To judge dreaming before switching it on, run one tick by hand with every
+output sent to a scratch directory:
+
+```
+cd ~/Documents/GitHub/hai-os/background
+S=$(mktemp -d)
+HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
+  --vault "$S/vault" --conductor-path "$S/Conductor.md" --review-dir "$S/review"
+```
+
+`HAI_RUNNER_JOB=1` skips the presence gates, as the runner does after asking
+them itself; the budget still applies.
+
+## Settings
+
+| Setting | Where | Default |
+| --- | --- | --- |
+| On or off, per job | Background panel, or `enabled` in `background/jobs.toml` | both off |
+| Minutes away before a tick | Background panel, Dream tick block | 10 |
+| Seconds allowed for a wrap | Background panel, Dream tick block | 120 |
+| Sessions read per tick | `[operator.harvest] max_sessions` in `background/dream.local.toml` | 3 |
+| Daily spend cap | the trust dial, in the Trust panel | per dial |
+
+The owner's own values live in `background/dream.local.toml`, which is not
+tracked by git and is carried between his machines; it overrides the tracked
+`dream.toml` key by key.
+
+## Not covered yet
+
+- Both jobs have been switched off since 2026-09-16, until the owner has seen
+  enough of their output to trust it.
+- The briefing reads the engine's turns only, not the coding sessions the
+  harvest reads.
+- Two steps exist in `dream_tick.py` but have nothing connected to them when
+  the job runs: the spec search (suggested configuration edits, meant for every
+  sixth tick) and parked lines for `Conductor.md` (work that would change a
+  repository, meant to be queued rather than done).
+- A session the owner resumes after it was harvested is read again in full.
+- `~/.claude/projects` is shared between the owner's two machines, so with
+  dreaming on in both, each stages the same candidates in its own review
+  directory.
+- There is no command that promotes a candidate; a session does it.
