@@ -859,6 +859,7 @@ def test_entrypoint_run_the_way_run_job_does_blocks_and_exits_zero(tmp_path):
     assert result.returncode == 0
     assert "dream-tick: blocked by change" in result.stdout
     assert not review_dir.exists()  # a blocked tick never touches the review dir
+    assert not (tmp_path / "dream-state.json").exists()  # nor writes a state file
 
 
 def test_cli_prints_the_dials_daily_cap(tmp_path):
@@ -1118,3 +1119,49 @@ def test_the_cli_wires_a_real_adapter_behind_every_port(tmp_path, monkeypatch):
     assert isinstance(seen["approvals"], dream_ports.ApprovalQueue)
     assert isinstance(seen["obsidian"], dream_ports.VaultNotes)
     assert callable(seen["briefing"])
+
+
+# --------------------------------------------------------------------------
+# Harvest: page candidates are staged, never written
+# --------------------------------------------------------------------------
+
+
+def test_harvest_stages_page_candidates_in_the_review_dir_and_moves_the_watermark(tmp_path):
+    asked = []
+
+    def harvest(since):
+        asked.append(since)
+        return [
+            ("/s/quiet.jsonl", NOW.timestamp() - 7200, ""),
+            ("/s/busy.jsonl", NOW.timestamp() - 3600, "## omp moved to mise\n\nThe bun copy is gone."),
+        ]
+
+    state = TickState()
+    ports = make_ports(tmp_path, harvest=harvest, traces=FakeTraceStore([]), trigger=TriggerKind.HEARTBEAT)
+    result = run_tick(make_config(tmp_path), ports, state)
+
+    assert asked == [(NOW - timedelta(days=1)).timestamp()]  # first tick looks back a day
+    assert len(result.page_candidates) == 1
+    staged = (tmp_path / "review" / "pages" / "busy.md").read_text()
+    assert "<!-- source: /s/busy.jsonl -->" in staged
+    assert "## omp moved to mise" in staged
+    assert not (tmp_path / "review" / "pages" / "quiet.md").exists()
+    assert state.harvested_through == NOW.timestamp() - 3600
+    assert result.reported is True  # a staged candidate is something to show
+
+    asked.clear()
+    run_tick(make_config(tmp_path), make_ports(tmp_path, harvest=harvest), state)
+    assert asked == [NOW.timestamp() - 3600]  # the next tick starts where this one stopped
+
+
+def test_a_tick_with_nothing_harvested_keeps_its_watermark(tmp_path):
+    state = TickState(harvested_through=123.0)
+    run_tick(make_config(tmp_path), make_ports(tmp_path, harvest=lambda since: ()), state)
+    assert state.harvested_through == 123.0
+
+
+def test_the_harvest_watermark_survives_serialisation():
+    state = TickState(tick_index=4, harvested_through=1_790_000_000.5)
+    again = state_from_json(state_to_json(state))
+    assert (again.tick_index, again.harvested_through) == (4, 1_790_000_000.5)
+    assert state_from_json("{}").harvested_through is None  # a state file from before harvest

@@ -29,6 +29,20 @@ line, both read by `dream_tick.py` rather than reimplemented there.
 | `cost_so_far` | hai-context `GET /v1/cloud/ledger` (`dream_ports.CloudSpend`) | dollars spent since the tick's first read; an unreadable ledger answers `inf` |
 | `briefing` | the local model through hai-context (`dream_ports.briefing`) | the last day's engine turns written up; a day with no turns is one line and no model call |
 | `obsidian` | the private vault on disk (`dream_ports.VaultNotes`) | `put_note(path, content)`: atomic, `generated-*` frontmatter, a folder note for a new folder, refuses a path outside the vault |
+| `harvest` | the owner's Claude Code and omp transcripts (`~/.claude/projects`, `~/.omp/agent/sessions`) read by the local model (`dream_ports.harvest`) | `harvest(since)` → `(source, last written, candidate pages or "")` per finished session, oldest first, at most `[operator.harvest] max_sessions` (default 3) a tick, each read in 20,000-character chunks with one model call per chunk; a session written in the last 30 minutes waits, and one under 2,000 characters gets no model call |
+
+Harvest stages, it never writes. Each session that taught something becomes
+`pages/<session id>.md` in the review directory: the model's candidate pages
+under a comment naming the transcript. A memoryfield page is pushed to every
+instance the moment `memory_write` lands it (D.52), so a candidate reaches the
+field only after the owner, or a session he is in, has checked each claim
+against its source and written it. The transcript the model sees is only what
+was said: tool calls, tool results, thinking, subagent and harness rows are
+left out.
+
+What carries across ticks (`TickState`: the tick count, the harvest watermark,
+suppressions, staged proposals, the approval rate) is `dream-state.json` beside
+the review directory, or `--state`. Only a tick that ran writes it.
 
 Run by `runner.py`, the tick finds `HAI_RUNNER_JOB` in its environment and does
 not ask the gates again: the runner already did, and the change gate stamps its

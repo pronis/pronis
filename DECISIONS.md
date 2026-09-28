@@ -3147,3 +3147,47 @@ file.
 **Who:** the owner, 2026-09-28: "why would that stuff not be gitignored, it
 should stay on 2 by default and then let me edit to whatever" and "synced
 through syncthing of course".
+
+## D.60 — Dream learns from the owner's coding sessions, and stages pages instead of writing them
+
+**Date:** 2026-09-28 · **Files:** `background/dream_ports.py` (`harvest`, `transcript_text`,
+`finished_sessions`), `background/dream_tick.py` (`_harvest_step`, `--state`),
+`background/README.md`
+
+**What.** The dream tick read only the engine's own turns (OpenJarvis traces).
+The owner does his real work in Claude Code and omp, so a hand-run tick on
+2026-09-28 had nothing to say ("No engine turns in the last 24 hours"). A new
+harvest step reads the finished Claude Code and omp transcripts, keeping only
+what was said (never tool calls, results or thinking), and asks the local model
+for candidate memoryfield pages. Each session that yields any is committed as
+`pages/<session id>.md` in the review directory. The tick's state
+(`TickState`) is now saved to `dream-state.json` between runs; before this,
+`main()` started every run from an empty state, so suppressions, staged
+proposals and the tick count never survived, and the harvest watermark would
+not have either.
+
+**Rejected.** Letting dream call `memory_write` itself. A page is pushed to
+every instance the moment it is written (D.52), and on a real session the local
+model returned true findings mixed with noise ("the command exited 0") and at
+least one claim the session did not support. The owner, or a session he is in,
+checks each candidate against its source and writes the ones that hold.
+
+**Measured.** Nemotron 3 Nano 4B handed the last 60,000 characters of a
+161,000-character session in one call first answered the session's last message
+instead of the task; with the task moved below the transcript it answered NONE,
+although that session had written four memoryfield pages and six memory notes.
+In 20,000-character chunks it found several of those same facts (Qwen3.8
+refuses reasoning effort "high", the `RUNS`/`GOAL_RUNS` collision, omp's
+`--tools` whitelist). Nine chunks took 16 minutes while the gate was also
+running. So a session is read in chunks, the oldest three sessions per tick.
+
+**Tradeoff.** A long session costs one local model call per 20,000 characters,
+minutes of idle time. A session resumed after it was harvested is read again
+whole, and its file in the review directory is overwritten. `~/.claude/projects`
+syncs between the boxes, so with dream on in both, each box stages the same
+candidates in its own review directory. Dream stays disabled in `jobs.toml`
+until the owner has judged the candidates.
+
+**Who:** the owner, 2026-09-28: "I feel like it should [update the memoryfields],
+especially if it's learning from sessions with me", then "do all 3" (read the
+sessions, stage pages for review, persist the tick state).

@@ -117,6 +117,8 @@ class TickConfig:
     spec_search_every_k: int = 6
     wrap_timeout_s: float = 120.0
     briefing_note: str = "Briefings/dream-briefing.md"
+    #: How many finished coding sessions one tick reads for page candidates.
+    harvest_max_sessions: int = 3
     artefact_word_budget: int = DEFAULT_ARTEFACT_WORD_BUDGET
     approval_rate_alarm: float = APPROVAL_RATE_ALARM
     approval_rate_min_samples: int = APPROVAL_RATE_MIN_SAMPLES
@@ -163,6 +165,9 @@ class TickState:
     graduated_principles: list[tuple[str, datetime]] = field(default_factory=list)
     approvals_seen: int = 0
     approvals_approved: int = 0
+    #: The last-written time of the newest session harvest has read, so a
+    #: session is read once and a backlog drains across ticks.
+    harvested_through: float | None = None
 
     @property
     def approval_rate(self) -> float | None:
@@ -750,6 +755,8 @@ class DreamPorts:
     decisions_since_last_tick: Callable[[], Sequence[bool]] = tuple
     #: Repo-touching work this tick wants queued: (repo, title, instruction).
     repo_work: Callable[[], Sequence[tuple[str, str, str]]] = tuple
+    #: Sessions read since a timestamp: (source, last written, candidate pages or "").
+    harvest: Callable[[float], Sequence[tuple[str, float, str]]] = lambda since: ()
     now: Callable[[], datetime] = _utcnow
     #: upower, faked in tests. True = on AC (or no battery); see check_gates.
     battery_gate: Callable[[], bool | None] = _default_true
@@ -772,6 +779,8 @@ class TickResult:
     briefing_commit: str | None = None
     episodes: list[Episode] = field(default_factory=list)
     proposals: list[str] = field(default_factory=list)
+    #: Review-dir commits of page candidates harvested from sessions — staged, never written.
+    page_candidates: list[str] = field(default_factory=list)
     approvals_queued: list[str] = field(default_factory=list)
     conductor_lines: list[str] = field(default_factory=list)
     spec_search_ran: bool = False
@@ -842,6 +851,7 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
     try:
         result.briefing_commit = _briefing_step(config, ports, ledger, result)
         _reflection_step(config, ports, ledger, state, policy, result, now)
+        _harvest_step(ports, ledger, state, result, now)
         result.spec_search_ran = _spec_search_step(config, ports, ledger, state, result)
 
         # R9: cap before anything reaches disk, not after — proposals are
@@ -859,7 +869,9 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
 
     result.reported = should_report(
         ports.trigger,
-        actionable=bool(result.proposals or result.conductor_lines or result.review_findings),
+        actionable=bool(
+            result.proposals or result.page_candidates or result.conductor_lines or result.review_findings
+        ),
     )
 
     state.last_tick_at = now
@@ -926,6 +938,39 @@ def _reflection_step(
         suppression_page(state, now),
         note="suppressions and graduated principles",
     )
+
+
+def _harvest_step(
+    ports: DreamPorts, ledger: CostLedger, state: TickState, result: TickResult, now: datetime
+) -> None:
+    """Stage page candidates from the owner's sessions; never write a page.
+
+    A memoryfield page is pushed to every instance the moment it is written
+    (D.52), and these come from the local model reading a transcript, so they
+    wait in the review directory for the owner or a session he is in to check
+    each claim against its source and `memory_write` the ones that hold.
+    """
+    ledger.check("harvest")
+    since = state.harvested_through or (now - timedelta(days=1)).timestamp()
+    for source, written_at, pages in ports.harvest(since):
+        state.harvested_through = max(written_at, state.harvested_through or 0.0)
+        if not pages:
+            continue
+        verdict = ports.reviewer.review(pages)
+        result.review_findings.extend(verdict.findings)
+        header = (
+            f"<!-- source: {source} -->\n"
+            "<!-- Candidates only. Check each claim against the source, then memory_write"
+            " the ones that hold and delete this file. -->\n\n"
+        )
+        result.page_candidates.append(
+            ports.review.write(
+                "pages",
+                f"{Path(source).stem}.md",
+                header + pages + "\n",
+                note=f"page candidates from {Path(source).name} — staged, not written",
+            )
+        )
 
 
 def _spec_search_step(
@@ -1057,6 +1102,7 @@ def state_to_json(state: TickState) -> str:
             "graduated_principles": [
                 [text, when.isoformat()] for text, when in state.graduated_principles
             ],
+            "harvested_through": state.harvested_through,
         },
         indent=2,
     )
@@ -1092,6 +1138,7 @@ def state_from_json(text: str) -> TickState:
         ],
         approvals_seen=raw.get("approvals_seen", 0),
         approvals_approved=raw.get("approvals_approved", 0),
+        harvested_through=raw.get("harvested_through"),
     )
 
 
@@ -1149,7 +1196,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--conductor-path", type=Path, default=DEFAULT_CONDUCTOR_PATH)
     parser.add_argument("--review-dir", type=Path, default=DEFAULT_REVIEW_DIR)
     parser.add_argument("--vault", type=Path, default=dream_ports.VAULT)
+    parser.add_argument(
+        "--state", type=Path, default=None,
+        help="what carries across ticks (default: dream-state.json beside the review dir)",
+    )
     args = parser.parse_args(argv)
+    state_path = args.state or args.review_dir.with_name("dream-state.json")
 
     try:
         raw = load_dream(args.dream_toml)
@@ -1167,7 +1219,11 @@ def main(argv: list[str] | None = None) -> int:
             afk_minutes=adapters.afk_minutes,
             spec_search_every_k=int(gate_cfg.get("spec_search_every_k", 6)),
             wrap_timeout_s=float(gate_cfg.get("wrap_timeout_s", 120.0)),
+            harvest_max_sessions=int(
+                raw["operator"].get("harvest", {}).get("max_sessions", TickConfig.harvest_max_sessions)
+            ),
         )
+        state = state_from_json(state_path.read_text()) if state_path.exists() else TickState()
         # Run by runner.py, the gates jobs.toml names were asked already, and the
         # change gate's yes was spent on that asking: asking it again here read
         # "nothing changed" on every run the runner let through. By hand, with
@@ -1201,6 +1257,7 @@ def main(argv: list[str] | None = None) -> int:
             review=_LazyReviewDir(args.review_dir),
             reviewer=ReviewPass(generator_family="dream-tick-cli"),
             approvals=dream_ports.ApprovalQueue(),
+            harvest=dream_ports.harvest(max_sessions=config.harvest_max_sessions),
         )
     except (OSError, KeyError, ValueError, GateConfigError) as bad_config:
         print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)
@@ -1209,7 +1266,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"dream-tick: dial={config.dial.value} cap=${config.daily_usd:.2f}/day")
 
     try:
-        result = run_tick(config, ports, TickState())
+        result = run_tick(config, ports, state)
     except RuntimeError as failed:
         print(f"dream-tick failed: {failed}", file=sys.stderr)
         return 1
@@ -1217,7 +1274,16 @@ def main(argv: list[str] | None = None) -> int:
     if not result.ran:
         print(f"dream-tick: blocked by {result.blocked_by} — {result.detail}")
         return 0
-    print("dream-tick: ran (tick 1)")
+    # Only a tick that ran changes the state, and a blocked one must not create
+    # the file: gated-off runs come every 300 seconds.
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = state_path.with_name(f".{state_path.name}.tmp")
+    tmp.write_text(state_to_json(state))
+    os.replace(tmp, state_path)
+    print(
+        f"dream-tick: ran (tick {state.tick_index}), "
+        f"{len(result.page_candidates)} page candidate file(s) staged in {args.review_dir}/pages"
+    )
     return 0
 
 

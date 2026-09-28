@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -343,7 +344,145 @@ def briefing(
     return write
 
 
+#: Where the owner's coding sessions leave their transcripts: Claude Code's and omp's.
+SESSION_ROOTS = (Path.home() / ".claude" / "projects", Path.home() / ".omp" / "agent" / "sessions")
+#: A transcript written to this recently may still be a live session; it waits for the next tick.
+SESSION_SETTLE = timedelta(minutes=30)
+#: A session is read in pieces this long, one model call each. Handed the last
+#: 60,000 characters of a 161,000-character session in one call, the local model
+#: answered NONE; in 20,000-character pieces it found what that session had
+#: written into memory notes (measured 2026-09-28).
+SESSION_CHUNK_CHARS = 20_000
+#: Shorter than this, a session is a probe ("say ok") and gets no model call; the
+#: local model turned one into a page titled "Session concluded with Ok" (2026-09-28).
+SESSION_MIN_CHARS = 2_000
+#: What the owner's harness injects into a user turn; none of it is the owner speaking.
+_INJECTED = re.compile(r"<(system-reminder|local-command-\w+|command-\w+)>.*?</\1>", re.DOTALL)
+
+
+def _texts(content: Any) -> list[str]:
+    if isinstance(content, str):
+        return [content]
+    return [p.get("text", "") for p in content or () if isinstance(p, dict) and p.get("type") == "text"]
+
+
+def transcript_text(path: Path) -> str:
+    """The conversation in one session JSONL: what was said, never tool calls or results.
+
+    Claude Code writes `{"type": "user"|"assistant", "message": {...}}`; omp writes
+    `{"type": "message", "message": {"role": ...}}` (memory note omp-session-jsonl-shapes).
+    Both nest role and content under `message`, so one reader covers the two.
+    Subagent rows (`isSidechain`) and harness rows (`isMeta`) are left out.
+    """
+    lines = []
+    with path.open(encoding="utf-8", errors="replace") as rows:
+        for raw in rows:
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                continue  # a row cut off mid-write
+            message = row.get("message") if isinstance(row, dict) else None
+            if not isinstance(message, dict) or row.get("isSidechain") or row.get("isMeta"):
+                continue
+            role = message.get("role")
+            if role not in ("user", "assistant"):
+                continue
+            text = _INJECTED.sub("", "\n".join(_texts(message.get("content")))).strip()
+            if text:
+                lines.append(f"{role}: {text}")
+    return "\n\n".join(lines)
+
+
+def finished_sessions(
+    roots: Sequence[Path], since: float, now: float, *, settle: timedelta = SESSION_SETTLE
+) -> list[Path]:
+    """Session JSONLs last written after `since` and quiet for `settle`, oldest first."""
+    until = now - settle.total_seconds()
+    found = [
+        path
+        for root in roots
+        if root.is_dir()
+        for path in root.glob("*/*.jsonl")
+        if since < path.stat().st_mtime <= until
+    ]
+    return sorted(found, key=lambda p: p.stat().st_mtime)
+
+
+#: The transcript comes first and the task last: with the task above sixty
+#: thousand characters of conversation, the local model answered the
+#: session's last message instead (measured 2026-09-28).
+HARVEST_PROMPT = """\
+<session>
+{transcript}
+</session>
+
+Above, between the session tags, is a finished working session between the
+owner of this machine and a coding agent. Do not reply to it or continue it.
+
+Your task: list only what was learned in it that is still true after the
+session and would save a later agent time: a number that was measured, a tool
+or interface that turned out to behave differently from its documentation, a
+decision the owner stated. Leave out what the session did, plans, guesses and
+anything only true for that task. Never write a cause the session did not
+establish.
+
+Write each finding as a page:
+
+## <one-line title that states the finding>
+<the finding in full sentences, for a reader who never saw this session: what
+was observed, where (file, command, tool), and the number or quote that shows it>
+
+If nothing qualifies, answer exactly NONE.
+"""
+
+
+def harvest(
+    roots: Sequence[Path] = SESSION_ROOTS,
+    *,
+    max_sessions: int,
+    ask: Callable[[str], str] = ask_model,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    chunk_chars: int = SESSION_CHUNK_CHARS,
+    min_chars: int = SESSION_MIN_CHARS,
+) -> Callable[[float], list[tuple[str, float, str]]]:
+    """`harvest`: candidate memoryfield pages from the owner's finished sessions.
+
+    Returns `(source, mtime, pages)` for every session it read, `pages` empty
+    when the session taught nothing, so the tick can move its watermark past it.
+    Nothing here writes a page: the tick stages what comes back for review,
+    because a page pushes to every instance (D.52) and this is the local model
+    reading a transcript. The oldest `max_sessions` are read per tick, so a
+    backlog drains over later ticks instead of being skipped.
+    """
+
+    def run(since: float) -> list[tuple[str, float, str]]:
+        read: list[tuple[str, float, str]] = []
+        if max_sessions < 1:
+            return read
+        for path in finished_sessions(roots, since, now().timestamp())[:max_sessions]:
+            mtime = path.stat().st_mtime
+            text = transcript_text(path)
+            if len(text) < min_chars:
+                text = ""
+            pages = []
+            try:
+                for start in range(0, len(text), chunk_chars):
+                    answer = ask(HARVEST_PROMPT.format(transcript=text[start : start + chunk_chars])).strip()
+                    if answer.upper() != "NONE" and "## " in answer:
+                        pages.append(answer)
+            except Exception as exc:
+                # Stop at the first session the model could not read, without
+                # passing it: the watermark stays before it and the next tick retries.
+                print(f"harvest: {path} not read ({type(exc).__name__}: {exc})", file=sys.stderr)
+                break
+            read.append((str(path), mtime, "\n\n".join(pages)))
+        return read
+
+    return run
+
+
 __all__ = [
+    "SESSION_ROOTS",
     "ApprovalQueue",
     "CloudSpend",
     "EngineAnneal",
@@ -352,4 +491,7 @@ __all__ = [
     "ask_model",
     "briefing",
     "context_call",
+    "finished_sessions",
+    "harvest",
+    "transcript_text",
 ]

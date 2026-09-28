@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -282,3 +283,106 @@ def test_the_hourly_wrap_job_fails_only_when_a_wrap_did_not_land_compressed(tmp_
     toml = tmp_path / "dream.toml"
     toml.write_text("[operator.gates]\nwrap_timeout_s = 7.0\n")
     assert dream_wrap.main(["--dream-toml", str(toml)], anneal=EngineAnneal(engine, ask=ask)) == code
+
+
+# --------------------------------------------------------------------------
+# Harvest: candidate pages from the owner's sessions
+# --------------------------------------------------------------------------
+
+
+def _session(root, name, rows, mtime):
+    path = root / "project" / f"{name}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    os.utime(path, (mtime, mtime))
+    return path
+
+
+CLAUDE_ROWS = [
+    {"type": "user", "message": {"role": "user", "content": "why is the tab blank?<system-reminder>ignore me</system-reminder>"}},
+    {"type": "assistant", "message": {"role": "assistant", "content": [
+        {"type": "thinking", "thinking": "private"},
+        {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}},
+    ]}},
+    {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "secret listing"}]}},
+    {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "omp moved to mise."}]}},
+    {"type": "user", "isMeta": True, "message": {"role": "user", "content": "harness row"}},
+    {"type": "assistant", "isSidechain": True, "message": {"role": "assistant", "content": [{"type": "text", "text": "subagent"}]}},
+    {"type": "attachment"},
+]
+OMP_ROWS = [
+    {"type": "session"},
+    {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "bench the model"}]}},
+    {"type": "custom", "customType": "tool_execution_start", "data": {"toolName": "bash"}},
+    {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "26x faster on Vulkan."}]}},
+]
+
+
+def test_a_transcript_keeps_what_was_said_and_drops_tools_thinking_and_harness_rows(tmp_path):
+    claude = _session(tmp_path, "c", CLAUDE_ROWS, NOW.timestamp())
+    omp = _session(tmp_path, "o", OMP_ROWS, NOW.timestamp())
+    assert dream_ports.transcript_text(claude) == "user: why is the tab blank?\n\nassistant: omp moved to mise."
+    assert dream_ports.transcript_text(omp) == "user: bench the model\n\nassistant: 26x faster on Vulkan."
+
+
+def test_only_sessions_quiet_for_the_settle_time_and_newer_than_since_are_read(tmp_path):
+    t = NOW.timestamp()
+    old = _session(tmp_path, "old", OMP_ROWS, t - 7200)
+    done = _session(tmp_path, "done", OMP_ROWS, t - 3600)
+    _session(tmp_path, "live", OMP_ROWS, t - 60)
+    assert dream_ports.finished_sessions([tmp_path, tmp_path / "missing"], t - 5000, t) == [done]
+    assert dream_ports.finished_sessions([tmp_path], 0, t) == [old, done]
+
+
+def test_harvest_reads_the_oldest_first_and_reports_sessions_that_taught_nothing(tmp_path):
+    t = NOW.timestamp()
+    first = _session(tmp_path, "a", OMP_ROWS, t - 9000)
+    second = _session(tmp_path, "b", CLAUDE_ROWS, t - 8000)
+    _session(tmp_path, "c", OMP_ROWS, t - 7000)
+    answers = iter(["NONE", "## omp moved to mise\n\nThe bun copy is gone."])
+    prompts = []
+    run = dream_ports.harvest([tmp_path], max_sessions=2, now=lambda: NOW, min_chars=0,
+                              ask=lambda p: prompts.append(p) or next(answers))
+    read = run(0)
+    assert read == [
+        (str(first), t - 9000, ""),
+        (str(second), t - 8000, "## omp moved to mise\n\nThe bun copy is gone."),
+    ]
+    assert "assistant: 26x faster on Vulkan." in prompts[0]
+    assert "secret listing" not in prompts[1]
+
+
+def test_harvest_stops_before_a_session_the_model_could_not_read(tmp_path):
+    t = NOW.timestamp()
+    first = _session(tmp_path, "a", OMP_ROWS, t - 9000)
+    _session(tmp_path, "b", OMP_ROWS, t - 8000)
+    answers = iter(["NONE"])
+
+    def ask(prompt):
+        return next(answers)  # StopIteration on the second: the model failed
+
+    read = dream_ports.harvest([tmp_path], max_sessions=5, now=lambda: NOW, ask=ask, min_chars=0)(0)
+    assert read == [(str(first), t - 9000, "")]  # the watermark stays before "b"
+
+
+def test_a_long_session_is_read_in_chunks_and_every_chunk_is_kept(tmp_path):
+    t = NOW.timestamp()
+    rows = [{"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "x" * 50}]}}] * 6
+    path = _session(tmp_path, "long", rows, t - 9000)
+    answers = iter(["## first\n\nA.", "NONE", "## third\n\nC."])
+    prompts = []
+    read = dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, chunk_chars=150, min_chars=0,
+                               ask=lambda p: prompts.append(p) or next(answers))(0)
+    assert len(prompts) == 3  # six 56-character turns, 150 characters a chunk
+    assert read == [(str(path), t - 9000, "## first\n\nA.\n\n## third\n\nC.")]
+
+
+def test_a_probe_session_is_passed_without_a_model_call(tmp_path):
+    path = _session(tmp_path, "probe", OMP_ROWS, NOW.timestamp() - 9000)
+    read = dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, ask=pytest.fail)(0)
+    assert read == [(str(path), NOW.timestamp() - 9000, "")]  # the watermark still moves past it
+
+
+def test_harvest_with_no_sessions_allowed_reads_nothing(tmp_path):
+    _session(tmp_path, "a", OMP_ROWS, NOW.timestamp() - 9000)
+    assert dream_ports.harvest([tmp_path], max_sessions=0, now=lambda: NOW, ask=pytest.fail)(0) == []
