@@ -12,12 +12,9 @@ Type=exec
 # GTK3 + WebKit2 4.1 are system typelibs (PyGObject), not a venv dependency —
 # the sidecar's own .venv does not carry them, so this runs system python3.
 WorkingDirectory=%h/Documents/GitHub/hai-os/hai-surface/window
-# No HAI_WINDOW_SIZE: the idle orb sizes itself from the panel it lands on, read
-# from the connector's own preferred mode rather than the framebuffer — KDE/X11
-# drives this 2880x1800 screen at 1920x1200, and every toolkit answer describes
-# the framebuffer (hai_window.py's panel_width and idle_size). 225x225 here,
-# 225x325 here (a 225 orb over its 100px dock), 400 tall at 4K. Only the orb
-# scales; the dashboard size is fixed.
+# No HAI_WINDOW_SIZE: the idle orb is the monitor's logical width over 12.8
+# (hai_window.py's idle_size), the same share of any screen: 120 on a 1536-wide
+# desktop, 150 on a 1920 one. Only the orb scales; the dashboard size is fixed.
 # Speech is spawned per utterance from hai-voice's own virtualenv, so nothing
 # here loads a model; a box without it simply shows no microphone.
 ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/hai-surface/window/hai_window.py
