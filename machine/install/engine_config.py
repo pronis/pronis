@@ -46,7 +46,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "background"))
 
-from trust import Dial, budget_for  # noqa: E402
+from trust import Dial, budget_for, load_dream  # noqa: E402
 
 #: install.sh's PROXY, ENABLED_TOOLS and PLUGIN_MODULES. Restated rather than
 #: parsed out of the shell; `test_engine_config.py` holds them together.
@@ -138,12 +138,12 @@ def engine_config_path() -> Path:
 
 
 def lit_dial(dream_toml: Path | None = None) -> Dial:
-    """The dial `dream.toml` has lit, or Assistant, install.sh's default."""
+    """The dial `dream.toml` and its overlay have lit, or Assistant, install.sh's default."""
     import os
 
     path = dream_toml or Path(os.environ.get("HAI_DREAM_TOML") or ROOT / "background/dream.toml")
     try:
-        gates = tomllib.loads(path.read_text(encoding="utf-8"))["operator"]["gates"]
+        gates = load_dream(path)["operator"]["gates"]
         return Dial(gates["dial"])
     except (OSError, KeyError, ValueError, tomllib.TOMLDecodeError):
         return Dial.ASSISTANT

@@ -31,9 +31,11 @@ afk_minutes = 10.0
 # override here any more: cost_ceiling_usd was a per-tick number, and a tick
 # is not a boundary the owner can see, so 2026-09-17 replaced it with the
 # dial's own daily_usd — a hard daily dollar cap the table sets per position.
-# experimental since 2026-09-16, the owner's standing position: $25.00 a day,
-# and no daily token stop at all, which is the one thing that position is for.
-dial = "experimental"
+# The default a fresh box starts on. The owner's own position, and the caps he
+# set per level, live in `dream.local.toml` beside this file: gitignored,
+# carried between his boxes by Syncthing, merged over this one by every reader
+# (`trust.load_dream`, D.59). The cockpit writes only that file.
+dial = "assistant"
 spec_search_every_k = 6
 wrap_timeout_s = 120.0
 trigger = "cron"

@@ -21,6 +21,9 @@ unset DISPLAY WAYLAND_DISPLAY
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 DREAM_TOML="${HAI_DREAM_TOML:-$ROOT/background/dream.toml}"
+# The owner's overlay beside it (D.59): gitignored, synced by Syncthing, and
+# the only file the dial is ever written to.
+DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
 
 # Where the checkouts live, where they come from, and the interpreter every one
 # of them is built against. 3.12 is inside every repo's requires-python.
@@ -451,7 +454,16 @@ if [ "$FRESH_CONFIG" = 1 ]; then
   # own checkout whatever the environment says. DREAM_TOML is what a test box
   # points somewhere else — without it, the suite reset the owner's live dial
   # on every run.
-  run "sed -i 's/^dial = .*/dial = \"$TRUST\"/' $DREAM_TOML"
+  #
+  # A dial already in the overlay is the owner's, arrived from his other box:
+  # a fresh install on a second box must not turn it back to --trust's default.
+  if grep -q '^dial = ' "$DREAM_LOCAL" 2>/dev/null; then
+    note "dial: $DREAM_LOCAL already names one, --trust left it alone"
+  elif grep -q '^\[operator\.gates\]' "$DREAM_LOCAL" 2>/dev/null; then
+    run "sed -i '/^\[operator\.gates\]/a dial = \"$TRUST\"' $DREAM_LOCAL"
+  else
+    run "printf '[operator.gates]\\ndial = \"$TRUST\"\\n' >> $DREAM_LOCAL"
+  fi
 fi
 
 # The coding lane's omp profile. `background/coder.py` and the cockpit's

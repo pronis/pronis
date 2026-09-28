@@ -70,7 +70,8 @@ tick is not a boundary the owner can see, so the number he was being asked to
 set did not answer the question he was asking ("how much can this spend while
 I am asleep"). `TRUST_TABLE` holds the presets; the owner's own numbers, typed
 into the cockpit's trust panel, live in `[operator.budget.<dial>]` in
-`dream.toml` and are read by `read_overrides()` / `caps_for()` per field, so a
+`dream.local.toml`, the owner's gitignored overlay on `dream.toml` (D.59), and
+are read by `read_overrides()` / `caps_for()` per field, so a
 level he never touched follows the table. The same edit is published to
 `~/.config/hai/cloud-caps.json`, which is where hai-context reads the caps it
 judges an escalation against (D.32).
@@ -183,7 +184,7 @@ writes `jobs_status.json` beside the manifest — each job's last status
 carries over until the job next runs. The cockpit's Background panel
 (`hai-surface/src/hai_surface/jobs.py`) reads that file and edits `enabled`,
 `gates`, `min_interval` and `priority` here, plus `afk_minutes`, `spec_search_every_k`
-and `wrap_timeout_s` in `dream.toml`, one line at a time; the runner reads
+and `wrap_timeout_s` in the `dream.local.toml` overlay, one line at a time; the runner reads
 both files fresh each pass, so a change lands on the next timer fire.
 
 `dream.toml`'s own `[operator.schedule]` block still registers dream-tick

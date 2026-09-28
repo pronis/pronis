@@ -23,6 +23,7 @@ from trust import (
     cap_proactive_items,
     caps_for,
     daily_budget_mode,
+    load_dream,
     read_overrides,
     security_toml,
     should_report,
@@ -250,16 +251,20 @@ def test_no_dial_lowers_the_bar_of_a_less_trusted_one():
         assert ranks == sorted(ranks), (context, bars)
 
 
-def test_the_surfaces_restated_caps_are_still_this_tables():
+def _surface(name: str, monkeypatch):
+    """One hai-surface module, imported as part of its package: the modules
+    import their siblings (`dreamfile`), so a file loaded alone cannot run."""
+    import importlib
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent / "hai-surface/src"))
+    return importlib.import_module(f"hai_surface.{name}")
+
+
+def test_the_surfaces_restated_caps_are_still_this_tables(monkeypatch):
     """hai-surface's venv cannot import hai-os, so `caps.py` restates the
     money of every level. This repo's venv can read both, so this is where a
     table edited here but not there is caught (hai-surface/CLAUDE.md)."""
-    import importlib.util
-
-    path = Path(__file__).resolve().parent.parent / "hai-surface/src/hai_surface/caps.py"
-    spec = importlib.util.spec_from_file_location("hai_surface_caps", path)
-    surface = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(surface)
+    surface = _surface("caps", monkeypatch)
     assert set(surface.PRESETS) == {dial.value for dial in Dial}
     for dial in Dial:
         assert surface.PRESETS[dial.value] == budget_for(dial).caps.as_dict(), dial
@@ -267,15 +272,26 @@ def test_the_surfaces_restated_caps_are_still_this_tables():
     assert surface.MAX_CAP_USD == MAX_CAP_USD
 
 
-def test_the_surfaces_restated_bars_are_still_this_tables():
+def test_the_surfaces_restated_bars_are_still_this_tables(monkeypatch):
     """A dial click sets the engine's bars from `dial.py`'s copy of them."""
-    import importlib.util
     from dataclasses import asdict
 
-    path = Path(__file__).resolve().parent.parent / "hai-surface/src/hai_surface/dial.py"
-    spec = importlib.util.spec_from_file_location("hai_surface_dial", path)
-    surface = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(surface)
+    surface = _surface("dial", monkeypatch)
     assert set(surface.BARS) == {dial.value for dial in Dial}
     for dial in Dial:
         assert surface.BARS[dial.value] == asdict(budget_for(dial).approval_bars), dial
+
+
+def test_the_owner_s_overlay_wins_over_the_tracked_dream_toml(tmp_path):
+    """D.59: the tracked file is the default, `dream.local.toml` is the owner's."""
+    tracked = tmp_path / "dream.toml"
+    tracked.write_text('[operator.gates]\ndial = "assistant"\nafk_minutes = 10.0\n')
+    assert load_dream(tracked)["operator"]["gates"]["dial"] == "assistant"
+
+    (tmp_path / "dream.local.toml").write_text(
+        '[operator.gates]\ndial = "experimental"\n\n'
+        "[operator.budget.experimental]\nper_day_usd = 2.0\n"
+    )
+
+    assert load_dream(tracked)["operator"]["gates"] == {"dial": "experimental", "afk_minutes": 10.0}
+    assert read_overrides(tracked) == {"experimental": {"per_day_usd": 2.0}}

@@ -14,6 +14,10 @@ machine/bench/report.md
 .hai-shared/
 background/jobs_last_run.json
 background/jobs_status.json
+# The owner's dial, caps and dream knobs over the tracked dream.toml (D.59):
+# his, not the composition's. Syncthing carries it between his boxes.
+background/dream.local.toml
+background/dream.local.toml.tmp
 
 # The sidecar repos live inside this one since 2026-09-08 — one directory, one
 # Syncthing folder, one zip — but each keeps its own `.git` and its own history.

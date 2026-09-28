@@ -3111,3 +3111,39 @@ lost. The per-box `skills.json` summary the tab read is no longer written.
 and also it to be setup automatically for others… just make this be part of
 obsidian view or whatever".
 
+
+## D.59 — The owner's dial and caps live in a gitignored overlay on `dream.toml`
+
+**Date:** 2026-09-28 · **Files:** `background/trust.py` (`load_dream`), `background/dream.toml`,
+`background/dream_tick.py`, `background/dream_wrap.py`, `machine/install/engine_config.py`,
+`machine/install/install.sh`, `machine/sync/hai-os.stignore`, `.gitignore`,
+`hai-surface/src/hai_surface/dreamfile.py` (new), `dial.py`, `caps.py`, `jobs.py`, `sources.py`
+
+**What.** `background/dream.toml` mixed two kinds of content: the composition's
+own config (the gates, the schedule, the dream agent's prompt) and three things
+the owner sets from the cockpit (the dial, his caps per level in
+`[operator.budget.<dial>]`, and the dream knobs in the jobs panel). Every click
+rewrote the tracked file, so the checkout was dirty after any knob was turned
+and `git_sync` skipped the repo until someone committed it. The owner's values
+now go in `background/dream.local.toml`. That file is gitignored, carried
+between his boxes by Syncthing, and merged over the tracked file key by key by
+every reader: `trust.load_dream` in hai-os, and `dreamfile.load` in
+hai-surface, restated there because its venv does not carry hai-os. The cockpit
+and `install.sh` write only the overlay. The tracked `dial` went back to
+`assistant`, the default a fresh box starts on.
+
+**Rejected.** Making all of `dream.toml` untracked with a tracked template, the
+way `USER.md` works, was rejected. The file is mostly code-shaped config that
+changes with the code, and a box that already had its copy would never receive
+those changes.
+
+**Tradeoff.** Both boxes share one dial and one set of caps, because the owner
+wants them synced. If both boxes write at once, Syncthing leaves a
+sync-conflict copy rather than merging. A fresh install whose overlay already
+names a dial, arrived from the other box, keeps that dial and ignores
+`--trust`. Edits the jobs panel makes to `jobs.toml` still land in a tracked
+file.
+
+**Who:** the owner, 2026-09-28: "why would that stuff not be gitignored, it
+should stay on 2 by default and then let me edit to whatever" and "synced
+through syncthing of course".

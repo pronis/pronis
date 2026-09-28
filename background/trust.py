@@ -208,8 +208,39 @@ def valid_cap(value: object) -> float:
     return round(value, 2)
 
 
+def load_dream(path: str | Path) -> dict:
+    """`dream.toml` with the owner's `dream.local.toml` merged over it (D.59).
+
+    The tracked file ships the gates, the agent prompt and the dial a fresh box
+    starts on; the overlay beside it is gitignored, carried between the owner's
+    boxes by Syncthing, and holds what he set from the cockpit (the dial, his
+    caps, the dream knobs). The overlay wins key by key. The tracked file's
+    OSError / TOMLDecodeError propagate; an absent overlay is the normal state
+    of a box nobody has turned a knob on. `hai-surface`'s `dreamfile.py` is the
+    same merge, restated because its venv does not carry this package.
+    """
+    tracked = Path(path).expanduser()
+    base = tomllib.loads(tracked.read_text(encoding="utf-8"))
+    try:
+        local = tomllib.loads(
+            tracked.with_name(tracked.stem + ".local.toml").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return base
+    return _merge(base, local)
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for key, value in over.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
 def read_overrides(path: str | Path) -> dict[str, dict[str, float]]:
-    """`[operator.budget]` from `dream.toml`, as {dial name: {field: cap}}.
+    """`[operator.budget]` from `dream.toml` and its overlay, as {dial name: {field: cap}}.
 
     Absent file, absent section, an unknown field and an entry that is not a
     usable cap all read the same way — nothing for that field, so `caps_for`
@@ -219,8 +250,7 @@ def read_overrides(path: str | Path) -> dict[str, dict[str, float]]:
     start.
     """
     try:
-        with open(Path(path).expanduser(), "rb") as handle:
-            document = tomllib.load(handle)
+        document = load_dream(path)
     except (OSError, ValueError):
         return {}
     node: object = document

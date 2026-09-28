@@ -520,14 +520,15 @@ def test_the_dial_write_lands_on_the_box_being_installed_not_this_checkout():
     """
     lines = [
         line for line in INSTALL.read_text(encoding="utf-8").splitlines()
-        if "run " in line and "^dial = " in line
+        if line.strip().startswith("run ") and "dial = " in line
     ]
-    assert len(lines) == 1, f"expected one dial write in install.sh, found {len(lines)}"
-    target = lines[0].rsplit(" ", 1)[-1].rstrip('"')
-    assert "$ROOT" not in target, (
-        f"the dial write targets {target} — a run from a test box "
-        "rewrites this checkout's own dream.toml"
-    )
+    assert lines, "install.sh no longer writes the dial the way this test reads it"
+    for line in lines:
+        target = line.rsplit(" ", 1)[-1].rstrip('"')
+        assert target == "$DREAM_LOCAL", (
+            f"the dial write targets {target} — only the owner's overlay, which "
+            "follows HAI_DREAM_TOML, may be written"
+        )
 
 
 def test_every_dial_the_trust_table_knows_is_installable():
@@ -545,7 +546,28 @@ def test_a_fresh_install_sets_the_dial_on_its_own_box(box: dict):
     make_checkouts(box)
     result = install(box, "--trust", "experimental")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert 'dial = "experimental"' in box["dream_toml"].read_text(encoding="utf-8")
+    local = box["dream_toml"].with_name("dream.local.toml")
+    assert local.read_text(encoding="utf-8") == '[operator.gates]\ndial = "experimental"\n'
+    assert box["dream_toml"].read_text(encoding="utf-8") == '[operator.gates]\ndial = "partner"\n'
+
+
+def test_a_fresh_install_keeps_a_dial_synced_from_the_other_box(box: dict):
+    make_checkouts(box)
+    local = box["dream_toml"].with_name("dream.local.toml")
+    local.write_text('[operator.gates]\ndial = "observer"\n', encoding="utf-8")
+    result = install(box, "--trust", "experimental")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert local.read_text(encoding="utf-8") == '[operator.gates]\ndial = "observer"\n'
+
+
+def test_a_fresh_install_adds_the_dial_under_an_overlay_s_existing_gates(box: dict):
+    make_checkouts(box)
+    local = box["dream_toml"].with_name("dream.local.toml")
+    local.write_text("[operator.gates]\nafk_minutes = 15.0\n", encoding="utf-8")
+    result = install(box, "--trust", "experimental")
+    assert result.returncode == 0, result.stdout + result.stderr
+    gates = tomllib.loads(local.read_text(encoding="utf-8"))["operator"]["gates"]
+    assert gates == {"dial": "experimental", "afk_minutes": 15.0}
 
 
 @pytest.mark.parametrize("name", REPO_NAMES)

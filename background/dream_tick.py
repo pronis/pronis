@@ -33,7 +33,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -73,6 +72,7 @@ from trust import (  # noqa: E402
     cap_proactive_items,
     caps_for,
     daily_budget_mode,
+    load_dream,
     read_overrides,
     should_report,
 )
@@ -426,7 +426,7 @@ def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapte
     a job cannot be "gated" on a name nothing backs.
     """
     try:
-        raw = tomllib.loads(dream_toml_path.read_text())
+        raw = load_dream(dream_toml_path)
     except OSError as unreadable:
         raise GateConfigError(f"can't read {dream_toml_path}: {unreadable}") from unreadable
     gates = raw.get("operator", {}).get("gates", {})
@@ -1152,7 +1152,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        raw = tomllib.loads(args.dream_toml.read_text())
+        raw = load_dream(args.dream_toml)
         gate_cfg = raw["operator"]["gates"]
         adapters = load_gate_adapters(args.dream_toml, repos_base=args.repos_base)
         dial = Dial(gate_cfg["dial"])

@@ -12,11 +12,11 @@ without being compressed.
 from __future__ import annotations
 
 import sys
-import tomllib
 from pathlib import Path
 
 import dream_ports
 from dream_tick import land_wrap
+from trust import load_dream
 
 DEFAULT_TIMEOUT_S = 120.0
 
@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None, anneal: object | None = None) -> int:
     parser = argparse.ArgumentParser(description="Land one anneal wrap through the engine")
     parser.add_argument("--dream-toml", type=Path, default=Path(__file__).with_name("dream.toml"))
     args = parser.parse_args(argv)
-    gates = tomllib.loads(args.dream_toml.read_text()).get("operator", {}).get("gates", {})
+    gates = load_dream(args.dream_toml).get("operator", {}).get("gates", {})
     timeout = float(gates.get("wrap_timeout_s", DEFAULT_TIMEOUT_S))
 
     wrap = land_wrap(anneal or dream_ports.EngineAnneal(), timeout)
