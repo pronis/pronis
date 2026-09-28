@@ -67,3 +67,14 @@ repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/stores.py"
 trigger = "idle"
 gates = []
+
+# hai-research's prospecting: web finds scored against config/prospect.toml's
+# interests, survivors written to its wiki for review. Spends web searches and
+# up to five scoring calls through hai-context per run, hence daily and gated.
+[jobs.prospect]
+enabled = false
+repo = "~/Documents/GitHub/hai-os/hai-research"
+entrypoint = "scripts/prospect.py"
+trigger = "idle"
+gates = ["afk", "battery", "soft-budget"]
+min_interval = "1d"
