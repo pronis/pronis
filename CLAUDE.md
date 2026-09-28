@@ -1,6 +1,6 @@
 # hai-os
 
-Composition root of HAI OS: this repo, the `hai-*` sidecars beside it (one git
+Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git
 repo each) and the `EvolveJarvis` engine fork. Each area's own `CLAUDE.md` loads
 when you read a file there.
 
@@ -14,6 +14,7 @@ when you read a file there.
 - `DECISIONS.md` runs to thousands of lines: grep it for the D-number or the keyword, never read it whole, and read the entry before proposing a shape it already weighed.
 - Python under `machine/`, `background/`, `memory/` runs on `EvolveJarvis/.venv/bin/python`: stdlib, openjarvis and pytest only.
 - `~/Documents/GitHub/nexus` is the archived v0.3 prototype: read-only source material.
+- The live sidecars are `hai-os/hai-*`; the `~/Documents/GitHub/hai-*` clones beside `hai-os` are stale and run nothing.
 
 ## Memory
 
