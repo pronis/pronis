@@ -1252,7 +1252,11 @@ def record_run(step: StepResult, tier: Tier, *, path: Path | None = None) -> Ste
     # writing the owner's own record (`background/conftest.py`).
     path = path or RUNS
     row = {
+        "id": step.session_id or uuid.uuid4().hex[:12],
         "at": datetime.now(UTC).isoformat(),
+        "status": "done" if step.ok else "failed",
+        # The background job that launched this run, if one did (`runner.run_job`).
+        "parent": os.environ.get("HAI_RUN_PARENT"),
         "tier": tier.name,
         "runner": tier.runner,
         "fenced": tier.runner == "omp",

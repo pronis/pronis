@@ -3191,3 +3191,50 @@ until the owner has judged the candidates.
 **Who:** the owner, 2026-09-28: "I feel like it should [update the memoryfields],
 especially if it's learning from sessions with me", then "do all 3" (read the
 sessions, stage pages for review, persist the tick state).
+
+## D.61 — The run ledger reads every lane's own record, and each lane keeps one
+
+**Date:** 2026-09-28 · **Files:** `hai-surface/src/hai_surface/runs.py`,
+`hai-surface/src/hai_surface/translate.py` (`run_record`), `background/runner.py`
+(`JOB_RUNS`, `HAI_RUN_PARENT`), `background/coder.py` (`record_run`),
+`hai-research/src/hai_research/cli.py` (`RUNS`)
+
+The cockpit's run ledger was empty in normal use. It drew rows from the AG-UI
+stream alone, and only the engine's own turns and ticks reach that stream: in the
+surface's session log, 51 connections had carried 10 runs in total, all but one of
+them cockpit chat. The coding lane, research and the background jobs run beside
+the engine and never appeared.
+
+**Each lane writes down its own runs; the surface reads them all.** The coding
+lane already had a record (`coder/runs.jsonl`, D.44). The job runner and
+hai-research kept none, so each now appends one JSON line when a run starts and
+one when it ends, under the same id, in `~/.local/state/hai/{jobs,research}/`.
+`hai-surface/runs.py` is the one place that knows those three paths, reads the
+last line per id into one row shape, and hands each new or changed row to the
+translator as an activity row, which is what the ledger already draws. A new
+lane joins by writing the same shape and adding a path to `runs.SOURCES`.
+
+**A run a job started names the job.** The runner passes its run id to the
+entrypoint as `HAI_RUN_PARENT`, and the coder and research records copy it as
+`parent`, so a coder run a dream tick launched reads "(via dream-tick)". Cost
+stays on the run that spent it: a job row carries a duration and no cost.
+
+**A job is one row, not one per run.** `stores` has no cadence floor and runs on
+every idle pass of the five-minute timer, close to three hundred runs a day; one
+row each would push every coder and research run out of the ledger's fifty-row
+window. The reader keys a job's rows by the job, so its latest run replaces the
+row in place. The record on disk keeps every run.
+
+**Rejected.** A single shared journal every lane writes into. It would centralise
+the writing and leave each lane without a record of its own; the coding lane's
+file already feeds the trust panel's spend, and a second copy of it would be two
+records to keep in step.
+
+**Not covered.** Cockpit chat runs are still held in memory, so they leave the
+ledger when the surface restarts. A coding-lane goal shows as its agent runs, one
+row each, not as one row per goal. Research rows carry no tokens: its model calls
+go through hai-context and return nothing the CLI records.
+
+**Who:** the owner, 2026-09-28: "coding, research, background agents stuff (but
+done smartly) should show up in it", then, on the shape: "point to the right
+elements automatically from a centralized kind of system".

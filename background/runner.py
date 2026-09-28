@@ -197,6 +197,13 @@ TOKEN_DIR = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
 #: Set in a job's environment to its id, so an entrypoint that can also run by
 #: hand (dream_tick.py) knows the gates jobs.toml names were asked already.
 GATED_ENV = "HAI_RUNNER_JOB"
+#: One line per job run for the cockpit's run ledger: `running` when the
+#: entrypoint starts, then `done` or `failed` under the same id (the reader keeps
+#: the last line per id). hai-surface's `runs.py` names this path.
+JOB_RUNS = Path.home() / ".local" / "state" / "hai" / "jobs" / "runs.jsonl"
+#: The run id handed to the entrypoint, so a coder or research run it starts
+#: records the job as its parent (`coder.record_run`, hai-research's `cmd_ask`).
+PARENT_ENV = "HAI_RUN_PARENT"
 #: This job runner's own principal. It reads hai-context's meter and nothing else,
 #: so it never needs — and never gets — the gateway's cloud escalation authority.
 SCHEDULER = "scheduler"
@@ -399,9 +406,32 @@ def run_job(
             on_blocked(blocked.gate)
         return False
     python = job.venv_python if job.venv_python.exists() else Path(sys.executable)
-    env = {**os.environ, GATED_ENV: job.id}
-    subprocess.run([str(python), str(job.script)], check=True, cwd=job.repo, env=env)  # noqa: S603
+    started = datetime.now(UTC)
+    run_id = f"{job.id}-{started.strftime('%Y%m%dT%H%M%S%f')}"
+    row = {"id": run_id, "job": job.id, "at": started.isoformat(), "status": "running"}
+    _record_job_run(row)
+    env = {**os.environ, GATED_ENV: job.id, PARENT_ENV: run_id}
+    status = "failed"
+    try:
+        subprocess.run([str(python), str(job.script)], check=True, cwd=job.repo, env=env)  # noqa: S603
+        status = "done"
+    finally:
+        seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
+        _record_job_run({**row, "status": status, "seconds": seconds})
     return True
+
+
+def _record_job_run(row: dict) -> None:
+    """Best effort, like `coder.record_run`: the ledger is a display, and a state
+    directory that cannot be written must never fail the job it describes.
+    `JOB_RUNS` is read off the module at call time so the suite's conftest can
+    aim it at a temporary file."""
+    try:
+        JOB_RUNS.parent.mkdir(parents=True, exist_ok=True)
+        with JOB_RUNS.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+    except OSError as err:
+        print(f"could not record the job run in {JOB_RUNS}: {err}", file=sys.stderr)
 
 
 def _load_last_run(store_path: Path) -> dict[str, datetime]:

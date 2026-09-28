@@ -718,6 +718,21 @@ def test_an_omp_run_is_recorded_as_already_fenced(tmp_path: Path) -> None:
     assert rows[0]["runner"] == "omp" and rows[0]["fenced"] is True
 
 
+def test_a_run_record_says_how_it_ended_and_who_started_it(tmp_path: Path, monkeypatch) -> None:
+    """The cockpit's run ledger reads this record too: `status` from the exit, and
+    `parent` from the job that launched the run, so the ledger can nest it."""
+    monkeypatch.setenv("HAI_RUN_PARENT", "job-dream-tick-1")
+
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 1, stream("done", cost=0.4), "")
+
+    runs = tmp_path / "runs.jsonl"
+    coder.run_tier(HAIKU, "p", cwd=tmp_path, session_dir=tmp_path, runner=runner, runs=runs)
+    row = json.loads(runs.read_text())
+    assert row["status"] == "failed" and row["parent"] == "job-dream-tick-1"
+    assert row["id"]
+
+
 def test_a_run_whose_record_cannot_be_written_still_returns(tmp_path: Path) -> None:
     """The record is a display; losing it must never lose the run itself."""
     def runner(argv, **kwargs):

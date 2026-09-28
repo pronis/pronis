@@ -922,3 +922,26 @@ def test_the_entrypoint_learns_the_runner_gated_it(tmp_path):
     job = Job(id="dream-tick", repo=repo, entrypoint="entry.py", trigger="idle", gates=())
     assert run_job(job, GatePorts()) is True
     assert seen.read_text() == "dream-tick"
+
+
+def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
+    """The cockpit's run ledger reads `JOB_RUNS`: a running line, then a finished one
+    under the same id, and the child sees that id as `HAI_RUN_PARENT` so a coder or
+    research run it starts names the job that started it."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    seen = repo / "parent.txt"
+    (repo / "entry.py").write_text(
+        "import os\nfrom pathlib import Path\n"
+        f"Path({str(seen)!r}).write_text(os.environ['HAI_RUN_PARENT'])\n"
+        "raise SystemExit(1)\n"
+    )
+    job = Job(id="fake", repo=repo, entrypoint="entry.py", trigger="idle")
+
+    with pytest.raises(Exception):
+        run_job(job, GatePorts())
+
+    rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
+    assert [r["status"] for r in rows] == ["running", "failed"]
+    assert rows[0]["id"] == rows[1]["id"] == seen.read_text()
+    assert rows[1]["job"] == "fake" and rows[1]["seconds"] >= 0
