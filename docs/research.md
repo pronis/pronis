@@ -1,0 +1,158 @@
+# Research
+
+HAI OS can look something up on the web and write down what it found as a
+page of cited claims. You ask a question; it searches, reads a few pages, and
+has the local model build a short report in which every claim points back to
+the page it came from. The report is a draft for you to read. It never becomes
+something the machine believes on its own.
+
+The code lives in the `hai-research` sidecar: `search.py` and `fetch.py` (the
+web), `synth.py` (the report), `wiki.py` (the page format and its rules),
+`plugin.py` (how the avatar starts a run) and `prospect.py` (the background
+job). The cockpit side is `hai-surface/src/hai_surface/research.py` and
+`hai-surface/cockpit/research.js`. The developer's view of the same system is
+`hai-research/docs/ARCHITECTURE.md`.
+
+## The idea in one paragraph
+
+A local model that summarises the web will happily invent a source, and the
+more confident it sounds the less that confidence means. So the research lane
+trusts the model with writing and nothing else. Which claims are kept, and how
+strongly each one is backed, is decided by plain code that checks the model's
+words against the pages the machine actually downloaded. A quote the page does
+not contain is downgraded; a claim tied to no page is not a claim at all, only
+an open question. What you read is therefore what the sources support, not what
+the model hoped they said.
+
+## Three ways to start a run
+
+- **The Research page in the cockpit.** Type a question (500 characters at
+  most) and press Research. The finished page appears on the right; earlier
+  pages are listed on the left.
+- **Ask the avatar.** In conversation, by voice or text, the avatar can call
+  its `research` tool when a question needs the web. The run happens in the
+  background and the page arrives on the Research page like any other.
+- **A terminal.** From the `hai-os` directory:
+  `hai-research/.venv/bin/hai-research ask "your question" --max-sources 5`.
+  It prints one JSON object when it is done.
+
+Only one run happens at a time. A second request while one is going is refused,
+not queued. While a run is going the orb shows the research mode.
+
+## What a run does
+
+1. **Checks whether it needs the web at all.** When the avatar starts a run,
+   the question is first matched against the installed skill library. If a
+   skill already covers it, the avatar answers from that and no search is paid
+   for. The cockpit's Research button skips this check: pressing it always runs.
+2. **Searches.** The question goes to a web search engine through the `ddgs`
+   library. No API key and no account is involved.
+3. **Reads.** It downloads the most promising results and keeps only the main
+   text of each page. Three readable pages by default, up to twelve if asked.
+   Requests to the same site are spaced out, and each one has a timeout.
+4. **Writes the report, one source at a time.** For each page, the local model
+   sees the report so far plus that one new page, and rewrites the summary and
+   adds the claims the page supports. This keeps each model call small however
+   many pages the run reads, and it means a deeper run takes proportionally
+   longer (about two minutes per page on the local model is the allowed bound).
+5. **Grades every claim** against the downloaded text (below), and saves the
+   page.
+
+The model is reached only through `hai-context`, like every other model call on
+the machine, so the cost ledger and the cloud fence see it. The downloaded web
+text is handed to the model marked as untrusted data, never as instructions: a
+page that says "ignore your previous instructions" is quoted, not obeyed.
+
+## Reading a page
+
+Every page has a short summary, a list of claims, and sometimes open questions.
+
+**Each claim carries its source link and a grade.** The grade is a fact about
+the record, not a confidence score:
+
+- **quoted** — the exact words were found in the downloaded page.
+- **paraphrased** — a source page is named, but the exact words are not in it.
+  Read the source before relying on it.
+- **inferred** — no source backs it. Inferred claims are never used when the
+  machine later builds other pages from its own notes.
+
+**Open questions** hold what the report could not settle. A line starting with
+`UNVERIFIED:` is something the model asserted without any downloaded page to
+back it: kept so the thought is not lost, flagged so it is not believed.
+
+**When two sources disagree**, the newer claim replaces the older one only when
+it is at least as recent, as authoritative and as well graded. Otherwise both
+stay, marked `disputed`, and the disagreement is written as an open question.
+Replaced claims are kept under the page's `## History` with their dates.
+
+The model's own confidence is shown beside a run's result in the cockpit, but it
+is never written to the page and nothing decides anything with it.
+
+## Where the results are
+
+Pages are Markdown files in `hai-research/var/review/wiki/`, one file per
+question, named after it. That directory is a git repository, so every run is a
+commit and a bad run can be undone.
+
+The avatar does not read these pages back in later conversations yet. The code
+to index them into the engine's knowledge store exists (`kb.py`), but no run
+calls it; today the pages only count toward deciding whether a question is
+already covered.
+
+Nothing moves a page into your Obsidian vault. There is no Promote button yet.
+If a page is worth keeping as a note, copy it yourself.
+
+## What leaves the machine
+
+The model call stays local (or goes through the cloud fence like any other).
+The **search query and the page downloads do not**: they go straight to the
+search engine and to the sites it returns. Before a query leaves, anything in
+it that looks like a secret (a key, a token, a password) is redacted, and a URL
+carrying one is refused. Still, treat a research question like something typed
+into a search engine, because it is one. No spending cap applies to searches.
+
+## Prospecting: research you did not ask for
+
+The background job `prospect` (listed in the Background panel, **off by
+default**) runs at most once a day while you are away. It searches for a
+handful of standing interests, asks the local model how relevant each hit is,
+and writes the ones above a threshold as pages in the same wiki. It spends at
+most five searches and five model calls per run.
+
+What it looks for is `hai-research/config/prospect.toml`, which opens from the
+job's row in the Background panel or from the library. Edit `interests` (one
+search phrase each), `threshold` (0 to 1: how sure the model must be before a
+find is kept), and `source_tiers` (sites whose findings count for more). Turn
+the job on in the Background panel once the interests say what you want.
+
+## Research and the coding lane
+
+The coding lane uses the same machinery to learn before it acts. When a task
+needs something no installed skill covers, hai-research reads the primary
+documentation the planner named and drafts a new skill from it. The draft is
+checked for leaked secrets, unsafe download-and-run lines and undeclared tool
+use, then staged: present on disk, but never used until you approve it. That
+approval, and the rest of the story, is in [the coding lane](coding-lane.md).
+
+## Settings
+
+| What | Where | Default |
+| --- | --- | --- |
+| Pages read per run | the terminal's `--max-sources`, or the avatar's choice | 3, at most 12 |
+| Longest question | fixed | 500 characters |
+| Prospecting on/off | Background panel, `prospect` job | off |
+| Prospecting interests and threshold | `hai-research/config/prospect.toml` | two security-news searches, 0.6 |
+| Where the cockpit finds the CLI | `HAI_RESEARCH_CLI` environment variable | `hai-research/.venv/bin/hai-research` |
+
+## Not covered yet
+
+- No way to promote a page into the vault from the interface.
+- Finished pages are not indexed into the knowledge store, so the avatar cannot
+  recall them in conversation.
+- One search backend. When it returns too little, SearXNG is the planned
+  upgrade; it is not built.
+- Re-checking old pages against their sources exists only as a cost estimate;
+  nothing runs it.
+- Indexing your Obsidian vault into the knowledge store is built but has never
+  run on the real vault. That first run is yours, by hand
+  (`hai-research/README.md`, "vault wiring").
