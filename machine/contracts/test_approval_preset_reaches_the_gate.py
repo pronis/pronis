@@ -12,8 +12,9 @@ inert without a single HAI OS test going red:
   reads them as unknown and silently returns `none`, so every gated call parks;
 - `[acp.permissions] context = "autonomous"` is only a bar if `autonomous` is
   still one of `CONTEXTS`;
-- `install` never auto-approving, which `trust.py`'s docstring leans on rather
-  than encoding, is upstream's invariant to keep.
+- `install` never auto-approving outside `sandboxed`, which `trust.py`'s
+  docstring leans on rather than encoding, is upstream's invariant to keep;
+  inside it, `install` follows the sandboxed bar (D.51: a sandboxed run just runs).
 
 In-process against the fork's own loader and policy functions: no gateway, no
 socket, no live config (RULES.md — a task's sandbox cannot reach one anyway).
@@ -30,6 +31,7 @@ from openjarvis.security.approval_policy import (
     CLASSES,
     CONTEXTS,
     INSTALL,
+    SANDBOXED,
     auto_approved,
     is_policy_on,
     rank,
@@ -78,20 +80,25 @@ def test_each_bar_admits_exactly_the_classes_at_or_below_it(loaded):
         bar = getattr(bars, context)
         for cls in CLASSES:
             # `rank(NONE)` is -1, so a `none` bar admits nothing without a case.
-            expected = cls != INSTALL and rank(cls) <= rank(bar)
+            gated_out = cls == INSTALL and context != SANDBOXED
+            expected = not gated_out and rank(cls) <= rank(bar)
             assert auto_approved(policy, context, cls) is expected, (
                 f"{dial.value}/{context} bar {bar}: {cls}"
             )
 
 
 @pytest.mark.parametrize("loaded", list(Dial), indirect=True)
-def test_install_asks_at_every_dial_and_every_context(loaded):
+def test_install_asks_at_every_dial_outside_the_sandbox(loaded):
     """`trust.py` states this as a code invariant upstream instead of giving
-    `install` a field of its own; nothing in HAI OS could restore it."""
-    _, cfg = loaded
+    `install` a field of its own; nothing in HAI OS could restore it. Inside
+    `sandboxed` the bar decides, so Observer's `none` still asks (D.51)."""
+    dial, cfg = loaded
     policy = cfg.security.approval_policy
     for context in CONTEXTS:
-        assert auto_approved(policy, context, INSTALL) is False
+        if context != SANDBOXED:
+            assert auto_approved(policy, context, INSTALL) is False
+    sandboxed_bar = budget_for(dial).approval_bars.sandboxed
+    assert auto_approved(policy, SANDBOXED, INSTALL) is (sandboxed_bar != "none")
 
 
 @pytest.mark.parametrize("loaded", list(Dial), indirect=True)
