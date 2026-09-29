@@ -16,7 +16,7 @@ INSTALL = ROOT / "machine" / "boot" / "install.sh"
 
 def _run(tmp_path: Path) -> Path:
     home = tmp_path / "home"
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     fakebin = tmp_path / "bin"
     fakebin.mkdir()
     systemctl = fakebin / "systemctl"
@@ -66,6 +66,43 @@ def test_every_unit_in_the_repo_reaches_the_managers_directory(tmp_path: Path) -
     assert units, "the units directory is empty; the rest of this asserts nothing"
     assert installed == units
 
+
+
+SLEEP_UNITS = ("hai-llama-server.service", "hai-llama-embed.service")
+
+
+def _llama(tmp_path: Path, help_text: str) -> None:
+    binary = tmp_path / "home/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server"
+    binary.parent.mkdir(parents=True)
+    binary.write_text(f"#!/bin/sh\necho '{help_text}'\n")
+    binary.chmod(0o755)
+
+
+def test_load_when_needed_is_on_by_default_where_the_build_knows_the_flag(tmp_path: Path) -> None:
+    _llama(tmp_path, "--sleep-idle-seconds SECONDS  number of seconds of idleness")
+    home = _run(tmp_path)
+    for unit in SLEEP_UNITS:
+        conf = home / f".config/systemd/user/{unit}.d/sleep.conf"
+        assert '"LLAMA_SLEEP_ARGS=--sleep-idle-seconds 300"' in conf.read_text(), unit
+
+
+def test_an_older_build_gets_no_sleep_flag_so_its_backend_still_starts(tmp_path: Path) -> None:
+    _llama(tmp_path, "--slots  expose slots monitoring endpoint")
+    home = _run(tmp_path)
+    assert not list((home / ".config/systemd/user").glob("*.d/sleep.conf"))
+
+
+def test_the_owners_choice_survives_a_reinstall(tmp_path: Path) -> None:
+    """The cockpit's "off" is an explicit empty drop-in, and a re-run never turns it on."""
+    _llama(tmp_path, "--sleep-idle-seconds SECONDS")
+    off = "[Service]\nEnvironment=LLAMA_SLEEP_ARGS=\n"
+    for unit in SLEEP_UNITS:
+        conf = tmp_path / f"home/.config/systemd/user/{unit}.d/sleep.conf"
+        conf.parent.mkdir(parents=True)
+        conf.write_text(off)
+    home = _run(tmp_path)
+    for unit in SLEEP_UNITS:
+        assert (home / f".config/systemd/user/{unit}.d/sleep.conf").read_text() == off
 
 if __name__ == "__main__":
     import pytest

@@ -19,6 +19,22 @@ mkdir -p "$DEST"
 for unit in "$UNITS_DIR"/*; do
   ln -sf "$unit" "$DEST/$(basename "$unit")"
 done
+
+# "Load when needed" is the default: both llama backends unload after 300 idle
+# seconds and reload on the next request, which lets the GPU power down. Only
+# where the build knows the flag (an older one would refuse to start), and only
+# when no sleep.conf exists yet: the cockpit's toggle writes one either way, so
+# the owner's choice survives a re-run. Same drop-in as hai-surface/models.py.
+LLAMA_BIN="$(sed -n "s|^ConditionPathExists=%h|$HOME|p" "$UNITS_DIR/hai-llama-server.service")"
+if [ ! -e "$DEST/hai-llama-server.service.d/sleep.conf" ] && [ -x "$LLAMA_BIN" ] \
+    && "$LLAMA_BIN" --help 2>/dev/null | grep -q -- '--sleep-idle-seconds'; then
+  for unit in hai-llama-server.service hai-llama-embed.service; do
+    mkdir -p "$DEST/$unit.d"
+    printf '[Service]\n# Written by machine/boot/install.sh: "load when needed" on by default.\nEnvironment="LLAMA_SLEEP_ARGS=--sleep-idle-seconds 300"\n' \
+      > "$DEST/$unit.d/sleep.conf"
+  done
+  echo "load when needed: on (the cockpit's model menu turns it off)"
+fi
 systemctl --user daemon-reload
 
 # The desktop's notification name. Two packaged files in /usr/share/dbus-1/
