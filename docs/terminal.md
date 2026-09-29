@@ -1,0 +1,150 @@
+# The terminal
+
+The terminal is the cockpit panel that runs real programs on this machine
+without leaving the page: a coding agent, a health check, the installer, or a
+command of your own. Each tab is a full interactive terminal, the same as one
+opened on the desktop, and it keeps running when you close the page, reload
+it, or restart the cockpit.
+
+The code lives in `hai-surface/src/hai_surface/terminal.py` (starts and tracks
+the programs), `hai-surface/cockpit/terminal.js` (the panel), and three
+configuration files in `hai-surface/`: `terminals.toml` (the shipped
+launchers), `user_terminals.toml` (the ones you add) and `terminal.tmux.conf`.
+
+## The idea in one paragraph
+
+Anything that can reach the cockpit holds its token, so a terminal that ran
+whatever text the page sent would turn that token into full control of your
+account. The page therefore never sends a command. It sends the *name* of a
+launcher, and the server starts the one fixed program written down under that
+name. What you can start is the list of buttons on the panel, and nothing
+else. Once a program is running you type into it freely: the limit is on
+which program starts, not on what you do inside it.
+
+## The launchers
+
+The first row of buttons is the list of launchers. Hovering a button shows its
+full title.
+
+- **claude** starts Claude Code as you run it everywhere else: your own
+  install, account and settings. One addition: when it asks permission for
+  something, the same question also appears in the cockpit's approvals, so you
+  can answer from the orb while this tab is out of sight. When the trust dial
+  is on Experimental, it starts without asking permission at all (see
+  [Trust, approvals and spending](trust.md)).
+- **claude-hai** starts the same Claude Code with only this project's
+  configuration: none of your personal settings, plugins, MCP servers or
+  global `CLAUDE.md`. Use it to see what an agent knows from the project alone.
+  It is the same account and costs the same as `claude`.
+- **omp** starts the omp coding agent exactly as you have it configured, with
+  your own models and keys. Nothing it does passes through this system.
+- **omp-hai** starts omp with its model traffic routed through hai-context, so
+  every turn is counted, redacted and logged like any other model call, and
+  every tool call is checked against the permission gate first. It needs the
+  engine running; if the gate cannot be reached, the tool call is blocked
+  rather than allowed.
+- **doctor**, **status** and **smoke** run a check once and stop: what every
+  part reports about itself, which services are up, and one end-to-end test.
+  Their output stays on screen after they finish.
+- **install** re-runs the installer, the same script you would run by hand. The
+  setup banner sends you here when the machine is not fully set up.
+- **shell** is a plain login shell. It appears only when the cockpit's server
+  was started with `HAI_TERMINAL_SHELL=1`, because a shell runs every command
+  the moment it arrives, with nothing asking you first.
+
+The second row picks the directory the next launcher starts in: the current
+path, a button to go up, and one button per folder below it. It cannot leave
+your home directory.
+
+## Tabs, and why they survive
+
+Every launcher you start opens a tab in the third row. Up to eight can run at
+once. Click a tab to switch to it; the others keep running in the background.
+
+A tab is a tmux session on a private tmux server that belongs to the cockpit,
+not to the page. Closing the page, reloading it or losing the connection only
+detaches from the session. The program inside keeps running, and the tab
+reappears with its scrollback the next time the page opens.
+
+Ending a tab is always a deliberate act: the **stop** button at the end of the
+tab row ends the one on screen, and it is the only way to end one. A program
+that exits on its own leaves its last screen in place, marked **done**, until
+you stop the tab.
+
+A tab's label shows what the program inside says it is doing (Claude Code
+writes its current task there), and a marker for agents: **working**,
+**waiting** for you, or **done**. A notification about a waiting agent opens
+the cockpit straight on that tab.
+
+## After a restart or a reboot
+
+tmux sessions survive the page but not a reboot or a logout. So the cockpit also
+writes down every open tab in `.hai-shared/terminals/sessions.json` at the root
+of the hai-os checkout. The first time the page opens against an empty tmux
+server, it starts every recorded tab again, in the directory it was in.
+
+- **Claude Code** tabs come back as the same conversation, resumed where they
+  left off.
+- **omp** tabs resume the newest conversation in that tab's own folder under
+  `.hai-shared/terminals/`.
+- **Everything else** simply runs its command again.
+
+Nothing is restored while any session is still running: a missing tab on a live
+server is one that finished while nobody watched, and bringing it back would
+undo that. A tab you stopped is forgotten and never comes back.
+
+Both Claude Code's conversations (`~/.claude/projects`) and this folder are
+synced between machines, so a tab opened on one box can come back on the other
+with its history.
+
+## Adding your own
+
+The **+** at the end of the launcher row adds a launcher of your own. Give it a
+name (lowercase letters, digits, `-` and `_`, starting with a letter) and a
+command. The command is saved once to `hai-surface/user_terminals.toml` and
+never changes afterwards; to change it, remove the launcher with its **×** and
+add it again. Only launchers you added have a **×**; the shipped ones are
+edited by hand in `terminals.toml`.
+
+The command is split into words the way a shell would, quotes included, but it
+is not run by a shell. A `~` at the start of a word is expanded to your home
+directory, but pipes, `&&` and `$VARIABLES` do not work unless you write the
+shell yourself:
+`sh -c 'git log --oneline | head -20'`.
+
+Because a finished program's output stays on screen, a custom launcher is also
+a way to show a static page in a cockpit tab:
+
+- `bat --paging=always ~/notes/today.md` for a document you can scroll;
+- `sh -c 'cat ~/notes/cheatsheet.txt'` for text that should just sit there;
+- `watch -n 60 df -h` for something that refreshes itself.
+
+A static page reopens after a reboot like any other tab, and re-reads its file
+when it does.
+
+## Using a tab
+
+- **Scrolling.** The mouse wheel scrolls the tab's history; in a program that
+  handles the mouse itself, such as Claude Code or `less`, it scrolls that
+  program instead. Any key returns to the prompt.
+- **Copying.** Drag to select; releasing the button copies the selection to
+  your clipboard.
+- **Pasting an image.** Pasting an image from the clipboard saves it and types
+  its file path into the tab, which is how you hand a screenshot to an agent.
+- **Full screen.** The **⛶** button on the panel's heading makes the terminal
+  fill the cockpit; press it again to put it back.
+- **No tmux shortcuts.** Every tmux key, including Ctrl-b, is switched off on
+  purpose: one of them opens a new window with a plain shell, which would get
+  around the launcher list. Every key you press goes to the program.
+
+## When it looks wrong
+
+- **A tab opens blank and ends at once.** The launcher's program is not where
+  its entry says. Check the path in `terminals.toml`, or the command of your
+  own launcher.
+- **omp-hai blocks every tool call.** The engine is down, so the permission gate
+  cannot answer. Start it, or use `omp`.
+- **Tabs did not come back after a reboot.** Restore happens only when the page
+  first opens on an empty tmux server; if something was started before the page
+  was opened, nothing is restored. A tab whose directory exists only on the
+  other box is skipped and tried again next time.
