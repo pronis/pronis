@@ -3238,3 +3238,34 @@ go through hai-context and return nothing the CLI records.
 **Who:** the owner, 2026-09-28: "coding, research, background agents stuff (but
 done smartly) should show up in it", then, on the shape: "point to the right
 elements automatically from a centralized kind of system".
+
+## D.62 — A memoryfield write names the page it replaces
+
+**Date:** 2026-09-29 · **Files:** `hai-context/src/hai_context/memory/mcp_server.py`
+(`_write`, the `memory_write` schema), `hai-context/README.md`
+
+A page's id is its title's slug plus a hash of its content
+(`memoryfield.write`), so correcting a page wrote a second file beside the
+first. No tool could remove the old one, and search then returned both, the
+stale numbers included. The cockpit open-time page had to be deleted by hand
+with `git rm` in hai-memoryfield.
+
+**`memory_write` takes an optional `replaces: <page_id>`.** The id is checked
+against the page-id shape and must name an existing page, before anything is
+written; then the new page is written and the old one deleted through
+`MemoryField.delete`, which commits the removal. An untrusted write is refused
+inside `write`, before the delete is reached, so it can never remove a page.
+The tool description tells a writer to read the page and write its whole new
+version with `replaces` set.
+
+**Rejected.** An id from the title alone, so the same title overwrites. It is a
+one-line change, but pages from several people's instances meet in one shared
+repository (D.52), and a matching title is not proof the writer meant to
+replace what is there; a second write under a common title would silently erase
+the first page.
+
+**Not covered.** Any `model_inferred` writer can replace any page, an
+`owner_decision` one included. Git keeps the old content either way.
+
+**Who:** the owner, 2026-09-29: "replacing sounds like the better option here,
+we can't just be writing into it".
