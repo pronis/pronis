@@ -10,7 +10,14 @@
 [ -n "$TMUX_PANE" ] || exit 0
 printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${HAI_PANE_STATE_LOG:-$HOME/.local/state/hai/pane_state.log}" 2>/dev/null
 case "$1" in
-  working|waiting|done) tmux set-option -p -t "$TMUX_PANE" @hai_state "$1" 2>/dev/null ;;
+  # `@hai_state_at` marks when the state last changed, not when it was last
+  # written: `working` is re-sent on every tool call. The cockpit keys a
+  # finished tab's "seen" to it, so one finish is read once, across reloads.
+  working|waiting|done)
+    [ "$(tmux show-option -pqv -t "$TMUX_PANE" @hai_state 2>/dev/null)" = "$1" ] ||
+      tmux set-option -p -t "$TMUX_PANE" @hai_state_at "$(date +%s%N)" 2>/dev/null
+    tmux set-option -p -t "$TMUX_PANE" @hai_state "$1" 2>/dev/null
+    ;;
   # The conversation this pane is actually in, from the hook event on stdin.
   # Claude Code mints the id itself and a resume can come back under a new one
   # (a session it still considers running is resumed as a copy), so the id the

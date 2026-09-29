@@ -126,6 +126,25 @@ def test_an_event_with_no_id_in_it_writes_nothing(pane: Pane) -> None:
         assert pane.session() == "", payload
 
 
+def test_the_stamp_moves_only_when_the_state_changes(pane: Pane) -> None:
+    """The cockpit keys a finished tab's "seen" to `@hai_state_at`: a finish
+    already read stays read across a reload, the next one reads as new. So
+    `working`, re-sent on every tool call, must not move it."""
+    def stamp() -> str:
+        return subprocess.run(
+            [*pane.tmux, "show-options", "-pqv", "-t", pane.id, "@hai_state_at"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+
+    stamps = []
+    for word in ["working", "working", "done", "done", "working", "done"]:
+        subprocess.run(["sh", str(SCRIPT), word], env=pane.env, check=True, timeout=5)
+        stamps.append(stamp())
+    assert stamps[0]
+    assert stamps[0] == stamps[1] and stamps[2] == stamps[3]
+    assert len({stamps[1], stamps[3], stamps[4], stamps[5]}) == 4
+
+
 def test_the_script_never_fails_and_writes_only_a_known_word(pane: Pane) -> None:
     """A hook that exits non-zero puts an error in front of the agent, so every
     refusal here is silent — and a word it does not know is never written."""
