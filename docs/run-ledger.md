@@ -1,0 +1,84 @@
+# The run ledger
+
+The run ledger is the cockpit panel that lists the work the machine has done
+recently, one row per run: a conversation turn, a coding agent, a research
+question, a background job. It answers three questions at a glance: what is
+running right now, did what ran finish or fail, and what did it cost.
+
+The code lives in `hai-surface/src/hai_surface/runs.py` (reads the lanes'
+records), `hai-surface/src/hai_surface/translate.py` (turns them into ledger
+rows) and the ledger section of `hai-surface/cockpit/app.js` (draws the table).
+The decision behind it is D.61 in `DECISIONS.md`.
+
+## The idea in one paragraph
+
+Work on this machine happens in several places that do not talk to each other:
+the conversation runs in the engine, while coding agents, research and
+background jobs each run as their own programs. Rather than make every one of
+them report to a central service, each one writes down its own runs in a small
+file, and the cockpit reads all of those files the same way. So a run shows up
+in the ledger whether or not you started it from the cockpit, and the record
+stays on disk after the cockpit forgets it.
+
+## Reading a row
+
+The newest run is at the top. The columns are:
+
+- **run** is the run's name. Rows from the coding lane, research and jobs start
+  with the lane (`coder:`, `research:`, `job:`); conversation turns show the
+  engine's own id.
+- **agent** says what ran, in plain words: `coder · sonnet` is a coding agent on
+  the Sonnet model, `research · <your question>` is a research question,
+  `job · dream-tick` is a background job. A run another run started says so:
+  `coder · haiku (via dream-tick)` is a coding agent that the dreaming job
+  launched, not one you asked for.
+- **status** is `running` while the run is going, then `done`, `failed` or
+  `error`. A row that stays on `running` long after the work should have ended
+  means the program died before it could write down how it ended.
+- **dur** is how long the run took, in seconds.
+- **tokens** is how much text the model read and wrote, where the run reports
+  it. Conversation turns do; research and background jobs do not, and show a
+  dash.
+- **cost** is the money paid to a cloud model for that run. Work on the local
+  model costs nothing and shows a dash or $0.
+
+The **total** line sums the tokens and cost of the rows on screen. It is not
+your spending for the day: the Trust panel shows that, against the limits the
+dial sets (see [Trust, approvals and spending](trust.md)).
+
+## What appears here
+
+- **Conversation turns** and the engine's own agents, the moment they start.
+- **Coding agents** from the coding lane (see [The coding lane](coding-lane.md)).
+  One goal usually takes several agents: one plans, one does the work, one
+  checks it. Each is its own row, with its own cost.
+- **Research questions**, whether you asked from the Research page, the avatar
+  or a terminal (see [Research](research.md)).
+- **Background jobs** such as dreaming, the hourly memory wrap and the store check
+  (see [Dreaming](dreaming.md)). A job that repeats keeps a single row that its
+  latest run replaces; the store check runs every few minutes when the machine
+  is idle and would otherwise fill the whole table.
+
+Rows from the coding lane, research and jobs appear within about five seconds
+of the run starting or ending, however it was started.
+
+## What it keeps, and for how long
+
+A freshly started cockpit shows the fifty most recent runs from the coding lane,
+research and jobs. Nothing is lost past that: each lane keeps every run in its
+own file under `~/.local/state/hai/` (`coder/runs.jsonl`, `research/runs.jsonl`,
+`jobs/runs.jsonl`), one line per run, which you can read or search directly.
+
+Conversation turns are the exception. They are not written to a file, only held
+in memory by the cockpit's server: reloading the page keeps them, but
+restarting the cockpit's server clears them.
+
+## When it looks wrong
+
+- **The ledger is empty.** Nothing has run since the cockpit's server started,
+  and no lane has written a record yet. Ask the avatar something, and a row
+  should appear.
+- **A job you expected is missing.** The job has not run on this machine yet;
+  the background jobs panel shows when each one last ran.
+- **A cost looks too low for a coding goal.** Add up the goal's rows: planning,
+  doing and checking are billed separately.
