@@ -34,7 +34,12 @@ Environment=LLAMA_EMBED_CTX_SIZE=2048
 # Same GPU-optional reasoning as hai-llama-server.service: -ngl on a box with
 # no Vulkan device offloads nothing rather than failing.
 Environment=LLAMA_EMBED_NGL=99
-ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_PORT" -c "$LLAMA_EMBED_CTX_SIZE" -b "$LLAMA_EMBED_CTX_SIZE" -ub "$LLAMA_EMBED_CTX_SIZE" -np 1 -ngl "$LLAMA_EMBED_NGL" --embeddings --pooling mean -t "$(nproc)"'
+# Empty: never sleeps, and the command line is what any llama.cpp build accepts.
+# The cockpit's "load when needed" sets `--sleep-idle-seconds N` in a sleep.conf
+# drop-in (hai-surface/models.py): the model unloads after N idle seconds and
+# reloads on the next request; /health answers without waking it.
+Environment=LLAMA_SLEEP_ARGS=
+ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_PORT" -c "$LLAMA_EMBED_CTX_SIZE" -b "$LLAMA_EMBED_CTX_SIZE" -ub "$LLAMA_EMBED_CTX_SIZE" -np 1 -ngl "$LLAMA_EMBED_NGL" --embeddings --pooling mean -t "$(nproc)" $LLAMA_SLEEP_ARGS'
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_EMBED_PORT}/health 30 strict
 Restart=on-failure
 RestartSec=2

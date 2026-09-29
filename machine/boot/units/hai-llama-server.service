@@ -41,7 +41,12 @@ Environment=LLAMA_ARG_REASONING=off
 # `background/tiers.toml`, `background/coder.py`, `hai-surface/terminals.toml`
 # and `hai-surface/omp-hai-models.yml` all name the same string everywhere.
 Environment=LLAMA_ARG_ALIAS=hai-local
-ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)"'
+# Empty: never sleeps, and the command line is what any llama.cpp build accepts.
+# The cockpit's "load when needed" sets `--sleep-idle-seconds N` in a sleep.conf
+# drop-in (hai-surface/models.py): the model unloads after N idle seconds and
+# reloads on the next request; /health answers without waking it.
+Environment=LLAMA_SLEEP_ARGS=
+ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" $LLAMA_SLEEP_ARGS'
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_PORT}/health 30 strict
 Restart=on-failure
 RestartSec=2
