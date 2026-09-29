@@ -139,15 +139,18 @@ note "headers  cairo, gobject-introspection-1.0 — pygobject builds from source
 # under a window manager; without these they print SKIP and the gate passes
 # the window ungraded. The box runs without them, so this warns, never fails.
 MISSING=""
-for t in xvfb-run xauth xprop xdotool kwin_x11; do
+for t in xvfb-run xauth xprop xdotool; do
   command -v "$t" >/dev/null 2>&1 || MISSING="$MISSING $t"
 done
+# openbox is the window manager the checks start; kwin_x11 is accepted too.
+command -v openbox >/dev/null 2>&1 || command -v kwin_x11 >/dev/null 2>&1 \
+  || MISSING="$MISSING openbox"
 if [ -n "$MISSING" ]; then
   note "WARNING: the window checks cannot run, missing:$MISSING"
-  note "  sudo pacman -S xorg-server-xvfb xorg-xauth xorg-xprop xdotool kwin-x11"
-  note "  sudo apt install xvfb xauth x11-utils xdotool kwin-x11"
+  note "  sudo pacman -S xorg-server-xvfb xorg-xauth xorg-xprop xdotool openbox"
+  note "  sudo apt install xvfb xauth x11-utils xdotool openbox"
 else
-  note "window   xvfb-run, xdotool, kwin_x11 — the window checks can run"
+  note "window   xvfb-run, xdotool, a window manager — the window checks can run"
 fi
 
 UV="$(command -v uv || true)"
