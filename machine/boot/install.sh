@@ -35,6 +35,11 @@ if [ ! -e "$DEST/hai-llama-server.service.d/sleep.conf" ] && [ -x "$LLAMA_BIN" ]
   done
   echo "load when needed: on (the cockpit's model menu turns it off)"
 fi
+# D.63: llama-server is started by hai-llama-proxy.socket on the first request.
+# A box that enabled it before keeps a wants-symlink (systemd still follows one
+# after the [Install] section is gone), which would load the model at login.
+# Removed directly: `systemctl disable` on a linked unit deletes its own link.
+rm -f "$DEST/hai.target.wants/hai-llama-server.service"
 systemctl --user daemon-reload
 
 # The desktop's notification name. Two packaged files in /usr/share/dbus-1/
