@@ -1,7 +1,10 @@
 [Unit]
 Description=HAI OS surface gateway (hai-surface, AG-UI, :18700)
 ConditionPathExists=%h/.config/hai/token
-After=hai-gateway.service
+# Wants without After: plasmashell is ordered after this unit (it must hold the
+# notification name first), so ordering behind the gateway would hold the whole
+# desktop behind the llama model load. The surface reaches the gateway at
+# runtime, not at start.
 Wants=hai-gateway.service
 PartOf=hai.target
 
