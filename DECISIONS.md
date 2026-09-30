@@ -432,6 +432,15 @@ and does need an administrator to install once. Note also that this box runs an
 X11 session (`XDG_SESSION_TYPE=x11`), so nothing needs the Wayland hand today —
 it matters only if the desktop session changes.
 
+**Resolved 2026-09-30, without root.** The session did change: the box runs KDE
+Plasma on Wayland since the 26.04 upgrade. `hai-hands` now carries a
+`WaylandBackend` beside `X11Backend`, chosen from `XDG_SESSION_TYPE`. It writes
+to `/dev/uinput` from the standard library, so `ydotool` is not needed and
+nothing is installed; `ydotool` would also have typed US key positions on a
+Belgian layout. On another box the one owner step left is the `input` group.
+Not yet seen on a live session: a click, a keystroke and a window activation as
+KWin receives them (`hai-hands/docs/wayland.md`).
+
 ### D.1b The accessibility dependency, resolved 2026-09-06
 
 This was an owner-only entry for a few hours and no longer is, so the
