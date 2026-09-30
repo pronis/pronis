@@ -35,5 +35,7 @@ if [ ! -f "$ENGINE/src/openjarvis/server/static/index.html" ]; then
   done
 fi
 
+# Foreground: the pane closes with this script and takes a backgrounded
+# xdg-open with it before the browser has the request.
 echo "opening $URL"
-xdg-open "$URL" >/dev/null 2>&1 &
+xdg-open "$URL" || echo "xdg-open failed — open $URL by hand"
