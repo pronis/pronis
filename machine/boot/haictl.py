@@ -60,7 +60,9 @@ class ServiceCheck:
 
 
 SERVICES: tuple[ServiceCheck, ...] = (
-    ServiceCheck("llama-server", "hai-llama-server.service", "http://127.0.0.1:18703/health"),
+    # The socket, not the server, and no health URL: a probe of :18703 would start
+    # the model (hai-llama-proxy.socket starts llama-server on a connection).
+    ServiceCheck("llama-server", "hai-llama-proxy.socket"),
     ServiceCheck("llama-embed", "hai-llama-embed.service", "http://127.0.0.1:18706/health"),
     ServiceCheck("context proxy", "hai-context.service", "http://127.0.0.1:18701/healthz"),
     ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/health"),
@@ -284,6 +286,8 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-surface.service",
     "hai-gateway.service",
     "hai-context.service",
+    "hai-llama-proxy.socket",
+    "hai-llama-proxy.service",
     "hai-llama-server.service",
     "hai-llama-embed.service",
 )

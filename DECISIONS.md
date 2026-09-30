@@ -3278,3 +3278,34 @@ the first page.
 
 **Who:** the owner, 2026-09-29: "replacing sounds like the better option here,
 we can't just be writing into it".
+
+## D.63 — The chat model loads on its first request, not at login
+
+**Date:** 2026-09-30 · **Files:** `machine/boot/units/hai-llama-proxy.socket`,
+`hai-llama-proxy.service`, `hai-llama-server.service`, `hai-context.service`,
+`hai-gateway.service`, `hai.target`, `machine/boot/haictl.py`,
+`machine/doctor/doctor.py`, `machine/boot/README.md`
+
+"Load when needed" (`--sleep-idle-seconds`) only unloads the model after idle;
+`llama-server` still loads it the moment it starts. Every login therefore spent
+about 25 s of all 20 threads loading a 4B model, and the first attempt often
+hit the 30 s health gate and loaded it a second time.
+
+**`hai-llama-proxy.socket` owns `:18703`, and `llama-server` listens on
+`:18713` and is started by the first connection.** The socket runs
+`systemd-socket-proxyd` (`hai-llama-proxy.service`, which `Requires=` the
+server). `hai-llama-server.service` has no `[Install]` and nothing `Wants=` it,
+so the model is not loaded at login. The sleep drop-in still frees the memory
+after idle. The port every caller uses is unchanged.
+
+**Cost.** The first request after login waits for the load (measured about 40 s
+cold on 2026-09-30) and a caller with a shorter timeout fails that one request.
+`hai-doctor`'s model row probes `:18703`, so a doctor run loads the model;
+`haictl status` reads the socket's state and does not.
+
+**Not covered.** `hai-llama-embed.service` still loads at login; it is small.
+`haictl status` no longer says whether the model is loaded, only that the
+endpoint is listening.
+
+**Who:** the owner, 2026-09-30: "option 1, lamma isn't needed for the
+notifications or anything", then "do 1" for socket activation.

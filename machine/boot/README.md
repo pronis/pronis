@@ -97,7 +97,8 @@ auto-run or gated on here.
 
 | Unit | Runs | Port | Health |
 |---|---|---|---|
-| `hai-llama-server.service` | `llama-server` (llama.cpp, built per `TIINY.md`) | `:18703` | `GET /health` |
+| `hai-llama-proxy.socket` + `.service` | `systemd-socket-proxyd`, starts `hai-llama-server` on the first connection (D.63) | `:18703` | socket state only (a probe would load the model) |
+| `hai-llama-server.service` | `llama-server` (llama.cpp, built per `TIINY.md`), started on demand | `:18713` (internal) | `GET /health` |
 | `hai-llama-embed.service` | a second `llama-server`, `--embeddings` only, on the embedding GGUF — the memoryfield's embedder (D.42) | `:18706` | `GET /health` |
 | `hai-context.service` | `hai-context` (context proxy) | `:18701` | `GET /healthz` |
 | `hai-gateway.service` | `jarvis serve` (EvolveJarvis) | `:8000` | `GET /health` |
@@ -110,8 +111,8 @@ auto-run or gated on here.
 | `hai-scheduler.service` + `.timer` | `background/runner.py` (BG3's job manifest) every 5 min | — | exit code of the last run |
 | `hai.target` | wants everything above | — | `haictl.py status` |
 
-Ordering: `hai-context` and `hai-gateway` both `Wants=`/`After=` `hai-llama-server`
-(the one confirmed local model backend); `hai-surface` the same against
+Ordering: `hai-context` and `hai-gateway` both `Wants=`/`After=` `hai-llama-proxy.socket`
+(which starts the one confirmed local model backend on the first request, D.63); `hai-surface` the same against
 `hai-gateway`, and `hai-cockpit` the same against `hai-surface`; the three
 senses adapters `Requires=`/`After=` `hai-senses`
 and are `PartOf=` it (stop when it stops). Every long-running unit is

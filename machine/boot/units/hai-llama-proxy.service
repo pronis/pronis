@@ -1,0 +1,12 @@
+[Unit]
+Description=HAI OS model endpoint proxy (:18703 -> llama-server)
+# Requires pulls llama-server up when the socket's first connection starts this
+# unit, and a restart of llama-server (the cockpit's model picker does one)
+# restarts this with it. Nothing starts this unit but the socket.
+Requires=hai-llama-server.service
+After=hai-llama-server.service
+
+[Service]
+# Forwards the accepted connection to the backend port. Not exiting when idle:
+# the model's own --sleep-idle-seconds ("load when needed") frees the memory.
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:18713

@@ -15,6 +15,10 @@ Type=exec
 # the model-backend dry run are sized against, and it loads in a second.
 Environment=LLAMA_MODEL=%h/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf
 Environment=LLAMA_PORT=18703
+# llama-server itself listens here. `hai-llama-proxy.socket` owns :18703 and
+# starts this unit on the first connection, so the model is not loaded at login:
+# `--sleep-idle-seconds` only unloads after idle, it never defers the first load.
+Environment=LLAMA_BACKEND_PORT=18713
 # 8192 was the plumbing model's window and it is under omp's floor: the
 # coding agent's smallest possible prompt is ~10,500 tokens (DECISIONS.md
 # B.18), so a terminal turn could not start at all. 32768 clears that with
@@ -46,10 +50,9 @@ Environment=LLAMA_ARG_ALIAS=hai-local
 # drop-in (hai-surface/models.py): the model unloads after N idle seconds and
 # reloads on the next request; /health answers without waking it.
 Environment=LLAMA_SLEEP_ARGS=
-ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" $LLAMA_SLEEP_ARGS'
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_PORT}/health 30 strict
+ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_BACKEND_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" $LLAMA_SLEEP_ARGS'
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_BACKEND_PORT}/health 60 strict
 Restart=on-failure
 RestartSec=2
 
-[Install]
-WantedBy=hai.target
+# No [Install]: hai-llama-proxy.socket starts this, so it is not wanted at login.

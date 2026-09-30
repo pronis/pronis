@@ -3,8 +3,8 @@ Description=HAI OS context proxy (hai-context, :18701)
 # Config.from_env's read_token raises loud if this is missing (Spec 2 rule 5) —
 # skip cleanly rather than crash-loop before the shared token has been minted.
 ConditionPathExists=%h/.config/hai/token
-After=hai-llama-server.service
-Wants=hai-llama-server.service
+After=hai-llama-proxy.socket
+Wants=hai-llama-proxy.socket
 PartOf=hai.target
 
 [Service]

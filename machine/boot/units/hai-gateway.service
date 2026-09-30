@@ -1,7 +1,7 @@
 [Unit]
 Description=HAI OS gateway (EvolveJarvis, jarvis serve, :8000)
-After=hai-llama-server.service hai-context.service
-Wants=hai-llama-server.service hai-context.service
+After=hai-llama-proxy.socket hai-context.service
+Wants=hai-llama-proxy.socket hai-context.service
 PartOf=hai.target
 # The installer points the engine at the context proxy, and that port refuses
 # every unauthenticated call — so the shared token has to exist here too.

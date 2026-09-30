@@ -1,0 +1,29 @@
+"""The model loads on the first request, not at login: nothing may Want the
+server directly, or the socket stops being the thing that starts it."""
+
+import re
+from pathlib import Path
+
+UNITS = Path(__file__).parent / "units"
+
+
+def read(name: str) -> str:
+    return (UNITS / name).read_text(encoding="utf-8")
+
+
+def test_socket_owns_the_public_port_and_proxy_forwards_to_the_backend_port():
+    server = read("hai-llama-server.service")
+    public = re.search(r"^Environment=LLAMA_PORT=(\d+)$", server, re.M).group(1)
+    backend = re.search(r"^Environment=LLAMA_BACKEND_PORT=(\d+)$", server, re.M).group(1)
+    assert public != backend
+    assert f"ListenStream=127.0.0.1:{public}" in read("hai-llama-proxy.socket")
+    assert f"systemd-socket-proxyd 127.0.0.1:{backend}" in read("hai-llama-proxy.service")
+    assert '--port "$LLAMA_BACKEND_PORT"' in server
+
+
+def test_nothing_starts_the_server_at_login():
+    assert not re.search(r"^\[Install\]", read("hai-llama-server.service"), re.M)
+    for unit in (p for p in UNITS.iterdir() if p.is_file()):
+        for line in unit.read_text(encoding="utf-8").splitlines():
+            if line.startswith(("Wants=", "Requires=")) and "hai-llama-server.service" in line:
+                assert unit.name == "hai-llama-proxy.service", f"{unit.name} pulls the model at login"
