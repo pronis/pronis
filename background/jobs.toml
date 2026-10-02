@@ -83,9 +83,10 @@ min_interval = "1d"
 # server wraps; the client never does). One entry serves both boxes: the runner
 # passes no arguments, so the script picks push or import by hostname and the
 # other half refuses. The import half only runs while no `anneal-memory serve`
-# holds the store. Costs no tokens; the floor keeps the inbox from filling.
+# holds the store. The export travels in the dot-levain Syncthing folder, no ssh.
+# Costs no tokens.
 [jobs.anneal-sync]
-enabled = false
+enabled = true
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/anneal_sync.py"
 trigger = "idle"

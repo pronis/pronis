@@ -1,29 +1,22 @@
 """What the anneal sync must keep true: an episode crosses once however often
-the job runs, nothing is imported into a store a server holds open, an
-unreachable server changes nothing, and continuity only ever travels down.
+the job runs, nothing is imported into a store a server holds open, an unchanged
+store never rewrites the synced file, and each half refuses the other box.
 
-Two throwaway stores and a fake ssh that maps the "remote" to a directory; the
-holder check is monkeypatched. Nothing touches `~/.levain` or a network.
+Two throwaway stores and one directory standing in for the synced
+`~/.levain/sync`; the holder check is monkeypatched. Nothing touches
+`~/.levain` or a network.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import stat
 import subprocess
 from pathlib import Path
 
 import pytest
 
 import anneal_sync
-
-FAKE_SSH = """#!/bin/sh
-# Last argument is the remote command, as with ssh; run it with the remote's HOME.
-[ -n "$FAKE_SSH_DOWN" ] && exit 255
-for a; do cmd=$a; done
-HOME="$FAKE_REMOTE_HOME" exec sh -c "$cmd"
-"""
 
 
 def cli(db: Path, *args: str) -> str:
@@ -36,7 +29,7 @@ def cli(db: Path, *args: str) -> str:
 def episode_ids(db: Path) -> list[str]:
     out = db.parent / "dump.json"
     cli(db, "export", "-o", str(out))
-    return [e["id"] for e in json.loads(out.read_text())["episodes"]]
+    return sorted(e["id"] for e in json.loads(out.read_text())["episodes"])
 
 
 @pytest.fixture
@@ -46,96 +39,103 @@ def boxes(tmp_path, monkeypatch):
         d.mkdir()
         cli(d / "memory.db", "init")
     cli(client / "memory.db", "record", "written offline on the client")
-    ssh = tmp_path / "fake-ssh"
-    ssh.write_text(FAKE_SSH)
-    ssh.chmod(ssh.stat().st_mode | stat.S_IXUSR)
-    remote_home = tmp_path / "remote-home"
-    inbox = remote_home / ".local/state/anneal-sync/inbox"
-    monkeypatch.setenv("FAKE_REMOTE_HOME", str(remote_home))
-    monkeypatch.delenv("FAKE_SSH_DOWN", raising=False)
-    monkeypatch.setenv("ANNEAL_SYNC_SSH", str(ssh))
-    monkeypatch.setenv("ANNEAL_SYNC_STORE", str(client / "memory.db"))
-    monkeypatch.setenv("ANNEAL_SYNC_INBOX", str(inbox))
-    monkeypatch.setenv("ANNEAL_SYNC_STATE", str(tmp_path / "state"))
-    # The server's continuity lives at the remote's ~/.levain/.levain.
-    remote_levain = remote_home / ".levain/.levain"
-    remote_levain.mkdir(parents=True)
-    (remote_levain / "memory.continuity.md").write_text("server continuity\n")
-    return client, server, inbox, remote_levain
+    sync = tmp_path / "sync"
+    monkeypatch.setenv("ANNEAL_SYNC_DIR", str(sync))
+    monkeypatch.setenv("ANNEAL_SYNC_SERVER_HOST", "the-server")
+    return client, server, sync
 
 
-def as_client(monkeypatch):
+def as_client(monkeypatch, client: Path):
     monkeypatch.setenv("ANNEAL_SYNC_HOSTNAME", "omarchy")
+    monkeypatch.setenv("ANNEAL_SYNC_STORE", str(client / "memory.db"))
+    monkeypatch.setenv("ANNEAL_SYNC_STATE", str(client / "state"))
 
 
-def as_server(monkeypatch, server: Path):
-    monkeypatch.setenv("ANNEAL_SYNC_HOSTNAME", anneal_sync.SERVER_HOST)
+def as_server(monkeypatch, server: Path, held: list[int] | None = None):
+    monkeypatch.setenv("ANNEAL_SYNC_HOSTNAME", "the-server")
     monkeypatch.setenv("ANNEAL_SYNC_STORE", str(server / "memory.db"))
+    monkeypatch.setenv("ANNEAL_SYNC_STATE", str(server / "state"))
+    monkeypatch.setattr(anneal_sync, "holders", lambda db: list(held or []))
 
 
 def test_push_then_import_twice_leaves_one_copy(boxes, monkeypatch):
-    client, server, inbox, _ = boxes
+    client, server, _ = boxes
     sent = episode_ids(client / "memory.db")
     assert len(sent) == 1
     for _ in range(2):
-        as_client(monkeypatch)
+        as_client(monkeypatch, client)
         assert anneal_sync.main(["push"]) == 0
         as_server(monkeypatch, server)
-        monkeypatch.setattr(anneal_sync, "holders", lambda db: [])
         assert anneal_sync.main(["import"]) == 0
     assert episode_ids(server / "memory.db") == sent
-    # The same export arriving again (a retry after a lost ack) is still one copy.
-    done = sorted((inbox / "done").iterdir())
-    assert done
-    (inbox / "again.json").write_text(done[0].read_text())
-    assert anneal_sync.main(["import"]) == 0
-    assert episode_ids(server / "memory.db") == sent
 
 
-def test_import_with_a_holder_leaves_the_file(boxes, monkeypatch):
-    client, server, inbox, _ = boxes
-    as_client(monkeypatch)
+def test_a_new_episode_reaches_the_server(boxes, monkeypatch):
+    client, server, _ = boxes
+    as_client(monkeypatch, client)
     anneal_sync.main(["push"])
-    waiting = sorted(inbox.glob("*.json"))
-    assert len(waiting) == 1
     as_server(monkeypatch, server)
-    monkeypatch.setattr(anneal_sync, "holders", lambda db: [4242])
+    anneal_sync.main(["import"])
+    cli(client / "memory.db", "record", "a second thought, later")
+    as_client(monkeypatch, client)
+    anneal_sync.main(["push"])
+    as_server(monkeypatch, server)
+    anneal_sync.main(["import"])
+    assert len(episode_ids(server / "memory.db")) == 2
+    assert episode_ids(server / "memory.db") == episode_ids(client / "memory.db")
+
+
+def test_import_with_a_holder_waits_then_lands(boxes, monkeypatch):
+    client, server, _ = boxes
+    as_client(monkeypatch, client)
+    anneal_sync.main(["push"])
+    as_server(monkeypatch, server, held=[4242])
     assert anneal_sync.main(["import"]) == 0
-    assert sorted(inbox.glob("*.json")) == waiting
     assert episode_ids(server / "memory.db") == []
+    as_server(monkeypatch, server)
+    assert anneal_sync.main(["import"]) == 0
+    assert len(episode_ids(server / "memory.db")) == 1
 
 
-def test_unreachable_server_changes_nothing(boxes, monkeypatch, tmp_path):
-    client, _, inbox, _ = boxes
-    as_client(monkeypatch)
-    monkeypatch.setenv("FAKE_SSH_DOWN", "1")
-    before = (client / "memory.db").read_bytes()
-    assert anneal_sync.main(["push"]) == 0
-    assert not inbox.exists()
-    assert not (client / "memory.continuity.md").exists()
-    assert (client / "memory.db").read_bytes() == before
-    assert not (tmp_path / "state").exists()  # not marked as sent, so it retries
-
-
-def test_continuity_goes_down_never_up(boxes, monkeypatch):
-    client, _, _, remote_levain = boxes
-    (client / "memory.continuity.md").write_text("client scribble\n")
-    as_client(monkeypatch)
-    assert anneal_sync.main(["push"]) == 0
-    assert (client / "memory.continuity.md").read_text() == "server continuity\n"
-    # Server file untouched, and no client temp file left behind.
-    assert (remote_levain / "memory.continuity.md").read_text() == "server continuity\n"
-    assert not list(client.glob("*.tmp*"))
+def test_an_unchanged_store_leaves_the_synced_file_alone(boxes, monkeypatch):
+    client, _, sync = boxes
+    as_client(monkeypatch, client)
+    anneal_sync.main(["push"])
+    out = sync / "omarchy.json"
+    first = out.stat().st_mtime_ns, out.read_bytes()
+    anneal_sync.main(["push"])
+    assert (out.stat().st_mtime_ns, out.read_bytes()) == first
+    assert sorted(p.name for p in sync.iterdir()) == ["omarchy.json"]
 
 
 def test_each_half_refuses_the_wrong_host(boxes, monkeypatch, capsys):
-    client, server, inbox, _ = boxes
-    monkeypatch.setenv("ANNEAL_SYNC_HOSTNAME", anneal_sync.SERVER_HOST)
+    client, server, sync = boxes
+    as_server(monkeypatch, server)
+    monkeypatch.setenv("ANNEAL_SYNC_STORE", str(client / "memory.db"))
     assert anneal_sync.main(["push"]) == 0
-    assert not inbox.exists()
-    as_client(monkeypatch)
+    assert not sync.exists()
+    assert "refusing to push" in capsys.readouterr().out
+    as_client(monkeypatch, client)
     assert anneal_sync.main(["import"]) == 0
-    assert "refus" in capsys.readouterr().out
+    assert "refusing to import" in capsys.readouterr().out
+
+
+def test_no_server_set_does_nothing(boxes, monkeypatch, tmp_path, capsys):
+    client, _, sync = boxes
+    monkeypatch.delenv("ANNEAL_SYNC_SERVER_HOST")
+    monkeypatch.setattr(anneal_sync, "OVERLAY", tmp_path / "absent.toml")
+    as_client(monkeypatch, client)
+    assert anneal_sync.main([]) == 0
+    assert not sync.exists()
+    assert "no server set" in capsys.readouterr().out
+
+
+def test_the_overlay_names_the_server(monkeypatch, tmp_path):
+    monkeypatch.delenv("ANNEAL_SYNC_SERVER_HOST", raising=False)
+    overlay = tmp_path / "dream.local.toml"
+    overlay.write_text('[operator.gates]\nafk = true\n\n[anneal_sync]\nserver_host = "box-a"\n')
+    monkeypatch.setattr(anneal_sync, "OVERLAY", overlay)
+    assert anneal_sync.server_host() == "box-a"
 
 
 def test_holder_scan_sees_an_open_file(tmp_path):

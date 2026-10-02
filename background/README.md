@@ -241,24 +241,29 @@ typical one.
 
 ## The anneal sync (`anneal_sync.py`)
 
-The server (the Galaxy Book, tailnet name `hai`) holds the one real anneal-memory
+The server (the Galaxy Book) holds the one real anneal-memory
 store and is the only box that wraps. The client laptop records episodes into its
 own local store and the `anneal-sync` job (`jobs.toml`, every 15 minutes, off by
 default) reconciles them. The runner passes an entrypoint no arguments, so one
 entry covers both boxes: with no subcommand the script runs `push` on the client
 and `import` on the server by hostname, and each half refuses on the other box.
+The server is named by `[anneal_sync] server_host` in the owner's gitignored
+`dream.local.toml` overlay, which Syncthing carries to both boxes; unset, the job
+does nothing.
 
 `push` copies `memory.db` and `memory.db-wal` as plain files to a temp dir,
-exports the copy, and writes the export into the server's
-`~/.local/state/anneal-sync/inbox/` over ssh (temp name, then rename). It then
-pulls the server's `memory.continuity.md` and `.meta.json` down; continuity never
-goes up. An unreachable server is a no-op that exits 0. `import` runs
-`anneal-memory import` on each inbox file only while no process holds the live
-`memory.db` (a scan of `/proc/*/fd` links), then moves it to `inbox/done/`; with
-a holder the files wait. Import carries episodes only, ids preserved and repeats
-skipped, never associations, continuity or wrap history. Config comes from the
+exports the copy, and writes the export to `~/.levain/sync/<hostname>.json`
+(temp name, then rename), skipping the write when the episode ids are unchanged.
+Only the client writes that file, so the `dot-levain` Syncthing folder carries it
+to the server; there is no ssh. `import` runs `anneal-memory import` on each other
+box's file that changed since its last import, only while no process holds the
+live `memory.db` (a scan of `/proc/*/fd` links); with a holder it waits. The file
+stays where it is, since deleting it would sync the deletion back to the client.
+Import carries episodes only, ids preserved and repeats skipped, never
+associations, continuity or wrap history. Continuity is not the job's: the server
+is its only writer, so Syncthing carries it down. Config comes from the
 `ANNEAL_SYNC_*` env vars listed in the module docstring; `test_anneal_sync.py`
-drives it with a fake ssh. See D.64.
+drives both halves against throwaway stores. See D.64.
 
 ## The snapshot (`observe.py`)
 

@@ -1,17 +1,24 @@
 """Keeps the client laptop's anneal-memory episodes flowing into the server's store.
 
 The server (the Galaxy Book) holds the one real store and is the only box that
-wraps. The client records into its own local store while offline and reconciles
-here. Two halves, one per box, picked by hostname when no subcommand is given
-(the job runner passes none):
+wraps. The client records into its own local store and reconciles here, through
+the `dot-levain` Syncthing folder both boxes already share; there is no ssh.
+Two halves, one per box, picked by hostname when no subcommand is given (the job
+runner passes none):
 
 `push` (client): copy `memory.db` and `memory.db-wal` as plain files into a temp
-dir, run `anneal-memory export` against the COPY, and drop the export in the
-server's inbox over ssh. Then pull the server's `memory.continuity.md` (and
-`.meta.json`) down, temp file plus rename. Continuity never goes up.
+dir, run `anneal-memory export` against the COPY, and write the export to
+`~/.levain/sync/<hostname>.json` (temp name, then rename). Only the client writes
+that file, which is what makes it safe to carry over Syncthing. An export whose
+episode ids match the file already there is not rewritten.
 
-`import` (server): for each inbox file, only while no process holds the live
-`memory.db`, run `anneal-memory import` and move the file to `inbox/done/`.
+`import` (server): for each other box's file in that directory that changed
+since it was last imported, and only while no process holds the live
+`memory.db`, run `anneal-memory import`. The file is left in place: it belongs
+to the client, and deleting it would sync the deletion back.
+
+Continuity is not this job's: only the server wraps, so Syncthing carries the
+server's `memory.continuity.md` down as it would any single-writer file.
 
 Why a copy: a second process opening a store that an `anneal-memory serve` holds
 unlinks its WAL, and every later write by that server then lands in a deleted
@@ -22,9 +29,9 @@ import while any holder exists and the files wait.
 Import carries episodes only (ids preserved, a repeat is skipped), not
 associations, continuity or wrap history; that is why only the server wraps.
 
-Env (all read when called): ANNEAL_SYNC_SERVER_HOST (hostname that is the
-server), ANNEAL_SYNC_SSH_TARGET (tailnet name), ANNEAL_SYNC_SSH (ssh command,
-overridable for tests), ANNEAL_SYNC_STORE, ANNEAL_SYNC_INBOX, ANNEAL_SYNC_STATE,
+Which box is the server: `[anneal_sync] server_host` in `background/dream.local.toml`
+(or ANNEAL_SYNC_SERVER_HOST); unset, the job does nothing. Other env, read when
+called: ANNEAL_SYNC_STORE, ANNEAL_SYNC_DIR, ANNEAL_SYNC_STATE,
 ANNEAL_SYNC_HOSTNAME, ANNEAL_SYNC_CLI.
 
 stdlib only. Run it: `background/anneal_sync.py [push|import]`.
@@ -35,21 +42,28 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
+import tomllib
 from pathlib import Path
 
-SERVER_HOST = os.environ.get("ANNEAL_SYNC_SERVER_HOST", "my-laptop")
-SERVER_TARGET = os.environ.get("ANNEAL_SYNC_SSH_TARGET", "hai")
-#: Remote paths are strings for the server's shell, which expands `~`.
-REMOTE_INBOX = "~/.local/state/anneal-sync/inbox"
-REMOTE_LEVAIN = "~/.levain/.levain"
-CONTINUITY = ("memory.continuity.md", "memory.continuity.meta.json")
-SSH_TIMEOUT = 60  # whole call; ConnectTimeout bounds the dial separately
+#: The owner's overlay, gitignored and carried to both boxes by Syncthing.
+OVERLAY = Path(__file__).with_name("dream.local.toml")
+
+
+def server_host() -> str | None:
+    """The hostname that wraps: `ANNEAL_SYNC_SERVER_HOST`, else `[anneal_sync]
+    server_host` in the overlay. A hostname never goes in a tracked file."""
+    explicit = os.environ.get("ANNEAL_SYNC_SERVER_HOST")
+    if explicit:
+        return explicit
+    try:
+        overlay = tomllib.loads(OVERLAY.read_text())
+    except FileNotFoundError:
+        return None
+    return overlay.get("anneal_sync", {}).get("server_host")
 
 
 def _home() -> Path:
@@ -64,8 +78,8 @@ def _store() -> Path:
     return Path(os.environ.get("ANNEAL_SYNC_STORE") or _home() / ".levain/.levain/memory.db")
 
 
-def _inbox() -> Path:
-    return Path(os.environ.get("ANNEAL_SYNC_INBOX") or _home() / ".local/state/anneal-sync/inbox")
+def _sync_dir() -> Path:
+    return Path(os.environ.get("ANNEAL_SYNC_DIR") or _home() / ".levain/sync")
 
 
 def _state() -> Path:
@@ -105,20 +119,6 @@ def holders(db: Path) -> list[int]:
     return found
 
 
-def _ssh(remote_cmd: str, *, stdin: bytes | None = None) -> subprocess.CompletedProcess | None:
-    """One remote command; None when the server cannot be reached."""
-    argv = [
-        *shlex.split(os.environ.get("ANNEAL_SYNC_SSH", "ssh")),
-        "-o", "ConnectTimeout=5", "-o", "BatchMode=yes",
-        SERVER_TARGET, remote_cmd,
-    ]
-    try:
-        done = subprocess.run(argv, input=stdin, capture_output=True, timeout=SSH_TIMEOUT)  # noqa: S603
-    except (subprocess.TimeoutExpired, OSError):
-        return None
-    return None if done.returncode == 255 else done
-
-
 def _write_atomic(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -141,68 +141,68 @@ def _export_copy(store: Path) -> bytes:
         return out.read_bytes()
 
 
+def _ids_digest(payload: bytes) -> str:
+    ids = sorted(e["id"] for e in json.loads(payload)["episodes"])
+    return hashlib.sha256(json.dumps(ids).encode()).hexdigest()
+
+
 def push() -> int:
     store = _store()
     if not store.is_file():
         print(f"anneal-sync: no store at {store}")
         return 0
     payload = _export_copy(store)
-    digest = hashlib.sha256(
-        json.dumps(sorted(e["id"] for e in json.loads(payload)["episodes"])).encode()
-    ).hexdigest()
-    state = _state()
-    if state.is_file() and state.read_text().strip() == digest:
+    out = _sync_dir() / f"{_hostname()}.json"
+    if out.is_file() and _ids_digest(out.read_bytes()) == _ids_digest(payload):
         print("anneal-sync: no new episodes since the last push")
-    else:
-        name = f"{_hostname()}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
-        # Written under a dot name and renamed, so the importer never reads half a file.
-        cmd = (
-            f"mkdir -p {REMOTE_INBOX} && cat > {REMOTE_INBOX}/.{name}.part"
-            f" && mv {REMOTE_INBOX}/.{name}.part {REMOTE_INBOX}/{name}"
-        )
-        done = _ssh(cmd, stdin=payload)
-        if done is None or done.returncode != 0:
-            print("anneal-sync: server unreachable, nothing sent")
-            return 0
-        _write_atomic(state, digest.encode())
-        print(f"anneal-sync: sent {name}")
-    for fname in CONTINUITY:
-        got = _ssh(f"cat {REMOTE_LEVAIN}/{fname}")
-        if got is None:
-            return 0
-        if got.returncode == 0:
-            _write_atomic(store.parent / fname, got.stdout)
+        return 0
+    # The temp name starts with a dot, so the importer never reads half a file.
+    tmp = out.with_name(f".{out.name}.tmp")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_bytes(payload)
+    tmp.replace(out)
+    print(f"anneal-sync: wrote {out}")
     return 0
 
 
-def import_inbox() -> int:
-    inbox = _inbox()
-    waiting = sorted(p for p in inbox.glob("*.json") if not p.name.startswith("."))
-    if not waiting:
+def import_sync() -> int:
+    own = _hostname()
+    pending = []
+    for path in sorted(_sync_dir().glob("*.json")):
+        if path.name.startswith(".") or path.stem == own:
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        mark = _state() / f"imported-{path.stem}"
+        if not (mark.is_file() and mark.read_text().strip() == digest):
+            pending.append((path, mark, digest))
+    if not pending:
         return 0
     store = _store()
     # ponytail: a serve starting between this scan and the import is not caught;
     # a lock the server's serve would have to honour is the upgrade.
     held = holders(store)
     if held:
-        print(f"anneal-sync: store held by pid {held}, {len(waiting)} file(s) wait")
+        print(f"anneal-sync: store held by pid {held}, {len(pending)} file(s) wait")
         return 0
-    (inbox / "done").mkdir(exist_ok=True)
-    for path in waiting:
+    for path, mark, digest in pending:
         done = subprocess.run(  # noqa: S603
             [find_cli(), "--db", str(store), "import", str(path)],
             capture_output=True, text=True, timeout=120,
         )
         if done.returncode != 0:
-            print(f"anneal-sync: import of {path.name} failed, kept: {done.stderr.strip()}")
+            print(f"anneal-sync: import of {path.name} failed, retried next run: {done.stderr.strip()}")
             continue
-        path.replace(inbox / "done" / path.name)
+        _write_atomic(mark, digest.encode())
         print(f"anneal-sync: {path.name}: {done.stdout.strip().splitlines()[-1]}")
     return 0
 
 
 def main(argv: list[str]) -> int:
-    on_server = _hostname() == SERVER_HOST
+    server = server_host()
+    if not server:
+        print("anneal-sync: no server set ([anneal_sync] server_host in dream.local.toml), nothing to do")
+        return 0
+    on_server = _hostname() == server
     cmd = argv[0] if argv else ("import" if on_server else "push")
     if cmd == "push" and on_server:
         print("anneal-sync: refusing to push from the server")
@@ -213,7 +213,7 @@ def main(argv: list[str]) -> int:
     if cmd not in ("push", "import"):
         print("usage: anneal_sync.py [push|import]", file=sys.stderr)
         return 2
-    return push() if cmd == "push" else import_inbox()
+    return push() if cmd == "push" else import_sync()
 
 
 if __name__ == "__main__":

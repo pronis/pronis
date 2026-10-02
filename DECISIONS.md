@@ -3322,15 +3322,18 @@ write by that server lands in a deleted inode with no error.
 
 **The server holds the one store and is the only box that wraps; the client
 never wraps.** The client records offline, and the `anneal-sync` idle job
-exports a plain-file copy of its store (`memory.db` plus `-wal`) and ships the
-export to the server's inbox over ssh; the server's continuity is copied down,
-never up. The server runs `anneal-memory import` only when no process holds its
-`memory.db` (found by `/proc/*/fd` link targets), and otherwise leaves the files
-in the inbox. Export runs on a copy because the client's own store may have a
+exports a plain-file copy of its store (`memory.db` plus `-wal`) to
+`~/.levain/sync/<hostname>.json`, a file only the client writes, which the
+`dot-levain` Syncthing folder carries to the server. The server runs
+`anneal-memory import` on a changed file only when no process holds its
+`memory.db` (found by `/proc/*/fd` link targets), and otherwise waits. Continuity
+has one writer, the server, so Syncthing carries `memory.continuity.md` and its
+`.meta.json` down like any single-writer file; the audit log stays excluded,
+because recording an episode writes it on both boxes. Export runs on a copy because the client's own store may have a
 live `serve` too, and even a read opens SQLite on it. Import preserves episode
 ids and skips repeats, so a re-sent file is harmless.
 
-**Rejected.** Syncing the `.db` with Syncthing (copies the file without its WAL
+**Rejected.** Shipping the export over ssh (the first build, same day: the client runs no ssh server, and Syncthing already connects the two boxes), syncing the `.db` with Syncthing (copies the file without its WAL
 or pairs mismatched halves), and a client that wraps its own continuity and
 merges (import carries no associations, continuity or wrap history, so two
 wrappers would diverge).
