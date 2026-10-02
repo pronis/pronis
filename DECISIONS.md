@@ -3309,3 +3309,36 @@ endpoint is listening.
 
 **Who:** the owner, 2026-09-30: "option 1, lamma isn't needed for the
 notifications or anything", then "do 1" for socket activation.
+
+## D.64 — The server wraps; the client's episodes reach it by export, never by opening a live store
+
+**Date:** 2026-10-02 · **Files:** `background/anneal_sync.py`,
+`background/test_anneal_sync.py`, `background/jobs.toml`, `background/README.md`
+
+Two laptops each write anneal episodes, and the live SQLite store cannot be
+synced as a file (Syncthing already excludes it). An `anneal-memory serve` holds
+the store, and any other process opening it unlinks its WAL, so every later
+write by that server lands in a deleted inode with no error.
+
+**The server holds the one store and is the only box that wraps; the client
+never wraps.** The client records offline, and the `anneal-sync` idle job
+exports a plain-file copy of its store (`memory.db` plus `-wal`) and ships the
+export to the server's inbox over ssh; the server's continuity is copied down,
+never up. The server runs `anneal-memory import` only when no process holds its
+`memory.db` (found by `/proc/*/fd` link targets), and otherwise leaves the files
+in the inbox. Export runs on a copy because the client's own store may have a
+live `serve` too, and even a read opens SQLite on it. Import preserves episode
+ids and skips repeats, so a re-sent file is harmless.
+
+**Rejected.** Syncing the `.db` with Syncthing (copies the file without its WAL
+or pairs mismatched halves), and a client that wraps its own continuity and
+merges (import carries no associations, continuity or wrap history, so two
+wrappers would diverge).
+
+**Not covered.** A `serve` starting between the holder scan and the import is
+not caught. Episodes flow client to server only; the server's episodes are not
+copied to the client. The job is registered once, not twice, since the runner
+passes no arguments and the script picks its half by hostname.
+
+**Who:** the owner, 2026-10-02: the server holds the one real store and is the
+only box that wraps.

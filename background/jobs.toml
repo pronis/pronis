@@ -78,3 +78,16 @@ entrypoint = "scripts/prospect.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 min_interval = "1d"
+
+# Episodes the client laptop recorded offline into the server's anneal store (the
+# server wraps; the client never does). One entry serves both boxes: the runner
+# passes no arguments, so the script picks push or import by hostname and the
+# other half refuses. The import half only runs while no `anneal-memory serve`
+# holds the store. Costs no tokens; the floor keeps the inbox from filling.
+[jobs.anneal-sync]
+enabled = false
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/anneal_sync.py"
+trigger = "idle"
+gates = ["afk", "battery"]
+min_interval = "15m"

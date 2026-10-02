@@ -239,6 +239,27 @@ path the job runs and spends nothing every tick. Cost per cell is capped by
 cells, so 90 ticks at up to $2.00 each in the worst case, far less in the
 typical one.
 
+## The anneal sync (`anneal_sync.py`)
+
+The server (the Galaxy Book, tailnet name `hai`) holds the one real anneal-memory
+store and is the only box that wraps. The client laptop records episodes into its
+own local store and the `anneal-sync` job (`jobs.toml`, every 15 minutes, off by
+default) reconciles them. The runner passes an entrypoint no arguments, so one
+entry covers both boxes: with no subcommand the script runs `push` on the client
+and `import` on the server by hostname, and each half refuses on the other box.
+
+`push` copies `memory.db` and `memory.db-wal` as plain files to a temp dir,
+exports the copy, and writes the export into the server's
+`~/.local/state/anneal-sync/inbox/` over ssh (temp name, then rename). It then
+pulls the server's `memory.continuity.md` and `.meta.json` down; continuity never
+goes up. An unreachable server is a no-op that exits 0. `import` runs
+`anneal-memory import` on each inbox file only while no process holds the live
+`memory.db` (a scan of `/proc/*/fd` links), then moves it to `inbox/done/`; with
+a holder the files wait. Import carries episodes only, ids preserved and repeats
+skipped, never associations, continuity or wrap history. Config comes from the
+`ANNEAL_SYNC_*` env vars listed in the module docstring; `test_anneal_sync.py`
+drives it with a fake ssh. See D.64.
+
 ## The snapshot (`observe.py`)
 
 The cockpit could only ever draw what arrived over its socket, so with the
