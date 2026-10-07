@@ -50,9 +50,25 @@ def test_the_gateway_start_and_status_checks_never_reach_the_engine():
     assert gateway.health_url == gate
 
 
+def _setting(unit: str, pattern: str) -> int:
+    found = re.search(pattern, read(unit))
+    assert found, f"{unit} no longer matches {pattern}"
+    return int(found.group(1))
+
+
 def test_the_gateway_gate_outlasts_jarvis_waiting_for_a_cold_model():
-    """jarvis waits up to 60 s for the pinned engine before binding :8000, because a
-    cold load holds its first probe ~20 s; a shorter gate failed every cold start and
-    only the Restart= retry got through (2026-10-07, D.66)."""
-    secs = int(re.search(r"wait-healthy\.sh \S+ (\d+)", read("hai-gateway.service")).group(1))
-    assert 60 < secs < 90  # above the engine wait, under systemd's default start timeout
+    """jarvis waits for the pinned engine before binding :8000, because a cold load
+    holds its first probe; a gate shorter than that wait failed every cold start and
+    only the Restart= retry got through (2026-10-07, D.66). The start timeout must
+    outlast the gate, or systemd ends the start first (D.72)."""
+    engine_wait = _setting("hai-gateway.service", r"OPENJARVIS_ENGINE_WAIT_S=(\d+)")
+    gate = _setting("hai-gateway.service", r"wait-healthy\.sh \S+ (\d+)")
+    timeout = _setting("hai-gateway.service", r"TimeoutStartSec=(\d+)")
+    assert engine_wait < gate < timeout
+
+
+def test_the_model_gets_its_cold_load_inside_the_start_timeout():
+    """A cold load took over 60 s on a busy box (2026-10-07, D.72)."""
+    gate = _setting("hai-llama-server.service", r"wait-healthy\.sh \S+ (\d+)")
+    timeout = _setting("hai-llama-server.service", r"TimeoutStartSec=(\d+)")
+    assert 60 < gate < timeout

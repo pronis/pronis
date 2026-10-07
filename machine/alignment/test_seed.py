@@ -50,7 +50,7 @@ def test_extract_section_missing_heading_raises():
 
 
 def test_extract_section_matches_the_source_lines_verbatim():
-    quotes = seed.extract_section(seed.VOICE_SKILL, seed.VOICE_SKILL_DISPLAY, "Voice traits")
+    quotes = seed.extract_section(seed.VOICE_SKILL, seed.VOICE_SKILL_DISPLAY, seed.VOICE_SECTION)
     lines = seed.VOICE_SKILL.read_text(encoding="utf-8").splitlines()
     for quote in quotes:
         assert lines[quote.line - 1].strip() == quote.text

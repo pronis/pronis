@@ -63,9 +63,13 @@ Environment=OPENJARVIS_TOKEN_DIR=%h/.config/hai/tokens
 ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$HAI_SECRET"; exec %h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
 # /livez, not /health: /health asks the engine, and the engine's first connection
 # starts the chat model (D.63), so the gate would load it at every login (D.66).
-# 75 s: jarvis waits up to 60 s for the pinned engine's cold load before it binds
-# :8000 (OPENJARVIS_ENGINE_WAIT_S), and the unit's 90 s start timeout bounds both.
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:8000/livez 75 strict
+# 195 s: jarvis waits up to 180 s for the pinned engine's cold load before it
+# binds :8000, and TimeoutStartSec bounds both. A cold load under a busy box took
+# over 60 s (2026-10-07, load average 12-15), and the old 60 s wait failed every
+# such start, leaving the retry to succeed.
+Environment=OPENJARVIS_ENGINE_WAIT_S=180
+TimeoutStartSec=240
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:8000/livez 195 strict
 Restart=on-failure
 RestartSec=2
 

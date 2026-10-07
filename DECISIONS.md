@@ -3772,10 +3772,25 @@ facts, with no trace of either fact 75 seconds later. The model replied "I have
 remembered" without calling the tool, the D.69 text-only claim. So the
 extractor's gate is proven live, and `remember`'s refusal only by tests.
 
-**Found, not changed.** On an engine restart while the chat model is asleep,
-`hai-llama-server` took more than 60 s to load the model at load average 12–15,
-so its `wait-healthy.sh … 60` check failed the first start and systemd's retry
-succeeded (20:42–20:44). It happened twice today.
+**Start waits raised (owner's go-ahead, same day).** On an engine restart
+while the chat model was unloaded, `hai-llama-server` took more than 60 s to load
+it at load average 12–15. Its `wait-healthy.sh … 60` check failed the first
+start, and so did the engine's own 60 s discovery wait ("No inference engine
+available"); both retries succeeded (20:42–20:44, twice that day). The units now
+allow 180 s for each: `hai-llama-server.service` waits 180 s under
+`TimeoutStartSec=210`, and `hai-gateway.service` sets
+`OPENJARVIS_ENGINE_WAIT_S=180`, waits 195 s and has `TimeoutStartSec=240`
+(systemd's default 90 s would end the start first). A cold restart afterwards
+loaded in 43 s with no failure, so a load over 60 s has not yet been seen under
+the new limits.
+
+**The voice seed pointed at a renamed section.** `machine/alignment/seed.py`
+quoted the writing-style skill's "Voice traits", which the skill's 2026-10-02
+rewrite (memoryfield `456a543`) split into "What the AI writes" and "His devices:
+preserve, never produce". The gate's two `test_seed` failures date from then.
+The seed now quotes "What the AI writes" only (`VOICE_SECTION`), the rewrite's
+own intent: the agent never produces the owner's devices. The untracked draft
+`proposals/SEEDING.md` still quotes the old section until it is regenerated.
 
 **Who:** the owner, 2026-10-07: "yeah I don't want it saving stuff from the smoke
 test or test questions from you ever"; then "about the rust tool it should just

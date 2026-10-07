@@ -25,6 +25,10 @@ CLAUDE_MD = Path.home() / ".claude" / "CLAUDE.md"
 CLAUDE_MD_DISPLAY = "~/.claude/CLAUDE.md"
 VOICE_SKILL = Path.home() / ".claude" / "skills" / "personal-writing-style" / "SKILL.md"
 VOICE_SKILL_DISPLAY = "~/.claude/skills/personal-writing-style/SKILL.md"
+#: The skill section the agent's voice is seeded from. Only the rules for what
+#: the AI writes: the owner's own devices, the skill's next section, are kept
+#: when editing his notes but never produced (skill rewrite, 2026-10-02).
+VOICE_SECTION = "What the AI writes"
 
 
 @dataclass(frozen=True)
@@ -92,7 +96,7 @@ def seed_soul_addendum(claude_md: Path = CLAUDE_MD) -> str:
 
 def seed_voice_addendum(skill_md: Path = VOICE_SKILL) -> str:
     """SOUL.md's Voice section addendum: the writing-style skill's own rules."""
-    quotes = extract_section(skill_md, VOICE_SKILL_DISPLAY, "Voice traits")
+    quotes = extract_section(skill_md, VOICE_SKILL_DISPLAY, VOICE_SECTION)
     return seed_addendum(VOICE_SKILL_DISPLAY, quotes)
 
 
@@ -101,6 +105,7 @@ __all__ = [
     "CLAUDE_MD_DISPLAY",
     "VOICE_SKILL",
     "VOICE_SKILL_DISPLAY",
+    "VOICE_SECTION",
     "Quote",
     "extract_section",
     "seed_addendum",

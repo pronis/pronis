@@ -56,7 +56,10 @@ Environment=LLAMA_ARG_ALIAS=hai-local
 # reloads on the next request; /health answers without waking it.
 Environment=LLAMA_SLEEP_ARGS=
 ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_BACKEND_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" $LLAMA_SLEEP_ARGS'
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_BACKEND_PORT}/health 60 strict
+# 180 s: loading the model took over 60 s on a busy box (2026-10-07). The
+# start timeout must outlast this wait, or systemd kills the start first.
+TimeoutStartSec=210
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_BACKEND_PORT}/health 180 strict
 Restart=on-failure
 RestartSec=2
 
