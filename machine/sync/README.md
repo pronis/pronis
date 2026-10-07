@@ -53,13 +53,18 @@ question. Those paths are listed in `RUNS` in `git_sync.py`, together with each
 unit's own file under `machine/boot/units/`. Changes to docs and tests never
 count.
 
-Three things can hold a restart back:
+Four things can hold a restart back:
 
 - A unit that is not running stays stopped. It uses `try-restart`, never
   `start`.
 - A changed `uv.lock` first runs `uv sync --locked --inexact` in that checkout.
   If the sync fails, the unit stays on its old code, which is still consistent,
   and a notice goes out.
+- The engine's compiled Rust extension is rebuilt (`maturin develop --uv
+  --release`) whenever `EvolveJarvis/.venv/.hai-rust-build` does not name the
+  checked-out `rust/` tree, so a box catches up even when the Rust change
+  arrived before this check existed. A failed build blocks the restart the same
+  way.
 - When a coding run (`omp` or `claude`) is live inside the unit's cgroup, the
   restart waits for a later tick, because restarting would kill that run.
 

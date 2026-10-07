@@ -64,6 +64,9 @@ class Key:
     `check` is the key whose presence answers "is it there"; without one, the
     table itself is the test. `contains` narrows that to a value holding a
     substring — the proxy is present only when the host names its port.
+    `includes` makes a list setting count as present only while it holds every
+    one of those items; adding it then appends the absent ones and keeps the
+    owner's own, so a tool introduced later reaches a box installed earlier.
     A whole table is checked by its `enabled` key rather than by existing: a
     `[channel.identity]` makes `channel` exist, and ticking `sandboxed` alone
     makes `security.approval_policy` exist, with nothing else in either.
@@ -75,6 +78,7 @@ class Key:
     why: str
     check: str | None = None
     contains: str = ""
+    includes: tuple[str, ...] = ()
 
 
 def keys(dial: Dial) -> tuple[Key, ...]:
@@ -85,7 +89,9 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "the engine still talks to its own default, not hai-context",
             check="host", contains="18701"),
         Key("tools", "tools", {"enabled": ENABLED_TOOLS},
-            "research, notify and code are registered but never offered to the agent"),
+            "some of research, notify, code and remember are registered but never "
+            "offered to the agent",
+            check="enabled", includes=tuple(json.loads(ENABLED_TOOLS))),
         Key("plugins", "plugins", {"modules": PLUGIN_MODULES},
             "no sidecar registers with the engine"),
         Key("channel", "channel", {"enabled": "true", "default_channel": '"senses"'},
@@ -114,6 +120,9 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             check="policy_write_principals"),
         Key("memory_wrap_principals", "security", {"memory_wrap_principals": '["scheduler"]'},
             "the dream tick cannot land its anneal wrap", check="memory_wrap_principals"),
+        Key("memory_write_principals", "security", {"memory_write_principals": '["surface"]'},
+            "every caller's chats write long-term facts, test runs included",
+            check="memory_write_principals"),
         Key("sandboxed", "security.approval_policy", {"sandboxed": f'"{bars.sandboxed}"'},
             "the coder lane's sandboxed runs ask you about every call",
             check="sandboxed"),
@@ -177,7 +186,26 @@ def missing(text: str, dial: Dial) -> list[Key]:
             key.check not in table or key.contains not in str(table[key.check])
         ):
             absent.append(key)
+        elif key.includes and not set(key.includes) <= set(_held(table[key.check])):
+            absent.append(key)
     return absent
+
+
+def _held(value: object) -> list:
+    return list(value) if isinstance(value, list) else []
+
+
+def _value_end(lines: list[str], start: int) -> int:
+    """The last line of the setting that begins at `start`: a multi-line array
+    runs until its brackets close. Strings holding brackets would miscount;
+    `apply` re-parses the result and refuses to write one that broke."""
+    depth = 0
+    for i in range(start, len(lines)):
+        code = lines[i].split("#", 1)[0]
+        depth += code.count("[") - code.count("]")
+        if depth <= 0:
+            return i
+    return start
 
 
 def _header(table: str) -> re.Pattern[str]:
@@ -191,8 +219,12 @@ def add(text: str, key: Key, stamp: str) -> str:
     lines = text.splitlines()
     head = next((i for i, line in enumerate(lines) if _header(key.table).match(line)), None)
     comment = f"# {stamp}: without this, {key.why}."
+    values = dict(key.lines)
+    if key.includes:
+        held = _held((_table(_parse(text), key.table) or {}).get(key.check))
+        values[key.check] = json.dumps(held + [i for i in key.includes if i not in held])
     if head is None:
-        block = ["", comment, f"[{key.table}]", *(f"{k} = {v}" for k, v in key.lines.items())]
+        block = ["", comment, f"[{key.table}]", *(f"{k} = {v}" for k, v in values.items())]
         return "\n".join(lines + block) + "\n"
     end = next((i for i in range(head + 1, len(lines)) if lines[i].lstrip().startswith("[")),
                len(lines))
@@ -201,13 +233,16 @@ def add(text: str, key: Key, stamp: str) -> str:
         if lines[i].strip() and not lines[i].lstrip().startswith("#"):
             last = i
     inserted = [comment]
-    for name, value in key.lines.items():
+    for name, value in values.items():
         setting = re.compile(rf"^{re.escape(name)}[ \t]*=")
         found = next((i for i in range(head + 1, end) if setting.match(lines[i])), None)
         if found is None:
             inserted.append(f"{name} = {value}")
         else:
-            lines[found] = f"{name} = {value}"
+            stop = _value_end(lines, found)
+            lines[found:stop + 1] = [f"{name} = {value}"]
+            end -= stop - found
+            last -= stop - found if last >= stop else 0
     if len(inserted) > 1:
         lines[last + 1:last + 1] = inserted
     return "\n".join(lines) + "\n"

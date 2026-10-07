@@ -38,6 +38,7 @@ require_auth = true
 policy_decide_endpoint = true
 policy_write_principals = ["cockpit"]
 memory_wrap_principals = ["scheduler"]
+memory_write_principals = ["surface"]
 
 [security.approval_policy]
 enabled = true
@@ -51,7 +52,7 @@ enabled = true
 context = "autonomous"
 
 [tools]
-enabled = ["think"]
+enabled = ["think", "calculator", "web_search", "research", "notify", "code", "remember"]
 [plugins]
 modules = []
 [channel]
@@ -142,3 +143,36 @@ def test_the_values_are_install_sh_s_own():
         found = re.search(rf"""^{name}=(["'])(.+)\1$""", text, re.MULTILINE)
         assert found, f"install.sh no longer sets {name} on one line — this pin reads nothing"
         assert found.group(2) == getattr(engine_config, name), name
+
+
+#: A box installed before `remember` existed, with the owner's own tool added
+#: and the list spread over lines the way a hand edit leaves it.
+OLD_TOOLS = """\
+[tools]
+enabled = [
+    "think",
+    "my_own_tool",  # the owner's
+]
+
+[plugins]
+modules = []
+"""
+
+
+def test_a_tool_introduced_later_is_missing_and_merged_in(tmp_path):
+    assert "tools" in [k.id for k in engine_config.missing(OLD_TOOLS, Dial.PARTNER)]
+    config = tmp_path / "config.toml"
+    config.write_text(OLD_TOOLS)
+    engine_config.apply(["tools"], path=config, dial=Dial.PARTNER, now=NOW)
+
+    parsed = tomllib.loads(config.read_text())
+    enabled = parsed["tools"]["enabled"]
+    assert enabled[:2] == ["think", "my_own_tool"]
+    assert set(enabled) == {"my_own_tool", *engine_config.json.loads(engine_config.ENABLED_TOOLS)}
+    assert parsed["plugins"] == {"modules": []}
+    assert "tools" not in [k.id for k in engine_config.missing(config.read_text(), Dial.PARTNER)]
+
+
+def test_memory_writes_are_limited_to_the_cockpit():
+    text = BEFORE_SANDBOXED.replace('memory_write_principals = ["surface"]\n', "")
+    assert "memory_write_principals" in [k.id for k in engine_config.missing(text, Dial.PARTNER)]

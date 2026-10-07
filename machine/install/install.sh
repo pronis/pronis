@@ -263,6 +263,9 @@ for entry in $REPO_LIST; do
   # re-sync without the extras above and drop pytest.
   if [ "$name" = EvolveJarvis ]; then
     run "cd $dir && PATH=$CARGO_BIN:\$PATH $UV run --no-sync maturin develop --release -m rust/crates/openjarvis-python/Cargo.toml"
+    # git_sync rebuilds whenever this stamp differs from the checked-out rust/;
+    # without one it rebuilds once more, so failing to write it is harmless.
+    run "git -C $dir rev-parse HEAD:rust > $dir/.venv/.hai-rust-build 2>/dev/null || true"
   fi
 done
 

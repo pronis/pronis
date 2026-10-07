@@ -421,6 +421,62 @@ def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restar
     assert git_sync.notice_reason(reports[0]) == "deps-failed"
 
 
+def engine_checkout(root: Path) -> Path:
+    """The engine's checkout, committed before the units started like the rest."""
+    repo = root / "EvolveJarvis"
+    (repo / "src").mkdir(parents=True)
+    run(repo, "init", "--quiet", "--initial-branch=main")
+    run(repo, "config", "user.email", "t@example.invalid")
+    run(repo, "config", "user.name", "Test")
+    (repo / "src" / "code.py").write_text("one\n")
+    run(repo, "add", "src")
+    run(repo, "commit", "--quiet", "-m", "one")
+    backdate(repo)
+    (repo / ".venv").mkdir()
+    return repo
+
+
+def test_a_rust_change_rebuilds_the_extension_before_the_restart(
+        composition, no_real_units, monkeypatch):
+    built: list[str] = []
+    monkeypatch.setattr(git_sync, "_rust_build", lambda repo: built.append(repo.name) or True)
+    change(engine_checkout(composition), "rust/crates/openjarvis-core/src/lib.rs")
+
+    git_sync.restart_stale(composition)
+
+    assert built == ["EvolveJarvis"]
+    assert restarted(no_real_units) == ["hai-gateway.service"]
+
+
+def test_a_build_older_than_the_unit_start_is_still_caught_up(
+        composition, no_real_units, monkeypatch):
+    """The Rust change landed before the engine last started, as on a box that
+    pulled it before this check existed: only the stamp knows the build is old."""
+    repo = engine_checkout(composition)
+    change(repo, "rust/lib.rs")
+    backdate(repo)
+    built: list[str] = []
+    monkeypatch.setattr(git_sync, "_rust_build", lambda repo: built.append(repo.name) or True)
+
+    git_sync.restart_stale(composition)
+    assert built == ["EvolveJarvis"]
+
+    (repo / git_sync.RUST_STAMP).write_text(git_sync._rust_tree(repo) + "\n")
+    no_real_units.clear()
+    assert git_sync.restart_stale(composition) == []
+
+
+def test_a_failed_rust_build_leaves_the_engine_on_its_old_build(
+        composition, no_real_units, monkeypatch):
+    monkeypatch.setattr(git_sync, "_rust_build", lambda repo: False)
+    change(engine_checkout(composition), "rust/crates/openjarvis-core/src/lib.rs")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert restarted(no_real_units) == []
+    assert any("hai-gateway" in r and "not synced" in r for r in reports)
+
+
 def test_dry_run_restarts_nothing(composition, no_real_units):
     change(composition / "hai-context", "src/code.py")
 

@@ -336,6 +336,9 @@ def security_toml(dial: Dial) -> str:
     and a gate the gated agent can loosen with its own token is not a gate.
     `memory_wrap_principals` is its sibling for the anneal wrap: only the dream
     tick (`scheduler`) may land one through the engine (D.10).
+    `memory_write_principals` names whose chats may write long-term facts:
+    only the cockpit's (`surface`), so a smoke test or an eval run under its
+    own token never becomes a standing prompt line (D.72).
 
     `sink_policy_asks` is the other loosening, and the owner's own call
     (D.14): upstream refuses a sink-policy hit outright, and here it becomes a
@@ -355,6 +358,7 @@ def security_toml(dial: Dial) -> str:
         "policy_decide_endpoint = true\n"
         'policy_write_principals = ["cockpit"]\n'
         'memory_wrap_principals = ["scheduler"]\n'
+        'memory_write_principals = ["surface"]\n'
         "\n"
         "[security.approval_policy]\n"
         "enabled = true\n"

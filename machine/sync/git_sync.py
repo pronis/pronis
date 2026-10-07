@@ -183,6 +183,16 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
 EXTRAS = {"EvolveJarvis": ("--extra", "server")}
 
+#: The engine's compiled extension, restated from install.sh's step 3. `uv sync`
+#: never rebuilds it, so a change under `rust/` would otherwise leave the old
+#: build loaded on every box but the one that compiled it by hand.
+RUST_CRATE = "rust/crates/openjarvis-python/Cargo.toml"
+#: The `rust/` tree the installed build was compiled from, written after each
+#: build. A mismatch is what makes the build stale — not a change since the unit
+#: started — so a box that pulled Rust changes before this check existed, or
+#: whose last build failed, is still caught up.
+RUST_STAMP = ".venv/.hai-rust-build"
+
 #: A process in a unit's cgroup that means a restart would kill work in flight:
 #: a coding run the gateway's `code` tool started. The restart waits a tick.
 BUSY_PROGRAMS = ("omp", "claude")
@@ -242,7 +252,8 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
 
     A lock file among the changes runs `uv sync --locked --inexact` in that
     checkout first (`--inexact` so nothing installed by hand is removed), and a
-    failed sync leaves the unit on its old code rather than restarting it onto
+    change under `rust/` rebuilds the compiled extension after it. A failed sync
+    or build leaves the unit on its old code rather than restarting it onto
     dependencies it does not have.
     """
     stale: dict[str, dict[str, list[str]]] = {}
@@ -257,6 +268,8 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             prefixes = [prefix for n, prefix in present if n == name]
             if changed := changed_since(root / name, started, prefixes):
                 by_repo[name] = changed
+        if unit == "hai-gateway" and _rust_stale(root / "EvolveJarvis"):
+            by_repo.setdefault("EvolveJarvis", []).append("rust/ (build out of date)")
         if by_repo:
             stale[unit] = by_repo
     if not stale:
@@ -275,8 +288,15 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             reports.append(f"{unit}: {what} changed, restart deferred — a coding run is live")
             continue
         for name, paths in by_repo.items():
-            if "uv.lock" in paths and name not in synced:
-                synced[name] = _uv_sync(root / name, EXTRAS.get(name, ()))
+            if name in synced:
+                continue
+            ok = True
+            if "uv.lock" in paths:
+                ok = _uv_sync(root / name, EXTRAS.get(name, ()))
+            if ok and any(p.startswith("rust/") for p in paths):
+                ok = _rust_build(root / name)
+            if "uv.lock" in paths or any(p.startswith("rust/") for p in paths):
+                synced[name] = ok
         unsynced = [n for n in by_repo if synced.get(n) is False]
         if unsynced:
             reports.append(f"{unit}: dependencies not synced in {', '.join(unsynced)}, "
@@ -298,6 +318,42 @@ def _uv_sync(repo: Path, extras: tuple[str, ...]) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.returncode == 0
+
+
+def _rust_tree(repo: Path) -> str | None:
+    try:
+        return git(repo, "rev-parse", "HEAD:rust").strip() or None
+    except (GitError, subprocess.TimeoutExpired):
+        return None
+
+
+def _rust_stale(repo: Path) -> bool:
+    """Whether the engine's compiled extension predates its checked-out `rust/`."""
+    if not (repo / ".venv").is_dir() or (tree := _rust_tree(repo)) is None:
+        return False
+    try:
+        return (repo / RUST_STAMP).read_text().strip() != tree
+    except OSError:
+        return True
+
+
+def _rust_build(repo: Path) -> bool:
+    uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
+    cargo = Path(shutil.which("cargo") or Path.home() / ".cargo" / "bin" / "cargo").parent
+    # A timer's PATH holds neither; without uv on it maturin falls back to pip,
+    # which a uv venv does not have.
+    env = {**os.environ, "PATH": f"{cargo}:{Path(uv).parent}:{os.environ.get('PATH', '')}"}
+    try:
+        done = subprocess.run([uv, "run", "--no-sync", "maturin", "develop", "--uv",
+                               "--release", "-m", RUST_CRATE], cwd=repo, env=env,
+                              capture_output=True, timeout=1800)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if done.returncode != 0:
+        return False
+    if tree := _rust_tree(repo):
+        (repo / RUST_STAMP).write_text(tree + "\n")
+    return True
 
 
 def busy(repo: Path) -> str | None:

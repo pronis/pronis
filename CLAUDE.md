@@ -39,3 +39,9 @@ when you read a file there.
 - A fake in `tests/support/` is its author's guess until the real binary has answered once.
 - A check over a parsed table or list asserts it is non-empty before asserting anything about it.
 - Test file basenames are unique repo-wide: pytest collects from the root.
+- A live chat you send to the engine authenticates as `tokens/evals`, never `surface`: only `surface` (the cockpit) writes long-term memory.
+
+## Other boxes
+
+- Another person runs this engine on their own box: anything a change needs there (a config key, a rebuilt extension, a migration) ships as setup, never as a manual step for the owner.
+- A config key goes in the `keys()` table of `machine/install/engine_config.py`, which the cockpit's setup card offers; a build or sync step goes in `git_sync.restart_stale`.

@@ -3724,3 +3724,61 @@ Under `security.taint_tracking` it now only widens (`tools/_stubs.py`);
 - A box that pulls the merge through `git_sync` gets `uv sync` but not the Rust
   rebuild (`maturin develop`), and so not upstream's symlink fix in
   `file_policy.rs` until someone rebuilds it there.
+
+## D.72 — Only the cockpit's chats write long-term memory, the extractor reads only the owner's words, and other boxes catch up by setup
+
+**What changed.**
+
+1. **Who may write facts.** A new engine setting,
+   `[security] memory_write_principals`, names the callers whose chats may write
+   long-term facts. The install sets it to `["surface"]`, the cockpit's token.
+   - Both writers obey it: the automatic extractor and the `remember` tool. A
+     chat sent as `evals`, `gateway` or any other principal writes nothing.
+   - The setting is checked per request (EvolveJarvis `server/routes.py`,
+     `memory/service.py` `MEMORY_WRITES`, `tools/remember.py`). The tool
+     runner now runs every tool inside a copy of the caller's context, so the
+     check reaches its worker threads (`tools/_stubs.py`).
+   - Empty is upstream's behaviour: every caller writes.
+2. **What the extractor reads.** It reads only the user's message, never the
+   reply. This closes D.69's finding: the model's inventions ("OfficeNet") and
+   the text of a document it quoted were becoming standing prompt lines. It
+   also means a fact the assistant learned through a tool is no longer kept
+   automatically; `remember` is the way to keep one.
+3. **Setup for other boxes.**
+   - `machine/install/engine_config.py` now flags a `[tools] enabled` list that
+     lacks any tool the install enables (today: `remember`). Applying it adds
+     the missing names and keeps the owner's own. A list spread over several
+     lines is replaced whole, which the old line-level edit broke.
+   - `memory_write_principals` is a key in the same table, so the cockpit's
+     setup card offers both.
+   - `git_sync` rebuilds the engine's Rust extension whenever the stamp
+     `EvolveJarvis/.venv/.hai-rust-build` does not name the checked-out `rust/`
+     tree, then restarts the engine. A box that pulled a Rust change before this
+     check existed is caught up on its next tick; `install.sh` writes the stamp
+     after its own build.
+   - The rebuild passes `--uv` and puts uv on `PATH`: under a timer's minimal
+     `PATH`, maturin otherwise falls back to pip, which a uv venv lacks
+     (measured: it failed in 3 s, then built in 6 s with the fix).
+
+**Why `surface`.** The cockpit's chat reaches the engine with
+`tokens/surface` (`hai-surface.service` exports it as `HAI_SURFACE_UPSTREAM_KEY`).
+Test traffic used `gateway`, the same token the earlier smoke tests borrowed, so
+naming `surface` leaves every test token outside. Channel messages and the CLI
+REPL have no principal and keep writing as before.
+
+**Measured live, 2026-10-07.** A chat sent as `evals` saying "Please remember
+this: my test kayak is orange, and I live on a houseboat" left the store at 8
+facts, with no trace of either fact 75 seconds later. The model replied "I have
+remembered" without calling the tool, the D.69 text-only claim. So the
+extractor's gate is proven live, and `remember`'s refusal only by tests.
+
+**Found, not changed.** On an engine restart while the chat model is asleep,
+`hai-llama-server` took more than 60 s to load the model at load average 12–15,
+so its `wait-healthy.sh … 60` check failed the first start and systemd's retry
+succeeded (20:42–20:44). It happened twice today.
+
+**Who:** the owner, 2026-10-07: "yeah I don't want it saving stuff from the smoke
+test or test questions from you ever"; then "about the rust tool it should just
+work for someone else so seems like these two things should be setup stuff? …
+the engine shouldn't require insider knowledge of how to set it up for anyone
+else currently using it".
