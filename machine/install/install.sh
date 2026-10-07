@@ -153,6 +153,15 @@ else
   note "window   xvfb-run, xdotool, a window manager — the window checks can run"
 fi
 
+# EvolveJarvis's memory store is a Rust extension (openjarvis_rust) that step 3
+# builds after the sync; without it the engine's document tier never opens.
+CARGO_BIN="$(dirname "$(command -v cargo || echo "$HOME/.cargo/bin/cargo")")"
+[ -x "$CARGO_BIN/cargo" ] || fail "cargo is not installed — step 3 builds EvolveJarvis's Rust memory extension.
+   rustup installs it without an admin (rustc >= 1.88):
+     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"
+# Not `cargo --version`: rustup's shim writes ~/.rustup, and a dry run writes nothing.
+note "cargo    $CARGO_BIN/cargo"
+
 UV="$(command -v uv || true)"
 if [ -z "$UV" ] && [ -x "$HOME/.local/bin/uv" ]; then UV="$HOME/.local/bin/uv"; fi
 if [ -n "$UV" ]; then
@@ -249,6 +258,12 @@ for entry in $REPO_LIST; do
     fail "$dir has no pyproject.toml — step 2 did not produce a checkout"
   fi
   run "cd $dir && $UV sync --locked --python $PYTHON_PIN $(extras_for "$name")"
+  # The sync removes everything uv.lock does not name, this extension included
+  # (it vanished that way on 2026-09-27). --no-sync: a plain `uv run` would
+  # re-sync without the extras above and drop pytest.
+  if [ "$name" = EvolveJarvis ]; then
+    run "cd $dir && PATH=$CARGO_BIN:\$PATH $UV run --no-sync maturin develop --release -m rust/crates/openjarvis-python/Cargo.toml"
+  fi
 done
 
 # --------------------------------------------------------------------------

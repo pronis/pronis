@@ -3516,3 +3516,46 @@ socket. The cockpit shows no device preference; the drop-in is the preference.
 **Who:** the owner, 2026-10-07: "idle stop makes sense, but I do prefer loading it on
 CPU and it being a preference like that", and "for intel graphics man idk just make it
 smart".
+
+## D.68 — The engine's document tier stays, and the installer rebuilds its Rust store
+
+**What changed.** The `hai` composite's third tier, `sqlite`, is the engine's
+document store: `/v1/memory/index`, `jarvis memory index` and the agent's ingest
+tool chunk files into it, and every turn's context retrieval reads it beside
+memoryfield and anneal. It needs the native `openjarvis_rust` extension, which
+`uv sync` deletes because `uv.lock` does not name it. The venv was re-synced on
+2026-09-27 and the tier had not opened since: `MemoryBackendUnavailable` at every
+gateway start, and the composite ran on two tiers without anyone noticing.
+`machine/install/install.sh` step 3 now runs `maturin develop --release` after
+EvolveJarvis's sync (`uv run --no-sync`, so the extras the sync installed stay),
+and step 1 fails early, with the rustup line, when there is no cargo.
+
+**Why keep it rather than drop it.** Untagged writes are external documents, and
+memoryfield refuses `external_untrusted` text because its pages are read back
+verbatim into prompts and synced to both boxes; routing documents there would
+launder them as `model_inferred`. Dropping the tier would have turned document
+ingest off, and the owner wants it.
+
+**Measured live on 2026-10-07, Nemotron 3 Nano 4B through `hai-local`.** Two
+fictional documents indexed through `/v1/memory/index` (2 chunks). Search returned
+the matching chunk at composite position 2 for three phrasings and never returned
+the unrelated one. Asked in a fresh chat, the model answered the launch date,
+place and lead correctly, computed the field-testing share (42.86 %) correctly,
+and said it did not know a fact the document did not hold. The test data was
+deleted afterwards.
+
+**Found on the way, not changed (owner's call).**
+- The agent has no memory tool (`[tools] enabled` names none). Asked to "remember"
+  something, it said it had saved it and wrote nothing to any tier.
+- What made the recall work anyway is the engine's automatic fact extraction:
+  every turn's facts go to `~/.openjarvis/memory_facts.jsonl` (`trust: "auto"`) and
+  return in every later system prompt. It also extracted facts from the indexed
+  document, so retrieved outside text becomes a standing prompt line with no
+  provenance. It holds junk ("alive", "pong") and duplicates, and an old
+  "Tool path live" entry once made Nemotron answer with a literal
+  `notify(title='Tool path live')`.
+- memoryfield always contributes its nearest page, however unrelated, at
+  composite position 1: semantic search has no relevance floor.
+
+**Who:** the owner, 2026-10-07: "wait document inject? that sounds like a useful
+feature isn't it?", then "sure make it work".

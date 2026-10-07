@@ -57,3 +57,42 @@ def test_missing_cairo_headers_fail_in_step_1_with_the_apt_line(tmp_path: Path) 
     assert "libcairo2-dev libgirepository1.0-dev" in result.stderr
     # Step 1 — nothing was cloned or synced first.
     assert "2/6" not in result.stdout
+
+
+def _dry_run(tmp_path: Path, path: str) -> subprocess.CompletedProcess:
+    home = tmp_path / "home"
+    home.mkdir()
+    env = dict(os.environ, PATH=path, HOME=str(home))
+    for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
+        env.pop(key, None)
+    return subprocess.run(
+        ["sh", str(INSTALL), "--dry-run"], env=env, capture_output=True, text=True, timeout=60
+    )
+
+
+def test_the_rust_memory_extension_is_rebuilt_after_every_engine_sync(tmp_path: Path) -> None:
+    """`uv sync` deletes openjarvis_rust; without the rebuild the document tier
+    never opens (MemoryBackendUnavailable at every gateway start, 2026-09-27)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    cargo = bin_dir / "cargo"
+    cargo.write_text("#!/bin/sh\necho cargo 1.94.1\n")
+    cargo.chmod(0o755)
+    result = _dry_run(tmp_path, f"{bin_dir}:{os.environ['PATH']}")
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    sync = next(i for i, l in enumerate(lines) if "EvolveJarvis" in l and "sync --locked" in l)
+    build = lines[sync + 1]
+    assert "maturin develop --release -m rust/crates/openjarvis-python/Cargo.toml" in build
+    assert "run --no-sync" in build  # a plain `uv run` re-syncs and drops the extras
+    assert f"PATH={bin_dir}:" in build
+
+
+def test_missing_cargo_fails_in_step_1_with_the_rustup_line(tmp_path: Path) -> None:
+    path = ":".join(
+        d for d in os.environ["PATH"].split(":") if not (Path(d) / "cargo").exists()
+    )
+    result = _dry_run(tmp_path, path)
+    assert result.returncode == 1, result.stdout
+    assert "sh.rustup.rs" in result.stderr
+    assert "2/6" not in result.stdout
