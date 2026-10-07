@@ -1,0 +1,13 @@
+[Unit]
+Description=HAI OS embedder endpoint proxy (:18706 -> llama-server)
+# As hai-llama-proxy.service: Requires pulls the embedder up when the socket's first
+# connection starts this, and nothing starts this unit but the socket.
+Requires=hai-llama-embed.service
+After=hai-llama-embed.service
+
+[Service]
+# Empty: never exits. "Load when needed" (install.sh, the cockpit) sets
+# `--exit-idle-time=N` in a sleep.conf drop-in, and the embedder, StopWhenUnneeded, stops
+# with it.
+Environment=LLAMA_PROXY_ARGS=
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:18716

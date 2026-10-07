@@ -3402,3 +3402,55 @@ after five idle minutes.
 **Who:** the owner, 2026-10-07: "I agree with your suggestions but I do want the
 server to restart itself when needed right for the first one just make sure it's
 smartly done".
+
+## D.67 — The embedder picks its own device and stops when idle
+
+**Date:** 2026-10-07 · **Files:** `machine/boot/llama-embed.sh`,
+`machine/boot/units/hai-llama-embed.service`, `hai-llama-embed-proxy.socket`,
+`hai-llama-embed-proxy.service`, `hai.target`, `machine/boot/install.sh`,
+`machine/boot/test_llama_embed.py`, `machine/boot/test_boot_install_sh.py`,
+`machine/boot/test_llama_lazy.py`, `hai-surface/src/hai_surface/models.py`,
+`hai-surface/tests/test_models.py`, `machine/boot/README.md`, `RULES.md`
+
+D.65 kept the embedder off the NVIDIA card with `VK_LOADER_DRIVERS_DISABLE=*nvidia*`
+hardcoded in the shared unit. On a box whose only GPU is NVIDIA that line silently
+forces the embedder onto the CPU, and the embedder still loaded at every login.
+
+**`llama-embed.sh` chooses the device; the unit names none.** `HAI_EMBED_DEVICE` is
+`auto` (default), `integrated`, `discrete` or `cpu`, overridden by a drop-in
+(`Environment=HAI_EMBED_DEVICE=cpu`). `auto` uses the integrated GPU when a discrete
+one exists too, the only GPU when there is one, and the CPU (`--device none -ngl 0`)
+when there is none. It reads `/sys/class/drm/card*/device/{vendor,boot_vga}` and never
+runs `nvidia-smi`, enumerates Vulkan or opens `/dev/nvidia*`, each of which wakes a
+suspended card. "Integrated" is an Intel (`0x8086`) or AMD (`0x1002`) GPU that is also
+the boot display. The chosen vendor's Vulkan driver is the only one the loader is
+given (`VK_LOADER_DRIVERS_SELECT=*intel*`), so another card is never opened; the CPU
+choice loads none (`VK_LOADER_DRIVERS_DISABLE=*`), because `--device none` alone still
+enumerates Vulkan. An unknown value exits 2 rather than reading as `auto`.
+
+**Idle stop is the chat model's pattern (D.63, D.65).** `hai-llama-embed-proxy.socket`
+owns `:18706`, `systemd-socket-proxyd` forwards to the embedder on `:18716`, the proxy
+alone `Requires=` it, and it is `StopWhenUnneeded` with no `[Install]`. `hai.target`
+wants the socket instead of the service. `install.sh` and the cockpit's "load when
+needed" write the proxy's `--exit-idle-time` beside the chat proxy's.
+
+**Measured on the Galaxy Book (Iris Xe + RTX 4050).** `auto` picks the Iris Xe
+(`VK_LOADER_DRIVERS_SELECT=*intel*`, only `renderD128` open). A request after an idle
+stop answers in 1.1 s total. The CPU answered a two-word request in 0.03 s, against 0.27 s on
+the Iris Xe (D.65, 10 tokens).
+
+**Clients.** The only one is `memoryfield.llamacpp_embedder` (`httpx.Client` per call,
+30 s timeout, no keep-alive across calls), plus `haictl status` and `hai-doctor`'s
+`embed endpoint` row, which probe `:18706/health` and so start the embedder.
+
+**Rejected.** Reading Vulkan's own device list (`--list-devices`) to choose: it opens
+the NVIDIA driver. Telling an AMD APU from an AMD card by vendor alone: not possible, so
+a desktop whose discrete GPU is the boot display counts as having no integrated GPU and
+`auto` leaves both visible.
+
+**Not covered.** `haictl down` still stops only `hai-llama-embed.service`, not its
+socket. The cockpit shows no device preference; the drop-in is the preference.
+
+**Who:** the owner, 2026-10-07: "idle stop makes sense, but I do prefer loading it on
+CPU and it being a preference like that", and "for intel graphics man idk just make it
+smart".

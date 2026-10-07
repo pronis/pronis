@@ -8,6 +8,10 @@ Description=HAI OS memoryfield embedder (llama.cpp llama-server, --embeddings)
 # --help), which the chat model must not carry (D.42).
 ConditionPathExists=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
 PartOf=hai.target
+# Same as hai-llama-server.service (D.63, D.65): hai-llama-embed-proxy.socket owns :18706
+# and starts this on the first request, the proxy is the only unit requiring it, and it
+# exits after idle (--exit-idle-time), which stops this with it. Nothing wants it at login.
+StopWhenUnneeded=yes
 
 [Service]
 Type=exec
@@ -17,6 +21,8 @@ Type=exec
 # (the chat model) or 11434 (ollama, RULES.md's MultiEngine discovery port).
 Environment=LLAMA_EMBED_MODEL=%h/Documents/models/nomic-embed-text-v1.5.Q8_0.gguf
 Environment=LLAMA_EMBED_PORT=18706
+# llama-server itself listens here; the socket above owns the port callers use.
+Environment=LLAMA_EMBED_BACKEND_PORT=18716
 # 2048 is nomic-embed-text-v1.5's own trained window and asking for more only
 # warns ("n_ctx_seq (8192) > n_ctx_train (2048) -- possible training context
 # overflow"), so this is a ceiling the model sets, not a choice.
@@ -31,22 +37,20 @@ Environment=LLAMA_EMBED_PORT=18706
 # server forces n_batch = n_ubatch when embeddings are on) and -np 1, the same
 # single-slot shape hai-llama-server.service uses.
 Environment=LLAMA_EMBED_CTX_SIZE=2048
-# Same GPU-optional reasoning as hai-llama-server.service: -ngl on a box with
-# no Vulkan device offloads nothing rather than failing.
-Environment=LLAMA_EMBED_NGL=99
-# Never the NVIDIA card: this unit loads at login and an idle llama-server holding the
-# card keeps it out of runtime D3 all day (D.65). The loader skips only the NVIDIA
-# driver, so the embedder runs on the integrated GPU, or the CPU where there is none.
-Environment=VK_LOADER_DRIVERS_DISABLE=*nvidia*
+# Where it runs is machine/boot/llama-embed.sh's choice (D.67), never this unit's: a
+# drop-in setting `Environment=HAI_EMBED_DEVICE=cpu` (or integrated, discrete) overrides
+# it. auto uses the integrated GPU when a discrete one exists too, so the NVIDIA card can
+# stay in runtime D3; the only GPU there is; the CPU where there is none.
+Environment=HAI_EMBED_DEVICE=auto
+Environment=LLAMA_EMBED_BIN=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
 # Empty: never sleeps, and the command line is what any llama.cpp build accepts.
 # The cockpit's "load when needed" sets `--sleep-idle-seconds N` in a sleep.conf
 # drop-in (hai-surface/models.py): the model unloads after N idle seconds and
 # reloads on the next request; /health answers without waking it.
 Environment=LLAMA_SLEEP_ARGS=
-ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_PORT" -c "$LLAMA_EMBED_CTX_SIZE" -b "$LLAMA_EMBED_CTX_SIZE" -ub "$LLAMA_EMBED_CTX_SIZE" -np 1 -ngl "$LLAMA_EMBED_NGL" --embeddings --pooling mean -t "$(nproc)" $LLAMA_SLEEP_ARGS'
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_EMBED_PORT}/health 30 strict
+ExecStart=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/llama-embed.sh
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_EMBED_BACKEND_PORT}/health 30 strict
 Restart=on-failure
 RestartSec=2
 
-[Install]
-WantedBy=hai.target
+# No [Install]: hai-llama-embed-proxy.socket starts this, so it is not wanted at login.

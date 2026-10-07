@@ -33,7 +33,3 @@ def test_the_server_stops_when_the_idle_proxy_exits():
     """A sleeping llama-server still holds the NVIDIA card awake (measured 2026-10-07);
     only a stopped one lets it suspend. The proxy is the only unit requiring the server."""
     assert re.search(r"^StopWhenUnneeded=yes$", read("hai-llama-server.service"), re.M)
-
-
-def test_the_embedder_never_opens_the_nvidia_card():
-    assert re.search(r"^Environment=VK_LOADER_DRIVERS_DISABLE=\*nvidia\*$", read("hai-llama-embed.service"), re.M)

@@ -99,7 +99,8 @@ auto-run or gated on here.
 |---|---|---|---|
 | `hai-llama-proxy.socket` + `.service` | `systemd-socket-proxyd`, starts `hai-llama-server` on the first connection (D.63) | `:18703` | socket state only (a probe would load the model) |
 | `hai-llama-server.service` | `llama-server` (llama.cpp, built per `TIINY.md`), started on demand | `:18713` (internal) | `GET /health` |
-| `hai-llama-embed.service` | a second `llama-server`, `--embeddings` only, on the embedding GGUF — the memoryfield's embedder (D.42) | `:18706` | `GET /health` |
+| `hai-llama-embed-proxy.socket` + `.service` | `systemd-socket-proxyd`, starts `hai-llama-embed` on the first connection and exits after idle (D.67) | `:18706` | `GET /health` (starts the embedder, about 1 s) |
+| `hai-llama-embed.service` | a second `llama-server`, `--embeddings` only, on the embedding GGUF — the memoryfield's embedder (D.42), launched by `llama-embed.sh` on the device `HAI_EMBED_DEVICE` picks: `auto` (the integrated GPU when a discrete one exists too, else the only GPU, else the CPU), `integrated`, `discrete` or `cpu`; set it in a drop-in (`Environment=HAI_EMBED_DEVICE=cpu`) | `:18716` (internal) | `GET /health` |
 | `hai-context.service` | `hai-context` (context proxy) | `:18701` | `GET /healthz` |
 | `hai-gateway.service` | `jarvis serve` (EvolveJarvis) | `:8000` | `GET /health` |
 | `hai-surface.service` | `hai-surface` (AG-UI gateway) | `:18700` | plain reachability (WS-only, no health path) |

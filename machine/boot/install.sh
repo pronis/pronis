@@ -35,19 +35,23 @@ if [ ! -e "$DEST/hai-llama-server.service.d/sleep.conf" ] && [ -x "$LLAMA_BIN" ]
   done
   echo "load when needed: on (the cockpit's model menu turns it off)"
 fi
-# The proxy's idle exit follows the server's choice (D.65), which also carries a box
-# installed before the proxy had one: without it the server never stops when idle.
-if [ ! -e "$DEST/hai-llama-proxy.service.d/sleep.conf" ] \
-    && grep -q -- '--sleep-idle-seconds' "$DEST/hai-llama-server.service.d/sleep.conf" 2>/dev/null; then
-  mkdir -p "$DEST/hai-llama-proxy.service.d"
-  printf '[Service]\n# Written by machine/boot/install.sh: "load when needed" on.\nEnvironment="LLAMA_PROXY_ARGS=--exit-idle-time=300"\n' \
-    > "$DEST/hai-llama-proxy.service.d/sleep.conf"
-fi
+# Each proxy's idle exit follows the server's choice (D.65, D.67), which also carries a box
+# installed before the proxies had one: without it the backends never stop when idle.
+for proxy in hai-llama-proxy.service hai-llama-embed-proxy.service; do
+  if [ ! -e "$DEST/$proxy.d/sleep.conf" ] \
+      && grep -q -- '--sleep-idle-seconds' "$DEST/hai-llama-server.service.d/sleep.conf" 2>/dev/null; then
+    mkdir -p "$DEST/$proxy.d"
+    printf '[Service]\n# Written by machine/boot/install.sh: "load when needed" on.\nEnvironment="LLAMA_PROXY_ARGS=--exit-idle-time=300"\n' \
+      > "$DEST/$proxy.d/sleep.conf"
+  fi
+done
 # D.63: llama-server is started by hai-llama-proxy.socket on the first request.
 # A box that enabled it before keeps a wants-symlink (systemd still follows one
 # after the [Install] section is gone), which would load the model at login.
 # Removed directly: `systemctl disable` on a linked unit deletes its own link.
 rm -f "$DEST/hai.target.wants/hai-llama-server.service"
+# D.67: the same for the embedder, which hai.target used to want directly.
+rm -f "$DEST/hai.target.wants/hai-llama-embed.service"
 systemctl --user daemon-reload
 
 # The desktop's notification name. Two packaged files in /usr/share/dbus-1/

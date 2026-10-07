@@ -1,0 +1,13 @@
+[Unit]
+Description=HAI OS embedder endpoint (:18706), starts the embedder on the first connection
+# Same skip-cleanly condition as hai-llama-embed.service: no binary, no listener.
+ConditionPathExists=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
+PartOf=hai.target
+
+[Socket]
+# The port memoryfield.py's DEFAULT_LLAMACPP_EMBED_URL already names. Only what answers
+# behind it changed: the embedder is not started until something connects (D.67).
+ListenStream=127.0.0.1:18706
+
+[Install]
+WantedBy=hai.target
