@@ -3559,3 +3559,84 @@ deleted afterwards.
 
 **Who:** the owner, 2026-10-07: "wait document inject? that sounds like a useful
 feature isn't it?", then "sure make it work".
+
+## D.69 — memoryfield pages need a relevance floor to reach a prompt, and the agent gets `remember`
+
+**What changed.** Two of D.68's open findings are closed.
+
+1. **The floor.** The memoryfield backend's `retrieve`, the path that feeds an
+   engine turn's context, now drops pages whose cosine is under `MIN_SCORE` (0.60,
+   `HAI_MEMORYFIELD_MIN_SCORE` overrides it) in `hai-context`
+   `src/hai_context/memory/memoryfield.py`. `memory_search` keeps every hit, because
+   the agent calling it sees the scores.
+2. **The tool.** The agent has a `remember` tool (EvolveJarvis
+   `src/openjarvis/tools/remember.py`). It writes into the automatic-memory fact
+   store (`memory_facts.jsonl`), which every later prompt already recalls from. It
+   does not use a second store.
+   - The fact passes the same injection-scanner quarantine as extracted facts.
+   - `remember` is in `EXTERNAL_SINKS`, so a turn that read a web page, a channel
+     message or an MCP result needs an approval before it can write a fact.
+   - `machine/install/install.sh` and `engine_config.py` name it in `[tools] enabled`.
+
+**Why the floor is 0.60.** It was measured on the live 178-page index with
+nomic-embed-text-v1.5, on 2026-10-07:
+
+| Questions | Best cosine |
+|---|---|
+| 14 unrelated questions | 0.524 at most |
+| 9 on-topic questions | 0.680 at least |
+
+The 0.55–0.60 band held vague questions whose pages were mostly the wrong ones.
+Live through `/v1/memory/search` after the change, "hello how are you" and a
+pancake recipe returned nothing, and the caveman and planning questions returned
+their pages. The floor is a property of the embedder, so a different model needs
+it measured again.
+
+**Why the fact store and not `memory_manage`.** `memory_manage` is the engine's
+own tool, but it writes `MEMORY.md`, which would be a second injected memory with
+its own rules. Its `remove` also deletes every line containing the given
+substring.
+
+**Measured live with Nemotron 3 Nano 4B on 2026-10-07.**
+
+| What | Result |
+|---|---|
+| "Remember…" phrasings that made the model call the tool | 3 of 6 (the other 3 got a text-only "I'll remember") |
+| Phrasings the automatic extractor saved anyway | 5 of 6 |
+| Recall of every saved fact, asked in a fresh chat | Correct |
+
+The test facts were removed afterwards.
+
+**Also fixed.** `machine/boot/haictl.py`'s `down` left
+`hai-llama-embed-proxy.socket` listening (D.67 added it, and `STOP_ORDER` did not
+list it). Its status table then probed `:18706/health`, which started the
+embedder again 58 ms after the stop. `haictl` now stops the socket and checks it
+by systemd state, the same way it checks the chat model's socket.
+`test_every_activation_socket_is_stopped_and_never_probed` covers every socket
+unit.
+
+**Found, not changed (the owner's call).**
+- **The extractor saves the model's own inventions.** Asked for a Wi-Fi name
+  it was never told, the model invented "OfficeNet" and claimed it had searched
+  for it and saved it. The automatic extractor then saved `"OfficeNet"` as a
+  fact. It reads the assistant's reply as well as the user's message. So a
+  hallucination, or a document the answer quoted (D.68), becomes a standing
+  prompt line. Extracting from the user's message only would close both. It
+  would also stop the extractor from keeping anything the assistant learned
+  through a tool.
+- **Duplicates.** When `remember` and the extractor both fire, the store gets
+  near-duplicates ("The Lisbon trip starts on November 14." and "Lisbon trip
+  starts on November 14"). Deduplication only catches identical text when case
+  is ignored.
+- **Documents can still request a write.** Document context injected by the
+  memory backend does not taint the lane, so a document can still ask for a
+  `remember` call. The injection scanner is the only guard on that path.
+- **The other box needs a manual edit.** An existing `~/.openjarvis/config.toml`
+  does not get `remember` from a re-install: the `tools` key counts as present,
+  and `engine_config.add` replaces only the first line of a multi-line list. On
+  this box the line was added by hand; the other box needs the same line.
+
+**Who:** the owner, 2026-10-07: "take care of the relevance cutoff of memoryfields,
+very important, and for the agent to be able to remember stuff … that's the memory
+lol that's what should remember stuff?"; then "why is the llama embed.service still
+active after the stop?"

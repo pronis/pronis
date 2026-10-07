@@ -315,7 +315,7 @@ def test_the_written_config_offers_the_composition_its_own_tools(box: dict) -> N
     config = box["home"] / ".openjarvis" / "config.toml"
     loaded = tomllib.loads(config.read_text(encoding="utf-8"))
     enabled = set(loaded["tools"]["enabled"])
-    assert {"research", "notify", "code"} <= enabled
+    assert {"research", "notify", "code", "remember"} <= enabled
     # The engine's own default three are named again rather than inherited: the
     # list replaces them, so leaving them out would silently drop `think`.
     assert {"think", "calculator", "web_search"} <= enabled

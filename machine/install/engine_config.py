@@ -51,7 +51,7 @@ from trust import Dial, budget_for, load_dream  # noqa: E402
 #: install.sh's PROXY, ENABLED_TOOLS and PLUGIN_MODULES. Restated rather than
 #: parsed out of the shell; `test_engine_config.py` holds them together.
 PROXY = "http://127.0.0.1:18701"
-ENABLED_TOOLS = '["think", "calculator", "web_search", "research", "notify", "code"]'
+ENABLED_TOOLS = '["think", "calculator", "web_search", "research", "notify", "code", "remember"]'
 PLUGIN_MODULES = (
     '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
 )
