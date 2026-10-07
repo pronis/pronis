@@ -61,7 +61,9 @@ Environment=OPENJARVIS_TOKEN_DIR=%h/.config/hai/tokens
 # HAI_POLICY_URL itself, so only the bearer has to come from here. No new
 # exposure: the same secret is already in this process's environment above.
 ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$HAI_SECRET"; exec %h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:8000/health 30 strict
+# /livez, not /health: /health asks the engine, and the engine's first connection
+# starts the chat model (D.63), so the gate would load it at every login (D.66).
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:8000/livez 30 strict
 Restart=on-failure
 RestartSec=2
 

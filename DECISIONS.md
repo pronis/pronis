@@ -3403,6 +3403,55 @@ after five idle minutes.
 server to restart itself when needed right for the first one just make sure it's
 smartly done".
 
+## D.66 — The gateway's start gate and `haictl status` ask `/livez`, which never reaches the engine
+
+**Date:** 2026-10-07 · **Files:** `machine/boot/units/hai-gateway.service`,
+`machine/boot/haictl.py`, `machine/boot/test_llama_lazy.py`,
+`EvolveJarvis/src/openjarvis/server/routes.py`,
+`EvolveJarvis/tests/server/test_routes.py`
+
+D.63 moved the chat model's start from login to the first request, and D.65
+stops it again after five idle minutes. Two callers still undid that with a
+probe: the gateway's `ExecStartPost` gate and the `gateway` row of
+`haictl status` both fetched jarvis `/health`, which calls `engine.health()`, a
+`GET /v1/models` through the context proxy to `:18703`, whose socket starts
+`llama-server`. The gate's 30 s also could not outlast a cold load (19.8 s
+measured, up to 40 s), so a restart failed it once and passed only on the
+`Restart=` retry (2026-10-07). D.63's claim that `haictl status` does not load
+the model was true of the `llama-server` row only; the gateway row did.
+
+**jarvis serves `/livez`, a route that answers for the process alone, and both
+callers use it.** It sits outside `/v1/`, so it needs no token, like `/health`.
+`/health` keeps its meaning for every other caller. With this change D.63's
+sentence about `haictl status` is true: the status run leaves the model stopped
+(checked live, server `inactive` for 60 s after it).
+
+**Cost.** The gate and `haictl` no longer prove the engine answers: a gateway
+whose model endpoint is down now reads healthy. `hai-doctor` keeps both rows
+(`/health` is no longer its gateway row, since it takes the URL from the unit,
+and its `model endpoint` row still probes `:18703` and loads the model, as D.63
+accepted).
+
+**Not covered, and it is the larger half.** The gateway still loads the model at
+every start: `jarvis serve -e llamacpp` itself connects to it before it binds
+the port. `cli/serve.py` calls `get_engine` (`engine.health()`, a 2 s probe, so
+the first start with a stopped model fails with "Requested engine 'llamacpp' is
+unavailable" and exits, which is the 08:48:06 line), then `discover_engines`
+(probes every registered engine, llamacpp again, plus ollama), `discover_models`
+and `engine.list_models()`. Measured on 2026-10-07 after this change: a gateway
+restart started `hai-llama-server`. Skipping those calls when the engine is
+pinned and a model is configured is not small: the discovered model list is what
+turns the configured gguf path into the id the server answers to (`hai-local`),
+and the discovered engines are what make the engine a `MultiEngine` with
+ollama. A lazy start would change both. Left open for the owner.
+
+**Rejected.** Pointing the gate at `/` (the single-page app, served only if the
+frontend build is present) and `wait-healthy.sh ... any` (accepts a 401 or 404,
+proves less). A longer gate timeout (the load still happens).
+
+**Who:** the owner, 2026-10-07: "put a sub agent on fixing that model at every
+login thing I thought we already did though".
+
 ## D.67 — The embedder picks its own device and stops when idle
 
 **Date:** 2026-10-07 · **Files:** `machine/boot/llama-embed.sh`,

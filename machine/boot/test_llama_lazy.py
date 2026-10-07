@@ -33,3 +33,18 @@ def test_the_server_stops_when_the_idle_proxy_exits():
     """A sleeping llama-server still holds the NVIDIA card awake (measured 2026-10-07);
     only a stopped one lets it suspend. The proxy is the only unit requiring the server."""
     assert re.search(r"^StopWhenUnneeded=yes$", read("hai-llama-server.service"), re.M)
+
+
+def test_the_gateway_start_and_status_checks_never_reach_the_engine():
+    """jarvis `/health` calls engine.health(), a GET through :18703 that loads the
+    model, so every login and gateway restart cold-loaded it (2026-10-07). The
+    start gate and `haictl status` ask `/livez`, which never leaves the process."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    import haictl
+
+    gate = re.search(r"wait-healthy\.sh (\S+)", read("hai-gateway.service")).group(1)
+    assert gate == "http://127.0.0.1:8000/livez"
+    gateway = next(s for s in haictl.SERVICES if s.unit == "hai-gateway.service")
+    assert gateway.health_url == gate

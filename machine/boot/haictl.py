@@ -65,7 +65,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("llama-server", "hai-llama-proxy.socket"),
     ServiceCheck("llama-embed", "hai-llama-embed.service", "http://127.0.0.1:18706/health"),
     ServiceCheck("context proxy", "hai-context.service", "http://127.0.0.1:18701/healthz"),
-    ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/health"),
+    ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/livez"),
     ServiceCheck("surface gateway", "hai-surface.service", "http://127.0.0.1:18700/"),
     ServiceCheck("senses daemon", "hai-senses.service", "http://127.0.0.1:18702/healthz"),
     ServiceCheck("cockpit page", "hai-cockpit.service", "http://127.0.0.1:18704/"),
