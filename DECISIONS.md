@@ -3686,3 +3686,41 @@ a new one that uses the actual morning element I had initially planned except we
 should just limit it to mails, some music for the mood (where did the music of
 the initial nexus go? we need that!)"; chose the Thunderbird cache and committed
 music when asked.
+
+## D.71 — EvolveJarvis takes upstream OpenJarvis through 2026-10-02, and keeps its own taint as the authority
+
+**Who:** the owner, 2026-10-07: "can you try to update the version of it we have
+to the latest source?", then "yup merge ofc and you can restart the engine".
+
+**What changed.** `evolve` merged `upstream/main` (144 commits since 2026-08-31,
+through `89322d3f`) as `873109a4`; the gate passes (9717 tests) and the live
+engine runs it. Fifteen files conflicted. The resolution rule was: the fork's
+security patches (approval gate, taint at ingest, tainted lane, sender tiers,
+principal auth, MCP locality, sink policy) stay the authority, and upstream's
+overlapping security code is kept only where it adds coverage without a second
+gate on the same call. Each resolution is listed in the merge commit's body.
+
+**The one that mattered.** Upstream's `ToolExecutor.begin_session` resets taint at
+the start of every agent run. The fork's lanes stamp EXTERNAL with `reset_taint`
+just before `agent.run`, so taken as-is the reset would have washed EXTERNAL out
+before any sink was checked, and the tainted-lane approval would never fire.
+Under `security.taint_tracking` it now only widens (`tools/_stubs.py`);
+`tests/security/test_taint_ingest.py` fails if that regresses.
+
+**What the box now does differently.**
+- Upstream's PII and secret taint is always on, so a turn that carries one asks
+  before `http_request`, `web_search`, `channel_send`, `file_write`,
+  `code_interpreter` or `channel_tools` (it asks rather than blocks because
+  `sink_policy_asks = true`). Expect more approval prompts.
+- `/docs`, `/redoc` and `/openapi.json` need the token.
+- Capability and rate-limit checks now reach every executor; neither is
+  configured here, so nothing changes until one is.
+
+**Left open.**
+- The fork's own frontend was not type-checked or built after the merge.
+- `tests/server/test_connectors_router.py::test_connect_news_rss_requires_and_persists_feeds`
+  resolves `example.com` (upstream's SSRF check), so it fails whenever DNS cannot
+  resolve that name, as on this box during the merge.
+- A box that pulls the merge through `git_sync` gets `uv sync` but not the Rust
+  rebuild (`maturin develop`), and so not upstream's symlink fix in
+  `file_policy.rs` until someone rebuilds it there.
