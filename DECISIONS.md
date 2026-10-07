@@ -3640,3 +3640,49 @@ unit.
 very important, and for the agent to be able to remember stuff … that's the memory
 lol that's what should remember stuff?"; then "why is the llama embed.service still
 active after the stop?"
+
+## D.70 — The Morning page reads mail from Thunderbird's offline store, not over IMAP
+
+**What changed.** The cockpit's old Morning page (jobs, operator, approvals,
+gate) is renamed **Setup**, and a new **Morning** page is first in the strip. It
+has two panels: `dawn` (a clock inside a ring drawn from the music, a greeting,
+one line about the night's mail, a music deck) and `mail`. The first time the
+cockpit is opened before noon each day it lands on Morning and runs a wake
+sequence; the music follows the page (Coding and Research have their own
+tracks). Files: `hai-surface/src/hai_surface/morning.py`, `cockpit/morning.js`,
+`cockpit/morning.css`, `cockpit/music/`.
+
+**Why Thunderbird's cache.** It is already on disk, read-only, and costs no
+credential. Direct IMAP would mean an app password per account (Gmail needs 2FA
+and OAuth for anything else), stored by HAI OS: a new secret surface. Copying
+the passwords out of Thunderbird's key store was never an option.
+
+**What the cache costs.** Two limits, both shown on the page rather than hidden:
+- Only accounts Thunderbird keeps offline appear. On 2026-10-07 that was 2 of 6
+  (one Gmail, ExampleOrg); the panel names the rest and how to switch them on.
+- Mail is as fresh as Thunderbird's last fetch; the brief says so past 3 hours.
+
+**Read flags are not counted.** `X-Mozilla-Status` in the mbox said "read" for
+all 141 messages sampled, so it is not kept current. The page shows what arrived
+since last night by date and only dims a line flagged read; an unread count
+would need Thunderbird's Mork index (`INBOX.msf`), not parsed here.
+
+**The mail is the cockpit's alone.** `morning` answers only the `cockpit`
+principal: every coding agent's child holds the `surface` token and reaches the
+same socket.
+
+**The music** is the nexus prototype's three Pixabay tracks (22 MB), committed in
+hai-surface so both boxes have them. Installing them from the nexus checkout was
+rejected: a box without nexus would have no music.
+
+**The greeting's name** is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`, a new
+optional `EnvironmentFile` on `hai-surface.service`, so no real name is tracked.
+
+**Open (the owner's call).** IMAP for the accounts Thunderbird does not keep
+offline, if switching offline sync on is not enough.
+
+**Who:** the owner, 2026-10-07: "rename the current morning tab to setup and add
+a new one that uses the actual morning element I had initially planned except we
+should just limit it to mails, some music for the mood (where did the music of
+the initial nexus go? we need that!)"; chose the Thunderbird cache and committed
+music when asked.

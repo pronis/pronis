@@ -18,6 +18,10 @@ Type=exec
 # file mode 0600 outside every repo, like the token above; `-` so a box that has
 # not been given one still starts.
 EnvironmentFile=-%h/.config/hai/context7.env
+# The owner's own settings for this sidecar, outside every repo because some
+# are personal: HAI_OWNER_NAME is who the cockpit's Morning page greets
+# (src/hai_surface/morning.py). Optional, like the file above.
+EnvironmentFile=-%h/.config/hai/surface.env
 # The engine refuses unauthenticated /v1/* calls since D.17, and this sidecar is
 # its only caller: the events socket, the pending list, the approve/deny write
 # and chat completions all send HAI_SURFACE_UPSTREAM_KEY when it is set and
