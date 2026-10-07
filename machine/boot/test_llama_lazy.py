@@ -48,3 +48,11 @@ def test_the_gateway_start_and_status_checks_never_reach_the_engine():
     assert gate == "http://127.0.0.1:8000/livez"
     gateway = next(s for s in haictl.SERVICES if s.unit == "hai-gateway.service")
     assert gateway.health_url == gate
+
+
+def test_the_gateway_gate_outlasts_jarvis_waiting_for_a_cold_model():
+    """jarvis waits up to 60 s for the pinned engine before binding :8000, because a
+    cold load holds its first probe ~20 s; a shorter gate failed every cold start and
+    only the Restart= retry got through (2026-10-07, D.66)."""
+    secs = int(re.search(r"wait-healthy\.sh \S+ (\d+)", read("hai-gateway.service")).group(1))
+    assert 60 < secs < 90  # above the engine wait, under systemd's default start timeout

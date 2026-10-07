@@ -3452,6 +3452,19 @@ proves less). A longer gate timeout (the load still happens).
 **Who:** the owner, 2026-10-07: "put a sub agent on fixing that model at every
 login thing I thought we already did though".
 
+**Follow-up, same day: the startup load stays, the failed first start goes.**
+the owner chose to keep the load at gateway start (D.65 unloads the model five
+idle minutes later) and fix only the failure. The probe does not get a fast
+"loading" answer: the proxy starts only after `hai-llama-server`'s own 60 s
+`/health` gate, so jarvis's first connection is held through the whole cold load
+and its 2 s timeout fires. `cli/serve.py` now retries a pinned engine (`-e`) for up
+to 60 s (`OPENJARVIS_ENGINE_WAIT_S`) before giving up; an unpinned start still
+takes whatever answers at once, and `get_engine` itself is unchanged because
+request-time callers use it too. The gateway gate went from 30 s to 75 s to outlast
+that wait, under systemd's default 90 s start timeout. Rejected: a longer timeout
+inside `engine.health()`, which every request-time health check would inherit.
+the owner, 2026-10-07: "for the gateway sure longer timeout makes sense".
+
 ## D.67 — The embedder picks its own device and stops when idle
 
 **Date:** 2026-10-07 · **Files:** `machine/boot/llama-embed.sh`,
