@@ -34,6 +34,10 @@ Environment=LLAMA_EMBED_CTX_SIZE=2048
 # Same GPU-optional reasoning as hai-llama-server.service: -ngl on a box with
 # no Vulkan device offloads nothing rather than failing.
 Environment=LLAMA_EMBED_NGL=99
+# Never the NVIDIA card: this unit loads at login and an idle llama-server holding the
+# card keeps it out of runtime D3 all day (D.65). The loader skips only the NVIDIA
+# driver, so the embedder runs on the integrated GPU, or the CPU where there is none.
+Environment=VK_LOADER_DRIVERS_DISABLE=*nvidia*
 # Empty: never sleeps, and the command line is what any llama.cpp build accepts.
 # The cockpit's "load when needed" sets `--sleep-idle-seconds N` in a sleep.conf
 # drop-in (hai-surface/models.py): the model unloads after N idle seconds and

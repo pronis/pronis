@@ -84,6 +84,20 @@ def test_load_when_needed_is_on_by_default_where_the_build_knows_the_flag(tmp_pa
     for unit in SLEEP_UNITS:
         conf = home / f".config/systemd/user/{unit}.d/sleep.conf"
         assert '"LLAMA_SLEEP_ARGS=--sleep-idle-seconds 300"' in conf.read_text(), unit
+    proxy = home / ".config/systemd/user/hai-llama-proxy.service.d/sleep.conf"
+    assert '"LLAMA_PROXY_ARGS=--exit-idle-time=300"' in proxy.read_text()
+
+
+def test_a_box_that_already_sleeps_gets_the_proxy_idle_exit_too(tmp_path: Path) -> None:
+    """A box installed before the proxy exited on idle keeps its server sleep.conf; the
+    proxy's drop-in follows that choice so the upgrade does not need the cockpit."""
+    _llama(tmp_path, "--sleep-idle-seconds SECONDS")
+    conf = tmp_path / "home/.config/systemd/user/hai-llama-server.service.d/sleep.conf"
+    conf.parent.mkdir(parents=True)
+    conf.write_text('[Service]\nEnvironment="LLAMA_SLEEP_ARGS=--sleep-idle-seconds 300"\n')
+    home = _run(tmp_path)
+    proxy = home / ".config/systemd/user/hai-llama-proxy.service.d/sleep.conf"
+    assert '"LLAMA_PROXY_ARGS=--exit-idle-time=300"' in proxy.read_text()
 
 
 def test_an_older_build_gets_no_sleep_flag_so_its_backend_still_starts(tmp_path: Path) -> None:
@@ -103,6 +117,7 @@ def test_the_owners_choice_survives_a_reinstall(tmp_path: Path) -> None:
     home = _run(tmp_path)
     for unit in SLEEP_UNITS:
         assert (home / f".config/systemd/user/{unit}.d/sleep.conf").read_text() == off
+    assert not (home / ".config/systemd/user/hai-llama-proxy.service.d/sleep.conf").exists()
 
 if __name__ == "__main__":
     import pytest

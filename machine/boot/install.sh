@@ -35,6 +35,14 @@ if [ ! -e "$DEST/hai-llama-server.service.d/sleep.conf" ] && [ -x "$LLAMA_BIN" ]
   done
   echo "load when needed: on (the cockpit's model menu turns it off)"
 fi
+# The proxy's idle exit follows the server's choice (D.65), which also carries a box
+# installed before the proxy had one: without it the server never stops when idle.
+if [ ! -e "$DEST/hai-llama-proxy.service.d/sleep.conf" ] \
+    && grep -q -- '--sleep-idle-seconds' "$DEST/hai-llama-server.service.d/sleep.conf" 2>/dev/null; then
+  mkdir -p "$DEST/hai-llama-proxy.service.d"
+  printf '[Service]\n# Written by machine/boot/install.sh: "load when needed" on.\nEnvironment="LLAMA_PROXY_ARGS=--exit-idle-time=300"\n' \
+    > "$DEST/hai-llama-proxy.service.d/sleep.conf"
+fi
 # D.63: llama-server is started by hai-llama-proxy.socket on the first request.
 # A box that enabled it before keeps a wants-symlink (systemd still follows one
 # after the [Install] section is gone), which would load the model at login.

@@ -7,6 +7,8 @@ Requires=hai-llama-server.service
 After=hai-llama-server.service
 
 [Service]
-# Forwards the accepted connection to the backend port. Not exiting when idle:
-# the model's own --sleep-idle-seconds ("load when needed") frees the memory.
-ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:18713
+# Forwards the accepted connection to the backend port. Empty: never exits. The
+# cockpit's "load when needed" sets `--exit-idle-time=N` in a sleep.conf drop-in
+# (hai-surface/models.py), and the server, StopWhenUnneeded, stops with it (D.65).
+Environment=LLAMA_PROXY_ARGS=
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:18713

@@ -3,6 +3,11 @@ Description=HAI OS local model backend (llama.cpp llama-server)
 # Skips cleanly (not a failure) when llama.cpp hasn't been built yet — B5/TIINY.md's recipe.
 ConditionPathExists=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
 PartOf=hai.target
+# The proxy is the only unit that requires this one, and with "load when needed" on it
+# exits after idle (--exit-idle-time). This stops the server with it: asleep, the model
+# is unloaded but the process still keeps the NVIDIA card out of runtime D3 (measured
+# 2026-10-07, D.65). The next request on the socket starts both again.
+StopWhenUnneeded=yes
 
 [Service]
 Type=exec

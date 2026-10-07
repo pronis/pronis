@@ -3345,3 +3345,60 @@ passes no arguments and the script picks its half by hostname.
 
 **Who:** the owner, 2026-10-02: the server holds the one real store and is the
 only box that wraps.
+
+## D.65 — "Load when needed" stops the chat model's process, not only its weights
+
+**Date:** 2026-10-07 · **Files:** `machine/boot/units/hai-llama-server.service`,
+`hai-llama-proxy.service`, `hai-llama-embed.service`, `machine/boot/install.sh`,
+`machine/boot/test_llama_lazy.py`, `machine/boot/test_boot_install_sh.py`,
+`hai-surface/src/hai_surface/models.py`, `hai-surface/tests/test_models.py`
+
+"Load when needed" was meant to let the NVIDIA card power down, and it never did:
+on the Galaxy Book the card had not been in runtime D3 once since boot, drawing
+about 6.7 W doing nothing. Runtime power management was already on (fine-grained,
+200 MB VRAM threshold). Isolation on 2026-10-07, reading `runtime_status` from
+sysfs, which never wakes the card:
+
+| Llama servers | Other load | Card |
+|---|---|---|
+| asleep (`--sleep-idle-seconds`, 43 MiB VRAM) | none | awake for minutes |
+| stopped | `nvidia-smi` every 5 s | awake |
+| stopped | none | suspended within 5 s |
+
+An open handle alone does not hold it (the gateway's NVML handle and Obsidian
+stayed open while it suspended); a sleeping `llama-server` does, and so does a
+regular `nvidia-smi` poll.
+
+**The proxy exits after the idle time, and the server stops with it.**
+`hai-llama-proxy.service` runs `systemd-socket-proxyd $LLAMA_PROXY_ARGS`, set to
+`--exit-idle-time=300` by the same "load when needed" (a `sleep.conf` drop-in
+written by the cockpit or `install.sh`), and `hai-llama-server.service` carries
+`StopWhenUnneeded=yes`; the proxy is the only unit requiring it (D.63's test).
+The socket keeps listening, so the next request starts both. The embedder loads
+at login and has no proxy, so it runs on the integrated GPU instead:
+`VK_LOADER_DRIVERS_DISABLE=*nvidia*` hides only the NVIDIA driver from it.
+
+The cockpit follows. Picking a local model `try-restart`s the server (a plain
+`restart` of a stopped one would load the model only for systemd to stop it
+again), and a stopped server behind a listening socket reads as its model, not
+"none". "No model" now stops the socket as well, or the next request would load
+the model straight back.
+
+**Cost.** The first request after an idle stop waits for a cold start: 19.8 s
+measured, against about 15 s to wake a sleeping server. Embeddings move to the
+Iris Xe (a 10-token request answered in 0.27 s).
+
+**Rejected.** Gating the gateway's energy monitor (`create_energy_monitor`, an
+open NVML handle): measured not to hold the card. Hiding NVIDIA from the Steam
+launcher: games inherit the variable; Steam's own "GPU accelerated rendering in
+web views" setting is the fix there (its web helper held 219 MiB).
+
+**Not covered.** `hai-gateway.service`'s start gate waits 30 s on jarvis
+`/health`, which probes `:18703` and so loads the model at every login and every
+gateway restart, undoing D.63; on 2026-10-07 the first start failed that gate and
+the `Restart=` retry passed. With this change the model at least unloads again
+after five idle minutes.
+
+**Who:** the owner, 2026-10-07: "I agree with your suggestions but I do want the
+server to restart itself when needed right for the first one just make sure it's
+smartly done".
