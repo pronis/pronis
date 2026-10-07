@@ -425,6 +425,22 @@ def test_stop_order_is_reverse_of_the_units_after_chain():
         assert stops_before(adapter, "hai-senses.service")
 
 
+def test_every_activation_socket_is_stopped_and_never_probed():
+    """A socket left listening after `down`, or a status row that connects to
+    one, starts its backend again: `down`'s own status table did exactly that
+    to the embedder (2026-10-07, 58 ms after the stop)."""
+    units = Path(__file__).parent / "units"
+    sockets = sorted(units.glob("*.socket"))
+    assert sockets, "no socket units found to check"
+    for socket in sockets:
+        assert socket.name in haictl.STOP_ORDER, f"{socket.name} stays listening after down"
+        for line in socket.read_text().splitlines():
+            if line.startswith("ListenStream="):
+                port = line.rsplit(":", 1)[-1]
+                probed = [s.name for s in haictl.SERVICES if f":{port}/" in (s.health_url or "")]
+                assert not probed, f"{probed} would start {socket.name}'s backend"
+
+
 # ---------------------------------------------------------------------------
 # stop_commands
 
