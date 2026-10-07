@@ -241,7 +241,7 @@ def memory() -> dict:
     tiers = [
         {
             "tier": "facts",
-            "holds": "what the system decided it knows — one line per fact, the engine's own ledger",
+            "holds": "short facts about the owner, saved by `remember` or picked out of a conversation; every prompt carries them",
             "store": str(OPENJARVIS_HOME / "memory_facts.jsonl"),
             "count": _lines(OPENJARVIS_HOME / "memory_facts.jsonl"),
             "unit": "facts",

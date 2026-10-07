@@ -25,6 +25,7 @@ every prompt: the machine looks things up when it needs them.
 
 | Kind | What it holds | Where it lives | Reaches a prompt |
 | --- | --- | --- | --- |
+| **Facts** | short facts about you and your work, one sentence each, saved when you ask the agent to remember something or picked out of a conversation automatically | the engine's `~/.openjarvis/memory_facts.jsonl` | every prompt |
 | **Continuity** (anneal) | episodes from past sessions, compressed each hour into one continuity note | `~/.local/state/hai/anneal/` | the continuity note, once per session; episodes when recalled |
 | **Memoryfield** | pages agents write for themselves: facts learned, what each skill and tool is, measured numbers | shared pages in `hai-memoryfield/pages`, per-machine pages in `.hai-shared/memoryfield/pages` | only when searched |
 | **Knowledge store** | text someone else wrote (documentation, imported messages, indexed notes), each piece tagged with its source | the engine's database | only matching excerpts, when searched |
@@ -40,6 +41,23 @@ connected, counts what each holds, and says how many writes are waiting for
 your approval. The **Knowledge** panel counts what has been read into the
 knowledge store by source and shows the newest pieces. The **Vault** panel
 lists your notes; click one to read it in the cockpit.
+
+### Facts
+
+These are the short facts the agent keeps about you: "the design review is on
+Thursday", "prefers short replies". There are two ways in. When you ask the
+agent to remember something, it saves it with its `remember` tool. And after
+each conversation the engine picks facts out of what was said and saves them on
+its own. Every prompt carries all of them, so a wrong fact misleads every
+conversation until it is removed.
+
+To read them, click the avatar and open **Remembered facts** in the library,
+next to `SOUL.md`. Each line is one fact. Delete a line to make the agent
+forget it, or type a new line to teach it something; a line you write yourself
+is stored as yours. A line starting with `QUARANTINED` was flagged as a
+possible instruction injection, so it is kept but never shown to the model;
+delete the word if you know the fact is harmless. Facts the agent saves while
+the editor is open are kept when you save.
 
 ### Continuity
 
@@ -95,6 +113,9 @@ what it concludes about itself comes back to you as a question.
 
 ## Correcting it
 
+- **A wrong fact.** Delete its line in **Remembered facts** in the library
+  and save. The automatic extraction also reads the agent's own replies, so a
+  fact the agent made up can land there too (D.69).
 - **A wrong memoryfield page.** Open a coding session in `hai-os` and tell it
   which page is wrong and why. It rewrites the page through the memoryfield's
   own tool, which also pushes it to your other machine. Deleting the page's
