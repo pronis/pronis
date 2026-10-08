@@ -14,7 +14,7 @@ show them, and `window/hai_window.py` draws the popup cards.
 | Where | What it shows | How long |
 | --- | --- | --- |
 | **A popup card** next to the orb or the cockpit | the application, the title and the text | 12 seconds, or until you click it |
-| **The Activity panel** | every notification, newest at the top, with its time | the recent ones, kept across a reload |
+| **The Activity panel** | every notification on one line: the minute, a coloured mark for the kind, the application, then as much of the text as the panel's width allows (click a line for all of it); a notification you have seen where it was sent turns dim | the recent ones, kept across a reload |
 | **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours | until a more important one arrives, or twelve hours pass |
 | **The orange line** under the small orb | the most important notification you have not seen yet | until you open the cockpit, or click it |
 
@@ -40,6 +40,51 @@ at the top of a web notification. The list can be replaced with the
 names, lower case). Importance only decides what stays on the line: no
 notification is ever hidden because of it.
 
+## Reading the Activity panel at a glance
+
+Each line starts with a small mark instead of a word, so the kind and the
+importance read before the text does. Hovering over a mark names it.
+
+| Mark | Kind |
+| --- | --- |
+| ● | a notification, coloured by its importance: red for the most important (a message to you alone, or anything urgent, also in bold), amber for a group chat, teal for every other application, faint grey for one marked low priority |
+| ◆ amber | an approval waiting on you |
+| ✕ red | an error |
+| ▲ red | a security event |
+| ▸ green | a run starting or finishing |
+| › violet | a step inside a run |
+| ◇ teal | a tool call |
+| ◉ | a message from one of the senses (a desktop toast the system noticed) |
+| ▣, ▤ | a panel or a page an agent sent to the cockpit |
+
+A notification turns dim, keeping its colour, once you have seen it where it
+came from:
+
+- **From a cockpit terminal** (a coding agent waiting for an answer): once
+  that terminal is on screen, on the page shown and with the cockpit in view.
+  Selecting its tab while another page is showing does not count.
+- **From an application:** once the application takes its own popup back,
+  which messaging applications such as Signal do when you open the
+  conversation there; or once you click its popup card or the line under the
+  orb. This needs the default `takeover` route (the cockpit itself receiving
+  the notifications), since only the receiver hears an application take one
+  back.
+
+Opening the cockpit does not dim anything: seeing the panel is not reading
+the application or the terminal it points to.
+
+## Sorting the Activity panel
+
+The panel lists the newest line first. The **newest** button on its heading
+switches it to **priority**: the lines are then ordered by the same importance
+rule, most important first and newest first within a level. Approvals, errors
+and security events count as most important, since they wait on you; every
+other line (a tool call, a run) counts as an ordinary notification. Pressing
+the button again returns to newest first. The choice is remembered by the
+cockpit on this box. The panel keeps the last 300 lines; while it is sorted by
+priority, the ones it lets go first are the least important rather than the
+oldest.
+
 ## When the orb forgets one
 
 The line under the small orb is a reminder of something you may have missed.
@@ -49,6 +94,8 @@ It clears in two ways:
   as seen.
 - **You click it**, on the line or on its popup card. That notification
   counts as seen, and the next most important one takes its place.
+- **Its application takes it back**, as a messaging application does once you
+  read the conversation there. The next most important one takes its place.
 
 ## Clicking a notification
 
