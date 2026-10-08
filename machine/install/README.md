@@ -197,7 +197,7 @@ Three ways in. Two of them start with the target; one cannot start here at all.
 | `jarvis` CLI | `EvolveJarvis/.venv/bin/jarvis` | nothing — run by hand |
 | native always-on window | `hai-surface/window/hai_window.py` | nothing — run by hand; X11 or Hyprland |
 
-`hai-cockpit.service` is `python3 -m http.server` over `hai-surface/cockpit/` —
+`hai-cockpit.service` is stdlib `http.server` (`machine/boot/cockpit_server.py`) over `hai-surface/cockpit/` —
 the page has no build step and no dependency, so a directory and a port is the
 whole requirement. `18704` continues the HAI range and is deliberately not a
 port OpenJarvis's engine registry probes (`RULES.md`); the surface README's

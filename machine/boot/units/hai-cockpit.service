@@ -11,7 +11,8 @@ PartOf=hai.target
 [Service]
 Type=exec
 # stdlib static server: the cockpit has no build step and no dependency, so a
-# directory and a port is the whole requirement. 18704 continues the HAI range
+# directory and a port is the whole requirement. cockpit_server.py is
+# http.server with the query cut from its log: the window's URL carries the token. 18704 continues the HAI range
 # and is not a port OpenJarvis's engine registry probes (RULES.md).
 # cockpit/avatar is a symlink to ../avatar, so /avatar/index.html is served too.
 # The observability snapshot is written by hai-os (background/observe.py) into
@@ -20,7 +21,7 @@ Type=exec
 # (its ExecStart names the sidecar's directory), and this keeps either repo from
 # hardcoding the other's layout.
 ExecStartPre=/bin/sh -c 'mkdir -p %h/Documents/GitHub/hai-os/hai-surface/cockpit/data %h/.local/state/hai && ln -sfn %h/.local/state/hai/snapshot.json %h/Documents/GitHub/hai-os/hai-surface/cockpit/data/snapshot.json'
-ExecStart=/usr/bin/python3 -m http.server 18704 --bind 127.0.0.1 --directory %h/Documents/GitHub/hai-os/hai-surface/cockpit
+ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/machine/boot/cockpit_server.py 18704 %h/Documents/GitHub/hai-os/hai-surface/cockpit
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18704/ 20 strict
 Restart=on-failure
 RestartSec=2
