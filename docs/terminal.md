@@ -59,9 +59,12 @@ your home directory.
 ## Tabs, and why they survive
 
 Every launcher you start opens a tab in the third row. Up to eight can run at
-once. Click a tab to switch to it, or press **Ctrl+1** to **Ctrl+9** for the first nine
-tabs in the row, even while typing in a terminal; the others keep running in
-the background.
+once. Click a tab to switch to it, or, while a terminal has the keyboard,
+press **Ctrl+1** to **Ctrl+9** for the first nine tabs in the row; the others
+keep running in the background. Anywhere else on the page the same chord opens
+that page of the cockpit (Morning, Board and so on, in the order of the page
+buttons). Both go by the key's place on the keyboard, so the top row works on an
+AZERTY layout without Shift.
 
 A tab is a tmux session on a private tmux server that belongs to the cockpit,
 not to the page. Closing the page, reloading it or losing the connection only
@@ -138,7 +141,8 @@ when it does.
   your clipboard.
 - **Pasting an image.** Pasting an image from the clipboard saves it and types
   its file path into the tab, which is how you hand a screenshot to an agent.
-- **Full screen.** The **⛶** button on the panel's heading makes the terminal
+- **Full screen.** The **⛶** button at the right end of the panel's heading,
+  beside the **?**, makes the terminal
   fill the cockpit; press it again to put it back.
 - **No tmux shortcuts.** Every tmux key, including Ctrl-b, is switched off on
   purpose: one of them opens a new window with a plain shell, which would get
