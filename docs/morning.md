@@ -80,10 +80,17 @@ ActivityWatch there is no desk time, without Brave there is no browsing line.
 
 Write a few lines and press save. The entry goes into the folder named by
 `HAI_JOURNAL_DIR` (on the owner's machine, the vault's "Daily Journal"), one
-note per day named `YYYY-MM-DD.md`. The first save of the day writes the day's
-summary above your text; every later save adds below under the time it was
-written. Nothing you saved earlier is ever replaced. If `HAI_JOURNAL_DIR` is not
-set, the page says the journal is off.
+note per day named `YYYY-MM-DD.md`. The note opens with what the machine wrote:
+the day's summary and the evening reflection. Your text follows under
+`## Journal`.
+
+The box keeps your text after a save, so you can go on writing and save again;
+each save replaces the `## Journal` section with what is in the box, and the
+machine's part above it stays as it was first written. Reopening the page fills
+the box from the note. If you changed the journal section in Obsidian after the
+page read it, the first save refuses and says so; a second save replaces your
+Obsidian edit with the box. If `HAI_JOURNAL_DIR` is not set, the page says the
+journal is off.
 
 ### The memory review
 
