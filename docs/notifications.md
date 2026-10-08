@@ -14,7 +14,7 @@ show them, and `window/hai_window.py` draws the popup cards.
 | Where | What it shows | How long |
 | --- | --- | --- |
 | **A popup card** next to the orb or the cockpit | the application, the title and the text | 12 seconds, or until you click it |
-| **The Activity panel** | every notification on one line: the minute, a coloured mark for the kind, the application, then as much of the text as the panel's width allows (click a line for all of it); a notification you have seen where it was sent turns dim | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
+| **The Activity panel** | every notification on one line: the minute, a coloured mark for the kind, the application, then as much of the text as the panel's width allows (click a line for all of it); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
 | **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours | until a more important one arrives, or twelve hours pass |
 | **The orange line** under the small orb | the most important notification you have not seen yet | until you open the cockpit, or click it |
 
