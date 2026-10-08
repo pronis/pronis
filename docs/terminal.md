@@ -59,7 +59,9 @@ your home directory.
 ## Tabs, and why they survive
 
 Every launcher you start opens a tab in the third row. Up to eight can run at
-once. Click a tab to switch to it; the others keep running in the background.
+once. Click a tab to switch to it, or press **Ctrl+1** to **Ctrl+9** for the first nine
+tabs in the row, even while typing in a terminal; the others keep running in
+the background.
 
 A tab is a tmux session on a private tmux server that belongs to the cockpit,
 not to the page. Closing the page, reloading it or losing the connection only
@@ -92,6 +94,11 @@ server, it starts every recorded tab again, in the directory it was in.
 Nothing is restored while any session is still running: a missing tab on a live
 server is one that finished while nobody watched, and bringing it back would
 undo that. A tab you stopped is forgotten and never comes back.
+
+That makes a tab the place to leave one focused task for later: start a Claude
+Code tab, give it the task, and interrupt it with Escape if it should not run
+yet. The conversation is recorded, and the tab is still there the next day,
+restart or not, resumed where it stopped. Only **stop** throws it away.
 
 Both Claude Code's conversations (`~/.claude/projects`) and this folder are
 synced between machines, so a tab opened on one box can come back on the other
