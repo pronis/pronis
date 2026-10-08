@@ -14,7 +14,7 @@ show them, and `window/hai_window.py` draws the popup cards.
 | Where | What it shows | How long |
 | --- | --- | --- |
 | **A popup card** next to the orb or the cockpit | the application, the title and the text | 12 seconds, or until you click it |
-| **The Activity panel** | every notification on one line: the minute, a coloured mark for the kind, the application, then as much of the text as the panel's width allows (click a line for all of it); a notification you have seen where it was sent turns dim | the recent ones, kept across a reload |
+| **The Activity panel** | every notification on one line: the minute, a coloured mark for the kind, the application, then as much of the text as the panel's width allows (click a line for all of it); a notification you have seen where it was sent turns dim | the recent ones, kept across a reload of the page but not a restart of hai-surface, which empties the panel |
 | **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours | until a more important one arrives, or twelve hours pass |
 | **The orange line** under the small orb | the most important notification you have not seen yet | until you open the cockpit, or click it |
 
@@ -62,7 +62,8 @@ came from:
 
 - **From a cockpit terminal** (a coding agent waiting for an answer): once
   that terminal is on screen, on the page shown and with the cockpit in view.
-  Selecting its tab while another page is showing does not count.
+  Selecting its tab while another page is showing does not count. A line
+  dimmed this way stays dim when the cockpit is closed and reopened.
 - **From an application:** once the application takes its own popup back,
   which messaging applications such as Signal do when you open the
   conversation there; or once you click its popup card or the line under the

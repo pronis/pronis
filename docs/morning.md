@@ -81,19 +81,23 @@ ActivityWatch there is no desk time, without Brave there is no browsing line.
 
 ### The journal
 
-Write a few lines and press save. The entry goes into the folder named by
+Write a few lines; there is no save button. The box saves itself a moment
+after you stop typing, and again whenever you leave it, switch to another
+window or close the cockpit. The entry goes into the folder named by
 `HAI_JOURNAL_DIR` (on the owner's machine, the vault's "Daily Journal"), one
 note per day named `YYYY-MM-DD.md`. The note opens with what the machine wrote:
 the day's summary and the evening reflection. Your text follows under
 `## Journal`.
 
-The box keeps your text after a save, so you can go on writing and save again;
-each save replaces the `## Journal` section with what is in the box, and the
-machine's part above it stays as it was first written. Reopening the page fills
-the box from the note. If you changed the journal section in Obsidian after the
-page read it, the first save refuses and says so; a second save replaces your
-Obsidian edit with the box. If `HAI_JOURNAL_DIR` is not set, the page says the
-journal is off.
+The box keeps your text after a save, so you can go on writing; each save
+replaces the `## Journal` section with what is in the box, and the machine's
+part above it stays as it was first written. Reopening the page fills the box
+from the note. Text a save has not carried yet is also kept in the page, so a
+closed window brings it back. If you changed the journal section in Obsidian
+after the page read it, the save refuses and says so, and nothing more is saved
+until you type in the box again; that next save replaces your Obsidian edit with
+the box. Emptying the box does not empty the note. If `HAI_JOURNAL_DIR` is not
+set, the page says the journal is off.
 
 ### The memory review
 
