@@ -68,6 +68,13 @@ button becomes a square that stops the speech.
 The direction is written once per day and kept, so reopening the page costs
 nothing. The ↻ button next to it asks the model to write it again.
 
+The page also keeps a copy of what it last showed that day: the mail, the
+agenda, the weather, the direction and, in the evening, the day and the
+reflection. A reload paints that copy at once, then replaces it as the fresh
+answers arrive, so the page is never empty while hai-surface gathers them.
+The copy lives in the window's browser storage on disk, mail subjects
+included, and is ignored from the next day on.
+
 ## In the evening
 
 | Panel | What it shows | Where it comes from |
