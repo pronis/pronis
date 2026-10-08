@@ -60,7 +60,10 @@ the order: no message is ever hidden because of them.
 The music plays from the cockpit's header: the play button sits in the row of
 buttons at the top right, with the track name and a volume slider under it. The
 page asks you to press it the first time you open it before noon, because a
-browser will not play sound before you have clicked something.
+browser will not play sound before you have clicked something. With the window
+shrunk to the orb, the button above the microphone plays and pauses it. The
+music pauses on its own while the assistant speaks; while it speaks, that same
+button becomes a square that stops the speech.
 
 The direction is written once per day and kept, so reopening the page costs
 nothing. The ↻ button next to it asks the model to write it again.
