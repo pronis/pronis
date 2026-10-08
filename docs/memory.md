@@ -59,6 +59,12 @@ possible instruction injection, so it is kept but never shown to the model;
 delete the word if you know the fact is harmless. Facts the agent saves while
 the editor is open are kept when you save.
 
+Each evening the [Morning page](morning.md) also reviews them: today's new facts
+and the older ones no review has shown yet, each with a suggestion to keep or
+archive. Archived facts move to `memory_facts.archive.jsonl` beside the store,
+which the engine never reads; which facts were reviewed is kept in
+`memory_facts.reviewed.json`, as hashes of their text.
+
 ### Continuity
 
 This is the machine's sense of what has been going on. The engine records

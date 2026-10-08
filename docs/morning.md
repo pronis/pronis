@@ -1,0 +1,105 @@
+# The Morning page
+
+The Morning page is the first page of the cockpit. It has two halves. Before
+the evening it is a start to the day: the time, a greeting, the night's mail,
+today's calendar and a few lines of direction. From 17:00 until 04:00 it turns
+into an end to the day: what the day held, a short reflection, a journal entry
+for your vault, and a review of what the machine learned about you.
+
+Everything on it is read from files already on this computer. It needs no
+password and no online account of its own, and nothing it reads leaves the
+machine: the only model it asks is the local one.
+
+The code lives in `hai-surface`: `src/hai_surface/morning.py` (mail),
+`agenda.py` (calendar and tasks), `brief.py` (the model's texts), `day.py` (the
+day and the journal), `facts.py` (the memory review), and `cockpit/morning.js`
+for the page. The decision behind it is D.70 in `DECISIONS.md`.
+
+## The idea in one paragraph
+
+A morning that starts in a mail client or a browser starts on someone else's
+agenda. This page shows one screen of what matters, in order, then gets out of
+the way. The evening half closes the loop: the machine already recorded what
+you did, so you only add what it cannot know, in a few lines, and it keeps them
+in your journal.
+
+## In the morning
+
+| Panel | What it shows | Where it comes from |
+| --- | --- | --- |
+| **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and two to four sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`) and yesterday's work |
+| **Mail** | the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest (see below) | Thunderbird's offline copy of your mail, read only; accounts Thunderbird does not keep offline are named, not shown |
+| **Agenda** | today's calendar events and the tasks dated today or earlier | Thunderbird's calendar cache, and the open `- [ ]` lines dated `@YYYY-MM-DD` in the file named by `HAI_TASKS_FILE` |
+
+### How the mail is ordered
+
+The mail panel lists the messages in up to three groups. **Important** comes
+first: the local model reads the sender and subject of the newest fourteen
+messages and picks at most four that a person would want to see first. It runs
+again only when new mail arrives, and until it has answered the group is absent.
+**Since last night** and **Earlier** follow, and inside each the more personal
+and urgent messages come first. How personal a message is:
+
+1. a person writing to you, alone or with up to three people;
+2. a thread sent to more people than that;
+3. mailing lists, newsletters, promotions and automatic mail, recognised by the
+   headers they carry (an unsubscribe link, a list name, a "no-reply" sender).
+
+A message is urgent when its sender marked it high priority, or when its subject
+asks for haste: "urgent", "deadline", "overdue", "action required", "security
+alert", "due today", or in French "rappel", "échéance", "dernier avis". An
+urgent message moves up one step, so an urgent mail from a person comes first,
+and an urgent thread sits with the mail written to you.
+
+Both ratings are read off the message's headers and subject alone, with no model
+and without opening the message, so they work even when the model is off. The
+model is also shown them, and told to put urgent mail written to you directly
+first. A sender can lie in its headers and subjects, so the ratings only change
+the order: no message is ever hidden because of them.
+
+The music plays from the cockpit's header: the play button sits in the row of
+buttons at the top right, with the track name and a volume slider under it. The
+page asks you to press it the first time you open it before noon, because a
+browser will not play sound before you have clicked something.
+
+The direction is written once per day and kept, so reopening the page costs
+nothing. The ↻ button next to it asks the model to write it again.
+
+## In the evening
+
+| Panel | What it shows | Where it comes from |
+| --- | --- | --- |
+| **Today** | a short reflection on the day and the journal form | the local model, given the day below |
+| **Mail** becomes **the day** | the commits you made, the time you spent at the desk and in which applications, the tabs you spent time on in Brave, and the coding and research runs the agents made | git in every repository under your code folder, ActivityWatch (desk time, and Brave's window title, which is the tab you were looking at), Brave's own history (which sites), and the run records |
+| **Agenda** becomes **the memory review** | what the machine learned about you today, plus older facts you have not reviewed yet, each with a suggestion to keep or archive | the engine's fact store; see [Memory](memory.md) |
+
+A source that is missing is left out rather than breaking the page: without
+ActivityWatch there is no desk time, without Brave there is no browsing line.
+
+### The journal
+
+Write a few lines and press save. The entry goes into the folder named by
+`HAI_JOURNAL_DIR` (on the owner's machine, the vault's "Daily Journal"), one
+note per day named `YYYY-MM-DD.md`. The first save of the day writes the day's
+summary above your text; every later save adds below under the time it was
+written. Nothing you saved earlier is ever replaced. If `HAI_JOURNAL_DIR` is not
+set, the page says the journal is off.
+
+### The memory review
+
+Every prompt the machine builds carries all the facts it remembers about you,
+so a wrong or stale one misleads every conversation. The review lists today's
+facts and the older ones nobody has looked at yet, and pre-ticks the ones it
+suggests archiving: near-duplicates, very long ones, ones that read as
+temporary. Untick what you want to keep and press **Archive ticked, keep the rest**. The
+ticked facts move to an archive the engine never reads; every fact that was
+listed counts as reviewed and stops coming back. Up to 50 older facts are listed
+at a time, so a long backlog takes a few evenings.
+
+## What stays private
+
+Mail, your notes, your browsing and your facts are yours and, for mail, other
+people's. Only the cockpit's own connection may ask for them: an agent working
+in a terminal holds a different key and is refused. The model that reads them
+is the local one, reached through `hai-context` without the header that would
+allow a paid model, so nothing here can send them out or spend money.
