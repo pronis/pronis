@@ -3905,3 +3905,52 @@ user-interactive auth, which is also unverified.
 **Who:** the owner, 2026-10-09: "def end to end encrypted, ideally simply
 hosting a good tuwunel self host version? for the account I'd love for it to be
 the forgejo one"; on the client, "A"; on the AIs, "leave it offline for now".
+
+## D.74 — Every messaging network reaches the Messages panel through bridges each person runs on their own box
+
+**What is decided.**
+
+1. **One inbox, Beeper's shape.** Every network the mautrix project bridges
+   comes into the Messages panel (D.73) as ordinary Matrix rooms on the
+   group's Tuwunel: WhatsApp, Signal, Telegram, Google Messages, Google Voice,
+   Instagram and Messenger (`mautrix-meta`), Discord, Slack, Google Chat,
+   LinkedIn, Twitter/X, Bluesky, IRC and Zulip. iMessage is listed but marked
+   unavailable: its bridge needs a Mac.
+2. **Each person's bridges run on their own box.** A person connects their
+   accounts from their own cockpit; the bridge binaries, their configs and
+   their sessions live on that person's box, set up by the installer like any
+   other part of the box. Bridged messages are decrypted by that bridge and
+   re-encrypted end to end towards the person's own devices, so the group's
+   server, and whoever runs it, never holds anyone's bridged plaintext.
+3. **Registering a box's bridges on the hub** is an admin act on Tuwunel
+   (`!admin appservices register`, persisted, no restart). The person's box
+   prepares the registration; the hub's admin approves it from their own
+   cockpit with one button, after the cockpit checks that every namespace the
+   registration claims is prefixed with the requester's own username, so no
+   box can claim another person's bridged users.
+4. **Risky networks are offered with a warning, not hidden.** A catalogue
+   (`hai-texting/bridges.toml`) carries, per network, its risk and the warning
+   the panel shows before connecting: Meta, Discord, LinkedIn and Twitter/X
+   forbid unofficial clients and do flag or ban accounts; WhatsApp forbids
+   them too but rarely acts. High-risk networks need an explicit
+   acknowledgement before connecting. Every bridged room carries a mark saying
+   it is encrypted from the bridge on your box onwards, not from the other app.
+
+**What was weighed.** One shared set of bridges on the server: always on and
+nothing per box, but the server would hold every person's decrypted bridged
+chats, readable by its admin. Rejected by the owner: "my friends should get it
+going through their own hai interface not mine".
+
+**What it costs.** A bridge receives only while its box is on; WhatsApp and
+Signal hold messages for a linked device for about two weeks, other networks
+vary. The hub must reach every box over the tailnet, so a friend on another
+tailnet shares their node with the server.
+
+**What would change.** `hai-texting/bridges.toml` and a bridge runner in
+`hai-texting`; `machine/install/install.sh`; the Messages panel in
+`hai-surface/cockpit/`; `docs/messaging.md`. The plan is the "Messages" block
+in the owner's Conductor queue.
+
+**Who:** the owner, 2026-10-09: "we're gonna add all of them and flag the ones
+where it's a potential issue clearly with warnings"; on hosting, "Each person's
+own box".
