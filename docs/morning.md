@@ -114,8 +114,10 @@ summary arrives, the line shows the newest commit, dimmed.
 
 The summaries feed the evening reflection and the journal note's "The day"
 section. The reflection says what moved and what did not, measured against the
-morning's direction, the calendar and the tasks due. It gives no advice for
-tomorrow: that is yours to write in the journal, and the next morning reads it.
+morning's direction, the calendar and the tasks due. It may end with one thing
+tomorrow could hold, offered as an option ("you could…"), never as an order;
+what you decide for tomorrow is yours to write in the journal, and the next
+morning reads it. The morning's direction is worded the same way.
 
 A source that is missing is left out rather than breaking the page: without
 ActivityWatch there is no desk time, without Brave there is no browsing line.
@@ -127,8 +129,11 @@ after you stop typing, and again whenever you leave it, switch to another
 window or close the cockpit. The entry goes into the folder named by
 `HAI_JOURNAL_DIR` (on the owner's machine, the vault's "Daily Journal"), one
 note per day named `YYYY-MM-DD.md`. The note opens with what the machine wrote:
-the day's summary and the evening reflection. Your text follows under
-`## Journal`.
+the morning's direction (`## Morning`, written into the note as soon as the
+model writes it, which starts the note in the morning), then the day's summary
+and the evening reflection, added by your first save. Your text follows under
+`## Journal`. Asking for the direction again, or rewriting it on the page,
+replaces the `## Morning` section.
 
 The box keeps your text after a save, so you can go on writing; each save
 replaces the `## Journal` section with what is in the box, and the machine's

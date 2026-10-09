@@ -3684,9 +3684,13 @@ repository for one or two sentences (a single commit is its own summary, no
 call), then once for the whole day from those. Each is cached per day on the
 repository's commit subjects, so only a repository that gained commits runs
 again. The reflection and the journal note's "The day" read the summaries in
-place of subjects, and the reflection no longer gives advice: the owner sets
-tomorrow's aims in the journal, which the next dawn reads (`yesterday's
-journal`), with today's calendar and due tasks. One call over every repository
+place of subjects. The next dawn reads yesterday's journal (`yesterday's
+journal`), with today's calendar and due tasks. A first cut removed the
+reflection's suggestion for tomorrow; the owner wanted it kept as an offer
+("could", not "should"), so both prompts now offer and never order, and the
+owner's own aims still come from the journal. The dawn's text is also written
+into the day's note (`## Morning #llmwritten`), which starts the note in the
+morning; the first journal save then adds `## The day` under it. One call over every repository
 was rejected: the small model's context cut the later repositories off.
 
 **The mail is the cockpit's alone.** `morning` answers only the `cockpit`
