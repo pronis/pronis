@@ -8,7 +8,7 @@ server is involved: every box runs its own small chat server, and the boxes
 talk to each other directly over the tailnet. This page describes how that
 works and how far it is built; every part is marked built or not built.
 
-The decisions behind it are D.73, D.74 and D.75 in `DECISIONS.md`. The detailed
+The decisions behind it are D.73 to D.76 in `DECISIONS.md`. The detailed
 implementation plan, step by step, is `hai-texting/docs/MESSAGING.md`.
 
 ## Two things in one system
@@ -18,6 +18,24 @@ implementation plan, step by step, is `hai-texting/docs/MESSAGING.md`.
 2. **Your own messaging apps.** Your WhatsApp, Signal, Telegram and others,
    connected on your own box only and shown in the same inbox. This is built
    once the chat works, on the same foundation.
+
+## It is your choice
+
+Messages is off until you turn it on in setup, and each part is chosen on its
+own: you can chat with the group without connecting any of your apps, or
+connect your apps without chatting with anyone. Setup offers three answers:
+
+- **Off** (the default). Nothing is installed and nothing on your box is
+  reachable for chat.
+- **My own server** (recommended). Your box runs its own chat server, as
+  described below. Setup shows one command to run with `sudo` once, which lets
+  your server be reached by your friends' servers over the tailnet; until you
+  run it, your server works but reaches nobody.
+- **An account on a friend's server.** Nothing runs on your box: your cockpit
+  signs in to an account a friend creates for you on their box. Messages are
+  still encrypted so that their server cannot read them, but you can chat only
+  while their box is on, and connecting your own apps later needs a server of
+  your own.
 
 ## The idea in one paragraph
 
@@ -78,7 +96,7 @@ server remembers, so a retry is recognised as the same message.
 | --- | --- |
 | Decisions and design (D.73–D.75) | built |
 | Federation between boxes, proven on throwaway servers | built: messages reach a box that was off exactly once, and servers off the list are refused |
-| A chat server on every box, by setup | not built |
+| The Messages choice in setup, and a chat server on your box if you choose it | not built |
 | The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel and loads the encryption library; it signs in to nothing yet |
 | Encryption, cross-signing and key backup in the panel | not built |
 | Queue for messages written while your own server is restarting | not built |

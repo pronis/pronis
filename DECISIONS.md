@@ -4008,3 +4008,43 @@ which on a box is `tailscale serve`.
 the page shown in the cockpit, `docs/messaging.md`.
 
 **Who:** the owner, 2026-10-09.
+
+## D.76 — Messaging is opt-in per box; your own server by default, an account on a friend's server as the fallback
+
+Amends D.75 point 1 (every box runs its own Tuwunel) and fixes P1's shape.
+
+**What is decided.**
+
+1. **Nothing is on until the owner chooses it.** Setup asks one question,
+   *Messages*: off (the default), *my own server*, or *an account on a
+   friend's server*. Off installs no server, joins nothing, and the Messages
+   button says how to turn it on. Bridges (D.74) are a separate choice made
+   later; chatting with the group never requires them, nor they the chat.
+2. **My own server** is D.75 as proven by P0: Tuwunel 1.9.3 (pinned,
+   checksummed) as `hai-tuwunel.service` under `hai.target`, listening on
+   `127.0.0.1:18707`; federation published by `tailscale serve --https=8448`,
+   Matrix's default port, so no `.well-known` is needed; the server name is the
+   box's tailnet HTTPS name, fixed at first install; the federation allowlist
+   starts empty and grows as friends are added.
+3. **The one root step is shown, not run.** `tailscale serve` without root
+   needs `sudo tailscale set --operator=$USER` once. `install.sh` stays
+   sudo-free: choosing *my own server* prints that command, and the next setup
+   run finishes federation once it has been run. Until then the box's server
+   works locally (and for bridges) but reaches no friend.
+4. **An account on a friend's server** is for someone who will not run a
+   server. The friend's box creates the account (registration stays closed;
+   how its owner hands it over is P1b's to verify); the cockpit signs in to it
+   over the tailnet. Messages stay end-to-end encrypted: the friend's server
+   stores what it cannot read. That person's chat works only while the
+   friend's box is on, and bridges would still need a server of their own
+   (option 2), so the fallback suits chat only.
+
+**What it rejected.** Federating every box unconditionally (D.75 as written):
+a person who never wanted to chat would run and expose a server anyway.
+Making a non-federating box still able to chat: Matrix gives an account no
+route off its own server without federation, so "off" has to mean off.
+
+**What would change.** `hai-texting/docs/MESSAGING.md` P1, P5 and a new step
+P1b; `machine/install/install.sh`; `docs/messaging.md`.
+
+**Who:** the owner, 2026-10-09.
