@@ -117,6 +117,11 @@ ordinary chat. Each bridged room will say which app it comes from.
 - **Your box's chat name is permanent.** It comes from your machine's tailnet
   name when setup first runs. Renaming that machine in Tailscale afterwards
   cuts it off from its own account and keys.
+- **Who your server talks to.** It talks to no other server until you name
+  one, and a chat needs both of you to name each other. On your box:
+  `hai-texting/.venv/bin/python -m hai_texting.cli matrix friend add <their box's tailnet name>`
+  (`friend remove` takes it off again, `friend` alone lists them); the server
+  restarts by itself to apply it.
 - **Friends on another tailnet** share their machine with yours in Tailscale
   (and you with theirs), the same way they share any other machine.
 
@@ -126,7 +131,7 @@ ordinary chat. Each bridged room will say which app it comes from.
 | --- | --- |
 | Decisions and design (D.73–D.75) | built |
 | Federation between boxes, proven on throwaway servers | built: messages reach a box that was off exactly once, and servers off the list are refused |
-| The Messages choice in setup, and a chat server on your box if you choose it | built: the setup card and `install.sh` both ask; "my own server" installs the server, creates your account and, once you have run the one root command it prints (`sudo tailscale set --operator=$USER`), publishes it to friends. Running on one box so far; no message has yet crossed between two real boxes. The "account on a friend's server" choice is recorded but not built |
+| The Messages choice in setup, and a chat server on your box if you choose it | built: the setup card and `install.sh` both ask; "my own server" installs the server, creates your account and, once you have run the one root command it prints (`sudo tailscale set --operator=$USER`), publishes it to friends. Two real boxes now allow each other and answer each other's servers over the tailnet; no message has crossed between them yet. The "account on a friend's server" choice is recorded but not built |
 | The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel, which signs in to your own server through the cockpit's connection; your access token never reaches the page |
 | Encryption, cross-signing and key backup in the panel | built: the first time you open the panel it shows your recovery key once, to write down; a new device asks for it and then reads your backed-up keys. Proven on throwaway servers (`hai-surface/integration/matrix_panel.py`) |
 | Rooms, conversations and sending | built: the panel lists your chats (direct ones first, unread counts, invitations at the top with Accept and Decline), shows the open chat with sender names and times, loads older messages as you scroll up, and sends plain text (Enter sends, Shift+Enter starts a new line). "New chat" takes a friend's full Matrix id (`@name:server`) and makes an encrypted room; every room the panel makes is encrypted, and a room made elsewhere without encryption opens with "This room is not encrypted" and no way to write. A message that cannot be read yet says so and fills in when the key arrives. Proven between two federated throwaway servers (`hai-surface/integration/matrix_chat.py`); a list of friends' ids is not built |
