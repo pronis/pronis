@@ -64,7 +64,8 @@ server remembers, so a retry is recognised as the same message.
   waits on your box and is delivered when theirs is next on. If the two of
   you are rarely on at the same time, a box that is always on (a home server)
   can join your chats as an ordinary member so messages wait there instead;
-  it cannot read them.
+  it cannot read them. A box coming back fetches what it missed from that
+  member the next time anyone writes in the chat, not before.
 - **Your box's chat name is permanent.** It comes from your machine's tailnet
   name when setup first runs. Renaming that machine in Tailscale afterwards
   cuts it off from its own account and keys.
@@ -76,7 +77,7 @@ server remembers, so a retry is recognised as the same message.
 | Part | State |
 | --- | --- |
 | Decisions and design (D.73–D.75) | built |
-| Federation between boxes, proven on throwaway servers | not built |
+| Federation between boxes, proven on throwaway servers | built: messages reach a box that was off exactly once, and servers off the list are refused |
 | A chat server on every box, by setup | not built |
 | The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel and loads the encryption library; it signs in to nothing yet |
 | Encryption, cross-signing and key backup in the panel | not built |

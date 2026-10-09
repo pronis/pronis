@@ -3993,11 +3993,16 @@ never change: each box's name is fixed at install from its tailnet HTTPS name,
 and renaming the node afterwards orphans the account and its keys. Federation
 exposes each box's server to its friends' servers, over the tailnet only.
 
-**Not yet proven.** How Tuwunel backs off retrying a server that stays
-unreachable for hours or days; whether a box that comes back catches up from a
-third member while the sender is off; how Tuwunel restricts federation to a
-named list of servers. A federation probe answers these first
-(`hai-texting/docs/MESSAGING.md`, step P0).
+**Proven on throwaway servers (2026-10-09, `hai-texting/scripts/matrix-federation-probe.py`,
+Tuwunel 1.9.3).** An encrypted room federates; messages to a box that was off
+arrive exactly once when it returns; `allowed_remote_server_names_experimental`
+refuses every server off the list (403). Tuwunel retries an unreachable server
+after 15s, then at `180s × tries²` up to a 24h cap, all three settings. Two
+limits: a box that comes back catches up from a third member only when a new
+event arrives in the room, not on its own; and the probe's outage was a stopped
+container, so a long outage of a real tailnet peer is left to the audit (P7).
+Tuwunel has no TLS listener: federation needs a terminator in front of it,
+which on a box is `tailscale serve`.
 
 **What would change.** The implementation plan, `hai-texting/docs/MESSAGING.md`;
 the page shown in the cockpit, `docs/messaging.md`.
