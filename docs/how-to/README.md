@@ -22,6 +22,9 @@ guides — they explain the system rather than walk you through a task.
   repositories on a self-hosted Forgejo reachable only inside the tailnet: the
   access policy that keeps invited users out of everything but the git server,
   the hardened `app.ini`, and what Syncthing still carries afterwards.
+- [**Give a panel text from the local model**](give-a-panel-text-from-the-local-model.md)
+  — one gather function and one short question per source, a final prompt that
+  reads only their notes, and keeping those notes so a rerun asks only what changed.
 - [**Back up, restore, export, delete**](back-up-and-restore.md) — restic to a
   second machine, a verify step that is more than "the command exited 0", a
   restore drill, and an export/delete story per store rather than one blanket

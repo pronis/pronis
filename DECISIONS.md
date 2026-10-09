@@ -3690,7 +3690,24 @@ reflection's suggestion for tomorrow; the owner wanted it kept as an offer
 ("could", not "should"), so both prompts now offer and never order, and the
 owner's own aims still come from the journal. The dawn's text is also written
 into the day's note (`## Morning #llmwritten`), which starts the note in the
-morning; the first journal save then adds `## The day` under it. One call over every repository
+morning; the first journal save then adds `## The day` under it.
+
+**Every brief is staged** (2026-10-09). The owner's rule for HAI OS: a small
+model does well when its work is divided, one narrow question per source and
+then one call that brings the answers together. `hai_surface/stages.py` makes
+that the only shape: a `Pipeline` of `Stage`s (a gather function, and a
+two-or-three-sentence prompt, or none to pass short material through) and a
+final prompt; each stage's note is cached per day on a hash of its prompt and
+material. `brief.PIPELINES` declares dawn (yesterday, tasks, mail, inboxes,
+calendar) and dusk (work, time, plan). Measured live the same day: dawn took
+114 s cold (four calls) and 15-22 s for a rewrite; dusk took 29-54 s on top of
+the work summaries. The single dawn prompt had folded the mail into one count
+and dropped the calendar. The dusk final copied the day's one-line overall
+verbatim, and that overall named a 314-file auto-deploy as the biggest thing,
+so the work stage leaves the overall out; the overall still heads the journal
+note. Rejected: keeping one prompt per text and only shortening its material
+(the 4B model still had to rank sources it could not hold), and a generic agent
+loop (D.46: a harness costs a small model its window). One call over every repository
 was rejected: the small model's context cut the later repositories off.
 
 **The mail is the cockpit's alone.** `morning` answers only the `cockpit`

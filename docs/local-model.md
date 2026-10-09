@@ -1,0 +1,72 @@
+# Small questions, then one answer
+
+How HAI OS gets good text out of a small local model. The morning's direction and
+the evening's reflection are written this way, and so should anything else on the
+box that asks the local model to read several sources at once.
+
+## The problem
+
+The model that runs on this box is small (a 4B model at the time of writing). Handed
+everything at once (an inbox, a task list, last night's journal and the day's
+commits in one prompt) it keeps a few things, usually the first and the last, and
+drops the rest. It also copies the tone of whatever it read: a journal line that
+says "I should" comes back as an order.
+
+The same model given **one source and one narrow question** answers well: "which of
+these unread mails needs the owner today?" over fourteen mail lines is a question
+it gets right.
+
+## The shape
+
+So a text is written in steps, called *stages*:
+
+1. **One stage per source.** Each stage gathers one thing (the mail, the tasks,
+   yesterday's journal) and asks the model one short question about it, in two or
+   three sentences. The answer is a short note.
+2. **A stage that needs no model.** Some material is already short or already
+   summarised (a calendar, a count of unread mail per inbox, the per-repository
+   work summaries). That stage asks nothing: its material is handed on as it is.
+3. **One last call brings the notes together.** It reads only the stages' notes,
+   never the raw sources, and writes the text you see.
+
+A stage whose source is empty is skipped, so a morning with no mail costs one call
+less.
+
+Every stage's note is kept for the day, keyed on its question and its material. When
+you ask for the text again (↻), only the stages whose source changed are asked
+again, plus the last call. The first morning direction of a day takes a minute or
+two; a rewrite takes about twenty seconds.
+
+## What each part is good at
+
+The split is not only for the model's sake:
+
+- **Each stage prompt stays simple.** A prompt asking one question can be read and
+  corrected by a person in a few seconds; a prompt asking ten things cannot.
+- **A wrong text can be traced.** The stages' notes are stored, so when the
+  direction misses something you can see whether a stage dropped it or the last
+  call did.
+- **Cheaper reruns.** Unchanged sources are not read again.
+
+What the split does not fix: the last call is still a small model, so the text
+varies from one run to the next and sometimes embellishes ("the day ran smoothly").
+The stages make what it reads small and clean; they do not make it a larger model.
+
+## Why the context manager does not do this
+
+hai-context (`:18701`) is the proxy every model call goes through: it keeps the
+transcripts, the spending caps and the ledger, and manages what stays in the window.
+It receives a request that is already assembled, so it cannot tell where the mail
+ends and the tasks begin, or what question each deserves. Only the code that
+gathers the sources knows that, so the stages live there. Each stage's call still
+passes through hai-context like any other.
+
+## Where it lives
+
+`hai-surface/src/hai_surface/stages.py` holds the shape: a `Pipeline` is a list of
+`Stage`s and a final prompt. `brief.PIPELINES` in the same package declares the
+morning and evening texts, and is the example to copy. The steps of those two texts
+are listed in [The Morning page](morning.md#small-questions-first-then-the-note).
+
+To give another panel text from the local model, see
+[How to give a panel text from the local model](how-to/give-a-panel-text-from-the-local-model.md).

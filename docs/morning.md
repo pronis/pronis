@@ -86,6 +86,27 @@ journal says something is left to finish or meant for today ("tomorrow I should
 look at the ExampleOrg emails"), the direction starts with it, in your words, and
 then turns to the tasks overdue or due today and the calendar.
 
+### Small questions first, then the note
+
+A small local model given everything at once (your inbox, your task list, last
+night's journal, the day's commits) loses most of it. Given one source and one
+narrow question, it answers well. So each text is written in steps: the model
+first answers one short question per source, and a last call writes the text
+from those answers alone.
+
+| Text | Steps, in order | Then |
+| --- | --- | --- |
+| the morning's direction | **yesterday**: what last night's journal and yesterday's work say you meant to do today; **tasks**: which tasks due matter most; **mail**: which unread mail of the last day needs you; **inboxes**: each inbox's unread count, as it is; **calendar**: today's events, as they are | two to four sentences of direction |
+| the evening reflection | **work**: each repository's summary (below), as it is; **time**: where the hours went; **plan**: the morning's direction, the calendar and the tasks due, as they are | the reflection |
+
+A step whose source is empty is skipped, and a step that is already short
+(the calendar) goes to the last call untouched. Each step's answer is kept for
+the day, so ↻ asks again only for the steps whose source changed, and the last
+call. The first morning direction of a day takes the model a minute or two; a
+rewrite takes about twenty seconds. In the code this is `stages.py`, and
+`brief.PIPELINES` declares the two texts; another panel that needs the local
+model declares its own steps the same way ([why, and how](local-model.md)).
+
 The page also keeps a copy of what it last showed that day: the mail, the
 agenda, the weather, the direction and, in the evening, the day and the
 reflection. A reload paints that copy at once, then replaces it as the fresh
