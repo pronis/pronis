@@ -3667,6 +3667,28 @@ all 141 messages sampled, so it is not kept current. The page shows what arrived
 since last night by date and only dims a line flagged read; an unread count
 would need Thunderbird's Mork index (`INBOX.msf`), not parsed here.
 
+On 2026-10-09 the Mork index is parsed (`hai-surface/src/hai_surface/mork.py`,
+stdlib, flags by Message-ID): the owner's six inboxes went from 72 of 72 newest
+messages "read" to a mix (ExampleOrg: 7 of 12 unread). A message the index does not
+hold keeps the mbox flag. Unread mail now sorts first inside "since last night"
+and "earlier", the brief counts what is still unread, and the triage line marks
+read mail. A Mork library was rejected (a dependency for ~150 lines of reader);
+asking Thunderbird over its own API was rejected (it would need an extension).
+The index can lag a read made on the phone until Thunderbird next syncs.
+
+**Per-repository work summaries** (2026-10-09). The evening reflection had been
+fed every commit subject plus window titles; on 2026-10-08 the 4B model wrote
+about windows "staying still" and closed on a "tomorrow begin by" order the
+owner had not asked for. Now `brief.work` asks the local model once per
+repository for one or two sentences (a single commit is its own summary, no
+call), then once for the whole day from those. Each is cached per day on the
+repository's commit subjects, so only a repository that gained commits runs
+again. The reflection and the journal note's "The day" read the summaries in
+place of subjects, and the reflection no longer gives advice: the owner sets
+tomorrow's aims in the journal, which the next dawn reads (`yesterday's
+journal`), with today's calendar and due tasks. One call over every repository
+was rejected: the small model's context cut the later repositories off.
+
 **The mail is the cockpit's alone.** `morning` answers only the `cockpit`
 principal: every coding agent's child holds the `surface` token and reaches the
 same socket.

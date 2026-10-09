@@ -27,7 +27,7 @@ in your journal.
 
 | Panel | What it shows | Where it comes from |
 | --- | --- | --- |
-| **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and two to four sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`) and yesterday's work |
+| **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and two to four sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`), yesterday's work, what you wrote in yesterday's journal, today's calendar and the tasks due |
 | **Mail** | the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest (see below) | Thunderbird's offline copy of your mail, read only; accounts Thunderbird does not keep offline are named, not shown |
 | **Agenda** | today's calendar events and the tasks dated today or earlier | Thunderbird's calendar cache, and the open `- [ ]` lines dated `@YYYY-MM-DD` in the file named by `HAI_TASKS_FILE` |
 
@@ -37,8 +37,10 @@ The mail panel lists the messages in up to three groups. **Important** comes
 first: the local model reads the sender and subject of the newest fourteen
 messages and picks at most four that a person would want to see first. It runs
 again only when new mail arrives, and until it has answered the group is absent.
-**Since last night** and **Earlier** follow, and inside each the more personal
-and urgent messages come first. How personal a message is:
+**Since last night** and **Earlier** follow. Inside each, mail you have not
+opened yet comes first, then the more personal and urgent. A message you have
+read is dimmed, and the line under the greeting says how many of the night's
+messages are still unread. How personal a message is:
 
 1. a person writing to you, alone or with up to three people;
 2. a thread sent to more people than that;
@@ -50,6 +52,11 @@ asks for haste: "urgent", "deadline", "overdue", "action required", "security
 alert", "due today", or in French "rappel", "échéance", "dernier avis". An
 urgent message moves up one step, so an urgent mail from a person comes first,
 and an urgent thread sits with the mail written to you.
+
+Whether you read a message comes from Thunderbird's own index of the folder
+(the `INBOX.msf` file beside the mail), which Thunderbird updates when you open
+a message. Nothing needs setting up. A message read on your phone shows as read
+once Thunderbird has synced the account again.
 
 Both ratings are read off the message's headers and subject alone, with no model
 and without opening the message, so they work even when the model is off. The
@@ -74,6 +81,11 @@ why the deck names him under each of them.
 The direction is written once per day and kept, so reopening the page costs
 nothing. The ↻ button next to it asks the model to write it again.
 
+The evening before is where you set the morning's aims. When yesterday's
+journal says something is left to finish or meant for today ("tomorrow I should
+look at the ExampleOrg emails"), the direction starts with it, in your words, and
+then turns to the tasks overdue or due today and the calendar.
+
 The page also keeps a copy of what it last showed that day: the mail, the
 agenda, the weather, the direction and, in the evening, the day and the
 reflection. A reload paints that copy at once, then replaces it as the fresh
@@ -86,8 +98,24 @@ included, and is ignored from the next day on.
 | Panel | What it shows | Where it comes from |
 | --- | --- | --- |
 | **Today** | a short reflection on the day and the journal form | the local model, given the day below |
-| **Mail** becomes **the day** | the commits you made, the time you spent at the desk and in which applications, the tabs you spent time on in Brave, and the coding and research runs the agents made | git in every repository under your code folder, ActivityWatch (desk time, and Brave's window title, which is the tab you were looking at), Brave's own history (which sites), and the run records |
+| **Mail** becomes **the day** | a few sentences on the day's work, one closed line per repository with its own summary (click it for the commits), then the time you spent at the desk and in which applications, the tabs you spent time on in Brave, and the coding and research runs the agents made | git in every repository under your code folder, ActivityWatch (desk time, and Brave's window title, which is the tab you were looking at), Brave's own history (which sites), and the run records |
 | **Agenda** becomes **the memory review** | what the machine learned about you today, plus older facts you have not reviewed yet, each with a suggestion to keep or archive | the engine's fact store; see [Memory](memory.md) |
+
+### The work, one repository at a time
+
+A small local model reads a long list of commits badly, so the work is
+summarised in pieces. Each repository you committed to gets its own short
+summary from the model, written from that repository's commit subjects and
+notes alone; a repository with a single commit uses that commit as its summary.
+A last call sums the whole day up from those summaries. Each summary is kept
+for the day and written again only when its repository gains commits, so the
+page asks the model once per new piece of work, not on every refresh. Until a
+summary arrives, the line shows the newest commit, dimmed.
+
+The summaries feed the evening reflection and the journal note's "The day"
+section. The reflection says what moved and what did not, measured against the
+morning's direction, the calendar and the tasks due. It gives no advice for
+tomorrow: that is yours to write in the journal, and the next morning reads it.
 
 A source that is missing is left out rather than breaking the page: without
 ActivityWatch there is no desk time, without Brave there is no browsing line.
