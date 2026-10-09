@@ -362,7 +362,7 @@ and false the moment the unsandboxed gate reached the live proxy.
 
 ## Matrix hub — crown jewel, still not built
 
-`hai-senses/docs/compose.yaml` is a reference with placeholder credentials
+`hai-texting/docs/compose.yaml` is a reference with placeholder credentials
 (`DECISIONS.md` D.4). The shape it will take makes it the highest-value target in HAI
 OS once it exists: a homeserver bridging the owner's other messengers puts **every
 plaintext conversation across every bridged network into one database** on this

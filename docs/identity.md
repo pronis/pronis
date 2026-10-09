@@ -360,7 +360,7 @@ authenticate presence: a stolen, unlocked phone is a verified device.
 
 **What it costs.** Cross-signing support in the `matrix-nio` channel, which
 `hai-senses` does not have today, plus a verification ceremony that is the
-owner's own step and cannot be scripted (`hai-senses/docs/compose.yaml` already
+owner's own step and cannot be scripted (`hai-texting/docs/compose.yaml` already
 records that pairing a login is his). Plus one refusal that has to be written and
 tested: a device signed only by its own user must never be read as verified.
 

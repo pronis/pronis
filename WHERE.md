@@ -17,8 +17,18 @@
 | `docs/` | documentation for people: tutorials, how-tos, `ARCHITECTURE.md`, `coding-lane.md` |
 | `.hai-shared/` | state carried between boxes, one writer per file (its hostname) |
 | `hai-memoryfield/` | learned pages and the `hai-kit` plugin marketplace, its own repo on Forgejo |
-| `hai-*/` | the sidecars, one repo each — `SYSTEM.md` says which process and port |
+| `hai-surface/` | everything the owner sees and touches: the AG-UI gateway, the cockpit page and its panels (Messages included), the avatar, the native window |
+| `hai-context/` | every model call: the proxy on `:18701`, the memory tiers, the cloud fence and its ledger |
+| `hai-senses/` | what the machine notices: the ingest door on `:18702`, the notification, ActivityWatch and file feeds, the engine's own Matrix channel |
+| `hai-texting/` | messaging, all of it: imported exports (WhatsApp, Signal, Discord…) and the live Matrix hub — Tuwunel, the mautrix bridges, Forgejo sign-in |
+| `hai-hands/` | desktop control: the MCP server for screenshots, pointer and keyboard |
+| `hai-voice/` | listening and speaking |
+| `hai-research/` | research: cited pages, the LLM-Wiki, skill drafting |
 | `EvolveJarvis/` | the engine fork; nothing describing HAI OS goes in it |
+
+New code or config lands in the repo whose row above names its domain; no row
+fits, or two do, and the owner decides before anything is written. `SYSTEM.md`
+says which process and port each one runs.
 
 ## Where a piece of knowledge goes
 

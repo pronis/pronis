@@ -512,7 +512,7 @@ cheap to defer — but it is a licensing call, not a technical one.
 
 ### D.4 The Matrix stack
 
-`hai-senses/docs/compose.yaml` is a reference with placeholder credentials.
+`hai-texting/docs/compose.yaml` is a reference with placeholder credentials.
 Standing it up means bridge registration files and pairing real messaging
 accounts from the owner's own devices.
 
@@ -3857,7 +3857,9 @@ else currently using it".
    (the one running Forgejo), with federation off and reachable only over the
    tailnet. It is the same Matrix hub D.4 plans for the mautrix bridges, so the
    bridged messaging apps and this chat share one server. Its configuration
-   extends `hai-senses/docs/compose.yaml`, which already describes that hub.
+   extends `hai-texting/docs/compose.yaml`, which already describes that hub.
+   The hub lives in `hai-texting`, the messaging sidecar: exports imported
+   once and live messaging share one home (moved from `hai-senses` the same day).
 2. **Accounts.** A Matrix account is the person's Forgejo account: Tuwunel
    logs people in through Forgejo as an OpenID Connect provider and creates the
    account on first sign-in. Nobody holds a second password.
@@ -3896,7 +3898,7 @@ pair answers. Setting up cross-signing asks the server to re-authenticate the
 user, and with SSO-only accounts that needs Tuwunel's SSO fallback for
 user-interactive auth, which is also unverified.
 
-**What would change.** `hai-senses/docs/compose.yaml` (the server),
+**What would change.** `hai-texting/docs/compose.yaml` (the server),
 `hai-surface/cockpit/` (button, panel, vendored SDK), `hai-surface/src/hai_surface/library.py`
 (the doc shown in the cockpit), `docs/messaging.md` (that doc).
 
