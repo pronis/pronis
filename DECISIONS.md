@@ -3848,3 +3848,58 @@ test or test questions from you ever"; then "about the rust tool it should just
 work for someone else so seems like these two things should be setup stuff? …
 the engine shouldn't require insider knowledge of how to set it up for anyone
 else currently using it".
+
+## D.73 — People who share a Forgejo chat end to end encrypted, from the cockpit, on a Tuwunel the group hosts
+
+**What is decided.**
+
+1. **Server.** One self-hosted Tuwunel homeserver on the group's server box
+   (the one running Forgejo), with federation off and reachable only over the
+   tailnet. It is the same Matrix hub D.4 plans for the mautrix bridges, so the
+   bridged messaging apps and this chat share one server. Its configuration
+   extends `hai-senses/docs/compose.yaml`, which already describes that hub.
+2. **Accounts.** A Matrix account is the person's Forgejo account: Tuwunel
+   logs people in through Forgejo as an OpenID Connect provider and creates the
+   account on first sign-in. Nobody holds a second password.
+3. **Encryption.** Every room between people is end-to-end encrypted. The
+   server stores only ciphertext, so the person who runs it cannot read the
+   chat either.
+4. **Client.** A thin client of our own in the cockpit (`hai-surface`), opened
+   by a button left of the tailnet dots, built on matrix-js-sdk with its Rust
+   crypto (`matrix-sdk-crypto-wasm`) vendored like xterm. The crypto is the
+   audited library's; our code is the glue around it.
+5. **Offline.** A message written while the server is unreachable is kept on
+   the writer's machine and sent once the server answers again, across reloads.
+   Matrix makes the retry safe: a send carries a transaction id, so a repeat is
+   not a second message.
+6. **AIs in the chat** (each box's engine as a member, talking to someone
+   else's AI) are deferred: what a friend may do with another person's AI is to
+   be designed properly first. Until then no AI joins, reads or answers.
+
+**What was weighed.**
+
+- *No end-to-end encryption, tailnet only.* Cheaper, but the server's admin and
+  anyone holding its disk read everything. Rejected by the owner.
+- *Embedding an existing web client (Cinny).* Zero client code, with
+  verification and SSO already done, but an unsent message needs a manual
+  resend and does not survive a reload — the offline requirement fails.
+- *Reusing `company-chat`.* An Expo/React Native app that already moved to
+  matrix-js-sdk with Rust crypto for human-only rooms. Its interface does not
+  fit a vanilla-JS cockpit; its crypto bootstrap order (wasm init, per-user
+  crypto store, cross-signing at first sign-in, key backup) and its rule that a
+  room with an agent in it stays unencrypted are the parts worth copying, as
+  patterns. The owner cleared taking from it what is useful.
+
+**Not yet proven.** Forgejo is not in Tuwunel's list of documented providers;
+it speaks standard OIDC, so it should work, but it is unverified until a local
+pair answers. Setting up cross-signing asks the server to re-authenticate the
+user, and with SSO-only accounts that needs Tuwunel's SSO fallback for
+user-interactive auth, which is also unverified.
+
+**What would change.** `hai-senses/docs/compose.yaml` (the server),
+`hai-surface/cockpit/` (button, panel, vendored SDK), `hai-surface/src/hai_surface/library.py`
+(the doc shown in the cockpit), `docs/messaging.md` (that doc).
+
+**Who:** the owner, 2026-10-09: "def end to end encrypted, ideally simply
+hosting a good tuwunel self host version? for the account I'd love for it to be
+the forgejo one"; on the client, "A"; on the AIs, "leave it offline for now".
