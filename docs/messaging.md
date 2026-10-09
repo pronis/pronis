@@ -127,8 +127,9 @@ ordinary chat. Each bridged room will say which app it comes from.
 | Decisions and design (D.73–D.75) | built |
 | Federation between boxes, proven on throwaway servers | built: messages reach a box that was off exactly once, and servers off the list are refused |
 | The Messages choice in setup, and a chat server on your box if you choose it | built: the setup card and `install.sh` both ask; "my own server" installs the server, creates your account and, once you have run the one root command it prints (`sudo tailscale set --operator=$USER`), publishes it to friends. Running on one box so far; no message has yet crossed between two real boxes. The "account on a friend's server" choice is recorded but not built |
-| The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel and loads the encryption library; it signs in to nothing yet |
-| Encryption, cross-signing and key backup in the panel | not built |
+| The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel, which signs in to your own server through the cockpit's connection; your access token never reaches the page. It lists no rooms yet |
+| Encryption, cross-signing and key backup in the panel | built: the first time you open the panel it shows your recovery key once, to write down; a new device asks for it and then reads your backed-up keys. Proven on throwaway servers (`hai-surface/integration/matrix_panel.py`) |
+| Rooms, conversations and sending | not built: next |
 | Queue for messages written while your own server is restarting | not built |
 | Your messaging apps (bridges), with a warning per network | not built: after the chat works |
 
