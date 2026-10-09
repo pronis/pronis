@@ -65,6 +65,12 @@ shrunk to the orb, the button above the microphone plays and pauses it. The
 music pauses on its own while the assistant speaks; while it speaks, that same
 button becomes a square that stops the speech.
 
+Each page has a playlist of its own mood: lofi in the morning, synth
+arpeggios on Coding, space ambient on Research and in the evening. Each opens
+with the nexus prototype's track, and the end of a track plays the next. The
+added tracks are Kevin MacLeod's (incompetech.com, licensed CC BY 4.0), which is
+why the deck names him under each of them.
+
 The direction is written once per day and kept, so reopening the page costs
 nothing. The ↻ button next to it asks the model to write it again.
 

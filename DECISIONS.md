@@ -3675,6 +3675,14 @@ same socket.
 hai-surface so both boxes have them. Installing them from the nexus checkout was
 rejected: a box without nexus would have no music.
 
+On 2026-10-09 each mood became a playlist (`TRACKS` in `cockpit/morning.js`,
+`list` in `window/music.py`): the nexus track first, then seven Kevin MacLeod
+tracks from incompetech.com (CC BY 4.0, credited in the deck), re-encoded to
+about 190 kbps, 42 MB more in hai-surface. Nexus never had more than these three
+tracks, in any commit. More Pixabay was rejected because its site answers
+scripts with a Cloudflare challenge; generated music (Lyria) was not used
+because each track costs money.
+
 **The greeting's name** is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`, a new
 optional `EnvironmentFile` on `hai-surface.service`, so no real name is tracked.
 
