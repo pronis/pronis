@@ -72,7 +72,8 @@ def test_an_empty_box_is_not_done(box):
     assert state["done"] is False
     by_id = {s["id"]: s for s in state["steps"]}
     assert [s for s in by_id if not by_id[s]["ok"]] == [
-        "repositories", "dependencies", "tokens", "units", "engine", "model", "memoryfield"
+        "repositories", "dependencies", "tokens", "units", "engine", "model", "memoryfield",
+        "messages",
     ]
     assert by_id["tokens"]["missing"] == list(setup_state.PRINCIPALS)
     assert by_id["engine"]["missing"] == ["the file itself"]
@@ -125,3 +126,39 @@ def test_the_principals_and_repos_are_install_sh_s_own():
     assert repos
     named = [entry.split(":")[0] for entry in repos.group(1).split()]
     assert named == list(setup_state.REPOS)
+
+
+def test_messages_is_asked_until_answered_and_never_blocks(box):
+    install_everything(box)
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
+    assert step["ok"] is False and step["blocking"] is False and step["chosen"] is None
+    assert [o["id"] for o in step["options"]] == list(setup_state.messages_choice.CHOICES)
+    assert setup_state.read(str(box))["done"] is True
+
+    setup_state.messages_choice.choose("off")
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
+    assert step["ok"] is True and step["chosen"] == "off"
+
+
+def test_own_without_its_server_stays_short_with_the_command(box):
+    setup_state.messages_choice.choose("own")
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
+    assert step["missing"] == ["the server"]
+    assert step["fix"] == f"{box / 'machine/install/install.sh'} --messages own"
+    config = Path.home() / ".config/hai/tuwunel/tuwunel.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text("")
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
+    assert step["ok"] is True
+
+
+def test_the_choice_script_refuses_an_unknown_answer_and_writes_the_file(box):
+    script = Path(__file__).resolve().parent / "messages_choice.py"
+    env = {**setup_state.os.environ}
+    bad = subprocess.run([sys.executable, str(script), "choose", "everyone"],
+                         capture_output=True, text=True, env=env, check=False)
+    assert bad.returncode == 2 and not setup_state.messages_choice.path().exists()
+    ok = subprocess.run([sys.executable, str(script), "choose", "friend"],
+                        capture_output=True, text=True, env=env, check=False)
+    assert ok.returncode == 0 and '"friend"' in ok.stdout
+    assert setup_state.messages_choice.path().read_text() == "friend\n"

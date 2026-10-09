@@ -33,6 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import engine_config
+import messages_choice
 
 #: The composition root: this file's own checkout, the way `install.sh` takes
 #: `$ROOT` from its own location rather than from a path written down anywhere.
@@ -71,6 +72,7 @@ def read(root: str | None = None) -> dict:
         _engine_config(),
         _model(here),
         _shared_memoryfield(here),
+        _messages(here),
     ]
     return {
         "checked": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -185,6 +187,31 @@ def _engine_config() -> dict:
     # A re-run never edits a config that exists; the setup card adds a ticked key.
     step["options"] = [{"id": key.id, "table": key.table, "why": key.why,
                         "lines": key.lines} for key in absent]
+    return step
+
+
+def _messages(root: Path) -> dict:
+    """The *Messages* question (D.76). Not blocking: off is a fine answer, so
+    only an unanswered question, or *own* whose server was never set up, is short.
+    Each answer is an option the setup card offers as a button."""
+    chosen = messages_choice.read()
+    config = Path.home() / ".config/hai/tuwunel/tuwunel.toml"
+    if chosen is None:
+        missing, detail = ["a choice"], "chat between HAI OS boxes is off until you choose"
+    elif chosen == "own" and not config.is_file():
+        missing, detail = ["the server"], "your own chat server is chosen but not set up yet"
+    else:
+        missing, detail = [], {"off": "off", "own": "your own chat server",
+                               "friend": "an account on a friend's server"}[chosen]
+    step = _step("messages", "messages", missing, detail, blocking=False,
+                 fix=f"{root / 'machine/install/install.sh'} --messages own" if missing == ["the server"]
+                 else None)
+    step["chosen"] = chosen
+    step["options"] = [
+        {"id": "off", "why": "no chat server on this box; nothing reachable"},
+        {"id": "own", "why": "your box runs its own encrypted chat server (recommended)"},
+        {"id": "friend", "why": "sign in to an account on a friend's box (not built yet)"},
+    ]
     return step
 
 
