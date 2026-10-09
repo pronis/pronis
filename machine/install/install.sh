@@ -5,9 +5,12 @@
 #   machine/install/install.sh --dry-run                  # print, execute nothing
 #   machine/install/install.sh --trust observer|assistant|partner  # do it
 #   machine/install/install.sh                             # do it (--trust assistant)
+#   machine/install/install.sh --messages off|own|friend   # chat server, once (default off)
 #
 # --trust chooses the autonomy preset once, the run that first writes the
 # engine config; change it later by hand, not by a different --trust.
+# --messages is stored in ~/.config/hai/messages and kept by a re-run without
+# the flag: off installs nothing, own runs this box's Matrix server (D.76).
 #
 # What it leaves behind, and nothing else the owner must learn:
 #   one command   this script
@@ -74,6 +77,7 @@ PROXY="http://127.0.0.1:18701"
 
 DRY=0
 TRUST=assistant
+MESSAGES_FLAG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1; shift ;;
@@ -84,7 +88,14 @@ while [ $# -gt 0 ]; do
         *) echo "hai-install: --trust needs observer, assistant, partner, or experimental" >&2; exit 2 ;;
       esac
       shift ;;
-    -h|--help) sed -n '2,16p' "$0" | cut -c3- ; exit 0 ;;
+    --messages)
+      shift
+      case "${1:-}" in
+        off|own|friend) MESSAGES_FLAG="$1" ;;
+        *) echo "hai-install: --messages needs off, own, or friend" >&2; exit 2 ;;
+      esac
+      shift ;;
+    -h|--help) sed -n '2,18p' "$0" | cut -c3- ; exit 0 ;;
     *) echo "hai-install: unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -104,8 +115,11 @@ run() {
   fi
 }
 
+. "$HERE/messages.sh"
+messages_resolve
+
 [ "$DRY" = 1 ] && echo "hai-install: DRY RUN — nothing below is executed"
-echo "hai-install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST"
+echo "hai-install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST, messages: $MESSAGES"
 
 # --------------------------------------------------------------------------
 step "1/6  tools"
@@ -380,6 +394,8 @@ fi
 if [ -n "${PUSH_PROBE:-}" ]; then
   run "systemctl --user enable --now hai-git-sync.timer"
 fi
+
+messages_install
 
 # Where OpenJarvis reads its config is NOT a fixed path: get_config_dir()
 # takes $OPENJARVIS_HOME, then $XDG_DATA_HOME/openjarvis, then ~/.openjarvis.

@@ -74,7 +74,7 @@ class Part:
     calls this part."""
 
     name: str
-    kind: str  # http | token | path | command | import | queue
+    kind: str  # http | token | path | command | import | queue | messages
     target: str
     wired: bool = True
     unit: str | None = None
@@ -149,6 +149,9 @@ PARTS: tuple[Part, ...] = (
          note="hai-scheduler.service is a oneshot the .timer fires, not a daemon"),
     Part("memory", "path", str(REPO_ROOT / "memory"), wired=False,
          note="in-process library consumed by background/dream_tick.py, no daemon"),
+    # Expected only when the owner's *Messages* choice is "own" (D.76); the probe reads it.
+    Part("messages :18707", "messages", "~/.config/hai/messages",
+         note="this box's own Matrix server; off is not a fault"),
     Part("local tokens", "token", "~/.config/hai/token"),
     Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
          note="version only — RULES.md forbids touching the store, and no part of the "
@@ -395,6 +398,23 @@ def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Re
         return Result(IMPAIRED, f"{module} imported, check failed — {type(exc).__name__}: {exc}")
 
 
+MESSAGES_URL = "http://127.0.0.1:18707/_matrix/client/versions"
+
+
+def probe_messages(target: str, *, urlopen: Callable | None = None) -> Result:
+    """The *Messages* choice (D.76) decides what is expected: only "own" runs a
+    server, so off and friend are never a fault. ``target`` is the choice file."""
+    path = Path(os.environ.get("HAI_MESSAGES_FILE") or target).expanduser()
+    try:
+        choice = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        choice = "off"
+    if choice != "own":
+        return Result(UP, "messages are off — no server expected" if choice != "friend"
+                      else "messages use an account on a friend's server — no server here")
+    return probe_http(MESSAGES_URL, urlopen=urlopen)
+
+
 def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
     if part.kind == "http":
         result = probe_http(
@@ -404,6 +424,8 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
         result = probe_token(part.target)
     elif part.kind == "queue":
         result = probe_queue(part.target)
+    elif part.kind == "messages":
+        result = probe_messages(part.target, urlopen=urlopen)
     elif part.kind == "command":
         result = probe_command(part.target, args=part.args)
     elif part.kind == "import":

@@ -96,7 +96,7 @@ server remembers, so a retry is recognised as the same message.
 | --- | --- |
 | Decisions and design (D.73–D.75) | built |
 | Federation between boxes, proven on throwaway servers | built: messages reach a box that was off exactly once, and servers off the list are refused |
-| The Messages choice in setup, and a chat server on your box if you choose it | not built |
+| The Messages choice in setup, and a chat server on your box if you choose it | built, tried on a throwaway box only: setup with "my own server" installs the server, creates your account and, once you have run the one root command it prints (`sudo tailscale set --operator=$USER`), publishes it to friends; nobody has turned it on yet. The "account on a friend's server" choice is recorded but not built |
 | The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel and loads the encryption library; it signs in to nothing yet |
 | Encryption, cross-signing and key backup in the panel | not built |
 | Queue for messages written while your own server is restarting | not built |

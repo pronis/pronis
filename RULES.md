@@ -15,7 +15,7 @@ to ask. The reasoning behind each is in `DECISIONS.md` and the commit that set i
 
 - The specs are frozen: `~/Documents/vault/Work/Plans/HAI OS Fabric Specs.md` (Spec 1 surface, 2 senses, 3 connectors) and the Fabric section of `HAI OS Blueprint.md` beside it. A change you think one needs: stop and report blocked with the reason. Lanes integrate over the contracts at runtime, never over imports across lane directories.
 - Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses
-  ingest `:18702`, cockpit static root `:18704`. The v0.3 prototype's `18789/3001/3002`
+  ingest `:18702`, cockpit static root `:18704`, the Matrix server `:18707` (opt-in, D.76; loopback client API, federation via `tailscale serve --https=8448`). The v0.3 prototype's `18789/3001/3002`
   stay untouched.
 - The memoryfield's embedder is a second `llama-server` behind `18706` (socket-activated, D.67; it listens on `18716`), `--embeddings` only, serving its own GGUF (`hai-llama-embed.service`, D.42); the chat model never carries `--embeddings`.
 - The local model backend (`llama-server`) listens on `18703`, and no HAI process takes a port OpenJarvis's engine registry probes by default (`8080` mlx, `30000` sglang, `11434` ollama, …): discovery would find the backend there and inference would bypass `hai-context` silently (`machine/contracts/test_engine_reaches_the_proxy.py`).

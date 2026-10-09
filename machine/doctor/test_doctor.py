@@ -26,6 +26,11 @@ def _never_the_real_token_store(tmp_path, monkeypatch):
     monkeypatch.setenv("HAI_TOKEN_DIR", str(tmp_path / "no-token-store"))
 
 
+@pytest.fixture(autouse=True)
+def _never_the_real_messages_choice(tmp_path, monkeypatch):
+    monkeypatch.setenv("HAI_MESSAGES_FILE", str(tmp_path / "no-messages-choice"))
+
+
 class FakeResponse:
     def __init__(self, status: int, body: bytes = b""):
         self.status = status
@@ -762,3 +767,48 @@ def test_main_sends_the_doctors_own_token_not_the_gateways(tmp_path, monkeypatch
 
     bearers = {r.get_header("Authorization") for r in seen}
     assert bearers == {"Bearer doctor-secret"}
+
+
+MESSAGES_PART = next(p for p in doctor.PARTS if p.kind == "messages")
+
+
+# --- messages row (D.76): the owner's choice decides what is expected --------
+
+
+def test_messages_off_or_unset_is_up_and_says_so(tmp_path):
+    for text in (None, "off\n", "friend\n"):
+        if text:
+            Path(os.environ["HAI_MESSAGES_FILE"]).write_text(text)
+        row = doctor.check(MESSAGES_PART)
+        assert row["status"] == doctor.UP
+        assert "no server" in row["output"], row
+
+
+def test_messages_own_probes_versions_on_18707(tmp_path, monkeypatch):
+    Path(os.environ["HAI_MESSAGES_FILE"]).write_text("own\n")
+    seen = []
+
+    def stub(request, timeout=None):
+        seen.append(request.full_url)
+        return FakeResponse(200, b'{"versions":["v1.12"]}')
+
+    patch_urlopen(monkeypatch, stub)
+    row = doctor.check(MESSAGES_PART)
+    assert seen == ["http://127.0.0.1:18707/_matrix/client/versions"]
+    assert row["status"] == doctor.UP and "v1.12" in row["output"]
+
+
+def test_messages_own_with_nothing_listening_is_absent_and_a_red_line(monkeypatch):
+    Path(os.environ["HAI_MESSAGES_FILE"]).write_text("own\n")
+
+    def refuse(request, timeout=None):
+        raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+
+    patch_urlopen(monkeypatch, refuse)
+    rows = doctor.collect([MESSAGES_PART])
+    assert rows[0]["status"] == doctor.ABSENT
+    assert doctor.failures(rows) == rows
+
+
+def test_the_real_table_carries_the_messages_row():
+    assert [p for p in doctor.PARTS if p is MESSAGES_PART]
