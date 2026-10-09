@@ -341,6 +341,8 @@ def security_toml(dial: Dial) -> str:
     own token never becomes a standing prompt line (D.72).
     `mail_read_principals` names who may read the mail accounts connected to
     the engine (`/v1/mail/recent`): only the cockpit, for the Morning page (D.77).
+    `connectors_write_principals` names who may connect, disconnect or sync an
+    account: only the cockpit, so an agent cannot add or drop the owner's (D.77).
 
     `sink_policy_asks` is the other loosening, and the owner's own call
     (D.14): upstream refuses a sink-policy hit outright, and here it becomes a
@@ -362,6 +364,7 @@ def security_toml(dial: Dial) -> str:
         'memory_wrap_principals = ["scheduler"]\n'
         'memory_write_principals = ["surface"]\n'
         'mail_read_principals = ["cockpit"]\n'
+        'connectors_write_principals = ["cockpit"]\n'
         "\n"
         "[security.approval_policy]\n"
         "enabled = true\n"

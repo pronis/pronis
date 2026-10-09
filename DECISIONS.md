@@ -398,6 +398,30 @@ instructions.
 **Who:** the owner. The files that would change are the Memory section of
 `~/.claude/CLAUDE.md`, and the notes themselves, migrated into pages.
 
+### B.20 Agents running as the owner can read the engine's connector credentials
+
+**Today:** the engine keeps each connector's secrets (IMAP app passwords, Gmail
+OAuth tokens) in plain JSON under `~/.openjarvis/connectors/`, mode 600. That
+stops other users, not other processes of the same user: a coding agent in a
+cockpit terminal runs as the owner and can read the files directly, whatever
+the engine's HTTP routes allow. The unattended coder cannot, because its sandbox
+puts HOME on a tmpfs (`background/coder.py`). The HTTP side is closed since
+2026-10-09: `/v1/mail/recent` answers `mail_read_principals` only, and
+connect/disconnect/sync answer `connectors_write_principals` only (D.77).
+
+**The decision that is still open:** how to keep the secrets out of an agent's
+reach. Options seen, none weighed yet: hide `~/.openjarvis` from the terminal
+agents' sandboxes (Claude Code's `denyRead`, omp's equivalent), which covers the
+agents HAI OS launches and nothing else; or keep the secrets where only the
+engine process can open them (systemd `LoadCredential`, as the cloud key
+already does, or the kernel keyring), which changes how the engine's connectors
+store and load tokens. Also unchecked: whether an agent can have the engine's
+chat search indexed mail through the knowledge tools, which would read the
+same mail without any credential.
+
+**Who:** the owner; deferred by him on 2026-10-09 ("something to take care of
+later").
+
 ## C. Contract questions still unanswered
 
 These came out of building against the specs and change the specs themselves,
@@ -4092,6 +4116,14 @@ cockpit backfills the knowledge store exactly as one added from Data Sources.
 would then hold the credentials, and the venvs differ); a separate cockpit-only
 credential store (a second copy of every password); reading the engine's
 knowledge store instead of IMAP (only as fresh as the last full sync).
+
+**Also closed with it.** Every engine token could connect, disconnect or sync
+the owner's accounts through `/v1/connectors/*`, an agent's included. Those three
+routes now answer only `security.connectors_write_principals` (`["cockpit"]`
+here; empty keeps upstream's open behaviour). The engine's own web page loses
+nothing: it holds no token on this box, and every request it made got a 401
+(engine log, Sep 30 and Oct 9). Reading credentials straight off disk is not
+closed; that is B.20.
 
 **Known limits.** The Gmail OAuth and Outlook connectors are not read by the
 panel. Disconnecting in Data Sources removes every account of that connector;

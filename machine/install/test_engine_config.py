@@ -40,6 +40,7 @@ policy_write_principals = ["cockpit"]
 memory_wrap_principals = ["scheduler"]
 memory_write_principals = ["surface"]
 mail_read_principals = ["cockpit"]
+connectors_write_principals = ["cockpit"]
 
 [security.approval_policy]
 enabled = true
