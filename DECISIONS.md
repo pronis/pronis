@@ -3849,7 +3849,7 @@ work for someone else so seems like these two things should be setup stuff? …
 the engine shouldn't require insider knowledge of how to set it up for anyone
 else currently using it".
 
-## D.73 — People who share a Forgejo chat end to end encrypted, from the cockpit, on a Tuwunel the group hosts
+## D.73 — People who share a Forgejo chat end to end encrypted, from the cockpit, on a Tuwunel the group hosts (points 1–2 replaced by D.75)
 
 **What is decided.**
 
@@ -3906,7 +3906,7 @@ user-interactive auth, which is also unverified.
 hosting a good tuwunel self host version? for the account I'd love for it to be
 the forgejo one"; on the client, "A"; on the AIs, "leave it offline for now".
 
-## D.74 — Every messaging network reaches the Messages panel through bridges each person runs on their own box
+## D.74 — Every messaging network reaches the Messages panel through bridges each person runs on their own box (point 3 replaced by D.75)
 
 **What is decided.**
 
@@ -3954,3 +3954,52 @@ in the owner's Conductor queue.
 **Who:** the owner, 2026-10-09: "we're gonna add all of them and flag the ones
 where it's a potential issue clearly with warnings"; on hosting, "Each person's
 own box".
+
+## D.75 — Every box runs its own Matrix server; friends' chat federates between boxes
+
+Replaces D.73 points 1 and 2 (one Tuwunel on the group's server, Forgejo as
+the login) and D.74 point 3 (registering a box's bridges on that hub). D.73's
+end-to-end encryption, cockpit client and offline queue stand, and so does
+D.74's catalogue of networks with warnings.
+
+**What is decided.**
+
+1. **Each box runs its own Tuwunel**, installed and configured by the
+   installer. It holds one account, the box owner's, created by the installer:
+   there is no login screen and no second password.
+2. **Bridges stay on the box.** Each bridge registers on the box's own Tuwunel,
+   so connecting Signal or WhatsApp involves nobody else's machine.
+3. **Friends' chat is Matrix federation** between the boxes, over the tailnet
+   only. A room lives on every participant's server; there is no central
+   server, so no person's box is a dependency for the others.
+4. **An always-on box may join rooms as an ordinary member** to make delivery
+   between laptops that are rarely on together more reliable. It is optional
+   and never a dependency.
+5. **Forgejo leaves the critical path.** The probe proving Forgejo sign-in
+   (`hai-texting/scripts/matrix-sso-probe.py`) stays as evidence; Forgejo may
+   later serve as the directory of who is in the group.
+
+**Why.** The owner: "I'm not trying to make everyone dependant on me, stuff
+happening on their machine … stays on their machine and is fully handled
+there", then "distributed sounds good". Local bridges need a homeserver on
+every box anyway (a bridge can only register on one), so a per-box server is
+already paid for; federating on top of it removes the central server, the
+Forgejo login and the second account the cockpit would otherwise hold, and the
+sender's own server queues messages for a box that is off.
+
+**What it costs.** A message reaches a box only while it is on; the sender's
+server holds it until then (point 4 softens this). A Matrix server name can
+never change: each box's name is fixed at install from its tailnet HTTPS name,
+and renaming the node afterwards orphans the account and its keys. Federation
+exposes each box's server to its friends' servers, over the tailnet only.
+
+**Not yet proven.** How Tuwunel backs off retrying a server that stays
+unreachable for hours or days; whether a box that comes back catches up from a
+third member while the sender is off; how Tuwunel restricts federation to a
+named list of servers. A federation probe answers these first
+(`hai-texting/docs/MESSAGING.md`, step P0).
+
+**What would change.** The implementation plan, `hai-texting/docs/MESSAGING.md`;
+the page shown in the cockpit, `docs/messaging.md`.
+
+**Who:** the owner, 2026-10-09.

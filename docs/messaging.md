@@ -1,0 +1,97 @@
+# Messages
+
+HAI OS lets the people who run it write to each other from the cockpit, and
+will later bring each person's own messaging apps (WhatsApp, Signal and the
+rest) into the same inbox. A message between people is encrypted on the
+sender's machine and decrypted only on the readers' machines. No central
+server is involved: every box runs its own small chat server, and the boxes
+talk to each other directly over the tailnet. This page describes how that
+works and how far it is built; every part is marked built or not built.
+
+The decisions behind it are D.73, D.74 and D.75 in `DECISIONS.md`. The detailed
+implementation plan, step by step, is `hai-texting/docs/MESSAGING.md`.
+
+## Two things in one system
+
+1. **Chat between people.** Everyone who runs HAI OS can write to everyone
+   else who does, one to one or in groups. This is built first.
+2. **Your own messaging apps.** Your WhatsApp, Signal, Telegram and others,
+   connected on your own box only and shown in the same inbox. This is built
+   once the chat works, on the same foundation.
+
+## The idea in one paragraph
+
+Matrix is an open protocol for chat in which servers talk to each other, the
+way mail servers do. Tuwunel is a small Matrix server written in Rust. Each
+HAI OS box runs its own Tuwunel with a single account, its owner's, created
+during setup: there is nothing to sign up for and no password to remember.
+When you write to a friend, your box's server delivers the message to your
+friend's box's server over the tailnet. A conversation lives on the server of
+every person in it, so no one person's machine is something the others depend
+on. Later, the bridges that connect your other messaging apps will plug into
+your own box's server too, so they never touch anyone else's machine.
+
+## How a message travels
+
+```
+you type        the cockpit panel keeps the message on your machine first
+encrypt         it is encrypted for every device of every person in the chat
+your server     your box's own server takes it at once, even with no network
+deliver         your server sends it to each friend's box over the tailnet;
+                a box that is off gets it when it is next on
+decrypt         each reader's own cockpit decrypts it with keys only it holds
+```
+
+A message is never delivered twice: every send carries an id the receiving
+server remembers, so a retry is recognised as the same message.
+
+## What keeps it private
+
+- **End to end.** Keys live on each person's devices. The servers carry
+  messages they cannot read, your own included.
+- **Verified devices.** Each account has a cross-signing key that vouches for
+  its devices, so a device someone adds without your keys shows as untrusted.
+- **Key backup.** Your keys are backed up, encrypted under a recovery key only
+  you hold, so a new device can read old messages once you enter it. Lose the
+  recovery key and every device at once, and old messages cannot be read by
+  anyone.
+- **Private network.** Servers answer only over the tailnet and only to the
+  boxes of people you chat with.
+
+## What to know before relying on it
+
+- **A box must be on to receive.** A message to a friend whose box is off
+  waits on your box and is delivered when theirs is next on. If the two of
+  you are rarely on at the same time, a box that is always on (a home server)
+  can join your chats as an ordinary member so messages wait there instead;
+  it cannot read them.
+- **Your box's chat name is permanent.** It comes from your machine's tailnet
+  name when setup first runs. Renaming that machine in Tailscale afterwards
+  cuts it off from its own account and keys.
+- **Friends on another tailnet** share their machine with yours in Tailscale
+  (and you with theirs), the same way they share any other machine.
+
+## Status
+
+| Part | State |
+| --- | --- |
+| Decisions and design (D.73–D.75) | built |
+| Federation between boxes, proven on throwaway servers | not built |
+| A chat server on every box, by setup | not built |
+| The Messages button and panel in the cockpit | not built: in progress |
+| Encryption, cross-signing and key backup in the panel | not built |
+| Queue for messages written while your own server is restarting | not built |
+| Your messaging apps (bridges), with a warning per network | not built: after the chat works |
+
+Proven along the way: signing in to Tuwunel with a Forgejo account works
+(`hai-texting/scripts/matrix-sso-probe.py`). The distributed design does not
+need it, so it is kept as evidence, not used.
+
+## Not covered yet
+
+- **AIs in the chat.** Each person's assistant could one day join a chat, and
+  people could talk to each other's assistants. What a friend may ask of your
+  assistant has to be designed first, so for now no assistant joins, reads or
+  answers.
+- **Phones.** The cockpit is the client. Any Matrix app can sign in to your
+  box's server over the tailnet, but that has not been tried or designed.
