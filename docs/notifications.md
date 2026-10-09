@@ -81,10 +81,13 @@ switches it to **priority**: the lines are then ordered by the same importance
 rule, most important first and newest first within a level. Approvals, errors
 and security events count as most important, since they wait on you; every
 other line (a tool call, a run) counts as an ordinary notification. Pressing
-the button again returns to newest first. The choice is remembered by the
-cockpit on this box. The panel keeps the last 300 lines; while it is sorted by
-priority, the ones it lets go first are the least important rather than the
-oldest.
+it again switches to **unread**: the notifications you have not seen yet come
+first, newest first, and every other line follows newest first. A notification
+you see while the panel is sorted this way moves down among the seen ones.
+Pressing the button once more returns to newest first. The choice is
+remembered by the cockpit on this box. The panel keeps the last 300 lines;
+while it is sorted by priority, the ones it lets go first are the least
+important rather than the oldest.
 
 ## When the orb forgets one
 
