@@ -177,6 +177,13 @@ ticked facts move to an archive the engine never reads; every fact that was
 listed counts as reviewed and stops coming back. Up to 50 older facts are listed
 at a time, so a long backlog takes a few evenings.
 
+A row of buttons above the list opens the files that shape what the machine
+remembers and how it behaves: **SOUL.md** (its constitution), **USER.md** (who
+it works for), **CLAUDE.md** (the rules every coding agent here follows), **All
+facts** (the whole store, not only today's) and **How memory works**. Each opens
+in the same reader and editor as the avatar's file list, with the same limits
+on what a save may contain.
+
 ## What stays private
 
 Mail, your notes, your browsing and your facts are yours and, for mail, other
