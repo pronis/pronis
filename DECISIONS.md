@@ -4050,3 +4050,53 @@ route off its own server without federation, so "off" has to mean off.
 P1b; `machine/install/install.sh`; `docs/messaging.md`.
 
 **Who:** the owner, 2026-10-09.
+
+## D.77 — The Morning page reads the mail accounts connected to the engine; Thunderbird's cache becomes the fallback
+
+Amends D.70 ("reads mail from Thunderbird's offline store, not over IMAP").
+
+**What changed.** The mail panel now lists, first, every IMAP account connected
+to the engine (OpenJarvis's Data Sources page, `gmail_imap` and `imap`), read
+live; Thunderbird's cache fills in only the addresses the engine does not hold.
+The panel's **Add an inbox** form connects one more account through the same
+engine route the Data Sources page uses (`POST /v1/connectors/imap/connect`),
+which logs in before it stores anything and then backfills the inbox into the
+knowledge store, taint-stamped as external.
+
+- EvolveJarvis: `gmail_imap`/`imap` hold several accounts. The first stays flat
+  at the top of the credentials file, as every older reader expects; another
+  address joins an `others` list beside it, and connecting a known address
+  replaces it. `sync` walks every account, tags each document with
+  `metadata.account` and the few headers a reader needs to rate it, and records
+  in `reached` whether each login held. `GET /v1/mail/recent` returns the newest
+  headers per account, never bodies, only to a principal named in
+  `security.mail_read_principals` (`["cockpit"]` here, set by `engine_config.py`).
+- hai-surface: `sources.engine_mail` asks that route as the cockpit, cached four
+  minutes (each ask is an IMAP login per account); `morning.with_engine` merges
+  it with Thunderbird's accounts and rates the messages with the same header
+  rules; `mail.connect` on the gateway answers the cockpit principal only.
+
+**Why.** The owner: "make the email part of the home screen not depend on
+hacking the thunderbird thing but also load the legit emails you connected
+through the other interface of openjarvis and also allow adding new emails from
+this interface re-using the same backend code". D.70's objection to IMAP was a
+new secret surface in HAI OS; the engine already is that surface for its own
+connectors, so reading through it adds no new store of passwords.
+
+**Chosen with the owner** (2026-10-09): several accounts per connector in the
+engine rather than one per connector type (the owner has about six inboxes);
+Thunderbird kept as a fallback rather than removed; an account added from the
+cockpit backfills the knowledge store exactly as one added from Data Sources.
+
+**Rejected.** hai-surface importing the connector classes itself (two processes
+would then hold the credentials, and the venvs differ); a separate cockpit-only
+credential store (a second copy of every password); reading the engine's
+knowledge store instead of IMAP (only as fresh as the last full sync).
+
+**Known limits.** Read flags are not fetched for engine accounts, so their mail
+is never dimmed. The Gmail OAuth and Outlook connectors are not read by the
+panel. Disconnecting in Data Sources removes every account of that connector;
+there is no per-account removal yet. A Thunderbird account renamed away from
+its address is not matched to the engine's and shows twice.
+
+**Who:** the owner, 2026-10-09.

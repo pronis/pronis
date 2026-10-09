@@ -339,6 +339,8 @@ def security_toml(dial: Dial) -> str:
     `memory_write_principals` names whose chats may write long-term facts:
     only the cockpit's (`surface`), so a smoke test or an eval run under its
     own token never becomes a standing prompt line (D.72).
+    `mail_read_principals` names who may read the mail accounts connected to
+    the engine (`/v1/mail/recent`): only the cockpit, for the Morning page (D.77).
 
     `sink_policy_asks` is the other loosening, and the owner's own call
     (D.14): upstream refuses a sink-policy hit outright, and here it becomes a
@@ -359,6 +361,7 @@ def security_toml(dial: Dial) -> str:
         'policy_write_principals = ["cockpit"]\n'
         'memory_wrap_principals = ["scheduler"]\n'
         'memory_write_principals = ["surface"]\n'
+        'mail_read_principals = ["cockpit"]\n'
         "\n"
         "[security.approval_policy]\n"
         "enabled = true\n"

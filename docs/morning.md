@@ -6,11 +6,13 @@ today's calendar and a few lines of direction. From 17:00 until 04:00 it turns
 into an end to the day: what the day held, a short reflection, a journal entry
 for your vault, and a review of what the machine learned about you.
 
-Everything on it is read from files already on this computer. It needs no
-password and no online account of its own, and nothing it reads leaves the
-machine: the only model it asks is the local one.
+Almost everything on it is read from files already on this computer, and
+nothing it reads leaves the machine: the only model it asks is the local one.
+The one exception is mail you connect to the engine (below), which the engine
+fetches from your mail server with the app password you gave it.
 
-The code lives in `hai-surface`: `src/hai_surface/morning.py` (mail),
+The code lives in `hai-surface`: `src/hai_surface/morning.py` (mail, with
+`sources.engine_mail` and `sources.connect_mail` for the engine's accounts),
 `agenda.py` (calendar and tasks), `brief.py` (the model's texts), `day.py` (the
 day and the journal), `facts.py` (the memory review), and `cockpit/morning.js`
 for the page. The decision behind it is D.70 in `DECISIONS.md`.
@@ -28,8 +30,41 @@ in your journal.
 | Panel | What it shows | Where it comes from |
 | --- | --- | --- |
 | **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and two to four sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`), yesterday's work, what you wrote in yesterday's journal, today's calendar and the tasks due |
-| **Mail** | the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest (see below) | Thunderbird's offline copy of your mail, read only; accounts Thunderbird does not keep offline are named, not shown |
+| **Mail** | the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest (see below) | the mail accounts connected to the engine, read live; then Thunderbird's offline copy for every other account, read only (see below) |
 | **Agenda** | today's calendar events and the tasks dated today or earlier | Thunderbird's calendar cache, and the open `- [ ]` lines dated `@YYYY-MM-DD` in the file named by `HAI_TASKS_FILE` |
+
+### Where the mail comes from
+
+The panel reads two places, and shows every account it finds in either:
+
+1. **The accounts connected to the engine.** These are the inboxes you added in
+   OpenJarvis's own Data Sources page ("Email (IMAP)" or "Gmail (IMAP)"), or with
+   **Add an inbox** at the bottom of this panel. The engine logs in to each one
+   over IMAP with the address and app password you gave it, and hands the page
+   the headers of the newest twelve messages, never their bodies. The page asks
+   again at most every four minutes. An account whose login is refused, because
+   the app password was revoked for example, is named under the list; add it
+   again with a new password and it replaces the old one.
+2. **Thunderbird's offline copy**, for every account the engine does not
+   already hold. Thunderbird must keep the account's messages on this computer
+   ("Keep messages for this account on this computer" under the account's
+   Synchronization & Storage), and the mail is as fresh as Thunderbird's last
+   fetch.
+
+**Add an inbox** takes an address, an app password and, if your provider is not
+a well-known one, its IMAP server. Gmail, Outlook, iCloud, Yahoo, Fastmail, GMX
+and a few others are recognised from the address; otherwise the server is guessed
+as `imap.` followed by the address's domain. Most providers ask for an app
+password rather than your normal one (for Gmail: Google Account, Security,
+App passwords). The engine checks the login before it stores anything, keeps the
+password in its own credentials file under `~/.openjarvis/connectors/`, readable
+by you alone, and then copies the whole inbox into its knowledge store, the same
+as when you connect an account from its Data Sources page. From then on your
+agents can search that mail; anything they read from it counts as external
+content, which the approval rules treat with more care.
+
+Only the cockpit may read this mail or add an account: a coding agent running in
+a terminal holds its own key to the same services and is refused both.
 
 ### How the mail is ordered
 
@@ -56,7 +91,9 @@ and an urgent thread sits with the mail written to you.
 Whether you read a message comes from Thunderbird's own index of the folder
 (the `INBOX.msf` file beside the mail), which Thunderbird updates when you open
 a message. Nothing needs setting up. A message read on your phone shows as read
-once Thunderbird has synced the account again.
+once Thunderbird has synced the account again. Mail from an account connected
+to the engine is never marked read: the engine does not ask the server for that
+flag yet.
 
 Both ratings are read off the message's headers and subject alone, with no model
 and without opening the message, so they work even when the model is off. The
