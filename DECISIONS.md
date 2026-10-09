@@ -4093,8 +4093,7 @@ would then hold the credentials, and the venvs differ); a separate cockpit-only
 credential store (a second copy of every password); reading the engine's
 knowledge store instead of IMAP (only as fresh as the last full sync).
 
-**Known limits.** Read flags are not fetched for engine accounts, so their mail
-is never dimmed. The Gmail OAuth and Outlook connectors are not read by the
+**Known limits.** The Gmail OAuth and Outlook connectors are not read by the
 panel. Disconnecting in Data Sources removes every account of that connector;
 there is no per-account removal yet. A Thunderbird account renamed away from
 its address is not matched to the engine's and shows twice.

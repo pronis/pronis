@@ -91,9 +91,10 @@ and an urgent thread sits with the mail written to you.
 Whether you read a message comes from Thunderbird's own index of the folder
 (the `INBOX.msf` file beside the mail), which Thunderbird updates when you open
 a message. Nothing needs setting up. A message read on your phone shows as read
-once Thunderbird has synced the account again. Mail from an account connected
-to the engine is never marked read: the engine does not ask the server for that
-flag yet.
+once Thunderbird has synced the account again. For an account connected to the
+engine, the mail server itself says which messages were read, so a message read
+on any device shows as read the next time the page asks (every four minutes at
+most). Reading it this way never marks anything read.
 
 Both ratings are read off the message's headers and subject alone, with no model
 and without opening the message, so they work even when the model is off. The
