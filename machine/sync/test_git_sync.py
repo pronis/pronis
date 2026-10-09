@@ -308,12 +308,13 @@ def test_dry_run_clones_nothing(forge):
 
 @pytest.fixture(autouse=True)
 def no_real_units(monkeypatch):
-    """No test reads or restarts this box's own systemd units."""
+    """No test reads or restarts this box's own systemd units, or reads its sound streams."""
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(git_sync, "systemctl", lambda *args: calls.append(args)
                         or subprocess.CompletedProcess(args, 0, "", ""))
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
     monkeypatch.setattr(git_sync, "unit_busy", lambda unit: False)
+    monkeypatch.setattr(git_sync, "sink_inputs", lambda: [])
     return calls
 
 
@@ -404,6 +405,47 @@ def test_a_live_coding_run_defers_the_restart(composition, no_real_units, monkey
 
     assert restarted(no_real_units) == ["hai-context.service"]
     assert any("hai-gateway" in r and "deferred" in r for r in reports)
+
+
+def test_sound_playing_in_a_unit_defers_its_restart(composition, no_real_units, monkeypatch):
+    monkeypatch.setattr(git_sync, "unit_sounding", lambda unit: unit == "hai-gateway")
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert restarted(no_real_units) == ["hai-context.service"]
+    assert any("hai-gateway" in r and "sound is playing" in r for r in reports)
+
+
+def test_unit_sounding_counts_only_an_uncorked_stream_of_the_units_own(monkeypatch):
+    monkeypatch.setattr(git_sync, "unit_pids", lambda unit: ["41", "42"])
+    streams = [{"corked": True, "properties": {"application.process.id": "42"}},
+               {"corked": False, "properties": {"application.process.id": "99"}}]
+    monkeypatch.setattr(git_sync, "sink_inputs", lambda: streams)
+    assert not git_sync.unit_sounding("hai-window")
+
+    streams.append({"corked": False, "properties": {"application.process.id": "41"}})
+    assert git_sync.unit_sounding("hai-window")
+
+
+def test_the_windows_own_checks_never_restart_it(composition, no_real_units, monkeypatch):
+    surface = composition / "hai-surface"
+    (surface / "window").mkdir(parents=True)
+    run(surface, "init", "--quiet", "--initial-branch=main")
+    run(surface, "config", "user.email", "t@example.invalid")
+    run(surface, "config", "user.name", "Test")
+    change(surface, "window/music.py", "one\n")
+    backdate(surface)
+    monkeypatch.setattr(git_sync, "unit_started",
+                        lambda unit: STARTED if unit == "hai-window" else None)
+
+    for check in ("selftest.py", "musiccheck.py", "check.sh", "termcheck.py"):
+        change(surface, f"window/{check}")
+    assert git_sync.restart_stale(composition) == []
+
+    change(surface, "window/music.py")
+    git_sync.restart_stale(composition)
+    assert restarted(no_real_units) == ["hai-window.service"]
 
 
 def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restart(

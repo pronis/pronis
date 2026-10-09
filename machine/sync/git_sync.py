@@ -39,6 +39,7 @@ Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -177,7 +178,9 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "hai-senses-watchdog": (("hai-senses", "adapters/"),),
     "hai-surface": (("hai-surface", "src/"), ("hai-surface", "uv.lock"),
                     ("hai-surface", "terminal.tmux.conf")),
-    "hai-window": (("hai-surface", "window/"),),
+    # Only the files the window process loads: window/ also holds its checks.
+    "hai-window": (("hai-surface", "window/hai_window.py"), ("hai-surface", "window/music.py"),
+                   ("hai-surface", "window/hypr.py")),
 }
 
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
@@ -214,14 +217,18 @@ def unit_started(unit: str) -> int | None:
     return int(stamp[1:])
 
 
-def unit_busy(unit: str) -> bool:
-    """Whether a `BUSY_PROGRAMS` process runs inside `unit`'s cgroup."""
+def unit_pids(unit: str) -> list[str]:
+    """The processes in `unit`'s cgroup; empty when it has none or cannot be read."""
     group = systemctl("show", "-p", "ControlGroup", "--value", unit).stdout.strip()
     try:
-        pids = Path(f"/sys/fs/cgroup{group}/cgroup.procs").read_text().split()
+        return Path(f"/sys/fs/cgroup{group}/cgroup.procs").read_text().split()
     except OSError:
-        return False
-    for pid in pids:
+        return []
+
+
+def unit_busy(unit: str) -> bool:
+    """Whether a `BUSY_PROGRAMS` process runs inside `unit`'s cgroup."""
+    for pid in unit_pids(unit):
         try:
             argv = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
         except OSError:
@@ -229,6 +236,27 @@ def unit_busy(unit: str) -> bool:
         if any(Path(arg.decode(errors="replace")).name in BUSY_PROGRAMS for arg in argv[:2]):
             return True
     return False
+
+
+def sink_inputs() -> list[dict]:
+    """PipeWire/PulseAudio's playback streams; empty when `pactl` is missing or fails."""
+    try:
+        done = subprocess.run(["pactl", "-f", "json", "list", "sink-inputs"],
+                              capture_output=True, text=True, timeout=TIMEOUT)
+        return json.loads(done.stdout) if done.returncode == 0 else []
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        return []
+
+
+def unit_sounding(unit: str) -> bool:
+    """Whether a process in `unit` has a playback stream that is not paused (corked).
+
+    The window plays the music and the voice in its own process, so restarting it
+    cuts them off mid-track.
+    """
+    pids = set(unit_pids(unit))
+    return any(not s.get("corked") and s.get("properties", {}).get("application.process.id") in pids
+               for s in sink_inputs())
 
 
 def changed_since(repo: Path, when: int, prefixes: list[str]) -> list[str]:
@@ -286,6 +314,9 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             continue
         if unit_busy(unit):
             reports.append(f"{unit}: {what} changed, restart deferred — a coding run is live")
+            continue
+        if unit_sounding(unit):
+            reports.append(f"{unit}: {what} changed, restart deferred — sound is playing")
             continue
         for name, paths in by_repo.items():
             if name in synced:
