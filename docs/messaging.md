@@ -63,6 +63,32 @@ decrypt         each reader's own cockpit decrypts it with keys only it holds
 A message is never delivered twice: every send carries an id the receiving
 server remembers, so a retry is recognised as the same message.
 
+## Apps you will be able to connect
+
+Not built yet: this part comes once chat between people works. Connecting an
+app works through a bridge, a small program that runs on your own box, signs
+in to that app as you (usually by scanning a QR code, the way you link a new
+device), and shows its chats in this panel. Your bridges plug into your own
+box's chat server only, so connecting one needs *My own server*; nobody else's
+machine ever sees them.
+
+The bridges are the open-source mautrix ones. Each network carries a warning,
+shown in full before you connect, because some apps forbid unofficial
+clients. These risk levels are a starting estimate, still to be checked
+against each app's own terms:
+
+| Risk | Apps | Why |
+| --- | --- | --- |
+| Low | Signal, Telegram, Google Messages, Bluesky, IRC, Zulip | They offer linked devices or an open interface. Telegram needs a key you create at my.telegram.org. Google Messages needs your phone to stay on. |
+| Medium | WhatsApp | Its terms forbid unofficial clients, although it rarely acts against bridges. |
+| Medium | Slack, Google Chat, Google Voice | Your workspace's or account's rules apply, and an administrator may see a new client sign in. |
+| High | Instagram and Messenger, Discord, LinkedIn, Twitter/X | Their terms forbid unofficial clients and accounts do get restricted or banned; connecting one asks you to confirm you accept that. |
+| Not available | iMessage | Its bridge needs a Mac. |
+
+A bridged chat is not end to end encrypted the way chat between HAI OS boxes
+is: the bridge on your box decrypts it to pass it on, and the other app sees an
+ordinary chat. Each bridged room will say which app it comes from.
+
 ## What keeps it private
 
 - **End to end.** Keys live on each person's devices. The servers carry

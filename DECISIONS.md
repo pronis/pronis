@@ -4021,11 +4021,13 @@ Amends D.75 point 1 (every box runs its own Tuwunel) and fixes P1's shape.
    button says how to turn it on. Bridges (D.74) are a separate choice made
    later; chatting with the group never requires them, nor they the chat.
 2. **My own server** is D.75 as proven by P0: Tuwunel 1.9.3 (pinned,
-   checksummed) as `hai-tuwunel.service` under `hai.target`, listening on
+   checksummed) as `hai-tuwunel.service`, enabled only on a box that chose it, listening on
    `127.0.0.1:18707`; federation published by `tailscale serve --https=8448`,
    Matrix's default port, so no `.well-known` is needed; the server name is the
    box's tailnet HTTPS name, fixed at first install; the federation allowlist
-   starts empty and grows as friends are added.
+   starts with no friend on it and grows as friends are added. With no friend
+   it is written as a pattern nothing matches (`^$`): Tuwunel reads an empty
+   list as no allowlist at all, which would federate with every server.
 3. **The one root step is shown, not run.** `tailscale serve` without root
    needs `sudo tailscale set --operator=$USER` once. `install.sh` stays
    sudo-free: choosing *my own server* prints that command, and the next setup
