@@ -106,7 +106,24 @@ ordinary chat. Each bridged room will say which app it comes from.
 - **Private network.** Servers answer only over the tailnet and only to the
   boxes of people you chat with.
 
+## Knowing a message arrived
+
+A new message raises a notification and lights an orange dot on the chat
+button, even when the cockpit is closed. The notification can say who wrote
+but never what: messages are encrypted end to end, so only the open chat
+panel, which holds your keys, can read them. Opening the conversation marks it
+read, and the dot and the count clear with it. Your box learns of new messages
+by asking its server every fifteen seconds, so a notice can lag by that much.
+
 ## What to know before relying on it
+
+- **A friend must open Messages once before you write.** A message is
+  encrypted for the devices its readers have at the moment it is sent. A
+  friend who has never opened Messages has none yet, so the chat warns
+  "Ana hasn't opened Messages yet, so they won't be able to read what you send
+  now": what you send then stays unreadable for them for good. A message that
+  cannot be read says why rather than showing a blank, for example "Sent
+  before you joined this chat."
 
 - **A box must be on to receive.** A message to a friend whose box is off
   waits on your box and is delivered when theirs is next on. If the two of
