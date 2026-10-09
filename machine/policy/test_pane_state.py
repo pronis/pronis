@@ -39,16 +39,16 @@ CLAUDE_STATES = {
 class Pane:
     """One throwaway tmux pane, and the environment an agent inside it has."""
 
-    def __init__(self) -> None:
+    def __init__(self, socket: str = "s") -> None:
         # A short directory: a unix socket path is capped near 108 bytes.
         self.dir = tempfile.mkdtemp(prefix="ps-")
-        self.tmux = ["tmux", "-S", f"{self.dir}/s", "-f", "/dev/null"]
+        self.tmux = ["tmux", "-S", f"{self.dir}/{socket}", "-f", "/dev/null"]
         subprocess.run([*self.tmux, "new-session", "-d", "-s", "t", "--", "sleep", "120"], check=True, timeout=5)
         self.id = subprocess.run(
             [*self.tmux, "display-message", "-p", "-t", "t", "#{pane_id}"],
             capture_output=True, text=True, check=True, timeout=5,
         ).stdout.strip()
-        self.env = {**os.environ, "TMUX": f"{self.dir}/s,0,0", "TMUX_PANE": self.id}
+        self.env = {**os.environ, "TMUX": f"{self.dir}/{socket},0,0", "TMUX_PANE": self.id}
 
     def state(self) -> str:
         return subprocess.run(
@@ -200,3 +200,19 @@ def test_the_omp_hai_gate_shows_a_parked_ask_as_waiting(pane: Pane) -> None:
     assert proc.wait(timeout=10) == 0, proc.stderr.read()
     assert "waiting" in seen
     assert pane.state() == "working"
+
+
+def test_name_is_the_cockpit_tab_only_on_the_cockpits_own_server(pane: Pane) -> None:
+    """An approval names the tab it was asked from: the session on the
+    cockpit's `hai` socket, and nothing from any other tmux server."""
+    def name(env: dict) -> str:
+        return subprocess.run(["sh", str(SCRIPT), "name"], env=env, capture_output=True,
+                              text=True, timeout=5).stdout.strip()
+
+    cockpit = Pane(socket="hai")
+    try:
+        assert name(cockpit.env) == "t"
+    finally:
+        cockpit.close()
+    assert name(pane.env) == ""
+    assert name({k: v for k, v in pane.env.items() if k != "TMUX_PANE"}) == ""

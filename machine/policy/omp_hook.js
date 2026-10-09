@@ -46,7 +46,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { markPane } from "./pane_state.js";
+import { markPane, paneName } from "./pane_state.js";
 
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
 const AGENT = "omp-hai";
@@ -266,7 +266,10 @@ export async function decide(event, opts = {}) {
   try {
     verdict = await call(`${base}/v1/policy/decide`, {
       method: "POST",
-      body: JSON.stringify({ tool: event.toolName, input: event.input ?? {}, agent: AGENT, context: env.HAI_POLICY_CONTEXT || undefined }),
+      body: JSON.stringify({
+        tool: event.toolName, input: event.input ?? {}, agent: AGENT,
+        context: env.HAI_POLICY_CONTEXT || undefined, terminal: paneName(env) || undefined,
+      }),
     });
   } catch (err) {
     return block(`could not be reached (${err.message ?? err}), so nothing approved this call.`);

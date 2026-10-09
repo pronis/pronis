@@ -69,6 +69,7 @@ WAIT_S = float(os.environ.get("HAI_APPROVAL_WAIT_S", str(55 * 60)))
 PLAIN_DENIAL = "The owner denied this from HAI OS."
 #: Dialogs whose answer is more than yes or no: announced, never parked.
 TERMINAL_ONLY = frozenset({"AskUserQuestion", "ExitPlanMode"})
+PANE_STATE = Path(__file__).resolve().parent / "pane_state.sh"
 #: Where a parked row is remembered while its dialog is up, so `--sweep` can
 #: retire it when the dialog closes without this process being killed. Per box,
 #: never synced: a row is only live on the machine whose engine holds it.
@@ -140,6 +141,18 @@ def point_at_terminal(event: dict) -> None:
         pass  # no notifier on this box: the dialog is still on screen
 
 
+def cockpit_tab() -> dict:
+    """`{"terminal": <session>}` when this agent runs in a cockpit tab, else `{}`.
+
+    The cockpit marks the approval seen once that tab is on screen."""
+    try:
+        name = subprocess.run(["sh", str(PANE_STATE), "name"], capture_output=True,
+                              text=True, timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return {"terminal": name} if name else {}
+
+
 def sweep() -> int:
     """`PostToolUse` / `Stop`: retire rows whose dialog is gone.
 
@@ -206,7 +219,8 @@ def main() -> int:
 
     try:
         parked = call("POST", "/v1/approvals", token,
-                      {"tool": event["tool_name"], "input": event.get("tool_input") or {}})
+                      {"tool": event["tool_name"], "input": event.get("tool_input") or {},
+                       **cockpit_tab()})
         action_id = str(parked["action_id"])
     except (OSError, ValueError, KeyError, urllib.error.URLError):
         return 0

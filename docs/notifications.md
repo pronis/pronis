@@ -60,10 +60,12 @@ importance read before the text does. Hovering over a mark names it.
 A notification turns dim, keeping its colour, once you have seen it where it
 came from:
 
-- **From a cockpit terminal** (a coding agent waiting for an answer): once
-  that terminal is on screen, on the page shown and with the cockpit in view.
-  Selecting its tab while another page is showing does not count. A line
-  dimmed this way stays dim when the cockpit is closed and reopened.
+- **From a cockpit terminal** (a coding agent waiting for an answer, or a
+  Claude Code or omp approval asked from that terminal, along with the line
+  its answer adds): once that terminal is on screen, on the page shown and
+  with the cockpit in view. Selecting its tab while another page is showing
+  does not count. A line dimmed this way stays dim when the cockpit is closed
+  and reopened.
 - **From an application:** once the application takes its own popup back,
   which messaging applications such as Signal do when you open the
   conversation there; or once you click its popup card or the line under the
@@ -72,7 +74,9 @@ came from:
   back.
 
 Opening the cockpit does not dim anything: seeing the panel is not reading
-the application or the terminal it points to.
+the application or the terminal it points to. The engine's own lines (its
+runs, their steps and tool calls, its errors) are a log of what it did rather
+than something addressed to you, so they never dim.
 
 ## Sorting the Activity panel
 
@@ -81,9 +85,10 @@ switches it to **priority**: the lines are then ordered by the same importance
 rule, most important first and newest first within a level. Approvals, errors
 and security events count as most important, since they wait on you; every
 other line (a tool call, a run) counts as an ordinary notification. Pressing
-it again switches to **unread**: the notifications you have not seen yet come
-first, newest first, and every other line follows newest first. A notification
-you see while the panel is sorted this way moves down among the seen ones.
+it again switches to **unread**: the lines that can dim and have not yet
+(notifications, and approvals from a cockpit terminal) come first, newest
+first, and every other line follows newest first. A line you see while the
+panel is sorted this way moves down among the seen ones.
 Pressing the button once more returns to newest first. The choice is
 remembered by the cockpit on this box. The panel keeps the last 300 lines;
 while it is sorted by priority, the ones it lets go first are the least

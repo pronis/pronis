@@ -15,6 +15,7 @@ const event = { toolName: "bash", input: { command: "rm -rf /etc" } };
 const hits = [];
 /** The `context` each decide carried; null when the hook sent none. */
 const contexts = [];
+const terminals = [];
 
 // The notifier's seam. An unattended run has no dialog, so the parked row is
 // announced with `notify-send`; recording the argv instead of spawning keeps
@@ -49,7 +50,9 @@ function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0, p
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
       if (body !== undefined) return new Response(body, { headers: { "content-type": "application/json" } });
       if (path === "/v1/policy/decide") {
-        contexts.push((await request.json()).context ?? null);
+        const asked = await request.json();
+        contexts.push(asked.context ?? null);
+        terminals.push(asked.terminal ?? null);
         return Response.json(verdict);
       }
       if (path.endsWith("/approve") || path.endsWith("/deny")) {
@@ -146,4 +149,4 @@ const result = await decide(event, opts);
 if (answeredLate.armed) answeredLate.state = "approved";
 const retry = name.startsWith("retry_") ? ((await decide(event, opts)) ?? null) : undefined;
 server?.stop(true);
-console.log(JSON.stringify({ result: result ?? null, retry, hits, notified, surfaced, contexts }));
+console.log(JSON.stringify({ result: result ?? null, retry, hits, notified, surfaced, contexts, terminals }));

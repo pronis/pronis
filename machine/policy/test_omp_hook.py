@@ -12,8 +12,10 @@ ungoverned agent that looks governed is the failure this file exists to catch.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -39,7 +41,7 @@ def run_full(case: str) -> tuple[dict | None, list[str], list[list[str]]]:
     return out["result"], out["hits"], out["notified"]
 
 
-def _out(case: str) -> dict:
+def _out(case: str, env: dict | None = None) -> dict:
     """Everything the case printed."""
     proc = subprocess.run(
         [str(BUN if BUN.exists() else "bun"), str(CASES), case],
@@ -47,6 +49,7 @@ def _out(case: str) -> dict:
         text=True,
         timeout=60,
         cwd=HERE,
+        env=env,
     )
     assert proc.returncode == 0, f"{case}: bun exited {proc.returncode}\n{proc.stderr}"
     return json.loads(proc.stdout.strip().splitlines()[-1])
@@ -69,6 +72,25 @@ def test_the_engine_context_is_autonomous_unless_the_runner_names_one() -> None:
     # engine judges against its own bar; everything else sends none (autonomous).
     assert _out("allow")["contexts"] == [None]
     assert _out("sandboxed_context")["contexts"] == ["sandboxed"]
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is read from tmux")
+def test_a_call_from_a_cockpit_tab_names_it() -> None:
+    # The cockpit dims the approval once this tab is on screen; outside the
+    # cockpit's own `hai` tmux server the call names none.
+    assert _out("allow")["terminals"] == [None]
+    folder = tempfile.mkdtemp(prefix="omh-")  # short: a socket path is capped near 108 bytes
+    server = ["tmux", "-S", f"{folder}/hai", "-f", "/dev/null"]
+    try:
+        subprocess.run([*server, "new-session", "-d", "-s", "hai-omp-3", "--", "sleep", "60"],
+                       check=True, timeout=5)
+        pane = subprocess.run([*server, "display-message", "-p", "-t", "hai-omp-3", "#{pane_id}"],
+                              capture_output=True, text=True, check=True, timeout=5).stdout.strip()
+        env = {**os.environ, "HAI_TEST_TMUX": f"{folder}/hai,0,0", "HAI_TEST_TMUX_PANE": pane}
+        assert _out("allow", env)["terminals"] == ["hai-omp-3"]
+    finally:
+        subprocess.run([*server, "kill-server"], capture_output=True, timeout=5)
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def test_deny_blocks_with_the_gate_s_own_reason() -> None:

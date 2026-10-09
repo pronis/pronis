@@ -8,6 +8,14 @@
 # is no tab to mark, and a hook that fails must never stand in the agent's way,
 # so every path exits 0.
 [ -n "$TMUX_PANE" ] || exit 0
+# Prints the cockpit tab this pane is, for an approval to name: the session,
+# and only on the cockpit's own server (`tmux -L hai`), so a personal tmux
+# session never passes for a tab of the same name. A read, so not logged.
+if [ "$1" = name ]; then
+  socket=${TMUX%%,*}
+  [ "${socket##*/}" = hai ] && tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null
+  exit 0
+fi
 printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${HAI_PANE_STATE_LOG:-$HOME/.local/state/hai/pane_state.log}" 2>/dev/null
 case "$1" in
   # `@hai_state_at` marks when the state last changed, not when it was last

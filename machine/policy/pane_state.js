@@ -19,3 +19,13 @@ export function markPane(state, env = process.env) {
   if (!env.TMUX_PANE) return;
   spawnSync("sh", [SCRIPT, state], { env, stdio: "ignore", timeout: 2_000 });
 }
+
+/**
+ * The cockpit tab this agent runs in (`pane_state.sh name`), or "" outside
+ * one: an approval names it so the cockpit marks it seen with that tab.
+ */
+export function paneName(env = process.env) {
+  if (!env.TMUX_PANE) return "";
+  const out = spawnSync("sh", [SCRIPT, "name"], { env, encoding: "utf8", timeout: 2_000 });
+  return (out.stdout ?? "").trim();
+}

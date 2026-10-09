@@ -9,9 +9,12 @@ actually resolved may answer on his behalf.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -84,7 +87,7 @@ def token_file(tmp_path: Path) -> Path:
 
 
 def start(url: str, token_file: Path, *, wait_s: float = 5.0, prompt: dict = PROMPT,
-          path: str = "/usr/bin:/bin") -> subprocess.Popen:
+          path: str = "/usr/bin:/bin", tmux: dict | None = None) -> subprocess.Popen:
     env = {
         "HAI_POLICY_URL": url,
         "HAI_CLAUDE_TOKEN_FILE": str(token_file),
@@ -94,6 +97,7 @@ def start(url: str, token_file: Path, *, wait_s: float = 5.0, prompt: dict = PRO
         # Nothing listens here, so the notice falls back to the fake notify-send
         # rather than reaching a live surface's avatar.
         "HAI_SURFACE_URL": "ws://127.0.0.1:9",
+        **(tmux or {}),
     }
     proc = subprocess.Popen(
         [sys.executable, str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -130,6 +134,26 @@ def test_an_approval_on_the_orb_allows_the_call(token_file: Path) -> None:
     assert engine.hits[0] == ("POST", "/v1/approvals",
                               {"tool": "Bash", "input": {"command": "touch hello.txt"}})
     assert engine.auth == {f"Bearer {TOKEN}"}
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is read from tmux")
+def test_a_prompt_from_a_cockpit_tab_names_it(token_file: Path) -> None:
+    """The cockpit dims the approval once this tab is on screen, so the row
+    names the tab: the session on the cockpit's own `hai` tmux server."""
+    folder = tempfile.mkdtemp(prefix="cph-")  # short: a socket path is capped near 108 bytes
+    server = ["tmux", "-S", f"{folder}/hai", "-f", "/dev/null"]
+    try:
+        subprocess.run([*server, "new-session", "-d", "-s", "hai-claude-2", "--", "sleep", "60"],
+                       check=True, timeout=5)
+        pane = subprocess.run([*server, "display-message", "-p", "-t", "hai-claude-2", "#{pane_id}"],
+                              capture_output=True, text=True, check=True, timeout=5).stdout.strip()
+        tmux = {"TMUX": f"{folder}/hai,0,0", "TMUX_PANE": pane}
+        _, engine = run([{"status": "pending"}, {"status": "approved"}], token_file,
+                        path=os.environ["PATH"], tmux=tmux)
+    finally:
+        subprocess.run([*server, "kill-server"], capture_output=True, timeout=5)
+        shutil.rmtree(folder, ignore_errors=True)
+    assert engine.hits[0][2]["terminal"] == "hai-claude-2"
 
 
 def test_a_denial_tells_claude_the_owners_message(token_file: Path) -> None:
