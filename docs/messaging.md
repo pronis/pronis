@@ -78,7 +78,7 @@ server remembers, so a retry is recognised as the same message.
 | Decisions and design (D.73–D.75) | built |
 | Federation between boxes, proven on throwaway servers | not built |
 | A chat server on every box, by setup | not built |
-| The Messages button and panel in the cockpit | not built: in progress |
+| The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel and loads the encryption library; it signs in to nothing yet |
 | Encryption, cross-signing and key backup in the panel | not built |
 | Queue for messages written while your own server is restarting | not built |
 | Your messaging apps (bridges), with a warning per network | not built: after the chat works |
