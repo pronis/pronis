@@ -157,7 +157,7 @@ by asking its server every fifteen seconds, so a notice can lag by that much.
 | Encryption, cross-signing and key backup in the panel | built, by Cinny, with its own screens for the recovery key and for verifying a new device |
 | Rooms, conversations and sending | built, by Cinny: your chats, invitations, new chats by a friend's full Matrix id (`@name:server`), replies, reactions, images and files. Before 2026-10-10 this was a panel written for HAI OS (D.78 says why it was replaced) |
 | Queue for messages written while your own server is restarting | not built: the panel written for HAI OS had one, Cinny has none (see "What to know" above). Messages queued in that old panel at the switch were never sent |
-| Your messaging apps (bridges), with a warning per network | not built: after the chat works |
+| Your messaging apps (bridges), with a warning per network | partly built: eleven networks are pinned with their risk and warning, and `hai-texting/.venv/bin/python -m hai_texting.cli matrix bridges enable <network>` installs one on your box and registers it with your own server only. Proven on a throwaway server: the WhatsApp and Signal bots answer, and WhatsApp's bot sends its sign-in QR code (`hai-texting/scripts/matrix-bridges-probe.py`). Discord, Google Chat and IRC have no usable release yet. Connecting from the panel is not built |
 
 Proven along the way: signing in to Tuwunel with a Forgejo account works
 (`hai-texting/scripts/matrix-sso-probe.py`). The distributed design does not
