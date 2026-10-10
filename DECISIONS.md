@@ -4183,3 +4183,42 @@ and the sign-in glue), `hai-surface/src/hai_surface/matrix_tunnel.py`,
 
 **Who:** the owner, 2026-10-10: "agreed, switch to cindy, we'll look into how
 to make it keep unsent messages after".
+
+## D.79 — A mail opened on the Morning page shows its body and is marked read on its server
+
+Amends D.77 ("`GET /v1/mail/recent` returns the newest headers per account,
+never bodies").
+
+**What changed.** A row in the mail panel opens in the cockpit's reader overlay
+with the message's plain text. `/v1/mail/recent` now carries each message's
+body, cut at 20,000 characters, plus its IMAP `uid` and `uidvalidity`: the
+connector's `sync` already fetched the whole message to read its headers, so
+the body costs no second login. Thunderbird's offline cache gives its bodies
+the same way, parsed from the first 512 KB of each message; an HTML-only
+message is reduced to its text. Opening an unread message from an engine
+account sends `mail.seen` through the gateway to the new `POST /v1/mail/seen`,
+which selects INBOX writable and sets `\Seen` on that one UID. Thunderbird and
+every other client show the message as read at their next sync.
+
+**Guarded.** Both routes answer `mail_read_principals` only, and the gateway's
+`mail.seen` answers only the cockpit principal. The UID must be one number (a
+set like `1:*` would mark the whole inbox), and the mark is refused when the
+mailbox's `uidvalidity` has changed since the read. Bodies are shown as text
+nodes, never as HTML. The brief and the mail ranking still send only sender
+and subject to the local model.
+
+**Known limits.** A message read only from Thunderbird's cache is never marked:
+HAI OS holds no credential for that account, and writing Thunderbird's mbox or
+`.msf` while it runs could corrupt them. A refused mark shows nothing; the row
+turns unread again at the next refresh.
+
+**What would change.** `EvolveJarvis/src/openjarvis/server/mail_router.py`,
+`EvolveJarvis/src/openjarvis/connectors/gmail_imap.py` (`mark_seen`),
+`hai-surface/src/hai_surface/morning.py`, `hai-surface/src/hai_surface/sources.py`
+(`mark_seen`), `hai-surface/src/hai_surface/gateway.py`,
+`hai-surface/cockpit/morning.js`.
+
+**Who:** the owner, 2026-10-10: "make it possible to click on the mails in the
+home panel to see them in details", then "make the mail be considered read
+actually when you open it like this? even if it's only registered next time you
+open thunderbird".
