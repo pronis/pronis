@@ -166,7 +166,7 @@ by asking its server every fifteen seconds, so a notice can lag by that much.
 | Encryption, cross-signing and key backup in the panel | built, by Cinny, with its own screens for the recovery key and for verifying a new device |
 | Rooms, conversations and sending | built, by Cinny: your chats, invitations, new chats by a friend's full Matrix id (`@name:server`), replies, reactions, images and files. Before 2026-10-10 this was a panel written for HAI OS (D.78 says why it was replaced) |
 | Queue for messages written while your own server is restarting | not built: the panel written for HAI OS had one, Cinny has none (see "What to know" above). Messages queued in that old panel at the switch were never sent |
-| Your messaging apps (bridges), with a warning per network | built: eleven networks are pinned with their risk and warning. Messages shows **Connect a network**: the list, the warning (a tick box for high risk), **Connect** (installs the bridge and registers it with your own server only), then your chat with the network's bot for the QR code. `install.sh --bridges <list>`, or the same stored setting, enables listed bridges on a box with *My own server*, and the git sync re-enables a bridge whose pinned version changed and keeps Cinny at its pin. Proven on a throwaway server up to the bot's QR code (`hai-texting/scripts/matrix-bridges-probe.py`). Discord, Google Chat and IRC have no usable release yet. Not built: disconnecting from the panel, a setup-card button for the bridge list (the list is shown there, set with `install.sh --bridges`), and entering Telegram's `api_id` in the panel. Not yet audited on a throwaway box (B6) |
+| Your messaging apps (bridges), with a warning per network | built: eleven networks are pinned with their risk and warning. Messages shows **Connect a network**: the list, the warning (a tick box for high risk), **Connect** (installs the bridge and registers it with your own server only), then your chat with the network's bot for the QR code. `install.sh --bridges <list>`, or the same stored setting, enables listed bridges on a box with *My own server*, and the git sync re-enables a bridge whose pinned version changed and keeps Cinny at its pin. Proven on a throwaway server up to the bot's QR code (`hai-texting/scripts/matrix-bridges-probe.py`). Discord, Google Chat and IRC have no usable release yet. Not built: disconnecting from the panel, a setup-card button for the bridge list (the list is shown there, set with `install.sh --bridges`), and entering Telegram's `api_id` in the panel. Audited on a throwaway box 2026-10-10 (B6, below): two open issues, Tuwunel writes a bridge's `hs_token` to its log whenever the bridge is not answering, and a redacted registration command stays readable in Tuwunel's database files |
 
 Proven along the way: signing in to Tuwunel with a Forgejo account works
 (`hai-texting/scripts/matrix-sso-probe.py`). The distributed design does not
@@ -180,3 +180,105 @@ need it, so it is kept as evidence, not used.
   answers.
 - **Phones.** The cockpit is the client. Any Matrix app can sign in to your
   box's server over the tailnet, but that has not been tried or designed.
+
+## Bridges audit (B6)
+
+Date: 2026-10-10. Everything below ran on a throwaway Tuwunel in Docker (container
+`haichat-audit-bridges-tuwunel`, a temporary home directory, removed afterwards) with the
+real `hai-texting` code enabling the WhatsApp and Signal bridges. The run is
+`hai-texting/scripts/matrix-bridges-audit.py`, which builds on the earlier probe
+(`matrix-bridges-probe.py`). Nothing on the live box was touched. Tokens are named here
+by their first four characters at most.
+
+**1. Does a bridge connect up to its QR code? Yes.** The audit enabled WhatsApp and
+Signal with `bridge_run.enable`, started each bridge binary, opened a direct chat with
+each bot, and sent `login qr` to the WhatsApp bot. The bot answered with an `m.image`
+message (the QR code), and the run printed `Q1 whatsapp: bot answered login qr with an
+m.image (the QR): True`. No phone was paired. Both bots greeted the owner in an
+unencrypted direct chat.
+
+**2. Is the registration only on this box's own server, and does the bridge listen on
+loopback only? Yes for the listener; the "no other server" half is argued, not tested.**
+The generated `config.yaml` has `appservice.address: http://127.0.0.1:18720`
+and `hostname: 127.0.0.1` (Signal: 18721), and `registration.yaml` carries the same
+loopback `url`. `ss -ltnH` shows the bridges listening on `127.0.0.1:18720` and
+`127.0.0.1:18721` only, and a connection to the same ports on the machine's LAN address
+was refused (errno 111). The throwaway Tuwunel itself listened on `127.0.0.1` only. The
+registration reaches the server through the admin room (`!admin appservices register`),
+so it exists in that one server's database; Tuwunel has no way to send it to another
+server, and a bridge token only works against the server that knows it. Not tested: a
+second server asked to accept the token, and the live deployment's firewall.
+
+**3. Do tokens appear in logs, tracked files or readable files? One leak found.**
+The audit collected every secret from both bridges' `config.yaml` and
+`registration.yaml` (`as_token`, `hs_token`, `pickle_key`, the provisioning
+`shared_secret`, the signing and server keys; the double-puppet secret is the string
+`as_token:<as_token>`, so it is covered by the as_token) plus the owner's access
+token, and searched every file under the throwaway home as bytes. The bridge
+logs (`whatsapp.log`, `signal.log`, at the default level) held none. The files that
+hold them are the intended ones: `config.yaml` and `registration.yaml` (both mode 0600
+in a 0700 directory), the owner's credential files (0600), and Tuwunel's database
+files. In the tracked files of `hai-texting`, `hai-surface` and `hai-os` a search for
+`as_token`, `hs_token`, `shared_secret` and `pickle_key` followed by a value of 20 or more
+characters found nothing; the only matches are placeholders (`REPLACE_ME_*` in
+`hai-texting/docs/compose.yaml`, the example config fixture, and test values). The
+gateway logs only `matrix op <op name>` (`hai-surface/src/hai_surface/matrix_tunnel.py:157`)
+and `matrix <METHOD> <path>` (line 189): no token and no network name. That was read from
+the code, not from a live gateway log. **The leak:** Tuwunel's own container log contained each bridge's
+`hs_token` four times, in the warning `Could not send request to appservice "whatsapp"
+at http://127.0.0.1:18720: reqwest::Error { ... url: ".../transactions/<id>?access_token=<hs_token>" ...}`.
+It is written whenever Tuwunel cannot reach a registered bridge: here between
+registration and the bridge starting, and while it restarted. On a real box that goes to
+the journal of the user running Tuwunel. The `hs_token` lets the holder send events to
+the bridge's loopback listener, which is why it matters less than the `as_token`, but it
+is a secret in a log. Suggested by Claude, not tried: a log filter in `tuwunel.toml`, for
+example `log = "info,tuwunel_service::appservice::request=error"` (the `log` key takes
+tracing directives, per Tuwunel's example config), so the warning is not written. Also
+noted: the files in Tuwunel's database directory were mode 0644 in directories 0755, so
+how private they are depends on the parent directory's mode on a real box.
+
+**4. Does the redacted `!admin appservices register` event still hold its content?
+Yes, in the database files, and Tuwunel has no setting to purge it.** The admin room is
+not encrypted (`GET .../state/m.room.encryption` answered 404), so the command, with both
+tokens, is sent as plain text. `admin_command` redacts it after the server replies. To
+tell the event apart from the registration Tuwunel legitimately stores, the audit also
+sent a canary message (a random string used nowhere else) into the admin room and
+redacted it the same way. After redaction, the client API no longer serves either
+event's content: `/event` and `/context` returned `content: {}`, and Tuwunel's own
+`!admin debug get-pdu` showed the redacted form with a `redacted_because` entry and no
+secret. The raw database files told a different story: the canary and the text
+`appservices register` followed within 3000 bytes by the WhatsApp `as_token` were found
+in the RocksDB write-ahead log (`.log`) right after the redaction, and still in a table
+file (`.sst`) after the server was restarted. The values are stored uncompressed here
+(Tuwunel's default is zstd; small blocks were not compressed). So redaction hides the
+content from clients but does not erase the bytes. How long they stay: until RocksDB
+compaction rewrites that file, which is not tied to time and was not forced; Tuwunel's
+example configuration has no redaction-retention key (searched for `redact` and
+`retention`). The practical weight is limited: the same tokens are also stored in
+Tuwunel's appservice registration table, so anyone who can read the database files has
+them anyway; the extra exposure is a copy in the write-ahead log and table files, and in
+any client that received the event before the redaction (for instance Cinny's local
+cache; not checked). Smallest mitigation, suggested by Claude and not implemented or
+tried: set Tuwunel's `appservice_dir` (a directory of registration YAML files, listed in
+its example config) and have `enable` write `registration.yaml` there at mode 0600
+instead of sending it through the admin room, then drop the redaction step. That removes
+the plaintext event; the registration table or file still holds the tokens, so the
+database directory must stay private either way.
+
+**5. Can a non-cockpit principal or a crafted network name reach a subprocess? No.**
+`matrix_tunnel.serve` closes any principal other than the cockpit with code 1008 before
+it reads a frame (`matrix_tunnel.py:112-113`); `test_only_the_cockpit_may_ask` in
+`hai-surface/tests/test_bridges.py` connects as a non-cockpit principal, expects 1008,
+and asserts the stub command was never run. The network name goes through `_row` in
+`hai-surface/src/hai_surface/bridges.py`, which requires a string matching
+`[a-z][a-z0-9_]{0,30}` in full, then a catalogue key that is installable, before
+`enable` is spawned with the name as one argv item (never a shell).
+`test_enable_refuses_a_bad_network_before_running_it` already covered `nope`,
+`imessage` (not installable), `../x`, the empty string, `None`, `7` and `whatsapp --purge`;
+this audit added `whatsapp;id`, `WhatsApp` and `$(id)`. All 16 tests in the file pass, and each refused
+case leaves the stub's call log without any `enable` call.
+
+Open issues from this audit: the `hs_token` in Tuwunel's log (question 3), the redacted
+registration command surviving in the database files (question 4), and the untested
+second-server and live-firewall checks (question 2).
+
