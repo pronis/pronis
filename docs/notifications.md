@@ -72,6 +72,9 @@ came from:
   orb. This needs the default `takeover` route (the cockpit itself receiving
   the notifications), since only the receiver hears an application take one
   back.
+- **Any notification:** once you click its line in the Activity panel. It
+  stays dim when the cockpit is closed and reopened, and the application that
+  sent it is not clicked in your name.
 
 Opening the cockpit does not dim anything: seeing the panel is not reading
 the application or the terminal it points to. The engine's own lines (its
