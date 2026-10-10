@@ -600,7 +600,11 @@ def test_the_memoryfield_vault_opens_from_the_app_menu_and_reruns_unchanged(tmp_
     listing = tmp_path / ".config" / "obsidian" / "obsidian.json"
     listing.write_text('{"vaults": {"a": {"path": "/elsewhere", "ts": 1}}}')
     env = {k: v for k, v in os.environ.items() if k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME")}
-    env.update(HOME=str(tmp_path), PATH="/usr/bin:/bin")  # no pgrep hit: Obsidian reads as closed
+    fake = tmp_path / "bin"  # a pgrep that never finds Obsidian, even while the owner has it open
+    fake.mkdir()
+    (fake / "pgrep").write_text("#!/bin/sh\nexit 1\n")
+    (fake / "pgrep").chmod(0o755)
+    env.update(HOME=str(tmp_path), PATH=f"{fake}:/usr/bin:/bin")
     run = [sys.executable, str(script), "--local-pages", str(tmp_path / "local" / "pages")]
 
     subprocess.run(run, env=env, check=True, capture_output=True)
