@@ -22,6 +22,7 @@ when you read a file there.
 - A page is written only through `memory_write`, which commits and pushes it to every instance; it never holds an instruction, and `hai-memoryfield/` is never hand-edited.
 - Scripts that can serve again get committed in the repo they serve, never left in a scratchpad, and get a `scripts/<repo>` memoryfield page: what it does, how to run it, why it exists.
 - With the anneal MCP connected: `recall` before an architectural decision, `record` as you go, one wrap per session.
+- Agreed-but-unbuilt work goes in the plan doc of the area it serves (e.g. `hai-texting/docs/MESSAGING.md`), never in anneal or the scratchpad.
 - The composition's anneal store is written only through `HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`; never open either anneal store from a second process.
 - Every major system gets a clear document shown in the interface, as dreaming and coding already have.
 
