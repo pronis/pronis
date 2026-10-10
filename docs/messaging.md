@@ -79,9 +79,12 @@ machine ever sees them.
 To connect one, open Messages and choose **Connect a network** at the top of
 the panel. The list shows each network with its risk and whether it is
 connected; choosing one shows its full warning, and a high-risk network makes
-you tick an acknowledgement. **Connect** installs the bridge (the first time),
-then opens your chat with the network's bot, which sends the QR code or asks
-for what it needs. To have bridges installed by setup instead, list them with
+you tick an acknowledgement. **Install** downloads the bridge in the
+background: you can close the panel and the install carries on, and the row
+reads "Installing…" until it turns into **Open**. **Open** shows your chat with
+the network's bot, which sends the QR code or asks for what it needs; **Sign in
+again** asks the bot for it a second time. If an install fails, the row says
+why and offers **Retry**. To have bridges installed by setup instead, list them with
 `install.sh --bridges signal,telegram` (see
 [the how-to](how-to/how-to-connect-your-messaging-apps.md)).
 
