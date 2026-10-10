@@ -184,6 +184,37 @@ need it, so it is kept as evidence, not used.
 - **Phones.** The cockpit is the client. Any Matrix app can sign in to your
   box's server over the tailnet, but that has not been tried or designed.
 
+## Linking safety
+
+Connecting an app means a phone is linked to your box. The box enforces what it can, and the
+rest is yours to check.
+
+- **Only you can talk to a bridge's bot.** Anyone else's invite is ignored and their commands
+  (`help`, `login`, `list-logins`) get no answer at all, even if they are let into your chat with
+  the bot. This is tested against the real WhatsApp and Signal bridges on a throwaway server.
+- **One account per network.** The bridge refuses a second login until you log out of the first,
+  telling you so in the chat. Bluesky's bridge is too old to do this; there, **Sign in again** is
+  switched off and you log out and in by typing to the bot yourself.
+- **Your link has a name.** The phone's linked-devices list shows "HAI OS" and your server's name
+  for WhatsApp, Signal, Telegram and Google Messages, so you can tell it from any other. A new name
+  only reaches the phone when you next link, so do not relink just to rename.
+- **No log file.** The bridges write to the system journal only, because WhatsApp's warnings carry
+  the phone numbers of your chats.
+- **Backfill.** After a login the bridge copies the latest 50 messages of each chat, the setting
+  Beeper's bridge manager uses. Longer history needs a server that can insert old messages, which
+  this one cannot.
+- **Old WhatsApp media is your choice.** Photos and videos WhatsApp no longer keeps can be requested
+  from your phone automatically during backfill. That costs the phone battery and data, so it is
+  off unless you tick the box when installing. You can still fetch one file by reacting to it with
+  the recycle emoji.
+
+What you still have to do: link only your own account; never scan a QR code someone sent you or one
+shown anywhere but the chat the cockpit opened (linking someone else's account without their consent
+is illegal interception); and after linking, open the linked-devices list on your phone and remove
+anything you do not recognise. Do not use **Sign in again** repeatedly: WhatsApp has deactivated
+accounts that were linked and logged out in a loop, so use it only when the bridge says it was logged
+out. Details and tests: `hai-texting/docs/MESSAGING.md`, B7.
+
 ## Bridges audit (B6)
 
 Date: 2026-10-10. Everything below ran on a throwaway Tuwunel in Docker (container
