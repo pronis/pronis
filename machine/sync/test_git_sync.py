@@ -8,6 +8,7 @@ progress — because those are the ones that lose work when they go wrong.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -533,3 +534,85 @@ def test_a_change_the_unit_already_started_on_restarts_nothing(composition, no_r
     backdate(composition / "hai-context")
 
     assert git_sync.restart_stale(composition) == []
+
+
+# ---- Messages: a bridge's pin or config shape, and Cinny's pin ------------
+
+@pytest.fixture
+def messages_box(composition, tmp_path, monkeypatch, no_real_units):
+    """The composition plus a hai-texting sidecar and one enabled bridge, `signal`."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}[os.uname().machine]
+    repo = composition / "hai-texting"
+    (repo / "src/hai_texting").mkdir(parents=True)
+    run(repo, "init", "--quiet", "--initial-branch=main")
+    run(repo, "config", "user.email", "t@example.invalid")
+    run(repo, "config", "user.name", "Test")
+    (repo / "src/hai_texting/bridges.toml").write_text(f'[signal]\n[signal.sha256]\n{arch} = "pinned1"\n')
+    (repo / "src/hai_texting/bridge_run.py").write_text("one\n")
+    run(repo, "add", "src")
+    run(repo, "commit", "--quiet", "-m", "one")
+    backdate(repo)
+    d = tmp_path / "home/.local/share/hai-texting/bridges/signal"
+    d.mkdir(parents=True)
+    (d / ".registered.sha256").write_text("x\n")
+    (d / ".binary.sha256").write_text("pinned1\n")
+    monkeypatch.setattr(git_sync, "unit_started",
+                        lambda unit: STARTED if unit == "hai-bridge@signal" else None)
+    calls: list[tuple] = []
+    monkeypatch.setattr(git_sync, "texting", lambda root, *a: calls.append(a)
+                        or subprocess.CompletedProcess(a, 0, "", ""))
+    return composition, d, calls
+
+
+def test_a_bridge_on_its_pinned_binary_is_left_alone(messages_box, no_real_units):
+    root, _, calls = messages_box
+    assert git_sync.restart_stale(root) == [] and calls == []
+
+
+def test_a_moved_pin_re_enables_and_restarts_that_bridge(messages_box, no_real_units):
+    root, d, calls = messages_box
+    (d / ".binary.sha256").write_text("older\n")
+
+    reports = git_sync.restart_stale(root)
+
+    assert calls == [("bridges", "enable", "signal")]
+    assert "hai-bridge@signal.service" in restarted(no_real_units)
+    assert any("hai-bridge@signal: re-enabled" in r for r in reports)
+
+
+def test_a_changed_bridge_run_re_enables_it(messages_box, no_real_units):
+    root, _, calls = messages_box
+    change(root / "hai-texting", "src/hai_texting/bridge_run.py")
+
+    git_sync.restart_stale(root)
+
+    assert calls == [("bridges", "enable", "signal")]
+
+
+def test_a_failed_re_enable_is_reported_and_does_not_restart(messages_box, no_real_units, monkeypatch):
+    root, d, _ = messages_box
+    (d / ".binary.sha256").write_text("older\n")
+    monkeypatch.setattr(git_sync, "texting", lambda root, *a: subprocess.CompletedProcess(a, 1, "", "boom"))
+
+    reports = git_sync.restart_stale(root)
+
+    assert restarted(no_real_units) == [] and any("re-enable failed (boom)" in r for r in reports)
+
+
+def test_a_disabled_bridge_is_not_re_enabled(messages_box, no_real_units):
+    root, d, calls = messages_box
+    (d / ".registered.sha256").unlink()
+    (d / ".binary.sha256").write_text("older\n")
+    assert git_sync.restart_stale(root) == [] and calls == []
+
+
+def test_a_running_cinny_asks_for_its_install_and_reports_a_new_one(messages_box, monkeypatch):
+    root, _, calls = messages_box
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-cinny" else None)
+    monkeypatch.setattr(git_sync, "texting", lambda root, *a: calls.append(a)
+                        or subprocess.CompletedProcess(a, 0, "installed cinny 9 at x", ""))
+
+    reports = git_sync.restart_stale(root)
+
+    assert calls == [("install-cinny",)] and reports == ["hai-cinny: installed cinny 9 at x"]

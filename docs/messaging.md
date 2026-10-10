@@ -69,17 +69,25 @@ server remembers, so a retry is recognised as the same message.
 
 ## Apps you will be able to connect
 
-Not built yet: this part comes once chat between people works. Connecting an
+Built, for the networks listed below. Connecting an
 app works through a bridge, a small program that runs on your own box, signs
 in to that app as you (usually by scanning a QR code, the way you link a new
 device), and shows its chats in this panel. Your bridges plug into your own
 box's chat server only, so connecting one needs *My own server*; nobody else's
 machine ever sees them.
 
+To connect one, open Messages and choose **Connect a network** at the top of
+the panel. The list shows each network with its risk and whether it is
+connected; choosing one shows its full warning, and a high-risk network makes
+you tick an acknowledgement. **Connect** installs the bridge (the first time),
+then opens your chat with the network's bot, which sends the QR code or asks
+for what it needs. To have bridges installed by setup instead, list them with
+`install.sh --bridges signal,telegram` (see
+[the how-to](how-to/how-to-connect-your-messaging-apps.md)).
+
 The bridges are the open-source mautrix ones. Each network carries a warning,
 shown in full before you connect, because some apps forbid unofficial
-clients. These risk levels are a starting estimate, still to be checked
-against each app's own terms:
+clients. Each level rests on the terms the panel links to:
 
 | Risk | Apps | Why |
 | --- | --- | --- |
@@ -91,8 +99,9 @@ against each app's own terms:
 
 A bridged chat is not end to end encrypted the way chat between HAI OS boxes
 is: the bridge on your box decrypts it to pass it on, and the other app sees an
-ordinary chat. Each connected app gets its own entry in the panel's sidebar,
-holding that app's chats.
+ordinary chat. Each connected app's chats are grouped in a space named after
+it, which the panel's sidebar lists. The box must be on for a bridge to
+receive.
 
 ## What keeps it private
 
@@ -157,7 +166,7 @@ by asking its server every fifteen seconds, so a notice can lag by that much.
 | Encryption, cross-signing and key backup in the panel | built, by Cinny, with its own screens for the recovery key and for verifying a new device |
 | Rooms, conversations and sending | built, by Cinny: your chats, invitations, new chats by a friend's full Matrix id (`@name:server`), replies, reactions, images and files. Before 2026-10-10 this was a panel written for HAI OS (D.78 says why it was replaced) |
 | Queue for messages written while your own server is restarting | not built: the panel written for HAI OS had one, Cinny has none (see "What to know" above). Messages queued in that old panel at the switch were never sent |
-| Your messaging apps (bridges), with a warning per network | partly built: eleven networks are pinned with their risk and warning, and `hai-texting/.venv/bin/python -m hai_texting.cli matrix bridges enable <network>` installs one on your box and registers it with your own server only. Proven on a throwaway server: the WhatsApp and Signal bots answer, and WhatsApp's bot sends its sign-in QR code (`hai-texting/scripts/matrix-bridges-probe.py`). Discord, Google Chat and IRC have no usable release yet. Connecting from the panel is not built |
+| Your messaging apps (bridges), with a warning per network | built: eleven networks are pinned with their risk and warning. Messages shows **Connect a network**: the list, the warning (a tick box for high risk), **Connect** (installs the bridge and registers it with your own server only), then your chat with the network's bot for the QR code. `install.sh --bridges <list>`, or the same stored setting, enables listed bridges on a box with *My own server*, and the git sync re-enables a bridge whose pinned version changed and keeps Cinny at its pin. Proven on a throwaway server up to the bot's QR code (`hai-texting/scripts/matrix-bridges-probe.py`). Discord, Google Chat and IRC have no usable release yet. Not built: disconnecting from the panel, a setup-card button for the bridge list (the list is shown there, set with `install.sh --bridges`), and entering Telegram's `api_id` in the panel. Not yet audited on a throwaway box (B6) |
 
 Proven along the way: signing in to Tuwunel with a Forgejo account works
 (`hai-texting/scripts/matrix-sso-probe.py`). The distributed design does not

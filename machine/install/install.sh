@@ -6,6 +6,7 @@
 #   machine/install/install.sh --trust observer|assistant|partner  # do it
 #   machine/install/install.sh                             # do it (--trust assistant)
 #   machine/install/install.sh --messages off|own|friend   # chat server, once (default off)
+#   machine/install/install.sh --bridges signal,whatsapp   # apps to bridge when Messages is own ("" = none)
 #
 # --trust chooses the autonomy preset once, the run that first writes the
 # engine config; change it later by hand, not by a different --trust.
@@ -78,6 +79,8 @@ PROXY="http://127.0.0.1:18701"
 DRY=0
 TRUST=assistant
 MESSAGES_FLAG=""
+BRIDGES_FLAG=""
+BRIDGES_SET=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1; shift ;;
@@ -95,7 +98,12 @@ while [ $# -gt 0 ]; do
         *) echo "hai-install: --messages needs off, own, or friend" >&2; exit 2 ;;
       esac
       shift ;;
-    -h|--help) sed -n '2,18p' "$0" | cut -c3- ; exit 0 ;;
+    --bridges)
+      shift
+      BRIDGES_FLAG="$(python3 "$HERE/messages_choice.py" check-bridges "${1:-}")" || exit 2
+      BRIDGES_SET=1
+      shift ;;
+    -h|--help) sed -n '2,19p' "$0" | cut -c3- ; exit 0 ;;
     *) echo "hai-install: unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done

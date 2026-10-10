@@ -162,3 +162,19 @@ def test_the_choice_script_refuses_an_unknown_answer_and_writes_the_file(box):
                         capture_output=True, text=True, env=env, check=False)
     assert ok.returncode == 0 and '"friend"' in ok.stdout
     assert setup_state.messages_choice.path().read_text() == "friend\n"
+
+
+def test_the_bridge_setting_is_validated_against_the_catalogue_and_shown_on_the_card(box):
+    assert setup_state.messages_choice.choose_bridges("signal, telegram,signal") == ["signal", "telegram"]
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
+    assert step["bridges"] == ["signal", "telegram"]
+    for bad, why in (("myspace", "unknown network"),):
+        with pytest.raises(ValueError, match=why):
+            setup_state.messages_choice.choose_bridges(bad)
+    unavailable = [k for k, ok in setup_state.messages_choice.catalogue().items() if not ok]
+    assert unavailable, "the catalogue should still carry a network with no release"
+    with pytest.raises(ValueError, match="cannot be enabled"):
+        setup_state.messages_choice.choose_bridges(unavailable[0])
+    assert setup_state.messages_choice.bridges_read() == ["signal", "telegram"]
+    setup_state.messages_choice.choose_bridges("")
+    assert setup_state.messages_choice.bridges_read() == []

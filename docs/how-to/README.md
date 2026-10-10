@@ -30,6 +30,11 @@ guides — they explain the system rather than walk you through a task.
   restore drill, and an export/delete story per store rather than one blanket
   "back up `~`".
 
+- [**Connect your messaging apps**](how-to-connect-your-messaging-apps.md) —
+  what a bridge is and what it costs you (decrypted on your box, the box must be
+  on, an app may object), connecting one from the cockpit, Telegram's own
+  `api_id`, and enabling bridges by setup on another box.
+
 ## Elsewhere, because the code they drive lives there
 
 - [**Build a box from a fresh account**](../../machine/install/README.md) —

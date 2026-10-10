@@ -46,6 +46,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 #: The composition root, then every sidecar checkout inside it. Discovered
@@ -275,7 +276,66 @@ def changed_since(repo: Path, when: int, prefixes: list[str]) -> list[str]:
             and "/tests/" not in f"/{p}"]
 
 
+def texting(root: Path, *args: str) -> subprocess.CompletedProcess:
+    """`hai-texting matrix <args>` from that checkout's own venv."""
+    py = root / "hai-texting/.venv/bin/python"
+    return subprocess.run([str(py), "-m", "hai_texting.cli", "matrix", *args],
+                          capture_output=True, text=True, timeout=300)
+
+
+def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Catch the Messages pieces a pull left behind; one line each.
+
+    An enabled bridge whose binary is not the pinned one (`bridges.toml`), or
+    whose `bridge_run.py` changed since its unit started, is re-enabled (replaces
+    the binary, keeps its secrets, rewrites the config) and restarted. Cinny's
+    install is a no-op unless its pin moved, so a running `hai-cinny` simply asks.
+    """
+    texting_repo = root / "hai-texting"
+    if not (texting_repo / ".git").exists():
+        return []
+    reports = []
+    data = Path.home() / ".local/share/hai-texting/bridges"
+    try:
+        pins = tomllib.loads((texting_repo / "src/hai_texting/bridges.toml").read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        pins = {}
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(os.uname().machine, "")
+    for net in sorted(d.name for d in data.iterdir()) if data.is_dir() else []:
+        d = data / net
+        unit = f"hai-bridge@{net}"
+        if not (d / ".registered.sha256").is_file() or (started := unit_started(unit)) is None:
+            continue
+        want = pins.get(net, {}).get("sha256", {}).get(arch)
+        stamp = d / ".binary.sha256"
+        old_pin = bool(want) and (not stamp.is_file() or stamp.read_text().strip() != want)
+        if not old_pin and not changed_since(texting_repo, started,
+                                             ["src/hai_texting/bridge_run.py"]):
+            continue
+        if dry_run:
+            reports.append(f"{unit}: would re-enable — its pin or config shape changed")
+            continue
+        done = texting(root, "bridges", "enable", net)
+        if done.returncode != 0:
+            reports.append(f"{unit}: re-enable failed ({(done.stderr or done.stdout).strip()[:200]})")
+            continue
+        systemctl("try-restart", f"{unit}.service")
+        reports.append(f"{unit}: re-enabled and restarted — its pin or config shape changed")
+    if unit_started("hai-cinny") is not None and not dry_run:
+        done = texting(root, "install-cinny")
+        if done.returncode != 0:
+            reports.append(f"hai-cinny: install failed ({(done.stderr or done.stdout).strip()[:200]})")
+        elif done.stdout.startswith("installed"):
+            reports.append(f"hai-cinny: {done.stdout.strip()}")
+    return reports
+
+
 def restart_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Restart the stale units (`_restart_units`), then catch up Messages (`messages_stale`)."""
+    return _restart_units(root, dry_run) + messages_stale(root, dry_run)
+
+
+def _restart_units(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """Restart every running unit whose code changed after it started; one line each.
 
     A lock file among the changes runs `uv sync --locked --inexact` in that

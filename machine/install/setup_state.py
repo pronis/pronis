@@ -207,6 +207,7 @@ def _messages(root: Path) -> dict:
                  fix=f"{root / 'machine/install/install.sh'} --messages own" if missing == ["the server"]
                  else None)
     step["chosen"] = chosen
+    step["bridges"] = messages_choice.bridges_read()  # enabled by install.sh under own (B5)
     step["options"] = [
         {"id": "off", "why": "no chat server on this box; nothing reachable"},
         {"id": "own", "why": "your box runs its own encrypted chat server (recommended)"},

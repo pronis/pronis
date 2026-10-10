@@ -130,3 +130,71 @@ def test_install_sh_accepts_the_flag_and_rejects_other_values(tmp_path):
     # the dry run may stop at step 1 on a bare box; what matters is the banner
     assert "messages: own" in ok.stdout, ok.stdout + ok.stderr
     assert not (home / ".config/hai/messages").exists()
+
+
+# ---- bridges by setup (B5) ------------------------------------------------
+
+def _bridge_calls(box):
+    return [c.split("cli matrix ", 1)[1] for c in _calls(box) if "bridges" in c]
+
+
+def _drive_bridges(tmp_path, box, flag="own", bridges="", set_flag=True, dry=0):
+    driver = DRIVER.replace('MESSAGES_FLAG="{flag}"', 'MESSAGES_FLAG="{flag}"; BRIDGES_FLAG="{b}"; BRIDGES_SET={s}')
+    env = dict(os.environ, HOME=str(box["home"]), PATH=f"{box['bin']}:{os.environ['PATH']}")
+    return subprocess.run(
+        ["sh", "-c", driver.format(dry=dry, flag=flag, messages=MESSAGES, b=bridges, s=int(set_flag))],
+        env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_own_enables_each_listed_bridge_after_the_server_and_remembers_them(tmp_path):
+    box = _box(tmp_path)
+    r = _drive_bridges(tmp_path, box, bridges="signal telegram")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _bridge_calls(box) == ["bridges enable signal", "bridges enable telegram"]
+    assert _calls(box).index("matrix -m hai_texting.cli matrix federation") \
+        < _calls(box).index("matrix -m hai_texting.cli matrix bridges enable signal")
+    assert (box["home"] / ".config/hai/bridges").read_text().strip() == "signal telegram"
+    # a re-run with no flag enables the stored list again
+    box["log"].unlink()
+    _drive_bridges(tmp_path, box, bridges="", set_flag=False)
+    assert _bridge_calls(box) == ["bridges enable signal", "bridges enable telegram"]
+
+
+def test_no_listed_bridge_installs_none(tmp_path):
+    box = _box(tmp_path)
+    assert _drive_bridges(tmp_path, box, set_flag=False).returncode == 0
+    assert _bridge_calls(box) == []
+
+
+def test_off_and_friend_enable_no_bridge_even_when_listed(tmp_path):
+    for flag in ("off", "friend"):
+        box = _box(tmp_path / flag)
+        _drive_bridges(tmp_path, box, flag=flag, bridges="signal")
+        assert _bridge_calls(box) == []
+
+
+def test_a_failing_bridge_is_told_and_the_rest_still_run(tmp_path):
+    box = _box(tmp_path)
+    py = box["home"] / "repos/hai-texting/.venv/bin/python"
+    py.write_text(py.read_text() + 'case "$*" in *"enable signal"*) exit 1;; esac\n')
+    r = _drive_bridges(tmp_path, box, bridges="signal telegram")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _bridge_calls(box) == ["bridges enable signal", "bridges enable telegram"]
+    assert "bridge not enabled: signal" in r.stdout
+
+
+def test_dry_run_enables_no_bridge(tmp_path):
+    box = _box(tmp_path)
+    r = _drive_bridges(tmp_path, box, bridges="signal", dry=1)
+    assert "would: " in r.stdout and "bridges enable signal" in r.stdout
+    assert _calls(box) == [] and not (box["home"] / ".config/hai/bridges").exists()
+
+
+def test_install_sh_refuses_an_unknown_or_unavailable_bridge(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {k: v for k, v in os.environ.items() if k not in ("XDG_DATA_HOME", "OPENJARVIS_HOME")}
+    env["HOME"] = str(home)
+    bad = subprocess.run(["sh", str(INSTALL), "--dry-run", "--bridges", "myspace"], env=env,
+                         capture_output=True, text=True, timeout=60)
+    assert bad.returncode == 2 and "unknown network 'myspace'" in bad.stderr
