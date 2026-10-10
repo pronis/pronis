@@ -4222,3 +4222,40 @@ turns unread again at the next refresh.
 home panel to see them in details", then "make the mail be considered read
 actually when you open it like this? even if it's only registered next time you
 open thunderbird".
+
+## D.80 — The coder panel picks its models from the tier catalogue, not from the header's menu
+
+**What changed.** The cockpit's coder panel has two menus: the model that plans
+a run, and the one model every task of that run runs on. Both default to
+"auto", which is the run as before (opus plans, the plan picks each task's
+tier, a failing task climbs the ladder). Their entries are the tiers of
+`background/tiers.toml`, read through `coder.py --list-tiers`: the Claude
+subscription models (opus, sonnet, haiku), the local model llama-server has
+loaded, and the cloud models hai-context lets an agent drive. The header's
+model menu is unchanged and still offers no subscription model.
+
+**Rejected: the header's own entries.** The header's cloud entries are
+hai-context escalation purposes (reason, code, long-context, wrap), whose
+models are not on the pass-through allowlist an agent goes through
+(`PASSTHROUGH_MODELS` in `hai-context/src/hai_context/cloud.py`). hai-context
+forwards a model it does not pass through to the local upstream, so a run
+pinned to "code · qwen3-coder" would have run on the local model under that
+name. Widening the allowlist to those models was also offered and declined: none
+was measured as an agent (D.39). The header's other local models are not
+offered either, because running a run on one would restart llama-server for
+the whole box.
+
+**A pinned coding model never climbs.** A failing task retries on the picked
+tier and then stops, so a run never spends on a tier the owner did not pick.
+The judge (haiku) and the clean-up (sonnet) stay the catalogue's roles.
+
+**Known limits.** A non-Claude planner runs as a `ctx` tier: one completion
+that sees the goal and the files it names, with no repository search and no
+web. An `omp` tier cannot plan.
+
+**Who:** the owner, 2026-10-10: "for the coder widget we have make it possible
+to select the model to use for it from a drop down ... possible to choose both
+for the reasoning model and for the coding model for a specific task ... add
+the possibility to select your subscription model (opus, sonnet, haiku ...) for
+the task, not yet for the top model selector". The three choices above were his
+answers in that session.

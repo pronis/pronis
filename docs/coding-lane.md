@@ -59,6 +59,15 @@ EvolveJarvis/.venv/bin/python background/coder.py \
 `--goal-file <path>` reads the goal from a file instead. `--check` is optional;
 without one, only the judge grades each task.
 
+Two options override the catalogue for one run. `--planner=<tier>` plans the
+goal on that tier instead of `[roles] planner`; it must be a `claude` or `ctx`
+tier, because the planner must not write and omp cannot be held read-only.
+`--coder=<tier>` runs every task on that one tier: the planner is offered no
+other, and a failing task retries there and never climbs the ladder.
+`--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set
+on those that may plan. The cockpit's coder panel offers exactly that list in
+its two menus; left on "auto", a run is the default one described below.
+
 The run never touches the checkout it is pointed at. It cuts a git worktree
 from that repository's `HEAD` into `~/.local/state/hai/coder/runs/<run>/repo`,
 on a new branch named `hai-coder/<run>`, and every task commits there. When

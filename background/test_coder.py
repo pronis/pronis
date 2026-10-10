@@ -956,6 +956,37 @@ def test_a_plan_naming_an_unknown_tier_is_sent_back_once_then_refused(tmp_path: 
     assert not result.tasks and "gpt-9" in result.reason
 
 
+def test_a_pinned_coding_tier_runs_every_task_and_never_climbs() -> None:
+    pinned = catalogue(same_tier_retries=1).pin(planner="sonnet", coder="haiku")
+    assert pinned.planner == "sonnet"
+    # The planner is offered the pinned tier alone, and a plan naming another is held to it.
+    assert [t.name for t in pinned.offered()] == ["haiku"]
+    plan = coder.parse_plan('{"tasks": [{"title": "t", "tier": "opus", "instruction": "x"}]}', pinned)
+    assert plan[0].tier == "haiku"
+    assert pinned.attempts("haiku") == ["haiku", "haiku"]
+    # Nothing picked is today's run: the plan picks, the ladder climbs.
+    assert catalogue().pin() == catalogue()
+
+
+def test_a_pick_the_lane_cannot_run_is_refused_before_any_agent_runs() -> None:
+    tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/x", "x")}
+    base = dataclasses.replace(catalogue(), tiers=tiers)
+    with pytest.raises(coder.CoderError, match="gpt-9"):
+        base.pin(coder="gpt-9")
+    # A planner must not write, and omp cannot be held read-only.
+    with pytest.raises(coder.CoderError, match="read-only"):
+        base.pin(planner="omp-x")
+    assert base.pin(coder="omp-x").offered()[0].name == "omp-x"
+
+
+def test_the_tier_listing_says_which_tiers_may_plan(tmp_path: Path, capsys) -> None:
+    assert coder.main(["--list-tiers"]) == 0
+    listed = {t["name"]: t for t in json.loads(capsys.readouterr().out)["tiers"]}
+    assert listed["opus"]["plans"] and listed["ctx-local"]["plans"]
+    assert not listed["openrouter-coder"]["plans"]
+    assert listed["sonnet"]["model"] == "sonnet"
+
+
 def test_the_plan_is_found_in_prose_even_when_an_instruction_holds_braces() -> None:
     reply = 'Here it is.\n```json\n{"tasks": [{"title": "t", "tier": "haiku", ' \
             '"instruction": "print {x} in a ```fence```"}]}\n```\nthanks'

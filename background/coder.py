@@ -724,6 +724,24 @@ class Catalogue:
     ladder: tuple[str, ...]
     same_tier_retries: int = 1
     skills: SkillRules = field(default_factory=SkillRules)
+    #: The one tier every task runs on, picked by the owner for this run; empty lets the
+    #: plan pick per task and the ladder climb.
+    pinned: str = ""
+
+    def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
+        """This catalogue with the owner's picks for one run: who plans, and who codes.
+
+        A pinned coding tier is all the planner is offered and all a task runs on, and it
+        never climbs: the owner chose what this run spends on (the cockpit's coder panel)."""
+        out = self
+        if planner:
+            if self.tier(planner).runner == "omp":
+                raise CoderError(f"tier {planner!r} runs omp, which this lane cannot hold read-only to plan")
+            out = dataclasses.replace(out, planner=planner)
+        if coder:
+            self.tier(coder)
+            out = dataclasses.replace(out, pinned=coder, ladder=())
+        return out
 
     def tier(self, name: str) -> Tier:
         found = self.tiers.get(name)
@@ -734,6 +752,8 @@ class Catalogue:
         return found
 
     def offered(self) -> list[Tier]:
+        if self.pinned:
+            return [self.tier(self.pinned)]
         return [t for t in self.tiers.values() if not t.blocked]
 
     def attempts(self, start: str) -> list[str]:
@@ -1825,6 +1845,8 @@ def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | No
         title, tier, instruction = (str(raw.get(k) or "").strip() for k in ("title", "tier", "instruction"))
         if not instruction:
             raise CoderError(f"task {n} has no instruction")
+        # Offered nothing else; a planner that names another tier anyway is held to the pick.
+        tier = catalogue.pinned or tier
         catalogue.tier(tier)
         klass = str(raw.get("class") or "general").strip().lower()
         if not CLASS_SLUG.fullmatch(klass):
@@ -2176,7 +2198,8 @@ def run_goal(
         if not git(top, "diff", "--name-only", base, branch).strip():
             git(top, "branch", "-q", "-D", branch)
             branch = None
-    out = {**outcome.as_dict(), "goal": goal, "repo": str(top), "branch": branch, "run_dir": str(run_dir)}
+    out = {**outcome.as_dict(), "goal": goal, "repo": str(top), "branch": branch, "run_dir": str(run_dir),
+           "planner": catalogue.planner, "coder": catalogue.pinned}
     (run_dir / "result.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     return out
 
@@ -2188,6 +2211,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--goal", help="the goal as text; pass it as --goal=<text> if it starts with a dash")
     parser.add_argument("--check", help="the command that must pass after every task, e.g. 'python -m pytest -q'")
     parser.add_argument("--tiers", type=Path, default=TIERS, help="the tier catalogue to plan against")
+    parser.add_argument("--planner", default="", help="the tier that plans this goal, instead of [roles] planner")
+    parser.add_argument("--coder", default="", help="the one tier every task of this goal runs on; no ladder")
+    parser.add_argument("--list-tiers", action="store_true", help="print the tiers a goal may be given, as JSON")
     parser.add_argument("--cwd", type=Path, default=Path.cwd(), help="the repo the agent works in")
     parser.add_argument(
         "--session-dir",
@@ -2199,12 +2225,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-judge", action="store_true", help="run the levels, grade nothing")
     args = parser.parse_args(argv)
 
+    if args.list_tiers:
+        try:
+            offered = load_catalogue(args.tiers).offered()
+        except CoderError as err:
+            print(json.dumps({"error": str(err)}))
+            return 2
+        # `plans`: the planner must not write, which only an omp tier cannot promise.
+        print(json.dumps({"tiers": [
+            {"name": t.name, "runner": t.runner, "model": t.model, "use_for": t.use_for, "plans": t.runner != "omp"}
+            for t in offered
+        ]}))
+        return 0
     if args.goal_file or args.goal:
         try:
             outcome = run_goal(
                 args.goal or args.goal_file.read_text(encoding="utf-8"),
                 args.cwd,
-                catalogue=load_catalogue(args.tiers),
+                catalogue=load_catalogue(args.tiers).pin(planner=args.planner, coder=args.coder),
                 check=shlex.split(args.check) if args.check else None,
                 max_time_s=args.max_time,
             )
