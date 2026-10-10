@@ -4131,3 +4131,55 @@ there is no per-account removal yet. A Thunderbird account renamed away from
 its address is not matched to the engine's and shows twice.
 
 **Who:** the owner, 2026-10-09.
+
+## D.78 — The Messages panel embeds Cinny instead of a client of our own
+
+Replaces D.73 point 4 (a thin client of our own) and suspends point 5 (the
+offline queue that survives a reload) until Cinny is taught to keep unsent
+messages.
+
+**What is decided.**
+
+1. **The panel is Cinny** (cinnyapp/cinny, AGPL-3.0), a maintained Matrix web
+   client, shown in an iframe inside the chat button's dialog. The installer
+   downloads a pinned, checksummed release, drops its source maps, points it at
+   the box's own server only, and serves it on its own origin
+   (`hai-cinny.service`, `127.0.0.1:18708`), because Cinny registers a service
+   worker.
+2. **No sign-in screen.** When Cinny is not yet signed in, its start page asks
+   the cockpit, which mints a one-time Matrix login token through the gateway's
+   `/matrix` socket (the gateway answers the server's password check with the
+   owner's password, as it already did for cross-signing). Cinny then holds
+   its own device and access token in its origin's browser storage. That ends
+   D.73's "the browser never sees a token" for this device; the cockpit's own
+   code still never sees one.
+3. **Bridges need nothing extra from the client.** Bridged chats are ordinary
+   rooms, and mautrix's `personal_filtering_spaces` gives each connected
+   network a space, which Cinny shows as its own sidebar entry.
+4. **The gateway still watches for new messages** (`matrix_notify.py`): the
+   desktop notice and the orange dot on the chat button stay, and Cinny's read
+   receipts clear them.
+
+**What was weighed.** Keeping our own panel and improving its looks: the
+protocol and crypto were already the SDK's, but rooms, timeline, names,
+replies, files and verification would all be rebuilt by hand. Element Web:
+complete, but heavy and crowded at panel width.
+
+**What it costs.** Measured on a throwaway server (2026-10-10): a message typed
+while the box's own server is down shows as sent, with no failed mark, and
+never arrives, whether or not the page is reloaded. The box's server queues
+sends to friends' servers itself, so the exposure is the seconds the local
+server restarts or updates. Also dropped: the warning before writing to
+someone who has no device yet, our wording for unreadable messages, and the
+rule that an unencrypted room has no composer. B4's per-room "decrypted by the
+bridge" mark has no place in Cinny's interface; the network's space name is
+the nearest substitute.
+
+**What would change.** `hai-texting/src/hai_texting/matrix.py`
+(`install-cinny`), `machine/boot/units/hai-cinny.service`,
+`machine/install/messages.sh`, `hai-surface/cockpit/chat.js` (now the iframe
+and the sign-in glue), `hai-surface/src/hai_surface/matrix_tunnel.py`,
+`hai-texting/docs/MESSAGING.md`, `docs/messaging.md`.
+
+**Who:** the owner, 2026-10-10: "agreed, switch to cindy, we'll look into how
+to make it keep unsent messages after".

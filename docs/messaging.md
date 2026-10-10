@@ -8,7 +8,7 @@ server is involved: every box runs its own small chat server, and the boxes
 talk to each other directly over the tailnet. This page describes how that
 works and how far it is built; every part is marked built or not built.
 
-The decisions behind it are D.73 to D.76 in `DECISIONS.md`. The detailed
+The decisions behind it are D.73 to D.76 and D.78 in `DECISIONS.md`. The detailed
 implementation plan, step by step, is `hai-texting/docs/MESSAGING.md`.
 
 ## Two things in one system
@@ -56,7 +56,7 @@ your own box's server too, so they never touch anyone else's machine.
 ## How a message travels
 
 ```
-you type        the cockpit panel keeps the message on your machine first
+you type        in the Messages panel, on your machine
 encrypt         it is encrypted for every device of every person in the chat
 your server     your box's own server takes it at once, even with no network
 deliver         your server sends it to each friend's box over the tailnet;
@@ -91,7 +91,8 @@ against each app's own terms:
 
 A bridged chat is not end to end encrypted the way chat between HAI OS boxes
 is: the bridge on your box decrypts it to pass it on, and the other app sees an
-ordinary chat. Each bridged room will say which app it comes from.
+ordinary chat. Each connected app gets its own entry in the panel's sidebar,
+holding that app's chats.
 
 ## What keeps it private
 
@@ -119,11 +120,14 @@ by asking its server every fifteen seconds, so a notice can lag by that much.
 
 - **A friend must open Messages once before you write.** A message is
   encrypted for the devices its readers have at the moment it is sent. A
-  friend who has never opened Messages has none yet, so the chat warns
-  "Ana hasn't opened Messages yet, so they won't be able to read what you send
-  now": what you send then stays unreadable for them for good. A message that
-  cannot be read says why rather than showing a blank, for example "Sent
-  before you joined this chat."
+  friend who has never opened Messages has none yet, so what you send then
+  stays unreadable for them for good. The panel does not warn about this.
+- **A message written while your own server is down is lost.** The panel
+  shows it as sent, but it never arrives, and after a reload it is gone. This
+  only happens while your box's own chat server is restarting or updating; a
+  friend's box being off is fine, since your server keeps the message for
+  them. Keeping such messages until the server is back is the next thing to
+  build.
 
 - **A box must be on to receive.** A message to a friend whose box is off
   waits on your box and is delivered when theirs is next on. If the two of
@@ -149,10 +153,10 @@ by asking its server every fifteen seconds, so a notice can lag by that much.
 | Decisions and design (D.73–D.75) | built |
 | Federation between boxes, proven on throwaway servers | built: messages reach a box that was off exactly once, and servers off the list are refused |
 | The Messages choice in setup, and a chat server on your box if you choose it | built: the setup card and `install.sh` both ask; "my own server" installs the server, creates your account and, once you have run the one root command it prints (`sudo tailscale serve --bg --https=8448 http://127.0.0.1:18707`, which publishes only the chat server's port to your tailnet), publishes it to friends. Two real boxes have exchanged encrypted messages this way. The "account on a friend's server" choice is recorded but not built |
-| The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel, which signs in to your own server through the cockpit's connection; your access token never reaches the page |
-| Encryption, cross-signing and key backup in the panel | built: the first time you open the panel it shows your recovery key once, to write down; a new device asks for it and then reads your backed-up keys. Proven on throwaway servers (`hai-surface/integration/matrix_panel.py`) |
-| Rooms, conversations and sending | built: the panel lists your chats (direct ones first, unread counts, invitations at the top with Accept and Decline), shows the open chat with sender names and times, loads older messages as you scroll up, and sends plain text (Enter sends, Shift+Enter starts a new line). "New chat" takes a friend's full Matrix id (`@name:server`) and makes an encrypted room; every room the panel makes is encrypted, and a room made elsewhere without encryption opens with "This room is not encrypted" and no way to write. A message that cannot be read yet says so and fills in when the key arrives. Proven between two federated throwaway servers (`hai-surface/integration/matrix_chat.py`); a list of friends' ids is not built |
-| Queue for messages written while your own server is restarting | built: a message you send is first saved in your browser, on your own machine, and shown as "waiting" until your server has it. If your server is down, or you close and reopen the cockpit, the panel keeps trying and sends it when the server is back, once and in the order you wrote them; the panel also counts what is waiting. While waiting, the text sits unencrypted in that browser's storage, and is encrypted only as it is sent. Proven on throwaway servers (`hai-surface/integration/matrix_outbox.py`). A message the server refuses for good (for example after you left the room) stays marked "not sent" and is not retried |
+| The Messages button and panel in the cockpit | built: the button left of the online dots opens the panel, which is Cinny, an open-source Matrix web app, served by your box on `127.0.0.1:18708`. It signs in by itself: the cockpit asks your server for a one-time sign-in code and hands it to Cinny, which keeps its own session in your browser. The dot and the notice still come from the cockpit |
+| Encryption, cross-signing and key backup in the panel | built, by Cinny, with its own screens for the recovery key and for verifying a new device |
+| Rooms, conversations and sending | built, by Cinny: your chats, invitations, new chats by a friend's full Matrix id (`@name:server`), replies, reactions, images and files. Before 2026-10-10 this was a panel written for HAI OS (D.78 says why it was replaced) |
+| Queue for messages written while your own server is restarting | not built: the panel written for HAI OS had one, Cinny has none (see "What to know" above). Messages queued in that old panel at the switch were never sent |
 | Your messaging apps (bridges), with a warning per network | not built: after the chat works |
 
 Proven along the way: signing in to Tuwunel with a Forgejo account works
