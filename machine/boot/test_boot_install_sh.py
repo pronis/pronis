@@ -127,3 +127,16 @@ if __name__ == "__main__":
     import pytest
 
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+def test_the_bridge_template_runs_the_binary_the_bridge_runner_installs() -> None:
+    unit = (ROOT / "machine/boot/units/hai-bridge@.service").read_text()
+    # hai-texting's bridge_run.bridge_dir(): the directory enable writes the binary
+    # and config into, one per network, named by the instance (%i).
+    here = "%h/.local/share/hai-texting/bridges/%i"
+    assert f"ConditionPathExists={here}/config.yaml" in unit
+    assert f"WorkingDirectory={here}" in unit
+    assert f"ExecStart={here}/mautrix-%i -c config.yaml" in unit
+    assert "PartOf=hai.target" in unit and "WantedBy=hai.target" in unit
+    readme = (ROOT / "machine/boot/README.md").read_text()
+    assert "`hai-bridge@<net>.service`" in readme
