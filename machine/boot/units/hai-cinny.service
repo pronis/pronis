@@ -1,0 +1,20 @@
+[Unit]
+Description=HAI OS Cinny (Matrix web client, static, :18708) — only on a box whose owner chose Messages "my own server" (D.76)
+# Installed on every box, enabled only by `install.sh --messages own`: the tree is
+# written by `hai-texting matrix install-cinny`, so a box that never chose Messages
+# skips this unit cleanly instead of failing it.
+ConditionPathExists=%h/.local/share/hai-texting/cinny/index.html
+PartOf=hai.target
+
+[Service]
+Type=exec
+# Its own origin, not a path under the cockpit: Cinny registers a service worker,
+# which needs a root scope. 18708 continues the HAI range and is not a port
+# OpenJarvis's engine registry probes (RULES.md); the cockpit frames it.
+ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/machine/boot/cockpit_server.py 18708 %h/.local/share/hai-texting/cinny
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18708/ 20 strict
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=hai.target

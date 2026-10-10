@@ -107,6 +107,7 @@ auto-run or gated on here.
 | `hai-senses.service` | `hai-senses` (ingest door) | `:18702` | `GET /healthz` (unauthenticated probe still gets a response, which is all a status check needs) |
 | `hai-cockpit.service` | `machine/boot/cockpit_server.py` (stdlib `http.server`, query cut from the log) over `hai-surface/cockpit/` (and `avatar/`, a symlink inside it) | `:18704` | `GET /` (the page itself) |
 | `hai-tuwunel.service` | Tuwunel (Matrix), linked on every box but enabled only by `install.sh --messages own` (D.76); not in `hai.target`'s `Wants=` | `:18707` | `GET /_matrix/client/versions` |
+| `hai-cinny.service` | `cockpit_server.py` over the Cinny web client (`hai-texting matrix install-cinny`), static and loopback, on its own origin because Cinny registers a service worker; enabled with Messages like Tuwunel | `:18708` | `GET /` |
 | `hai-senses-activitywatch.service` | `python -m adapters.activitywatch` | — | systemd state only |
 | `hai-senses-watchdog.service` | `python -m adapters.watchdog` | — | systemd state only |
 | `hai-senses-dbus-notify.service` | `python adapters/dbus_notify.py` | — | systemd state only |

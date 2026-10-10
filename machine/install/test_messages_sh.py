@@ -74,6 +74,8 @@ def test_own_runs_the_steps_in_order_and_is_remembered(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert _calls(box) == [
         "matrix -m hai_texting.cli matrix install-binary",
+        "matrix -m hai_texting.cli matrix install-cinny",
+        "systemctl --user enable --now hai-cinny.service",
         "matrix -m hai_texting.cli matrix init",
         "systemctl --user enable --now hai-tuwunel.service",
         "matrix -m hai_texting.cli matrix owner",

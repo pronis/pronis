@@ -25,6 +25,8 @@ messages_install() {
   esac
   matrix="$REPOS/hai-texting/.venv/bin/python -m hai_texting.cli matrix"
   run "$matrix install-binary"
+  run "$matrix install-cinny"
+  run "systemctl --user enable --now hai-cinny.service"
   run "$matrix init"
   run "systemctl --user enable --now hai-tuwunel.service"
   run "$matrix owner"
