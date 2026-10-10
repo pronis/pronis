@@ -290,6 +290,8 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     whose `bridge_run.py` changed since its unit started, is re-enabled (replaces
     the binary, keeps its secrets, rewrites the config) and restarted. Cinny's
     install is a no-op unless its pin moved, so a running `hai-cinny` simply asks.
+    A running `hai-tuwunel` whose `matrix.py` changed since it started gets `init`
+    (rewrites its config) and a `try-restart` only when `tuwunel.toml` came out different.
     """
     texting_repo = root / "hai-texting"
     if not (texting_repo / ".git").exists():
@@ -321,6 +323,19 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             continue
         systemctl("try-restart", f"{unit}.service")
         reports.append(f"{unit}: re-enabled and restarted — its pin or config shape changed")
+    started = unit_started("hai-tuwunel")
+    if started is not None and changed_since(texting_repo, started, ["src/hai_texting/matrix.py"]):
+        if dry_run:
+            reports.append("hai-tuwunel: would re-render its config — matrix.py changed")
+        else:
+            toml = Path.home() / ".config/hai/tuwunel/tuwunel.toml"
+            before = toml.read_bytes() if toml.is_file() else None
+            done = texting(root, "init")
+            if done.returncode != 0:
+                reports.append(f"hai-tuwunel: init failed ({(done.stderr or done.stdout).strip()[:200]})")
+            elif (toml.read_bytes() if toml.is_file() else None) != before:
+                systemctl("try-restart", "hai-tuwunel.service")
+                reports.append("hai-tuwunel: config rewritten and restarted — matrix.py changed")
     if unit_started("hai-cinny") is not None and not dry_run:
         done = texting(root, "install-cinny")
         if done.returncode != 0:

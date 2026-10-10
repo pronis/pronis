@@ -616,3 +616,53 @@ def test_a_running_cinny_asks_for_its_install_and_reports_a_new_one(messages_box
     reports = git_sync.restart_stale(root)
 
     assert calls == [("install-cinny",)] and reports == ["hai-cinny: installed cinny 9 at x"]
+
+
+def _tuwunel_box(messages_box, monkeypatch, rewrite):
+    root, _, calls = messages_box
+    toml = Path.home() / ".config/hai/tuwunel/tuwunel.toml"
+    toml.parent.mkdir(parents=True)
+    toml.write_text("old\n")
+    change(root / "hai-texting", "src/hai_texting/matrix.py")
+    monkeypatch.setattr(git_sync, "unit_started",
+                        lambda unit: STARTED if unit == "hai-tuwunel" else None)
+
+    def fake(root, *a):
+        calls.append(a)
+        if rewrite:
+            toml.write_text("new\n")
+        return subprocess.CompletedProcess(a, 0, "", "")
+    monkeypatch.setattr(git_sync, "texting", fake)
+    return root, calls
+
+
+def test_a_changed_matrix_py_re_renders_and_restarts_tuwunel(messages_box, no_real_units, monkeypatch):
+    root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=True)
+
+    reports = git_sync.restart_stale(root)
+
+    assert calls == [("init",)] and "hai-tuwunel.service" in restarted(no_real_units)
+    assert any("hai-tuwunel: config rewritten" in r for r in reports)
+
+
+def test_an_identical_config_does_not_restart_tuwunel(messages_box, no_real_units, monkeypatch):
+    root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=False)
+
+    assert git_sync.restart_stale(root) == [] and calls == [("init",)]
+    assert restarted(no_real_units) == []
+
+
+def test_a_stopped_tuwunel_is_left_alone(messages_box, no_real_units, monkeypatch):
+    root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=True)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
+
+    assert git_sync.restart_stale(root) == [] and calls == []
+
+
+def test_dry_run_runs_nothing_for_tuwunel(messages_box, no_real_units, monkeypatch):
+    root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=True)
+
+    reports = git_sync.restart_stale(root, dry_run=True)
+
+    assert calls == [] and restarted(no_real_units) == []
+    assert any("hai-tuwunel: would" in r for r in reports)

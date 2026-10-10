@@ -166,7 +166,7 @@ by asking its server every fifteen seconds, so a notice can lag by that much.
 | Encryption, cross-signing and key backup in the panel | built, by Cinny, with its own screens for the recovery key and for verifying a new device |
 | Rooms, conversations and sending | built, by Cinny: your chats, invitations, new chats by a friend's full Matrix id (`@name:server`), replies, reactions, images and files. Before 2026-10-10 this was a panel written for HAI OS (D.78 says why it was replaced) |
 | Queue for messages written while your own server is restarting | not built: the panel written for HAI OS had one, Cinny has none (see "What to know" above). Messages queued in that old panel at the switch were never sent |
-| Your messaging apps (bridges), with a warning per network | built: eleven networks are pinned with their risk and warning. Messages shows **Connect a network**: the list, the warning (a tick box for high risk), **Connect** (installs the bridge and registers it with your own server only), then your chat with the network's bot for the QR code. `install.sh --bridges <list>`, or the same stored setting, enables listed bridges on a box with *My own server*, and the git sync re-enables a bridge whose pinned version changed and keeps Cinny at its pin. Proven on a throwaway server up to the bot's QR code (`hai-texting/scripts/matrix-bridges-probe.py`). Discord, Google Chat and IRC have no usable release yet. Not built: disconnecting from the panel, a setup-card button for the bridge list (the list is shown there, set with `install.sh --bridges`), and entering Telegram's `api_id` in the panel. Audited on a throwaway box 2026-10-10 (B6, below): two open issues, Tuwunel writes a bridge's `hs_token` to its log whenever the bridge is not answering, and a redacted registration command stays readable in Tuwunel's database files |
+| Your messaging apps (bridges), with a warning per network | built: eleven networks are pinned with their risk and warning. Messages shows **Connect a network**: the list, the warning (a tick box for high risk), **Connect** (installs the bridge and registers it with your own server only), then your chat with the network's bot for the QR code. `install.sh --bridges <list>`, or the same stored setting, enables listed bridges on a box with *My own server*, and the git sync re-enables a bridge whose pinned version changed and keeps Cinny at its pin. Proven on a throwaway server up to the bot's QR code (`hai-texting/scripts/matrix-bridges-probe.py`). Discord, Google Chat and IRC have no usable release yet. Not built: disconnecting from the panel, a setup-card button for the bridge list (the list is shown there, set with `install.sh --bridges`), and entering Telegram's `api_id` in the panel. Audited on a throwaway box 2026-10-10 (B6, below). Tuwunel's log no longer carries a bridge's `hs_token` (log filter in its config, proven by re-running the audit), and its data and config directories are private (0700). Still open: a redacted registration command stays readable in Tuwunel's database files, which is why those directories are private, not a fix (decided by Claude, open to the owner's review) |
 
 Proven along the way: signing in to Tuwunel with a Forgejo account works
 (`hai-texting/scripts/matrix-sso-probe.py`). The distributed design does not
@@ -231,11 +231,22 @@ It is written whenever Tuwunel cannot reach a registered bridge: here between
 registration and the bridge starting, and while it restarted. On a real box that goes to
 the journal of the user running Tuwunel. The `hs_token` lets the holder send events to
 the bridge's loopback listener, which is why it matters less than the `as_token`, but it
-is a secret in a log. Suggested by Claude, not tried: a log filter in `tuwunel.toml`, for
-example `log = "info,tuwunel_service::appservice::request=error"` (the `log` key takes
-tracing directives, per Tuwunel's example config), so the warning is not written. Also
-noted: the files in Tuwunel's database directory were mode 0644 in directories 0755, so
-how private they are depends on the parent directory's mode on a real box.
+is a secret in a log.
+
+**Fixed 2026-10-10.** Tuwunel 1.9.3 writes the warning from
+`src/service/appservice/request.rs` (and a similar one in `ping.rs`), and the error it
+prints carries the URL with `?access_token=<hs_token>`; no other module logs it again.
+`hai_texting.matrix.render_config` now writes `log = "info,tuwunel_service::appservice=error"`
+into `tuwunel.toml`, so those warnings are not written (the key takes an EnvFilter
+directive string). Proof, with the same audit script on a fresh throwaway Tuwunel that
+uses `render_config`'s output: Tuwunel's container log held each bridge's `hs_token`
+4 times before (2 secrets per bridge, config and registration copy, 2 hits each), **0**
+after; with the `log` line removed again the audit found them back (8 hits over the four
+names), and with it restored 0. The git sync re-renders the config and restarts a running
+`hai-tuwunel` after a pull that changes `matrix.py`, so a box already set up gets it too.
+Also noted: the files in Tuwunel's database directory were mode 0644 in directories
+0755; `init` now sets the config directory, the data directory and `db` to 0700 on every
+run.
 
 **4. Does the redacted `!admin appservices register` event still hold its content?
 Yes, in the database files, and Tuwunel has no setting to purge it.** The admin room is
@@ -258,12 +269,15 @@ example configuration has no redaction-retention key (searched for `redact` and
 Tuwunel's appservice registration table, so anyone who can read the database files has
 them anyway; the extra exposure is a copy in the write-ahead log and table files, and in
 any client that received the event before the redaction (for instance Cinny's local
-cache; not checked). Smallest mitigation, suggested by Claude and not implemented or
-tried: set Tuwunel's `appservice_dir` (a directory of registration YAML files, listed in
-its example config) and have `enable` write `registration.yaml` there at mode 0600
-instead of sending it through the admin room, then drop the redaction step. That removes
-the plaintext event; the registration table or file still holds the tokens, so the
-database directory must stay private either way.
+cache; not checked). Decision, decided by Claude 2026-10-10, open to the owner's review: registration stays
+through the admin room. Setting `appservice_dir` and writing `registration.yaml` there was
+considered and rejected: the same tokens already live in Tuwunel's appservice table inside
+the same database files, so the redacted copy adds little; `appservice_dir` is read only
+at Tuwunel's startup (`src/service/appservice/mod.rs`, `load`), so every Connect would
+restart the chat server (Cinny silently loses a message sent while it is down); and a
+registration present both there and in the database makes startup fail with "Duplicate
+id". Instead the data and config directories are 0700, so the database files are readable
+by the owner only.
 
 **5. Can a non-cockpit principal or a crafted network name reach a subprocess? No.**
 `matrix_tunnel.serve` closes any principal other than the cockpit with code 1008 before
@@ -278,7 +292,8 @@ and asserts the stub command was never run. The network name goes through `_row`
 this audit added `whatsapp;id`, `WhatsApp` and `$(id)`. All 16 tests in the file pass, and each refused
 case leaves the stub's call log without any `enable` call.
 
-Open issues from this audit: the `hs_token` in Tuwunel's log (question 3), the redacted
-registration command surviving in the database files (question 4), and the untested
-second-server and live-firewall checks (question 2).
+Open issues from this audit: the redacted registration command surviving in the database
+files (question 4; mitigated by 0700 directories, not removed), and the untested
+second-server and live-firewall checks (question 2). The `hs_token` in the log
+(question 3) is fixed.
 
