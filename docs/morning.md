@@ -29,7 +29,7 @@ in your journal.
 
 | Panel | What it shows | Where it comes from |
 | --- | --- | --- |
-| **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and two to four sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`), yesterday's work, what you wrote in yesterday's journal, today's calendar and the tasks due |
+| **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and two to four sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`), yesterday's work, what you wrote in yesterday's journal, today's calendar and the tasks due; it is told the day, and on a weekend day (Saturday and Sunday, or the ISO weekday numbers in `HAI_WEEKEND_DAYS`) it leads with rest and names work only if you set it for that day |
 | **Mail** | the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest (see below) | the mail accounts connected to the engine, read live; then Thunderbird's offline copy for every other account, read only (see below) |
 | **Agenda** | today's calendar events and the tasks dated today or earlier | Thunderbird's calendar cache, and the open `- [ ]` lines dated `@YYYY-MM-DD` in the file named by `HAI_TASKS_FILE` |
 
