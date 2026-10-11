@@ -122,9 +122,13 @@ receive.
 ## Knowing a message arrived
 
 A new message raises a notification and lights an orange dot on the chat
-button, even when the cockpit is closed. The notification can say who wrote
-but never what: messages are encrypted end to end, so only the open chat
-panel, which holds your keys, can read them. Opening the conversation marks it
+button, even when the cockpit is closed. A message that came in through one of
+your bridged apps (WhatsApp, Signal) shows in full in the notification and in
+Activity, with the chat's name and who wrote: the bridge on your box encrypted
+it, so your box holds its key and reads it locally. A message from a plain
+Matrix chat says only who wrote and "New message", because only the open chat
+panel holds the keys for it. The text is shown to your cockpit alone: agents
+and the session log see only "New message". Opening the conversation marks it
 read, and the dot and the count clear with it. Your box learns of new messages
 by asking its server every fifteen seconds, so a notice can lag by that much.
 
