@@ -641,14 +641,15 @@ def test_a_changed_matrix_py_re_renders_and_restarts_tuwunel(messages_box, no_re
 
     reports = git_sync.restart_stale(root)
 
-    assert calls == [("init",)] and "hai-tuwunel.service" in restarted(no_real_units)
+    assert calls == [("init",), ("backup-keys",)]
+    assert "hai-tuwunel.service" in restarted(no_real_units)
     assert any("hai-tuwunel: config rewritten" in r for r in reports)
 
 
 def test_an_identical_config_does_not_restart_tuwunel(messages_box, no_real_units, monkeypatch):
     root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=False)
 
-    assert git_sync.restart_stale(root) == [] and calls == [("init",)]
+    assert git_sync.restart_stale(root) == [] and calls == [("init",), ("backup-keys",)]
     assert restarted(no_real_units) == []
 
 
@@ -666,3 +667,35 @@ def test_dry_run_runs_nothing_for_tuwunel(messages_box, no_real_units, monkeypat
 
     assert calls == [] and restarted(no_real_units) == []
     assert any("hai-tuwunel: would" in r for r in reports)
+
+
+def _backup_box(messages_box, monkeypatch, returncode, out, err=""):
+    root, _, calls = messages_box
+    monkeypatch.setattr(git_sync, "unit_started",
+                        lambda unit: STARTED if unit == "hai-tuwunel" else None)
+    monkeypatch.setattr(git_sync, "texting", lambda root, *a: calls.append(a)
+                        or subprocess.CompletedProcess(a, returncode, out, err))
+    return root, calls
+
+
+def test_a_running_tuwunel_backs_up_keys_every_tick_and_reports_only_new_ones(
+        messages_box, monkeypatch):
+    root, calls = _backup_box(messages_box, monkeypatch, 0, "uploaded 7\nwhatsapp: 7\n")
+    assert git_sync.restart_stale(root) == ["hai-tuwunel: uploaded 7 room keys to the server backup"]
+    assert calls == [("backup-keys",)]
+
+    monkeypatch.setattr(git_sync, "texting", lambda root, *a: subprocess.CompletedProcess(a, 0, "uploaded 0\n", ""))
+    assert git_sync.restart_stale(root) == []
+
+
+def test_a_failed_key_backup_is_reported(messages_box, monkeypatch):
+    root, _ = _backup_box(messages_box, monkeypatch, 1, "", "boom")
+    assert git_sync.restart_stale(root) == ["hai-tuwunel: key backup failed (boom)"]
+
+
+def test_a_dry_run_or_stopped_tuwunel_backs_up_nothing(messages_box, monkeypatch):
+    root, calls = _backup_box(messages_box, monkeypatch, 0, "uploaded 7\n")
+    git_sync.restart_stale(root, dry_run=True)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
+    git_sync.restart_stale(root)
+    assert calls == []

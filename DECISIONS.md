@@ -4311,3 +4311,30 @@ that stores a cross-origin frame's data would make the frame viable again.
 
 **Who:** Claude, 2026-10-11, on the owner's instruction to fix it fully; the
 owner may reverse.
+
+## D.82 — Room keys reach the owner's server backup from the bridges' crypto stores
+
+Closes B14 (`hai-texting/docs/MESSAGING.md`).
+
+**What is decided.** `hai-texting matrix backup-keys` copies every megolm session each enabled
+bridge holds into the owner's server-side key backup (`m.megolm_backup.v1.curve25519-aes-sha2`,
+encrypted to the backup's public key, so the recovery key is never needed). `git_sync` runs it on
+every tick while `hai-tuwunel` runs, so every box does this with no manual step. It is incremental
+(state in `~/.local/state/hai-texting/key-backup.json`), reads `bridge.db` read-only, uploads only
+rooms the owner has joined, and prints counts only.
+
+**What was weighed.** Cinny devices kept dying and the backup held 2 keys, so the bridged
+history was unreadable, while the bridge's store held all of them (528 uploaded by hand
+2026-10-11, and the owner confirmed the chat reads). Rejected: enabling Cinny's room-key requests,
+because the Rust crypto sends them only to the owner's own devices, never to the bridge bot, and
+Cinny hardcodes `roomKeyRequestsEnabled=false`. Rejected: a manual key-export file, because it is
+a manual step.
+
+**What it costs.** `cryptography` is a new dependency of `hai-texting`. The pickle layout is
+the one libolm writes (v2, 301 bytes); another layout is skipped, never guessed. A bridge that
+stores sessions another way would back up nothing and say `0 new`.
+
+**What would change.** `hai-texting/src/hai_texting/key_backup.py`, `matrix.py`, `pyproject.toml`,
+`uv.lock`, `machine/sync/git_sync.py` (`messages_stale`).
+
+**Who:** Claude, 2026-10-11, on the owner's instruction to make Messages error free.

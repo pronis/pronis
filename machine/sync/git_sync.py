@@ -292,6 +292,8 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     install is a no-op unless its pin moved, so a running `hai-cinny` simply asks.
     A running `hai-tuwunel` whose `matrix.py` changed since it started gets `init`
     (rewrites its config) and a `try-restart` only when `tuwunel.toml` came out different.
+    A running `hai-tuwunel` also gets `backup-keys` every tick: the bridges' megolm keys
+    go into the owner's server-side key backup, so no Cinny device can lose the history.
     """
     texting_repo = root / "hai-texting"
     if not (texting_repo / ".git").exists():
@@ -336,6 +338,14 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             elif (toml.read_bytes() if toml.is_file() else None) != before:
                 systemctl("try-restart", "hai-tuwunel.service")
                 reports.append("hai-tuwunel: config rewritten and restarted — matrix.py changed")
+    if started is not None and not dry_run:
+        # Every tick: the command is incremental and prints "uploaded N" first.
+        done = texting(root, "backup-keys")
+        first = (done.stdout.split("\n", 1)[0]).strip()
+        if done.returncode != 0:
+            reports.append(f"hai-tuwunel: key backup failed ({(done.stderr or done.stdout).strip()[:200]})")
+        elif first.startswith("uploaded ") and first != "uploaded 0":
+            reports.append(f"hai-tuwunel: {first} room keys to the server backup")
     if unit_started("hai-cinny") is not None and not dry_run:
         done = texting(root, "install-cinny")
         if done.returncode != 0:
