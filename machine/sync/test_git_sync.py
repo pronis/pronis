@@ -699,3 +699,33 @@ def test_a_dry_run_or_stopped_tuwunel_backs_up_nothing(messages_box, monkeypatch
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
     git_sync.restart_stale(root)
     assert calls == []
+
+
+def test_hai_texting_venv_is_synced_once_per_lock_change(messages_box, monkeypatch):
+    root, _, _ = messages_box
+    repo = root / "hai-texting"
+    (repo / ".venv").mkdir()
+    (repo / "uv.lock").write_text("one\n")
+    synced = []
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda repo, extras: synced.append(repo) or True)
+
+    git_sync.restart_stale(root)
+    git_sync.restart_stale(root)
+    assert synced == [repo]
+
+    (repo / "uv.lock").write_text("two\n")
+    git_sync.restart_stale(root, dry_run=True)
+    assert synced == [repo]
+    git_sync.restart_stale(root)
+    assert synced == [repo, repo]
+
+
+def test_a_failed_hai_texting_sync_is_reported_and_retried(messages_box, monkeypatch):
+    root, _, _ = messages_box
+    repo = root / "hai-texting"
+    (repo / ".venv").mkdir()
+    (repo / "uv.lock").write_text("one\n")
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda repo, extras: False)
+
+    assert "hai-texting: dependencies not synced (uv sync failed)" in git_sync.restart_stale(root)
+    assert not (repo / git_sync.TEXTING_STAMP).exists()

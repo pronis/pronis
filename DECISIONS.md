@@ -4333,6 +4333,9 @@ a manual step.
 **What it costs.** `cryptography` is a new dependency of `hai-texting`. The pickle layout is
 the one libolm writes (v2, 301 bytes); another layout is skipped, never guessed. A bridge that
 stores sessions another way would back up nothing and say `0 new`.
+hai-texting runs no unit, so `git_sync` never synced its venv: `messages_stale` now runs
+`uv sync` there whenever its `uv.lock` hash differs from `.venv/.hai-uv-lock`, which is how
+the new dependency reaches another box.
 
 **What would change.** `hai-texting/src/hai_texting/key_backup.py`, `matrix.py`, `pyproject.toml`,
 `uv.lock`, `machine/sync/git_sync.py` (`messages_stale`).

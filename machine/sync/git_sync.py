@@ -39,6 +39,7 @@ Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -283,6 +284,25 @@ def texting(root: Path, *args: str) -> subprocess.CompletedProcess:
                           capture_output=True, text=True, timeout=300)
 
 
+#: The hash of the `uv.lock` hai-texting's venv was last synced to. hai-texting runs no
+#: unit of its own, so `_restart_units` never syncs it.
+TEXTING_STAMP = ".venv/.hai-uv-lock"
+
+
+def texting_synced(repo: Path) -> bool:
+    """`uv sync` hai-texting's venv once its `uv.lock` differs from the last one synced."""
+    lock, stamp = repo / "uv.lock", repo / TEXTING_STAMP
+    if not lock.is_file() or not stamp.parent.is_dir():
+        return True
+    want = hashlib.sha256(lock.read_bytes()).hexdigest()
+    if stamp.is_file() and stamp.read_text().strip() == want:
+        return True
+    if not _uv_sync(repo, ()):
+        return False
+    stamp.write_text(want + "\n")
+    return True
+
+
 def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """Catch the Messages pieces a pull left behind; one line each.
 
@@ -299,6 +319,8 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     if not (texting_repo / ".git").exists():
         return []
     reports = []
+    if not dry_run and not texting_synced(texting_repo):
+        reports.append("hai-texting: dependencies not synced (uv sync failed)")
     data = Path.home() / ".local/share/hai-texting/bridges"
     try:
         pins = tomllib.loads((texting_repo / "src/hai_texting/bridges.toml").read_text())
