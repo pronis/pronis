@@ -101,6 +101,28 @@
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" subagent-start",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" subagent-stop",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

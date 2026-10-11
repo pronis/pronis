@@ -87,7 +87,7 @@ def test_each_claude_code_hook_marks_its_moment(pane: Pane) -> None:
     # SessionStart carries the same script but not a state: it records which
     # conversation the pane is in (`test_session_start_records_the_conversation`).
     assert {e: len(c) for e, c in marking.items() if c} == {
-        e: 1 for e in [*CLAUDE_STATES, "SessionStart"]
+        e: 1 for e in [*CLAUDE_STATES, "SessionStart", "SubagentStart", "SubagentStop"]
     }
     for event, want in CLAUDE_STATES.items():
         pane.clear()
@@ -113,6 +113,27 @@ def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> No
     assert pane.session() == "5e6b0f22-1d3c-4a55-9b77-0c1d2e3f4a5b"
     # The state dot is a different option and this event says nothing about it.
     assert pane.state() == ""
+
+
+def test_subagent_hooks_keep_one_file_per_running_agent(pane: Pane, tmp_path: Path) -> None:
+    """hai-surface's shutdown reads these files (`terminal.has_subagents`): a
+    file between an agent's start and stop, none after, none after a new session."""
+    hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
+    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+
+    def run(event: str, payload: str) -> None:
+        command = hooks[event][0]["hooks"][0]["command"]
+        subprocess.run(["sh", "-c", command], input=payload, text=True, env=env, check=True, timeout=5)
+
+    mine = tmp_path / pane.id
+    run("SubagentStart", '{"agent_id":"agent-a1"}')
+    run("SubagentStart", '{"agent_id":"agent-b2"}')
+    assert sorted(f.name for f in mine.iterdir()) == ["agent-a1", "agent-b2"]
+    run("SubagentStop", '{"agent_id":"agent-a1"}')
+    assert [f.name for f in mine.iterdir()] == ["agent-b2"]
+    run("SubagentStart", "{}")  # no id: silence
+    run("SessionStart", '{"session_id":"5e6b0f22-1d3c-4a55-9b77-0c1d2e3f4a5b"}')
+    assert not mine.exists()
 
 
 def test_an_event_with_no_id_in_it_writes_nothing(pane: Pane) -> None:

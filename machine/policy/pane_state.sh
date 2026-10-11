@@ -16,6 +16,10 @@ if [ "$1" = name ]; then
   [ "${socket##*/}" = hai ] && tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null
   exit 0
 fi
+# Subagents running under this pane's agent: one file per `agent_id`, so two
+# hooks firing at once cannot lose a count. hai-surface's shutdown.py counts the
+# fresh files; SessionStart empties the directory (a new process has none).
+bg="${HAI_SUBAGENT_DIR:-$HOME/.local/state/hai/subagents}/$TMUX_PANE"
 printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${HAI_PANE_STATE_LOG:-$HOME/.local/state/hai/pane_state.log}" 2>/dev/null
 case "$1" in
   # `@hai_state_at` marks when the state last changed, not when it was last
@@ -32,7 +36,17 @@ case "$1" in
   # tab was launched with goes stale. terminal.py reads `@hai_session` back and
   # rewrites sessions.json with it, which is what keeps the tab resumable after
   # a reboot.
+  subagent-start|subagent-stop)
+    id=$(sed -n 's/.*"agent_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
+    [ -n "$id" ] || exit 0
+    if [ "$1" = subagent-start ]; then
+      mkdir -p "$bg" 2>/dev/null && : > "$bg/$id"
+    else
+      rm -f "$bg/$id" 2>/dev/null
+    fi
+    ;;
   session)
+    rm -rf "$bg" 2>/dev/null
     id=$(sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([0-9a-fA-F-]*\)".*/\1/p' | head -n 1)
     [ -n "$id" ] && tmux set-option -p -t "$TMUX_PANE" @hai_session "$id" 2>/dev/null
     ;;
