@@ -64,8 +64,11 @@ came from:
   Claude Code or omp approval asked from that terminal, along with the line
   its answer adds, and Claude Code asking you a question): once that
   terminal is on screen, on the page shown and with the cockpit in view. Selecting its tab while another page is showing
-  does not count. A line dimmed this way stays dim when the cockpit is closed
-  and reopened.
+  does not count. The cockpit stays loaded while the window is closed to the
+  orb, but it is hidden then and the page knows it (the browser reports the page
+  as hidden), so nothing sent from a terminal dims while the window is closed;
+  it dims when you open the cockpit on that terminal. A line dimmed this way
+  stays dim when the cockpit is closed and reopened.
 - **From an application:** once the application takes its own popup back,
   which messaging applications such as Signal do when you open the
   conversation there; or once you click its popup card or the line under the
