@@ -4259,3 +4259,55 @@ for the reasoning model and for the coding model for a specific task ... add
 the possibility to select your subscription model (opus, sonnet, haiku ...) for
 the task, not yet for the top model selector". The three choices above were his
 answers in that session.
+
+
+## D.81 — Cinny runs in its own top-level view in the HAI window
+
+Replaces the iframe of D.78 point 1. Closes B13 (`hai-texting/docs/MESSAGING.md`).
+
+**What is decided.**
+
+1. **Cinny is a second WebKit view in the HAI window**, in the same GTK window and
+   the same persistent web context as the cockpit view, stacked over it
+   (`Gtk.Overlay`). It is created on the first open of Messages and never
+   destroyed or reloaded by the window's size changes; it is hidden when the
+   dialog closes and when the window closes to the orb, so Cinny keeps syncing.
+   It still has its own origin (`127.0.0.1:18708`, `hai-cinny.service`).
+2. **The cockpit places it.** `cockpit/chat.js` posts the dialog's content box
+   (device pixels, null to hide) and a room to open to the window through the
+   `hai` message handler; it creates no frame there. In a plain browser there is
+   no window, so the frame stays.
+3. **Sign-in travels through the window.** Cinny's `hai-start.html` asks through
+   a message handler that exists on the Cinny view only; the window checks the
+   view is on that start page, has the cockpit page mint the token as D.78
+   point 2 describes, and hands it to the start page alone. The window serves
+   only a loopback Cinny.
+
+**What was weighed.** The cause: WebKitGTK 2.52.6 keeps the localStorage and
+IndexedDB of a cross-origin frame in memory only, by design (WebKit bug
+168631), so every restart of `hai-window` signed Cinny in as a new Matrix
+device with an empty encryption store. Measured: a counter in a frame stayed at
+1 across two processes under every data-manager, tracking-prevention and
+cookie setting tried; the same page on its own counted 1 then 2. No WebKit
+setting fixes it. Serving Cinny from the cockpit's origin would fix it, and was
+rejected: Cinny renders remote content and would share an origin with the
+cockpit's token (D.78 point 1). Signing out the stale devices from the gateway
+keeps the full first sync and the unreadable history.
+
+**What it costs.** The window follows the dialog's box, so a layout change in
+the dialog that moves its content without resizing it must still reach
+`chat.js`'s `place()`. A native view is not clipped by the page: anything
+drawn over the dialog's content area inside the cockpit page (a toast, a
+popup) is hidden behind Cinny. The window gets about 150 lines. Escape inside
+Cinny goes to Cinny, as it did in the frame; the Close button closes the dialog.
+The first sign-in after the update is one more new device (the frame never
+stored its predecessors).
+
+**What would change.** `hai-surface/window/hai_window.py`,
+`hai-surface/cockpit/chat.js`, `hai-surface/window/cinnycheck.py` (and
+`window/check.sh`), `hai-texting/src/hai_texting/cinny_start.html`,
+`hai-texting/docs/MESSAGING.md` (B13, P2), `docs/messaging.md`. A WebKitGTK
+that stores a cross-origin frame's data would make the frame viable again.
+
+**Who:** Claude, 2026-10-11, on the owner's instruction to fix it fully; the
+owner may reverse.
