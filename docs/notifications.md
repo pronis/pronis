@@ -148,10 +148,9 @@ opens that terminal instead.
 In the Activity panel a single click only opens the line onto its whole text and
 marks it read; a double-click opens where it came from, as a click on its popup
 card does: the terminal it was sent from, Messages on that message, or else the
-application itself, when it offers to open on a click. An application's line does this only while hai-surface has
-not restarted since it arrived: the desktop numbers notifications from one again
-after a restart, so an older number may now belong to another application's
-notification, and the click is not passed on. A message that also reaches the
+application itself, when it offers to open on a click. A Messages line from
+before notices named their conversation opens Messages without choosing one. A
+message that also reaches the
 desktop through its own application (the Slack or WhatsApp desktop app) shows
 twice: the Messages line opens Messages, the application's line opens the
 application.
