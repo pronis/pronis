@@ -131,12 +131,6 @@ The background prospecting jobs (events, news and the weekly web dig) are
 described in [prospecting](prospects.md); they write to your vault and the
 Morning page, not to this wiki.
 
-The older `hai-research prospect` command still exists for a run by hand: it
-searches the standing interests in `hai-research/config/prospect.toml`, asks
-the local model how relevant each hit is, and writes the ones above
-`threshold` (0 to 1) as pages in this wiki, at most five searches per run.
-No background job runs it any more.
-
 ## Research and the coding lane
 
 The coding lane uses the same machinery to learn before it acts. When a task
@@ -157,7 +151,6 @@ model unless `--escalate none` keeps it on the local one.
 | --- | --- | --- |
 | Pages read per run | the terminal's `--max-sources`, or the avatar's choice | 3, at most 12 |
 | Longest question | fixed | 500 characters |
-| `hai-research prospect` interests and threshold | `hai-research/config/prospect.toml` | two security-news searches, 0.6 |
 | Where the cockpit finds the CLI | `HAI_RESEARCH_CLI` environment variable | `hai-research/.venv/bin/hai-research` |
 
 ## Not covered yet
