@@ -159,6 +159,7 @@ included, and is ignored from the next day on.
 | **Today** | a short reflection on the day and the journal form | the local model, given the day below |
 | **Mail** becomes **the day** | a few sentences on the day's work, one closed line per repository with its own summary (click it for the commits), then the time you spent at the desk and in which applications, the tabs you spent time on in Brave, and the coding and research runs the agents made | git in every repository under your code folder, ActivityWatch (desk time, and Brave's window title, which is the tab you were looking at), Brave's own history (which sites), and the run records |
 | **Agenda** becomes **the memory review** | what the machine learned about you today, plus older facts you have not reviewed yet, each with a suggestion to keep or archive | the engine's fact store; see [Memory](memory.md) |
+| **Changes the machine made or proposes**, under the memory review | one card per skill, memory page, repository or coding branch the machine added or proposes, with its diff and the buttons to cancel, approve or reject it | the proposals store (`machine/proposals.py`, D.83) |
 
 ### The work, one repository at a time
 
@@ -221,6 +222,40 @@ it works for), **CLAUDE.md** (the rules every coding agent here follows), **All
 facts** (the whole store, not only today's) and **How memory works**. Each opens
 in the same reader and editor as the avatar's file list, with the same limits
 on what a save may contain.
+
+### Changes the machine made or proposes
+
+Under the facts, in the same panel, the evening lists every change the machine
+made on its own or wants to make, so nothing it changes about itself goes
+unseen. One card per open change, oldest first. A card shows what kind of
+change it is, its title, why the machine made it, when and on which computer,
+and the change itself as a diff: the lines it adds in green, the lines it
+removes in red, each block's position in grey, the file names in bold. A long
+diff shows its first 40 lines until you press **Show all**. The text on a card
+comes from files and models, so it is drawn as plain text and never run.
+
+The kind says what the change is: **skill** (a skill the machine drafted for its
+agents), **page** (a page for the memory field, the shared notes every box reads),
+**repo** (a repository it found and tested, or a branch the coding lane produced)
+and **code** (a change to code). A card is in one of two states, and the state
+decides the buttons:
+
+- **applied** means the change is already live. Skills and learned memory pages
+  are applied the moment they are made, because the agents are better for having
+  them straight away. **Cancel** puts back what was there before: the skill
+  folder disappears, the page is deleted for every box.
+- **pending** means nothing has changed yet. Repositories, code and the coding
+  lane's branches wait for you, because they run or alter software. **Approve**
+  brings the change in (a page is written, a branch is merged into its
+  repository, only when that is a plain fast-forward). **Reject** drops it and
+  deletes nothing: a rejected branch stays where it is.
+
+**Cancel** and **Reject** ask twice: the first press turns the button red and
+says "Click again", the second does it. A change that was a file or a branch
+made on another computer shows that computer's name and no buttons, because
+its paths exist only there; act on it from that box. If an action fails, the
+reason appears on the card. When nothing is open the section says so in one
+line. A decided change stays on disk with its final state, but leaves this list.
 
 ## What stays private
 
