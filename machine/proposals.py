@@ -1,0 +1,277 @@
+"""Every change the machine proposes, as one file the owner's evening review lists (D.83).
+
+A proposal is one JSON file in ``.hai-shared/proposals/``. It is one of two kinds:
+
+- **applied**: already live (a drafted skill, a learned memoryfield page).
+  *Cancel* puts back what was there before.
+- **pending**: not live (a repository page, any ``code/`` page, a coding-lane
+  branch). *Approve* brings it in; *reject* drops it.
+
+A closed proposal keeps its file with its final state (``cancelled``, ``approved``
+or ``rejected``), so the review can show what was decided and nothing is lost.
+
+What a change is, by ``change["type"]``:
+
+- ``files``: ``{"files": [{"path", "before", "after"}]}``. Text contents, ``None``
+  meaning "absent". Approving writes every ``after``; cancelling writes every ``before``.
+  A directory left empty by a removal is removed too, so a skill folder disappears whole.
+- ``page``: ``{"page": {title, body, category, provenance, ...}}``. These are the arguments
+  `memory_write` takes. Approving writes it through ``hai-memory write``. Cancelling an applied page
+  deletes it through ``hai-memory delete <page_id>``, so the removal reaches every box.
+- ``branch``: ``{"repo", "branch", "base"}``. Approving fast-forwards ``base`` to the
+  branch in that checkout, and refuses when that is not a fast-forward. Rejecting leaves
+  the branch where it is, so nothing the lane produced is deleted on a click.
+
+``files`` and ``branch`` changes name paths on the box that made them: only that box
+(``host``) may act on them. A ``page`` change crosses boxes with the memoryfield, so any
+box may.
+
+The surface reads and acts on proposals by running this file as a command
+(``list``, ``show``, ``approve``, ``cancel``, ``reject``); it prints one JSON object.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import hashlib
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APPLIED, PENDING = "applied", "pending"
+APPROVED, REJECTED, CANCELLED = "approved", "rejected", "cancelled"
+OPEN = (APPLIED, PENDING)
+KINDS = ("skill", "page", "repo", "code")
+#: A diff past this is cut, with a line saying so: the review shows it, nobody reads more.
+MAX_DIFF = 200_000
+
+
+def proposals_dir() -> Path:
+    return Path(os.environ.get("HAI_PROPOSALS_DIR") or ROOT / ".hai-shared" / "proposals")
+
+
+def memory_cli() -> list[str]:
+    """``hai-memory`` with the field it must open, read when called (never at import)."""
+    cli = os.environ.get("HAI_MEMORY_CLI") or str(ROOT / "hai-context" / ".venv" / "bin" / "hai-memory")
+    return [cli]
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _write(record: dict) -> None:
+    folder = proposals_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{record['id']}.json"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _udiff(before: str | None, after: str | None, name: str) -> str:
+    return "".join(
+        difflib.unified_diff(
+            (before or "").splitlines(keepends=True),
+            (after or "").splitlines(keepends=True),
+            fromfile=f"a/{name}" if before is not None else "/dev/null",
+            tofile=f"b/{name}" if after is not None else "/dev/null",
+        )
+    )
+
+
+def diff_of(change: dict) -> str:
+    kind = change["type"]
+    if kind == "files":
+        text = "".join(_udiff(f.get("before"), f.get("after"), f["path"]) for f in change["files"])
+    elif kind == "page":
+        page = change["page"]
+        text = _udiff(None, f"# {page.get('title', '')}\n\n{page.get('body', '')}\n", page.get("category", "page"))
+    elif kind == "branch":
+        done = subprocess.run(
+            ["git", "-C", change["repo"], "diff", f"{change['base']}...{change['branch']}"],
+            capture_output=True, text=True, check=False,
+        )
+        text = done.stdout if done.returncode == 0 else f"(no diff: {done.stderr.strip()})\n"
+    else:
+        raise ValueError(f"unknown change type {kind!r}")
+    if len(text) > MAX_DIFF:
+        text = text[:MAX_DIFF] + f"\n... cut at {MAX_DIFF} characters\n"
+    return text
+
+
+def _apply_files(files: list[dict], side: str) -> None:
+    for entry in files:
+        path = Path(entry["path"]).expanduser()
+        content = entry.get(side)
+        if content is None:
+            if path.exists():
+                path.unlink()
+            parent = path.parent
+            while parent != parent.parent and parent.exists() and not any(parent.iterdir()):
+                parent.rmdir()
+                parent = parent.parent
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".hai-tmp")
+        tmp.write_text(content, encoding="utf-8")
+        tmp.replace(path)
+
+
+def _run_memory(args: list[str], stdin: str | None = None) -> dict:
+    done = subprocess.run(memory_cli() + args, input=stdin, capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        raise RuntimeError(f"hai-memory {args[0]} failed: {(done.stderr or done.stdout).strip()[-400:]}")
+    try:
+        return json.loads(done.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"hai-memory {args[0]} answered no JSON: {done.stdout[-200:]!r}") from exc
+
+
+def _write_page(change: dict) -> str:
+    return str(_run_memory(["write", "-"], json.dumps(change["page"]))["page_id"])
+
+
+def add(kind: str, title: str, why: str, source: str, change: dict, *,
+        state: str | None = None, evidence: dict | None = None, apply: bool = True) -> dict:
+    """Record a proposal. Skills and non-code pages are applied at once unless `state`
+    says otherwise; repos, code and ``code/`` pages wait. With ``apply`` False an
+    applied proposal only records a change its caller already made (the caller holds
+    the ``before`` it overwrote)."""
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {KINDS}, not {kind!r}")
+    if state is None:
+        is_code_page = change["type"] == "page" and str(change["page"].get("category", "")).startswith("code/")
+        state = PENDING if kind in ("repo", "code") or is_code_page else APPLIED
+    if state not in OPEN:
+        raise ValueError(f"a new proposal is {OPEN}, not {state!r}")
+    stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
+    digest = hashlib.sha256(json.dumps(change, sort_keys=True).encode()).hexdigest()[:8]
+    record = {
+        "id": f"{kind}-{stamp}-{digest}",
+        "at": _now(),
+        "host": socket.gethostname(),
+        "kind": kind,
+        "state": state,
+        "title": title,
+        "why": why,
+        "source": source,
+        "change": change,
+        "diff": diff_of(change),
+        "evidence": evidence or {},
+        "history": [],
+    }
+    if state == APPLIED and apply:
+        if change["type"] == "files":
+            _apply_files(change["files"], "after")
+        elif change["type"] == "page":
+            record["change"]["page_id"] = _write_page(change)
+        else:
+            raise ValueError("a branch is never applied unasked: it is pending until approved")
+    _write(record)
+    return record
+
+
+def load(proposal_id: str) -> dict:
+    if "/" in proposal_id or proposal_id.startswith("."):
+        raise ValueError(f"not a proposal id: {proposal_id!r}")
+    path = proposals_dir() / f"{proposal_id}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def listing(*, every: bool = False) -> list[dict]:
+    folder = proposals_dir()
+    if not folder.is_dir():
+        return []
+    records = []
+    for path in sorted(folder.glob("*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if every or record["state"] in OPEN:
+            records.append(record)
+    return sorted(records, key=lambda r: r["at"])
+
+
+def _close(record: dict, state: str, note: str = "") -> dict:
+    record["history"].append({"at": _now(), "from": record["state"], "to": state, "note": note})
+    record["state"] = state
+    _write(record)
+    return record
+
+
+def _local(record: dict) -> None:
+    if record["change"]["type"] != "page" and record["host"] != socket.gethostname():
+        raise PermissionError(
+            f"{record['id']} changes files on {record['host']}; act on it there, not here"
+        )
+
+
+def approve(proposal_id: str) -> dict:
+    record = load(proposal_id)
+    if record["state"] != PENDING:
+        raise ValueError(f"{proposal_id} is {record['state']}, and only a pending proposal is approved")
+    _local(record)
+    change = record["change"]
+    if change["type"] == "files":
+        _apply_files(change["files"], "after")
+    elif change["type"] == "page":
+        change["page_id"] = _write_page(change)
+    elif change["type"] == "branch":
+        done = subprocess.run(
+            ["git", "-C", change["repo"], "merge", "--ff-only", change["branch"]],
+            capture_output=True, text=True, check=False,
+        )
+        if done.returncode != 0:
+            raise RuntimeError(f"not a fast-forward of {change['base']}: {done.stderr.strip()[-300:]}")
+    return _close(record, APPROVED)
+
+
+def cancel(proposal_id: str) -> dict:
+    record = load(proposal_id)
+    if record["state"] != APPLIED:
+        raise ValueError(f"{proposal_id} is {record['state']}, and only an applied proposal is cancelled")
+    _local(record)
+    change = record["change"]
+    if change["type"] == "files":
+        _apply_files(change["files"], "before")
+    elif change["type"] == "page":
+        if change.get("page_id"):
+            _run_memory(["delete", change["page_id"]])
+    return _close(record, CANCELLED)
+
+
+def reject(proposal_id: str) -> dict:
+    record = load(proposal_id)
+    if record["state"] != PENDING:
+        raise ValueError(f"{proposal_id} is {record['state']}, and only a pending proposal is rejected")
+    return _close(record, REJECTED)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Every change the machine proposes (D.83).")
+    sub = parser.add_subparsers(dest="command", required=True)
+    shown = sub.add_parser("list", help="open proposals, oldest first")
+    shown.add_argument("--all", action="store_true", help="closed ones too")
+    for name in ("show", "approve", "cancel", "reject"):
+        sub.add_parser(name).add_argument("id")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "list":
+            out: dict = {"host": socket.gethostname(), "proposals": listing(every=args.all)}
+        else:
+            action = {"show": load, "approve": approve, "cancel": cancel, "reject": reject}[args.command]
+            out = {"proposal": action(args.id)}
+    except (OSError, ValueError, RuntimeError, PermissionError, json.JSONDecodeError) as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
