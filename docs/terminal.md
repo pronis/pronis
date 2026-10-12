@@ -58,11 +58,11 @@ your home directory.
 
 ## Tabs, and why they survive
 
-Every launcher you start opens a tab in the third row. Up to eight can run at
-once. Click a tab to switch to it, or, while a terminal has the keyboard,
+Every launcher you start opens a tab in the third row, and any number can run
+at once. Click a tab to switch to it, or, while a terminal has the keyboard,
 press **Ctrl+1** to **Ctrl+9** for the first nine tabs in the row; the others
 keep running in the background. Anywhere else on the page the same chord opens
-that page of the cockpit (Morning, Board and so on, in the order of the page
+that page of the cockpit (Home, Setup and so on, in the order of the page
 buttons). Both go by the key's place on the keyboard, so the top row works on an
 AZERTY layout without Shift.
 
