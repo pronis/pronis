@@ -547,6 +547,11 @@ else
   run "mkdir -p $(dirname "$OMP_PROFILE") && cp $REPOS/hai-surface/omp-hai-models.yml $OMP_PROFILE"
 fi
 
+# The constitution per reader and kind of work (D.84). Without it the judge and
+# the synthesiser call their model with none, and only a SOUL save in the
+# cockpit ever wrote it.
+run "python3 $ROOT/machine/alignment/compose.py"
+
 # A re-run on a box that is already up: every running unit whose code moved after
 # it started comes back on the new code, and a stopped one stays stopped — the
 # same step hai-git-sync.timer takes after each pull (machine/sync/README.md).

@@ -9,7 +9,8 @@ Install, boot and policy for the box. The composition's own rules are in
 - That list replaces the engine's defaults rather than extending them, so name the defaults again in it.
 - `require_auth = true` without `OPENJARVIS_TOKEN_DIR` on `hai-gateway.service` makes every `/v1/*` path 401, the engine's own callers included.
 - The engine routes chat by model name, so a request must carry a name its `MultiEngine` owns; `/v1/info` answers with the running backend, `/v1/models` leaves it out.
-- Every `##` section of `alignment/proposals/SOUL.md` and `USER.md` carries an `**Audience:**` line; `alignment/compose.py` splits them into `~/.openjarvis/personas/<audience>/`, the engine's `persona_name` seam.
+- A heading whose whole text is a comma list of tags (`### Code`, `### Owner`) marks the block under it in SOUL.md and USER.md; untagged reaches every kind and everyone (D.84).
+- `alignment/compose.py` writes `~/.openjarvis/personas/<audience>/` (the engine's `persona_name` seam) and `<audience>/<kind>/` for the loopless lanes; `install.sh` runs it.
 - Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/hai/tokens/<principal>`; a box with only the legacy `~/.config/hai/token` authenticates it as `gateway`.
 
 ## Agent config

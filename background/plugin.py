@@ -81,7 +81,11 @@ send = notify.send
 #: than imported: this module runs under the engine's venv, which carries no
 #: sidecar's package.
 AUDIENCE_HEADER = "x-hai-audience"
-JUDGE_AUDIENCE = "judge"
+KIND_HEADER = "x-hai-kind"
+#: The judge grades work for the owner but reads text a model wrote, so it gets
+#: the trusted reader's sections, never the owner-only ones (D.84).
+JUDGE_AUDIENCE = "trusted"
+JUDGE_KIND = "reasoning"
 
 
 def ask_proxy(prompt: str) -> str:
@@ -108,9 +112,10 @@ def ask_proxy(prompt: str) -> str:
             "authorization": f"Bearer {token}",
             # No agent loop runs behind this call, so nothing else would put the
             # owner's constitution in front of the model grading his unattended
-            # runs. The proxy composes the `judge` audience's sections and
+            # runs. The proxy composes the trusted reader's reasoning sections and
             # prepends them (hai-context `identity.py`).
             AUDIENCE_HEADER: JUDGE_AUDIENCE,
+            KIND_HEADER: JUDGE_KIND,
         },
     )
     with urllib.request.urlopen(request, timeout=JUDGE_TIMEOUT_S) as response:  # noqa: S310

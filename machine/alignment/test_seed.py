@@ -84,8 +84,8 @@ def test_soul_and_user_proposals_point_at_the_seeding_evidence():
     soul = (here / "proposals" / "SOUL.md").read_text(encoding="utf-8")
     user = (here / "proposals" / "USER.md").read_text(encoding="utf-8")
     seeding = (here / "proposals" / "SEEDING.md").read_text(encoding="utf-8")
-    assert "## Seeding" in soul
-    assert "## Seeding" in user
+    assert "<!-- Seeding:" in soul
+    assert "<!-- Seeding:" in user
     assert "proposals/SEEDING.md" in soul
     assert "proposals/SEEDING.md" in user
     assert seeding.count("— ~/.claude/") > 0

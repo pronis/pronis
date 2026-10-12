@@ -28,26 +28,41 @@ until `compose.py` existed, a stranger received "What you are running on" (the
 box's memory tiers and its three outward-reaching tools) and the owner's whole
 user model, both of which SOUL's own "Principal hierarchy" says must not happen.
 
-Every `##` section of both files therefore carries an `**Audience:**` line, and
-`compose.py` writes one persona per audience into
-`~/.openjarvis/personas/<audience>/` — the engine's own `persona_name` seam, so
-the fork needs no change. The vocabulary is `security.trust.TrustTier` (owner,
-trusted, unknown) plus `judge` and `synth`, the two lanes that call a model with
-no agent loop and so had no constitution at all; `none` means the section is
-provenance for a human reader and ships to nobody.
+So the sections are marked by who may read them and what work they serve,
+with headings rather than lines in the body (DECISIONS D.84). A heading whose
+whole text is a comma list of tags marks the block under it, down to the next
+heading of the same level or above:
+
+    ### Owner            only the owner reads this block
+    ### Code, Trusted    coding work, for the owner and trusted senders
+
+The kinds of work are `Code`, `Research`, `Reasoning`, `Human` (whether the
+work is worth doing) and `Memory`. At most one who-reads tag goes on a heading,
+`Owner` or `Trusted`; with neither, everyone reads it. An untagged block is for
+every kind and everyone. Tag headings never reach the model, and an ordinary
+heading whose whole body was withheld is dropped with it, so a stranger never
+sees the title of something they were not given. D.30's `**Audience:**` line is
+refused, so a file still in that form fails rather than composing for everyone.
+
+`compose.py` writes one persona per reader into
+`~/.openjarvis/personas/<audience>/` (the engine's own `persona_name` seam, so
+the fork needs no change), and one per reader and kind into
+`<audience>/<kind>/` for the lanes that call a model with no agent loop. The
+readers are `security.trust.TrustTier`'s owner, trusted and unknown.
+`install.sh` runs it, and so does a SOUL save in the cockpit.
 
     python compose.py            # rewrite every persona directory
-    python compose.py --check    # exit 1 if a section names no audience, or a bad one
+    python compose.py --check    # exit 1 if the text cannot compose for every reader and kind
 
-`--check` is what the cockpit's editor runs before a save reaches disk. An
-untagged section must fail loudly: silently reaching everyone and silently
-reaching nobody are both wrong, and the second looks exactly like a working
-system from inside a turn. `test_compose.py` composes the real shipped files for
-every audience, so a section added without a line fails the suite.
+`--check` is what the cockpit's editor runs before a save reaches disk.
+`test_compose.py` composes the real shipped files for every reader and kind.
 
-The lanes name their audience with the `x-hai-audience` header, which
-`hai-context/identity.py` resolves and injects; `machine/contracts/test_audience_seam.py`
-pins the header name and the audience names across the four repos that restate them.
+The lanes name their reader with the `x-hai-audience` header and their work
+with `x-hai-kind` (the coding judge sends trusted and reasoning, the research
+synthesiser trusted and research: both read text they did not write, so
+neither gets the owner-only blocks), which `hai-context/identity.py` resolves and
+injects; `machine/contracts/test_audience_seam.py` pins both headers and both
+vocabularies across the repos that restate them.
 
 `config.example.toml` raises the `[system_prompt]` budgets the drafts need
 (SOUL 12000, USER 3000; upstream 4000 / 1500). `test_alignment.py` loads it

@@ -1,7 +1,7 @@
-"""Composing the constitution for one audience at a time.
+"""Composing the constitution for one reader and one kind of work (D.84).
 
-The assertions that matter here are the negative ones: a section carries an
-audience line so that some audiences do *not* get it, and a composer that
+The assertions that matter here are the negative ones: a heading is tagged so
+that some readers or lanes do *not* get what is under it, and a composer that
 silently passed everything through would look identical to a working one from
 inside a turn.
 """
@@ -12,11 +12,13 @@ import pytest
 
 from compose import (
     AUDIENCES,
+    KINDS,
     ComposeError,
-    audiences_of,
     compose,
     preamble,
+    select,
     sections,
+    tags_of,
 )
 
 SOUL = """# SOUL.md — constitution
@@ -25,99 +27,123 @@ Preamble, which everyone gets.
 
 ## Priorities, in order
 
-**Audience:** owner, trusted, unknown, judge, synth.
-
 1. Do no harm.
 
 ## Working with the owner
 
-**Audience:** owner.
-
 - Partner, not assistant.
+
+### Code, Reasoning
+
+Run the gate before saying done.
+
+### Owner
+
+He works mornings.
 
 ## What you are running on
 
-**Audience:** owner.
+### Trusted
 
 Memory is five stores behind one interface.
 
-## Seeding
+## Steps
 
-**Audience:** none.
+### Step 1
 
+An ordinary heading stays.
+
+```
+## not a heading inside a fence
+```
+
+<!-- Seeding:
 Provenance for a human reader.
+-->
 """
 
 
-def test_every_audience_is_a_tier_or_a_lane():
-    """The vocabulary is the fork's TrustTier plus the two loopless lanes —
-    never a sixth name invented here."""
-    assert AUDIENCES == ("owner", "trusted", "unknown", "judge", "synth")
+def test_the_vocabulary_is_three_readers_and_five_kinds():
+    assert AUDIENCES == ("owner", "trusted", "unknown")
+    assert KINDS == ("code", "research", "reasoning", "human", "memory")
 
 
-def test_sections_are_parsed_with_their_audiences():
-    parsed = sections(SOUL)
-    assert [s.heading for s in parsed] == [
-        "Priorities, in order", "Working with the owner",
-        "What you are running on", "Seeding",
-    ]
-    assert audiences_of(parsed[0]) == frozenset(AUDIENCES)
-    assert audiences_of(parsed[3]) == frozenset()
+def test_only_a_heading_made_of_tags_is_a_tag_heading():
+    assert tags_of("Code, Owner") == {"code", "owner"}
+    assert tags_of(" research ,REASONING") == {"research", "reasoning"}
+    assert tags_of("Step 1") is None and tags_of("Code review") is None
+    with pytest.raises(ComposeError, match="two readers"):
+        tags_of("Owner, Trusted")
 
 
-def test_the_preamble_reaches_every_audience():
-    """Text above the first heading belongs to the file, not to a section."""
+def test_the_preamble_reaches_every_reader():
     for audience in AUDIENCES:
         assert "Preamble, which everyone gets." in compose(SOUL, audience)
 
 
-def test_an_audience_gets_only_its_own_sections():
+def test_a_reader_gets_only_what_their_tag_allows():
     owner = compose(SOUL, "owner")
-    assert "Do no harm" in owner and "Memory is five stores" in owner
+    assert "He works mornings" in owner and "Memory is five stores" in owner
+
+    trusted = compose(SOUL, "trusted")
+    assert "Memory is five stores" in trusted and "He works mornings" not in trusted
 
     unknown = compose(SOUL, "unknown")
-    assert "Do no harm" in unknown
+    assert "Do no harm" in unknown and "Partner, not assistant" in unknown
     assert "Memory is five stores" not in unknown, "the box's map reached a stranger"
-    assert "Partner, not assistant" not in unknown
+    assert "## What you are running on" not in unknown, "a heading with its body withheld"
 
 
-def test_a_section_for_nobody_reaches_nobody():
+def test_a_kind_gets_its_own_blocks_and_everything_untagged():
+    code = compose(SOUL, "owner", "code")
+    assert "Run the gate" in code and "Do no harm" in code
+    research = compose(SOUL, "owner", "research")
+    assert "Run the gate" not in research and "Do no harm" in research
+    # The agent loop names no kind and gets every one.
+    assert "Run the gate" in compose(SOUL, "owner")
+
+
+def test_tag_headings_never_ship_and_ordinary_ones_do():
+    """Tags are filing, not instruction."""
     for audience in AUDIENCES:
-        assert "Provenance for a human reader" not in compose(SOUL, audience)
+        text = compose(SOUL, audience)
+        assert "### Owner" not in text and "### Trusted" not in text and "### Code" not in text
+        assert "### Step 1" in text and "## not a heading inside a fence" in text
 
 
-def test_the_audience_line_itself_never_ships():
-    """It is filing, not instruction: a model told "Audience: owner" learns
-    nothing it can act on and may well act on it wrongly."""
+def test_a_note_for_nobody_reaches_nobody():
     for audience in AUDIENCES:
-        assert "**Audience:**" not in compose(SOUL, audience)
+        for kind in (None, *KINDS):
+            assert "Provenance for a human reader" not in compose(SOUL, audience, kind)
 
 
-def test_an_unknown_audience_is_refused_rather_than_composed_empty():
+def test_an_unknown_reader_or_kind_is_refused_rather_than_composed_empty():
     with pytest.raises(ComposeError, match="not an audience"):
         compose(SOUL, "root")
+    with pytest.raises(ComposeError, match="not a kind"):
+        compose(SOUL, "owner", "poetry")
 
 
-def test_a_section_with_no_audience_line_is_refused():
-    """The failure mode this guards is a new section nobody tagged silently
-    reaching everyone — or nobody. Either way it must be loud."""
-    with pytest.raises(ComposeError, match="no \\*\\*Audience:\\*\\* line"):
-        compose(SOUL.replace("**Audience:** owner.\n\n- Partner", "- Partner"), "owner")
+def test_the_old_audience_line_is_refused_rather_than_composed_for_everyone():
+    with pytest.raises(ComposeError, match="D.30"):
+        compose(SOUL.replace("1. Do no harm.", "**Audience:** owner.\n\n1. Do no harm."), "owner")
 
 
-def test_an_unparseable_audience_name_is_refused():
-    with pytest.raises(ComposeError, match="not an audience"):
-        compose(SOUL.replace("**Audience:** owner.", "**Audience:** admin."), "owner")
+def test_a_tag_closes_at_the_next_heading_of_its_level():
+    text = "# T\n\n## A\n\n### Owner\n\nsecret\n\n### Visible\n\nopen\n\n## B\n\nalso open\n"
+    out = select(text, None, "unknown")
+    assert "secret" not in out and "open" in out and "also open" in out
 
 
 def test_the_real_soul_and_user_compose_for_every_audience():
-    """The shipped files, not a fixture: every section tagged, every name known."""
+    """The shipped files, not a fixture."""
     from compose import SOUL_MD, user_source
 
     for path in (SOUL_MD, user_source()):
         text = path.read_text(encoding="utf-8")
         for audience in AUDIENCES:
-            compose(text, audience)  # raises on an untagged or misspelled section
+            for kind in (None, *KINDS):
+                compose(text, audience, kind)  # raises on an old audience line or two readers
 
 
 def test_the_stranger_gets_no_user_model_at_all():
@@ -194,7 +220,7 @@ def test_an_editing_note_never_reaches_the_prompt():
     """SOUL.md opens with an HTML comment explaining the split. The preamble is
     shipped verbatim at the top of the system prompt, so the comment has to be
     stripped or the model reads it as an instruction."""
-    text = "# T\n\n<!-- do not ship me -->\n\nReal preamble.\n\n## S\n\n**Audience:** owner.\n\nBody.\n"
+    text = "# T\n\n<!-- do not ship me -->\n\nReal preamble.\n\n## S\n\nBody.\n"
     assert "do not ship me" not in preamble(text)
     assert "Real preamble." in preamble(text)
     assert "do not ship me" not in compose(text, "owner")

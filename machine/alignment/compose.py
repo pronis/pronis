@@ -8,12 +8,11 @@ running on" (the box's memory tiers and its three outward-reaching tools) and
 the owner's entire user model. SOUL's own "Principal hierarchy" says that must
 not happen. This module is what makes it true rather than written down.
 
-Each `##` section carries an `**Audience:**` line naming who receives it, and
-composing for one audience keeps that audience's sections and drops the rest.
-The vocabulary is the fork's own `security.trust.TrustTier` — owner, trusted,
-unknown — plus the two lanes that call a model with no agent loop behind them
-and so have no persona at all today: the coding judge and the research
-synthesiser.
+A heading whose whole text is a comma list of tags (`### Code, Trusted`) marks
+the block under it (DECISIONS D.84). Five tags name a kind of work, and the
+lanes ask for one; at most one more says who may read it: `Owner`, or `Trusted`
+(the owner and trusted senders). An untagged block is for every kind and for
+everyone. Who-reads uses the fork's own `security.trust.TrustTier` names.
 
 Composition, not retrieval. `hai-context`'s `concepts.py` already answers "is
 this block relevant to this request?" from evidence, and `instructions.py`
@@ -24,12 +23,14 @@ and never re-guessed per request.
 
 Output goes to `~/.openjarvis/personas/<audience>/`, which is the engine's own
 `persona_name` seam (`prompt/builder.py:_resolve_persona`) — so an agent selects
-its audience by name, with no change to the fork.
+its audience by name, with no change to the fork — and to
+`<audience>/<kind>/` for the lanes that call a model with no agent loop.
 """
 
 from __future__ import annotations
 
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,31 +49,34 @@ USER_MD = HERE / "proposals" / "USER.md"
 #: is honest about knowing nothing rather than to a crash at import time.
 USER_TEMPLATE = HERE / "proposals" / "USER.template.md"
 
-#: `security.trust.TrustTier` values, then the two loopless lanes. Restated
-#: rather than imported: this runs under the composition's interpreter, not the
-#: fork's, the same reason `dial.py` restates the trust dial's names.
-AUDIENCES = ("owner", "trusted", "unknown", "judge", "synth")
+#: `security.trust.TrustTier` values. Restated rather than imported: this runs
+#: under the composition's interpreter, not the fork's, the same reason `dial.py`
+#: restates the trust dial's names.
+AUDIENCES = ("owner", "trusted", "unknown")
+#: The kinds of work a lane declares with `x-hai-kind` (D.84).
+KINDS = ("code", "research", "reasoning", "human", "memory")
+#: Who-reads tags, at most one per heading. Neither means everyone.
+READERS = ("owner", "trusted")
+TAGS = KINDS + READERS
 
-#: Written under each `##` heading, dropped from every composed file: it is
-#: filing, not instruction, and a model told "Audience: owner" learns nothing it
-#: can act on.
+#: D.30's per-section line, which D.84 replaced. Refused, so a file still in the
+#: old form fails loudly instead of composing every section for everyone.
 AUDIENCE_LINE = re.compile(r"^\*\*Audience:\*\*\s*(.+?)\.?\s*$", re.MULTILINE)
-NOBODY = "none"
+HEADING = re.compile(r"^(#{2,6})\s+(.+?)\s*#*\s*$")
+FENCE = re.compile(r"^\s*(```|~~~)")
 
 #: The engine's config dir, where `_resolve_persona` looks for a named persona.
 PERSONAS = Path.home() / ".openjarvis" / "personas"
 
 
 class ComposeError(ValueError):
-    """A section names no audience, or names one that does not exist."""
+    """A file still carries D.30's audience lines, or a heading names two readers."""
 
 
 @dataclass(frozen=True)
 class Section:
     heading: str
     body: str
-    #: Verbatim, for the error message; parsed by `audiences_of`.
-    audience_line: str | None
 
 
 def sections(text: str) -> list[Section]:
@@ -83,12 +87,8 @@ def sections(text: str) -> list[Section]:
     body: list[str] = []
 
     def flush() -> None:
-        if heading is None:
-            return
-        raw = "\n".join(body)
-        found = AUDIENCE_LINE.search(raw)
-        out.append(Section(heading, AUDIENCE_LINE.sub("", raw).strip("\n"),
-                           found.group(1) if found else None))
+        if heading is not None:
+            out.append(Section(heading, "\n".join(body).strip("\n")))
 
     for line in text.splitlines():
         if line.startswith("## "):
@@ -101,22 +101,70 @@ def sections(text: str) -> list[Section]:
     return out
 
 
-def audiences_of(section: Section) -> frozenset[str]:
-    """Who receives this section. Raises on an untagged section rather than
-    guessing: a new section nobody tagged must not silently reach everyone, and
-    must not silently reach nobody either."""
-    if section.audience_line is None:
-        raise ComposeError(f"section {section.heading!r} has no **Audience:** line")
-    named = [n.strip() for n in section.audience_line.split(",") if n.strip()]
-    if named == [NOBODY]:
-        return frozenset()
-    unknown = [n for n in named if n not in AUDIENCES]
-    if unknown or not named:
-        raise ComposeError(
-            f"section {section.heading!r} names {unknown or ['nothing']}, which is "
-            f"not an audience — expected some of {list(AUDIENCES)} or {NOBODY!r}"
-        )
-    return frozenset(named)
+def tags_of(heading: str) -> frozenset[str] | None:
+    """The tags a heading's text names, or None when it is an ordinary heading.
+    Only a heading made of nothing but tags is one, so `### Step 1` is text."""
+    names = [n.strip().lower() for n in heading.split(",")]
+    if not names or any(n not in TAGS for n in names):
+        return None
+    if sum(n in READERS for n in names) > 1:
+        raise ComposeError(f"heading {heading!r} names two readers; one of {list(READERS)} at most")
+    return frozenset(names)
+
+
+def allows(tags: frozenset[str], kind: str | None, audience: str) -> bool:
+    """Whether a block under these tags reaches this reader doing this work.
+    No kind asked for (the agent loop) means every kind."""
+    kinds = tags.intersection(KINDS)
+    if kind is not None and kinds and kind not in kinds:
+        return False
+    if "owner" in tags and audience != "owner":
+        return False
+    return not ("trusted" in tags and audience == "unknown")
+
+
+def select(text: str, kind: str | None = None, audience: str = "owner") -> str:
+    """The blocks of `text` this reader gets, tag headings dropped.
+
+    A tagged heading governs down to the next heading of its level or above.
+    An ordinary heading left with nothing under it is dropped as well, so a
+    stranger never sees a heading whose body was withheld. Fenced code is
+    copied as it is: a `## ` inside a code block is not a heading.
+    """
+    out: list[str] = []
+    stack: list[tuple[int, frozenset[str] | None]] = []
+    pending: list[tuple[int, str]] = []
+    fenced = False
+
+    def visible() -> bool:
+        return all(t is None or allows(t, kind, audience) for _, t in stack)
+
+    for line in text.splitlines():
+        found = None
+        if FENCE.match(line):
+            fenced = not fenced
+        elif not fenced:
+            found = HEADING.match(line)
+        if found:
+            level = len(found.group(1))
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            pending = [p for p in pending if p[0] < level]
+            tags = tags_of(found.group(2))
+            stack.append((level, tags))
+            if tags is None and visible():
+                pending.append((level, line))
+            continue
+        if not visible():
+            continue
+        if line.strip():
+            for _, heading in pending:
+                out += [heading, ""]
+            pending = []
+            out.append(line)
+        elif not pending:
+            out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip("\n")
 
 
 #: HTML comments explain the file to whoever edits it and must never reach the
@@ -132,22 +180,23 @@ def preamble(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", COMMENT.sub("", head)).strip("\n")
 
 
-def compose(text: str, audience: str) -> str:
-    """The file as one audience receives it.
+def compose(text: str, audience: str, kind: str | None = None) -> str:
+    """The file as one reader doing one kind of work receives it.
 
-    Empty when no section is for them, preamble included: an audience that gets
-    no section gets no file, rather than a title page explaining a document it
+    Empty when no section is for them, preamble included: a reader who gets no
+    section gets no file, rather than a title page explaining a document it
     was not given. That is what leaves a stranger with no user model at all.
     """
     if audience not in AUDIENCES:
         raise ComposeError(f"{audience!r} is not an audience — expected {list(AUDIENCES)}")
-    # Parsed before anything is selected, so a malformed section fails the whole
-    # compose rather than being quietly dropped from one audience's copy.
-    kept = [s for s in sections(text) if audience in audiences_of(s)]
-    if not kept:
+    if kind is not None and kind not in KINDS:
+        raise ComposeError(f"{kind!r} is not a kind of work — expected {list(KINDS)}")
+    if AUDIENCE_LINE.search(text):
+        raise ComposeError("an **Audience:** line is D.30's form; tag the heading instead (D.84)")
+    kept = select(COMMENT.sub("", text), kind, audience)
+    if not kept.partition("\n## ")[1]:
         return ""
-    parts = [preamble(text)] + [f"## {s.heading}\n\n{s.body}".strip() for s in kept]
-    return "\n\n".join(p for p in parts if p) + "\n"
+    return kept + "\n"
 
 
 def soul_text() -> str:
@@ -187,10 +236,10 @@ def shared_sections_drifted() -> list[str]:
     """
     if not SOUL_MD.exists():
         return []
-    canonical = {s.heading: (s.body, s.audience_line)
-                 for s in sections(SOUL_SHARED.read_text(encoding="utf-8"))}
-    mine = {s.heading: (s.body, s.audience_line)
-            for s in sections(SOUL_MD.read_text(encoding="utf-8"))}
+    # Compared as shipped: an editing note never reaches a prompt, and the local
+    # file's closing note sits in the body of the last shared section.
+    canonical = {s.heading: s.body for s in sections(COMMENT.sub("", SOUL_SHARED.read_text(encoding="utf-8")))}
+    mine = {s.heading: s.body.strip("\n") for s in sections(COMMENT.sub("", SOUL_MD.read_text(encoding="utf-8")))}
     return [h for h, want in canonical.items() if mine.get(h) != want]
 
 
@@ -199,43 +248,53 @@ def user_source() -> Path:
     return USER_MD if USER_MD.exists() else USER_TEMPLATE
 
 
-def write_personas(root: Path = PERSONAS) -> dict[str, list[str]]:
-    """Write every audience's persona directory. Returns what each one got.
+#: D.30's lane audiences, now kinds; their directories are removed when found.
+LEGACY = ("judge", "synth")
 
-    A file an audience receives nothing of is *removed*, not left behind: a
-    stale USER.md under `unknown/` from a previous composition would be loaded
-    by the builder exactly as if it had been composed today.
+
+def write_personas(root: Path = PERSONAS) -> dict[str, list[str]]:
+    """Write every audience's persona directory, and one per kind beneath it for
+    the loopless lanes. Returns what each one got.
+
+    A file a reader receives nothing of is *removed*, not left behind: a stale
+    USER.md under `unknown/` from a previous composition would be loaded by the
+    builder exactly as if it had been composed today.
     """
     written: dict[str, list[str]] = {}
     soul = soul_text()
     user = user_source().read_text(encoding="utf-8")
     for audience in AUDIENCES:
-        directory = root / audience
-        directory.mkdir(parents=True, exist_ok=True)
-        got = []
-        for name, text in (("SOUL.md", soul), ("USER.md", user)):
-            target, body = directory / name, compose(text, audience)
-            if body:
-                tmp = target.with_suffix(".md.tmp")
-                tmp.write_text(body, encoding="utf-8")
-                tmp.replace(target)
-                got.append(name)
-            elif target.exists():
-                target.unlink()
-        written[audience] = got
+        for kind in (None, *KINDS):
+            directory = root / audience / kind if kind else root / audience
+            directory.mkdir(parents=True, exist_ok=True)
+            got = []
+            for name, text in (("SOUL.md", soul), ("USER.md", user)):
+                target, body = directory / name, compose(text, audience, kind)
+                if body:
+                    tmp = target.with_suffix(".md.tmp")
+                    tmp.write_text(body, encoding="utf-8")
+                    tmp.replace(target)
+                    got.append(name)
+                elif target.exists():
+                    target.unlink()
+            written[f"{audience}/{kind}" if kind else audience] = got
+    for name in LEGACY:
+        if (root / name).is_dir():
+            shutil.rmtree(root / name)
     return written
 
 
 def check(text: str) -> None:
-    """Raise unless `text` composes for every audience.
+    """Raise unless `text` composes for every reader and kind.
 
     The editor calls this *before* writing, because the alternative is worse
-    than a refusal: a constitution saved with an untagged section leaves the
-    file on disk and every persona directory stale at the previous edit, and
-    nothing in a turn can see that the two disagree.
+    than a refusal: a constitution saved in a form that cannot compose leaves
+    the file on disk and every persona directory stale at the previous edit,
+    and nothing in a turn can see that the two disagree.
     """
     for audience in AUDIENCES:
-        compose(text, audience)
+        for kind in (None, *KINDS):
+            compose(text, audience, kind)
 
 
 if __name__ == "__main__":
@@ -249,4 +308,4 @@ if __name__ == "__main__":
             raise SystemExit(1) from None
         raise SystemExit(0)
     for audience, got in write_personas().items():
-        print(f"{audience:<8} {', '.join(got) or '(nothing)'}")
+        print(f"{audience:<18} {', '.join(got) or '(nothing)'}")
