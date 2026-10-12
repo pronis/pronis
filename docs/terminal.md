@@ -158,6 +158,12 @@ disk; the list stops at those two lengths so it opens quickly. Claude Code
 itself deletes a session 30 days after it was last used, unless
 `cleanupPeriodDays` in `~/.claude/settings.json` says otherwise.
 
+The **×** at the right of a session deletes it. The first click arms it and
+the button reads "delete?"; a second click within three seconds moves the
+session's log, and the logs of any subagents it started, to the desktop
+Trash. Nothing is erased: the file manager's Trash can restore it. A session
+still open in a tab keeps writing, so close the tab before deleting it.
+
 ## When it looks wrong
 
 - **A tab opens blank and ends at once.** The launcher's program is not where
