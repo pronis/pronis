@@ -14,7 +14,7 @@ show them, and `window/hai_window.py` draws the popup cards.
 | Where | What it shows | How long |
 | --- | --- | --- |
 | **A popup card** next to the orb or the cockpit | the application, the title and the text; one an application sends again with the same text replaces its card rather than adding a second | 12 seconds from the latest send, or until you click it |
-| **The Activity panel** | every notification on one line: the minute, a coloured icon for the kind of sender (hover over it for the application's name), then as much of the text as the panel's width allows (click a line for all of it); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
+| **The Activity panel** | every notification on one line: the minute, a coloured icon for the kind of sender (hover over it for the application's name), then as much of the text as the panel's width allows (click a line for all of it, double-click it to open where it came from); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
 | **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours that you have not seen | until you have seen it (its Activity line turns dim), a more important one arrives, or twelve hours pass; then the next one down takes its place |
 | **The orange line** under the small orb | the most important notification you have not seen yet | until you open the cockpit, or click it |
 
@@ -84,7 +84,7 @@ came from:
   back.
 - **Any notification:** once you click its line in the Activity panel. It
   stays dim when the cockpit is closed and reopened, and the application that
-  sent it is not clicked in your name.
+  sent it is not clicked in your name (a double-click does that, below).
 
 Opening the cockpit does not dim anything: seeing the panel is not reading
 the application or the terminal it points to. The engine's own lines (its
@@ -145,9 +145,20 @@ application that offers one, with no rule written per application.
 A notification that came from a coding agent in one of the cockpit's terminals
 opens that terminal instead.
 
+In the Activity panel a single click only opens the line onto its whole text and
+marks it read; a double-click opens where it came from, as a click on its popup
+card does: the terminal it was sent from, Messages on that message, or else the
+application itself, when it offers to open on a click. An application's line does this only while hai-surface has
+not restarted since it arrived: the desktop numbers notifications from one again
+after a restart, so an older number may now belong to another application's
+notification, and the click is not passed on. A message that also reaches the
+desktop through its own application (the Slack or WhatsApp desktop app) shows
+twice: the Messages line opens Messages, the application's line opens the
+application.
+
 A notification about a message in Messages opens the cockpit's Messages on that
-message, scrolled to it, whether you click its popup card or its line in the
-Activity panel. A reaction opens the message it reacts to. If the box could not
+message, scrolled to it, whether you click its popup card or double-click its
+line in the Activity panel. A reaction opens the message it reacts to. If the box could not
 ask the Messages server where the conversation is filed, Messages opens without
 choosing one.
 
