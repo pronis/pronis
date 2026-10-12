@@ -924,6 +924,35 @@ def test_the_entrypoint_learns_the_runner_gated_it(tmp_path):
     assert seen.read_text() == "dream-tick"
 
 
+def test_the_entrypoint_learns_the_tier_its_manifest_picked(tmp_path):
+    """The Background panel's model picker reaches the job only as `HAI_JOB_MODEL`."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    seen = repo / "model.txt"
+    (repo / "entry.py").write_text(
+        "import os\nfrom pathlib import Path\n"
+        f"Path({str(seen)!r}).write_text(os.environ.get('HAI_JOB_MODEL', '<unset>'))\n"
+    )
+    manifest = _write_manifest(tmp_path, f"""
+[jobs.picked]
+repo = "{repo}"
+entrypoint = "entry.py"
+trigger = "idle"
+model = "sonnet"
+
+[jobs.plain]
+repo = "{repo}"
+entrypoint = "entry.py"
+trigger = "idle"
+""")
+    picked, plain = load_jobs(manifest)
+    assert (picked.model, plain.model) == ("sonnet", "")
+    assert run_job(picked, GatePorts()) is True
+    assert seen.read_text() == "sonnet"
+    assert run_job(plain, GatePorts()) is True
+    assert seen.read_text() == "<unset>"
+
+
 def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
     """The cockpit's run ledger reads `JOB_RUNS`: a running line, then a finished one
     under the same id, and the child sees that id as `HAI_RUN_PARENT` so a coder or

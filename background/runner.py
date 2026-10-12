@@ -116,6 +116,10 @@ class Job:
     #: lists jobs in this same order, so what the panel shows top to bottom is
     #: the order they are offered a turn.
     priority: int = 0
+    #: The tier (`tiers.toml`) the job's model calls run on, picked in the
+    #: Background panel and handed to the entrypoint as `HAI_JOB_MODEL`. Empty
+    #: for a job that calls no model, or one that has not been taught to read it.
+    model: str = ""
 
     @property
     def script(self) -> Path:
@@ -174,6 +178,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     min_interval=min_interval,
                     enabled=enabled,
                     priority=priority,
+                    model=str(entry.get("model") or ""),
                 )
             )
         except KeyError as missing:
@@ -204,6 +209,8 @@ JOB_RUNS = Path.home() / ".local" / "state" / "hai" / "jobs" / "runs.jsonl"
 #: The run id handed to the entrypoint, so a coder or research run it starts
 #: records the job as its parent (`coder.record_run`, hai-research's `cmd_ask`).
 PARENT_ENV = "HAI_RUN_PARENT"
+#: The job's picked tier name (`Job.model`), set only when the manifest names one.
+MODEL_ENV = "HAI_JOB_MODEL"
 #: This job runner's own principal. It reads hai-context's meter and nothing else,
 #: so it never needs — and never gets — the gateway's cloud escalation authority.
 SCHEDULER = "scheduler"
@@ -411,6 +418,8 @@ def run_job(
     row = {"id": run_id, "job": job.id, "at": started.isoformat(), "status": "running"}
     _record_job_run(row)
     env = {**os.environ, GATED_ENV: job.id, PARENT_ENV: run_id}
+    if job.model:
+        env[MODEL_ENV] = job.model
     status = "failed"
     try:
         subprocess.run([str(python), str(job.script)], check=True, cwd=job.repo, env=env)  # noqa: S603

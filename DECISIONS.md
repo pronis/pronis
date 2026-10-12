@@ -4518,3 +4518,59 @@ keep trusted but ... only one of the 3", "I'm not sure how owner sensitive
 anything in soul is", `Human` as the is-it-useful lens, and tags in `CLAUDE.md`
 files for clarity. Folding `judge`/`synth` into kinds and the migration's tags
 are Claude's.
+
+## D.85 — Prospecting is three jobs that leave their finds where the owner already looks
+
+**Date:** 2026-10-12
+
+**What is decided.** The one `prospect` job (hai-research, search phrases scored
+by the local model into the research wiki) is replaced in `background/jobs.toml`
+by three, all off until he turns them on:
+
+- `prospect-event` (weekly, `sonnet`): one browsing agent finds events for the
+  next three months against his rules, scores each out of 10, and leaves them
+  as suggestions on the Morning page; he accepts or refuses each there.
+- `prospect-news` (daily, `ctx-local`): plain code reads his RSS and Atom feeds;
+  the model only grades new items in batches; the best become clippings.
+- `prospect-web` (weekly, `sonnet`): one browsing agent digs Reddit, Hacker News
+  and blogs for the week's finds and proposes feeds, which plain code keeps only
+  if they fetch and parse, on trial until their grades decide.
+
+What steers them is plain notes in the vault (`Prospects/Profile/`), so he edits
+them in Obsidian and nothing personal sits in a tracked file. Reading lands in
+`Prospects/` as notes shaped like the Obsidian Web Clipper's default template,
+plus the vault's agent-note keys. Suggested events live in
+`~/.local/state/hai/prospect/events.json`, written by the job and the Morning
+page under one flock; an accepted event joins the agenda on its day. Every
+answer is shown to the next run, which is how it learns his taste.
+
+A job that declares `model` in `jobs.toml` gets a tier picker on its Background
+row; the runner hands the pick over as `HAI_JOB_MODEL`, and every call goes
+through `coder.run_tier`, so the ledger and caps hold.
+
+**This takes over the cyberspace Event Radar,** a weekly Claude Cowork agent
+silent since 2026-08-25. Its profile, rules and seen-log were copied into the
+vault as they were; its report files and calendar writes were not carried over.
+
+**What it costs.** No calendar clash check and no sparse-week boost, both of
+which the radar did through Google Calendar. An accepted event reaches the
+Morning page's agenda only, not Thunderbird or Google Calendar. Two of the
+three jobs need a Claude tier to browse, so they spend subscription or API
+money every week. Reddit refuses quick successive feed fetches, so the news job
+asks one host at most every few seconds. News is graded by the local model:
+a job reaches hai-context as `scheduler`, which may escalate only for `wrap`,
+so a cloud `ctx-*` tier is refused (measured on the first live run); opening it
+would widen that key's spend and is left to the owner.
+
+**Rejected.** Keeping prospecting in the research wiki: he reads in Obsidian and
+answers on the Morning page, and a wiki page is neither. A local model for event
+search: his experience is that it takes Sonnet to judge events well. Clipping
+through the real Web Clipper extension: it needs a browser per item; the notes
+take its template's shape instead.
+
+**Who:** the owner: the Morning page and its agenda for events, a `Prospects`
+folder of Obsidian clippings, a link from the clock to it and to Focus point and
+"other custom stuff", the split into news and events, RSS with graded feeds and
+a Reddit dig, cyberspace's preferences reused, Sonnet overseeing events, a model
+picker on each job, suggestions he accepts or refuses. The three-job split, the
+store, the trial rule for feeds and the vault layout are Claude's.

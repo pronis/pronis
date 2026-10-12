@@ -68,16 +68,42 @@ entrypoint = "background/stores.py"
 trigger = "idle"
 gates = []
 
-# hai-research's prospecting: web finds scored against config/prospect.toml's
-# interests, survivors written to its wiki for review. Spends web searches and
-# up to five scoring calls through hai-context per run, hence daily and gated.
-[jobs.prospect]
+# Prospecting (docs/prospects.md): three jobs that write into the vault's
+# `Prospects/` folder and the Morning page's suggestions, steered by the notes in
+# `Prospects/Profile/`. `model` is the tier each runs on (tiers.toml), picked in
+# the Background panel and handed over as HAI_JOB_MODEL. The two browsing jobs
+# need a `claude` tier; the news grader runs on `ctx-local` or a `claude` tier (a
+# job is the scheduler to hai-context, which refuses it every cloud `ctx-*` tier).
+#
+# Events worth his time, for the Morning page to suggest (cyberspace's Event Radar).
+[jobs.prospect-event]
 enabled = false
-repo = "~/Documents/GitHub/hai-os/hai-research"
-entrypoint = "scripts/prospect.py"
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/prospect_event.py"
+trigger = "idle"
+gates = ["afk", "battery", "soft-budget"]
+min_interval = "7d"
+model = "sonnet"
+
+# The day's reading out of RSS, graded, the best clipped into Prospects/News.
+[jobs.prospect-news]
+enabled = false
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/prospect_news.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 min_interval = "1d"
+model = "ctx-local"
+
+# New feeds for prospect-news to try, and the week's best finds on Reddit and the web.
+[jobs.prospect-web]
+enabled = false
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/prospect_web.py"
+trigger = "idle"
+gates = ["afk", "battery", "soft-budget"]
+min_interval = "7d"
+model = "sonnet"
 
 # Episodes the client laptop recorded offline into the server's anneal store (the
 # server wraps; the client never does). One entry serves both boxes: the runner

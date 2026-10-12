@@ -127,17 +127,15 @@ into a search engine, because it is one. No spending cap applies to searches.
 
 ## Prospecting: research you did not ask for
 
-The background job `prospect` (listed in the Background panel, **off by
-default**) runs at most once a day while you are away. It searches for a
-handful of standing interests, asks the local model how relevant each hit is,
-and writes the ones above a threshold as pages in the same wiki. It spends at
-most five searches and five model calls per run.
+The background prospecting jobs (events, news and the weekly web dig) are
+described in [prospecting](prospects.md); they write to your vault and the
+Morning page, not to this wiki.
 
-What it looks for is `hai-research/config/prospect.toml`, which opens from the
-job's row in the Background panel or from the library. Edit `interests` (one
-search phrase each), `threshold` (0 to 1: how sure the model must be before a
-find is kept), and `source_tiers` (sites whose findings count for more). Turn
-the job on in the Background panel once the interests say what you want.
+The older `hai-research prospect` command still exists for a run by hand: it
+searches the standing interests in `hai-research/config/prospect.toml`, asks
+the local model how relevant each hit is, and writes the ones above
+`threshold` (0 to 1) as pages in this wiki, at most five searches per run.
+No background job runs it any more.
 
 ## Research and the coding lane
 
@@ -159,8 +157,7 @@ model unless `--escalate none` keeps it on the local one.
 | --- | --- | --- |
 | Pages read per run | the terminal's `--max-sources`, or the avatar's choice | 3, at most 12 |
 | Longest question | fixed | 500 characters |
-| Prospecting on/off | Background panel, `prospect` job | off |
-| Prospecting interests and threshold | `hai-research/config/prospect.toml` | two security-news searches, 0.6 |
+| `hai-research prospect` interests and threshold | `hai-research/config/prospect.toml` | two security-news searches, 0.6 |
 | Where the cockpit finds the CLI | `HAI_RESEARCH_CLI` environment variable | `hai-research/.venv/bin/hai-research` |
 
 ## Not covered yet
