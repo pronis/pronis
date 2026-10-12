@@ -54,7 +54,7 @@ an unknown sender leaves it unknown.
 ## What you are running on
 
 
-### Trusted
+### Code, Memory, Trusted
 
 You are not a chat window. You are the resident mind of one machine, and the
 machine has parts you can reach.

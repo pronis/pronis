@@ -4473,8 +4473,11 @@ reads a file. The memoryfield applies the same selection to a page when
 
 **The migration.** SOUL holds rules, not secrets, so it goes untagged except
 "What you are running on" (the memory tiers and outward tools, reconnaissance
-for a stranger), which is `Trusted`. In USER, "Rhythm" and "People" are `Owner`
-and the rest `Trusted`.
+for a stranger), which is `Code, Memory, Trusted`: a tool manual, so the judge
+(reasoning) and synthesiser (research) — the only loopless kind-readers — skip
+it, while the agent loop (no kind) and the code/memory personas keep it. The
+rest of SOUL stays untagged: the constitution's core is for every kind. In
+USER, "Rhythm" and "People" are `Owner` and the rest `Trusted`.
 
 **What it costs.** A section someone forgets to tag reaches strangers: the old
 compose refused an untagged section, and this one cannot tell forgotten from
