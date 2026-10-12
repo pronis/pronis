@@ -460,12 +460,16 @@ skill reaches other agents only through the owner.
 ## The repository run
 
 Before the machine writes new code for a need, it looks for a repository that already
-does the job (D.83). `background/scout.py --need "<capability in plain words>"` searches
-GitHub's public API, drops repositories that are archived, forks, unlicensed, not pushed
-in 18 months or under 20 stars (each a flag: `--min-stars`, `--max-age-days`), and asks a
-reasoning model through hai-context to rank what is left for fit, with a one-line reason
-each. If that call fails, the candidates are ranked by stars and the result says so in
-`critic_error`.
+does the job (D.83). `background/scout.py --need "<capability in plain words>"` asks the
+reasoning model to turn the need into a GitHub search query (the tool's own domain words
+plus an optional `topic:`/`language:`, since a prose need ANDed word-for-word matches
+almost nothing); the need's own words are the fallback, used with a stderr warning when
+that call fails. It then searches GitHub's public API, drops repositories that are
+archived, forks, unlicensed, not pushed in 18 months or under 20 stars (each a flag:
+`--min-stars`, `--max-age-days`; a good but young or lightly-starred tool is dropped by
+this floor before the critic can judge it), and asks a reasoning model through hai-context
+to rank what is left for fit, with a one-line reason each. If the ranking call fails, the
+candidates are ranked by stars and the result says so in `critic_error`.
 
 The top `--max` (default 3) are cloned into the run directory
 (`~/.local/state/hai/scout/<run>/<owner>__<repo>/src`, or `--run-dir`). A clone runs no

@@ -39,9 +39,11 @@ empty context and focuses on one thing.
    `.hai-drafted` file in its folder makes the coding lane hold it to the
    drafted threshold: it needs three passing runs before it is trusted like
    a skill you wrote.
-2. **The repository run.** `background/scout.py` searches GitHub, drops
-   archived, forked, unlicensed, stale and little-used repositories in plain
-   code, and asks a reasoning model to rank what is left for fit. The best
+2. **The repository run.** `background/scout.py` asks a reasoning model to
+   phrase the GitHub search query from the need (a prose need searched
+   word-for-word matches almost nothing), searches GitHub, drops archived,
+   forked, unlicensed, stale and little-used repositories in plain code, and
+   asks a reasoning model to rank what is left for fit. The best
    few are cloned into a sandbox, installed with the network on, and tested
    with their own test suite with the network cut. The details are in
    [The coding lane](coding-lane.md), under "The repository run".
@@ -97,6 +99,11 @@ EvolveJarvis/.venv/bin/python machine/proposals.py approve|cancel|reject <id>
   repository's own copy is the only thing it can write.
 - A drafted skill is used by the coding lane before you review it, within
   its trial threshold.
+- A good tool that is young or lightly-starred is dropped by the star and age
+  floor (`--min-stars`, default 20) before the critic can judge it, so a new
+  project will not be found until it has a following. Lower the floor to widen
+  the net at the cost of more low-quality candidates reaching the critic.
+- A private repository is never found: the search is GitHub's public API.
 - A proposal that changes files or a branch can only be acted on from the
   machine that made it. A page proposal works from either.
 - Only Python projects have been tested end to end; the Node, Rust and Go
