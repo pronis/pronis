@@ -83,7 +83,9 @@ you tick an acknowledgement. **Install** downloads the bridge in the
 background: you can close the panel and the install carries on, and the row
 reads "Installing…" until it turns into **Open**. **Open** shows your chat with
 the network's bot, which sends the QR code or asks for what it needs; **Sign in
-again** asks the bot for it a second time. If an install fails, the row says
+again** asks the bot for it a second time. A network that signs in without a QR code says
+"start signing in" on that button instead, and its details say what to paste: for Slack, a
+token and a cookie copied from the browser on a computer. If an install fails, the row says
 why and offers **Retry**. To have bridges installed by setup instead, list them with
 `install.sh --bridges signal,telegram` (see
 [the how-to](how-to/how-to-connect-your-messaging-apps.md)).
