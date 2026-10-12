@@ -72,7 +72,9 @@ episodes as it works: something decided, something learned, something that
 went wrong. Once an hour the background job `dream-wrap` compresses the new
 episodes into a single continuity note, and that note is the one piece of
 memory handed to every new conversation. You can read it at
-`~/.local/state/hai/anneal/memory.continuity.md`.
+`~/.local/state/hai/anneal/memory.continuity.md`. The job has been off since
+2026-09-16 (see [Dreaming](dreaming.md)), so until it is switched back on the
+note stays as it was last written and new episodes are not compressed.
 
 This store belongs to the machine and is separate from the one your own
 Claude Code sessions use. Never open its database with another program while
