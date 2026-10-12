@@ -123,6 +123,12 @@ application that offers one, with no rule written per application.
 A notification that came from a coding agent in one of the cockpit's terminals
 opens that terminal instead.
 
+A notification about a message in Messages opens the cockpit's Messages on that
+message, scrolled to it, whether you click its popup card or its line in the
+Activity panel. A reaction opens the message it reacts to. If the box could not
+ask the Messages server where the conversation is filed, Messages opens without
+choosing one.
+
 Whether the application's window then comes to the front depends on the
 desktop: KDE Plasma may only highlight it in the taskbar.
 
