@@ -152,7 +152,7 @@ answers arrive, so the page is never empty while hai-surface gathers them.
 The copy lives in the window's browser storage on disk, mail subjects
 included, and is ignored from the next day on.
 
-Under the greeting sits a row of links: your Prospects clippings in Obsidian,
+Under the greeting sits a row of links: your Prospects clippings and the profile's Sources note in Obsidian,
 your task file, and any you add in `HAI_MORNING_LINKS`. Both the links and the
 suggested events are explained in [prospecting](prospects.md).
 
