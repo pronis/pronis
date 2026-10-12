@@ -461,10 +461,14 @@ skill reaches other agents only through the owner.
 
 Before the machine writes new code for a need, it looks for a repository that already
 does the job (D.83). `background/scout.py --need "<capability in plain words>"` asks the
-reasoning model to turn the need into a GitHub search query (the tool's own domain words
-plus an optional `topic:`/`language:`, since a prose need ANDed word-for-word matches
-almost nothing); the need's own words are the fallback, used with a stderr warning when
-that call fails. It then searches GitHub's public API, drops repositories that are
+reasoning model to turn the need into up to three GitHub search queries, one per facet
+(the tool's own domain words, no `topic:`/`language:` filter — they hard-exclude). A query
+ANDs its words, so a prose need searched whole matches almost nothing and a compound need
+("pentest and OSINT") ANDed into one query matches neither; splitting it into a query per
+facet and unioning the results is what surfaces a tool that matches only one facet. The
+need's own words are the single-query fallback, used with a stderr warning when that call
+fails. It then searches GitHub's public API for each query, unions them, drops repositories
+that are
 archived, forks, unlicensed, not pushed in 18 months or under 20 stars (each a flag:
 `--min-stars`, `--max-age-days`; a good but young or lightly-starred tool is dropped by
 this floor before the critic can judge it), and asks a reasoning model through hai-context

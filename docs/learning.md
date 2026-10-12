@@ -40,10 +40,12 @@ empty context and focuses on one thing.
    drafted threshold: it needs three passing runs before it is trusted like
    a skill you wrote.
 2. **The repository run.** `background/scout.py` asks a reasoning model to
-   phrase the GitHub search query from the need (a prose need searched
-   word-for-word matches almost nothing), searches GitHub, drops archived,
-   forked, unlicensed, stale and little-used repositories in plain code, and
-   asks a reasoning model to rank what is left for fit. The best
+   phrase up to three GitHub search queries from the need, one per facet (a
+   prose need searched word-for-word matches almost nothing, and a compound
+   need like "pentest and OSINT" ANDed into one query matches neither),
+   searches GitHub for each and unions the results, drops archived, forked,
+   unlicensed, stale and little-used repositories in plain code, and asks a
+   reasoning model to rank what is left for fit. The best
    few are cloned into a sandbox, installed with the network on, and tested
    with their own test suite with the network cut. The details are in
    [The coding lane](coding-lane.md), under "The repository run".

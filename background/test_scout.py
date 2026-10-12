@@ -65,12 +65,16 @@ def test_the_critic_sees_a_bounded_listing_whatever_a_repository_says_about_itse
     assert "\\u53cd" not in seen[0], "CJK text is sent as itself, not six bytes a character"
 
 
-def test_search_terms_keeps_the_models_query_and_sets_the_filters_itself(monkeypatch):
+def test_search_terms_splits_facets_caps_three_and_strips_hard_filters(monkeypatch):
     monkeypatch.setattr(scout, "ask_critic",
-                        lambda prompt, run_id: "osint reconnaissance topic:osint archived:true\nnoise")
-    q = scout.search_terms("find an OSINT reconnaissance tool for an authorized engagement", "r1")
-    # The prose and the model's own archived: are gone; only the first line and our filters remain.
-    assert q == "osint reconnaissance topic:osint archived:false fork:false"
+                        lambda prompt, run_id: "penetration testing topic:recon\nosint reconnaissance\nextra\nfourth")
+    qs = scout.search_terms("a penetration testing and osint tool", "r1")
+    # One query per line; topic:/archived: stripped; at most MAX_QUERIES, so "fourth" is dropped.
+    assert qs == [
+        "penetration testing archived:false fork:false",
+        "osint reconnaissance archived:false fork:false",
+        "extra archived:false fork:false",
+    ]
 
 
 def test_search_terms_falls_back_to_the_literal_query(monkeypatch):
@@ -78,9 +82,10 @@ def test_search_terms_falls_back_to_the_literal_query(monkeypatch):
         raise RuntimeError("down")
     monkeypatch.setattr(scout, "ask_critic", boom)
     assert scout.search_terms("convert HTML to Markdown in Python", "r1") == \
-        "convert html markdown python archived:false fork:false"
+        ["convert html markdown python archived:false fork:false"]
     monkeypatch.setattr(scout, "ask_critic", lambda *a, **k: "   \n ")
-    assert scout.search_terms("convert HTML to Markdown in Python", "r1").startswith("convert html markdown python")
+    assert scout.search_terms("convert HTML to Markdown in Python", "r1") == \
+        ["convert html markdown python archived:false fork:false"]
 
 
 @pytest.fixture

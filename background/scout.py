@@ -106,14 +106,22 @@ def ask_critic(prompt: str, run_id: str) -> str:
 #: How much of a repository's own description the critic is shown.
 DESCRIPTION_MAX = 300
 
-#: A GitHub repo-search query is at most this long once the model has phrased it.
+#: A GitHub repo-search query is at most this long once the model has phrased it, and a
+#: run phrases at most this many (one per facet of the need) and keeps this many repos.
 QUERY_MAX = 120
+MAX_QUERIES = 3
+FOUND_MAX = 40
 SEARCH_PROMPT = (
-    "A capability is described below. Give the GitHub repository-search query that finds an "
-    "existing tool or library providing it: two to five keywords a maintainer puts in the repo "
-    "name or description (the tool's own domain words, not generic ones like tool, library, "
-    "framework, authorized, engagement), plus at most one `topic:` or `language:` qualifier when "
-    "it clearly helps. Answer with only the query, on one line.\nCapability: {need}"
+    "A capability is described below. Give up to three GitHub repository-search queries that "
+    "would find an existing tool or library providing it. Put each query on its own line, and "
+    "make it the fewest keywords (two or three) for ONE facet of the need — the tool's own "
+    "domain words, not generic ones like tool, library, framework, authorized, engagement. "
+    "A query ANDs its words, so keep each broad; a compound need ('X and Y') is better as two "
+    "queries than one that demands both. Each query covers a DIFFERENT facet and shares no "
+    "keyword with the others — for 'penetration testing and OSINT', one query is 'penetration "
+    "testing' and another 'osint', never both words in one and never a word repeated across all "
+    "of them. Do not add topic: or language: filters — they exclude more than they find. Most "
+    "central query first.\nCapability: {need}"
 )
 
 
@@ -129,11 +137,14 @@ def _literal_query(need: str) -> str:
     return " ".join(words) + " archived:false fork:false"
 
 
-def search_terms(need: str, run_id: str) -> str:
-    """The GitHub query the reasoning model phrases for this need, or the literal fallback.
+def search_terms(need: str, run_id: str) -> list[str]:
+    """The GitHub queries the reasoning model phrases for this need, or the literal fallback.
 
-    The model does the one thing the word-join cannot: drop the prose and keep the domain
-    words a repository actually carries. `archived:`/`fork:` are set here, never by the model.
+    The model does the two things the word-join cannot: drop the prose for the domain words a
+    repository actually carries, and split a compound need into one query per facet so a tool
+    that matches only one facet is not ANDed out (``AI penetration testing`` finds the 68k-star
+    usestrix/strix; ``penetration testing osint`` does not, since strix carries no "osint").
+    `archived:`/`fork:` are set here; `topic:`/`language:` are dropped, being hard exclusions.
     """
     try:
         raw = ask_critic(SEARCH_PROMPT.format(need=need), run_id)
@@ -142,11 +153,15 @@ def search_terms(need: str, run_id: str) -> str:
         # run to the literal query — the query that finds almost nothing — with no sign.
         print(f"scout: critic could not phrase a query ({type(exc).__name__}: {exc}); "
               "using the literal word-join", file=sys.stderr)
-        return _literal_query(need)
-    lines = [ln for ln in raw.strip().splitlines() if ln.strip()]
-    terms = [w for w in (lines[0].split() if lines else []) if not w.startswith(("archived:", "fork:"))]
-    query = " ".join(terms)[:QUERY_MAX].strip()
-    return f"{query} archived:false fork:false" if query else _literal_query(need)
+        return [_literal_query(need)]
+    dropped = ("archived:", "fork:", "topic:", "language:")
+    queries = []
+    for line in raw.strip().splitlines():
+        terms = [w for w in line.split() if not w.lower().startswith(dropped)]
+        query = " ".join(terms)[:QUERY_MAX].strip()
+        if query:
+            queries.append(f"{query} archived:false fork:false")
+    return queries[:MAX_QUERIES] or [_literal_query(need)]
 
 
 def rank(candidates: list[dict], need: str, run_id: str) -> tuple[list[dict], str | None]:
@@ -247,15 +262,22 @@ def page_of(r: dict, need: str) -> dict:
 def scout(need: str, *, run_dir: Path, max_repos: int = 3, propose: bool = True, min_stars: int = MIN_STARS,
           max_age_days: int = MAX_AGE_DAYS, install_s: int = INSTALL_TIMEOUT_S, test_s: int = TEST_TIMEOUT_S) -> dict:
     run_id = run_dir.name
-    query = search_terms(need, run_id)
-    found = github_search(query, os.environ.get("GITHUB_TOKEN"))
+    queries = search_terms(need, run_id)
+    token = os.environ.get("GITHUB_TOKEN")
+    # One query per facet, unioned by repo: a tool that matches only one facet is not ANDed out.
+    seen: dict[str, dict] = {}
+    for query in queries:
+        for r in github_search(query, token):
+            seen.setdefault(r["full_name"], r)
+    found = sorted(seen.values(), key=lambda r: -r.get("stargazers_count", 0))[:FOUND_MAX]
     kept = keep(found, _now(), min_stars=min_stars, max_age_days=max_age_days)
     ranked, critic_error = rank(kept, need, run_id) if kept else ([], None)
     tried = []
     for c in ranked[:max_repos]:
         tried.append(try_repo(c, run_dir, install_s, test_s))
     best = next((r for r in tried if r["passed"]), None)
-    result = {"need": need, "run_id": run_id, "run_dir": str(run_dir), "query": query, "found": len(found),
+    result = {"need": need, "run_id": run_id, "run_dir": str(run_dir), "query": " | ".join(queries),
+              "found": len(found),
               "kept": len(kept), "critic_error": critic_error, "candidates": tried,
               "verdict": "adopt" if best else "none", "adopted": best and best["full_name"]}
     if not best:
