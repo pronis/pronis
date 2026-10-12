@@ -41,6 +41,26 @@ control_every = 5
 # what a track record is counted by; drop a field to pool across it
 context = ["class", "model", "runner"]
 
+# How the lane corrects a plan's tier choices (D.83, background/tier_selection.py). A plan
+# names a tier per task; plain code then moves it using the task's `kind` and the ledger's
+# record of how each tier has done on the task's class. `--coder` bypasses all of this.
+[selection]
+# Every tier from cheapest to strongest, by what a run on it costs here and how much work
+# it is trusted with: the free local model, the 1M-window cheap cloud model, the large
+# cloud model, the same large model behind a harness, haiku, the self-hostable 27B, the
+# cloud reasoning model, then sonnet and opus. A tier left out of the list is never
+# moved. Rung order, not price alone: it is what "raise to a floor" and "skip upward" walk.
+order = ["ctx-local", "local", "ctx-flash", "ctx-coder", "openrouter-coder", "haiku",
+         "openrouter-selfhost", "ctx-reasoner", "sonnet", "opus"]
+# kind -> the weakest tier a task of that kind may run on; a missing kind has no floor.
+floor = { interface = "sonnet" }
+# A class's record on a tier is trusted from this many runs on.
+min_runs = 2
+# Below this pass rate (check passed and judge kept) a tier is skipped upward for the class.
+min_pass = 0.5
+# At or above this pass rate a cheaper tier is taken in place of the planned one.
+prefer_pass = 0.8
+
 [tiers.ctx-local]
 runner = "ctx"
 model = "local"

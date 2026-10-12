@@ -142,7 +142,20 @@ score separates a fitting skill from a near miss (`help` scored 0.71 for
 does). If the search cannot run (the embedder is down, the binary is missing),
 the planner is told so and plans without skills from memory.
 
-Each planned task carries three more fields:
+Beneath each tier's description the planner is shown that tier's record in this
+lane, one line per task class it has run, such as "python-cli: 4 runs, 3 kept,
+$0.21 mean". Runs with no record show nothing. The record is folded from the
+usage ledger of every box; a run counts as kept when its check passed and the
+judge said keep, and a control run counts too, because it was a real attempt on
+that tier.
+
+Each planned task carries these further fields:
+
+- `kind`: what the task does. `adopt` means using a repository or skill that
+  already exists, `build` means writing new code (the default), and `interface`
+  means changing a UI or an interface that other code depends on. The kind sets
+  the weakest tier the task may run on (see "Choosing the tier" below). An
+  unknown kind sends the plan back once, like an unknown tier.
 
 - `class`: a short label for the kind of work (`cockpit-ui`, `python-cli`,
   `test-fix`), which is what a track record is counted by. It defaults to
@@ -152,6 +165,29 @@ Each planned task carries three more fields:
   tier.
 - `needs_skill`: `{"name": ..., "docs": [one to three URLs]}` when no listed
   skill fits and a short one written from the primary documentation would help.
+
+### Choosing the tier
+
+A model's opinion of which model it needs is the least reliable number in the
+lane, so after the plan is parsed, plain code (`choose_tier` in
+`background/tier_selection.py`) checks every task's tier before anything runs. It
+applies three rules in order, using the `[selection]` table below:
+
+1. A tier weaker than the floor for the task's kind is raised to the floor. By
+   default only `interface` has one, sonnet.
+2. A tier whose record for the task's class has at least `min_runs` runs and a
+   pass rate under `min_pass` is skipped upward to the next tier in `order`, and
+   again if that one fails too. A tier that is blocked, or a harness-free (`ctx`)
+   tier for a task whose instruction names no file, is skipped the same way.
+3. A cheaper tier above the floor whose record for the class has at least
+   `min_runs` runs and a pass rate of at least `prefer_pass` is taken instead of
+   the planned one; if several qualify, the cheapest.
+
+The tier chosen, and a one-line reason (kept, raised, moved up, or replaced by
+a cheaper proven tier), are stored on the task as `tier_reason` in `plan.json`
+and `result.json`. When the owner pins one tier for the run (`--coder`, the
+cockpit's coder panel), none of this runs: the owner's pick wins and
+`tier_reason` says so.
 
 ## 2. Verdict — built
 
@@ -243,8 +279,16 @@ times.
 After each attempt the repository's check runs, then a judge (`[roles] judge`)
 reads the diff read-only and answers keep or reject with a reason. A rejected
 attempt is reset away and retried once on the same tier with the reason
-attached, then climbs the ladder (`[roles] ladder`). A clean-up agent reviews
-the whole change at the end.
+attached, then climbs the ladder (`[roles] ladder`), leaving out any rung whose
+record for the task's class fails rule 2 above. A clean-up agent reviews the
+whole change at the end.
+
+When the run ends with a branch that changed files, the lane files it as a
+pending proposal of kind `code` (`machine/proposals.py`), so it waits in the
+owner's evening review to be approved (a fast-forward of the branch it was cut
+from) or rejected. The proposal's id is stored in `result.json` as `proposal`.
+If the proposal cannot be written, `result.json` carries `proposal_error`
+instead and the run is unaffected; the branch is kept either way.
 
 ## 6. Record — built
 
@@ -313,6 +357,20 @@ passes = { published = 1, curated = 1, drafted = 3 }
 control_every = 5
 # what a track record is counted by; drop a field to pool across it
 context = ["class", "model", "runner"]
+```
+
+How the lane chooses a tier is a second table in the same file. The numbers
+below are the shipped defaults; `order` lists the tiers from the cheapest and
+least trusted to the strongest, and a tier left out of it is never moved:
+
+```toml
+[selection]
+order = ["ctx-local", "local", "ctx-flash", "ctx-coder", "openrouter-coder", "haiku",
+         "openrouter-selfhost", "ctx-reasoner", "sonnet", "opus"]
+floor = { interface = "sonnet" }   # kind -> the weakest tier allowed
+min_runs = 2        # a record is trusted from this many runs
+min_pass = 0.5      # under this pass rate a tier is skipped upward
+prefer_pass = 0.8   # at or over it a cheaper tier replaces the planned one
 ```
 
 The fold runs at the end of every orchestrated run (and by hand with

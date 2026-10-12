@@ -91,6 +91,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
 from dream_ports import ask_model  # noqa: E402
 import track_record  # noqa: E402
+import tier_selection  # noqa: E402
+from tier_selection import Selection, choose_tier  # noqa: E402,F401
 
 #: Where the sandbox mounts what omp needs and `/usr` does not carry. omp is a
 #: binary under `~/.bun` and the gate is a file in this repo; neither is inside
@@ -708,6 +710,22 @@ def _skill_rules(raw: dict) -> SkillRules:
         raise CoderError(f"[skills] context is made of {CONTEXT_FIELDS} only")
     return rules
 
+def _selection(raw: dict) -> Selection:
+    default = Selection()
+    sel = Selection(
+        order=tuple(raw.get("order", default.order)),
+        floor={str(k): str(v) for k, v in (raw.get("floor") or {}).items()},
+        min_runs=int(raw.get("min_runs", default.min_runs)),
+        min_pass=float(raw.get("min_pass", default.min_pass)),
+        prefer_pass=float(raw.get("prefer_pass", default.prefer_pass)),
+    )
+    if set(sel.floor) - set(tier_selection.KINDS) or set(sel.floor.values()) - set(sel.order):
+        raise CoderError(f"[selection] floor maps a kind out of {tier_selection.KINDS} to a tier in `order`")
+    if sel.min_runs < 1 or not 0 <= sel.min_pass <= sel.prefer_pass <= 1:
+        raise CoderError("[selection] wants min_runs >= 1 and 0 <= min_pass <= prefer_pass <= 1")
+    return sel
+
+
 #: The provider in omp's `hai` profile, and the only one an `omp` tier may name. It points
 #: at hai-context, which prices, redacts, announces and records whatever leaves the box —
 #: for the cloud coding models as much as for the local one (DECISIONS D.43). omp would
@@ -727,6 +745,8 @@ class Catalogue:
     #: The one tier every task runs on, picked by the owner for this run; empty lets the
     #: plan pick per task and the ladder climb.
     pinned: str = ""
+    #: `[selection]`: how choose_tier corrects the plan's tiers from the ledger (D.83).
+    selection: Selection = field(default_factory=Selection)
 
     def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -794,6 +814,7 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
         ladder=tuple(roles.get("ladder") or ()),
         same_tier_retries=int(roles.get("same_tier_retries", 1)),
         skills=_skill_rules(data.get("skills") or {}),
+        selection=_selection(data.get("selection") or {}),
     )
     # A role or rung naming a missing or blocked tier fails here, at load, rather than
     # an hour into a run when the first task climbs onto it.
@@ -1653,6 +1674,13 @@ Rules for the plan:
 - Do not plan a clean-up or review task; one runs after all of yours.
 - Give every task a `class`: a short kebab-case label for the kind of work
   (`cockpit-ui`, `python-cli`, `test-fix`), reused across tasks of the same kind.
+- Give every task a `kind`: `adopt` (use a repository or skill that already exists; wire
+  it in, write little), `build` (new code; the default), or `interface` (changes a UI or an
+  interface other code depends on; it will not run below a stronger tier, so say so in
+  the instruction instead of splitting it small).
+- A tier's lines below its description are its record in this lane, per class: runs, how
+  many the check and the judge kept, mean cost. Prefer a tier with a good record for the
+  class; the lane overrides a pick whose record is poor.
 
 Every task keeps the rules below; write one into an instruction wherever it bears
 on that task.
@@ -1670,7 +1698,7 @@ primary documentation would help, leave `skill` null and set
 URLs of the primary docs. Use this rarely.
 
 Reply with the plan as one JSON object, and nothing after it:
-{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "skill": null, "instruction": "..."}}]}}
+{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "kind": "build", "skill": null, "instruction": "..."}}]}}
 
 The goal:
 {goal}"""
@@ -1763,6 +1791,10 @@ class TaskRecord:
     attempts: list[Attempt] = field(default_factory=list)
     commit: str = ""
     handover: str = ""
+    #: `adopt`, `build` or `interface` (tier_selection.KINDS); sets the weakest tier allowed.
+    kind: str = "build"
+    #: Why choose_tier left the task on this tier or moved it.
+    tier_reason: str = ""
     #: The kind of work, which a skill's track record is counted by.
     klass: str = "general"
     #: The skill the executor follows, and where it came from and stood when planned.
@@ -1851,7 +1883,10 @@ def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | No
         klass = str(raw.get("class") or "general").strip().lower()
         if not CLASS_SLUG.fullmatch(klass):
             raise CoderError(f"task {n}'s class {klass!r} is not a short kebab-case label")
-        record = TaskRecord(title or f"task {n}", tier, instruction, klass=klass)
+        kind = str(raw.get("kind") or "build").strip().lower()
+        if kind not in tier_selection.KINDS:
+            raise CoderError(f"task {n}'s kind {kind!r} is not one of {tier_selection.KINDS}")
+        record = TaskRecord(title or f"task {n}", tier, instruction, klass=klass, kind=kind)
         skill = raw.get("skill")
         if skill:
             ref = (skills or {}).get(str(skill))
@@ -1948,7 +1983,11 @@ def orchestrate(
         result.cost_usd += step.cost_usd
         return step
 
-    tiers_text = "\n".join(f"- {t.name}: {t.use_for}" for t in catalogue.offered())
+    tier_records = tier_selection.load_records(USAGE)
+    tiers_text = "\n".join(
+        "\n".join([f"- {t.name}: {t.use_for}", *(f"    {line}" for line in tier_selection.record_lines(t.name, tier_records))])
+        for t in catalogue.offered()
+    )
     catalogue_skills = skill_catalogue()
 
     def kinds() -> list[str]:
@@ -1989,6 +2028,11 @@ def orchestrate(
         result.reason = f"no usable plan: {rejected}"
         return result
     for task in result.tasks:
+        # The owner's pin is the owner's pick: nothing corrects it.
+        if catalogue.pinned:
+            task.tier_reason = "pinned by the owner"
+        else:
+            task.tier, task.tier_reason = choose_tier(task, catalogue, tier_records, catalogue.selection)
         if task.skill:
             task.skill_state = skill_state(records, task.skill, _context(task, catalogue.tier(task.tier)))
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -1997,7 +2041,8 @@ def orchestrate(
     )
 
     for index, task in enumerate(result.tasks, 1):
-        _run_task(task, index, result, goal=goal, cwd=cwd, catalogue=catalogue, check=check, run=run)
+        _run_task(task, index, result, goal=goal, cwd=cwd, catalogue=catalogue, check=check, run=run,
+                  tier_records=tier_records)
         if task.status == "blocked":
             result.reason = f"task {index} ({task.title}) stopped: {task.attempts[-1].why[:200]}"
             break
@@ -2066,6 +2111,7 @@ def _run_task(
     catalogue: Catalogue,
     check: Sequence[str] | None,
     run: Callable[..., StepResult],
+    tier_records: dict | None = None,
 ) -> None:
     check_text = shlex.join(check) if check else "(no check)"
     outline = "\n".join(
@@ -2137,7 +2183,9 @@ def _run_task(
             return
 
     why = ""
-    for tier_name in catalogue.attempts(task.tier):
+    climb = tier_selection.attempts_after_skips(
+        catalogue.attempts(task.tier), task.tier, task.klass, tier_records or {}, catalogue.selection)
+    for tier_name in climb:
         head, step, checked, verdict, why = attempt(tier_name, skill_block, why)
         task.attempts.append(
             Attempt(tier_name, step.ok, checked.ok, verdict, why, step.cost_usd, step.seconds,
@@ -2187,6 +2235,7 @@ def run_goal(
     run_dir = (runs or GOAL_RUNS) / stamp
     run_dir.mkdir(parents=True)
     top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
+    base_branch = git(top, "rev-parse", "--abbrev-ref", "HEAD").strip()
     base = git(top, "rev-parse", "HEAD").strip()
     branch, work = BRANCH_PREFIX + stamp, run_dir / "repo"
     git(top, "worktree", "add", "-q", "-b", branch, str(work), base)
@@ -2200,8 +2249,32 @@ def run_goal(
             branch = None
     out = {**outcome.as_dict(), "goal": goal, "repo": str(top), "branch": branch, "run_dir": str(run_dir),
            "planner": catalogue.planner, "coder": catalogue.pinned}
+    if branch:
+        _propose_branch(out, top, base_branch)
     (run_dir / "result.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     return out
+
+
+def _propose_branch(out: dict, top: Path, base_branch: str) -> None:
+    """File the run's kept branch as a pending proposal for the evening review (D.83).
+    `out` gains `proposal` (its id) or `proposal_error`; a run never fails over this."""
+    try:
+        if base_branch == "HEAD":
+            raise CoderError("the repository was on a detached HEAD, so the branch has no base to merge into")
+        sys.path.insert(0, str(REPO / "machine"))
+        import proposals
+
+        done = [t for t in out["tasks"] if t["status"] == "done"]
+        out["proposal"] = proposals.add(
+            "code",
+            title=out["goal"].strip().splitlines()[0][:200] if out["goal"].strip() else out["branch"],
+            why=f"{len(done)} of {len(out['tasks'])} tasks kept, ${out['cost_usd']:.2f}",
+            source=Path(out["run_dir"]).name,
+            change={"type": "branch", "repo": str(top), "branch": out["branch"], "base": base_branch},
+            evidence={"result": str(Path(out["run_dir"]) / "result.json")},
+        )["id"]
+    except Exception as err:  # the review is a convenience; the branch is already kept
+        out["proposal_error"] = f"{type(err).__name__}: {err}"
 
 
 def main(argv: list[str] | None = None) -> int:
