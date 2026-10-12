@@ -457,6 +457,35 @@ skill reaches other agents only through the owner.
   because the control passed as well. The whole run cost $0.77. On this fixture
   a skill cannot show its worth; a task the executor fails without one can.
 
+## The repository run
+
+Before the machine writes new code for a need, it looks for a repository that already
+does the job (D.83). `background/scout.py --need "<capability in plain words>"` searches
+GitHub's public API, drops repositories that are archived, forks, unlicensed, not pushed
+in 18 months or under 20 stars (each a flag: `--min-stars`, `--max-age-days`), and asks a
+reasoning model through hai-context to rank what is left for fit, with a one-line reason
+each. If that call fails, the candidates are ranked by stars and the result says so in
+`critic_error`.
+
+The top `--max` (default 3) are cloned into the run directory
+(`~/.local/state/hai/scout/<run>/<owner>__<repo>/src`, or `--run-dir`). A clone runs no
+repository code, so it happens on the host. The ecosystem is read from the files
+(Python, Node, Rust or Go). Then the install runs inside the bwrap sandbox of
+`machine/bench/sandbox.py` with the network on, and the repository's own tests run in
+the same sandbox with the network cut. The copy of the repository is the only writable
+mount. The install phase's egress allowlist is advisory, since bwrap only cuts or shares
+the network, so an install script can reach the whole internet but never a secret. A
+repository whose ecosystem is not recognised is recorded as "no test runner" and nothing
+of it runs. Without `bwrap` the script exits 2 and runs nothing.
+
+It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's exit code,
+seconds and output tail, `critic_error`, `proposal`) and saves it as `result.json` in the
+run directory. The verdict is `adopt` when a candidate's tests passed, otherwise `none`
+with `next: "build"`, which hands the need to the coder as new code. An `adopt` is
+recorded as a pending proposal (a `code/github-repo` page) for the owner's evening review,
+unless `--no-propose` is given. The critic needs `HAI_TOKEN`; `GITHUB_TOKEN` is used for
+the search when set, which raises GitHub's rate limit.
+
 ## Not covered yet
 
 - Recording skills used in interactive Claude Code sessions. Their outcome is
