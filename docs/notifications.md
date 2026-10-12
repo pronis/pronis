@@ -14,7 +14,7 @@ show them, and `window/hai_window.py` draws the popup cards.
 | Where | What it shows | How long |
 | --- | --- | --- |
 | **A popup card** next to the orb or the cockpit | the application, the title and the text; one an application sends again with the same text replaces its card rather than adding a second | 12 seconds from the latest send, or until you click it |
-| **The Activity panel** | every notification on one line: the minute, a coloured mark for the kind, the application, then as much of the text as the panel's width allows (click a line for all of it); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
+| **The Activity panel** | every notification on one line: the minute, a coloured icon for the kind of sender (hover over it for the application's name), then as much of the text as the panel's width allows (click a line for all of it); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
 | **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours that you have not seen | until you have seen it (its Activity line turns dim), a more important one arrives, or twelve hours pass; then the next one down takes its place |
 | **The orange line** under the small orb | the most important notification you have not seen yet | until you open the cockpit, or click it |
 
@@ -47,7 +47,9 @@ importance read before the text does. Hovering over a mark names it.
 
 | Mark | Kind |
 | --- | --- |
-| ● | a notification, coloured by its importance: red for the most important (a message to you alone, or anything urgent, also in bold), amber for a group chat, teal for every other application, faint grey for one marked low priority |
+| speech bubble | a message from a messaging application (Signal, WhatsApp, Discord, Messages and the others in `HAI_MESSAGING_APPS`) |
+| terminal | a notification from a cockpit terminal (a coding agent) |
+| bell | a notification from any other application |
 | ◆ amber | an approval waiting on you |
 | ✕ red | an error |
 | ▲ red | a security event |
@@ -56,6 +58,11 @@ importance read before the text does. Hovering over a mark names it.
 | ◇ teal | a tool call |
 | ◉ | a message from one of the senses (a desktop toast the system noticed) |
 | ▣, ▤ | a panel or a page an agent sent to the cockpit |
+
+A notification's icon takes the colour of its importance: red for the most
+important (a message to you alone, or anything urgent, also in bold), amber for
+a group chat, teal for every other one, faint grey for one marked low priority.
+The icon stands in for the application's name, which shows when you hover over it.
 
 A notification turns dim, keeping its colour, once you have seen it where it
 came from:
@@ -99,6 +106,21 @@ Pressing the button once more returns to newest first. The choice is
 remembered by the cockpit on this box. The panel keeps the last 300 lines;
 while it is sorted by priority, the ones it lets go first are the least
 important rather than the oldest.
+
+## Filtering the Activity panel, and marking it read
+
+Left of the sort button, a second button filters the panel and shows only an
+icon for what it lets through. Each press moves to the next filter: **all**
+(three lines, every line shown), **messages** (a speech bubble, only messages
+from messaging applications), **notices** (a bell, every notification) and
+**agents** (a chip: the engine's runs, their steps, tool calls and replies,
+approvals, and notifications from a cockpit terminal). The count on the
+heading counts what the filter shows. The choice is remembered by the cockpit
+on this box.
+
+The check mark left of it marks every notification read at once: each one
+dims as if its line had been clicked, the orange lines under the dock and under
+the orb let go of them, and no application is clicked in your name.
 
 ## When the orb forgets one
 
