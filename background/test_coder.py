@@ -1190,6 +1190,19 @@ def test_the_catalogue_finds_staged_curated_and_plugin_skills_and_the_first_root
     assert found["mine"].description == "folded over two lines"
 
 
+def test_a_skill_the_learning_chain_installed_beside_curated_ones_is_still_drafted(
+    tmp_path: Path, monkeypatch
+) -> None:
+    curated = tmp_path / "curated"
+    skill(curated, "learned", "chain text")
+    (curated / "learned" / ".hai-drafted").write_text("run r1\n")
+    skill(curated, "mine", "curated text")
+    monkeypatch.setattr(coder, "SKILL_ROOTS", ((curated, "curated"),))
+    coder.INSTALLED_PLUGINS.write_text("{}")
+    found = coder.skill_catalogue()
+    assert {n: s.source for n, s in found.items()} == {"learned": "drafted", "mine": "curated"}
+
+
 def fake_memory(tmp_path: Path, monkeypatch, answers: dict[str, list[dict]]) -> Path:
     """An executable standing in for `hai-memory search`: answers by query prefix, logs each query."""
     log = tmp_path / "queries.log"

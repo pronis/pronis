@@ -92,7 +92,7 @@ def diff_of(change: dict) -> str:
         text = "".join(_udiff(f.get("before"), f.get("after"), f["path"]) for f in change["files"])
     elif kind == "page":
         page = change["page"]
-        text = _udiff(None, f"# {page.get('title', '')}\n\n{page.get('body', '')}\n", page.get("category", "page"))
+        text = _udiff(None, f"# {page.get('title', '')}\n\n{page.get('body', page.get('content', ''))}\n", page.get("category", "page"))
     elif kind == "branch":
         done = subprocess.run(
             ["git", "-C", change["repo"], "diff", f"{change['base']}...{change['branch']}"],

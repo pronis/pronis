@@ -1510,8 +1510,11 @@ def skill_catalogue() -> dict[str, SkillRef]:
         for md in sorted(root.glob("*/SKILL.md")) if root.is_dir() else ():
             name, description = _skill_meta(md)
             name = name or md.parent.name
+            # The learning chain installs its drafts beside curated skills (D.83); its
+            # marker keeps them held to the drafted threshold there.
+            kind = "drafted" if (md.parent / ".hai-drafted").exists() else source
             if name not in found:
-                found[name] = SkillRef(name, source, md, description, staged=source == "drafted")
+                found[name] = SkillRef(name, kind, md, description, staged=source == "drafted")
     return found
 
 

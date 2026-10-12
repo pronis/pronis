@@ -1,0 +1,103 @@
+# Learning a capability
+
+When the machine meets something it cannot do yet ("convert HTML to Markdown",
+"read a PDF's tables"), it can learn it: research how the thing is done well,
+write itself a skill, look for an existing project that already does it, and
+test that project in a sandbox. Everything it changes along the way waits for
+you in the evening review on the [Morning page](morning.md). The decision
+behind it is D.83 in `DECISIONS.md`.
+
+## The idea: code runs the chain, models answer questions
+
+A small local model cannot be trusted to plan an hour of research, pick
+sources, clone repositories, run their tests and judge the results, all in
+one conversation. It loses track, and every step it gets wrong is an hour
+lost. So nothing in this chain asks a model to orchestrate. Ordinary code runs
+every step in a fixed order. A model is asked only narrow questions with a
+short structured answer: "rank these ten search results by authority",
+"which of these repositories fits the need", "write a skill from these three
+quoted pages". Each of those calls goes through hai-context, which caps its
+cost and records it.
+
+The whole chain is one tool, `learn`, that the avatar can call with a single
+argument: the need, in plain words. The model's whole job is to notice that
+something is missing and name it. This is how a weak local model can start
+work far beyond what it could do alone.
+
+## What a run does
+
+A run is two separate processes that share only files, so each starts with an
+empty context and focuses on one thing.
+
+1. **The skill run.** `hai-research ask --critic` searches the web. A
+   reasoning model ranks the results by how primary they are (the project's
+   own documentation before a blog post) and the best few are read and
+   written up as a cited research page. `hai-research skill-draft
+   --from-page` then drafts a skill from the sources that page quoted. The
+   skill is installed in the agents' library, `~/.agents/skills/<name>`,
+   right away. It never goes into your own Claude Code skills. A
+   `.hai-drafted` file in its folder makes the coding lane hold it to the
+   drafted threshold: it needs three passing runs before it is trusted like
+   a skill you wrote.
+2. **The repository run.** `background/scout.py` searches GitHub, drops
+   archived, forked, unlicensed, stale and little-used repositories in plain
+   code, and asks a reasoning model to rank what is left for fit. The best
+   few are cloned into a sandbox, installed with the network on, and tested
+   with their own test suite with the network cut. The details are in
+   [The coding lane](coding-lane.md), under "The repository run".
+3. **What next.** If a repository passed its tests, the result names it to
+   adopt. If none did, the result is a goal for the coding lane to build it,
+   with the lowest model tier that the lane's `[selection]` rules allow for
+   new code. The lane chooses the tier from its own record of which models
+   passed which kind of work (`background/tier_selection.py`).
+
+## Where the changes go
+
+Every change is a proposal in `.hai-shared/proposals/`, listed in the evening
+review as a diff, like a pull request:
+
+| Change | State when you see it | What the buttons do |
+| --- | --- | --- |
+| A drafted skill | already installed | **Cancel** removes it, or puts back the version it replaced |
+| A memoryfield page an agent wrote | already written | **Cancel** deletes it on every machine |
+| A repository that passed (a `code/github-repo` page) | waiting | **Approve** writes the page; **Reject** drops it |
+| A branch from the coding lane | waiting | **Approve** fast-forwards the base branch; **Reject** leaves the branch alone |
+
+A skill is live before you review it, because it changes nothing outside the
+agents' own library and you see it the same evening. Code and repositories
+are not, because they would run on your machine.
+
+## Running it
+
+From the avatar: ask it to learn something. It calls `learn`, answers at
+once, and notifies you when the run ends, usually within the hour.
+
+By hand, from the `hai-os` checkout:
+
+```sh
+HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" \
+  EvolveJarvis/.venv/bin/python background/learn.py --need "convert HTML to Markdown in Python"
+```
+
+It prints one JSON object and saves it as `result.json` under
+`~/.local/state/hai/learn/<run>/`. `--skip-skill` and `--skip-repos` run one
+half only; `--max-sources` (5) and `--max-repos` (3) bound the work.
+
+To act on proposals without the cockpit:
+
+```sh
+EvolveJarvis/.venv/bin/python machine/proposals.py list
+EvolveJarvis/.venv/bin/python machine/proposals.py approve|cancel|reject <id>
+```
+
+## Limits
+
+- The repository install step has the network fully open: bwrap can cut the
+  network or share it, not filter it. The sandbox holds no secrets and the
+  repository's own copy is the only thing it can write.
+- A drafted skill is used by the coding lane before you review it, within
+  its trial threshold.
+- A proposal that changes files or a branch can only be acted on from the
+  machine that made it. A page proposal works from either.
+- Only Python projects have been tested end to end; the Node, Rust and Go
+  install recipes have not run yet.
