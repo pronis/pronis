@@ -37,6 +37,7 @@ The composition's own rules are in `../CLAUDE.md`.
 - Every attempt, control runs included, appends one row to `coder.USAGE` (`.hai-shared/usage/<hostname>.jsonl`); `background/conftest.py` redirects it, the skill roots, the plugin list, `HAI_MEMORY`, `HAI_RESEARCH`, the pages and the summary for the whole suite.
 - `track_record.py` writes pages only through a content-hashed id: the memoryfield index heals on a file appearing or disappearing, never on a file changing.
 - The memoryfield and learn-first are reached only by subprocess (`hai-memory search`, `hai-research skill-draft`); a failure of either leaves the task running without a skill, never stops the run.
+- A skill is inlined with only its untagged and `Code`-tagged blocks (`compose.select`, D.84), and `hai-memory search` runs with `--kind code`.
 
 ## The harness-free runner
 

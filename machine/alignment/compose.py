@@ -56,6 +56,8 @@ AUDIENCES = ("owner", "trusted", "unknown")
 #: The kinds of work a lane declares with `x-hai-kind` (D.84).
 KINDS = ("code", "research", "reasoning", "human", "memory")
 #: Who-reads tags, at most one per heading. Neither means everyone.
+#: hai-context's `memory/sections.py` restates this parser for memoryfield pages;
+#: its `tests/test_sections.py` fails on any difference, so change both.
 READERS = ("owner", "trusted")
 TAGS = KINDS + READERS
 

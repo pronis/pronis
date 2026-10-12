@@ -88,6 +88,8 @@ ENGINEERING = Path(__file__).resolve().parent.parent / "machine" / "alignment" /
 #: import is by path — the way the tests reach `coder` itself.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine" / "bench"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ENGINEERING.parent))
+from compose import ComposeError, select  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
 from dream_ports import ask_model  # noqa: E402
 import track_record  # noqa: E402
@@ -1460,11 +1462,15 @@ class SkillRef:
     staged: bool = False
 
     def body(self) -> str:
-        """The skill's text without its frontmatter, capped."""
+        """The skill's text without its frontmatter, only the parts for coding (D.84), capped."""
         text = self.path.read_text(encoding="utf-8", errors="replace")
         if text.startswith("---"):
             end = text.find("\n---", 3)
             text = text[end + 4 :] if end != -1 else text
+        try:
+            text = select(text, "code")
+        except ComposeError:
+            pass  # a heading naming two readers costs the filter, never the skill
         text = text.strip()
         return text if len(text) <= SKILL_MAX_CHARS else text[:SKILL_MAX_CHARS] + "\n[skill cut short here]"
 
@@ -1529,7 +1535,7 @@ class MemoryHits:
 
 def _memory_search(query: str, top_k: int) -> list[dict]:
     proc = subprocess.run(
-        [str(HAI_MEMORY), "search", query, "--top-k", str(top_k)],
+        [str(HAI_MEMORY), "search", query, "--top-k", str(top_k), "--kind", "code"],
         capture_output=True, text=True, timeout=120, check=False,
         env={**os.environ, "HAI_MEMORYFIELD_ROOT": str(PAGES.parent)},
     )

@@ -1173,6 +1173,13 @@ def skill(root: Path, name: str, body: str, description: str = "does a thing") -
     return path
 
 
+def test_a_skill_is_inlined_with_only_its_coding_sections(tmp_path: Path) -> None:
+    path = skill(tmp_path, "tagged", "For all.\n\n## Use\n\n### Code\n\nRun it.\n\n### Research\n\nCite it.")
+    body = coder.SkillRef("tagged", "curated", path, "does a thing").body()
+    assert "Run it." in body and "For all." in body
+    assert "Cite it." not in body and "### Code" not in body
+
+
 def test_the_catalogue_finds_staged_curated_and_plugin_skills_and_the_first_root_wins(
     tmp_path: Path, monkeypatch
 ) -> None:
