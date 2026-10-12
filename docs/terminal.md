@@ -148,6 +148,16 @@ when it does.
   purpose: one of them opens a new window with a plain shell, which would get
   around the launcher list. Every key you press goes to the program.
 
+## Past sessions
+
+The **Past sessions** panel lists the conversations Claude Code and oh-my-pi
+have saved on this box, newest first, and clicking one opens it to read. The
+number in its heading is how many are shown: 50 by default. Click it to show
+the newest 100, and click again to go back to 50. Older sessions are still on
+disk; the list stops at those two lengths so it opens quickly. Claude Code
+itself deletes a session 30 days after it was last used, unless
+`cleanupPeriodDays` in `~/.claude/settings.json` says otherwise.
+
 ## When it looks wrong
 
 - **A tab opens blank and ends at once.** The launcher's program is not where
