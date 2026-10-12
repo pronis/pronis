@@ -4426,3 +4426,71 @@ sandbox part is run AFTER we find the repos ... Stuff is cloned into the sandbox
 directly"; "add glm5.3 flash, but we also need a proper reasoning model added".
 The reasoner (deepseek-v4-pro over kimi-k3, at a quarter of the price) is
 Claude's pick.
+
+## D.84 — A heading names the work it is for, and only the owner's sections are fenced
+
+**Date:** 2026-10-12
+
+**What is decided.** Any Markdown heading whose whole text is a comma list of
+tags marks the block under it, down to the next heading of the same or a
+shallower level. There are six tags. Five name a kind of work:
+
+- `Code`: coding agents and the coding lane.
+- `Research`: synthesis and the source critic.
+- `Reasoning`: the judge, the critics, a tier choice.
+- `Human`: whether the work is useful to the owner, worth building, worth the hour.
+- `Memory`: dreaming and memory writes.
+
+The sixth, `Owner`, marks what is sensitive.
+
+```
+## Working with the owner
+### Code, Human
+...
+### Owner
+...
+```
+
+A block tagged with kinds is loaded only for a caller doing one of them. A
+block tagged `Owner` reaches only the owner's own lanes. Everything untagged is
+loaded for every kind and assumed shareable. A heading that is not a pure tag
+list (`### Step 1`) is ordinary text, so every existing skill, page and file
+keeps working unchanged and is tagged a section at a time. A composed text drops
+the tag headings themselves, which are filing; the source keeps them, and a
+`CLAUDE.md` carries them for the reader even though Claude Code loads it whole.
+
+**This replaces D.30's `**Audience:**` line.** Its five names mixed two
+questions: who reads (owner, trusted, unknown) and what work it serves (`judge`,
+`synth`). Who-reads collapses to the single `Owner` tag, and the two lanes
+become the kinds `Reasoning` and `Research`. A caller sends `x-hai-kind`
+beside `x-hai-audience` (now owner, trusted or unknown only). `compose.py` writes
+`~/.openjarvis/personas/<audience>/` for the engine, as before, plus
+`<audience>/<kind>/` for the lanes, so `hai-context/identity.py` still only
+reads a file. The memoryfield applies the same selection to a page when
+`memory_read` or `memory_search` is given a kind, and the coding lane applies
+`Code` to every skill it inlines.
+
+**What it costs.** SOUL's "The owner's rulebook" and "Core principles", and
+USER's "Who" and "Privacy", went to owner and trusted but not to strangers.
+There is no trusted-only tag any more, so they become `Owner` and a trusted
+contact no longer receives them. A section someone forgets to tag `Owner` is
+shareable: the old compose refused an untagged section, and this one cannot.
+The cloud lane still gets no constitution (D.30's open egress question is
+unchanged).
+
+**Found while deciding.** `~/.openjarvis/personas/` did not exist on this box,
+so D.30's constitution had never reached the judge or the synthesiser here:
+personas were written only by a SOUL save in the cockpit. `install.sh` now
+composes them.
+
+**Rejected.** A `**For:**` line beside the audience line: one more line of
+filing per section, which is what the owner called inefficient. Headings named
+by kind only (`## Code`): a rule serving two kinds would be written twice.
+Guessing relevance per request: D.30's reason still holds for the `Owner` fence,
+and a declared kind is cheaper than a guess.
+
+**Who:** the owner: tags as headings, "the same section can apply to code and
+research ... we add a ,", "### heading", a `Memory` kind, untagged loads for
+all, "Code, Owner when its sensitive stuff and assume the rest isn't", `Human`
+as the is-it-useful lens, and tags in `CLAUDE.md` files for clarity. Folding
+`judge`/`synth` into kinds and the rulebook going to `Owner` are Claude's.
