@@ -100,3 +100,18 @@ use_for = "a planned task on the largest model a single machine can serve; slowe
 runner = "ctx"
 model = "deepseek/deepseek-v4.1-flash"
 use_for = "a task whose files are all named, when a much larger model is wanted without a harness around it; one completion, whole files back, OpenRouter credit rather than the subscription"
+
+# A reasoning model, harness-free (D.83). A ctx tier may plan, so this is the
+# non-subscription planner: it sees the goal and the files it names, with no repository
+# search and no web (D.80). OpenRouter credit, so a plan or the owner has to name it.
+[tiers.ctx-reasoner]
+runner = "ctx"
+model = "deepseek/deepseek-v4-pro"
+use_for = "a task whose files are all named and whose difficulty is the thinking (an algorithm, a subtle edge case, a design choice inside one module); a real reasoning model, dearer per token than ctx-coder"
+
+# A 1M-token window for very little (D.83): whole large files, or many of them, in one
+# completion.
+[tiers.ctx-flash]
+runner = "ctx"
+model = "z-ai/glm-5.3-flash"
+use_for = "a task whose named files are too large together for the other ctx tiers' windows, or a cheap mechanical change across many named files"
