@@ -34,7 +34,8 @@ the model hoped they said.
   background and the page arrives on the Research page like any other.
 - **A terminal.** From the `hai-os` directory:
   `hai-research/.venv/bin/hai-research ask "your question" --max-sources 5`.
-  It prints one JSON object when it is done.
+  It prints one JSON object when it is done, including each source's link,
+  authority and the reason it was ranked there.
 
 Only one run happens at a time. A second request while one is going is refused,
 not queued. While a run is going the orb shows the research mode.
@@ -46,16 +47,27 @@ not queued. While a run is going the orb shows the research mode.
    skill already covers it, the avatar answers from that and no search is paid
    for. The cockpit's Research button skips this check: pressing it always runs.
 2. **Searches.** The question goes to a web search engine through the `ddgs`
-   library. No API key and no account is involved.
-3. **Reads.** It downloads the most promising results and keeps only the main
+   library. No API key and no account is involved. The run asks for about three
+   times as many results as it will read (twenty at most), so there is
+   something to choose from.
+3. **Ranks the results.** One call to a reasoning model, made through
+   `hai-context`, sees each result's title, link and snippet as untrusted data.
+   It puts primary sources first (the vendor's or project's own documentation
+   or repository, a maintainer's write-up, a standard), then secondary ones
+   (blogs, aggregators, copied answers), leaves out the useless ones, and gives
+   a one-line reason for each. This is the only step that uses the cloud model;
+   it can be turned off with `--no-critic`. If the call fails, the search
+   engine's own order is used and the failure is recorded in the output as
+   `critic_error`.
+4. **Reads.** It downloads the results in that order and keeps only the main
    text of each page. Three readable pages by default, up to twelve if asked.
    Requests to the same site are spaced out, and each one has a timeout.
-4. **Writes the report, one source at a time.** For each page, the local model
+5. **Writes the report, one source at a time.** For each page, the local model
    sees the report so far plus that one new page, and rewrites the summary and
    adds the claims the page supports. This keeps each model call small however
    many pages the run reads, and it means a deeper run takes proportionally
    longer (about two minutes per page on the local model is the allowed bound).
-5. **Grades every claim** against the downloaded text (below), and saves the
+6. **Grades every claim** against the downloaded text (below), and saves the
    page.
 
 The model is reached only through `hai-context`, like every other model call on
@@ -81,7 +93,9 @@ the record, not a confidence score:
 back it: kept so the thought is not lost, flagged so it is not believed.
 
 **When two sources disagree**, the newer claim replaces the older one only when
-it is at least as recent, as authoritative and as well graded. Otherwise both
+it is at least as recent, as authoritative and as well graded. A source's
+authority is the place the ranking step gave it: the first page read is the most
+authoritative. Without the ranking step it is the search engine's order. Otherwise both
 stay, marked `disputed`, and the disagreement is written as an open question.
 Replaced claims are kept under the page's `## History` with their dates.
 
@@ -133,6 +147,11 @@ documentation the planner named and drafts a new skill from it. The draft is
 checked for leaked secrets, unsafe download-and-run lines and undeclared tool
 use, then staged: present on disk, but never used until you approve it. That
 approval, and the rest of the story, is in [the coding lane](coding-lane.md).
+
+A skill can also be drafted from a research page: `hai-research skill-draft
+--from-page <slug>` reads the (at most three) sources the page's claims quote,
+so what a run found feeds the draft. The draft is written by the reasoning
+model unless `--escalate none` keeps it on the local one.
 
 ## Settings
 
