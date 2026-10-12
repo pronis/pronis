@@ -183,9 +183,9 @@ CLAUDE = Path.home() / ".local" / "bin" / "claude"
 #: `--setting-sources project` still loaded all 18).
 INSTALLED_PLUGINS = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
 #: Plugins Claude Code ships itself, which `installed_plugins.json` never lists
-#: (2.1.283 loads these two into every run). A new one still fails the run by name in
-#: `read_stream`; add it here once seen.
-BUILTIN_PLUGINS = ("agents-md@builtin", "telemetry@builtin")
+#: (2.1.283 loads these two into every run; plugin-authoring was first seen 2026-10-12).
+#: A new one still fails the run by name in `read_stream`; add it here once seen.
+BUILTIN_PLUGINS = ("agents-md@builtin", "telemetry@builtin", "cc-plugin-plugin-authoring@builtin")
 #: A whitelist, never a blacklist: a tool Claude Code adds next release is not handed
 #: to an unattended run by default. `Skill`, `Task` and the web tools stay out.
 EXECUTOR_TOOLS = "Read,Edit,Write,Bash,Grep,Glob"

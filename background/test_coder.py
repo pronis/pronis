@@ -603,6 +603,7 @@ def test_a_claude_run_is_isolated_from_the_owners_setup(tmp_path: Path, monkeypa
     assert settings["disableAllHooks"] is True
     assert settings["enabledPlugins"] == {
         "caveman@caveman": False, "x@y": False, "agents-md@builtin": False, "telemetry@builtin": False,
+        "cc-plugin-plugin-authoring@builtin": False,
     }
     sandbox = settings["sandbox"]
     assert sandbox["failIfUnavailable"] is True and sandbox["allowUnsandboxedCommands"] is False
