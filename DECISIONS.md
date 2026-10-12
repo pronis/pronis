@@ -4427,6 +4427,22 @@ directly"; "add glm5.3 flash, but we also need a proper reasoning model added".
 The reasoner (deepseek-v4-pro over kimi-k3, at a quarter of the price) is
 Claude's pick.
 
+**Refined 2026-10-12 — the scout phrases its GitHub query through the model.**
+The repo run built its search as every non-stop word of the need ANDed together.
+GitHub ANDs those across name, description and readme, so a capability given as
+prose matched almost nothing: "penetration testing osint reconnaissance tooling
+authorized engagement" returned one 1-star repo (dropped by the star floor) and
+the chain concluded "build" for a domain thick with mature tools — against the
+first Build rule. `scout.search_terms` now asks the reasoning critic for two-to-
+five domain keywords plus an optional `topic:`/`language:` qualifier; the same
+need then returned 30 repos, 13 kept (rengine 8.9k★, reconftw 8.2k★, ...). The
+literal word-join stays as the fallback, used (with a stderr warning, never
+silently) whenever the critic call fails. Cost: one reasoning completion per run,
+a fraction of a cent, matching "a model may oversee a run, never be needed for it
+to work" — the fallback keeps the run working without it. A private repo (strix)
+is still invisible: GitHub search is public-only. Verified live: the critic needs
+the gateway principal; the `evals` token 403s the escalate path.
+
 ## D.84 — A heading names the work it is for, and at most who may read it
 
 **Date:** 2026-10-12

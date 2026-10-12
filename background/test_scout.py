@@ -65,6 +65,24 @@ def test_the_critic_sees_a_bounded_listing_whatever_a_repository_says_about_itse
     assert "\\u53cd" not in seen[0], "CJK text is sent as itself, not six bytes a character"
 
 
+def test_search_terms_keeps_the_models_query_and_sets_the_filters_itself(monkeypatch):
+    monkeypatch.setattr(scout, "ask_critic",
+                        lambda prompt, run_id: "osint reconnaissance topic:osint archived:true\nnoise")
+    q = scout.search_terms("find an OSINT reconnaissance tool for an authorized engagement", "r1")
+    # The prose and the model's own archived: are gone; only the first line and our filters remain.
+    assert q == "osint reconnaissance topic:osint archived:false fork:false"
+
+
+def test_search_terms_falls_back_to_the_literal_query(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(scout, "ask_critic", boom)
+    assert scout.search_terms("convert HTML to Markdown in Python", "r1") == \
+        "convert html markdown python archived:false fork:false"
+    monkeypatch.setattr(scout, "ask_critic", lambda *a, **k: "   \n ")
+    assert scout.search_terms("convert HTML to Markdown in Python", "r1").startswith("convert html markdown python")
+
+
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     """No network, no clone, no bwrap: a recorded fake of each, and the real argv builder."""

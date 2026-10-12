@@ -106,6 +106,48 @@ def ask_critic(prompt: str, run_id: str) -> str:
 #: How much of a repository's own description the critic is shown.
 DESCRIPTION_MAX = 300
 
+#: A GitHub repo-search query is at most this long once the model has phrased it.
+QUERY_MAX = 120
+SEARCH_PROMPT = (
+    "A capability is described below. Give the GitHub repository-search query that finds an "
+    "existing tool or library providing it: two to five keywords a maintainer puts in the repo "
+    "name or description (the tool's own domain words, not generic ones like tool, library, "
+    "framework, authorized, engagement), plus at most one `topic:` or `language:` qualifier when "
+    "it clearly helps. Answer with only the query, on one line.\nCapability: {need}"
+)
+
+
+def _literal_query(need: str) -> str:
+    """The need's own words, ANDed. The floor when the model cannot phrase a query.
+
+    A capability given as prose ANDs every word across name, description and readme, so a
+    six-word need matches almost nothing (``penetration testing osint reconnaissance tooling
+    authorized engagement`` returned one 1-star repo; ``penetration testing osint`` returned
+    three hundred). That is why the model narrows it below, and this stays only as the fallback.
+    """
+    words = [w for w in re.findall(r"[a-z0-9+#.-]+", need.lower()) if w not in STOP]
+    return " ".join(words) + " archived:false fork:false"
+
+
+def search_terms(need: str, run_id: str) -> str:
+    """The GitHub query the reasoning model phrases for this need, or the literal fallback.
+
+    The model does the one thing the word-join cannot: drop the prose and keep the domain
+    words a repository actually carries. `archived:`/`fork:` are set here, never by the model.
+    """
+    try:
+        raw = ask_critic(SEARCH_PROMPT.format(need=need), run_id)
+    except Exception as exc:
+        # Visible, not silent: a 403 here (wrong principal) would otherwise degrade every
+        # run to the literal query — the query that finds almost nothing — with no sign.
+        print(f"scout: critic could not phrase a query ({type(exc).__name__}: {exc}); "
+              "using the literal word-join", file=sys.stderr)
+        return _literal_query(need)
+    lines = [ln for ln in raw.strip().splitlines() if ln.strip()]
+    terms = [w for w in (lines[0].split() if lines else []) if not w.startswith(("archived:", "fork:"))]
+    query = " ".join(terms)[:QUERY_MAX].strip()
+    return f"{query} archived:false fork:false" if query else _literal_query(need)
+
 
 def rank(candidates: list[dict], need: str, run_id: str) -> tuple[list[dict], str | None]:
     """Candidates in the critic's order, each with `why` and `ecosystem`; by stars if it fails."""
@@ -205,8 +247,7 @@ def page_of(r: dict, need: str) -> dict:
 def scout(need: str, *, run_dir: Path, max_repos: int = 3, propose: bool = True, min_stars: int = MIN_STARS,
           max_age_days: int = MAX_AGE_DAYS, install_s: int = INSTALL_TIMEOUT_S, test_s: int = TEST_TIMEOUT_S) -> dict:
     run_id = run_dir.name
-    words = [w for w in re.findall(r"[a-z0-9+#.-]+", need.lower()) if w not in STOP]
-    query = " ".join(words) + " archived:false fork:false"
+    query = search_terms(need, run_id)
     found = github_search(query, os.environ.get("GITHUB_TOKEN"))
     kept = keep(found, _now(), min_stars=min_stars, max_age_days=max_age_days)
     ranked, critic_error = rank(kept, need, run_id) if kept else ([], None)
