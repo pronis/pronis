@@ -139,9 +139,10 @@ def skill_run(need: str, run_id: str, max_sources: int, run_dir: Path) -> dict:
 
 
 def repo_run(need: str, max_repos: int, run_dir: Path) -> dict:
+    # scout names its model-call task after this directory, so it carries the run id.
     return _json_run(
         [PYTHON, str(REPO / "background" / "scout.py"), "--need", need,
-         "--max", str(max_repos), "--run-dir", str(run_dir / "scout")],
+         "--max", str(max_repos), "--run-dir", str(run_dir / f"scout-{run_dir.name}")],
         REPO_TIMEOUT_S,
     )
 

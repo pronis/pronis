@@ -57,6 +57,14 @@ def test_critic_answer_is_limited_to_the_candidates(monkeypatch):
     assert error is None and [(r["full_name"], r["why"]) for r in ranked] == [("o/a", "fits")]
 
 
+def test_the_critic_sees_a_bounded_listing_whatever_a_repository_says_about_itself(monkeypatch):
+    seen = []
+    monkeypatch.setattr(scout, "ask_critic", lambda prompt, run_id: seen.append(prompt) or '{"ranked": []}')
+    scout.rank([repo("huge", description="\u53cd" * 400_000, topics=[f"t{i}" for i in range(500)])], "x", "r1")
+    assert len(seen[0]) < 2_000
+    assert "\\u53cd" not in seen[0], "CJK text is sent as itself, not six bytes a character"
+
+
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     """No network, no clone, no bwrap: a recorded fake of each, and the real argv builder."""
