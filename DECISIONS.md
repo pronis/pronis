@@ -4341,3 +4341,88 @@ the new dependency reaches another box.
 `uv.lock`, `machine/sync/git_sync.py` (`messages_stale`).
 
 **Who:** Claude, 2026-10-11, on the owner's instruction to make Messages error free.
+
+## D.83 — The machine learns a capability in two runs, and every change it makes waits in the evening review
+
+**What is decided.** One chain takes a need ("convert HTML pages to clean
+Markdown") from nothing to something the agents can use, in separate runs that
+share only files:
+
+1. **Skill run** (`background/learn.py`, step 1). `hai-research ask --critic`
+   searches, then a reasoning model ranks the search results for primary sources
+   (the vendor's docs, the project's own repository, a maintainer's write-up)
+   before any page is read. That rank, not the search engine's, is each source's
+   authority. `hai-research skill-draft` drafts a skill from the sources the
+   page actually quoted. The skill is installed at once in the agents' library
+   (`~/.agents/skills/<name>`), never in the owner's Claude Code skills, and is
+   recorded as an *applied* proposal the owner can cancel.
+2. **Repository run** (`background/scout.py`, step 2). GitHub's search API finds
+   candidates; plain code drops archived, unlicensed and long-dead ones; a
+   reasoning model ranks the rest for fit, with a reason each. Each of the top
+   three is cloned straight into a sandbox directory, its dependencies are
+   installed inside `machine/bench/sandbox.py`'s bwrap with network, and its own
+   tests then run in the same sandbox with the network cut. The result is a
+   *pending* proposal: a memoryfield page (`code/github-repo`) carrying the
+   verdict and the test output, written only when the owner approves it.
+3. **Escalation.** When no candidate passes, or the need changes an interface,
+   the chain ends with a coding goal and the tier `coder.choose_tier` picks for
+   it. That tier is a floor the planner cannot go under, so the work reaches a
+   stronger model by rule rather than by any model's opinion of itself.
+
+**Model selection.** `background/coder.py` folds the usage ledger into a record
+per task class and tier (runs, passes, mean cost) and hands it to the planner
+beside each tier's `use_for`. `choose_tier` then corrects the plan in plain code:
+a tier whose record for the class is at least `min_runs` runs with a pass rate
+under `min_pass` is skipped upward; a cheaper tier proven for the class (pass
+rate at least `prefer_pass`) is taken instead; and a task's `kind` (`adopt`,
+`build`, `interface`) sets a floor. Every number is a setting in `tiers.toml`
+`[selection]`.
+
+**The cloud catalogue, for every box.** hai-context's pinned purposes: `reason`
+is `deepseek/deepseek-v4-pro` (a real reasoning model; ZDR endpoints $1.04 to
+$1.91 in, $2.09 to $3.83 out per million tokens on 2026-10-12), `long-context`
+is `z-ai/glm-5.3-flash` (1M window, ZDR $0.07 to $0.22 in), replacing
+`z-ai/glm-4.6`, which cost more for a fifth of the window; `selfhost` is
+`qwen/qwen3.8-27b`, so the header menu offers it too. Agents may drive all
+three through the pass-through lane. The `research` principal may escalate for
+`reason` and `cheap`, under the same caps, because the critic is its job.
+
+**The evening review.** Every change the machine proposes is one file in
+`.hai-shared/proposals/` (contract in `machine/proposals.py`), and the Morning
+page's evening review lists them all as diffs:
+
+- **applied** (skills, learned memoryfield pages): already live; *Cancel*
+  restores what was there before.
+- **pending** (repository pages, any `code/` page, coding-lane branches): not
+  live; *Approve* writes the page or fast-forwards the branch, *Reject* drops it.
+
+`memory_write` follows the same rule: a page in a `code/` category becomes a
+pending proposal instead of a page; any other agent-written page is written and
+recorded as applied.
+
+**Rejected.** Letting the planner choose tiers alone (a model's confidence is the
+least reliable number in the system, Spec 5). Running a cloned repository's
+tests with the network open (its install scripts need it; its tests do not).
+Installing a drafted skill into `~/.claude/skills`, which every interactive
+session of the owner's would load.
+
+**What it costs.** The install phase's egress allowlist is advisory: bwrap
+either cuts the network or shares it, and nothing proxies it yet, so a cloned
+repository's install script reaches the whole internet, though never a secret
+(clean environment, a throwaway HOME, the denied paths unmounted). A drafted
+skill is live for the agents before the owner has seen it.
+
+**What would change.** `hai-context/src/hai_context/cloud.py`,
+`hai-context/src/hai_context/memory/mcp_server.py`,
+`hai-research/src/hai_research/{synth.py,cli.py,learn.py}`,
+`background/{learn.py,scout.py,coder.py,tiers.toml}`, `machine/proposals.py`,
+`hai-surface/src/hai_surface/{proposals.py,gateway.py}`,
+`hai-surface/cockpit/morning.js`, `docs/learning.md`.
+
+**Who:** the owner, 2026-10-12: "make this thing work end to end like I
+specified it, make the model selection more advanced"; skills applied with
+cancel, "code and repo changes ... aren't brought in until I approve them"; "the
+sandbox part is run AFTER we find the repos ... Stuff is cloned into the sandbox
+directly"; "add glm5.3 flash, but we also need a proper reasoning model added".
+The reasoner (deepseek-v4-pro over kimi-k3, at a quarter of the price) is
+Claude's pick.
