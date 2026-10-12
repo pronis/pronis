@@ -1,6 +1,6 @@
 """The module name the engine's plugin loader imports: ``background.plugin``.
 
-Importing it registers the composition's two actuation tools in
+Importing it registers the composition's actuation tools in
 ``ToolRegistry``. Add it to the engine's config as::
 
     [plugins]
@@ -25,12 +25,19 @@ run takes minutes and outlives the turn that started it, which is why the
 finished lane announces itself through `notify` rather than through a return
 value nobody is still waiting for. One run at a time, because two omp processes
 editing one checkout is not a concurrency problem worth solving.
+
+`learn` hands a need to ``background/learn.py`` (D.83) the same way. Code runs the
+chain; the model calling the tool only names what to learn, so a small local model
+can start an hour of research, sandboxing and review without orchestrating it.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
+import subprocess
+import sys
 import threading
 import urllib.request
 from pathlib import Path
@@ -271,8 +278,107 @@ class CodeTool(BaseTool):
         )
 
 
+#: The learning chain (D.83), run as its own process: it takes up to an hour and
+#: spawns research, a sandbox and model calls, none of which belong in the gateway.
+LEARN = Path(__file__).resolve().with_name("learn.py")
+LEARN_TIMEOUT_S = 2 * 3600
+_learning = threading.Lock()
+
+
+def run_learn(need: str, *, notify: Callable[..., None] = send) -> None:
+    """Run the chain to the end and announce what it left for the evening review."""
+    path = TOKEN_FILE if TOKEN_FILE.exists() else LEGACY_TOKEN_FILE
+    try:
+        env = {**os.environ, "HAI_TOKEN": path.read_text().strip()}
+        done = subprocess.run(
+            [sys.executable, str(LEARN), "--need", need],
+            capture_output=True, text=True, timeout=LEARN_TIMEOUT_S, env=env, check=False,
+        )
+        lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
+        result = json.loads(lines[-1]) if lines else {"error": done.stderr.strip()[-300:]}
+        title, body = _learned(need, result)
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+        logger.exception("learning chain failed")
+        title, body = "Learning run failed", str(exc)
+    try:
+        notify(title, body, "normal")
+    except Exception:  # noqa: BLE001
+        logger.warning("the finished learning run could not be announced: %s", title)
+
+
+def _learned(need: str, result: dict) -> tuple[str, str]:
+    if "error" in result:
+        return "Learning run failed", str(result["error"])
+    skill = result.get("skill") or {}
+    repos = result.get("repos") or {}
+    nxt = result.get("next") or {}
+    parts = [
+        f"Skill {skill['skill']} installed, cancellable in the evening review."
+        if skill.get("stage") == "installed"
+        else f"No skill: {skill.get('stage', 'skipped')} {skill.get('error', '')}".strip(),
+        f"Repository {nxt.get('repo')} passed its tests and waits for approval."
+        if nxt.get("kind") == "adopt"
+        else f"No repository passed ({repos.get('error') or repos.get('reason') or 'none fit'}); building it needs tier {nxt.get('tier_floor') or 'unset'} or above.",
+    ]
+    return f"Learned: {need[:60]}", " ".join(parts)
+
+
+@ToolRegistry.register("learn")
+class LearnTool(BaseTool):
+    """Learn a capability: research a skill, then find and sandbox-test a repository."""
+
+    tool_id = "learn"
+
+    def __init__(self, *, run: Callable[..., None] = run_learn) -> None:
+        self._run = run
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="learn",
+            description=(
+                "Teach the machine a capability it lacks. One call runs the whole chain"
+                " in code: research from primary sources, a drafted skill, a search for"
+                " an existing repository, which is cloned and tested in a sandbox. Every"
+                " change it makes lands in the owner's evening review. Returns at once;"
+                " the run takes up to an hour and notifies when done. One run at a time."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "need": {
+                        "type": "string",
+                        "description": "The capability in plain words, e.g. 'convert HTML to Markdown in Python'.",
+                    },
+                },
+                "required": ["need"],
+            },
+            category="system",
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        need = " ".join(str(params.get("need") or "").split())
+        if not need or len(need) > 300:
+            return _fail(self.tool_id, "a need is 1 to 300 characters of plain words")
+        if not _learning.acquire(blocking=False):
+            return _fail(self.tool_id, "a learning run is already going; wait for it to announce itself")
+
+        def chain() -> None:
+            try:
+                self._run(need)
+            finally:
+                _learning.release()
+
+        threading.Thread(target=chain, name="hai-learn", daemon=True).start()
+        return ToolResult(
+            tool_name=self.tool_id,
+            content=f"Started learning: {need}. It notifies when done; its changes wait in the evening review.",
+            success=True,
+        )
+
+
 def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["CodeTool", "NotifyTool", "ask_proxy", "run_plan", "send"]
+__all__ = ["CodeTool", "LearnTool", "NotifyTool", "ask_proxy", "run_learn", "run_plan", "send"]

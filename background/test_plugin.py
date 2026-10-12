@@ -21,8 +21,9 @@ from background import coder, plugin  # noqa: E402
 def _slot_free():
     """No test may leave the one-run slot held for the next one."""
     yield
-    if plugin._running.locked():
-        plugin._running.release()
+    for slot in (plugin._running, plugin._learning):
+        if slot.locked():
+            slot.release()
 
 
 class Recorder:
@@ -156,3 +157,49 @@ def test_a_lane_that_could_not_start_is_still_announced(tmp_path: Path) -> None:
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+# --- learn ----------------------------------------------------------------
+
+
+def test_learning_hands_the_whole_chain_to_code_and_returns_at_once() -> None:
+    import threading
+    started, gate = [], threading.Event()
+
+    def run(need: str) -> None:
+        started.append(need)
+        gate.wait(5)
+
+    tool = plugin.LearnTool(run=run)
+    first = tool.execute(need="  convert HTML\nto Markdown ")
+    second = tool.execute(need="anything else")
+    gate.set()
+    assert first.success and "convert HTML to Markdown" in first.content
+    assert not second.success and "already going" in second.content
+    for _ in range(50):
+        if not plugin._learning.locked():
+            break
+        threading.Event().wait(0.05)
+    assert started == ["convert HTML to Markdown"]
+    assert not plugin._learning.locked(), "the slot is given back when the chain ends"
+
+
+def test_an_empty_or_huge_need_never_starts_a_run() -> None:
+    called = Recorder()
+    tool = plugin.LearnTool(run=called)
+    assert not tool.execute(need="  ").success
+    assert not tool.execute(need="x" * 301).success
+    assert called.calls == []
+
+
+def test_the_announcement_says_what_waits_in_the_review() -> None:
+    title, body = plugin._learned("html to md", {
+        "skill": {"stage": "installed", "skill": "html-to-md"},
+        "repos": {"verdict": "adopt"},
+        "next": {"kind": "adopt", "repo": "matthewwithanm/python-markdownify"},
+    })
+    assert title == "Learned: html to md"
+    assert "html-to-md installed" in body and "python-markdownify passed" in body
+    _, failed = plugin._learned("x", {"skill": {"stage": "research", "error": "no page"},
+                                      "repos": {"verdict": "none"}, "next": {"kind": "build", "tier_floor": None}})
+    assert "No skill: research no page" in failed and "No repository passed" in failed
