@@ -38,7 +38,11 @@ directory (see [Dreaming](dreaming.md)) and the research wiki (see
 
 The **Memory** panel in the cockpit lists these kinds, says which are
 connected, counts what each holds, and says how many writes are waiting for
-your approval. The **Knowledge** panel counts what has been read into the
+your approval. Click a kind's name to open where it lives: the memoryfield
+opens in Obsidian (the `memoryfield` vault that setup creates), and the
+others, which are database or line-per-fact files Obsidian cannot show, open
+their folder in the file manager. A kind with nothing on disk yet is not
+clickable. The **Knowledge** panel counts what has been read into the
 knowledge store by source and shows the newest pieces. The **Vault** panel
 lists your notes; click one to read it in the cockpit.
 
