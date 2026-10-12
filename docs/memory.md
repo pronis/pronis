@@ -98,6 +98,12 @@ Only an agent's own words may become a page. If an agent tries to save text it
 read somewhere else (a web page, a message), the write is refused and kept as a
 staged file instead, and the Memory panel counts it.
 
+Every page an agent writes through `memory_write` shows up in the evening
+review on the Morning page, with its text as a diff. An ordinary page is
+already written when you see it, and you can cancel it there, which deletes it
+on every machine. A page filed under `code/` is not written at all: it waits
+in the review until you approve it, and rejecting it drops it (D.83).
+
 ### Knowledge store
 
 This is where text other people wrote goes, each piece tagged with where it
@@ -124,7 +130,8 @@ what it concludes about itself comes back to you as a question.
 - **A wrong fact.** Delete its line in **Remembered facts** in the library
   and save. The automatic extraction also reads the agent's own replies, so a
   fact the agent made up can land there too (D.69).
-- **A wrong memoryfield page.** Open a coding session in `hai-os` and tell it
+- **A wrong memoryfield page.** If it is recent, cancel it in the evening
+  review. Otherwise open a coding session in `hai-os` and tell it
   which page is wrong and why. It rewrites the page through the memoryfield's
   own tool, which also pushes it to your other machine. Deleting the page's
   file removes it from search the next time anyone searches.
