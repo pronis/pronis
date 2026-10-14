@@ -39,7 +39,7 @@ present; panel change (if any) tested and screenshotted; gates pass.
 Done: the cause named with its numbers, and either a fix verified the same way
 or the findings written here.
 
-### C. Inbox drafts: off by default, and a background job as a second path — [ ]
+### C. Inbox drafts: off by default, and a background job as a second path — [x]
 
 The owner asked (2026-10-14, 22:45) for the Inbox's automatic reply drafts to be
 off by default, with a background job as another way to get them, while a friend's
@@ -68,6 +68,14 @@ Done: a test that an unset messaging app no longer drafts (fails before); a
 test that an explicit draft choice still drafts; the job's script run once by
 hand against a test inbox dir; runner loads the manifest; both suites and the
 hai-surface gate pass.
+
+Landed 2026-10-15: hai-surface 74131aa (default, Instant draft label,
+`scripts/inbox_drafts.py`, shared `inbox.draft_thread`, tests; gate OK) and
+hai-os ed44753 (`[jobs.inbox-drafts]`, disabled; docs). The job counts only apps
+that are ticked: a thread kept from an unticked app by a listed person is not
+drafted by it. Not done: the job is not switched on and the live hai-surface is
+not restarted (the owner does both); the owner's other uncommitted `jobs.toml`
+hunks are untouched.
 
 ## Chunk A, as landed
 
