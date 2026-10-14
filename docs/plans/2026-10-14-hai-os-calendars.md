@@ -25,7 +25,7 @@ with no Thunderbird too. Asked 2026-10-14.
 
 ## Chunks
 
-### N. The day's work summary as a background job — [ ]
+### N. The day's work summary as a background job — [x]
 
 The owner asked (2026-10-14) for the evening Work list's commit summaries to be
 a background job, its frequency and start time set from the Background panel.
@@ -47,6 +47,8 @@ it.
 Done: runner test for `start` that fails before; gate passes in both repos;
 the job run once by hand and its summaries seen in the cache; panel screenshot
 with the start field looked at; surface restarted.
+Landed: hai-os 532cbb3, hai-surface 7ac6fdd and c8cea62 (the day's cache now
+takes an flock, since the job is a second process writing it).
 
 ### M. HAI OS calendars — [ ]
 
