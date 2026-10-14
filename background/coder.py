@@ -96,10 +96,13 @@ import track_record  # noqa: E402
 import tier_selection  # noqa: E402
 from tier_selection import Selection, choose_tier  # noqa: E402,F401
 
-#: Where the sandbox mounts what omp needs and `/usr` does not carry. omp is a
-#: binary under `~/.bun` and the gate is a file in this repo; neither is inside
-#: the mount set until it is named here.
+#: Where the sandbox mounts what omp needs and `/usr` does not carry. omp is
+#: under `~/.bun` and the gate is a file in this repo; neither is inside the
+#: mount set until it is named here. A compiled omp is one file at
+#: `SANDBOX_OMP`; a bun global install (`omp update` makes one) is a script, so
+#: its `node_modules` goes in under `SANDBOX_OMP` and bun itself at `SANDBOX_BUN`.
 SANDBOX_OMP = "/opt/omp"
+SANDBOX_BUN = "/opt/bun"
 SANDBOX_POLICY = "/opt/policy"
 #: The transcript has to outlive the sandbox: the judge reads it afterwards.
 SANDBOX_SESSIONS = "/sessions"
@@ -308,6 +311,30 @@ def _omp_binary() -> str:
     return found
 
 
+def _omp_mounts(omp: str | None = None, bun: str | None = None,
+                ) -> tuple[list[str], tuple[tuple[str, str], ...]]:
+    """How the sandbox starts omp: the command's head and its read-only binds.
+
+    Since 18.3.5 `omp update` installs omp as `dist/cli.js` in bun's global
+    `node_modules`, with the shebang `#!/usr/bin/env bun`. Bound alone it found
+    neither bun on the sandbox's PATH nor its own imports, and every omp tier
+    exited 127 in no time (2026-09-27). A script therefore runs under bun, from
+    the whole `node_modules` it imports out of, both read-only."""
+    real = Path(omp or _omp_binary()).resolve()
+    with real.open("rb") as handle:
+        if handle.read(2) != b"#!":
+            return [SANDBOX_OMP], ((str(real), SANDBOX_OMP),)
+    modules = next((p for p in real.parents if p.name == "node_modules"), None)
+    if modules is None:
+        raise CoderError(f"omp at {real} is a script outside any node_modules; cannot mount it")
+    bun = bun or shutil.which("bun") or str(Path.home() / ".bun" / "bin" / "bun")
+    if not Path(bun).exists():
+        raise CoderError(f"omp is a bun script and there is no bun at {bun}")
+    inside = f"{SANDBOX_OMP}/node_modules/{real.relative_to(modules)}"
+    return ([SANDBOX_BUN, inside],
+            ((str(Path(bun).resolve()), SANDBOX_BUN), (str(modules), f"{SANDBOX_OMP}/node_modules")))
+
+
 def argv_for(
     instruction: str,
     session_dir: Path,
@@ -402,6 +429,7 @@ def sandbox_argv(
             "bwrap is not installed, so an omp tier cannot be confined; install"
             " bubblewrap or run this lane on a box that has it"
         )
+    head, omp_binds = _omp_mounts()
     inner = argv_for(
         instruction,
         Path(SANDBOX_SESSIONS),
@@ -412,6 +440,7 @@ def sandbox_argv(
         hook=f"{SANDBOX_POLICY}/omp_hook.js",
         thinking=thinking,
     )
+    inner = [*head, *inner[1:]]
     passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
     passed["OMP_SKIP_SETUP"] = "1"
     passed.setdefault("HAI_POLICY_URL", "http://127.0.0.1:8000")
@@ -425,7 +454,7 @@ def sandbox_argv(
         env=passed,
         # The hook imports `pane_state.js` from beside it, so the directory is
         # the unit that gets mounted, not the one file.
-        ro_binds=((_omp_binary(), SANDBOX_OMP), (HOOK.parent, SANDBOX_POLICY)),
+        ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY)),
         rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
     )
 

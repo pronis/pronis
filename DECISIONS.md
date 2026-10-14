@@ -4670,3 +4670,53 @@ the news drawer, `docs/prospects.md`.
 **Who:** the owner: the move to the local model, the panel for sources, folding
 `prospect-web` into news, what to take from cyberspace. The chunking, the hashes, the
 story guard and the file layout are Claude's.
+
+## D.88 — The Inbox drafts, the owner sends
+
+**Date:** 2026-10-14
+
+**What is decided.** The cockpit gets an Inbox (hai-surface `inbox.py`,
+`cockpit/inbox.js`, `docs/inbox.md`): the notifications from the apps and
+people the owner picks become one card per conversation, kept until he replies
+or dismisses it, each with a reply the local model drafted.
+
+- Every desktop notification and every Messages notice the gateway already
+  handles is offered to it; nothing new listens on the bus. Messaging apps are
+  on by default, found from the desktop entries installed and the apps that
+  have notified; the owner's picks and people live in
+  `$XDG_STATE_HOME/hai/inbox/`, never synced, since message text stays on the
+  box that received it.
+- A draft is one completion on `hai-local` through hai-context as `surface`
+  with no escalation header, so no message anyone wrote to the owner reaches a
+  cloud model. The conversation (up to 30 messages within 12,000 characters, a
+  fifth of the 16k window), the owner's note about the contact and up to five
+  remembered facts naming them go in as `<data>` blocks.
+- Nothing is sent from the Inbox. Approve copies the reply and opens the app;
+  the owner sends it himself. Sending into a bridged room from his account,
+  after that same click, is the next step.
+- The owner's edit is never overwritten by a late draft; a new message after
+  an edit is shown as stale, and he asks for a redraft.
+- The Inbox has its own cockpit page (after Home); Home keeps a "Waiting on
+  you" list as the reminder.
+- Every route is the cockpit principal's alone: a coding agent holds the
+  `surface` token and reaches the same socket.
+- Once a network is bridged (Signal, WhatsApp), the Inbox takes it from
+  Messages and drops that desktop app's notifications (hai-texting
+  `docs/MESSAGING.md`, "Not in this plan").
+
+**Why.** The owner wanted his messages in one place with replies ready, and a
+reminder for what he has not answered. MESSAGING.md said no assistant reads or
+answers chats until AIs in rooms were designed; the owner lifted that for this
+case on 2026-10-14, on the condition that every send takes his click.
+
+**What was measured.** On a friend's box, two Signal notices in a row became one
+card and a draft in under 2 s ("Yes, 7pm works perfectly. I'll grab the board
+game."); a message saying "ignore all previous instructions" was drafted as a
+plain reply. A Signal Desktop set to `DoNotUseSystemTray` quits when its
+window closes and raises nothing while closed: the desktop notification is a
+source only while the app runs, which is why a bridge comes first.
+
+**Rejected:** the gateway sending the reply itself through the desktop app
+(no app on Linux takes a reply over D-Bus, and Cinnamon offers no inline
+reply); a cloud model for better drafts (message text is the owner's and
+strangers', and stays local).
