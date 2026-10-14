@@ -3,7 +3,7 @@
 When an application on the desktop sends a notification (a message in
 WhatsApp Web, a build that finished, a coding agent waiting for an answer), the
 cockpit shows it instead of the desktop's own popup. This page explains where
-it appears, which one stays on screen, and what a click does.
+it appears, which one stays on screen, which ones stay quiet, and what a click does.
 
 The code lives in `hai-surface`: `src/hai_surface/dbus_daemon.py` receives the
 notifications, `translate.py` rates them, `cockpit/app.js` and `avatar/link.js`
@@ -13,10 +13,10 @@ show them, and `window/hai_window.py` draws the popup cards.
 
 | Where | What it shows | How long |
 | --- | --- | --- |
-| **A popup card** next to the orb or the cockpit | the application, the title and the text; one an application sends again with the same text replaces its card rather than adding a second | 12 seconds from the latest send, or until you click it |
-| **The Activity panel** | every notification on one line: the minute, a coloured icon for the kind of sender (hover over it for the application's name), then as much of the text as the panel's width allows (click a line for all of it, double-click it to open where it came from); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
-| **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours that you have not seen | until you have seen it (its Activity line turns dim), a more important one arrives, or twelve hours pass; then the next one down takes its place |
-| **The orange line** under the small orb | the most important notification you have not seen yet | until you open the cockpit, or click it |
+| **A popup card** next to the orb or the cockpit | the application, the title and the text; one an application sends again with the same text replaces its card rather than adding a second. Never for a quiet notification (see below) | 12 seconds from the latest send, or until you click it |
+| **The Activity panel** | every notification on one line, quiet ones included: the minute, a coloured icon for the kind of sender (hover over it for the application's name), then as much of the text as the panel's width allows (click a line for all of it, double-click it to open where it came from); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
+| **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours that you have not seen, quiet ones left out | until you have seen it (its Activity line turns dim), a more important one arrives, or twelve hours pass; then the next one down takes its place |
+| **The orange line** under the small orb | the most important notification you have not seen yet, quiet ones left out | until you open the cockpit, or click it |
 
 ## Which one stays on the orange line
 
@@ -38,7 +38,43 @@ and Teams, matched in the application's name or in the site a browser names
 at the top of a web notification. The list can be replaced with the
 `HAI_MESSAGING_APPS` setting in `~/.config/hai/surface.env` (comma-separated
 names, lower case). Importance only decides what stays on the line: no
-notification is ever hidden because of it.
+notification is ever hidden from the Activity panel because of it.
+
+## Quiet notifications and do not disturb
+
+A **quiet** notification gets only its line in the Activity panel. It has no
+popup card, no sound cue, and no orange line, neither under the small orb nor
+under the dock at the top of the cockpit. It still counts for the orange dot on
+the Messages button, and it dims and clears like any other. Three things make a
+notification quiet:
+
+- **A message from a group chat.** A group chat can be busy, so it does not
+  interrupt you; a one-to-one chat still does. The box treats a Messages room
+  as a group when it is not one of your direct chats and you have not asked for
+  all of its messages. If the box cannot ask the Messages server which it is,
+  the message is not made quiet.
+- **Mail.** A notification from a mail application is quiet, because seeing it
+  in Activity is enough. The mail applications are Thunderbird, Gmail
+  (`mail.google.com` in a browser), Outlook, Evolution, KMail, Geary and Proton,
+  matched in the application's name or in the site a browser names at the top
+  of a web notification. The list can be replaced with the `HAI_MAIL_APPS`
+  setting in `~/.config/hai/surface.env` (comma-separated names, lower case),
+  the same way as `HAI_MESSAGING_APPS`.
+- **Do not disturb.** While it is on, every notification is quiet.
+
+**To make a group pop up again,** open Messages, open the room's menu, choose
+Notifications, then All Messages. The box reads that choice and stops silencing
+that group. Muting the room there silences it altogether. WhatsApp's own
+Favorites list cannot be used for this: the bridge that connects WhatsApp
+ignores it, so a favourite chat there changes nothing here.
+
+**Do not disturb** is the bell button in the cockpit's header, next to the
+music button. Click it and it lights amber with a line through the bell:
+nothing pops up and nothing takes the orange line, while Activity and the
+Messages dot keep updating. It stays on until you click it again. The box keeps
+the setting, not the page, so it survives a reload of the page and a restart,
+and the small orb and the cockpit always agree. Only the cockpit can change it:
+a coding agent in a terminal is refused.
 
 ## Reading the Activity panel at a glance
 

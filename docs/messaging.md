@@ -131,7 +131,13 @@ it, so your box holds its key and reads it locally. A message from a plain
 Matrix chat says only who wrote and "New message", because only the open chat
 panel holds the keys for it. The text is shown to your cockpit alone: agents
 and the session log see only "New message". Clicking the notification, or its
-line in Activity, opens Messages on that message. Opening the conversation marks it
+line in Activity, opens Messages on that message. A message from a group chat
+(a room that is not one of your direct chats) is quiet: it gets its line in
+Activity and counts for the dot, but no popup and no orange line. To have a
+group pop up, open the room's menu in Messages, choose Notifications, then All
+Messages. WhatsApp's own Favorites list does not do this, because the bridge
+ignores it. The notifications page (the "?" on the Activity panel) lists every
+quiet case and do not disturb. Opening the conversation marks it
 read, and the dot and the count clear with it. Your box learns of new messages
 by asking its server every fifteen seconds, so a notice can lag by that much.
 
