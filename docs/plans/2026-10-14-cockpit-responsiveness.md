@@ -38,3 +38,35 @@ present; panel change (if any) tested and screenshotted; gates pass.
 
 Done: the cause named with its numbers, and either a fix verified the same way
 or the findings written here.
+
+### C. Inbox drafts become a background job, off on the owner's box — [ ]
+
+The owner asked (2026-10-14, 22:45) for the Inbox's reply drafts (hai-surface
+`Gateway._inbox_drafts`, which wakes the local model on every message from a
+chosen app) to be a background job, disabled for him. Messages are still
+collected and shown; only the automatic local-model drafting moves.
+
+- A per-box overlay `background/jobs.local.toml`, gitignored, like
+  `dream.local.toml` (`hai-surface/src/hai_surface/dreamfile.py`): the runner
+  merges its per-job keys (`enabled`, `gates`, `min_interval`, `start`,
+  `priority`, `model`) over `jobs.toml`, and the Background panel's saves write
+  only the overlay. A toggle on one box then never reaches the other through git.
+  The owner's uncommitted `bridges-update` `enabled = true` moves into his
+  overlay, and the tracked file goes back to HEAD for that line, with the
+  effective setting checked unchanged before and after.
+- `[jobs.inbox-drafts]` in `jobs.toml`, enabled by default (a friend's box keeps
+  drafting), gates `afk` off by default (a friend chose immediate drafts), runs a
+  hai-surface script that drafts every due thread once (`Inbox.next_draft`,
+  `Inbox.draft`, the Messages history as the gateway reads it) and exits.
+  `min_interval` short (5m), so a draft still arrives within minutes.
+- The gateway stops drafting on its own; a draft the owner asks for from the
+  page (`inbox.draft`, `inbox.redraft`) still runs there. The page learns of new
+  drafts on its next inbox read.
+- This box's overlay: `inbox-drafts` disabled.
+- Docs: hai-os `docs/inbox.md` (or wherever the inbox is documented),
+  `docs/dreaming.md`, `background/README.md`.
+
+Done: runner test for the overlay merge (fails before); a test that the
+gateway no longer drafts on a notification; the job's script run once by hand
+against a test inbox dir; panel save lands in the overlay; both suites and the
+hai-surface gate pass; on this box the job shows disabled in the panel.
