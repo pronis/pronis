@@ -4609,3 +4609,64 @@ never did before. A merge that applies cleanly can still break the code
 semantically; the restart step then runs the merged code, as it would after
 a person's clean merge.
 
+
+## D.87 — Prospecting runs on the local model by divide and conquer, from a source list in code
+
+**Date:** 2026-10-14
+
+**What is decided.** D.85's three jobs become two, both on `ctx-local` by
+default and neither needing a browsing Claude agent:
+
+- Plain code fetches, cuts, deduplicates and keeps the books; the model sees one
+  chunk of one page (EXTRACT) or one batch of fifteen items (SCORE, GRADE) at a
+  time. This is the pattern research already used, named in `docs/research.md`.
+- The event websites and the feeds leave the prompt and the vault notes for one
+  list, `sources.json`, in code: kind (`ics`, `rss`, `page`, `browser`), a
+  `HIGH`/`MEDIUM`/`LOW` tag and a record per source. It is edited from the
+  cockpit's Prospects page, imported once from the old notes, which keep only
+  the owner's prose. A Meetup group or a Luma calendar page is read by its iCal
+  feed, with no model; a Luma event page stays a page.
+- `prospect-web` folds into `prospect-news`: its finds are covered by feeds, and
+  its one unique work, finding feeds, is a weekly step of the news job, with
+  trial feeds on `LOW` under the existing trial rule.
+- An unchanged source (same hash) costs no model call; events are scored in
+  batches and picked with reserved slots per category (`categories.json`), with
+  every scored event and every graded item kept (`event-log.json`, `news.json`)
+  so the panel shows what the model looked at, not only what it kept.
+- A logged-in headless browser is a source kind; `prospect_login.py <url>` signs
+  in once.
+
+**Taken from cyberspace:** news deduplicated by story on top of the URL (the
+model may say an item repeats a story and whether it adds anything; a match
+must also share two longer words with the story, since the local model matched
+unrelated items), the calendar clash check, priority tags, reserved slots for
+standing-priority categories. **Not taken:** the freeform feedback file, the 48 h
+re-include of undecided events, the map, the streak, the radio.
+
+**The measurement that justified it** (2026-10-14): one 12,000-character chunk of
+a listing page on `ctx-local` took 72 s and gave 5 of the 6 events on it, with the
+right title, date, time and place and none invented; the one missed sat at the
+chunk's end, so chunks now overlap by ten lines. trafilatura kept 3 KB of the page's
+61 KB, so pages are read by plain HTML-to-text, links kept inline. A full run is
+tens of minutes (a test run on two sources and two searches: 27 min, 19 calls).
+
+**Rejected.** One browsing Claude agent per run (D.85's shape): it costs money
+every week, and a page it could not load or a list it cut short was silent.
+trafilatura for pages: it drops listings. Keeping `prospect-web` as a Claude job:
+its finds are feeds' work, and it was the only reason a second Claude tier was
+needed. Sources as prose in a note the model is told to fetch: a page it skipped
+left no trace.
+
+**What it costs.** A full event run takes tens of minutes of the local model.
+Events beyond the list are only searched once the owner's **Into** lines are
+written. The clash check reads Thunderbird only.
+
+**Files.** `background/prospect_sources.py`, `prospect_login.py`,
+`prospect_event.py`, `prospect_event_pick.py`, `prospect_news.py`, `prospects.py`,
+`jobs.toml` (`prospect-web` removed, `prospect-event` on `ctx-local`), the profile
+templates, `hai-surface` `prospects.py`, `prospects_panel.py`, the Prospects page and
+the news drawer, `docs/prospects.md`.
+
+**Who:** the owner: the move to the local model, the panel for sources, folding
+`prospect-web` into news, what to take from cyberspace. The chunking, the hashes, the
+story guard and the file layout are Claude's.
