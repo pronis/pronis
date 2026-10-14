@@ -64,6 +64,24 @@ def test_a_local_commit_is_pushed(pair):
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
 
+def test_a_checkout_that_opted_out_keeps_its_commits_and_still_takes_the_remotes(pair):
+    """A branch this box's account may not push (hai-memoryfield on a friend's box): its
+    own commits stay here, routinely, and what others pushed still arrives."""
+    server, clone = pair
+    run(clone, "config", "hai.push", "false")
+    (clone / "mine.txt").write_text("mine\n")
+    run(clone, "add", "mine.txt")
+    run(clone, "commit", "--quiet", "-m", "mine")
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+
+    report = git_sync.sync(clone)
+
+    assert "1 local commit(s) kept here" in report and "merged 1 commit" in report
+    assert git_sync.notice_reason(report) is None
+    assert (clone / "theirs.txt").read_text() == "theirs\n"
+    assert "mine" not in run(server, "log", "--format=%s", "main")
+
+
 def test_a_remote_commit_is_fast_forwarded(pair):
     server, clone = pair
     other = clone.parent / "other"

@@ -13,7 +13,10 @@ What it will do, per repository, on the branch that is already checked out:
   or an incoming commit touches a file with an uncommitted edit here;
 * when both sides committed, merge the remote in and push, but only when
   `git merge-tree` shows the merge applies cleanly;
-* push commits that exist here and not there, never forced;
+* push commits that exist here and not there, never forced — unless the checkout
+  says `git config hai.push false`, for a repository this box may read but not
+  write (a Forgejo branch its account is not allowed to push): it is then still
+  fetched and merged, and its own commits stay here without a notice;
 * restart each running systemd unit whose code changed after it started
   (`restart_stale`, see machine/sync/README.md), even when the server is asleep.
 
@@ -65,6 +68,12 @@ from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 #: skipped rather than guessed at — a checkout with only a GitHub `origin` is
 #: somebody else's repository that happens to live here.
 REMOTE = "forgejo"
+
+
+def pushes(repo: Path) -> bool:
+    """False when the checkout opted out of publishing (`git config hai.push false`)."""
+    return git(repo, "config", "--bool", "--get", "hai.push", check=False) != "false"
+
 
 #: Substrings of a `sync()` report line that name a condition the owner must
 #: see, mapped to a short, stable slug used in the notice key — never the
@@ -611,6 +620,8 @@ def sync(repo: Path, dry_run: bool = False) -> str:
             return f"{name}: diverged and the merge stopped ({exc}) — needs a person, skipped"
         merged = f"merged {behind} commit(s) from {REMOTE} under {ahead} local, then "
 
+    if not pushes(repo):
+        return f"{name}: {merged}{ahead} local commit(s) kept here (hai.push is false)"
     if dry_run:
         return f"{name}: would push {ahead} commit(s)"
     try:
