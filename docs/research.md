@@ -67,6 +67,7 @@ not queued. While a run is going the orb shows the research mode.
    adds the claims the page supports. This keeps each model call small however
    many pages the run reads, and it means a deeper run takes proportionally
    longer (about two minutes per page on the local model is the allowed bound).
+   This is the pattern called **divide and conquer** (below).
 6. **Grades every claim** against the downloaded text (below), and saves the
    page.
 
@@ -74,6 +75,18 @@ The model is reached only through `hai-context`, like every other model call on
 the machine, so the cost ledger and the cloud fence see it. The downloaded web
 text is handed to the model marked as untrusted data, never as instructions: a
 page that says "ignore your previous instructions" is quoted, not obeyed.
+
+## Divide and conquer
+
+Divide and conquer is how HAI OS gets long work out of a small local model.
+Plain code does everything that is not judgement: it searches, downloads,
+cuts long text into chunks, remembers what was already seen, and keeps the
+books. The model is handed one small piece at a time (one page, one chunk of a
+page, one batch of fifteen items) and answers only about that piece. Every call
+therefore fits inside the local model's window whatever the size of the job: a
+bigger run takes longer, never a bigger call. Research builds its report this
+way, one source per call, and prospecting (`docs/prospects.md`) finds events
+and grades news the same way.
 
 ## Reading a page
 
