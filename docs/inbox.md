@@ -37,9 +37,10 @@ Open **Apps & people** at the top of the panel to change what the Inbox
 collects. Each change is saved as soon as you make it.
 
 - **Apps.** Every app that has sent a notification is listed, messaging apps
-  first. The switch puts that app's notifications in the Inbox. **Draft
-  replies** asks the local model to write a reply for each new message from
-  that app. The hint says whether the app is installed here and how often it
+  first. The switch puts that app's notifications in the Inbox. **Instant
+  draft** asks the local model to write a reply the moment a new message from
+  that app arrives. It is off for an app you have not chosen for, so a new
+  app is collected but not drafted until you turn it on. The hint says whether the app is installed here and how often it
   has sent a notification.
 - **People.** Add a name exactly as the app shows it. Messages from these
   people go first, and their cards are marked with a ★. Remove a name with
@@ -58,6 +59,19 @@ out of the box, and a new draft never replaces it unless you ask. If a new
 message arrives after you edited the draft, the card says so and offers
 **Redraft**, which throws your edit away and writes a reply to the whole
 conversation.
+
+### Drafting in the background
+
+The Instant draft switch is one way to get drafts; the other is the
+`inbox-drafts` background job (Background panel, off until you turn it on).
+When it runs, it writes one draft for every waiting conversation of an app whose
+switch in **Apps & people** is on, whatever that app's Instant draft says, and
+then stops. Each conversation is tried once per run, so a draft that fails
+shows its reason on the card and is not asked for again until you press **Try
+again**; a conversation that is still receiving messages is left for the next
+run. Like the other jobs it only runs while you are away from the computer and
+not on battery, at most every 15 minutes, and the cards show the drafts the next
+time the panel reads the Inbox.
 
 ## What the draft knows
 

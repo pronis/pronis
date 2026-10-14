@@ -152,3 +152,18 @@ trigger = "idle"
 gates = ["afk", "battery"]
 start = "17:00"
 min_interval = "1h"
+
+# The second way to get the Inbox's reply drafts (docs/inbox.md): the cockpit's
+# "Instant draft" switch drafts the moment a message arrives and is off for an app
+# the owner has not chosen for; this drafts every waiting thread of an app ticked in
+# the Inbox menu, whatever that switch says, then exits. Same gates as work-summary:
+# it wakes the local model, so only while he is away and not on battery. No `model`:
+# the script always goes through hai-context's `hai-local`.
+[jobs.inbox-drafts]
+description = "Drafts a reply for every waiting Inbox thread of an app ticked in the Inbox menu, once each, with the local model, whatever the app's Instant draft switch says."
+enabled = false
+repo = "~/Documents/GitHub/hai-os/hai-surface"
+entrypoint = "scripts/inbox_drafts.py"
+trigger = "idle"
+gates = ["afk", "battery"]
+min_interval = "15m"
