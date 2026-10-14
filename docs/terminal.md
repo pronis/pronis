@@ -161,13 +161,18 @@ itself deletes a session 30 days after it was last used, unless
 The bin at the right of a session deletes it. The first click arms it and
 the button reads "delete?"; a second click within three seconds moves the
 session's log, and the logs of any subagents it started, to the desktop
-Trash. Nothing is erased: the file manager's Trash can restore it. A session
-still open in a tab keeps writing, so close the tab before deleting it.
+Trash. Nothing is erased: the file manager's Trash can restore it. A Claude
+Code session open in a cockpit tab keeps writing to its log, so its bin is
+greyed out until that tab is closed.
 
 The **▶** beside the bin opens a new terminal tab in the session's own
 directory and resumes that conversation (Claude Code by its id, oh-my-pi by its
 file). A session from a directory outside your home starts in your home
-instead, and Claude Code will not find it there.
+instead, and Claude Code will not find it there. When the session is already
+open in a tab, the button reads **↗** instead and takes you to that tab rather
+than resuming the conversation a second time. Only Claude Code tabs report
+which conversation they hold, so an oh-my-pi session open in a tab still shows
+**▶** and its bin.
 
 ## When it looks wrong
 
