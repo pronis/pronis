@@ -76,11 +76,14 @@ gates = []
 # Prospecting (docs/prospects.md): three jobs that write into the vault's
 # `Prospects/` folder and the Morning page's suggestions, steered by the notes in
 # `Prospects/Profile/`. `model` is the tier each runs on (tiers.toml), picked in
-# the Background panel and handed over as HAI_JOB_MODEL. The two browsing jobs
-# need a `claude` tier; the news grader runs on `ctx-local` or a `claude` tier (a
-# job is the scheduler to hai-context, which refuses it every cloud `ctx-*` tier).
+# the Background panel and handed over as HAI_JOB_MODEL. Only prospect-web still
+# browses and needs a `claude` tier (chunk E folds it into prospect-news); the
+# event and news jobs run on `ctx-local` (a job is the scheduler to hai-context,
+# which refuses it every cloud `ctx-*` tier).
 #
 # Events worth his time, for the Morning page to suggest (cyberspace's Event Radar).
+# Plain code fetches the source list and the model reads one chunk at a time, about
+# 72 s a chunk on ctx-local, so a run takes minutes to a quarter hour.
 [jobs.prospect-event]
 description = "Weekly, finds events worth your time and leaves them as suggestions on the Morning page, learning from the ones you accepted or refused."
 enabled = false
@@ -89,7 +92,7 @@ entrypoint = "background/prospect_event.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 min_interval = "7d"
-model = "sonnet"
+model = "ctx-local"
 
 # The day's reading out of RSS, graded, the best clipped into Prospects/News.
 [jobs.prospect-news]
