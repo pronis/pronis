@@ -19,8 +19,14 @@ from trust import Dial, budget_for  # noqa: E402
 def test_dry_run_trust_flag_prints_the_dials_own_approval_bars(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    cargo = bin_dir / "cargo"  # as the Rust test below: the box's own toolchain is not this test's
+    cargo.write_text("#!/bin/sh\necho cargo 1.94.1\n")
+    cargo.chmod(0o755)
     env = dict(os.environ)
     env["HOME"] = str(home)
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
     # See test_install.py's `box` fixture: HOME alone does not redirect the
     # engine config, OpenJarvis prefers $OPENJARVIS_HOME/$XDG_DATA_HOME.
     env.pop("XDG_DATA_HOME", None)

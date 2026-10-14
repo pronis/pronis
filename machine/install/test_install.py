@@ -55,6 +55,10 @@ def box(tmp_path: Path) -> dict:
     stub(bin_dir, "uv", f'echo "uv $*" >> {calls}\n'
                         '[ "${1:-}" = "--version" ] && echo "uv 0.0.0-stub"\nexit 0')
     stub(bin_dir, "systemctl", f'echo "systemctl $*" >> {calls}\nexit 0')
+    # install.sh refuses a box without cargo (step 3 builds the engine's Rust
+    # extension); the fake box must not depend on the real one's toolchain, which
+    # rustup leaves off PATH under ~/.cargo/bin, where the fake HOME cannot see it.
+    stub(bin_dir, "cargo", 'echo "cargo 1.94.1-stub"\nexit 0')
     env = dict(os.environ)
     env.update(
         HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", HAI_REPOS=str(tmp_path / "repos"),
