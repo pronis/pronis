@@ -3,7 +3,7 @@
 Proposals only. `proposals/SOUL.md` is the constitution (ordered priorities,
 principal hierarchy owner > trusted > unknown, voice) and `proposals/USER.md`
 the user model; both are drafted from the owner's global `~/.claude/CLAUDE.md`
-("Partnership" + "Core Principles" → SOUL, "Who You Work With" → USER). Both were installed on 2026-09-14 on the owner's say, by pointing the live
+(`SOUL_SECTIONS`, today "How you work" + "Go to the bottom of things" → SOUL, "Who You Work With" → USER). Both were installed on 2026-09-14 on the owner's say, by pointing the live
 `[memory_files]` at *these* files rather than copying them under
 `~/.openjarvis/` — so a change to the constitution stays a diff on `main`
 instead of an untracked edit nobody can review. From here an eval regression

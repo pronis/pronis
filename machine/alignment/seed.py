@@ -29,6 +29,9 @@ VOICE_SKILL_DISPLAY = "~/.claude/skills/personal-writing-style/SKILL.md"
 #: the AI writes: the owner's own devices, the skill's next section, are kept
 #: when editing his notes but never produced (skill rewrite, 2026-10-02).
 VOICE_SECTION = "What the AI writes"
+#: The CLAUDE.md sections SOUL.md is seeded from, in order. Renamed from
+#: "Partnership" and "Core Principles" when that file was restructured.
+SOUL_SECTIONS = ("How you work", "Go to the bottom of things")
 
 
 @dataclass(frozen=True)
@@ -88,9 +91,8 @@ def seed_user_addendum(claude_md: Path = CLAUDE_MD) -> str:
 
 
 def seed_soul_addendum(claude_md: Path = CLAUDE_MD) -> str:
-    """SOUL.md addendum: "Partnership" and "Core Principles", quoted in order."""
-    quotes = extract_section(claude_md, CLAUDE_MD_DISPLAY, "Partnership")
-    quotes += extract_section(claude_md, CLAUDE_MD_DISPLAY, "Core Principles")
+    """SOUL.md addendum: the `SOUL_SECTIONS` of CLAUDE.md, quoted in order."""
+    quotes = [q for h in SOUL_SECTIONS for q in extract_section(claude_md, CLAUDE_MD_DISPLAY, h)]
     return seed_addendum(CLAUDE_MD_DISPLAY, quotes)
 
 
@@ -106,6 +108,7 @@ __all__ = [
     "VOICE_SKILL",
     "VOICE_SKILL_DISPLAY",
     "VOICE_SECTION",
+    "SOUL_SECTIONS",
     "Quote",
     "extract_section",
     "seed_addendum",

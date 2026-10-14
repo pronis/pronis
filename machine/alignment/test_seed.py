@@ -34,7 +34,7 @@ owner_proposals_only = pytest.mark.skipif(
 
 
 def test_extract_section_cites_source_and_line():
-    quotes = seed.extract_section(seed.CLAUDE_MD, seed.CLAUDE_MD_DISPLAY, "Partnership")
+    quotes = seed.extract_section(seed.CLAUDE_MD, seed.CLAUDE_MD_DISPLAY, seed.SOUL_SECTIONS[0])
     assert quotes
     for quote in quotes:
         assert quote.source == seed.CLAUDE_MD_DISPLAY
