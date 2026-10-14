@@ -49,7 +49,7 @@ Done-check: `./.conductor-check` in hai-hands prints `OK`; the real launcher
 still starts the server, checked by running the launch command with stdin
 closed and seeing it start instead of raising.
 
-### E. hai-surface: the evening reconnect step in the selftest is racy — [ ]
+### E. hai-surface: the evening reconnect step in the selftest is racy — [x] 2ca0bf8 (gate: window leg flaky, peer's 136c979)
 
 `cockpit/selftest.py` around the evening leg's
 `PAGE_SOCKET[0].shutdown(...)` step. `PAGE_SOCKET[0]` is overwritten by every
