@@ -22,6 +22,29 @@ with no Thunderbird too. Asked 2026-10-14.
 
 ## Chunks
 
+### N. The day's work summary as a background job — [ ]
+
+The owner asked (2026-10-14) for the evening Work list's commit summaries to be
+a background job, its frequency and start time set from the Background panel.
+hai-surface c126679 put a 17:00 / hourly gate inside `brief.work`; this replaces
+it.
+
+- `background/runner.py` gains an optional per-job `start = "HH:MM"`: before
+  that local time the job is skipped with its own reason, like `min_interval`.
+  The Background panel (`hai-surface/src/hai_surface/jobs.py`, the cockpit's
+  Background panel) shows and edits it beside `min_interval`.
+- `[jobs.work-summary]` in `background/jobs.toml`: repo hai-surface (so its
+  `.venv` runs it), an entrypoint calling `brief.work`, `start = "17:00"`,
+  `min_interval = "1h"`, `model = "ctx-local"` only if the runner's model pick
+  can reach it, enabled.
+- The page's `work.read` answers from `brief.work_cached` and never calls the
+  model; the hour gate and `HAI_WORK_*` settings come out of `brief.py` and its
+  README paragraph.
+
+Done: runner test for `start` that fails before; gate passes in both repos;
+the job run once by hand and its summaries seen in the cache; panel screenshot
+with the start field looked at; surface restarted.
+
 ### M. HAI OS calendars — [ ]
 
 Files: hai-surface `src/hai_surface/agenda.py` (or a new `calendars.py` it calls),
