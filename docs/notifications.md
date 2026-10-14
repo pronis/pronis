@@ -13,7 +13,7 @@ show them, and `window/hai_window.py` draws the popup cards.
 
 | Where | What it shows | How long |
 | --- | --- | --- |
-| **A popup card** next to the orb or the cockpit | the application, the title and the text; one an application sends again with the same text replaces its card rather than adding a second. Never for a quiet notification (see below) | 12 seconds from the latest send, or until you click it |
+| **A popup card** next to the orb or the cockpit | the application, the title and the text; one an application sends again with the same text replaces its card rather than adding a second. Never for a quiet notification (see below) | 12 seconds from the latest send, or until you click it; a right click puts it away without opening anything |
 | **The Activity panel** | every notification on one line, quiet ones included: the minute, a coloured icon for the kind of sender (hover over it for the application's name), then as much of the text as the panel's width allows (click a line for all of it, double-click it to open where it came from); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
 | **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours that you have not seen, quiet ones left out | until you have seen it (its Activity line turns dim), a more important one arrives, or twelve hours pass; then the next one down takes its place |
 | **The orange line** under the small orb | the most important notification you have not seen yet, quiet ones left out | until you open the cockpit, or click it |
@@ -69,7 +69,8 @@ Favorites list cannot be used for this: the bridge that connects WhatsApp
 ignores it, so a favourite chat there changes nothing here.
 
 **Do not disturb** is the bell button in the cockpit's header, next to the
-music button. Click it and it lights amber with a line through the bell:
+music button, and on the small orb, in the ring's bottom-left corner: there it
+shows while the pointer is over the orb, and stays shown while it is on. Click it and it lights amber with a line through the bell:
 nothing pops up and nothing takes the orange line, while Activity and the
 Messages dot keep updating. It stays on until you click it again. The box keeps
 the setting, not the page, so it survives a reload of the page and a restart,
