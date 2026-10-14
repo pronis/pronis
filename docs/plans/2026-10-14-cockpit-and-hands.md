@@ -31,7 +31,7 @@ lands. This file is deleted once every chunk has landed.
 
 ## Chunks
 
-### H. hai-hands: two safety gaps (repo `hai-os/hai-hands`) — [ ]
+### H. hai-hands: two safety gaps (repo `hai-os/hai-hands`) — [x] 014a041, 8bf1e58, ad2ab21
 
 1. Block KRunner and Plasma's shell, which run commands typed into a text field.
    Add their Wayland app ids and X11 classes to `BLOCKED_CLASSES` in
