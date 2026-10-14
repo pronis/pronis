@@ -86,8 +86,17 @@ Done-check: the cockpit leg passes three runs in a row.
    `proton`. A `HAI_MAIL_APPS` setting replaces it, the same way
    `HAI_MESSAGING_APPS` does. Unit test per app plus one for the setting.
 
-Docs: `hai-os/docs/notifications.md` (which notifications pop up, and how to
-make a group pop up) and `hai-os/docs/messaging.md`.
+A quiet notification (group, mail, or anything under do not disturb) gets no
+popup card, no orange line under the orb, and no orange line at the top of the
+cockpit (`showTopNotice`); the owner restated this for mail on 2026-10-14.
+
+Docs: `hai-os/docs/notifications.md`, which is the page the Activity panel's
+"?" opens (`library.py` entry `notifications`, `panels=("activity",)`), so the
+owner reads it there. It must say, in the "Where a notification appears" table
+and the orange-line section: group chats and mail are quiet and why; how to make
+a group pop up (Messages, the room's menu, Notifications, All Messages); what do
+not disturb does and where its button is; and the `HAI_MAIL_APPS` setting.
+Also `hai-os/docs/messaging.md` for the group rule.
 Done-check: unit tests for the quiet decision (direct, group, group with an
 "All Messages" rule, muted) and the do-not-disturb state. A selftest step sends a
 quiet notice and checks that no toast is posted while the Activity row appears,
