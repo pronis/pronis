@@ -12,9 +12,11 @@ Syncthing keeps only the per-box state that has no history.
 and on the branch each one already has checked out:
 
 1. fetches from the `forgejo` remote;
-2. fast-forwards to the remote when the worktree has no modified tracked file
-   and no git operation is in progress;
-3. pushes commits that exist here and not there.
+2. fast-forwards to the remote, unless a git operation is in progress or an
+   incoming commit touches a file with an uncommitted edit here;
+3. merges the remote in when both sides committed, but only when
+   `git merge-tree` shows the merge applies cleanly;
+4. pushes commits that exist here and not there.
 
 Before that, it clones each repository in `CLONED` that has no directory
 beside the composition root yet, from the same server as hai-os. Today that is
@@ -24,12 +26,18 @@ repository existed gains it on the next tick rather than by hand.
 It clones only into a path that does not exist, and a server without the
 repository is a quiet report line rather than a notice.
 
-It never commits, never merges anything that is not a fast-forward, never
-rebases, resets, stashes, or forces a push. Every case it cannot handle safely
-— a divergence, a dirty worktree, an index another process holds — is reported
-and skipped, and a skip is not a failure. The rule behind all of it: an
-unattended process may move work between machines, but it may not decide
-anything about it.
+It never resolves a conflict, rebases, resets, stashes, or forces a push. A
+conflict is the only case that needs a person: an incoming commit that touches
+a file edited here, or a divergence whose merge would not apply cleanly. The
+repository is left exactly as it was and a critical notice goes out at once.
+A clean merge of a divergence sends one low-urgency notice, so you know your
+boxes had diverged. Conditions that usually clear by themselves (the server
+asleep, a rejected push, a failed fetch, an index another process holds) are
+notified only if they last more than an hour, then every few hours while they
+persist (DECISIONS D.86).
+
+The merge is a merge commit rather than a rebase, so local commits keep the
+hashes that commit messages and notes may already cite.
 
 Two details worth knowing before changing it. It only ever touches the current
 branch, because `EvolveJarvis` keeps `main` tracking the OpenJarvis upstream

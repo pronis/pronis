@@ -9,22 +9,25 @@ replaces it. Syncthing keeps the per-box state that has no history.
 What it will do, per repository, on the branch that is already checked out:
 
 * fetch from the `forgejo` remote;
-* fast-forward the branch to the remote, but only when the worktree has no
-  modified tracked file and no operation is in progress;
+* fast-forward the branch to the remote, unless an operation is in progress
+  or an incoming commit touches a file with an uncommitted edit here;
+* when both sides committed, merge the remote in and push, but only when
+  `git merge-tree` shows the merge applies cleanly;
 * push commits that exist here and not there, never forced;
 * restart each running systemd unit whose code changed after it started
   (`restart_stale`, see machine/sync/README.md), even when the server is asleep.
 
 What it will never do, because an unattended process doing any of it is how
-work disappears: commit, merge non-trivially, rebase, reset, checkout a
-different branch, stash, or force a push. Anything it cannot do safely it
-reports and skips, and a skip is not a failure — but a skip that keeps
-repeating is a condition the owner must hear about (T12, see
-`machine/notify.py`): most of `sync()`'s report lines are routine (level,
-fast-forwarded, pushed) and never notify; the rest name a stuck condition —
-diverged, dirty, busy, an unreachable or rejecting remote — and go through
-`notify.notice()`, which speaks once when the condition starts and again
-every few hours while it persists, never on every 15-minute tick.
+work disappears: resolve a conflict, rebase, reset, checkout a different
+branch, stash, or force a push. A conflict — an incoming change to a file
+edited here, or a merge that would not apply cleanly — is the one case that
+needs a person: it is left untouched and notified at once. Every other skip is
+routine or clears by itself, and is heard about only if it keeps repeating
+(T12, see `machine/notify.py`): a server asleep, a rejected push, a fetch that
+failed or an operation in progress goes through `notify.notice()` with an hour
+of grace, then every few hours while it persists, never on every 15-minute
+tick. A clean merge of a divergence is one low-urgency notice, so the owner
+knows his boxes had diverged.
 
 `EvolveJarvis` is why this only ever touches the current branch: `main` there
 tracks the OpenJarvis upstream and the box works on `evolve`. A sync that
@@ -72,18 +75,26 @@ REMOTE = "forgejo"
 #: matched here (level, fast-forwarded, pushed, no remote, a dry-run
 #: "would ...") is routine and never notifies.
 NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
-    ("worktree has changes", "dirty"),
+    ("needs a person", "conflict"),
+    # git refusing a pull over an untracked file the incoming commits add.
+    ("would be overwritten", "conflict"),
     ("rebase is in progress", "busy"),
     ("merge is in progress", "busy"),
     ("cherry-pick is in progress", "busy"),
     ("holds the index", "busy"),
-    ("diverged", "diverged"),
     ("fetch failed", "fetch-failed"),
     ("push failed", "push-failed"),
     ("detached HEAD", "detached"),
     ("restart failed", "restart-failed"),
     ("dependencies not synced", "deps-failed"),
 )
+
+
+#: Conditions that usually clear by themselves within a tick or two — a
+#: server asleep, a push racing the other box, a person mid-operation — are
+#: heard only when they outlast this; a conflict is heard at once.
+TRANSIENT = {"busy", "fetch-failed", "push-failed"}
+GRACE_S = 3600.0
 
 
 def notice_reason(report: str) -> str | None:
@@ -514,14 +525,11 @@ def busy(repo: Path) -> str | None:
     return None
 
 
-def dirty(repo: Path) -> bool:
-    """Whether a tracked file differs from HEAD.
-
-    Untracked and ignored files do not count: these checkouts are full of them
-    by design — virtualenvs, model output, the per-box files Syncthing carries
-    — and none of them is touched by a fast-forward.
-    """
-    return bool(git(repo, "status", "--porcelain", "--untracked-files=no"))
+def changed(repo: Path, *span: str) -> set[str]:
+    """Tracked paths that differ between the two commits of `span`, or, with
+    no span, between HEAD and the worktree (an uncommitted edit)."""
+    out = git(repo, "diff", "--name-only", *(span or ("HEAD",)))
+    return set(out.splitlines())
 
 
 def sync(repo: Path, dry_run: bool = False) -> str:
@@ -547,28 +555,57 @@ def sync(repo: Path, dry_run: bool = False) -> str:
     behind = git(repo, "rev-list", "--count", f"{branch}..{REMOTE}/{branch}")
     ahead = git(repo, "rev-list", "--count", f"{REMOTE}/{branch}..{branch}")
 
-    if behind != "0" and ahead != "0":
-        return (f"{name}: diverged, {ahead} here and {behind} there — "
-                f"needs a person, skipped")
-
+    merged = ""
     if behind != "0":
         reason = busy(repo)
         if reason:
             return f"{name}: {behind} behind but {reason}, skipped"
-        if dirty(repo):
-            return f"{name}: {behind} behind but the worktree has changes, skipped"
+        # An uncommitted edit only blocks the pull when an incoming commit
+        # touches the same file; anywhere else git carries it across untouched.
+        base = git(repo, "merge-base", branch, f"{REMOTE}/{branch}")
+        clash = sorted(changed(repo) & changed(repo, base, f"{REMOTE}/{branch}"))
+        if clash:
+            return (f"{name}: {behind} behind and uncommitted edits to "
+                    f"{', '.join(clash)} conflict with them — needs a person, skipped")
+        if ahead == "0":
+            if dry_run:
+                return f"{name}: would fast-forward {behind} commit(s)"
+            git(repo, "merge", "--ff-only", "--quiet", f"{REMOTE}/{branch}")
+            return f"{name}: fast-forwarded {behind} commit(s) to {remote[:7]}"
+        # Both sides committed. merge-tree answers whether a merge would
+        # conflict without touching the worktree or the index, so a conflict
+        # is handed back with nothing to undo.
+        trial = subprocess.run(
+            ["git", "-C", str(repo), "merge-tree", "--write-tree", "--name-only",
+             "--no-messages", branch, f"{REMOTE}/{branch}"],
+            capture_output=True, text=True, timeout=TIMEOUT, check=False,
+        )
+        if trial.returncode == 1:
+            files = ", ".join(trial.stdout.splitlines()[1:]) or "unknown files"
+            return (f"{name}: diverged, {ahead} here and {behind} there, and the "
+                    f"merge conflicts in {files} — needs a person, skipped")
+        if trial.returncode != 0:
+            raise GitError(f"git merge-tree: {trial.stderr.strip() or trial.returncode}")
         if dry_run:
-            return f"{name}: would fast-forward {behind} commit(s)"
-        git(repo, "merge", "--ff-only", "--quiet", f"{REMOTE}/{branch}")
-        return f"{name}: fast-forwarded {behind} commit(s) to {remote[:7]}"
+            return f"{name}: would merge {behind} commit(s) and push {ahead}"
+        # A merge, not a rebase: the local commits keep their hashes, which
+        # commit messages and notes on this box may already cite.
+        try:
+            git(repo, "merge", "--no-edit", "--quiet", f"{REMOTE}/{branch}")
+        except (GitError, subprocess.TimeoutExpired) as exc:
+            # A hook or an untracked file stopped what merge-tree called clean;
+            # never leave a half-merge behind for the next tick to trip on.
+            git(repo, "merge", "--abort", check=False)
+            return f"{name}: diverged and the merge stopped ({exc}) — needs a person, skipped"
+        merged = f"merged {behind} commit(s) from {REMOTE} under {ahead} local, then "
 
     if dry_run:
         return f"{name}: would push {ahead} commit(s)"
     try:
         git(repo, "push", REMOTE, branch)
     except (GitError, subprocess.TimeoutExpired) as exc:
-        return f"{name}: push failed ({exc}), skipped"
-    return f"{name}: pushed {ahead} commit(s)"
+        return f"{name}: {merged}push failed ({exc}), skipped"
+    return f"{name}: {merged}pushed {ahead} commit(s)"
 
 
 def server_answers(repo: Path, timeout: float = 5.0) -> bool:
@@ -611,7 +648,8 @@ def main(argv: list[str] | None = None) -> int:
         line = f"{REMOTE} is not answering — the server is probably asleep; nothing synced"
         print(line, flush=True)
         if not args.dry_run:
-            notify.notice("git_sync:_server:asleep", "git sync: remote unreachable", line)
+            notify.notice("git_sync:_server:asleep", "git sync: remote unreachable", line,
+                          grace_s=GRACE_S)
     else:
         synced = True
         for report in clone_missing(args.root, dry_run=args.dry_run):
@@ -637,13 +675,24 @@ def main(argv: list[str] | None = None) -> int:
     # line starts with the repository or unit it is about.
     active_keys: set[str] = set()
     for report in reports:
+        name = report.split(":", 1)[0]
+        if ": merged " in report:
+            # Handled, nothing to act on, but the owner should know his two
+            # boxes had diverged: a one-off, not a condition to escalate.
+            try:
+                notify.send(f"git sync: {name} merged", report, "low")
+            except Exception as exc:  # noqa: BLE001 - a lost notice must not stop the sync
+                print(f"{name}: merge notice not sent ({exc})", flush=True)
         reason = notice_reason(report)
         if reason is None:
             continue
-        name = report.split(":", 1)[0]
         key = f"git_sync:{name}:{reason}"
         active_keys.add(key)
-        notify.notice(key, f"git sync: {name} needs a look", report)
+        if reason == "conflict":
+            notify.notice(key, f"git sync: {name} needs you", report, urgency="critical")
+        else:
+            notify.notice(key, f"git sync: {name} needs a look", report,
+                          grace_s=GRACE_S if reason in TRANSIENT else 0.0)
     # Only a full pass has seen every condition, so only it may call the rest resolved.
     if synced:
         notify.clear_resolved(active_keys, prefix="git_sync:")

@@ -77,21 +77,45 @@ def test_a_remote_commit_is_fast_forwarded(pair):
     assert (clone / "file.txt").read_text() == "three\n"
 
 
-def test_a_dirty_worktree_is_never_fast_forwarded_over(pair):
-    """The case that would destroy work: uncommitted edits here, new commits
-    there. The edit must survive and the sync must decline."""
+def push_from_other(pair, name: str, text: str, message: str) -> None:
+    """Commit `name` in a second clone and push it, as the other box would."""
     server, clone = pair
     other = clone.parent / "other"
-    run(clone.parent, "clone", "--quiet", str(server), str(other))
-    run(other, "config", "user.email", "t@example.invalid")
-    run(other, "config", "user.name", "Test")
-    commit(other, "theirs\n", "theirs")
+    if not other.exists():
+        run(clone.parent, "clone", "--quiet", str(server), str(other))
+        run(other, "config", "user.email", "t@example.invalid")
+        run(other, "config", "user.name", "Test")
+    run(other, "pull", "--quiet", "--ff-only")
+    (other / name).write_text(text)
+    run(other, "add", name)
+    run(other, "commit", "--quiet", "-m", message)
     run(other, "push", "--quiet", "origin", "main")
+
+
+def test_a_dirty_worktree_is_never_fast_forwarded_over(pair):
+    """The case that would destroy work: uncommitted edits here, new commits
+    there to the same file. The edit must survive and a person must be asked."""
+    _, clone = pair
+    push_from_other(pair, "file.txt", "theirs\n", "theirs")
 
     (clone / "file.txt").write_text("mine, not committed\n")
     report = git_sync.sync(clone)
-    assert "skipped" in report and "worktree has changes" in report
+    assert "needs a person" in report and "file.txt" in report
     assert (clone / "file.txt").read_text() == "mine, not committed\n"
+    assert git_sync.notice_reason(report) == "conflict"
+
+
+def test_an_edit_to_another_file_does_not_block_a_fast_forward(pair):
+    """The 2026-10-14 case: hai-surface sat 7 commits behind over a CSS edit
+    none of them touched. The pull goes through and the edit rides along."""
+    server, clone = pair
+    push_from_other(pair, "other.txt", "new\n", "other file")
+
+    (clone / "file.txt").write_text("mine, not committed\n")
+    assert "fast-forwarded 1 commit" in git_sync.sync(clone)
+    assert (clone / "file.txt").read_text() == "mine, not committed\n"
+    assert (clone / "other.txt").read_text() == "new\n"
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
 
 def test_untracked_files_do_not_block_a_fast_forward(pair):
@@ -110,23 +134,81 @@ def test_untracked_files_do_not_block_a_fast_forward(pair):
     assert (clone / "local.env").exists()
 
 
-def test_divergence_is_handed_back_not_merged(pair):
-    """Both sides committed. Anything automatic here — a merge, a rebase, a
-    force — is a decision an unattended process must not make."""
+def test_a_conflicting_divergence_is_handed_back_untouched(pair):
+    """Both sides changed the same lines: the one decision an unattended
+    process must not make. Nothing moves — not HEAD, not the worktree, not
+    the index — and a person is asked."""
     server, clone = pair
-    other = clone.parent / "other"
-    run(clone.parent, "clone", "--quiet", str(server), str(other))
-    run(other, "config", "user.email", "t@example.invalid")
-    run(other, "config", "user.name", "Test")
-    commit(other, "theirs\n", "theirs")
-    run(other, "push", "--quiet", "origin", "main")
+    push_from_other(pair, "file.txt", "theirs\n", "theirs")
     commit(clone, "mine\n", "mine")
 
     before = run(clone, "rev-parse", "HEAD")
     report = git_sync.sync(clone)
-    assert "diverged" in report and "needs a person" in report
+    assert "diverged" in report and "needs a person" in report and "file.txt" in report
+    assert git_sync.notice_reason(report) == "conflict"
     assert run(clone, "rev-parse", "HEAD") == before
+    assert run(clone, "status", "--porcelain", "--untracked-files=no") == ""
     assert run(server, "rev-parse", "main") != before
+
+
+def test_a_clean_divergence_is_merged_and_pushed(pair):
+    """The 2026-10-12 case: each box committed to different files. The merge
+    keeps the local commit's hash, and the server ends up with both sides."""
+    server, clone = pair
+    push_from_other(pair, "other.txt", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine")
+    mine = run(clone, "rev-parse", "HEAD")
+
+    report = git_sync.sync(clone)
+    assert "merged 1 commit(s)" in report and "pushed" in report, report
+    assert git_sync.notice_reason(report) is None
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+    run(clone, "merge-base", "--is-ancestor", mine, "HEAD")
+    assert (clone / "file.txt").read_text() == "mine\n"
+    assert (clone / "other.txt").read_text() == "theirs\n"
+
+
+def test_a_clean_divergence_merges_past_an_unrelated_edit(pair):
+    """Diverged and dirty at once: the edit is in a file neither side's
+    commits touch, so the merge goes through and leaves it as it was."""
+    server, clone = pair
+    push_from_other(pair, "other.txt", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine")
+    (clone / "third.txt").write_text("tracked\n")
+    run(clone, "add", "third.txt")
+    run(clone, "commit", "--quiet", "-m", "third")
+    (clone / "third.txt").write_text("edited, not committed\n")
+
+    assert "merged" in git_sync.sync(clone)
+    assert (clone / "third.txt").read_text() == "edited, not committed\n"
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+
+
+def test_a_merge_stopped_by_a_hook_leaves_no_half_merge(pair):
+    """merge-tree said clean but the real merge failed: the repository goes
+    back to where it was, never to a MERGE_HEAD the next tick trips on."""
+    _, clone = pair
+    push_from_other(pair, "other.txt", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine")
+    hook = clone / ".git" / "hooks" / "pre-merge-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+
+    before = run(clone, "rev-parse", "HEAD")
+    report = git_sync.sync(clone)
+    assert "merge stopped" in report and git_sync.notice_reason(report) == "conflict"
+    assert run(clone, "rev-parse", "HEAD") == before
+    assert not (clone / ".git" / "MERGE_HEAD").exists()
+    assert run(clone, "status", "--porcelain", "--untracked-files=no") == ""
+
+
+def test_dry_run_never_merges(pair):
+    _, clone = pair
+    push_from_other(pair, "other.txt", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine")
+    before = run(clone, "rev-parse", "HEAD")
+    assert "would merge 1 commit(s) and push 1" in git_sync.sync(clone, dry_run=True)
+    assert run(clone, "rev-parse", "HEAD") == before
 
 
 def test_an_index_lock_stops_it(pair):
@@ -160,17 +242,20 @@ def test_dry_run_changes_nothing(pair):
 
 
 def test_notice_reason_classifies_report_lines():
-    """Routine lines (level, fast-forwarded, pushed, no remote, a dry-run
-    'would ...') never match; the rest name the stuck conditions T12 named:
-    dirty, busy (rebase/merge/cherry-pick/index lock), diverged, a failed
-    fetch or push, and a detached HEAD."""
+    """Routine lines (level, fast-forwarded, merged, pushed, no remote, a
+    dry-run 'would ...') never match; the rest name a stuck condition: a
+    conflict, busy (rebase/merge/cherry-pick/index lock), a failed fetch or
+    push, and a detached HEAD."""
     cases = {
-        "x: 5 behind but the worktree has changes, skipped": "dirty",
+        "x: 5 behind and uncommitted edits to a.py conflict with them — needs a person, skipped": "conflict",
         "x: 5 behind but a rebase is in progress, skipped": "busy",
         "x: 5 behind but a merge is in progress, skipped": "busy",
         "x: 5 behind but a cherry-pick is in progress, skipped": "busy",
         "x: 5 behind but another git process holds the index, skipped": "busy",
-        "x: diverged, 1 here and 2 there — needs a person, skipped": "diverged",
+        "x: diverged, 1 here and 2 there, and the merge conflicts in a.py — needs a person, skipped": "conflict",
+        "x: merged 2 commit(s) from forgejo under 1 local, then pushed 1 commit(s)": None,
+        "x: merged 2 commit(s) from forgejo under 1 local, then push failed (boom), skipped": "push-failed",
+        "x: git merge --ff-only: error: The following untracked working tree files would be overwritten by merge": "conflict",
         "x: fetch failed (boom), skipped": "fetch-failed",
         "x: push failed (boom), skipped": "push-failed",
         "x: detached HEAD, skipped": "detached",
@@ -188,7 +273,7 @@ def test_notice_reason_classifies_report_lines():
 
 def _dirty_and_behind(pair, run_, commit_) -> None:
     """Push a commit from a second clone, then leave `clone`'s worktree dirty
-    — the exact T12 shape: behind, and unable to fast-forward over the edit."""
+    on the same file: behind, and unable to fast-forward over the edit."""
     server, clone = pair
     other = clone.parent / "other"
     run_(clone.parent, "clone", "--quiet", str(server), str(other))
@@ -211,10 +296,48 @@ def test_main_notifies_once_for_a_notice_worthy_repo(pair, monkeypatch):
     )
 
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert notified == [f"git_sync:{clone.name}:dirty"]
+    assert notified == [f"git_sync:{clone.name}:conflict"]
     # The still-active key is passed through to housekeeping so a later,
     # genuinely resolved tick is what prunes it — not this one.
-    assert cleared == [{f"git_sync:{clone.name}:dirty"}]
+    assert cleared == [{f"git_sync:{clone.name}:conflict"}]
+
+
+def test_main_tells_the_owner_once_about_a_merge_it_handled(pair, monkeypatch):
+    """A clean merge is no condition to escalate, but the owner hears that his
+    boxes diverged: one low-urgency notice, and nothing kept in notice state."""
+    _, clone = pair
+    push_from_other(pair, "other.txt", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine")
+
+    sent: list[tuple] = []
+    notified: list[str] = []
+    monkeypatch.setattr(git_sync.notify, "send", lambda *a: sent.append(a))
+    monkeypatch.setattr(git_sync.notify, "notice", lambda key, *a, **kw: notified.append(key))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda active, **kw: None)
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert len(sent) == 1 and sent[0][2] == "low" and "merged" in sent[0][1]
+    assert notified == []
+
+
+def test_main_gives_a_transient_condition_its_grace_and_a_conflict_none(pair, monkeypatch):
+    """An index lock is someone mid-commit and clears by itself; a conflict
+    does not. The first waits out GRACE_S, the second is critical at once."""
+    _, clone = pair
+    push_from_other(pair, "file.txt", "theirs\n", "theirs")
+    (clone / ".git" / "index.lock").write_text("")
+
+    calls: list[tuple[str, dict]] = []
+    monkeypatch.setattr(git_sync.notify, "notice", lambda key, *a, **kw: calls.append((key, kw)))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda active, **kw: None)
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert calls == [(f"git_sync:{clone.name}:busy", {"grace_s": git_sync.GRACE_S})]
+
+    (clone / ".git" / "index.lock").unlink()
+    (clone / "file.txt").write_text("mine, not committed\n")
+    calls.clear()
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert calls == [(f"git_sync:{clone.name}:conflict", {"urgency": "critical"})]
 
 
 def test_main_does_not_notify_for_a_routine_sync(pair, monkeypatch):
@@ -228,9 +351,9 @@ def test_main_does_not_notify_for_a_routine_sync(pair, monkeypatch):
 
 
 def test_dry_run_never_calls_notify_even_when_dirty_and_behind(pair, monkeypatch):
-    """sync() still reports 'worktree has changes' under --dry-run (the dirty
-    check runs before the dry-run branch) — main() must not let that reach
-    notify regardless, so checking on it by hand never fires a notice."""
+    """sync() still reports a conflict under --dry-run (the conflict check
+    runs before the dry-run branch) — main() must not let that reach notify
+    regardless, so checking on it by hand never fires a notice."""
     _, clone = pair
     _dirty_and_behind(pair, run, commit)
 

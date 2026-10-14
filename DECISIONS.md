@@ -4574,3 +4574,38 @@ folder of Obsidian clippings, a link from the clock to it and to Focus point and
 a Reddit dig, cyberspace's preferences reused, Sonnet overseeing events, a model
 picker on each job, suggestions he accepts or refuses. The three-job split, the
 store, the trial rule for feeds and the vault layout are Claude's.
+
+## D.86 — git_sync merges a clean divergence itself and asks a person only for a conflict
+
+**Date:** 2026-10-14
+
+**What happened.** On 2026-10-12 both of the owner's boxes committed to
+`hai-surface`: one pushed a translate fix while the other committed seven
+cockpit and window changes, touching different files. The second box's
+`git_sync` reported "diverged, needs a person" and skipped, so the resume and
+delete buttons documented in `docs/terminal.md` never reached the first. Once
+they were pushed by hand, the first box sat seven commits behind over a CSS
+edit none of them touched, skipped as "worktree has changes". Both stops guarded against nothing: git could have done
+both safely.
+
+**What is decided.** `git_sync` handles everything except a real conflict:
+
+- behind with uncommitted edits: it fast-forwards unless an incoming commit
+  touches one of the edited files;
+- diverged: `git merge-tree --write-tree` predicts the merge without touching
+  the worktree or the index; a clean result is merged for real and pushed,
+  a conflicting one is left untouched;
+- a conflict is a critical notice at once; a clean merge is one low-urgency
+  notice; a sleeping server, a rejected push, a failed fetch or a busy index
+  gets an hour of grace (`notify.notice(grace_s=)`) before anyone hears of it.
+
+**Merge, not rebase.** A rebase keeps history linear but rewrites the local
+commits' hashes, and this repo's commit messages and agent notes cite hashes
+("wrap the lines fe6330f, 9227d8c…"). A merge commit keeps every hash valid.
+
+**What it costs.** A merge commit in history each time the boxes diverge.
+The timer now writes commits (merges) under the box's git identity, which it
+never did before. A merge that applies cleanly can still break the code
+semantically; the restart step then runs the merged code, as it would after
+a person's clean merge.
+
