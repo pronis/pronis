@@ -73,13 +73,12 @@ entrypoint = "background/stores.py"
 trigger = "idle"
 gates = []
 
-# Prospecting (docs/prospects.md): three jobs that write into the vault's
+# Prospecting (docs/prospects.md): two jobs that write into the vault's
 # `Prospects/` folder and the Morning page's suggestions, steered by the notes in
 # `Prospects/Profile/`. `model` is the tier each runs on (tiers.toml), picked in
-# the Background panel and handed over as HAI_JOB_MODEL. Only prospect-web still
-# browses and needs a `claude` tier (chunk E folds it into prospect-news); the
-# event and news jobs run on `ctx-local` (a job is the scheduler to hai-context,
-# which refuses it every cloud `ctx-*` tier).
+# the Background panel and handed over as HAI_JOB_MODEL. Neither browses: plain code
+# fetches and the model only reads, so both run on `ctx-local` (a job is the scheduler
+# to hai-context, which refuses it every cloud `ctx-*` tier).
 #
 # Events worth his time, for the Morning page to suggest (cyberspace's Event Radar).
 # Plain code fetches the source list and the model reads one chunk at a time, about
@@ -104,17 +103,6 @@ trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 min_interval = "1d"
 model = "ctx-local"
-
-# New feeds for prospect-news to try, and the week's best finds on Reddit and the web.
-[jobs.prospect-web]
-description = "Weekly, finds new feeds for prospect-news to try and the week's best finds on Reddit and the web, clipped into Prospects/Finds."
-enabled = false
-repo = "~/Documents/GitHub/hai-os"
-entrypoint = "background/prospect_web.py"
-trigger = "idle"
-gates = ["afk", "battery", "soft-budget"]
-min_interval = "7d"
-model = "sonnet"
 
 # Episodes the client laptop recorded offline into the server's anneal store (the
 # server wraps; the client never does). One entry serves both boxes: the runner
