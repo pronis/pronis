@@ -39,34 +39,29 @@ present; panel change (if any) tested and screenshotted; gates pass.
 Done: the cause named with its numbers, and either a fix verified the same way
 or the findings written here.
 
-### C. Inbox drafts become a background job, off on the owner's box — [ ]
+### C. Inbox drafts: off by default, and a background job as a second path — [ ]
 
-The owner asked (2026-10-14, 22:45) for the Inbox's reply drafts (hai-surface
-`Gateway._inbox_drafts`, which wakes the local model on every message from a
-chosen app) to be a background job, disabled for him. Messages are still
-collected and shown; only the automatic local-model drafting moves.
+The owner asked (2026-10-14, 22:45) for the Inbox's automatic reply drafts to be
+off by default, with a background job as another way to get them, while a friend's
+immediate drafting stays. He had already switched his apps' drafts off in the
+Inbox menu.
 
-- A per-box overlay `background/jobs.local.toml`, gitignored, like
-  `dream.local.toml` (`hai-surface/src/hai_surface/dreamfile.py`): the runner
-  merges its per-job keys (`enabled`, `gates`, `min_interval`, `start`,
-  `priority`, `model`) over `jobs.toml`, and the Background panel's saves write
-  only the overlay. A toggle on one box then never reaches the other through git.
-  The owner's uncommitted `bridges-update` `enabled = true` moves into his
-  overlay, and the tracked file goes back to HEAD for that line, with the
-  effective setting checked unchanged before and after.
-- `[jobs.inbox-drafts]` in `jobs.toml`, enabled by default (a friend's box keeps
-  drafting), gates `afk` off by default (a friend chose immediate drafts), runs a
-  hai-surface script that drafts every due thread once (`Inbox.next_draft`,
-  `Inbox.draft`, the Messages history as the gateway reads it) and exits.
-  `min_interval` short (5m), so a draft still arrives within minutes.
-- The gateway stops drafting on its own; a draft the owner asks for from the
-  page (`inbox.draft`, `inbox.redraft`) still runs there. The page learns of new
-  drafts on its next inbox read.
-- This box's overlay: `inbox-drafts` disabled.
-- Docs: hai-os `docs/inbox.md` (or wherever the inbox is documented),
-  `docs/dreaming.md`, `background/README.md`.
+- hai-surface `inbox.Inbox._choice`: an app with no choice of the owner's own
+  defaults to drafts off (it was on for every messaging app); an explicit
+  choice in `prefs.json` still wins. Collection (`on`) keeps its default.
+- The gateway's immediate drafting (`Gateway._inbox_drafts`) stays as it is
+  for apps whose drafts are switched on in the menu.
+- `[jobs.inbox-drafts]` in hai-os `background/jobs.toml`, `enabled = false`,
+  gates `afk` and `battery`, `min_interval = "15m"`: a hai-surface script that
+  drafts every waiting thread of a collected app once (`Inbox.next_draft`,
+  `Inbox.draft`, the Messages history as the gateway reads it), whatever the
+  per-app draft switch says, and exits. The page sees the drafts on its next
+  inbox read.
+- Docs: where the Inbox is documented (hai-os `docs/inbox.md`), the job in
+  `docs/dreaming.md` and `background/README.md`. Name in the commit that a friend's
+  apps without an explicit choice stop drafting until he switches them on.
 
-Done: runner test for the overlay merge (fails before); a test that the
-gateway no longer drafts on a notification; the job's script run once by hand
-against a test inbox dir; panel save lands in the overlay; both suites and the
-hai-surface gate pass; on this box the job shows disabled in the panel.
+Done: a test that an unset messaging app no longer drafts (fails before); a
+test that an explicit draft choice still drafts; the job's script run once by
+hand against a test inbox dir; runner loads the manifest; both suites and the
+hai-surface gate pass.
