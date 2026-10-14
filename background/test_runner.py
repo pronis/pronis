@@ -1005,4 +1005,6 @@ def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
     rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
     assert [r["status"] for r in rows] == ["running", "failed"]
     assert rows[0]["id"] == rows[1]["id"] == seen.read_text()
+    # What the cockpit's Stop signals, and checks against /proc first.
+    assert isinstance(rows[0]["pid"], int) and rows[0]["argv"][-1].endswith("entry.py")
     assert rows[1]["job"] == "fake" and rows[1]["seconds"] >= 0

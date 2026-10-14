@@ -131,6 +131,18 @@ HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
 `HAI_RUNNER_JOB=1` skips the presence gates, as the runner does after asking
 them itself; the budget still applies.
 
+## Seeing and stopping a run
+
+A job that is running now shows "running since 22:00" on its row in the
+Background panel, with a Stop button. Stop takes two clicks (the first only
+arms it), and only the cockpit itself can send it, not a coding agent. It ends
+that run's process and nothing else: the job stays switched on and is offered
+again at the runner's next pass, by its own gates and its "at most every"
+floor. Use the switch to keep it from coming back. The runner writes the
+process's number beside the run in `~/.local/state/hai/jobs/runs.jsonl`, and
+the panel signals it only while that process still has the command line the
+runner started.
+
 ## Settings
 
 | Setting | Where | Default |

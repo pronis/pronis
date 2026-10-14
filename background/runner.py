@@ -428,13 +428,25 @@ def run_job(
     started = datetime.now(UTC)
     run_id = f"{job.id}-{started.strftime('%Y%m%dT%H%M%S%f')}"
     row = {"id": run_id, "job": job.id, "at": started.isoformat(), "status": "running"}
-    _record_job_run(row)
     env = {**os.environ, GATED_ENV: job.id, PARENT_ENV: run_id}
     if job.model:
         env[MODEL_ENV] = job.model
     status = "failed"
+    argv = [str(python), str(job.script)]
     try:
-        subprocess.run([str(python), str(job.script)], check=True, cwd=job.repo, env=env)  # noqa: S603
+        child = subprocess.Popen(argv, cwd=job.repo, env=env)  # noqa: S603
+        # The pid and argv are what the cockpit's Stop signals, and checks against
+        # /proc before it does: a pid alone could have been reused.
+        row = {**row, "pid": child.pid, "argv": argv}
+        _record_job_run(row)
+        try:
+            code = child.wait()
+        except BaseException:
+            child.kill()
+            child.wait()
+            raise
+        if code:
+            raise subprocess.CalledProcessError(code, argv)
         status = "done"
     finally:
         seconds = round((datetime.now(UTC) - started).total_seconds(), 1)

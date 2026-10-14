@@ -176,7 +176,13 @@ A last call sums the whole day up from those summaries. Each summary is kept
 for the day and written again only when its repository gains commits. The
 page never asks the model: the `work-summary` background job writes them, from
 17:00 and at most once an hour by default, and both the start time and the
-frequency are set on that job's row in the Background panel. Until a
+frequency are set on that job's row in the Background panel. It also waits
+until you have been away from the computer (the `afk` gate, 10 minutes by
+default) and for a computer that is not on battery, because the local model
+takes most of the processor while it works; a summary can therefore arrive
+late, and you never share the machine with it. While it runs, its row in
+the Background panel says "running since" and the time, with a Stop button.
+Until a
 summary arrives, the line shows the newest commit, dimmed.
 
 The summaries feed the evening reflection and the journal note's "The day"
