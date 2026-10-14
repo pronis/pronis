@@ -50,6 +50,10 @@ Environment=LLAMA_ARG_REASONING=off
 # `background/tiers.toml`, `background/coder.py`, `hai-surface/terminals.toml`
 # and `hai-surface/omp-hai-models.yml` all name the same string everywhere.
 Environment=LLAMA_ARG_ALIAS=hai-local
+# The host-RAM prompt cache defaults to 8192 MiB, and with Nemotron one entry is
+# ~460 MiB, so it filled to ~6 GB resident and pushed the box into swap
+# (measured 2026-10-14). 2048 keeps the last few prompts warm.
+Environment=LLAMA_ARG_CACHE_RAM=2048
 # Empty: never sleeps, and the command line is what any llama.cpp build accepts.
 # The cockpit's "load when needed" sets `--sleep-idle-seconds N` in a sleep.conf
 # drop-in (hai-surface/models.py): the model unloads after N idle seconds and
