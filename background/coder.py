@@ -919,9 +919,13 @@ def _claude_binary() -> str:
     return found
 
 
-def claude_argv(tier: Tier, *, cwd: Path, read_only: bool = False, web: bool = False) -> list[str]:
+def claude_argv(
+    tier: Tier, *, cwd: Path, read_only: bool = False, web: bool = False, tools: str | None = None
+) -> list[str]:
     """The prompt is not in here: it goes on stdin, so no instruction is ever parsed
-    as a flag and none shows up in `ps`."""
+    as a flag and none shows up in `ps`. `tools` replaces the tool list outright ("" is
+    none at all): `read_only` still leaves Read, Grep and Glob, which a reviewer of
+    untrusted text does not need."""
     return [
         _claude_binary(),
         "-p",
@@ -946,7 +950,8 @@ def claude_argv(tier: Tier, *, cwd: Path, read_only: bool = False, web: bool = F
         "dontAsk" if read_only else "acceptEdits",
         *(["--max-budget-usd", f"{tier.max_usd:g}"] if tier.max_usd else []),
         "--tools",
-        ",".join([READER_TOOLS if read_only else EXECUTOR_TOOLS, *(WEB_TOOLS if web else ())]),
+        tools if tools is not None else ",".join(
+            [READER_TOOLS if read_only else EXECUTOR_TOOLS, *(WEB_TOOLS if web else ())]),
     ]
 
 
@@ -1016,6 +1021,7 @@ def run_claude(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     read_only: bool = False,
     web: bool = False,
+    tools: str | None = None,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> StepResult:
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -1023,7 +1029,7 @@ def run_claude(
     started = time.monotonic()
     try:
         proc = runner(
-            claude_argv(tier, cwd=cwd, read_only=read_only, web=web),
+            claude_argv(tier, cwd=cwd, read_only=read_only, web=web, tools=tools),
             input=prompt,
             capture_output=True,
             text=True,
@@ -1326,6 +1332,7 @@ def run_tier(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     read_only: bool = False,
     web: bool = False,
+    tools: str | None = None,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     runs: Path | None = None,
 ) -> StepResult:
@@ -1334,7 +1341,7 @@ def run_tier(
     Both branches end at `record_run`, because this is the one function every
     lane goes through — `run_levels`, `orchestrate` and the bench arms all call
     it, and a row written anywhere else would miss whichever lane was added
-    next. `web` reaches only a `claude` tier; the other runners have no web tool to offer."""
+    next. `web` and `tools` reach only a `claude` tier; the other runners have no such list to set."""
     if tier.blocked:
         raise CoderError(f"tier {tier.name!r} is blocked: {tier.blocked}")
     if tier.runner == "ctx":
@@ -1350,7 +1357,7 @@ def run_tier(
         return record_run(
             run_claude(
                 tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
-                read_only=read_only, web=web, runner=runner,
+                read_only=read_only, web=web, tools=tools, runner=runner,
             ),
             tier,
             path=runs,

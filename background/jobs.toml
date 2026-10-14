@@ -118,3 +118,18 @@ entrypoint = "background/anneal_sync.py"
 trigger = "idle"
 gates = ["afk", "battery"]
 min_interval = "15m"
+
+# B12 (hai-texting/docs/MESSAGING.md): the weekly check of the pinned Matrix bridges. A
+# release a week old is pinned through bridges-pin.py, audited on a throwaway server,
+# read by a model with no tools (`model` is the first reviewer; Opus gives the second
+# opinion) and committed to hai-texting; a bridge that does not come up healthy is rolled
+# back. Problems and a bump held 14 days show in Activity. Off until the owner turns it on:
+# a landed bump restarts a live bridge.
+[jobs.bridges-update]
+enabled = false
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/bridges_update.py"
+trigger = "idle"
+gates = ["afk", "battery", "soft-budget"]
+min_interval = "7d"
+model = "sonnet"

@@ -628,6 +628,12 @@ def test_a_read_only_claude_run_has_no_tool_that_writes(tmp_path: Path) -> None:
     assert argv[argv.index("--permission-mode") + 1] != "acceptEdits"
 
 
+def test_a_run_can_be_given_no_tool_at_all(tmp_path: Path) -> None:
+    argv = coder.claude_argv(HAIKU, cwd=tmp_path, read_only=True, tools="")
+    assert argv[argv.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in argv
+
+
 def test_only_a_run_that_asks_for_the_web_gets_it(tmp_path: Path) -> None:
     def tools(argv):
         return set(argv[argv.index("--tools") + 1].split(","))
