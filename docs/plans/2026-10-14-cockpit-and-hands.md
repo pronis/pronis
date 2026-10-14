@@ -27,6 +27,7 @@ lands. This file is deleted once every chunk has landed.
   one exists, the journal note, commits, activity, agent runs and the calendar.
   Mail is left out, because it has no history. No model call is made for a past
   day.
+- **Mail never pops up.** A notification from a mail app gets only its Activity line, like a quiet group.
 - **Stop button**: dropped. fbb39ea and f460586 (2026-10-12) already fixed it.
 
 ## Chunks
@@ -77,6 +78,13 @@ Done-check: the cockpit leg passes three runs in a row.
    every notification is marked `quiet` at the one door they all pass through
    (`translator.bus` or `emit`). The cockpit header gets a button beside
    `#head-music`.
+3. Mail never pops up (owner, 2026-10-14: "them being in activity is enough").
+   In `translate.py`'s `notification` branch, a notification from a mail app is
+   marked `quiet`, beside `is_message`: an `is_mail(app, body)` matched by app
+   name or web origin like `is_message`. The default list is `thunderbird`,
+   `mail.google.com`, `gmail`, `outlook`, `evolution`, `kmail`, `geary` and
+   `proton`. A `HAI_MAIL_APPS` setting replaces it, the same way
+   `HAI_MESSAGING_APPS` does. Unit test per app plus one for the setting.
 
 Docs: `hai-os/docs/notifications.md` (which notifications pop up, and how to
 make a group pop up) and `hai-os/docs/messaging.md`.
