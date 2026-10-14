@@ -25,7 +25,7 @@ must be dealt with.
 Done: the runner test shows work-summary skipped as `afk` while the owner is
 present; panel change (if any) tested and screenshotted; gates pass.
 
-### B. Why the cockpit lags when other apps do not — [~] cause found, fix proposed, not applied
+### B. Why the cockpit lags when other apps do not — [x] fixed in hai-surface 860afc4
 
 - Diagnose before fixing, with measurements: which process is busy while the
   page takes keys (WebKitWebProcess, the gateway, Xwayland, kwin), whether the
@@ -145,6 +145,12 @@ generator every 2 s, so the event loop waits on a process spawn that slows with
 load.
 
 ### Proposed fixes (not applied: the inbox is a friend's, I was told not to change it)
+
+Applied 2026-10-15: fix 1 (hai-surface 860afc4), its gateway test seen failing
+first; the selftest request-count leg was not added. Live gateway CPU after
+the restart: 1-2% with the cockpit open, against 103-110% before. Fix 2 is not
+needed once the loop is gone; fix 3 was never measured as a cost, so it waits;
+fix 4 is chunk C.
 
 1. `gateway.py`: skip `_inbox_push()` and `_inbox_kick()` when `kind == "inbox"`
    (the read). A check that fails first: a gateway test that sends one `inbox`
