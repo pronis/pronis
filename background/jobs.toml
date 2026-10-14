@@ -13,6 +13,7 @@
 # way, so the panel's order is the running order.
 
 [jobs.dream-tick]
+description = "Runs the dream: the idle-time pass that works on the anneal memory and the repo with every gate in front, writing notes to the vault and review files for you."
 enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/dream_tick.py"
@@ -23,6 +24,7 @@ gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
 # while the owner works too. hai-context compresses it under its `wrap` cloud
 # purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
 [jobs.dream-wrap]
+description = "Closes the anneal-memory session every hour with a compressed wrap, on the free OpenRouter model, writing into the composition's anneal store."
 enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/dream_wrap.py"
@@ -40,6 +42,7 @@ min_interval = "1h"
 # X5's bench plan runner (machine/bench/plan.py), one cell of the matrix per
 # tick — machine/bench/bench_slice.py's own docstring has the cost model.
 [jobs.bench-slice]
+description = "Runs one cell of the bench plan's matrix per tick, writing its result to the plan's results file so the next tick resumes where it stopped."
 enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "machine/bench/bench_slice.py"
@@ -51,6 +54,7 @@ gates = ["afk", "battery", "soft-budget"]
 # status page is least useful when it is stale — an AFK or budget gate would
 # stop it exactly while the box is idle and the page is the only thing looking.
 [jobs.observe]
+description = "Writes one read-only JSON snapshot of what this box holds, which the cockpit's status page reads; costs no tokens."
 enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/observe.py"
@@ -62,6 +66,7 @@ gates = []
 # above: it reads two files read-only, costs no tokens, touches no model, and
 # a dump that only refreshes while the box is otherwise idle is dump enough.
 [jobs.stores]
+description = "Writes SQL dumps of the engine's knowledge and document stores into .hai-shared/stores so the other box can read them; costs no tokens."
 enabled = true
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/stores.py"
@@ -77,6 +82,7 @@ gates = []
 #
 # Events worth his time, for the Morning page to suggest (cyberspace's Event Radar).
 [jobs.prospect-event]
+description = "Weekly, finds events worth your time and leaves them as suggestions on the Morning page, learning from the ones you accepted or refused."
 enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/prospect_event.py"
@@ -87,6 +93,7 @@ model = "sonnet"
 
 # The day's reading out of RSS, graded, the best clipped into Prospects/News.
 [jobs.prospect-news]
+description = "Daily, reads your RSS feeds, grades the new items against your interests and clips the best into the vault's Prospects/News."
 enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/prospect_news.py"
@@ -97,6 +104,7 @@ model = "ctx-local"
 
 # New feeds for prospect-news to try, and the week's best finds on Reddit and the web.
 [jobs.prospect-web]
+description = "Weekly, finds new feeds for prospect-news to try and the week's best finds on Reddit and the web, clipped into Prospects/Finds."
 enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/prospect_web.py"
@@ -112,6 +120,7 @@ model = "sonnet"
 # holds the store. The export travels in the dot-levain Syncthing folder, no ssh.
 # Costs no tokens.
 [jobs.anneal-sync]
+description = "Moves the client laptop's offline anneal episodes into the server's store through the dot-levain Syncthing folder; costs no tokens."
 enabled = true
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/anneal_sync.py"
@@ -126,6 +135,7 @@ min_interval = "15m"
 # back. Problems and a bump held 14 days show in Activity. Off until the owner turns it on:
 # a landed bump restarts a live bridge.
 [jobs.bridges-update]
+description = "Weekly, checks the pinned Matrix bridges for a new release, audits and has a model review it, then commits the bump to hai-texting and rolls back if the bridge is unhealthy."
 enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/bridges_update.py"
