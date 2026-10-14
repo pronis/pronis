@@ -64,8 +64,13 @@ conversation.
 The model keeps no memory of its own; each draft starts fresh. It is given:
 
 - **The conversation so far:** up to the last 30 messages, as long as they
-  fit in about 12,000 characters. Older ones are left out first. A reply you
-  sent with **Copy reply & open** is part of it, marked as yours.
+  fit in about 12,000 characters. Older ones are left out first. For a chat
+  that comes through Messages (a connected Signal or WhatsApp, or a chat with
+  another HAI OS box), they are read from the chat itself, both sides: what you
+  wrote from your phone is in it, marked as yours, and in a group each message
+  carries its sender's name. They are decrypted on this box, as the
+  notifications are. For any other app they are the messages its notifications
+  brought, plus the replies you sent with **Copy reply & open**.
 - **Your note about the contact:** the line under the name on each card,
   e.g. *my manager, keep it short and professional*. It sets the draft's
   tone and is never quoted in it. One note covers that name in every app.
@@ -74,9 +79,11 @@ The model keeps no memory of its own; each draft starts fresh. It is given:
   name the contact, newest first. **Remembered** under the note lists them,
   so you see what the draft read. A fact marked as untrusted is never used.
 
-It cannot see messages you sent from the app itself or from your phone, or
-anything that never made a notification. A muted chat, or an app set to hide
-message text in its notifications, gives it less to go on.
+For an app with no bridge, it cannot see messages you sent from the app itself
+or from your phone, or anything that never made a notification. A muted chat,
+or an app set to hide message text in its notifications, gives it less to go
+on. If Messages cannot be read for a moment, a bridged chat falls back to the
+same.
 
 ## Replying
 
