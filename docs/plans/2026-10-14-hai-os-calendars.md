@@ -7,7 +7,10 @@ with no Thunderbird too. Asked 2026-10-14.
 ## Shape
 
 - A calendar is an iCal address (`http`/`https`, `webcal://` taken as `https`)
-  with a name, added and removed from the Morning drawer's Calendar tab. Google's
+  with a name, added and removed from the Morning page's Agenda panel, under its
+  Calendar heading (a "+" opening an inline form; each calendar listed with its
+  last fetch, error and a remove armed in two clicks), as the owner asked on
+  2026-10-14. The drawer's Calendar tab only shows the 14 days. Google's
   "secret address in iCal format", a Luma or Meetup feed, any `.ics` works.
 - The list is `~/.local/state/hai/calendars.json` (`XDG_STATE_HOME` respected),
   mode 0600. An address can carry a token: it is never sent to a page, logged or
@@ -48,11 +51,11 @@ with the start field looked at; surface restarted.
 ### M. HAI OS calendars — [ ]
 
 Files: hai-surface `src/hai_surface/agenda.py` (or a new `calendars.py` it calls),
-`prospects_panel.py` / `gateway.py` for the reads and writes, `cockpit/prospects.js`
-(the drawer's Calendar tab), `cockpit/selftest.py`, tests, `docs/` page of the
+`prospects_panel.py` / `gateway.py` for the reads and writes, `cockpit/morning.js`
+(the Agenda panel's Calendar heading), `cockpit/selftest.py`, tests, `docs/` page of the
 drawer; hai-os `docs/prospects.md`.
 
 Done: a test on a fixture `.ics` (one plain event, one weekly RRULE with an
 EXDATE, one cancelled) fails before the merge; the gate passes; screenshots of
-the Calendar tab with the add form looked at; surface restarted; a calendar
+the Agenda panel with the add form looked at; surface restarted; a calendar
 added live and seen in the tab, then removed.
