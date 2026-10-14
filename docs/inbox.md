@@ -1,0 +1,90 @@
+# The Inbox
+
+The Inbox collects the notifications that matter to you in one panel. You
+choose the apps and the people. Messages from them wait there until you deal
+with them. For a message, the local model writes a reply you can change
+before using it. The Inbox has its own page, **Inbox**, right after **Home**
+(Ctrl+2). It is the whole page, with the waiting conversations side by side,
+so several can be read and answered without scrolling past each other.
+
+## What lands there
+
+Every desktop notification the box sees comes from an app. Only the apps you
+switch on under **Apps & people** reach the Inbox. Notifications from the
+other apps still show in Activity as before. One conversation is one card:
+the app, who it is from (the contact or the group the notification names),
+how long ago the last message came, and the most recent messages, oldest
+first. Your own earlier replies show on the right, marked **You**.
+
+A card stays until you reply or dismiss it. The count beside the panel's name
+is how many cards are waiting. The same number shows on the tab of the page
+that holds the panel, so you can see it from any page.
+
+## Apps & people
+
+Open **Apps & people** at the top of the panel to change what the Inbox
+collects. Each change is saved as soon as you make it.
+
+- **Apps.** Every app that has sent a notification is listed, messaging apps
+  first. The switch puts that app's notifications in the Inbox. **Draft
+  replies** asks the local model to write a reply for each new message from
+  that app. The hint says whether the app is installed here and how often it
+  has sent a notification.
+- **People.** Add a name exactly as the app shows it. Messages from these
+  people go first, and their cards are marked with a ★. Remove a name with
+  the × beside it.
+
+## Drafts
+
+A draft is written by the local model on this box. Nothing you receive is
+sent to a cloud service to write it. While the model is still writing, the
+reply box says *Drafting with the local model…*. If the model is not
+answering, a line at the top of the panel says so, and each card shows why it
+has no draft. **Try again** asks for a new draft.
+
+You can change a draft as much as you like. Your text is saved when you click
+out of the box, and a new draft never replaces it unless you ask. If a new
+message arrives after you edited the draft, the card says so and offers
+**Redraft**, which throws your edit away and writes a reply to the whole
+conversation.
+
+## What the draft knows
+
+The model keeps no memory of its own; each draft starts fresh. It is given:
+
+- **The conversation so far:** up to the last 30 messages, as long as they
+  fit in about 12,000 characters. Older ones are left out first. A reply you
+  sent with **Copy reply & open** is part of it, marked as yours.
+- **Your note about the contact:** the line under the name on each card,
+  e.g. *my manager, keep it short and professional*. It sets the draft's
+  tone and is never quoted in it. One note covers that name in every app.
+  Saving a note redrafts a waiting reply you have not edited.
+- **What the box remembers about them:** up to five remembered facts that
+  name the contact, newest first. **Remembered** under the note lists them,
+  so you see what the draft read. A fact marked as untrusted is never used.
+
+It cannot see messages you sent from the app itself or from your phone, or
+anything that never made a notification. A muted chat, or an app set to hide
+message text in its notifications, gives it less to go on.
+
+## Replying
+
+Nothing is ever sent from the Inbox, and nothing is sent without your click.
+For now, **Copy reply & open <app>** copies the reply to the clipboard, marks
+the card replied and opens the app. There you paste the reply and send it
+yourself. Sending straight from the Inbox will come later. **Open <app>**
+opens the app without copying anything. **Dismiss** puts a card away without
+a reply.
+
+Replied and dismissed cards from the last seven days are listed under
+**Handled**, with the reply you copied. **Reopen** puts a card back with the
+waiting ones. Use it when you dismissed something by mistake or the reply
+did not go out.
+
+## Reminders
+
+Anything you have not dealt with stays waiting. The **Inbox** tab shows how
+many conversations wait. The Home page lists up to eight of them under
+**Waiting on you**, above the mail. Each line shows the app, who it is from,
+how long ago and the last message. Clicking a line opens the Inbox page at
+that card. The list is empty when nothing is waiting.
