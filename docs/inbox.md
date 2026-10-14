@@ -89,10 +89,18 @@ same.
 
 Nothing is ever sent from the Inbox, and nothing is sent without your click.
 For now, **Copy reply & open <app>** copies the reply to the clipboard, marks
-the card replied and opens the app. There you paste the reply and send it
+the card replied and opens the chat. There you paste the reply and send it
 yourself. Sending straight from the Inbox will come later. **Open <app>**
-opens the app without copying anything. **Dismiss** puts a card away without
+opens the chat without copying anything. **Dismiss** puts a card away without
 a reply.
+
+For a connected network (Signal, WhatsApp) the chat opens in Messages, inside
+the cockpit, and the buttons say **Messages**. That holds for a card that came
+from the desktop app's notification too: the Inbox finds the same chat in
+Messages by its name, the contact's or the group's. If no chat has that name,
+or two do, Messages opens on your chat list with a note saying so; the desktop
+app is never launched for a connected network. Only an app with no bridge opens
+on the desktop.
 
 Replied and dismissed cards from the last seven days are listed under
 **Handled**, with the reply you copied. **Reopen** puts a card back with the
