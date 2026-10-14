@@ -52,6 +52,21 @@ def test_a_repeat_past_the_escalate_window_notifies_again(state_file):
     assert len(fake.calls) == 2
 
 
+def test_a_grace_holds_the_first_notice_until_the_condition_outlasts_it(state_file):
+    """A sleeping server or a push racing the other box clears by itself:
+    nothing within the grace, one notice once it has lasted that long, and
+    the usual escalation after that."""
+    fake = Recorder()
+
+    def at(now: float) -> bool:
+        return notify.notice("k", "t", "b", state_file=state_file, send=fake,
+                             grace_s=3600, escalate_s=7200, now=now)
+
+    assert [at(1000.0), at(2800.0), at(4600.0), at(6400.0), at(11800.0)] == [
+        False, False, True, False, True]
+    assert len(fake.calls) == 2
+
+
 def test_distinct_keys_each_notify_once(state_file):
     fake = Recorder()
     notify.notice("a", "t", "b", state_file=state_file, send=fake, now=1000.0)

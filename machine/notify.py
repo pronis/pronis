@@ -120,6 +120,7 @@ def notice(
     urgency: str = "normal",
     state_file: Path = STATE_FILE,
     escalate_s: float = ESCALATE_S,
+    grace_s: float = 0.0,
     now: float | None = None,
     send: Callable[..., None] = send,
 ) -> bool:
@@ -127,6 +128,9 @@ def notice(
     first time ``key`` is reported and again every ``escalate_s`` while it
     keeps being reported; a tick that does not call this for a key it
     reported before is that condition resolving (see `clear_resolved`).
+    ``grace_s`` holds the first notice back until ``key`` has been reported
+    for that long, for a condition that usually clears by itself (a sleeping
+    server, a push racing another box): heard only if it outlasts the grace.
     Returns whether a notification actually went out. Never raises: a
     notification that fails to land must not take the caller's sync loop
     down with it.
@@ -134,15 +138,20 @@ def notice(
     now = time.time() if now is None else now
     state = _load(state_file)
     seen = state.get(key)
-    due = seen is None or now - seen["last_notified"] >= escalate_s
+    first_seen = seen["first_seen"] if seen else now
+    last_notified = seen.get("last_notified") if seen else None
+    if now - first_seen < grace_s:
+        due = False
+    else:
+        due = last_notified is None or now - last_notified >= escalate_s
     if due:
         try:
             send(title, body, urgency)
         except Exception:
             return False
     state[key] = {
-        "first_seen": seen["first_seen"] if seen else now,
-        "last_notified": now if due else seen["last_notified"],
+        "first_seen": first_seen,
+        "last_notified": now if due else last_notified,
         "last_seen": now,
     }
     _save(state_file, state)
