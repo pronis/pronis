@@ -178,6 +178,48 @@ def test_the_sandboxed_level_still_carries_the_gate(tmp_path: Path) -> None:
     ]
 
 
+def _bind(argv: list[str], target: str) -> list[str]:
+    i = argv.index(target)
+    return argv[i - 2 : i + 1]
+
+
+def test_a_bun_script_omp_runs_under_bun_with_its_node_modules(tmp_path: Path) -> None:
+    """`omp update` installs omp as a bun script; bound alone, every omp tier exited
+    127 (2026-09-27). The script runs under bun, from the modules it imports."""
+    modules = tmp_path / "global" / "node_modules"
+    cli = modules / "@oh-my-pi" / "pi-coding-agent" / "dist" / "cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("#!/usr/bin/env bun\n")
+    bun = tmp_path / "bun"
+    bun.write_bytes(b"\x7fELF")
+
+    head, binds = coder._omp_mounts(str(cli), str(bun))
+
+    assert head == [coder.SANDBOX_BUN,
+                    f"{coder.SANDBOX_OMP}/node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js"]
+    assert binds == ((str(bun), coder.SANDBOX_BUN),
+                     (str(modules), f"{coder.SANDBOX_OMP}/node_modules"))
+
+
+def test_a_compiled_omp_is_still_one_file(tmp_path: Path) -> None:
+    binary = tmp_path / "omp"
+    binary.write_bytes(b"\x7fELF")
+    assert coder._omp_mounts(str(binary)) == ([coder.SANDBOX_OMP],
+                                               ((str(binary), coder.SANDBOX_OMP),))
+
+
+def test_the_sandboxed_command_starts_with_what_the_mounts_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(coder, "_omp_mounts", lambda: (
+        [coder.SANDBOX_BUN, "/opt/omp/node_modules/x/cli.js"],
+        ((str(tmp_path), coder.SANDBOX_BUN),)))
+    argv = sandboxed(tmp_path)
+    command = [coder.SANDBOX_BUN, "/opt/omp/node_modules/x/cli.js", "-p"]
+    assert any(argv[i : i + 3] == command for i in range(len(argv))), argv
+    assert _bind(argv, coder.SANDBOX_BUN)[0] == "--ro-bind"
+
+
 def test_the_sandbox_hands_the_child_named_variables_and_nothing_else(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
