@@ -51,11 +51,14 @@ Inbox menu.
   choice in `prefs.json` still wins. Collection (`on`) keeps its default.
 - The gateway's immediate drafting (`Gateway._inbox_drafts`) stays as it is
   for apps whose drafts are switched on in the menu.
+- The per-app draft switch in the Inbox menu (`cockpit/inbox.js`) is labelled
+  "Instant draft", since it is the immediate path; the stored key stays `draft`,
+  so existing choices keep their meaning.
 - `[jobs.inbox-drafts]` in hai-os `background/jobs.toml`, `enabled = false`,
   gates `afk` and `battery`, `min_interval = "15m"`: a hai-surface script that
-  drafts every waiting thread of a collected app once (`Inbox.next_draft`,
-  `Inbox.draft`, the Messages history as the gateway reads it), whatever the
-  per-app draft switch says, and exits. The page sees the drafts on its next
+  drafts every waiting thread of an app ticked in the Inbox menu (collected) once (`Inbox.next_draft`,
+  `Inbox.draft`, the Messages history as the gateway reads it), whatever its
+  Instant draft switch says, and exits. The page sees the drafts on its next
   inbox read.
 - Docs: where the Inbox is documented (hai-os `docs/inbox.md`), the job in
   `docs/dreaming.md` and `background/README.md`. Name in the commit that a friend's
