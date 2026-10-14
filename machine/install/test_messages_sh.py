@@ -76,6 +76,7 @@ def test_own_runs_the_steps_in_order_and_is_remembered(tmp_path):
         "matrix -m hai_texting.cli matrix install-binary",
         "matrix -m hai_texting.cli matrix install-cinny",
         "systemctl --user enable --now hai-cinny.service",
+        "systemctl --user enable --now hai-cinny-other.service",
         "matrix -m hai_texting.cli matrix init",
         "systemctl --user enable --now hai-tuwunel.service",
         "matrix -m hai_texting.cli matrix owner",

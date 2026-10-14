@@ -46,6 +46,7 @@ messages_install() {
   run "$matrix install-binary"
   run "$matrix install-cinny"
   run "systemctl --user enable --now hai-cinny.service"
+  run "systemctl --user enable --now hai-cinny-other.service"
   run "$matrix init"
   run "systemctl --user enable --now hai-tuwunel.service"
   run "$matrix owner"

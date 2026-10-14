@@ -1,0 +1,19 @@
+[Unit]
+Description=HAI OS Cinny for the owner's other Matrix account (static, :18709) — enabled with hai-cinny (B11)
+# Enabled with hai-cinny by `install.sh --messages own` (and by git_sync on a box that
+# already runs hai-cinny): `hai-texting matrix install-cinny` writes this tree too,
+# so a box without it skips the unit cleanly instead of failing it.
+ConditionPathExists=%h/.local/share/hai-texting/cinny-other/index.html
+PartOf=hai.target
+
+[Service]
+Type=exec
+# A second origin, so the other account's storage never mixes with the HAI account's
+# (Cinny at :18708). 18709 follows it in the HAI range (RULES.md).
+ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/machine/boot/cockpit_server.py 18709 %h/.local/share/hai-texting/cinny-other
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18709/ 20 strict
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=hai.target

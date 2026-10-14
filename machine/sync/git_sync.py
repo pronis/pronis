@@ -385,6 +385,18 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             reports.append(f"hai-cinny: install failed ({(done.stderr or done.stdout).strip()[:200]})")
         elif done.stdout.startswith("installed"):
             reports.append(f"hai-cinny: {done.stdout.strip()}")
+        if done.returncode == 0 and unit_started("hai-cinny-other") is None:
+            # A box that enabled hai-cinny before B11 has neither the unit's link nor its
+            # enablement; boot/install.sh is not run by a sync, so do just this unit.
+            unit = root / "machine/boot/units/hai-cinny-other.service"
+            dest = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd/user"
+            if unit.is_file():
+                dest.mkdir(parents=True, exist_ok=True)
+                (dest / unit.name).unlink(missing_ok=True)
+                (dest / unit.name).symlink_to(unit)
+                systemctl("daemon-reload")
+                if systemctl("enable", "--now", unit.name).returncode == 0:
+                    reports.append("hai-cinny-other: enabled — the owner's other Matrix account")
     return reports
 
 

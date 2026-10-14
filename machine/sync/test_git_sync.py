@@ -741,6 +741,27 @@ def test_a_running_cinny_asks_for_its_install_and_reports_a_new_one(messages_box
     assert calls == [("install-cinny",)] and reports == ["hai-cinny: installed cinny 9 at x"]
 
 
+def test_a_running_cinny_gets_the_other_cinny_enabled_once(messages_box, no_real_units, monkeypatch, tmp_path):
+    root, _, calls = messages_box
+    unit = root / "machine/boot/units/hai-cinny-other.service"
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("[Unit]\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-cinny" else None)
+
+    reports = git_sync.restart_stale(root)
+
+    assert ("enable", "--now", "hai-cinny-other.service") in no_real_units
+    assert (tmp_path / "xdg/systemd/user/hai-cinny-other.service").resolve() == unit
+    assert reports == ["hai-cinny-other: enabled — the owner's other Matrix account"]
+
+
+def test_no_cinny_means_no_other_cinny(messages_box, no_real_units):
+    root, _, _ = messages_box
+    git_sync.restart_stale(root)
+    assert not any("hai-cinny-other" in " ".join(c) for c in no_real_units)
+
+
 def _tuwunel_box(messages_box, monkeypatch, rewrite):
     root, _, calls = messages_box
     toml = Path.home() / ".config/hai/tuwunel/tuwunel.toml"

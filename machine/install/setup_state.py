@@ -200,6 +200,8 @@ def _messages(root: Path) -> dict:
         missing, detail = ["a choice"], "chat between HAI OS boxes is off until you choose"
     elif chosen == "own" and not config.is_file():
         missing, detail = ["the server"], "your own chat server is chosen but not set up yet"
+    elif chosen == "own" and messages_choice.other_read() is None:
+        missing, detail = ["an answer"], "do you already have a Matrix account? (your own chat server is set up)"
     else:
         missing, detail = [], {"off": "off", "own": "your own chat server",
                                "friend": "an account on a friend's server"}[chosen]
@@ -207,6 +209,7 @@ def _messages(root: Path) -> dict:
                  fix=f"{root / 'machine/install/install.sh'} --messages own" if missing == ["the server"]
                  else None)
     step["chosen"] = chosen
+    step["other"] = messages_choice.other_read()  # B11: yes shows the second account in Messages
     step["bridges"] = messages_choice.bridges_read()  # enabled by install.sh under own (B5)
     step["options"] = [
         {"id": "off", "why": "no chat server on this box; nothing reachable"},

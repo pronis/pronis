@@ -149,7 +149,15 @@ def test_own_without_its_server_stays_short_with_the_command(box):
     config.parent.mkdir(parents=True)
     config.write_text("")
     step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
-    assert step["ok"] is True
+    assert step["ok"] is False and step["missing"] == ["an answer"] and step["other"] is None
+    setup_state.messages_choice.choose_other("yes")
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
+    assert step["ok"] is True and step["other"] is True
+    setup_state.messages_choice.choose_other("no")
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
+    assert step["ok"] is True and step["other"] is False
+    with pytest.raises(ValueError, match="yes or no"):
+        setup_state.messages_choice.choose_other("maybe")
 
 
 def test_the_choice_script_refuses_an_unknown_answer_and_writes_the_file(box):
@@ -178,3 +186,14 @@ def test_the_bridge_setting_is_validated_against_the_catalogue_and_shown_on_the_
     assert setup_state.messages_choice.bridges_read() == ["signal", "telegram"]
     setup_state.messages_choice.choose_bridges("")
     assert setup_state.messages_choice.bridges_read() == []
+
+
+def test_the_other_account_answer_is_stored_by_the_script_and_a_bad_one_refused(box):
+    script = Path(__file__).resolve().parent / "messages_choice.py"
+    bad = subprocess.run([sys.executable, str(script), "choose-other", "maybe"],
+                         capture_output=True, text=True, check=False)
+    assert bad.returncode == 2 and not setup_state.messages_choice.other_path().exists()
+    ok = subprocess.run([sys.executable, str(script), "choose-other", "yes"],
+                        capture_output=True, text=True, check=False)
+    assert ok.returncode == 0 and '"other": true' in ok.stdout
+    assert setup_state.messages_choice.other_path().read_text() == "yes\n"
