@@ -262,6 +262,39 @@ its paths exist only there; act on it from that box. If an action fails, the
 reason appears on the card. When nothing is open the section says so in one
 line. A decided change stays on disk with its final state, but leaves this list.
 
+## Earlier days
+
+Under the clock sit two arrows and the date the page is on. **‹** goes back one
+day, **›** forward one; **›** is greyed out on today, so the page cannot go
+past it. Press **‹** as many times as you like: each press shows the day before
+the one on screen.
+
+An earlier day is laid out like the evening, because the day is over, and it
+shows only what the box stored for that date:
+
+- **The brief**: the direction and the reflection exactly as they were kept
+  that day. If none was kept, the page says "No brief was kept for that day".
+  Nothing is ever generated for an earlier day, so no model is asked and a day
+  you did not open at the time stays without one.
+- **The day**: the repositories you committed to that day, the desk time and
+  applications, the browsing and the agent runs, each cut at that day's own
+  midnights, so a commit made the next morning never appears.
+- **The journal**: that day's note in the Daily Journal, shown in the box
+  read-only. Write today's journal on today; the arrows never move your text,
+  and the draft you were typing is back when you return to today.
+- **The calendar and the memory review**: the events (and the accepted
+  suggestions) of that day, and the facts the engine learned that day, listed
+  but not actionable: there is no archive button, and the machine's
+  proposed changes are not listed, since those are live.
+
+What an earlier day leaves out: **the mail**, because the page reads your
+inboxes as they are now and mail has no history; the weather and the
+suggestions for the same reason.
+
+The page keeps a copy of what it last showed so a reload is not empty; that
+copy is for today only, and an earlier day is never written into it. The
+gateway refuses a `date` that is not a real `YYYY-MM-DD` or lies in the future.
+
 ## What stays private
 
 Mail, your notes, your browsing and your facts are yours and, for mail, other
