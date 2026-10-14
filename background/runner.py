@@ -110,6 +110,8 @@ class Job:
     trigger: str
     gates: tuple[str, ...] = ()
     min_interval: timedelta | None = None
+    #: Local "HH:MM" before which the job is skipped each day (`start` in the manifest).
+    start: str | None = None
     enabled: bool = True
     #: Which job goes first when several pass their gates on the same pass.
     #: Higher runs earlier; equal priorities keep manifest order. The cockpit
@@ -159,6 +161,11 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     min_interval = parse_duration(min_interval_raw)
                 except JobManifestError as bad_duration:
                     raise JobManifestError(f"{job_id}: {bad_duration}") from bad_duration
+            start = entry.get("start")
+            if start is not None and not (
+                isinstance(start, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", start)
+            ):
+                raise JobManifestError(f"{job_id}: bad start {start!r}, expected 'HH:MM' (24h)")
             enabled = entry.get("enabled", True)
             if not isinstance(enabled, bool):
                 raise JobManifestError(f"{job_id}: enabled must be true or false, got {enabled!r}")
@@ -176,6 +183,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     trigger=trigger,
                     gates=tuple(entry.get("gates", ())),
                     min_interval=min_interval,
+                    start=start,
                     enabled=enabled,
                     priority=priority,
                     model=str(entry.get("model") or ""),
@@ -366,6 +374,10 @@ def check_job_gates(
         budget = budget_for(ports.dial)
         if daily_budget_mode(ports.daily_tokens_spent(), budget) == "blocked":
             raise TickBlocked("soft-budget", "daily token budget exhausted")
+    if job.start is not None:
+        local = (now if now is not None else _utcnow()).astimezone()
+        if local.strftime("%H:%M") < job.start:
+            raise TickBlocked("start", f"before {job.start} local time")
     if job.min_interval is not None and last_run is not None:
         current = now if now is not None else _utcnow()
         elapsed = current - last_run

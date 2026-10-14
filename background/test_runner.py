@@ -417,6 +417,32 @@ def test_job_within_min_interval_is_skipped(tmp_path):
     assert not marker.exists()
 
 
+def test_job_before_its_start_time_is_skipped_and_after_runs(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
+    job = Job(**{**job.__dict__, "start": "17:00"})
+    skipped = []
+    early = datetime(2026, 10, 14, 9, 30).astimezone()
+    assert run_job(job, GatePorts(), now=early, on_blocked=skipped.append) is False
+    assert skipped == ["start"] and not marker.exists()
+    late = datetime(2026, 10, 14, 17, 0).astimezone()
+    assert run_job(job, GatePorts(), now=late) is True
+    assert marker.read_text() == "ran"
+
+
+def test_manifest_start_is_parsed_and_a_bad_one_rejected(tmp_path):
+    body = """
+        [jobs.late]
+        repo = "hai-os"
+        entrypoint = "run.py"
+        trigger = "idle"
+        start = "%s"
+        """
+    jobs = load_jobs(_write_manifest(tmp_path, body % "17:00"), repos_base=tmp_path)
+    assert jobs[0].start == "17:00"
+    with pytest.raises(JobManifestError, match="late"):
+        load_jobs(_write_manifest(tmp_path, body % "5pm"), repos_base=tmp_path)
+
+
 def test_job_past_min_interval_runs(tmp_path):
     job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
     job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})
@@ -543,6 +569,12 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     assert jobs["bench-slice"].min_interval is None
     assert jobs["bench-slice"].repo == DEFAULT_REPOS_BASE
     assert jobs["bench-slice"].entrypoint == "machine/bench/bench_slice.py"
+
+
+def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
+    job = {j.id: j for j in load_jobs(Path(__file__).with_name("jobs.toml"))}["work-summary"]
+    assert (job.start, job.min_interval, job.model) == ("17:00", timedelta(hours=1), "")
+    assert job.script.is_file() and job.repo.name == "hai-surface"
 
 
 def test_bench_slice_gates_like_the_other_idle_jobs():

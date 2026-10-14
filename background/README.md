@@ -150,8 +150,9 @@ into `dream.toml`'s schedule) had no sibling for. Each entry names a job id,
 its owning repo, an entrypoint relative to that repo, a trigger
 (`idle` / `event`), which of BG2's gates it needs
 (`afk`, `change`, `battery`, `signed-in`, `soft-budget`), an optional
-`min_interval` cadence floor (`"7d"`, `"12h"` — one integer, one unit) and an
-optional `priority` (a whole number, default 0).
+`min_interval` cadence floor (`"7d"`, `"12h"` — one integer, one unit), an
+optional `start = "HH:MM"` (local time; before it each day the job is skipped as
+`start`) and an optional `priority` (a whole number, default 0).
 
 `priority` is the order of one pass, not a second scheduler: every job whose
 gates pass still runs on the pass it came due, highest priority first, and

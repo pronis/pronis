@@ -134,3 +134,20 @@ trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 min_interval = "7d"
 model = "sonnet"
+
+# The Morning page's evening Work list (hai-surface `brief.work`): one local-model
+# summary per repository committed to today, kept in the day's brief cache. The page
+# only reads that cache. Start time and frequency are set in the Background panel.
+# Gates: battery only. No `afk` (the owner is at the desk when the list is read, and
+# the run is the point), no `soft-budget` (hai-context's `hai-local` costs no tokens
+# against the cloud caps), but waking the local model drains a laptop on battery.
+# No `model`: brief always routes `hai-local` through hai-context, so a picker would mislead.
+[jobs.work-summary]
+description = "From the evening, summarises each repository you committed to today with the local model, for the Morning page's Work list and the journal's day."
+enabled = true
+repo = "~/Documents/GitHub/hai-os/hai-surface"
+entrypoint = "scripts/work_summary.py"
+trigger = "idle"
+gates = ["battery"]
+start = "17:00"
+min_interval = "1h"

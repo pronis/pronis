@@ -32,6 +32,13 @@ panel of the cockpit and in `background/jobs.toml`:
   hour, whether or not the owner is present, because the engine records
   episodes while he works too.
 
+Each job's row in the panel carries four controls beside its gates: **priority**
+(higher runs first when several jobs come due on one pass), **from** (a local
+time of day, such as `17:00`; before it the job is skipped as `start`, empty
+means any time), **at most every** (the least time between two runs, such as
+`30m`, `12h` or `7d`) and, on a job that calls a model, **model**. They are the
+`priority`, `start` and `min_interval` keys of `background/jobs.toml`.
+
 Both are driven by the same runner (`background/runner.py`), which a systemd
 timer wakes every five minutes. Neither job has its own loop.
 

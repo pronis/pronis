@@ -173,8 +173,10 @@ summarised in pieces. Each repository you committed to gets its own short
 summary from the model, written from that repository's commit subjects and
 notes alone; a repository with a single commit uses that commit as its summary.
 A last call sums the whole day up from those summaries. Each summary is kept
-for the day and written again only when its repository gains commits, so the
-page asks the model once per new piece of work, not on every refresh. Until a
+for the day and written again only when its repository gains commits. The
+page never asks the model: the `work-summary` background job writes them, from
+17:00 and at most once an hour by default, and both the start time and the
+frequency are set on that job's row in the Background panel. Until a
 summary arrives, the line shows the newest commit, dimmed.
 
 The summaries feed the evening reflection and the journal note's "The day"
