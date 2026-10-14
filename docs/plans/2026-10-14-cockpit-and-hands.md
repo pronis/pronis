@@ -62,7 +62,7 @@ must fail.
 
 Done-check: the cockpit leg passes three runs in a row.
 
-### C. hai-surface: quiet group chats, then do not disturb — [ ]
+### C. hai-surface: quiet group chats, then do not disturb — [x] 6f50694, 1eced76, a9efe70, docs a889df7 (full gate and hai-window restart wait on a peer's uncommitted work)
 
 1. A `quiet` field on a notification. `matrix_notify` decides it per message:
    quiet when the room is not in `m.direct` and has no `global/room/<room_id>`
