@@ -16,6 +16,17 @@ the app, who it is from (the contact or the group the notification names),
 how long ago the last message came, and the most recent messages, oldest
 first. Your own earlier replies show on the right, marked **You**.
 
+For a network you have connected in Messages (Signal and WhatsApp on this
+box), the bridge is the source. It receives every message whether or not the
+app is open on your desktop, and the card is filed under the network's name,
+so a conversation reached both ways stays one card. **Open** then opens the
+chat in Messages. Once the bridge has delivered a message, that app's own
+desktop notifications are dropped as copies. Before you have scanned the
+bridge's QR code, if its messages cannot be decrypted, or after a week in
+which it delivered nothing, the desktop app is the source again, so nothing
+is lost while a bridge is down. The bridge's own bot, which sends sign-in
+codes, never becomes a card.
+
 A card stays until you reply or dismiss it. The count beside the panel's name
 is how many cards are waiting. The same number shows on the tab of the page
 that holds the panel, so you can see it from any page.
