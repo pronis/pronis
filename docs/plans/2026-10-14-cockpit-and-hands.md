@@ -102,7 +102,7 @@ Done-check: unit tests for the quiet decision (direct, group, group with an
 quiet notice and checks that no toast is posted while the Activity row appears,
 seen failing first. The gate passes.
 
-### D. hai-surface: the morning screen goes back in time — [ ]
+### D. hai-surface: the morning screen goes back in time — [x] 257ef85, aa4ef41, a4b4cef, docs 097c113
 
 Previous-day and next-day buttons on the morning page; next is disabled on
 today. An optional `date` (YYYY-MM-DD, validated, never in the future) on the
