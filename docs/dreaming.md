@@ -39,6 +39,10 @@ means any time), **at most every** (the least time between two runs, such as
 `30m`, `12h` or `7d`) and, on a job that calls a model, **model**. They are the
 `priority`, `start` and `min_interval` keys of `background/jobs.toml`.
 
+Other background jobs, such as `inbox-drafts` (which writes reply drafts for the
+waiting Inbox conversations, see `docs/inbox.md`), are listed in the same panel and
+manifest and run on the same terms.
+
 Both are driven by the same runner (`background/runner.py`), which a systemd
 timer wakes every five minutes. Neither job has its own loop.
 

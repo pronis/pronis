@@ -240,6 +240,16 @@ path the job runs and spends nothing every tick. Cost per cell is capped by
 cells, so 90 ticks at up to $2.00 each in the worst case, far less in the
 typical one.
 
+## The Inbox drafts job (`inbox-drafts`)
+
+`[jobs.inbox-drafts]` runs hai-surface's `scripts/inbox_drafts.py` (the entry is
+in the `hai-surface` repo, like `work-summary`). It drafts, once each, every
+waiting Inbox thread of an app that is ticked in the Inbox menu, whatever the
+app's Instant draft switch says (that switch is the gateway's immediate path;
+`docs/inbox.md`), and exits. Gates `afk` and `battery`, `min_interval = "15m"`,
+off by default. A thread whose draft fails is attempted once in the run; a
+thread still receiving messages is left for the next one.
+
 ## The anneal sync (`anneal_sync.py`)
 
 The server (the Galaxy Book) holds the one real anneal-memory
