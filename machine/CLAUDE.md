@@ -37,6 +37,10 @@ Install, boot and policy for the box. The composition's own rules are in
 - A new engine-config key goes in `install/engine_config.py`'s `keys()` table, never as a grep in `install.sh`; the notes, the setup grade and the cockpit's tick all read that table.
 - `--trust` accepts exactly the positions `background/trust.py`'s `Dial` defines, `experimental` included.
 
+## Units
+
+- A user unit whose first act is a network call waits for the network (`ExecStartPre=-/usr/bin/nm-online -q -t 60`, as `hai-bridge@.service`) or retries; it cannot order after the system's `network-online.target`.
+
 ## Checks
 
 - `install/test_model_backend.py` pulls 610 MB into `/tmp` (a 7.6 GB tmpfs); a full gate run on a box with stale `pytest-of-*` GGUFs there fills it and earlyoom kills `llama-server`.
