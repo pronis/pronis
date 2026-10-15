@@ -124,8 +124,14 @@ did not go out.
 A card for a connected network also closes by itself, as replied, when you
 answer in the chat from anywhere else (your phone, Messages): once a minute the
 gateway looks at the newest message of each waiting chat, and a message of yours
-newer than the contact's closes the card. Only reading it does not. The interval
+newer than the contact's closes the card. The interval
 is `HAI_INBOX_REPLY_CHECK_S` (default 60, at least 5).
+
+Reading closes it too, by default: a chat whose newest message you have read in
+Messages or on your phone moves to Handled as dismissed, at the next 15 second
+poll of the Matrix server. The **Reading clears it** box under Apps & people turns
+this off (`read_clears` in `prefs.json`); then a card waits until you answer or
+dismiss it. A new message reopens a card either way.
 
 ## Reminders
 
