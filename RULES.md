@@ -23,7 +23,7 @@ to ask. The reasoning behind each is in `DECISIONS.md` and the commit that set i
 
 ## Gates
 
-- Every repo carries an executable `.conductor-check` at its root; run `./.conductor-check` before committing and quote its closing line.
+- Every repo carries an executable `.conductor-check` at its root; run `./.conductor-check` before committing and quote its closing line. It re-runs itself at nice 19 and best-effort IO 7, so the owner's window never queues behind a gate.
 - EvolveJarvis's gate is the leak-word scan, ruff on `src/` and `tests/`, and pytest with a pass-count floor: read `FLOOR=` out of the file. A change that adds tests may raise `FLOOR`, never lower it.
 - A sidecar's gate expects `pyproject.toml` with a committed `uv.lock`, `.venv/` ignored and tests under `tests/`; it runs `uv sync --locked`, `ruff check .`, `pytest tests`.
 - hai-os tests drive fakes in-process: a sandboxed call cannot reach a server started outside it, so never test against a separately launched server.
