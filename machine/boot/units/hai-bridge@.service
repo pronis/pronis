@@ -14,6 +14,11 @@ Type=exec
 # (18720-18739, RULES.md); the unit has no health probe because the bridge only
 # answers the server it is registered with.
 WorkingDirectory=%h/.local/share/hai-texting/bridges/%i
+# A user unit cannot order itself after the system's network-online.target, and
+# mautrix-slack never retries a first Slack call that failed DNS at login (the
+# whatsapp and signal bridges do), so wait for NetworkManager to report a
+# connection; `-` lets a box without NetworkManager start as before.
+ExecStartPre=-/usr/bin/nm-online -q -t 60
 ExecStart=%h/.local/share/hai-texting/bridges/%i/mautrix-%i -c config.yaml
 Restart=on-failure
 RestartSec=5

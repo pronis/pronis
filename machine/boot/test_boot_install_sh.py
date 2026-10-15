@@ -138,5 +138,7 @@ def test_the_bridge_template_runs_the_binary_the_bridge_runner_installs() -> Non
     assert f"WorkingDirectory={here}" in unit
     assert f"ExecStart={here}/mautrix-%i -c config.yaml" in unit
     assert "PartOf=hai.target" in unit and "WantedBy=hai.target" in unit
+    # mautrix-slack never retries a first connect that failed DNS at login.
+    assert "ExecStartPre=-/usr/bin/nm-online -q -t 60" in unit
     readme = (ROOT / "machine/boot/README.md").read_text()
     assert "`hai-bridge@<net>.service`" in readme
