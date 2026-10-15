@@ -198,9 +198,16 @@ writes `jobs_status.json` beside the manifest — each job's last status
 (`ran`, `skipped (<gate>)`, `FAILED`) with the pass time, and `ran_at`, which
 carries over until the job next runs. The cockpit's Background panel
 (`hai-surface/src/hai_surface/jobs.py`) reads that file and edits `enabled`,
-`gates`, `min_interval` and `priority` here, plus `afk_minutes`, `spec_search_every_k`
-and `wrap_timeout_s` in the `dream.local.toml` overlay, one line at a time; the runner reads
+`gates`, `min_interval` and `priority` here, plus `afk_minutes`, `spec_search_every_k`,
+`wrap_timeout_s` and `max_coding_sessions` in the `dream.local.toml` overlay, one line at a time; the runner reads
 both files fresh each pass, so a change lands on the next timer fire.
+
+Every job that names at least one gate is also held, as `skipped (sessions)`,
+while more than `max_coding_sessions` (`[operator.gates]`, default 2) cockpit
+coding sessions are at work: `runner.coding_sessions` counts the panes on the
+`hai` tmux server whose agent is mid-turn or still has subagents running, read
+the way hai-surface's `terminal.py` reads them. A job with `gates = []` is never
+held.
 
 `dream.toml`'s own `[operator.schedule]` block still registers dream-tick
 directly; folding it into `jobs.toml` as the `dream-tick` entry below is a

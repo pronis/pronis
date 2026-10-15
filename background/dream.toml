@@ -25,6 +25,10 @@ battery_gate = "upower"
 signed_in_gate = "loginctl"
 afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"
 afk_minutes = 10.0
+# Every gated job waits while more than this many cockpit coding sessions are at
+# work (an agent mid-turn, or its subagents still running): each holds gigabytes
+# of RAM. A job with `gates = []` is never held.
+max_coding_sessions = 2
 # R7/R9: one dial instead of a per-limit slider set. Every ceiling comes from
 # background/trust.py's TRUST_TABLE entry for this dial, so this is the only
 # line to change when the owner's trust level changes. There is no spend

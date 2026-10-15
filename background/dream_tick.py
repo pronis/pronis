@@ -421,6 +421,8 @@ class GateAdapters:
     #: so a caller that builds gates from `dream.toml` never has to parse it
     #: a second time to find out which level it is running at.
     dial: Dial
+    #: How many coding sessions at work a gated job runs beside; None, no limit.
+    max_coding_sessions: int | None = None
 
 
 def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapters:
@@ -449,6 +451,11 @@ def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapte
         dial = Dial(gates.get("dial", Dial.ASSISTANT.value))
     except ValueError as unknown:
         raise GateConfigError(f"{dream_toml_path} names an unknown dial: {unknown}") from unknown
+    max_sessions = gates.get("max_coding_sessions")
+    if max_sessions is not None and (
+        isinstance(max_sessions, bool) or not isinstance(max_sessions, int) or max_sessions < 1
+    ):
+        raise GateConfigError(f"max_coding_sessions must be a whole number from 1, not {max_sessions!r}")
     if battery_spec != "upower":
         raise GateConfigError(f"unrecognised battery gate spec {battery_spec!r}")
     if signed_in_spec != "loginctl":
@@ -460,6 +467,7 @@ def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapte
         signed_in=loginctl_signed_in_gate(),
         afk_minutes=afk_minutes,
         dial=dial,
+        max_coding_sessions=max_sessions,
     )
 
 

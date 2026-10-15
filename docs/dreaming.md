@@ -58,10 +58,14 @@ and a gate that cannot answer counts as a no, never as a guess:
 | signed in | is a session logged in? | nobody is signed in, or it cannot tell |
 | away | has the owner been idle for at least 10 minutes (ActivityWatch)? | he is at the machine, or ActivityWatch cannot answer |
 | budget | is today's spend under the daily cap? | the cap is reached, or the spend cannot be read |
+| coding sessions | are no more than 2 cockpit coding sessions at work (an agent mid-turn, or its subagents still running)? | more are at work and each holds gigabytes of memory, or tmux cannot answer |
 
 The daily cap comes from the trust dial (the Trust panel). Each dial position
 carries a dollar cap per task, per day and per month, and a daily token limit;
 a tick that crosses the cap mid-way stops where it is.
+
+The coding-sessions gate holds every background job that names any gate, not
+only the dream tick; a job with no gates at all (`stores`) is never held.
 
 ## What a tick does
 
@@ -154,6 +158,7 @@ runner started.
 | On or off, per job | Background panel, or `enabled` in `background/jobs.toml` | both off |
 | Minutes away before a tick | Background panel, Dream tick block | 10 |
 | Seconds allowed for a wrap | Background panel, Dream tick block | 120 |
+| Coding sessions at work before gated jobs wait | Background panel, Dream tick block ("coding sessions at most"), or `max_coding_sessions` in `[operator.gates]` | 2 |
 | Sessions read per tick | `[operator.harvest] max_sessions` in `background/dream.local.toml` | 3 |
 | Daily spend cap | the trust dial, in the Trust panel | per dial |
 

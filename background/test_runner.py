@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
 import sys
 import textwrap
 import urllib.error
@@ -27,6 +29,7 @@ from runner import (
     JobRunError,
     build_gate_ports,
     check_job_gates,
+    coding_sessions,
     load_jobs,
     main,
     parse_duration,
@@ -1008,3 +1011,38 @@ def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
     # What the cockpit's Stop signals, and checks against /proc first.
     assert isinstance(rows[0]["pid"], int) and rows[0]["argv"][-1].endswith("entry.py")
     assert rows[1]["job"] == "fake" and rows[1]["seconds"] >= 0
+
+
+def _panes(lines: str, code: int = 0):
+    return lambda *a, **k: subprocess.CompletedProcess(a, code, stdout=lines, stderr="")
+
+
+def test_coding_sessions_counts_agents_at_work_and_their_subagents(tmp_path):
+    now = 1000.0
+    (tmp_path / "%4").mkdir()
+    (tmp_path / "%4" / "agent-1").write_text("")
+    os.utime(tmp_path / "%4" / "agent-1", (now - 60, now - 60))
+    panes = "\n".join([
+        "%1\t0\t995\tworking",  # mid-turn, drew 5 s ago
+        "%2\t0\t900\tworking",  # a hook that never ran: quiet 100 s
+        "%3\t0\t999\tdone",     # finished, the owner scrolling it
+        "%4\t0\t500\tdone",     # finished, a subagent still running
+        "%5\t1\t999\tworking",  # dead pane
+        "%6\t0\t999\t",         # a shell tab, no agent
+    ])
+    assert coding_sessions(now=now, run=_panes(panes), subagents=tmp_path) == 2
+    assert coding_sessions(now=now, run=_panes("", 1), subagents=tmp_path) == 0
+
+
+def test_a_gated_job_waits_above_the_coding_session_limit(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("battery",))
+    busy = GatePorts(coding_sessions=lambda: 3, max_coding_sessions=2)
+    with pytest.raises(TickBlocked, match="3 coding sessions"):
+        check_job_gates(job, busy)
+    assert run_job(job, busy) is False and not marker.exists()
+    with pytest.raises(TickBlocked, match="sessions"):
+        check_job_gates(job, GatePorts(coding_sessions=lambda: None, max_coding_sessions=2))
+    # At the limit it runs; an ungated job never asks.
+    check_job_gates(job, GatePorts(coding_sessions=lambda: 2, max_coding_sessions=2))
+    free = Job(id="free", repo=Path("."), entrypoint="e.py", trigger="idle", gates=())
+    check_job_gates(free, busy)

@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 import urllib.error
 import urllib.request
@@ -198,6 +199,62 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
 
 _ALWAYS_TRUE: Callable[[], bool] = lambda: True  # noqa: E731
 
+
+#: hai-surface's tmux server for the cockpit's tabs (`terminal.TMUX_SOCKET`).
+CODING_SOCKET = "hai"
+#: `terminal.STALE_WORKING_S`: a pane the hooks call `working` that drew nothing
+#: for this long is a hook that never ran, not an agent at work.
+CODING_FRESH_S = 20.0
+#: `terminal.SUBAGENT_DIR` / `SUBAGENT_MAX_S`, written by `pane_state.sh`.
+CODING_SUBAGENT_MAX_S = 4 * 3600.0
+
+
+def coding_sessions(
+    *,
+    now: float | None = None,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    subagents: Path | None = None,
+) -> int | None:
+    """How many cockpit coding sessions are at work: an agent mid-turn, or one
+    whose subagents are still running after its turn ended. hai-surface's
+    `terminal.effective_state` and `has_subagents` read the same, restated here
+    because this environment does not carry that package.
+
+    No tmux, or no server running, is no session; a tmux that does not answer
+    is None, which the caller reads as "cannot tell".
+    """
+    try:
+        result = run(
+            ["tmux", "-L", CODING_SOCKET, "list-panes", "-a", "-F",
+             "#{pane_id}\t#{pane_dead}\t#{window_activity}\t#{@hai_state}"],
+            capture_output=True, text=True, timeout=5,
+        )
+    except FileNotFoundError:
+        return 0
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return 0  # "no server running": nothing is open
+    clock = time.time() if now is None else now
+    root = subagents or Path.home() / ".local" / "state" / "hai" / "subagents"
+    count = 0
+    for line in result.stdout.splitlines():
+        pane, dead, activity, state = (line.split("\t") + [""] * 4)[:4]
+        if dead == "1" or not state:
+            continue
+        try:
+            fresh = clock - float(activity) <= CODING_FRESH_S
+        except ValueError:
+            fresh = False
+        try:
+            helpers = any(clock - f.stat().st_mtime <= CODING_SUBAGENT_MAX_S
+                          for f in (root / pane).iterdir())
+        except OSError:
+            helpers = False
+        if (state == "working" and fresh) or helpers:
+            count += 1
+    return count
+
 #: hai-context's own token meter (README: "The token meter"), env-overridable
 #: the way `machine/doctor` overrides its own endpoints and token file.
 DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
@@ -304,6 +361,10 @@ class GatePorts:
     #: The owner's own daily cap for that dial, when `dream.toml` names one.
     #: None means his level's preset applies.
     daily_usd: float | None = None
+    #: Coding sessions at work right now (`coding_sessions`), and how many a gated
+    #: job tolerates beside it; None is no limit.
+    coding_sessions: Callable[[], int | None] = lambda: 0
+    max_coding_sessions: int | None = None
 
 
 def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> GatePorts:
@@ -331,6 +392,8 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         cloud_spent_today=read_cloud_spent_today,
         dial=adapters.dial,
         daily_usd=caps_for(adapters.dial, read_overrides(dream_toml_path)).per_day_usd,
+        coding_sessions=coding_sessions,
+        max_coding_sessions=adapters.max_coding_sessions,
     )
 
 
@@ -357,6 +420,17 @@ def check_job_gates(
         if wanted & {"soft-budget", "soft_budget"}
         else CostLedger(cap_usd=math.inf, spent=lambda: 0.0)
     )
+    # Every gated job, without naming it in the manifest: each coding agent at work
+    # holds gigabytes, and a job beside several of them starved the box of RAM.
+    # A job that declares no gates runs ungated, by its author's choice.
+    if wanted and ports.max_coding_sessions is not None:
+        at_work = ports.coding_sessions()
+        if at_work is None:
+            raise TickBlocked("sessions", "tmux did not answer: not assuming no coding session")
+        if at_work > ports.max_coding_sessions:
+            raise TickBlocked(
+                "sessions", f"{at_work} coding sessions at work, above {ports.max_coding_sessions}"
+            )
     try:
         check_gates(
             change_gate=_ALWAYS_TRUE,
