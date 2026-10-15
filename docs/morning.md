@@ -192,6 +192,12 @@ tomorrow could hold, offered as an option ("you could…"), never as an order;
 what you decide for tomorrow is yours to write in the journal, and the next
 morning reads it. The morning's direction is worded the same way.
 
+Between midnight and 04:00 the page still shows the evening, and it shows the
+reflection of the day that just ended: the one kept from that evening, or, if
+none was written, one written once for that day. A day with no commit and not
+a minute at the desk gets no reflection from the model, only the line "Nothing
+was recorded for this day."
+
 A source that is missing is left out rather than breaking the page: without
 ActivityWatch there is no desk time, without Brave there is no browsing line.
 
