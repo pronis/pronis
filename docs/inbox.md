@@ -29,7 +29,8 @@ codes, never becomes a card.
 
 A card stays until you reply or dismiss it. The count beside the panel's name
 is how many cards are waiting. The same number shows on the tab of the page
-that holds the panel, so you can see it from any page.
+that holds the panel, so you can see it from any page, unless you untick
+**Count on the page tab** under Apps & people.
 
 ## Apps & people
 
