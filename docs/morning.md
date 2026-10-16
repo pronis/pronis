@@ -122,7 +122,9 @@ nothing. The ↻ button next to it asks the model to write it again.
 The evening before is where you set the morning's aims. When yesterday's
 journal says something is left to finish or meant for today ("tomorrow I should
 look at the ExampleOrg emails"), the direction starts with it, in your words, and
-then turns to the tasks overdue or due today and the calendar.
+then turns to the tasks overdue or due today and the calendar. It names an
+email only by its sender and subject, and never tells you to check an inbox: an
+unread count says nothing about what needs you.
 
 ### Small questions first, then the note
 
@@ -134,7 +136,7 @@ from those answers alone.
 
 | Text | Steps, in order | Then |
 | --- | --- | --- |
-| the morning's direction | **yesterday**: what last night's journal and yesterday's work say you meant to do today; **tasks**: which tasks due matter most; **mail**: which unread mail of the last day needs you; **inboxes**: each inbox's unread count, as it is; **calendar**: today's events, as they are | two to four sentences of direction |
+| the morning's direction | **yesterday**: what last night's journal and yesterday's work say you meant to do today; **tasks**: which tasks due matter most; **mail**: which unread mail of the last day needs you, by sender and subject, or nothing when none does; **calendar**: today's events, as they are | two to four sentences of direction |
 | the evening reflection | **work**: each repository's summary (below), as it is; **time**: where the hours went; **plan**: the morning's direction, the calendar and the tasks due, as they are | the reflection |
 
 A step whose source is empty is skipped, and a step that is already short
@@ -207,16 +209,20 @@ Write a few lines; there is no save button. The box saves itself a moment
 after you stop typing, and again whenever you leave it, switch to another
 window or close the cockpit. The entry goes into the folder named by
 `HAI_JOURNAL_DIR` (on the owner's machine, the vault's "Daily Journal"), one
-note per day named `YYYY-MM-DD.md`. The note opens with what the machine wrote:
-the morning's direction (`## Morning`, written into the note as soon as the
-model writes it, which starts the note in the morning), then the day's summary
-and the evening reflection, added by your first save. Your text follows under
-`## Journal`. Asking for the direction again, or rewriting it on the page,
-replaces the `## Morning` section.
+note per day named `YYYY-MM-DD.md`. The note opens with your text under
+`## Journal`, and what the machine wrote follows it: the morning's direction
+(`## Morning`, written into the note as soon as the model writes it, which
+starts the note in the morning with an empty `## Journal` above it), then the
+day's summary and the evening reflection, added by your first save. Asking for
+the direction again, or rewriting it on the page, replaces the `## Morning`
+section. Anything you type into the note in Obsidian outside the machine's
+sections counts as your journal, heading or not, and the next write moves it
+under `## Journal`; a note from before this order, with the journal last, is
+rewritten journal first the same way.
 
 The box keeps your text after a save, so you can go on writing; each save
 replaces the `## Journal` section with what is in the box, and the machine's
-part above it stays as it was first written. Reopening the page fills the box
+part below it stays as it was first written. Reopening the page fills the box
 from the note. Text a save has not carried yet is also kept in the page, so a
 closed window brings it back. If you changed the journal section in Obsidian
 after the page read it, the save refuses and says so, and nothing more is saved
