@@ -227,6 +227,16 @@ sections counts as your journal, heading or not, and the next write moves it
 under `## Journal`; a note from before this order, with the journal last, is
 rewritten journal first the same way.
 
+Each heading carries the time its section was written, as in
+`## Journal · 22:19` or `## The day · 17:02`, with the date added when it was
+written on a later day (`## The day · 17 Oct 08:05`, the morning's rewrite of
+the day before). The time changes only when the section's text does, so a
+rewrite that finds the same facts keeps the first time. A save from the page
+stamps the journal with the time of that save. A journal typed in Obsidian gets
+the time the note last changed, taken at the machine's next write, and only when
+that change was on the note's own day; an edit in Obsidian to a journal that
+already has a time does not move it.
+
 The box keeps your text after a save, so you can go on writing; each save
 replaces the `## Journal` section with what is in the box, and leaves the
 machine's part below it as it is. Reopening the page fills the box
