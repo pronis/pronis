@@ -184,6 +184,8 @@ default) and for a computer that is not on battery, because the local model
 takes most of the processor while it works; a summary can therefore arrive
 late, and you never share the machine with it. While it runs, its row in
 the Background panel says "running since" and the time, with a Stop button.
+After the summaries, its first run of the evening also writes the reflection,
+so it is there, and in the journal note, before you open the page.
 Until a
 summary arrives, the line shows the newest commit, dimmed.
 
@@ -213,7 +215,12 @@ note per day named `YYYY-MM-DD.md`. The note opens with your text under
 `## Journal`, and what the machine wrote follows it: the morning's direction
 (`## Morning`, written into the note as soon as the model writes it, which
 starts the note in the morning with an empty `## Journal` above it), then the
-day's summary and the evening reflection, added by your first save. Asking for
+day's summary (`## The day`) and the evening reflection. Those two are written
+into the note as soon as the reflection is, whether or not you saved anything
+from the page, so a journal typed only in Obsidian gets them too: the
+work-summary job writes the reflection once it runs in the evening, or the page
+does when you open the evening first. The next morning rewrites the day before's
+summary with the whole day's facts, keeping its reflection. Asking for
 the direction again, or rewriting it on the page, replaces the `## Morning`
 section. Anything you type into the note in Obsidian outside the machine's
 sections counts as your journal, heading or not, and the next write moves it
@@ -221,8 +228,8 @@ under `## Journal`; a note from before this order, with the journal last, is
 rewritten journal first the same way.
 
 The box keeps your text after a save, so you can go on writing; each save
-replaces the `## Journal` section with what is in the box, and the machine's
-part below it stays as it was first written. Reopening the page fills the box
+replaces the `## Journal` section with what is in the box, and leaves the
+machine's part below it as it is. Reopening the page fills the box
 from the note. Text a save has not carried yet is also kept in the page, so a
 closed window brings it back. If you changed the journal section in Obsidian
 after the page read it, the save refuses and says so, and nothing more is saved
