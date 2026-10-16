@@ -16,9 +16,11 @@ Type=exec
 WorkingDirectory=%h/.local/share/hai-texting/bridges/%i
 # A user unit cannot order itself after the system's network-online.target, and
 # mautrix-slack never retries a first Slack call that failed DNS at login (the
-# whatsapp and signal bridges do), so wait for NetworkManager to report a
-# connection; `-` lets a box without NetworkManager start as before.
-ExecStartPre=-/usr/bin/nm-online -q -t 60
+# whatsapp and signal bridges do), so wait until NetworkManager reports full
+# connectivity. Not nm-online: it accepts CONNECTED_LOCAL, which tailscale0
+# reaches before Wi-Fi. `-` starts the bridge anyway after 60 s or on a box
+# without NetworkManager.
+ExecStartPre=-/usr/bin/timeout 60 sh -c 'until [ "$$(nmcli -t -g STATE general)" = connected ]; do sleep 1; done'
 ExecStart=%h/.local/share/hai-texting/bridges/%i/mautrix-%i -c config.yaml
 Restart=on-failure
 RestartSec=5

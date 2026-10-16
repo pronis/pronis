@@ -39,7 +39,8 @@ Install, boot and policy for the box. The composition's own rules are in
 
 ## Units
 
-- A user unit whose first act is a network call waits for the network (`ExecStartPre=-/usr/bin/nm-online -q -t 60`, as `hai-bridge@.service`) or retries; it cannot order after the system's `network-online.target`.
+- A user unit whose first act is a network call waits for `nmcli -t -g STATE general` to print `connected` (as `hai-bridge@.service`) or retries; it cannot order after the system's `network-online.target`.
+- Never `nm-online` for that: it passes at `CONNECTED_LOCAL`, which tailscale0 reaches before Wi-Fi.
 
 ## Checks
 
