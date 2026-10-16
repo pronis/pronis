@@ -4720,3 +4720,30 @@ source only while the app runs, which is why a bridge comes first.
 (no app on Linux takes a reply over D-Bus, and Cinnamon offers no inline
 reply); a cloud model for better drafts (message text is the owner's and
 strangers', and stays local).
+
+## D.89 — The local model unloads after 60 idle seconds, not 300
+
+**Date:** 2026-10-16 · **Files:** `hai-surface/src/hai_surface/models.py`,
+`hai-surface/src/hai_surface/__main__.py`, `machine/boot/install.sh`,
+`docs/plans/2026-10-16-gpu-quiet.md`
+
+The owner saw the NVIDIA card flicker on and off all morning. The model-call
+log (hai-context's `exchanges`) showed four morning-brief calls taking about
+11 seconds of GPU work, followed by five minutes in which the server stayed
+loaded with nothing to do. Every short call kept the card awake for over five
+minutes, so the 300 s tail was most of the card's on-time.
+
+**60 seconds.** A request that comes within a minute of the last one finds the
+model loaded. One that comes later waits about 15 s while Nemotron 4B loads
+again (measured at boot on 2026-10-16: 08:40:04 to 08:40:19). The owner chose
+the shorter tail over the faster reload. `HAI_LLAMA_SLEEP_IDLE_S` still sets it.
+
+**The gateway carries the change to existing boxes.** `install.sh` writes a
+drop-in only where none exists, and a sync does not run it. At startup,
+`models.keep_idle_current()` rewrites an "on" drop-in that holds another
+number. git_sync restarts the gateway on every box when `models.py` changes.
+An "off" drop-in holds no number, so it is left as the owner set it.
+
+**Rejected:** a migration in `install.sh` (a sync never runs it, so the other
+box would have stayed at 300 s), and "load at boot and never unload" (that
+keeps the card awake all day).

@@ -84,10 +84,10 @@ def test_load_when_needed_is_on_by_default_where_the_build_knows_the_flag(tmp_pa
     home = _run(tmp_path)
     for unit in SLEEP_UNITS:
         conf = home / f".config/systemd/user/{unit}.d/sleep.conf"
-        assert '"LLAMA_SLEEP_ARGS=--sleep-idle-seconds 300"' in conf.read_text(), unit
+        assert '"LLAMA_SLEEP_ARGS=--sleep-idle-seconds 60"' in conf.read_text(), unit
     for name in PROXIES:
         proxy = home / f".config/systemd/user/{name}.d/sleep.conf"
-        assert '"LLAMA_PROXY_ARGS=--exit-idle-time=300"' in proxy.read_text(), name
+        assert '"LLAMA_PROXY_ARGS=--exit-idle-time=60"' in proxy.read_text(), name
 
 
 def test_a_box_that_already_sleeps_gets_the_proxy_idle_exit_too(tmp_path: Path) -> None:
@@ -100,7 +100,7 @@ def test_a_box_that_already_sleeps_gets_the_proxy_idle_exit_too(tmp_path: Path) 
     home = _run(tmp_path)
     for name in PROXIES:
         proxy = home / f".config/systemd/user/{name}.d/sleep.conf"
-        assert '"LLAMA_PROXY_ARGS=--exit-idle-time=300"' in proxy.read_text(), name
+        assert '"LLAMA_PROXY_ARGS=--exit-idle-time=60"' in proxy.read_text(), name
 
 
 def test_an_older_build_gets_no_sleep_flag_so_its_backend_still_starts(tmp_path: Path) -> None:
