@@ -2,7 +2,7 @@
 
 The Morning page is the first page of the cockpit. It has two halves. Before
 the evening it is a start to the day: the time, a greeting, the night's mail,
-today's calendar and a few lines of direction. From 17:00 until 04:00 it turns
+today's calendar, a few lines of direction and a box for your objective. From 17:00 until 04:00 it turns
 into an end to the day: what the day held, a short reflection, a journal entry
 for your vault, and a review of what the machine learned about you.
 
@@ -116,6 +116,17 @@ with the nexus prototype's track, and the end of a track plays the next. The
 added tracks are Kevin MacLeod's (incompetech.com, licensed CC BY 4.0), which is
 why the deck names him under each of them.
 
+### Your objective for the day
+
+Under the direction sits a box asking for today's objective: what you mean the
+day to be for, in your own words. It saves itself like the evening's journal
+(a moment after you stop typing, and whenever you leave it), into the same
+day's note in the Daily Journal, as a section of its own, `## Objective`, which
+opens the note above `## Journal`. Every later write to the note, the
+machine's and your evening journal's, keeps it there. An objective typed into
+the note in Obsidian under that heading is the one the box shows. From 17:00
+the same box turns into the journal; the objective stays in the note.
+
 The direction is written once per day and kept, so reopening the page costs
 nothing. The ↻ button next to it asks the model to write it again.
 
@@ -211,7 +222,8 @@ Write a few lines; there is no save button. The box saves itself a moment
 after you stop typing, and again whenever you leave it, switch to another
 window or close the cockpit. The entry goes into the folder named by
 `HAI_JOURNAL_DIR` (on the owner's machine, the vault's "Daily Journal"), one
-note per day named `YYYY-MM-DD.md`. The note opens with your text under
+note per day named `YYYY-MM-DD.md`. The note opens with the morning's
+objective under `## Objective`, when you wrote one, then your text under
 `## Journal`, and what the machine wrote follows it: the morning's direction
 (`## Morning`, written into the note as soon as the model writes it, which
 starts the note in the morning with an empty `## Journal` above it), then the
