@@ -29,7 +29,7 @@ in your journal.
 
 | Panel | What it shows | Where it comes from |
 | --- | --- | --- |
-| **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and two to four sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`), yesterday's work, what you wrote in yesterday's journal, today's calendar and the tasks due; it is told the day, and on a weekend day (Saturday and Sunday, or the ISO weekday numbers in `HAI_WEEKEND_DAYS`) it leads with rest and names work only if you set it for that day |
+| **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and three to six sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`), yesterday's work, what you wrote in yesterday's journal and the tasks due; it is told the day, and on a weekend day (Saturday and Sunday, or the ISO weekday numbers in `HAI_WEEKEND_DAYS`) it leads with rest and names work only if you set it for that day |
 | **Mail** | above the mail, **Waiting on you**: up to eight conversations in the [Inbox](inbox.md) you have not answered, oldest first, a click opening that card; then the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest (see below) | the mail accounts connected to the engine, read live; then Thunderbird's offline copy for every other account, read only (see below) |
 | **Agenda** | today's calendar events and the tasks dated today or earlier; under them, events found for you to accept or refuse, and the accepted ones still to come | Thunderbird's calendar cache and the iCal calendars added under the panel's **Calendars** line (the **+** takes a name and an address; **×** removes one in two clicks; [how](prospects.md#calendars-kept-in-hai-os-itself)), and the open `- [ ]` lines dated `@YYYY-MM-DD` in the file named by `HAI_TASKS_FILE`; the suggestions come from the `prospect-event` job ([prospecting](prospects.md)) |
 
@@ -133,9 +133,20 @@ nothing. The ↻ button next to it asks the model to write it again.
 The evening before is where you set the morning's aims. When yesterday's
 journal says something is left to finish or meant for today ("tomorrow I should
 look at the ExampleOrg emails"), the direction starts with it, in your words, and
-then gives an overview of what the day could hold: the tasks overdue or due
-today, the ones under a priority heading in your task file, mail that needs you
-and work left open. It never calls one thing the most important or tells you
+then gives an overview of what the day could hold: your priorities, the tasks
+overdue or due today, the tasks from the rest of your task file, mail that needs
+you and work left open.
+
+The task file is never handed to the model whole. Its section under a heading
+naming priorities (`## Priority`) goes to the last call exactly as you wrote it,
+so it is your ranking, not the model's. A plain sentence in that section, not a
+task ("What comes first right now: making money."), is how you tell the model
+what to rank by: every other section is read on its own, in one call each, next
+to those sentences, and the model names the tasks in it the day could carry,
+those serving what comes first before the rest. A section with no list in it is
+not read, nor is one whose heading is in `HAI_BRIEF_SKIP_SECTIONS` in
+`~/.config/hai/surface.env` (comma-separated, `Backlog` when unset), for example
+`HAI_BRIEF_SKIP_SECTIONS=AI written,Backlog`. It never calls one thing the most important or tells you
 where to start, and it leaves the calendar to the agenda beside it: the model is
 not shown it, because a small model given the calendar repeats it. It names an
 email only by its sender and subject, and never tells you to check an inbox: an
@@ -151,7 +162,7 @@ from those answers alone.
 
 | Text | Steps, in order | Then |
 | --- | --- | --- |
-| the morning's direction | **yesterday**: what last night's journal and yesterday's work say you meant to do today; **tasks**: the tasks overdue or due today, then those under a priority heading; **mail**: which unread mail of the last day needs you, by sender and subject, or nothing when none does | two to four sentences of direction |
+| the morning's direction | **yesterday**: what last night's journal and yesterday's work say you meant to do today; **priorities**: your task file's priority section, as written; **due**: the tasks overdue or due today, as they are; **tasks**: each other section of the task file on its own, one call each, which of its tasks the day could carry; **mail**: which unread mail of the last day needs you, by sender and subject, or nothing when none does | three to six sentences of direction |
 | the evening reflection | **work**: each repository's summary (below), as it is; **time**: where the hours went; **plan**: the morning's direction, the calendar and the tasks due, as they are | the reflection |
 
 A step whose source is empty is skipped, and a step that is already short
