@@ -130,12 +130,16 @@ the same box turns into the journal; the objective stays in the note.
 The direction is written once per day and kept, so reopening the page costs
 nothing. The ↻ button next to it asks the model to write it again.
 
-The evening before is where you set the morning's aims. When yesterday's
-journal says something is left to finish or meant for today ("tomorrow I should
-look at the ExampleOrg emails"), the direction starts with it, in your words, and
-then gives an overview of what the day could hold: your priorities, the tasks
-overdue or due today, the tasks from the rest of your task file, mail that needs
-you and work left open.
+The evening before is where you set the morning's aims. When yesterday's journal
+says something is left to finish or meant for today ("tomorrow I should look at
+the ExampleOrg emails"), the direction starts with it, in your words, and then
+gives an overview of what the day could hold: your priorities, the tasks overdue
+or due today, the tasks from the rest of your task file, mail that needs you and
+work left open. It never calls one thing the most important or tells you where
+to start, and it leaves the calendar to the agenda beside it: the model is not
+shown it, because a small model given the calendar repeats it. It names an email
+only by its sender and subject, and never tells you to check an inbox: an unread
+count says nothing about what needs you.
 
 The task file is never handed to the model whole. Its section under a heading
 naming priorities (`## Priority`) goes to the last call exactly as you wrote it,
@@ -144,13 +148,11 @@ task ("What comes first right now: making money."), is how you tell the model
 what to rank by: every other section is read on its own, in one call each, next
 to those sentences, and the model names the tasks in it the day could carry,
 those serving what comes first before the rest. A section with no list in it is
-not read, nor is one whose heading is in `HAI_BRIEF_SKIP_SECTIONS` in
+not read, nor is a task dated after today (`@YYYY-MM-DD`, the format the task
+list uses), and the note calls a task due only when its day has come. Nor is a
+section whose heading is in `HAI_BRIEF_SKIP_SECTIONS` in
 `~/.config/hai/surface.env` (comma-separated, `Backlog` when unset), for example
-`HAI_BRIEF_SKIP_SECTIONS=AI written,Backlog`. It never calls one thing the most important or tells you
-where to start, and it leaves the calendar to the agenda beside it: the model is
-not shown it, because a small model given the calendar repeats it. It names an
-email only by its sender and subject, and never tells you to check an inbox: an
-unread count says nothing about what needs you.
+`HAI_BRIEF_SKIP_SECTIONS=AI written,Backlog`.
 
 ### Small questions first, then the note
 
