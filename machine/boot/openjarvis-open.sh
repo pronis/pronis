@@ -23,7 +23,10 @@ echo "engine up"
 
 if [ ! -f "$ENGINE/src/openjarvis/server/static/index.html" ]; then
   echo "web UI not built — building it once"
-  (cd "$ENGINE/frontend" && npm run build)
+  # node_modules is not synced between boxes, so a box can have neither; the
+  # frontend's .npmrc is engine-strict and asks for an npm newer than node ships
+  NPM='npx -y npm@^11.19.0'
+  (cd "$ENGINE/frontend" && { [ -d node_modules ] || $NPM ci --no-audit --no-fund; } && $NPM run build)
   # the engine mounts the bundle at startup only, so a running one never sees it
   echo "restarting hai-gateway.service to serve it"
   systemctl --user restart hai-gateway.service
