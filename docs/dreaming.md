@@ -32,12 +32,31 @@ panel of the cockpit and in `background/jobs.toml`:
   hour, whether or not the owner is present, because the engine records
   episodes while he works too.
 
-Each job's row in the panel carries four controls beside its gates: **priority**
-(higher runs first when several jobs come due on one pass), **from** (a local
-time of day, such as `17:00`; before it the job is skipped as `start`, empty
-means any time), **at most every** (the least time between two runs, such as
-`30m`, `12h` or `7d`) and, on a job that calls a model, **model**. They are the
-`priority`, `start` and `min_interval` keys of `background/jobs.toml`.
+The panel opens with a **General** block: **away for (min)** (how long the
+owner must have been idle before a job that names the `afk` gate runs) and
+**coding sessions at most** (a gated job waits while more coding sessions are
+at work). They hold every job, not only dreaming. The **Dreaming** block sits
+directly above the first dream job and holds the numbers only dream-tick and
+dream-wrap use: **spec search every** and **wrap timeout (s)**.
+
+Each job's row is two lines. The first has the **up and down arrows**, the
+switch, the runner's last pass, **Run now** and, while it runs, its Stop. The
+second has the gates (click one to wait for it or to drop it), **from** (a
+local time of day, such as `17:00`; before it the job is skipped as `start`,
+empty means any time), **every** (the least time between two runs, such as
+`30m`, `12h` or `7d`), on a job that calls a model its **model**, and when it
+last ran. A third, muted line says what the job does.
+
+The order of the rows is the priority: the top job runs first when several
+come due on one pass. The arrows swap a job with its neighbour; behind them the
+panel rewrites every job's `priority` key in `background/jobs.toml` in one
+write, so no number is shown. **Run now** starts that job at once through
+`runner.py --run <job>`: it skips the gates, the job's `enabled` switch and its
+interval, the run is recorded like a scheduled one and counts toward the
+interval, and only the cockpit itself can send it, not a coding agent. It is
+off while the job is already running. The run is its own user unit, `hai-job-<job>`, so restarting
+the cockpit does not stop it; `journalctl --user -u hai-job-<job>` shows its output. The other keys are `start` and
+`min_interval` of `background/jobs.toml`.
 
 Other background jobs, such as `inbox-drafts` (which writes reply drafts for the
 waiting Inbox conversations, see `docs/inbox.md`), are listed in the same panel and
@@ -156,9 +175,9 @@ runner started.
 | Setting | Where | Default |
 | --- | --- | --- |
 | On or off, per job | Background panel, or `enabled` in `background/jobs.toml` | both off |
-| Minutes away before a tick | Background panel, Dream tick block | 10 |
-| Seconds allowed for a wrap | Background panel, Dream tick block | 120 |
-| Coding sessions at work before gated jobs wait | Background panel, Dream tick block ("coding sessions at most"), or `max_coding_sessions` in `[operator.gates]` | 2 |
+| Minutes away before a tick | Background panel, General block | 10 |
+| Seconds allowed for a wrap | Background panel, Dreaming block | 120 |
+| Coding sessions at work before gated jobs wait | Background panel, General block ("coding sessions at most"), or `max_coding_sessions` in `[operator.gates]` | 2 |
 | Sessions read per tick | `[operator.harvest] max_sessions` in `background/dream.local.toml` | 3 |
 | Daily spend cap | the trust dial, in the Trust panel | per dial |
 

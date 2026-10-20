@@ -1046,3 +1046,32 @@ def test_a_gated_job_waits_above_the_coding_session_limit(tmp_path):
     check_job_gates(job, GatePorts(coding_sessions=lambda: 2, max_coding_sessions=2))
     free = Job(id="free", repo=Path("."), entrypoint="e.py", trigger="idle", gates=())
     check_job_gates(free, busy)
+
+
+def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_run(tmp_path, capsys):
+    """The cockpit's Run now: a disabled job behind a gate no port can pass still
+    runs when asked for by name, is recorded like a scheduled run, counts toward
+    its floor, and a name the manifest lacks is refused."""
+    repo = tmp_path / "held"
+    repo.mkdir()
+    (repo / "entry.py").write_text("")
+    manifest = _write_manifest(
+        tmp_path,
+        f"""
+        [jobs.held]
+        repo = "{repo.as_posix()}"
+        entrypoint = "entry.py"
+        trigger = "idle"
+        enabled = false
+        gates = ["afk", "battery"]
+        min_interval = "7d"
+        """,
+    )
+    assert main(["--manifest", str(manifest), "--run", "held"]) == 0
+    assert "held: ran" in capsys.readouterr().out
+    rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
+    assert [(r["job"], r["status"]) for r in rows] == [("held", "running"), ("held", "done")]
+    assert "held" in json.loads((tmp_path / "jobs_last_run.json").read_text())
+    assert not (tmp_path / "jobs_status.json").exists()
+    assert main(["--manifest", str(manifest), "--run", "nope"]) == 2
+    assert "no job 'nope'" in capsys.readouterr().err

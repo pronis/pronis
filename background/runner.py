@@ -498,6 +498,13 @@ def run_job(
         if on_blocked is not None:
             on_blocked(blocked.gate)
         return False
+    _launch(job)
+    return True
+
+
+def _launch(job: Job) -> None:
+    """Subprocess the job's entrypoint and record the run, as `run_job` does once
+    its gates say yes and as `--run` does without asking them."""
     python = job.venv_python if job.venv_python.exists() else Path(sys.executable)
     started = datetime.now(UTC)
     run_id = f"{job.id}-{started.strftime('%Y%m%dT%H%M%S%f')}"
@@ -525,7 +532,6 @@ def run_job(
     finally:
         seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
         _record_job_run({**row, "status": status, "seconds": seconds})
-    return True
 
 
 def _record_job_run(row: dict) -> None:
@@ -667,6 +673,33 @@ def run_all(
     return results
 
 
+def run_now(manifest: Path, job_id: str) -> int:
+    """The owner asked for this job by name: no gates, and the run counts toward
+    its `min_interval` floor so the next scheduled pass does not repeat it at once.
+    The pass's status store is left alone: it describes the runner's own looks."""
+    try:
+        job = next((j for j in load_jobs(manifest) if j.id == job_id), None)
+    except JobManifestError as bad_manifest:
+        print(f"runner could not start: {bad_manifest}", file=sys.stderr)
+        return 2
+    if job is None:
+        print(f"no job {job_id!r} in {manifest.name}", file=sys.stderr)
+        return 2
+    store_path = manifest.with_name("jobs_last_run.json")
+    try:
+        _launch(job)
+    except subprocess.CalledProcessError:
+        print(f"{job_id}: FAILED", file=sys.stderr)
+        return 1
+    finally:
+        if job.min_interval is not None:
+            stamped = _load_last_run(store_path)
+            stamped[job.id] = _utcnow()
+            _write_last_run(store_path, stamped)
+    print(f"{job_id}: ran")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -678,7 +711,14 @@ def main(argv: list[str] | None = None) -> int:
         "--dream-toml", type=Path, default=None,
         help="defaults to dream.toml beside --manifest",
     )
+    parser.add_argument(
+        "--run", metavar="JOB", default=None,
+        help="run this one job now, skipping its gates, `enabled` and cadence floor "
+        "(the cockpit's Run now); the run is recorded like a scheduled one",
+    )
     args = parser.parse_args(argv)
+    if args.run is not None:
+        return run_now(args.manifest, args.run)
     dream_toml = args.dream_toml or args.manifest.with_name("dream.toml")
     try:
         jobs = load_jobs(args.manifest)
