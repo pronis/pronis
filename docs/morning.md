@@ -39,7 +39,7 @@ The panel reads two places, and shows every account it finds in either:
 
 1. **The accounts connected to the engine.** These are the inboxes you added in
    OpenJarvis's own Data Sources page ("Email (IMAP)" or "Gmail (IMAP)"), or with
-   **Add an inbox** at the bottom of this panel. The engine logs in to each one
+   the **+** in this panel's heading. The engine logs in to each one
    over IMAP with the address and app password you gave it, and hands the page
    the headers of the newest twelve messages, never their bodies. The page asks
    again at most every four minutes. An account whose login is refused, because
@@ -51,7 +51,7 @@ The panel reads two places, and shows every account it finds in either:
    Synchronization & Storage), and the mail is as fresh as Thunderbird's last
    fetch.
 
-**Add an inbox** takes an address, an app password and, if your provider is not
+The **+** in the heading opens a form that takes an address, an app password and, if your provider is not
 a well-known one, its IMAP server. Gmail, Outlook, iCloud, Yahoo, Fastmail, GMX
 and a few others are recognised from the address; otherwise the server is guessed
 as `imap.` followed by the address's domain. Most providers ask for an app

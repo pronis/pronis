@@ -32,6 +32,8 @@ The newest run is at the top. The columns are:
   `job · dream-tick` is a background job. A run another run started says so:
   `coder · haiku (via dream-tick)` is a coding agent that the dreaming job
   launched, not one you asked for.
+  A long run name or agent is cut to one line; click the cell to read it whole,
+  and click again to fold it.
 - **status** is `running` while the run is going, then `done`, `failed` or
   `error`. A row that stays on `running` long after the work should have ended
   means the program died before it could write down how it ended.
