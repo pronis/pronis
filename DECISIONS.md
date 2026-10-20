@@ -4747,3 +4747,46 @@ An "off" drop-in holds no number, so it is left as the owner set it.
 **Rejected:** a migration in `install.sh` (a sync never runs it, so the other
 box would have stayed at 300 s), and "load at boot and never unload" (that
 keeps the card awake all day).
+
+## D.90 — One model picker everywhere; subscription chat without tools
+
+**Date:** 2026-10-20 · **Files:** `hai-surface/src/hai_surface/choices.py`,
+`llm.py`, `subscription.py`, `sources.py`, `gateway.py`, `hai-surface/cockpit/model-select.js`,
+`background/coder.py` (`--ask`), `docs/models.md`
+
+**What changed.** The header, the Coder's two menus (D.80), the Background
+panel's per-job menu and a new Morning picker are one module on the client and
+one list on the gateway, each fed its own slice of the same three sources (the
+GGUFs, hai-context's cloud routes, the coding lane's tiers). D.80 said the
+header "still offers no subscription model"; it now does. Picking a Claude tier
+answers a chat turn through `coder.py --ask`: one read-only call with no tools
+and no memory, like a `cloud:` turn, refused while privacy mode is on or cannot
+be confirmed. The jobs that call a model (prospect-event, prospect-news,
+bridges-update, and now work-summary and inbox-drafts through `HAI_JOB_MODEL`)
+are the only ones with a picker; the rest say "no model". The header's pick is
+kept in `surface/model.json`, written atomically, so a gateway restart no
+longer forgets it.
+
+**Subscription spend.** A subscription turn costs no money, so no money cap
+applies. The Trust panel shows it on its own line: turns today, the list-price
+equivalent on hover, and the five-hour and seven-day windows Claude reports. An
+optional percent limit (off by default, `operator.subscription.limit_percent`
+in `dream.local.toml`) refuses further subscription chat turns, saying which
+window and when it resets. The figure comes only from the `rate_limit_event` a
+`claude -p` call emits, so it is known after a call, includes the owner's
+interactive use (the window is the account's), and a reset window reads as
+unknown.
+
+**Morning offers no cloud route.** hai-context lets only the `gateway` principal
+escalate for any purpose; the Morning brief runs as `surface`. The picker lists
+the local model and the claude/ctx tiers.
+
+**Rejected:** running subscription chat through the engine with tools and memory
+(it would give the cockpit chat a second, unmetered way to write memory and act;
+the owner chose no tools, like `cloud:`); a percent derived from token counts
+(Claude reports the real share, an estimate would disagree with it); a limit in
+the tracked `dream.toml` (an owner's number belongs in the dreamfile overlay).
+
+**Who:** the owner, 2026-10-20: one picker for the header, Coder, jobs and
+Morning; subscription chat without tools; show its spend and offer an optional
+percent limit; keep the header's pick across restarts.
