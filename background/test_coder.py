@@ -727,6 +727,27 @@ def test_a_claude_run_reads_back_its_answer_and_cost_and_keeps_its_transcript(tm
     assert step.session_path is not None and "all good" in step.session_path.read_text()
 
 
+def test_ask_once_answers_with_no_tools_and_reports_the_subscription_share(tmp_path: Path) -> None:
+    seen: dict = {}
+    event = {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
+        "five_hour": {"utilization": 0.08, "resetsAt": 1791676200},
+        "seven_day": {"utilization": 0.44, "resetsAt": 1792101600}}}}
+
+    def runner(argv, **kwargs):
+        seen.update(argv=argv, **kwargs)
+        return subprocess.CompletedProcess(argv, 0, json.dumps(event) + "\n" + stream("pong", cost=0.002), "")
+
+    runs = tmp_path / "runs.jsonl"
+    answer = coder.ask_once(catalogue(), "haiku", "ping", session_dir=tmp_path, runner=runner, runs=runs)
+    assert answer["ok"] and answer["text"] == "pong" and answer["cost_usd"] == pytest.approx(0.002)
+    assert answer["rate_limits"]["five_hour"]["used"] == 0.08 and answer["rate_limits"]["seven_day"]["used"] == 0.44
+    assert seen["argv"][seen["argv"].index("--tools") + 1] == ""
+    assert seen["input"] == "ping" and json.loads(runs.read_text())["tier"] == "haiku"
+    omp = dataclasses.replace(catalogue(), tiers={**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/x", "x")})
+    with pytest.raises(coder.CoderError, match="without tools"):
+        coder.ask_once(omp, "omp-x", "ping", session_dir=tmp_path)
+
+
 def test_a_run_is_recorded_where_the_panel_reads_it(tmp_path: Path) -> None:
     """Every lane goes through `run_tier`, so that is where the row is written.
 

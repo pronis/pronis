@@ -2322,6 +2322,47 @@ def _propose_branch(out: dict, top: Path, base_branch: str) -> None:
         out["proposal_error"] = f"{type(err).__name__}: {err}"
 
 
+def rate_limits(log: Path | None) -> dict:
+    """The subscription's used share, as the newest `rate_limit_event` of a claude
+    stream carries it: `{five_hour, seven_day}` each `{used, resets_at}` with `used` in
+    0..1. Empty when the run was no claude run or the stream held no such event."""
+    if not log:
+        return {}
+    found: dict = {}
+    try:
+        lines = log.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        info = row.get("rate_limit_info") if isinstance(row, dict) and row.get("type") == "rate_limit_event" else None
+        windows = info.get("unifiedWindows") if isinstance(info, dict) else None
+        for name, window in (windows or {}).items():
+            if isinstance(window, dict) and isinstance(window.get("utilization"), int | float):
+                found[name] = {"used": float(window["utilization"]), "resets_at": window.get("resetsAt")}
+    return found
+
+
+def ask_once(
+    catalogue: Catalogue, tier_name: str, prompt: str, *, session_dir: Path,
+    runner: Callable[..., subprocess.CompletedProcess] = subprocess.run, runs: Path | None = None,
+) -> dict:
+    """One no-tools completion on one tier, for a caller that is not the planner: the
+    cockpit's subscription chat and the Morning page. Read-only, and `tools=""` leaves a
+    claude tier with no tool at all. Through `run_tier`, so the run is a `runs.jsonl` row."""
+    tier = catalogue.tier(tier_name)
+    if tier.runner == "omp":
+        raise CoderError(f"tier {tier_name!r} runs omp, which cannot answer without tools")
+    with tempfile.TemporaryDirectory(prefix="hai-ask-") as cwd:
+        step = run_tier(tier, prompt, cwd=Path(cwd), session_dir=session_dir, read_only=True, tools="",
+                        runner=runner, runs=runs)
+    return {"ok": step.ok, "text": step.text, "tier": tier.name, "runner": tier.runner,
+            "cost_usd": step.cost_usd, "seconds": step.seconds, "rate_limits": rate_limits(step.session_path)}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a coding plan through omp, one level per process.")
     parser.add_argument("level", nargs="*", help="one instruction per level, in order")
@@ -2331,6 +2372,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tiers", type=Path, default=TIERS, help="the tier catalogue to plan against")
     parser.add_argument("--planner", default="", help="the tier that plans this goal, instead of [roles] planner")
     parser.add_argument("--coder", default="", help="the one tier every task of this goal runs on; no ladder")
+    parser.add_argument("--ask", metavar="TIER", default="",
+                        help="answer the prompt on stdin once on this tier, no tools; prints one JSON object")
     parser.add_argument("--list-tiers", action="store_true", help="print the tiers a goal may be given, as JSON")
     parser.add_argument("--cwd", type=Path, default=Path.cwd(), help="the repo the agent works in")
     parser.add_argument(
@@ -2355,6 +2398,14 @@ def main(argv: list[str] | None = None) -> int:
             for t in offered
         ]}))
         return 0
+    if args.ask:
+        try:
+            answer = ask_once(load_catalogue(args.tiers), args.ask, sys.stdin.read(), session_dir=args.session_dir / "ask")
+        except (CoderError, OSError) as err:
+            print(json.dumps({"error": str(err)}))
+            return 2
+        print(json.dumps(answer))
+        return 0 if answer["ok"] else 1
     if args.goal_file or args.goal:
         try:
             outcome = run_goal(
