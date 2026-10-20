@@ -28,7 +28,7 @@
   --red:#D6453B;    --red-tint:#FBE8E6;
   --text:#14222F;
   --text-muted:#56697B;
-  --text-dim:#94A4B4;
+  --text-dim:#5F7185;
   --font-sans:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
   --font-display:'Space Grotesk','Hanken Grotesk',system-ui,sans-serif;
   --font-mono:'JetBrains Mono','Cascadia Code','Fira Code',monospace;
@@ -468,7 +468,7 @@ pre code{background:none;color:inherit;padding:0;border:none;}
   --code-ink:#A7BACB;
   --text:#EAF1F7;
   --text-muted:#A2B3C2;
-  --text-dim:#6B7B8A;
+  --text-dim:#8697A7;
   --scroll-thumb:#2C3B49;
   --scroll-thumb-hover:#3C4D5C;
   --sh-1:0 1px 2px rgba(0,0,0,.30), 0 2px 6px rgba(0,0,0,.32);
@@ -519,7 +519,7 @@ pre code{background:none;color:inherit;padding:0;border:none;}
 :root[data-theme="night"] .tt-track{background:var(--teal-tint);border-color:var(--teal-line);}
 :root[data-theme="night"] .tt-thumb{transform:translateX(17px);}
 .tt-state{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--text-muted);
-  min-width:34px;text-align:left;}
+  min-width:40px;text-align:left;}
 .mob-theme{width:38px;height:38px;flex-shrink:0;border:none;background:transparent;
   cursor:pointer;border-radius:var(--r-sm);font-size:15px;line-height:1;color:var(--text-muted);
   display:flex;align-items:center;justify-content:center;transition:color .15s,background .15s;}
@@ -568,7 +568,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .arch-outputs{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 @media(max-width:600px){.arch-outputs{grid-template-columns:1fr;}.arch-routing,.arch-models{flex-direction:column;}}
 </style>
-<script>try{var _a=localStorage.getItem('nexus-accent');if(_a&&_a!=='blue'&&_a!=='darkblue')document.documentElement.setAttribute('data-accent',_a);if(localStorage.getItem('nexus-theme')==='night')document.documentElement.setAttribute('data-theme','night');}catch(e){}</script>
+<script>try{var _a=localStorage.getItem('nexus-accent');if(_a&&_a!=='blue'&&_a!=='darkblue')document.documentElement.setAttribute('data-accent',_a);}catch(e){}try{var _t=localStorage.getItem('nexus-theme');if(_t==='night'||((_t!=='day')&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','night');}catch(e){}</script>
 </head>
 <body>
 
@@ -579,7 +579,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
   </button>
   <span class="mob-dot"></span>
   <span class="mob-logo">HAI OS</span>
-  <button class="mob-theme" id="mobThemeToggle" type="button" aria-label="Toggle night mode">🌙</button>
+  <button class="mob-theme" id="mobThemeToggle" type="button" aria-label="Theme: auto, day or night. Activate to change." title="Theme">🌗</button>
   <!-- mini avatar -->
   <svg class="mob-avatar" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
     <circle cx="36" cy="36" r="32" fill="var(--teal-glow)"/>
@@ -612,6 +612,9 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
     <button class="ni" data-t="arch">
       <span class="ni-ico">⬡</span>Setup &amp; Architecture
     </button>
+    <button class="ni" data-t="system">
+      <span class="ni-ico">▣</span>This System
+    </button>
     <button class="ni" data-t="built">
       <span class="ni-ico">◉</span>What Runs Today
     </button>
@@ -640,8 +643,8 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
     </div>
     <div class="theme-toggle-row">
       <span class="accent-lbl">Theme</span>
-      <button class="theme-toggle" id="themeToggle" type="button" role="switch" aria-label="Toggle night mode" aria-checked="false">
-        <span class="tt-state">Day</span>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Theme: auto, day or night. Activate to change." title="Theme: auto, day, night">
+        <span class="tt-state">Auto</span>
         <span class="tt-track"><span class="tt-thumb"></span></span>
       </button>
     </div>
@@ -1072,6 +1075,115 @@ hai-doctor</pre>
     <!-- ══════════════════════════════════════════
          SECTION 3b · WHAT RUNS TODAY
     ══════════════════════════════════════════ -->
+    <section id="system" class="section">
+    <div class="inner">
+      <div class="sec-lbl">The build · one page</div>
+      <div class="sec-title">This System</div>
+      <p class="sec-sub">HAI OS as it is actually built in this repository: what it is made of,
+        what each part owns, where it listens, and which document goes deeper. It is the short
+        version of the system map and the surface's architecture notes, written to be read once.</p>
+
+      <h2>One engine, seven sidecars, one root</h2>
+      <p>The system is one engine and seven sidecars. The engine is OpenJarvis, forked here as
+        EvolveJarvis on a branch named <code>evolve</code>. Each sidecar owns one job and speaks
+        one frozen contract: the surface you see, the context window, everything the machine
+        notices, the voice, the messaging corpus, the research stack, and the hand on the desktop.</p>
+      <p>The repository that holds them all is the composition root. It owns what no sidecar owns:
+        the rules, the contract tests against the engine, the installer and one-command boot, the
+        doctor, the policy evaluator, the alignment evals, the background operator, and the map.
+        Every address below is on <code>127.0.0.1</code>, so nothing here is reachable from the network.</p>
+
+      <h2>Processes, ports and contracts</h2>
+      <p style="margin-bottom:14px;">A contract is the agreed shape of the conversation between two
+        parts; the numbered specs are frozen, and changing one is not a single repository&rsquo;s decision.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Part</th><th>Address</th><th>What it is, and its contract</th></tr></thead>
+        <tbody>
+<tr><td><strong>EvolveJarvis</strong></td><td><code>8000</code></td><td>The core, started as <code>jarvis serve</code>: the engine fork everything else is added around.</td></tr>
+<tr><td><strong>hai-context</strong></td><td><code>18701</code></td><td>The proxy every model call goes through, speaking the OpenAI <code>/v1</code> API. It carries the memory tiers, the egress fence and the cloud ledger (Spec 2 rule 5 token, Spec 4 rule 2 fence).</td></tr>
+<tr><td><strong>llama.cpp</strong></td><td><code>18703</code></td><td>Serves the local model, with Nemotron 3 Nano as the default. It is not a sidecar: it is hai-context&rsquo;s upstream, kept off the ports the engine probes by default.</td></tr>
+<tr><td><strong>hai-surface</strong></td><td><code>18700</code></td><td>The gateway everything you see is drawn from: AG-UI over a WebSocket (Spec 1). It is a client of the engine, never a plugin inside it.</td></tr>
+<tr><td><strong>The cockpit</strong></td><td><code>18704</code></td><td>A static root over the cockpit directory. It has no contract of its own; the page it serves is what speaks Spec 1 to the gateway.</td></tr>
+<tr><td><strong>hai-senses</strong></td><td><code>18702</code></td><td>What the machine notices: the ingest door (Spec 2), with external input marked as such at the door.</td></tr>
+<tr><td><strong>hai-texting</strong></td><td><code>18707</code></td><td>Messaging: imported exports and the live Matrix hub (Spec 4).</td></tr>
+<tr><td><strong>hai-hands</strong></td><td>stdio</td><td>Desktop control (Spec 3b), an MCP server whose input tools are marked destructive.</td></tr>
+<tr><td><strong>hai-research</strong></td><td>none</td><td>Research (Spec 5): cited pages and the LLM-Wiki, learning before doing. Models are reached only through hai-context.</td></tr>
+<tr><td><strong>hai-voice</strong></td><td>none</td><td>Listening and speaking, as a per-turn command against the gateway.</td></tr>
+<tr><td><strong>Background operator</strong></td><td>none</td><td>Inside the root: the scheduled jobs and the dream tick, which run while you are away.</td></tr>
+        </tbody>
+      </table></div>
+      <p>How each one enters the engine differs by design. hai-context is named as the engine&rsquo;s
+        model host and supplies its memory tiers as a plugin; hai-senses enters as a channel;
+        hai-research and the background operator add tools; hai-hands is an MCP server; and
+        hai-surface is not plugged in at all.</p>
+
+      <h2>Where things go</h2>
+      <p style="margin-bottom:14px;">New code or configuration lands in the repository whose job names its
+        domain. If no repository fits, or two do, the owner decides before anything is written.</p>
+      <div class="g2" style="margin-bottom:18px;">
+        <div class="card tl"><div class="c-lbl">The root, by directory</div><div class="c-body">
+          <code>machine/</code> holds install, boot, policy, alignment, contracts, evals, sync and the doctor.
+          <code>background/</code> holds the dream tick, the observer, the trust dial and the coding lane.
+          <code>memory/</code> holds the instruction-grade memory policy, and <code>docs/</code> the documentation for people.</div></div>
+        <div class="card vi"><div class="c-lbl vi">Knowledge, by kind</div><div class="c-body">
+          Agent working rules go in the area&rsquo;s <code>CLAUDE.md</code>. A weighed choice goes in
+          <code>DECISIONS.md</code>, a measured fact in a memoryfield page, a finished task as one line
+          in <code>PROGRESS.md</code>, and what the box itself values in <code>SOUL.md</code> and <code>USER.md</code>.</div></div>
+      </div>
+
+      <h2>The surface</h2>
+      <p>The surface is everything the owner sees and touches. One Python process translates the
+        engine&rsquo;s event bus and chat turns into AG-UI on its own WebSocket, and three static
+        front-ends consume it: the cockpit page, the avatar, and the always-on native window. It
+        also keeps the session log that every model-visible event is replayed from, and runs the
+        notification daemon on the session bus.</p>
+      <ul style="margin-bottom:14px;">
+        <li><strong>Snapshot first.</strong> The gateway&rsquo;s state is the truth and the stream is only an
+          optimisation of it, so a client that reconnects is correct without replaying the log.</li>
+        <li><strong>Authenticated.</strong> A shared local token is required, as a header or as the socket&rsquo;s
+          first message; without it the socket closes. A browser cannot set a header, so the page takes the token once and stores it.</li>
+        <li><strong>Approvals are relayed, not granted.</strong> The page posts the decision to the engine;
+          the surface never decides anything the engine decides.</li>
+        <li><strong>The board is the default page.</strong> It reads one snapshot file written by the background operator, so it is the only view that still shows something with the rest of the system down.</li>
+      </ul>
+      <p>The running arrangement, with what was measured on it, is under
+        <a href="#" onclick="go('built');return false;">What Runs Today</a>; how it is kept safe is under
+        <a href="#" onclick="go('sec');return false;">Security Architecture</a> and the
+        <a href="#" onclick="go('rules');return false;">Rulebook</a>.</p>
+
+      <h2>Where to read more</h2>
+      <p style="margin-bottom:14px;">The interface carries a library, opened from the avatar, that lists the
+        documents the system is governed by in three tabs. This page cannot open another library entry
+        from here, because it runs in an isolated frame with no channel to the cockpit; the table names each
+        document by its library title and path instead.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Library title</th><th>Path</th><th>Tab</th><th>Covers</th></tr></thead>
+        <tbody>
+<tr><td><strong>SYSTEM.md</strong></td><td><code>SYSTEM.md</code></td><td>Documentation</td><td>The processes, ports and contracts in full.</td></tr>
+<tr><td><strong>WHERE.md</strong></td><td><code>WHERE.md</code></td><td>Documentation</td><td>What each directory owns and where knowledge goes.</td></tr>
+<tr><td><strong>RULES.md</strong></td><td><code>RULES.md</code></td><td>Documentation</td><td>Repos, ports, gates and hard stops.</td></tr>
+<tr><td><strong>DECISIONS.md</strong></td><td><code>DECISIONS.md</code></td><td>Documentation</td><td>Every decision, with what it cost.</td></tr>
+<tr><td><strong>The surface</strong></td><td><code>docs/surface.md</code></td><td>Documentation</td><td>The window, the cockpit, the gateway and what they reach.</td></tr>
+<tr><td><strong>Trust, approvals and spending</strong></td><td><code>docs/trust.md</code></td><td>Documentation</td><td>What the dial allows, what asks, what costs.</td></tr>
+<tr><td><strong>Memory</strong></td><td><code>docs/memory.md</code></td><td>Documentation</td><td>What the box remembers, where, and how to correct it.</td></tr>
+<tr><td><strong>Dreaming</strong></td><td><code>docs/dreaming.md</code></td><td>Documentation</td><td>What the box does while you are away.</td></tr>
+<tr><td><strong>The coding lane</strong></td><td><code>docs/coding-lane.md</code></td><td>Documentation</td><td>Plan, execute on a local model, judge, record.</td></tr>
+<tr><td><strong>Your first box</strong></td><td><code>docs/tutorials/first-box.md</code></td><td>How-to</td><td>From a fresh account to a working box.</td></tr>
+<tr><td><strong>HAI OS &mdash; Blueprint</strong></td><td><code>docs/hai-os-blueprint.html</code></td><td>Documentation</td><td>The whole system on one page, with the alternatives weighed per slot.</td></tr>
+<tr><td><strong>SOUL.md, USER.md</strong></td><td><code>machine/alignment/proposals/</code></td><td>Instructions</td><td>The constitution and who the box works for.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h2>Changing one part</h2>
+      <ol style="margin-bottom:14px;">
+        <li>Read that repository&rsquo;s <code>docs/ARCHITECTURE.md</code>: what it owns, its seams, what breaks it.</li>
+        <li>Read its decisions before proposing a different shape; the alternatives were already weighed there.</li>
+        <li>A contract change (Spec 1 to 5) is not one repository&rsquo;s to make.</li>
+        <li>Land it with that repository&rsquo;s <code>.conductor-check</code> gate, then add one <code>PROGRESS.md</code> line.</li>
+      </ol>
+    </div>
+    </section>
+
     <section id="built" class="section">
     <div class="inner">
       <div class="sec-lbl">Built · verified 2026-09-07</div>
@@ -2834,26 +2946,30 @@ document.querySelectorAll('.pv-tab').forEach(tab => {
   }); });
 })();
 
-// ── THEME (DAY / NIGHT) ──
+// ── THEME (AUTO / DAY / NIGHT) ──
+// Auto follows the viewer's colour scheme. Storage can throw or be memory-only in a
+// sandboxed frame, so the choice then lasts for the visit and nothing breaks.
 (function(){
   var root=document.documentElement, KEY='nexus-theme';
   var toggle=document.getElementById('themeToggle');
   var ttState=toggle&&toggle.querySelector('.tt-state');
   var mob=document.getElementById('mobThemeToggle');
-  function apply(t){
-    var night=(t==='night');
+  var mq=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):null;
+  var ICON={auto:'🌗',day:'☀️',night:'🌙'}, LABEL={auto:'Auto',day:'Day',night:'Night'};
+  var mode='auto'; try{ var v=localStorage.getItem(KEY); if(v==='day'||v==='night') mode=v; }catch(e){}
+  function apply(){
+    var night = mode==='night' || (mode==='auto' && mq && mq.matches);
     if(night) root.setAttribute('data-theme','night'); else root.removeAttribute('data-theme');
-    if(toggle) toggle.setAttribute('aria-checked', night?'true':'false');
-    if(ttState) ttState.textContent = night?'Night':'Day';
-    if(mob) mob.textContent = night?'☀️':'🌙';
+    if(ttState) ttState.textContent = LABEL[mode];
+    if(mob) mob.textContent = ICON[mode];
   }
-  var saved='day'; try{ saved=localStorage.getItem(KEY)||'day'; }catch(e){}
-  apply(saved);
   function flip(){
-    var next = root.getAttribute('data-theme')==='night' ? 'day' : 'night';
-    apply(next);
-    try{ localStorage.setItem(KEY,next); }catch(e){}
+    mode = mode==='auto' ? 'day' : mode==='day' ? 'night' : 'auto';
+    apply();
+    try{ if(mode==='auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY,mode); }catch(e){}
   }
+  apply();
+  if(mq && mq.addEventListener) mq.addEventListener('change',function(){ if(mode==='auto') apply(); });
   if(toggle) toggle.addEventListener('click', flip);
   if(mob) mob.addEventListener('click', flip);
 })();
