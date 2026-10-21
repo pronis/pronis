@@ -40,7 +40,7 @@ const answeredLate = { armed: false, state: "pending" };
 /** A gate that answers `decide` with `verdict` and each poll with the next
  *  entry of `states` (the last one repeating), optionally breaking the
  *  write-back. */
-function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0, payload = {} }) {
+function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0, payload = {}, closed = "expired" }) {
   return Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -55,8 +55,8 @@ function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0, p
         terminals.push(asked.terminal ?? null);
         return Response.json(verdict);
       }
-      if (path.endsWith("/approve") || path.endsWith("/deny")) {
-        return new Response("{}", { status: resolveStatus, headers: { "content-type": "application/json" } });
+      if (path.endsWith("/withdraw")) {
+        return new Response(JSON.stringify({ action_id: "a1", status: closed }), { status: resolveStatus, headers: { "content-type": "application/json" } });
       }
       if (answeredLate.armed) {
         // A row the owner answers on his own clock, not on the agent's: pending
@@ -86,6 +86,8 @@ const cases = {
   ask_denied_in_cockpit: () => [serve({ verdict: parked, states: ["pending", "denied"] }), never],
   ask_denied_with_a_message: () => [serve({ verdict: parked, states: ["pending", "denied"], payload: { message: "use mkdir instead" } }), never],
   ask_approved_in_terminal: () => [serve({ verdict: parked, states: ["pending"] }), answers(true)],
+  ask_approved_in_terminal_after_a_cockpit_denial: () => [
+    serve({ verdict: parked, states: ["pending"], closed: "denied" }), answers(true)],
   ask_denied_in_terminal: () => [serve({ verdict: parked, states: ["pending"] }), answers(false)],
   ask_writeback_fails: () => [serve({ verdict: parked, states: ["pending"], resolveStatus: 500 }), answers(true)],
   ask_nobody_answers: () => [serve({ verdict: parked, states: ["pending"] }), never],

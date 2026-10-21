@@ -24,10 +24,11 @@
  * `ask` means the engine has already parked the row, so there are two places the
  * owner can answer from — the cockpit's approvals list and the terminal he is
  * sitting in — and both must reach the same store. This races the poll against
- * `ctx.ui.confirm`; whichever answers first wins, and a terminal answer is
- * written back through `/approve` or `/deny` so the store stays the one source
- * of truth. If that write-back fails the call is blocked: an approval nothing
- * recorded is not an approval.
+ * `ctx.ui.confirm`; whichever answers first wins. A terminal answer withdraws
+ * the row (`/withdraw`) rather than approving it: the engine refuses an answer
+ * from the principal that raised the row, since the agent can read that token
+ * off its own environment. If the withdraw fails the call is blocked: an answer
+ * the store never closed is not an answer.
  *
  * **Fail closed, everywhere.** No base URL, no token, gate unreachable, an answer
  * that will not parse, an `ask` nobody resolves inside `APPROVAL_WAIT_MS` — all
@@ -38,8 +39,8 @@
  * Environment (both inherited from the gateway's own service; neither is ever
  * written to a file or a command line):
  *   HAI_POLICY_URL  base URL of the engine exposing /v1/policy and /v1/approvals
- *   HAI_TOKEN       this composition's bearer token, handed to the child by
- *                   `terminals.toml`'s `token_env`
+ *   HAI_TOKEN       the agents' own bearer token (principal `omp`), handed to
+ *                   the child by `terminals.toml`'s `token_env`
  *   HAI_POLICY_CONTEXT  optional; the engine context the call is judged in.
  *                   Unset is `autonomous`. The coder lane sets `sandboxed` for a
  *                   run it confined under bwrap, which meets its own bar.
@@ -334,13 +335,14 @@ async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs) 
           `${reason}\n\n${summarise(event.input)}\n\nAllow this call?`,
         );
         if (settled) return null;
-        // The store is the single source of truth: a terminal answer is only
-        // an answer once it has landed there.
-        await call(`${base}/v1/approvals/${encodeURIComponent(id)}/${ok ? "approve" : "deny"}`, {
+        // Only once the row is closed does the terminal's answer count; a row
+        // the cockpit answered first keeps the cockpit's answer.
+        const row = await call(`${base}/v1/approvals/${encodeURIComponent(id)}/withdraw`, {
           method: "POST",
           body: JSON.stringify({ by: AGENT }),
         });
-        return ok;
+        const state = row.status === "expired" ? null : readState(row);
+        return state === null ? ok : state;
       })()
     : new Promise(() => {});
   // Once the store has won the race nothing listens to this promise any more,

@@ -102,7 +102,7 @@ def test_ask_approved_in_the_cockpit_lets_the_call_through() -> None:
     result, hits = run("ask_approved_in_cockpit")
     assert result is None
     # Answered in the store, so nothing was written back from the terminal.
-    assert not [h for h in hits if h.endswith(("/approve", "/deny"))]
+    assert not [h for h in hits if h.endswith(("/approve", "/deny", "/withdraw"))]
 
 
 def test_ask_denied_in_the_cockpit_blocks() -> None:
@@ -118,13 +118,21 @@ def test_a_denial_with_a_message_hands_the_message_to_the_model() -> None:
 def test_ask_approved_in_the_terminal_resolves_the_parked_row() -> None:
     result, hits = run("ask_approved_in_terminal")
     assert result is None
-    assert "POST /v1/approvals/a1/approve" in hits
+    # Withdrawn, never approved: the engine refuses an answer from the row's own principal.
+    assert "POST /v1/approvals/a1/withdraw" in hits
+    assert not [h for h in hits if h.endswith(("/approve", "/deny"))]
+
+
+def test_a_terminal_yes_after_a_cockpit_no_keeps_the_cockpits_answer() -> None:
+    result, hits = run("ask_approved_in_terminal_after_a_cockpit_denial")
+    assert "denied" in blocked(result)
+    assert "POST /v1/approvals/a1/withdraw" in hits
 
 
 def test_ask_denied_in_the_terminal_resolves_the_parked_row() -> None:
     result, hits = run("ask_denied_in_terminal")
     assert "denied" in blocked(result)
-    assert "POST /v1/approvals/a1/deny" in hits
+    assert "POST /v1/approvals/a1/withdraw" in hits
 
 
 def test_a_terminal_approval_the_store_refuses_is_not_an_approval() -> None:
