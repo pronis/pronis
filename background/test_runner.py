@@ -6,6 +6,7 @@ tmp_path job pointed at a throwaway entrypoint script.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -525,7 +526,7 @@ def test_run_all_isolates_a_failing_job_and_still_runs_and_persists_the_rest(tmp
     assert set(excinfo.value.failures) == {"broken"}
     assert marker_a.read_text() == "ran"
     assert marker_b.read_text() == "ran"
-    assert set(json.loads(store_path.read_text())) == {"ok-a", "ok-b"}
+    assert set(json.loads(store_path.read_text())) == {"broken", "ok-a", "ok-b"}
 
 
 def test_a_job_whose_repo_is_not_checked_out_fails_alone(tmp_path):
@@ -1103,3 +1104,25 @@ def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_r
     assert not (tmp_path / "jobs_status.json").exists()
     assert main(["--manifest", str(manifest), "--run", "nope"]) == 2
     assert "no job 'nope'" in capsys.readouterr().err
+
+
+def test_a_failing_job_runs_once_per_interval(tmp_path):
+    repo = tmp_path / "bad"
+    repo.mkdir()
+    counter = repo / "count.txt"
+    (repo / "entry.py").write_text(
+        "from pathlib import Path\n"
+        f"p = Path({str(counter)!r})\n"
+        "p.write_text(p.read_text() + 'x' if p.exists() else 'x')\n"
+        "raise SystemExit(1)\n"
+    )
+    job = Job(id="bad", repo=repo, entrypoint="entry.py", trigger="idle", min_interval=timedelta(days=1))
+    store_path = tmp_path / "jobs_last_run.json"
+    start = datetime(2026, 9, 6, tzinfo=UTC)
+    for hours in (0, 1, 2):
+        with pytest.raises(JobRunError) if hours == 0 else contextlib.nullcontext():
+            run_all([job], GatePorts(), store_path=store_path, clock=lambda h=hours: start + timedelta(hours=h))
+    assert counter.read_text() == "x"
+    with pytest.raises(JobRunError):
+        run_all([job], GatePorts(), store_path=store_path, clock=lambda: start + timedelta(days=1, minutes=1))
+    assert counter.read_text() == "xx"

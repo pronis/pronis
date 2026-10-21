@@ -668,6 +668,10 @@ def run_all(
         except subprocess.CalledProcessError as failed:
             results[job.id] = False
             failures[job.id] = failed
+            # A failed run is a run: unstamped, a broken paid job would pay every tick.
+            if job.min_interval is not None:
+                last_run[job.id] = now
+                ran_with_interval = True
             continue
         results[job.id] = ran
         if ran and job.min_interval is not None:
