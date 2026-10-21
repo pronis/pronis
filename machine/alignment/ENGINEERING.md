@@ -7,6 +7,7 @@ grades code, and both sections to the planner.
 ## Build
 
 - Look before you build: the memoryfield, this repo, then the web. What exists is used or forked, never rebuilt; name what you found.
+- One copy of each mechanism: code that already does part of the job (a picker, a merge, a loader) is extended and its callers moved onto it, never a second version beside it.
 - Change only what was asked: the smallest diff at the cause, in the code every caller goes through. No speculative option, file or abstraction.
 - What can be plain code is plain code; a model may oversee a run, never be needed for it to work.
 - Keep the source: raw input is stored as it came, so it can be processed another way later.
