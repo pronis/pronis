@@ -357,28 +357,22 @@ def afk_gate_from_spec(spec: str, repos_base: Path, minutes: float) -> Callable[
 
 
 def upower_battery_gate() -> Callable[[], bool | None]:
-    """No battery device (a desktop) reads as always-on-AC. `state:` other
-    than charging/fully-charged, or `upower` itself failing (unreachable
-    dbus, no binary), reads as unknown -- never a guessed True."""
+    """The daemon's `on-battery` flag, which a desktop with no battery reads
+    as `no`. Not a battery's `state:`: one held at its charge limit reads
+    pending-charge on mains, and a mouse or headphones are batteries too.
+    No flag, or `upower` itself failing (unreachable dbus, no binary), reads
+    as unknown -- never a guessed True."""
 
     def gate() -> bool | None:
         try:
-            devices = subprocess.run(
-                ["upower", "-e"], capture_output=True, text=True, timeout=5.0  # noqa: S607
+            dump = subprocess.run(
+                ["upower", "-d"], capture_output=True, text=True, timeout=5.0  # noqa: S607
             )
-            if devices.returncode != 0:
+            if dump.returncode != 0:
                 return None
-            batteries = [line.strip() for line in devices.stdout.splitlines() if "battery" in line.lower()]
-            if not batteries:
-                return True
-            info = subprocess.run(
-                ["upower", "-i", batteries[0]], capture_output=True, text=True, timeout=5.0  # noqa: S607, S603
-            )
-            if info.returncode != 0:
-                return None
-            for line in info.stdout.splitlines():
-                if line.strip().startswith("state:"):
-                    return line.split(":", 1)[1].strip() in {"charging", "fully-charged"}
+            for line in dump.stdout.splitlines():
+                if line.strip().startswith("on-battery:"):
+                    return line.split(":", 1)[1].strip() == "no"
             return None
         except (OSError, subprocess.TimeoutExpired):
             return None

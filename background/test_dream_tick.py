@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+import dream_tick
 from dream_tick import (
     AUTO_APPROVE_EVENT,
     CostCeilingReached,
@@ -229,6 +230,52 @@ def test_battery_gate_blocks_before_the_afk_round_trip():
         )
     assert caught.value.gate == "battery"
     assert afk_calls == []
+
+
+# `upower -d` as this Galaxy Book printed it on mains power: the battery sits at its
+# charge limit as pending-charge, and a Logitech mouse is a second "battery".
+UPOWER_DUMP_ON_MAINS = """\
+Device: /org/freedesktop/UPower/devices/battery_BAT1
+  native-path:          BAT1
+  power supply:         yes
+  battery
+    state:               pending-charge
+    percentage:          89%
+
+Device: /org/freedesktop/UPower/devices/battery_hidpp_battery_0
+  model:                MX Vertical Advanced Ergonomic Mouse
+  power supply:         no
+  battery
+    state:               discharging
+
+Daemon:
+  daemon-version:  1.91.1
+  on-battery:      no
+  lid-is-closed:   no
+"""
+
+
+@pytest.mark.parametrize(
+    ("stdout", "returncode", "expected"),
+    [
+        (UPOWER_DUMP_ON_MAINS, 0, True),
+        (UPOWER_DUMP_ON_MAINS.replace("on-battery:      no", "on-battery:      yes"), 0, False),
+        ("Device: /org/freedesktop/UPower/devices/DisplayDevice\n", 0, None),
+        ("", 1, None),
+    ],
+)
+def test_battery_gate_reads_upowers_on_battery_flag(monkeypatch, stdout, returncode, expected):
+    """A battery held at its charge limit reads pending-charge while plugged in, which
+    skipped every job as "battery" on mains; the daemon's own flag is the AC answer."""
+    calls = []
+
+    def fake_run(argv, **_kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, returncode, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(dream_tick.subprocess, "run", fake_run)
+    assert dream_tick.upower_battery_gate()() is expected
+    assert calls == [["upower", "-d"]]
 
 
 def test_battery_gate_unknown_blocks_rather_than_assuming_ac():
