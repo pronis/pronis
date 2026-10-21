@@ -215,7 +215,8 @@ rest is yours to check.
   the phone numbers of your chats.
 - **Backfill.** After a login the bridge copies the latest 50 messages of each chat, the setting
   Beeper's bridge manager uses. Longer history needs a server that can insert old messages, which
-  this one cannot.
+  this one cannot. A box on the network's install page raises it to 1000 per chat, at the cost of a
+  slower first sync; it applies to chats linked after you tick it.
 - **Old WhatsApp media is your choice.** Photos and videos WhatsApp no longer keeps can be requested
   from your phone automatically during backfill. That costs the phone battery and data, so it is
   off unless you tick the box when installing. You can still fetch one file by reacting to it with
