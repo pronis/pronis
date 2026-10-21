@@ -22,6 +22,9 @@ EnvironmentFile=-%h/.config/hai/context7.env
 # are personal: HAI_OWNER_NAME is who the cockpit's Morning page greets
 # (src/hai_surface/morning.py). Optional, like the file above.
 EnvironmentFile=-%h/.config/hai/surface.env
+# The Talk panel's past conversations, in the folder Syncthing carries, so both
+# boxes list the same talks; one file per talk, written whole (talks.py).
+Environment=HAI_TALKS_DIR=%h/Documents/GitHub/hai-os/.hai-shared/talks
 # The engine refuses unauthenticated /v1/* calls since D.17, and this sidecar is
 # its only caller: the events socket, the pending list, the approve/deny write
 # and chat completions all send HAI_SURFACE_UPSTREAM_KEY when it is set and

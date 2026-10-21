@@ -30,9 +30,19 @@ what you said to it, which a switch leaves as it was.
 
 ## Where talks are kept
 
-Each conversation is one file, `~/.local/state/hai/talks/<id>.json`, rewritten
-after every exchange. Nothing leaves the box, and a conversation with nothing
-said in it is never written. Deleting a file removes that talk from the list.
+Each conversation is one file, `<id>.json`, rewritten after every exchange. The
+folder is `.hai-shared/talks/` in the composition root, which Syncthing carries,
+so each box lists the other box's talks too; the surface unit sets it through
+`HAI_TALKS_DIR`. Without that setting the folder is `~/.local/state/hai/talks/`
+and nothing leaves the box. Talks saved there before the setting was added move
+into the shared folder the first time the surface reads it. A conversation with
+nothing said in it is never written. Deleting a file removes that talk from the
+list, on both boxes.
+
+If you continue the same talk on both boxes before Syncthing has carried the
+last exchange across, Syncthing keeps one version and saves the other as a
+`.sync-conflict-` copy beside it. The list ignores those copies, so that
+exchange is missing from the list until you merge it by hand.
 
 When the box restarts it starts a new conversation; the one before is in the
 list. Only the cockpit can read or switch talks: a coding agent connected to
