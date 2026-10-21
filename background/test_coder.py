@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -1520,3 +1521,37 @@ def test_a_goal_run_that_keeps_nothing_leaves_no_branch(tmp_path: Path) -> None:
                          check=[sys.executable, "-c", "pass"])
     assert out["branch"] is None
     assert "hai-coder/" not in coder.git(root, "branch", "--list")
+
+
+def test_the_check_cannot_read_a_token_dir_outside_the_repo(tmp_path: Path) -> None:
+    tokens = tmp_path / "home" / ".config" / "hai" / "tokens"
+    tokens.mkdir(parents=True)
+    (tokens / "surface").write_text("fake-secret")
+    root = repo(tmp_path)
+    read = f"print(open({str(tokens / 'surface')!r}).read())"
+    result = coder.run_check([sys.executable, "-c", read], root)
+    assert not result.ok and result.exit_code == 1
+    assert "FileNotFoundError" in result.tail and "fake-secret" not in result.tail
+
+
+def test_the_check_gets_no_environment_and_no_network(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("HAI_TOKEN", "fake-secret")
+    root = repo(tmp_path)
+    probe = (
+        "import os, socket\n"
+        "print('env=' + repr(os.environ.get('HAI_TOKEN')))\n"
+        "try:\n    socket.create_connection(('1.1.1.1', 53), timeout=3)\n    print('net=open')\n"
+        "except OSError:\n    print('net=closed')\n"
+    )
+    result = coder.run_check([sys.executable, "-c", probe], root)
+    assert result.ok, result.tail
+    assert "env=None" in result.tail and "net=closed" in result.tail
+
+
+def test_a_check_that_hangs_is_killed_whole(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "CHECK_TIMEOUT_S", 2)
+    root = repo(tmp_path)
+    started = time.monotonic()
+    result = coder.run_check([sys.executable, "-c", "import time; time.sleep(60)"], root)
+    assert (result.ok, result.exit_code) == (False, 124)
+    assert time.monotonic() - started < 15

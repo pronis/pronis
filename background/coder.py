@@ -67,6 +67,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -1474,12 +1475,34 @@ def run_check(check: Sequence[str] | None, cwd: Path) -> CheckResult:
     output is what a judge and a retry are shown."""
     if not check:
         return CheckResult(True, 0, "(no check configured)")
+    # The check executes what the agent just wrote, so it gets the agent's own
+    # confinement: one writable repo, no network, no token, no inherited env.
+    if shutil.which("bwrap") is None:
+        return CheckResult(False, 127, "bwrap is not installed, so agent-written code cannot be checked safely")
+    # The interpreter lives outside /usr (a venv and its uv base), so it is mounted
+    # read-only at its own path and put first on PATH.
+    interpreter = [p for p in _reopened_paths(cwd)[1:] if Path(p).exists()]
     try:
-        proc = subprocess.run(list(check), cwd=cwd, capture_output=True, text=True, timeout=CHECK_TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        return CheckResult(False, 124, f"the check did not finish within {CHECK_TIMEOUT_S}s")
+        argv = bwrap_argv(
+            list(check), cwd,
+            env={"PATH": f"{Path(sys.prefix) / 'bin'}:/usr/bin:/bin"},
+            ro_binds=[(p, p) for p in interpreter],
+        )
+    except SandboxRefused as err:
+        return CheckResult(False, 127, f"the check could not be confined: {err}")
+    # Own process group, so a timeout kills the check's whole tree, not just bwrap.
+    try:
+        proc = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                start_new_session=True)
     except OSError as err:
         return CheckResult(False, 127, f"the check could not start: {err}")
+    try:
+        stdout, stderr = proc.communicate(timeout=CHECK_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        return CheckResult(False, 124, f"the check did not finish within {CHECK_TIMEOUT_S}s")
+    proc = subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
     out = f"{proc.stdout}\n{proc.stderr}".strip()
     return CheckResult(proc.returncode == 0, proc.returncode, out[-CHECK_TAIL_CHARS:])
 
