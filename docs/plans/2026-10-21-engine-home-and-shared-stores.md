@@ -25,7 +25,7 @@ decided (2026-10-21):
    `~/.config/environment.d/50-hai-openjarvis.conf` (`OPENJARVIS_HOME=$HOME/.openjarvis`),
    which the user manager reads at start, before the desktop imports `XDG_DATA_HOME`.
    It also runs `systemctl --user set-environment` so a live manager takes it without
-   a re-login. `scripts/merge-engine-home.py` merges a stray home into the pinned
+   a re-login. `scripts/merge_engine_home.py` merges a stray home into the pinned
    one: row by row, integer ids reassigned by the destination, FTS indexes kept in
    step, facts appended without duplicates. It refuses to write while any process
    holds a file in either home.
@@ -48,6 +48,15 @@ decided (2026-10-21):
    safe; a `busy_timeout` waits out the engine's write lock rather than failing.
    Done when two runs over the same dumps change nothing the second time, and the
    other box's sessions show in this box's cockpit.
+
+## Status (2026-10-21)
+
+- Chunk 1: landed on omarchy (merged counts match the sums). Still to check: the
+  gateway's environ after a reboot, and the cockpit's session list once the
+  composition is back up. The Galaxy Book needs `install.sh` re-run.
+- Chunks 2 and 3: landed, and tested round-trip on omarchy's real dumps (a second
+  pass added nothing). Until the Galaxy Book pulls them, its dumps are still
+  positional, so `stores-import` rejects them and exits non-zero there.
 
 ## Limits
 

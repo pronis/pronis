@@ -97,3 +97,52 @@ def test_each_box_writes_only_its_own_hostname_file(tmp_path):
     run(tmp_path)
     files = sorted(p.name for p in (tmp_path / "stores").glob("*.sql"))
     assert files == [f"{os.uname().nodename}-documents.sql"]
+
+
+def _sessions_db(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.executescript(
+        "create table sessions (session_id text primary key, user_id text, created_at real);"
+        "create table session_messages (id integer primary key, session_id text not null,"
+        " role text not null, content text not null, timestamp real);"
+        "insert into sessions values ('s1', 'u', 1760000000.123456);"
+        "insert into session_messages values (7, 's1', 'user', 'it''s\nmultiline', 1760000000.5);"
+    )
+    con.commit()
+    con.close()
+
+
+def test_the_dump_names_its_columns(tmp_path):
+    """A table migrated by ALTER TABLE keeps new columns last; a fresh one does
+    not. Positional VALUES mis-loads across the two, so the dump must say which."""
+    db = tmp_path / "home/.openjarvis/memory.db"
+    db.parent.mkdir(parents=True)
+    con = sqlite3.connect(db)
+    con.execute("create table documents (id text primary key, content text)")
+    con.execute("alter table documents add column source text")
+    con.execute("insert into documents values ('x', 'c', 's')")
+    con.commit()
+    con.close()
+    assert run(tmp_path).returncode == 0
+    sql = (tmp_path / "stores" / f"{os.uname().nodename}-documents.sql").read_text()
+    assert sql, "empty dump"
+    assert sql.startswith('INSERT INTO "documents"("id","content","source") VALUES('), sql
+
+
+def test_the_sessions_dump_carries_both_tables_without_message_ids(tmp_path):
+    _sessions_db(tmp_path / "home/.openjarvis/sessions.db")
+    assert run(tmp_path).returncode == 0
+    sql = (tmp_path / "stores" / f"{os.uname().nodename}-sessions.sql").read_text()
+    assert 'INSERT INTO "sessions"(' in sql and 'INSERT INTO "session_messages"(' in sql
+    assert '"id"' not in sql.split('INSERT INTO "session_messages"', 1)[1].split(" VALUES")[0]
+    assert "1760000000.123456" in sql, "a timestamp lost precision"
+
+
+def test_the_facts_file_is_copied_whole(tmp_path):
+    facts = tmp_path / "home/.openjarvis/memory_facts.jsonl"
+    facts.parent.mkdir(parents=True)
+    line = '{"text": "likes tea", "source": "chat", "created_at": 1.5, "trust": "t"}\n'
+    facts.write_text(line)
+    assert run(tmp_path).returncode == 0
+    assert (tmp_path / "stores" / f"{os.uname().nodename}-facts.jsonl").read_text() == line

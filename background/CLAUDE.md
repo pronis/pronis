@@ -11,7 +11,7 @@ The composition's own rules are in `../CLAUDE.md`.
 - Sessions are never totalled across boxes: `~/.claude/projects` syncs, so both boxes count the same files.
 - A file under `.hai-shared/` is written by exactly one box (its own hostname), which is what makes the directory safe to carry over Syncthing; no live SQLite store ever crosses.
 - `HAI_BOXES` moves that directory, and a test that runs `observe.py` must set it, or the suite publishes a phantom box into the synced directory.
-- `stores.py` (D.36) carries the same single-writer rule one step further: it dumps `knowledge_chunks`/`documents` rows — never the live `.db`, never the FTS5 shadow tables `iterdump()` also yields — to `.hai-shared/stores/<hostname>-*.sql`. Loading the *other* box's dump back in opens the target `.db` read-write, so that step is manual, not something a job does unattended; stop whatever holds the store open first.
+- `stores.py` (D.36) carries the same single-writer rule one step further: it dumps `knowledge_chunks`/`documents`/`sessions`/`session_messages` rows (named columns, never the live `.db`, never the FTS5 shadow tables) and a copy of the facts file to `.hai-shared/stores/<hostname>-*`. `stores_import.py` (job `stores-import`) merges the *other* host's files in through a TEMP staging table, accepting only the exact INSERT form `stores.py` writes; deletions do not cross.
 
 ## Driving omp
 

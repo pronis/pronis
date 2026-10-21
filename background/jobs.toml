@@ -73,6 +73,17 @@ entrypoint = "background/stores.py"
 trigger = "idle"
 gates = []
 
+# The other half of the stores dump: merges the other box's dumps into this
+# box's engine stores (and its facts), so chat history and knowledge are read
+# on both. Same "no gates" reasoning: text files in, a few rows out, no tokens.
+[jobs.stores-import]
+description = "Merges the other box's store dumps (knowledge, documents, chat sessions, facts) from .hai-shared/stores into this box's engine stores; costs no tokens."
+enabled = true
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "background/stores_import.py"
+trigger = "idle"
+gates = []
+
 # Prospecting (docs/prospects.md): two jobs that write into the vault's
 # `Prospects/` folder and the Morning page's suggestions, steered by the notes in
 # `Prospects/Profile/`. `model` is the tier each runs on (tiers.toml), picked in

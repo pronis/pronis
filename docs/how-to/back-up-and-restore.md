@@ -127,39 +127,25 @@ it's slow and the point of the smaller drills is that they exercise the same
   built from — the vault notes and the distilled per-person notes under
   `Data Mining/` — since KnowledgeStore is a derived index (see below), not
   the corpus itself.
-- **KnowledgeStore / document store, cross-box (D.36)**: `background/stores.py`
-  (job `stores` in `jobs.toml`) dumps this box's `knowledge_chunks` and
-  `documents` rows — never the live `.db` — to
-  `.hai-shared/stores/<hostname>-{knowledge,documents}.sql` on every idle
-  pass, since a live SQLite file cannot itself cross a sync (see above). To
-  pull the *other* box's rows into this box's store: `sqlite3
-  ~/.openjarvis/knowledge.db < .hai-shared/stores/<other-host>-knowledge.sql`
-  (`~/.openjarvis/memory.db` for the `-documents.sql` half). Both tables key
-  `id` on `uuid.uuid4()` per row (`EvolveJarvis/src/openjarvis/connectors/
-  store.py:244`), so a real cross-box collision is not expected in practice;
-  the dump's plain `INSERT` (not `INSERT OR REPLACE`) means one that *does*
-  happen fails loudly with `UNIQUE constraint failed` and aborts the whole
-  statement rather than silently overwriting a row — rerun after dropping the
-  colliding line, don't force it through. Stop whatever holds the target db
-  open (the engine) before importing: the same live-write caveat as the
-  anneal db above, and this command opens the store read-write.
-  **The two halves differ on full-text search, and only one repairs itself.**
-  `knowledge.db` carries `AFTER INSERT/UPDATE/DELETE` triggers on
-  `knowledge_chunks` (`knowledge_ai`, `knowledge_au`, `knowledge_ad`), so
-  imported chunks are indexed as they land and nothing else is needed.
-  `memory.db` has no triggers, and `documents_fts` is an ordinary FTS5 table
-  holding its own copy of the text rather than one pointed at `documents`
-  (`EvolveJarvis/src/openjarvis/tools/storage/sqlite.py:69`) — the engine
-  writes both sides itself on `store()`. So imported documents land unfindable
-  until the index is refreshed from the table, which is two statements and
-  safe to repeat:
-  ```sql
-  DELETE FROM documents_fts;
-  INSERT INTO documents_fts(content, source) SELECT content, source FROM documents;
-  ```
-  `INSERT INTO documents_fts(documents_fts) VALUES('rebuild')` is *not* the
-  command here: that only works for an external-content FTS5 table, which this
-  is not.
+- **Engine stores, cross-box (D.36)**: `background/stores.py` (job `stores` in
+  `jobs.toml`) dumps this box's `knowledge_chunks`, `documents`, `sessions` and
+  `session_messages` rows (named columns, never the live `.db`) and copies
+  `memory_facts.jsonl` to `.hai-shared/stores/<hostname>-{knowledge,documents,
+  sessions}.sql` and `<hostname>-facts.jsonl` on every idle pass, since a live
+  SQLite file cannot itself cross a sync (see above). The other box's files come
+  in on their own: the `stores-import` job (`background/stores_import.py`)
+  inserts the rows this box lacks, with the engine running (it waits out the
+  engine's write lock), and appends the facts it does not have. Nothing to
+  stop or run by hand; a second pass adds nothing. It prints one line per store
+  with the rows added, and a malformed dump is skipped by file name and makes
+  the job exit non-zero.
+  **A deletion does not cross.** A session, document or fact removed on one box
+  comes back from the other box's dump on the next import, and the dumps only
+  ever grow to the union of both boxes.
+  Documents imported are also written into `documents_fts` (a standalone FTS5
+  table, `EvolveJarvis/src/openjarvis/tools/storage/sqlite.py:69`) by the
+  import; `knowledge_fts` is fed by the `knowledge_ai` trigger. A store the
+  engine has not created yet is skipped until it exists.
 - **Texting corpus**: the rendered vault notes (per the vault export above)
   are the corpus; KnowledgeStore's `texting:<platform>` chunks are its index.
   Raw platform exports (the WhatsApp/Signal database files `hai-texting`'s
