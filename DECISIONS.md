@@ -2114,6 +2114,15 @@ place — then reported "Function renamed to say_hello as requested." The seam i
 correct now; the model on the local tier is not up to the lane
 (`background/tiers.toml`, `local`), and its judge is the same 4B.
 
+**Amended 2026-10-21 (audit chunk 3).** A landed call still stripped every
+*other* tool: after a `read`, the first `edit` crossed as a name and a line, and
+was made blind. The rule is now per tool: a tool keeps its full schema until it
+has itself been called in the request's history, and only then compacts (unless
+the latest user turn names its skill). `force` still compacts everything. The
+price is that a tool never called is never compacted, so the saving is smaller
+than B2's; and a called tool's second call is made from the compact form, which
+nothing yet measures.
+
 **Who:** the owner, asked which of three fixes to take: "do 1".
 
 ## D.38 — A parked permission row is retired by the tool call, not by the hook being killed
