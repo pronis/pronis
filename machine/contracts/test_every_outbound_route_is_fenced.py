@@ -177,6 +177,12 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "ingress: a URL and a User-Agent go out, a page comes back and is stamped"
             " EXTERNAL at entry (taint.py). No owner context is in the request",
         ),
+        ("hai_research/fetch.py", "_check_public"): (
+            UNFENCED_BY_DESIGN,
+            "ingress: the DNS lookup of the host fetch_page is about to read, made to"
+            " refuse loopback, private and link-local addresses first. It sends the"
+            " host name the fetch itself would send; no owner context is in it",
+        ),
         ("hai_research/search.py", "_ddgs_text"): (
             UNFENCED_BY_DESIGN,
             "ingress: the search query string does leave the box, and is the one thing"
