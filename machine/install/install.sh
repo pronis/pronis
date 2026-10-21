@@ -405,6 +405,28 @@ fi
 
 messages_install
 
+# Pin the engine's home to ~/.openjarvis, where every hai-os reader looks. Left
+# to XDG_DATA_HOME it split by boot order: systemd's user manager learns that
+# variable only once the desktop imports it, so a gateway started at boot wrote
+# ~/.openjarvis and one restarted later wrote ~/.local/share/openjarvis
+# (docs/plans/2026-10-21-engine-home-and-shared-stores.md). environment.d is read
+# at the manager's start, before the desktop; set-environment reaches a live one.
+# Exported here too, so engine_config below asks the engine the pinned question.
+export OPENJARVIS_HOME="${OPENJARVIS_HOME:-$HOME/.openjarvis}"
+OJ_ENV="$HOME/.config/environment.d/50-hai-openjarvis.conf"
+if [ "$(cat "$OJ_ENV" 2>/dev/null)" = "OPENJARVIS_HOME=$OPENJARVIS_HOME" ]; then
+  note "$OJ_ENV pins OPENJARVIS_HOME — unchanged"
+elif [ "$DRY" = 1 ]; then
+  echo "   would: write $OJ_ENV (OPENJARVIS_HOME=$OPENJARVIS_HOME)"
+else
+  mkdir -p "$(dirname "$OJ_ENV")"
+  printf 'OPENJARVIS_HOME=%s\n' "$OPENJARVIS_HOME" > "$OJ_ENV"
+  echo "   + wrote $OJ_ENV"
+fi
+run "systemctl --user set-environment OPENJARVIS_HOME=$OPENJARVIS_HOME"
+[ -d "${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis" ] && [ "${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis" != "$OPENJARVIS_HOME" ] \
+  && note "a second engine home exists at ${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis — merge it with scripts/merge-engine-home.py while the gateway is stopped"
+
 # Where OpenJarvis reads its config is NOT a fixed path: get_config_dir()
 # takes $OPENJARVIS_HOME, then $XDG_DATA_HOME/openjarvis, then ~/.openjarvis.
 # A box that exports XDG_DATA_HOME (Arch/Omarchy does, and so does its systemd
