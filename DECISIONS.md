@@ -4825,8 +4825,8 @@ one completion until its agent path is built, and the switch says so. The Coder
 always runs an agent; a job keeps its tier's mode and its picker changes only
 the model; the other pickers name the loaded GGUF as their one local option.
 Plan and what is left: `hai-surface/docs/plans/model-picker.md`. **Rejected:**
-greying (shows what cannot be picked). Claude's calls while building, for the
-owner to confirm: no mode-filtered header list (toggling would make the picked
+greying (shows what cannot be picked). Claude's calls while building, accepted by the
+owner on 2026-10-21: no mode-filtered header list (toggling would make the picked
 model vanish), and one local option rather than every GGUF in the Jobs, Coder
 and Morning pickers (they run on whatever is loaded). **Who:** the owner, 2026-10-21: "stuff
 it can't run we can remove", "one completion vs agentic is something we should
