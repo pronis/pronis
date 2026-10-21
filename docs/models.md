@@ -5,25 +5,30 @@ where the owner chooses what answers; they used to build five lists from three s
 did not agree. They are now `hai-surface/src/hai_surface/choices.py` (the lists) and
 `hai-surface/cockpit/model-select.js` (the drawing), and the gateway sends every picker its
 own list with the `models.list` event. The choice to add the subscription is D.90, which
-supersedes D.80's "no subscription model".
+supersedes D.80's "no subscription model"; listing the same tiers everywhere is its
+2026-10-21 addendum.
 
-An option's id says what picking it does: `local:<path>` loads a GGUF into llama-server,
-`cloud:<purpose>` escalates the next chat turn through hai-context, `tier:<name>` runs a tier
-of `background/tiers.toml`, and the header's `none` and `on-demand` are power choices.
-Options sit in groups: `subscription` (a Claude tier, flat-rate), `local` (the model on this
-box) and `cloud` (paid per token through OpenRouter).
+Every picker lists the same thing: the tiers of `background/tiers.toml`, with the same
+names, in groups always shown in the same order: `local` (the model on this box), `cloud`
+(paid per token through OpenRouter), then `subscription` (a Claude tier, flat-rate). A tier a
+picker cannot run is still listed, greyed, with the reason on hover. An option's id is
+`tier:<name>`; the header adds two power choices, `none` and `on-demand`.
 
 ## The five pickers
 
-- **Header, left of the GPU dot.** The model that answers cockpit chat. Lists, in order: `no
-  model` (stops the local backend), `load when needed` (idle sleep, ticked when on), the
-  local models by name (a tick marks the one on-demand applies to), the cloud routes (one
-  greyed row, `cloud · off (privacy mode)` or `off (no key)`, when they cannot be used) and
-  the subscription tiers. The pick is kept in `~/.local/state/hai/surface/model.json`, so a
-  gateway restart keeps it. A local GGUF restarts llama-server, so the menu is disabled
-  until the gateway answers.
-- **Coder, "reasoning" menu.** The tier that plans a coding run: only tiers that may plan
-  (an omp agent cannot promise not to write). "reasoning: auto" leaves the choice to the lane.
+- **Header, left of the GPU dot.** The model that answers cockpit chat. `no model` (stops
+  the local backend) and `load when needed` (idle sleep, ticked when on), then the tiers.
+  The local one-completion tier (`ctx-local`) is the engine chat on the loaded GGUF, with
+  its tools and memory; any other tier answers with no tools (below). Greyed, with the
+  reason on hover: omp agents (they cannot answer without tools), a cloud tier whose model
+  no hai-context route serves, and every tier that leaves the box while privacy mode is on. The pick is kept in `~/.local/state/hai/surface/model.json`, so a
+  gateway restart keeps it.
+- **Header, the small menu before it.** Which GGUF on disk llama-server loads: a power
+  choice, not a model, so it is not in the list. Picking one restarts llama-server, so the
+  menu is disabled until the gateway answers. Hidden when no GGUF is on disk.
+- **Coder, "reasoning" menu.** The tier that plans a coding run: tiers that may not plan
+  (an omp agent cannot promise not to write) are greyed. "reasoning: auto" leaves the
+  choice to the lane.
 - **Coder, "coding" menu.** The one tier every task of the run uses. "coding: auto" leaves
   it to the plan.
 - **Background panel, one per job.** The tier a job's model calls run on. Shown only on a
@@ -33,16 +38,25 @@ box) and `cloud` (paid per token through OpenRouter).
   (`hai_surface/llm.py`); with none set, `brief.py` and `inbox.py` call hai-context's
   `hai-local` exactly as before.
 - **Morning page, beside the write-again arrow.** The model that writes the direction and the
-  reflection; applies on the next write. Offers the local model and the tiers that answer
-  with no tools. It offers no cloud route: hai-context lets only the gateway escalate for any
-  purpose, and the page's brief runs as the surface. Kept in `~/.local/state/hai/brief/settings.json`.
+  reflection; applies on the next write. The local tier is the request the brief always
+  sent. omp agents are greyed, as in the header, and so are cloud tiers: hai-context lets
+  only the gateway drive a cloud model, and the brief does not run as the gateway. Kept in
+  `~/.local/state/hai/brief/settings.json`.
 
-## Chatting on the subscription
+## Chatting on another tier
 
 Picking a Claude tier in the header sends the chat through `coder.py --ask <tier>`: one
-read-only call with no tools and no memory, like a `cloud:` turn. The turn never passes through the engine, so nothing of it reaches long-term memory. It runs only with privacy mode confirmed off: an unreadable ledger refuses the turn,
-since the turn leaves the box. Every turn adds a row to `~/.local/state/hai/coder/runs.jsonl`
-tagged `surface-chat`, which is how the Trust panel counts them apart from coding runs.
+read-only call with no tools and no memory. The turn never passes through the engine, so
+nothing of it reaches long-term memory. It runs only with privacy mode confirmed off: an
+unreadable ledger refuses the turn, since the turn leaves the box. Every turn adds a row to
+`~/.local/state/hai/coder/runs.jsonl` tagged `surface-chat`, which is how the Trust panel
+counts them apart from coding runs.
+
+Picking a cloud tier sends the turn up hai-context's escalation lane as the gateway, on the
+purpose whose route is that tier's model (`ctx-reasoner` on `reason`, for example). The
+coding lane cannot carry it: it calls hai-context as `scheduler`, which may not drive a
+cloud model. A cloud tier whose model no route serves stays greyed; to chat on it, point a
+route at its model or add a tier for a routed one.
 
 ## The Trust panel's subscription lines
 

@@ -4790,3 +4790,24 @@ the tracked `dream.toml` (an owner's number belongs in the dreamfile overlay).
 **Who:** the owner, 2026-10-20: one picker for the header, Coder, jobs and
 Morning; subscription chat without tools; show its spend and offer an optional
 percent limit; keep the header's pick across restarts.
+
+**Addendum, 2026-10-21: the same list in every picker.** D.90 still gave each
+picker its own slice: the header listed GGUF files and hai-context's cloud
+purposes, the Coder and jobs listed tiers, so one model had up to three names.
+Now every picker lists the tiers of `background/tiers.toml`, in one group
+order (local, cloud, subscription last), and greys a tier it cannot run with
+the reason (an omp agent in the chat or Morning, a non-planner in the planner,
+anything leaving the box in the chat while privacy mode is on). The header keeps
+`no model` and `load when needed`; which GGUF llama-server loads moves to a
+small menu beside it, being power state rather than a model. The header's
+local one-completion tier is the engine chat itself (tools, memory). A cloud
+`ctx` tier answers chat on the escalation lane, on the purpose whose route is
+its model, because the coding lane calls hai-context as `scheduler`, which may
+not drive a cloud model (403, seen live); a cloud tier no route serves is greyed,
+and so is every cloud tier on the Morning page. **Rejected:** the union of all
+three lists everywhere (the same model listed three ways); keeping slices with
+matching names (still two lists); handing the coding lane the gateway token or
+sending chat down the pass-through lane, either of which widens the cloud
+egress fence and skips the escalation lane's provenance filter. **Who:** the owner, 2026-10-21: "it isn't the same list in both
+sides but it should be"; tiers everywhere, `no model` and `load when needed`
+kept in the header, subscription always last.
