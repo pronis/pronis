@@ -528,6 +528,31 @@ def test_run_all_isolates_a_failing_job_and_still_runs_and_persists_the_rest(tmp
     assert set(json.loads(store_path.read_text())) == {"ok-a", "ok-b"}
 
 
+def test_a_job_whose_repo_is_not_checked_out_fails_alone(tmp_path):
+    """A box without the job's repo (whisperX, on a box that never cloned it) used to
+    raise FileNotFoundError out of Popen and drop every job after it in the pass."""
+    ran = tmp_path / "ran"
+    repo = tmp_path / "ok"
+    repo.mkdir()
+    (repo / "entry.py").write_text(f"open({str(ran)!r}, 'w').close()\n")
+    missing = Job(id="gone", repo=tmp_path / "nowhere", entrypoint="entry.py", trigger="idle")
+    fine = Job(id="fine", repo=repo, entrypoint="entry.py", trigger="idle")
+    with pytest.raises(JobRunError) as excinfo:
+        run_all([missing, fine], GatePorts())
+    assert set(excinfo.value.failures) == {"gone"}
+    assert ran.exists()
+
+
+def test_meeting_inbox_is_registered_gated_and_cadenced():
+    jobs = {job.id: job for job in load_jobs(Path(__file__).with_name("jobs.toml"))}
+    job = jobs["meeting-inbox"]
+    assert job.repo == Path("~/Documents/GitHub/whisperX").expanduser()
+    assert job.entrypoint == "scripts/meeting_inbox.py"
+    assert job.trigger == "idle"
+    assert job.gates == ("afk", "battery")
+    assert job.min_interval == timedelta(minutes=15)
+
+
 def test_run_all_recovers_from_a_torn_last_run_store(tmp_path):
     job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
     job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})

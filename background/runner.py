@@ -515,7 +515,14 @@ def _launch(job: Job) -> None:
     status = "failed"
     argv = [str(python), str(job.script)]
     try:
-        child = subprocess.Popen(argv, cwd=job.repo, env=env)  # noqa: S603
+        try:
+            child = subprocess.Popen(argv, cwd=job.repo, env=env)  # noqa: S603
+        except OSError as unlaunchable:
+            # A job whose repo is not checked out on this box (whisperX on a box that
+            # never cloned it) is that job failing: letting the OSError out would drop
+            # every job still queued in the pass.
+            print(f"{job.id}: cannot launch: {unlaunchable}", file=sys.stderr)
+            raise subprocess.CalledProcessError(127, argv) from unlaunchable
         # The pid and argv are what the cockpit's Stop signals, and checks against
         # /proc before it does: a pid alone could have been reused.
         row = {**row, "pid": child.pid, "argv": argv}

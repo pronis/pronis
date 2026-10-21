@@ -142,7 +142,8 @@ model = "sonnet"
 # minute, competing with the cockpit while the owner types (2026-10-14); the list waits
 # until he steps away. No `soft-budget`: hai-context's `hai-local` costs no tokens
 # against the cloud caps. `battery`: waking the local model drains a laptop.
-# No `model`: brief always routes `hai-local` through hai-context, so a picker would mislead.
+# `model` (the picker; `HAI_JOB_MODEL` in the script) is not set: brief routes `hai-local`
+# through hai-context unless a tier is chosen. Add `model = "ctx-local"` to offer the picker.
 [jobs.work-summary]
 description = "From the evening, summarises each repository you committed to today with the local model, for the Morning page's Work list and the journal's day."
 enabled = true
@@ -157,13 +158,33 @@ min_interval = "1h"
 # "Instant draft" switch drafts the moment a message arrives and is off for an app
 # the owner has not chosen for; this drafts every waiting thread of an app ticked in
 # the Inbox menu, whatever that switch says, then exits. Same gates as work-summary:
-# it wakes the local model, so only while he is away and not on battery. No `model`:
-# the script always goes through hai-context's `hai-local`.
+# it wakes the local model, so only while he is away and not on battery. `model` is not
+# set: the script goes through hai-context's `hai-local` unless a tier is chosen
+# (`HAI_JOB_MODEL`); add `model = "ctx-local"` to offer the picker.
 [jobs.inbox-drafts]
 description = "Drafts a reply for every waiting Inbox thread of an app ticked in the Inbox menu, once each, with the local model, whatever the app's Instant draft switch says."
 enabled = false
 repo = "~/Documents/GitHub/hai-os/hai-surface"
 entrypoint = "scripts/inbox_drafts.py"
+trigger = "idle"
+gates = ["afk", "battery"]
+min_interval = "15m"
+
+# Meeting recordings the OTHER box dropped into .hai-shared/recordings/<host>/,
+# transcribed (whisperX, large-v3-turbo, diarized) and drafted by hai-context's local
+# model, results into recordings/<this host>/<name>/ and the office vault's
+# team/alexandre/meetings/ (docs/plans/2026-10-21-meeting-inbox.md). The script lists
+# every host folder except its own, so on the recording laptop it finds nothing and
+# exits at once; only the home box does the hour of work. Enabled for that reason: it
+# acts only when audio arrives. A box without the whisperX checkout fails this job alone
+# (the runner isolates it). Gates: `afk` and `battery`, because whisper takes the whole
+# CPU or GPU for up to an hour. No `soft-budget`: the local model costs no cloud tokens.
+# No `model`: the script pins hai-context's `hai-local` itself.
+[jobs.meeting-inbox]
+description = "Transcribes meeting recordings that another box dropped in the shared recordings folder and drafts the notes with the local model, once each."
+enabled = true
+repo = "~/Documents/GitHub/whisperX"
+entrypoint = "scripts/meeting_inbox.py"
 trigger = "idle"
 gates = ["afk", "battery"]
 min_interval = "15m"
