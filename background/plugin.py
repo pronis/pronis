@@ -318,8 +318,8 @@ def _learned(need: str, result: dict) -> tuple[str, str]:
     repos = result.get("repos") or {}
     nxt = result.get("next") or {}
     parts = [
-        f"Skill {skill['skill']} installed, cancellable in the evening review."
-        if skill.get("stage") == "installed"
+        f"Skill {skill['skill']} drafted and waits for approval in the evening review."
+        if skill.get("stage") == "staged"
         else f"No skill: {skill.get('stage', 'skipped')} {skill.get('error', '')}".strip(),
         f"Repository {nxt.get('repo')} passed its tests and waits for approval."
         if nxt.get("kind") == "adopt"

@@ -34,8 +34,10 @@ empty context and focuses on one thing.
    own documentation before a blog post) and the best few are read and
    written up as a cited research page. `hai-research skill-draft
    --from-page` then drafts a skill from the sources that page quoted. The
-   skill is installed in the agents' library, `~/.agents/skills/<name>`,
-   right away. It never goes into your own Claude Code skills. A
+   skill is staged, never installed: it waits as a pending proposal until
+   you approve it in the evening review, which writes it to the agents'
+   library, `~/.agents/skills/<name>`. It never goes into your own Claude
+   Code skills. A
    `.hai-drafted` file in its folder makes the coding lane hold it to the
    drafted threshold: it needs three passing runs before it is trusted like
    a skill you wrote.
@@ -62,14 +64,14 @@ review as a diff, like a pull request:
 
 | Change | State when you see it | What the buttons do |
 | --- | --- | --- |
-| A drafted skill | already installed | **Cancel** removes it, or puts back the version it replaced |
+| A drafted skill | waiting | **Approve** installs it in the agents' library; **Reject** drops it |
 | A memoryfield page an agent wrote | already written | **Cancel** deletes it on every machine |
 | A repository that passed (a `code/github-repo` page) | waiting | **Approve** writes the page; **Reject** drops it |
 | A branch from the coding lane | waiting | **Approve** fast-forwards the base branch; **Reject** leaves the branch alone |
 
-A skill is live before you review it, because it changes nothing outside the
-agents' own library and you see it the same evening. Code and repositories
-are not, because they would run on your machine.
+A drafted skill is not live before you review it: a model wrote it from web
+pages, and its text steers the agents that read it. Nothing the learning chain
+produces is installed until you approve it.
 
 ## Running it
 
@@ -99,8 +101,7 @@ EvolveJarvis/.venv/bin/python machine/proposals.py approve|cancel|reject <id>
 - The repository install step has the network fully open: bwrap can cut the
   network or share it, not filter it. The sandbox holds no secrets and the
   repository's own copy is the only thing it can write.
-- A drafted skill is used by the coding lane before you review it, within
-  its trial threshold.
+- A drafted skill reaches the coding lane only after you approve it.
 - A good tool that is young or lightly-starred is dropped by the star and age
   floor (`--min-stars`, default 20) before the critic can judge it, so a new
   project will not be found until it has a following. Lower the floor to widen

@@ -194,12 +194,12 @@ def test_an_empty_or_huge_need_never_starts_a_run() -> None:
 
 def test_the_announcement_says_what_waits_in_the_review() -> None:
     title, body = plugin._learned("html to md", {
-        "skill": {"stage": "installed", "skill": "html-to-md"},
+        "skill": {"stage": "staged", "skill": "html-to-md"},
         "repos": {"verdict": "adopt"},
         "next": {"kind": "adopt", "repo": "matthewwithanm/python-markdownify"},
     })
     assert title == "Learned: html to md"
-    assert "html-to-md installed" in body and "python-markdownify passed" in body
+    assert "html-to-md drafted and waits" in body and "python-markdownify passed" in body
     _, failed = plugin._learned("x", {"skill": {"stage": "research", "error": "no page"},
                                       "repos": {"verdict": "none"}, "next": {"kind": "build", "tier_floor": None}})
     assert "No skill: research no page" in failed and "No repository passed" in failed

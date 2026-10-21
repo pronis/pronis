@@ -4,9 +4,10 @@ Two runs, each its own process with an empty context, that share only files:
 
 1. **Skill run.** ``hai-research ask --critic`` researches the need from primary
    sources, then ``hai-research skill-draft --from-page`` drafts a skill from what
-   that page quoted. The draft is installed in the agents' library at once
-   (``~/.agents/skills/<name>``, never the owner's Claude Code skills) and recorded
-   as an *applied* proposal the owner can cancel in the evening review. A
+   that page quoted. The draft is staged, never installed: it waits as a *pending*
+   proposal in ``.hai-shared/proposals/`` (its files held in the record), and the
+   owner's Approve in the evening review writes it to the agents' library
+   (``~/.agents/skills/<name>``, never the owner's Claude Code skills). A
    ``.hai-drafted`` file in its folder keeps its standing as a drafted skill, which
    needs more passing runs than a curated one before the coding lane trusts it.
 2. **Repository run.** ``background/scout.py`` finds candidates on GitHub, has a
@@ -90,8 +91,10 @@ def _tree(folder: Path) -> dict[str, str]:
 
 
 def install_skill(staged: Path, need: str, run_id: str, sources: list[str]) -> dict:
-    """Move a staged draft into the agents' library as an applied, cancellable proposal.
-    A skill of the same name already there is kept as the proposal's ``before``."""
+    """Hold a drafted skill as a *pending* proposal; nothing is written to the library.
+    The draft is a model's text from web pages, past a regex vetter that cannot catch
+    every download-then-run, so installing it is the owner's Approve in the evening
+    review. A skill of the same name already there is kept as the proposal's ``before``."""
     target = agent_skills() / staged.name
     after = _tree(staged)
     after[DRAFTED_MARK] = f"drafted by the learning chain, run {run_id}\n"
@@ -103,6 +106,7 @@ def install_skill(staged: Path, need: str, run_id: str, sources: list[str]) -> d
     record = proposals.add(
         "skill", staged.name, f"drafted for: {need}", f"learn-{run_id}",
         {"type": "files", "files": files}, evidence={"sources": sources, "staged": str(staged)},
+        state=proposals.PENDING,
     )
     shutil.rmtree(staged)
     return {"proposal": record["id"], "path": str(target)}
@@ -134,7 +138,7 @@ def skill_run(need: str, run_id: str, max_sources: int, run_dir: Path) -> dict:
     if not (staged / "SKILL.md").is_file():
         return {"stage": "draft", "ask": asked, "error": f"no SKILL.md at {staged}", "draft": drafted}
     installed = install_skill(staged, need, run_id, list(drafted.get("sources") or []))
-    return {"stage": "installed", "page": page, "sources": asked.get("sources"),
+    return {"stage": "staged", "page": page, "sources": asked.get("sources"),
             "skill": drafted.get("name") or staged.name, **installed}
 
 

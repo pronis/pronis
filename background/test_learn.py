@@ -40,7 +40,7 @@ def fake_research(tmp_path: Path, monkeypatch, *, ask: dict, staged_name: str = 
     return log
 
 
-def test_the_skill_run_researches_drafts_from_that_page_and_installs_as_applied(tmp_path, monkeypatch):
+def test_the_skill_run_researches_drafts_from_that_page_and_stages_it_as_pending(tmp_path, monkeypatch):
     log = fake_research(tmp_path, monkeypatch, ask={"slug": "html-to-markdown", "sources": [{"url": "u"}]})
 
     result = learn.skill_run("convert HTML to Markdown", "r1", 5, tmp_path / "run")
@@ -53,19 +53,19 @@ def test_the_skill_run_researches_drafts_from_that_page_and_installs_as_applied(
     assert draft["--from-page"] == "html-to-markdown" and draft["--task"] == "convert HTML to Markdown"
     assert draft["--root"] == str(tmp_path / "run" / "draft") and draft["--escalate"] == "reason"
     installed = tmp_path / "skills" / "html-to-md"
-    assert result["stage"] == "installed"
-    assert (installed / "SKILL.md").read_text().endswith("steps\n")
-    assert (installed / learn.DRAFTED_MARK).is_file(), "a drafted skill keeps its standing"
+    assert result["stage"] == "staged"
+    assert not installed.exists(), "nothing is installed before the owner approves"
     assert not (tmp_path / "skills" / "staged" / "html-to-md").exists()
     (record,) = proposals.listing()
-    assert (record["kind"], record["state"]) == ("skill", proposals.APPLIED)
+    assert (record["kind"], record["state"]) == ("skill", proposals.PENDING)
 
-    proposals.cancel(record["id"])
+    proposals.approve(record["id"])
 
-    assert not installed.exists(), "cancelling takes the whole skill out again"
+    assert (installed / "SKILL.md").read_text().endswith("steps\n")
+    assert (installed / learn.DRAFTED_MARK).is_file(), "a drafted skill keeps its standing"
 
 
-def test_a_skill_already_in_the_library_comes_back_when_the_new_draft_is_cancelled(tmp_path, monkeypatch):
+def test_a_draft_of_a_skill_already_in_the_library_leaves_it_alone_until_approved(tmp_path, monkeypatch):
     fake_research(tmp_path, monkeypatch, ask={"slug": "p"})
     old = tmp_path / "skills" / "html-to-md"
     old.mkdir(parents=True)
@@ -73,10 +73,10 @@ def test_a_skill_already_in_the_library_comes_back_when_the_new_draft_is_cancell
 
     learn.skill_run("need", "r2", 3, tmp_path / "run")
     (record,) = proposals.listing()
-    proposals.cancel(record["id"])
 
+    assert (old / "SKILL.md").read_text() == "the owner's version\n", "staging leaves the library alone"
+    proposals.reject(record["id"])
     assert (old / "SKILL.md").read_text() == "the owner's version\n"
-    assert not (old / learn.DRAFTED_MARK).exists()
 
 
 def test_a_research_run_that_names_no_page_stops_before_drafting(tmp_path, monkeypatch):
