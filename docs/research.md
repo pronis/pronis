@@ -121,10 +121,8 @@ Pages are Markdown files in `hai-research/var/review/wiki/`, one file per
 question, named after it. That directory is a git repository, so every run is a
 commit and a bad run can be undone.
 
-The avatar does not read these pages back in later conversations yet. The code
-to index them into the engine's knowledge store exists (`kb.py`), but no run
-calls it; today the pages only count toward deciding whether a question is
-already covered.
+The avatar does not read these pages back in later conversations yet; today the
+pages only count toward deciding whether a question is already covered.
 
 Nothing moves a page into your Obsidian vault. There is no Promote button yet.
 If a page is worth keeping as a note, copy it yourself.
