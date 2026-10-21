@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -576,7 +577,9 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
 
 def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
     job = {j.id: j for j in load_jobs(Path(__file__).with_name("jobs.toml"))}["work-summary"]
-    assert (job.start, job.min_interval, job.model) == ("17:00", timedelta(hours=1), "")
+    # The start time is the owner's to move from the cockpit, so only its shape is pinned.
+    assert re.fullmatch(r"\d\d:\d\d", job.start or "")
+    assert (job.min_interval, job.model) == (timedelta(hours=1), "")
     assert job.script.is_file() and job.repo.name == "hai-surface"
 
 

@@ -55,7 +55,7 @@ gates = ["afk", "battery", "soft-budget"]
 # stop it exactly while the box is idle and the page is the only thing looking.
 [jobs.observe]
 description = "Writes one read-only JSON snapshot of what this box holds, which the cockpit's status page reads; costs no tokens."
-enabled = false
+enabled = true
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/observe.py"
 trigger = "idle"
@@ -116,7 +116,7 @@ enabled = true
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/anneal_sync.py"
 trigger = "idle"
-gates = ["afk", "battery"]
+gates = ["afk", "change", "battery"]
 min_interval = "15m"
 
 # B12 (hai-texting/docs/MESSAGING.md): the weekly check of the pinned Matrix bridges. A
@@ -127,7 +127,7 @@ min_interval = "15m"
 # a landed bump restarts a live bridge.
 [jobs.bridges-update]
 description = "Weekly, checks the pinned Matrix bridges for a new release, audits and has a model review it, then commits the bump to hai-texting and rolls back if the bridge is unhealthy."
-enabled = false
+enabled = true
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/bridges_update.py"
 trigger = "idle"
@@ -149,8 +149,8 @@ enabled = true
 repo = "~/Documents/GitHub/hai-os/hai-surface"
 entrypoint = "scripts/work_summary.py"
 trigger = "idle"
-gates = ["afk", "battery"]
-start = "17:00"
+gates = ["afk", "change", "battery"]
+start = "16:55"
 min_interval = "1h"
 
 # The second way to get the Inbox's reply drafts (docs/inbox.md): the cockpit's
