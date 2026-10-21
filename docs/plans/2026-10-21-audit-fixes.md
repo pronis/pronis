@@ -177,7 +177,48 @@ after chunk 1. Files: `hai-surface/src/hai_surface/{terminal,gateway,talks}.py`.
 
 ## Status (2026-10-21)
 
-- Audit done; nothing above started. Chunk 1 is next, by the lead session.
+All seven chunks landed on 2026-10-21, each repo's gate passing after its last
+commit. The commits are listed by repo below.
+
+- **Chunk 1.** EvolveJarvis `eafed05d`, hai-os `8095ff7` and `ff63a90`,
+  hai-surface `7494b1c`, hai-context `d4effb4`. The coding agents now hold an
+  `omp` token of their own. On the cockpit socket, a token other than the
+  cockpit's may send only `resync`, `notify` and `research.run`, and is
+  refused `/terminal`. The engine refuses any answer from the principal that
+  raised the row. This was checked on the running system: the engine's
+  `HAI_TOKEN` is the `omp` token, and the live socket refuses an `omp`
+  approval and closes `/terminal` with 1008.
+  - A box still on the one shared token keeps its whole cockpit, since nobody
+    there can be told apart.
+  - The engine's refusal of an `omp` approval is covered by tests only; no live
+    row was raised to try it.
+- **Chunks 2 to 5.** hai-context `08eab99` to `f5863e7`, then `56a46a2`,
+  `2fcff76` and `e881e11`. hai-research `315b936`, `20db68e` and `cb36c96`.
+  hai-senses `714f997` and `f6bd0d1`.
+- **Chunk 6.** hai-os `f478202`, `4497665`, `bcb8d5e`, `a1d7deb` and
+  `d1c932b`. The `observe.py` day was already local, so nothing changed there.
+- **Chunk 7.** hai-surface `d30be93`, `86f2f5a`, `6a85c0c`, `f501fe7` and
+  `2964bc0`, plus hai-os `97d8c2b`. `caps.py` got the same lowest-caps
+  fallback as `trust.py`.
+
+Open, for the owner:
+
+- The check over agent-written code now runs in bwrap, which cannot see a
+  worktree's git directory. A check that runs git, such as a repo's
+  `.conductor-check`, therefore fails closed in the coder lane; this was
+  measured on a hai-research worktree. One fix could be to mount the git
+  directory read-only, but `.git/config` can hold a remote's credentials
+  (to decide).
+- `fetch._check_public` resolves the host, and then `urlopen` resolves it a
+  second time (a `shortcut:` comment). Connecting to the checked address
+  would close that gap.
+- The omp-hai pane itself is not sandboxed, so its agent can still read the
+  other token files on disk, or send keys to its own tmux pane. The fix that
+  lasts is to sandbox the pane.
+- The `sessions.sync-conflict-*.json` copies in `.hai-shared/terminals/` are
+  stale and can be removed.
+- `hai-research/dispatch.py` is imported only by a seam test. Delete it
+  together with that test, or keep both (to decide).
 
 ## Left out on purpose
 
