@@ -27,6 +27,7 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 
 from __future__ import annotations
 
+import sys
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -244,15 +245,21 @@ def read_overrides(path: str | Path) -> dict[str, dict[str, float]]:
 
     Absent file, absent section, an unknown field and an entry that is not a
     usable cap all read the same way — nothing for that field, so `caps_for`
-    falls back to the table. A bad line must never take the readable ones down
+    falls back to the table; a file that cannot be read at all is the exception
+    and gives every level the lowest preset's caps. A bad line must never take the readable ones down
     with it: this is read on every tick and every budget poll, and an
     unreadable cap is a level running on its preset, not a tick that cannot
     start.
     """
     try:
         document = load_dream(path)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError) as err:
+        # Unreadable is not absent: reading it as {} would run every level on its
+        # preset, which can sit above caps the owner lowered in the file that broke.
+        print(f"trust: {path} unreadable ({err}); every level runs on the lowest caps", file=sys.stderr)
+        return {dial.value: TRUST_TABLE[Dial.OBSERVER].caps.as_dict() for dial in Dial}
     node: object = document
     for key in CAPS_SECTION:
         node = node.get(key) if isinstance(node, dict) else None

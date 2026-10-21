@@ -295,3 +295,16 @@ def test_the_owner_s_overlay_wins_over_the_tracked_dream_toml(tmp_path):
 
     assert load_dream(tracked)["operator"]["gates"] == {"dial": "experimental", "afk_minutes": 10.0}
     assert read_overrides(tracked) == {"experimental": {"per_day_usd": 2.0}}
+
+
+def test_a_broken_overlay_yields_the_lowest_caps_not_the_presets(tmp_path, capsys):
+    tracked = tmp_path / "dream.toml"
+    tracked.write_text('[operator.budget.partner]\nper_day_usd = 1.5\n')
+    (tmp_path / "dream.local.toml").write_text("this is [not toml")
+    lowest = budget_for(Dial.OBSERVER).caps
+    overrides = read_overrides(tracked)
+    assert set(overrides) == {dial.value for dial in Dial}
+    for dial in Dial:
+        assert caps_for(dial, overrides) == lowest
+    assert (lowest.per_task_usd, lowest.per_day_usd, lowest.per_month_usd) == (0.05, 0.25, 2.0)
+    assert "unreadable" in capsys.readouterr().err
