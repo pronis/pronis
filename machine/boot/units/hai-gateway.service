@@ -53,14 +53,13 @@ Environment=OPENJARVIS_TOKEN_DIR=%h/.config/hai/tokens
 # ~/.config/hai/token, and hai-context authenticates that secret as the gateway.
 # -e pins the engine this composition wires: left to itself the gateway
 # picks by recommend_engine() (ollama on this box), not llamacpp-via-proxy.
-# HAI_TOKEN is the same secret under a second name, for a different reader: the
-# `code` tool starts omp children from inside this process, and `omp_hook.js`
-# fails closed without it ("HAI_TOKEN is unset, so the gate cannot be
-# authenticated to") — so every tool call in an unattended coding run was
-# blocked until this line existed (2026-09-14). `coder.py` defaults
-# HAI_POLICY_URL itself, so only the bearer has to come from here. No new
-# exposure: the same secret is already in this process's environment above.
-ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$HAI_SECRET"; exec %h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
+# HAI_TOKEN is the omp agents' own secret (principal `omp`), for a different
+# reader: the `code` tool starts omp children from inside this process, and
+# `omp_hook.js` fails closed without it ("HAI_TOKEN is unset, so the gate cannot
+# be authenticated to"). It was the gateway's until 2026-10-21, which let an
+# agent answer its own parked calls; empty until install.sh mints the file, and
+# then the gate blocks rather than borrowing the gateway's secret.
+ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$(cat %h/.config/hai/tokens/omp 2>/dev/null)"; exec %h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
 # /livez, not /health: /health asks the engine, and the engine's first connection
 # starts the chat model (D.63), so the gate would load it at every login (D.66).
 # 195 s: jarvis waits up to 180 s for the pinned engine's cold load before it

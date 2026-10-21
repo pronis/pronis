@@ -67,8 +67,10 @@ TOKEN_DIR="$HOME/.config/hai/tokens"
 # `claude-code` is the coding agent's permission hook, and the one principal
 # whose secret a coding agent's own tool calls can read off disk: it relays
 # questions onto the approvals queue and may withdraw its own rows, never
-# answer them (approval_routes.py's `_refuse_own_relay`).
-PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code"
+# answer them (approval_routes.py's `_refuse_own_row`). `omp` is the same for the
+# omp agents (the omp-hai tab, a Coder panel run, the engine's `code` tool): their
+# HAI_TOKEN, which raises its own rows and may never answer them.
+PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp"
 # The name after the colon in hai-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
 CLOUD_CRED_DIR="$HOME/.config/hai/credentials"
