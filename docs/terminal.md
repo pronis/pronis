@@ -84,8 +84,9 @@ the cockpit straight on that tab.
 ## After a restart or a reboot
 
 tmux sessions survive the page but not a reboot or a logout. So the cockpit also
-writes down every open tab in `.hai-shared/terminals/sessions.json` at the root
-of the hai-os checkout. The first time the page opens against an empty tmux
+writes down every open tab in `.hai-shared/terminals/sessions-<hostname>.json` at the root
+of the hai-os checkout, one file per box, so the other box never restores this
+one's tabs. The first time the page opens against an empty tmux
 server, it starts every recorded tab again, in the directory it was in.
 
 - **Claude Code** tabs come back as the same conversation, resumed where they

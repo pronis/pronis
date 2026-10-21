@@ -34,7 +34,7 @@ case "$1" in
   # Claude Code mints the id itself and a resume can come back under a new one
   # (a session it still considers running is resumed as a copy), so the id the
   # tab was launched with goes stale. terminal.py reads `@hai_session` back and
-  # rewrites sessions.json with it, which is what keeps the tab resumable after
+  # rewrites sessions-<hostname>.json with it, which is what keeps the tab resumable after
   # a reboot.
   subagent-start|subagent-stop)
     id=$(sed -n 's/.*"agent_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)

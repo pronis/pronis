@@ -469,7 +469,7 @@ def test_stop_commands_leaves_the_git_sync_timer_running():
 
 
 def test_stop_commands_kills_the_tmux_server_last():
-    """After hai-surface is already stopped — it rewrites sessions.json as
+    """After hai-surface is already stopped — it rewrites sessions-<hostname>.json as
     sessions come and go, so a server killed while it is still watching is
     recorded as empty and there is nothing left for `up` to restore."""
     commands = haictl.stop_commands()

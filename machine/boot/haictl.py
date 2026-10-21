@@ -323,7 +323,7 @@ def stop_commands() -> list[list[str]]:
     The terminals are part of the composition, so `down` takes them down with
     it rather than leaving a tmux server behind the stopped surface. Nothing
     is lost that opening the cockpit again does not bring back:
-    `.hai-shared/terminals/sessions.json` still names every session and its
+    `.hai-shared/terminals/sessions-<hostname>.json` still names every session and its
     agent's own id, and `restore_sessions` runs when a page opens the terminal
     socket (hai-surface `terminal.py`, at the connect handler, not at startup)
     — so `haictl up` on its own leaves tmux empty until something connects.
@@ -332,7 +332,7 @@ def stop_commands() -> list[list[str]]:
     mid-turn on, which is why the count is printed first.
 
     tmux is killed *after* hai-surface.service is already stopped: the surface
-    rewrites sessions.json as sessions come and go, so a server killed while it
+    rewrites sessions-<hostname>.json as sessions come and go, so a server killed while it
     is still watching would be recorded as legitimately empty and there would
     be nothing left to restore.
     """
@@ -352,7 +352,7 @@ def cmd_stop(
         plural = "" if live == 1 else "s"
         print(note(
             f"closing {live} cockpit terminal session{plural} with the rest of it — "
-            "each is remembered in .hai-shared/terminals/sessions.json and comes back "
+            "each is remembered in .hai-shared/terminals/sessions-<hostname>.json and comes back "
             "resumed when a cockpit page next connects, not on `up` alone; whatever an "
             "agent is mid-turn on right now is lost."
         ))

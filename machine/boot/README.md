@@ -54,12 +54,12 @@ cockpit's tmux server (`-L hai`). The terminals are part of the composition,
 so `down` takes them down with it rather than leaving a tmux server running
 behind a stopped surface (owner, 2026-09-22). The kill comes *after*
 `hai-surface.service` is already stopped: the surface rewrites
-`sessions.json` as sessions come and go, so a server killed while it is still
+`sessions-<hostname>.json` as sessions come and go, so a server killed while it is still
 watching would be recorded as legitimately empty and there would be nothing
 left to restore. The count of sessions being closed is printed first, because
 whatever an agent is mid-turn on is genuinely lost.
 
-What survives is the *list*: `.hai-shared/terminals/sessions.json` keeps every
+What survives is the *list*: `.hai-shared/terminals/sessions-<hostname>.json` keeps every
 session name with its agent's own resume id, and `restore_sessions` brings
 them back when a page next opens the terminal socket. That is a connect-time
 restore, not a startup one — `haictl up` alone leaves tmux empty until
