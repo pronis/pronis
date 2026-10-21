@@ -44,8 +44,13 @@ MATCH = {
     "sessions": None,
     "session_messages": ("session_id", "role", "timestamp", "content"),
 }
+#: Rows that change after they first cross: (key, column) whose larger value wins,
+#: so a session continued on the other box does not keep its first-seen time
+#: (the engine picks and expires sessions by `last_activity`).
+NEWER = {"sessions": ("session_id", "last_activity")}
 #: documents_fts is a standalone FTS5 table (no triggers), so rows are fed to it
-#: here; knowledge_fts has triggers and needs nothing.
+#: here; knowledge_fts has triggers and needs nothing. The engine joins it to
+#: `documents` on rowid, so each entry takes its document's rowid.
 FTS = {"documents": ("documents_fts", ("content", "source"))}
 
 _HEADER = re.compile(r'INSERT INTO "(\w+)"\(("\w+"(?:,"\w+")*)\) VALUES\(')
@@ -54,6 +59,15 @@ _FILE = re.compile(r"(.+)-(knowledge|documents|sessions)\.sql$")
 
 class BadDump(Exception):
     pass
+
+
+def _literals_only(stage: str):
+    """Authorizer for the staging inserts: `quote()` output is literals only, so
+    a subquery or a function call in a dump's VALUES is refused, not run."""
+    def check(action, arg1, _arg2, db, _trigger):
+        ok = action == sqlite3.SQLITE_INSERT and arg1 == stage and db == "temp"
+        return sqlite3.SQLITE_OK if ok else sqlite3.SQLITE_DENY
+    return check
 
 
 def _parse(text: str, tables: list[str]) -> dict[str, tuple[str, list[str]]]:
@@ -91,8 +105,12 @@ def _import_db(db: Path, parsed: dict[str, tuple[str, list[str]]], tables: list[
                     continue
                 stage = f"stg_{table}"
                 con.execute(f'CREATE TEMP TABLE "{stage}"({cols})')
-                for values in rows:
-                    con.execute(f'INSERT INTO temp."{stage}"({cols}) {values}')
+                con.set_authorizer(_literals_only(stage))
+                try:
+                    for values in rows:
+                        con.execute(f'INSERT INTO temp."{stage}"({cols}) {values}')
+                finally:
+                    con.set_authorizer(None)
                 have = {r[1] for r in con.execute(f'PRAGMA main.table_info("{table}")')}
                 use = [c for c in re.findall(r'"(\w+)"', cols) if c in have]
                 names = ",".join(f'"{c}"' for c in use)
@@ -107,21 +125,23 @@ def _import_db(db: Path, parsed: dict[str, tuple[str, list[str]]], tables: list[
                     )
                     cur = con.execute(f'INSERT INTO main."{table}"({names}) {sel}')
                 else:
-                    new, fcols = [], []
-                    if table in FTS:
-                        fcols = [c for c in FTS[table][1] if c in use]
-                        new = con.execute(
-                            f'SELECT {",".join(fcols)} FROM temp."{stage}" '
-                            f'WHERE id NOT IN (SELECT id FROM main."{table}")'
-                        ).fetchall()
+                    # New rows take rowids above the current max (no AUTOINCREMENT).
+                    last = con.execute(f'SELECT coalesce(max(rowid), 0) FROM main."{table}"').fetchone()[0]
                     cur = con.execute(
                         f'INSERT OR IGNORE INTO main."{table}"({names}) '
                         f'SELECT {names} FROM temp."{stage}"'
                     )
-                    if new:
-                        marks = ",".join("?" * len(fcols))
-                        con.executemany(
-                            f'INSERT INTO "{FTS[table][0]}"({",".join(fcols)}) VALUES({marks})', new
+                    if table in NEWER and NEWER[table][1] in use:
+                        key, col = NEWER[table]
+                        con.execute(
+                            f'UPDATE main."{table}" AS m SET "{col}" = s."{col}" FROM temp."{stage}" s '
+                            f'WHERE m."{key}" = s."{key}" AND s."{col}" > coalesce(m."{col}", 0)'
+                        )
+                    if table in FTS:
+                        fts, fcols = FTS[table][0], ",".join(FTS[table][1])
+                        con.execute(
+                            f'INSERT INTO "{fts}"(rowid,{fcols}) '
+                            f'SELECT rowid,{fcols} FROM main."{table}" WHERE rowid > ?', (last,)
                         )
                 added[table] = cur.rowcount
             con.execute("COMMIT")

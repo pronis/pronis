@@ -122,3 +122,25 @@ def test_apply_refuses_while_a_home_is_held(tmp_path, capsys):
         hold.communicate(b"")
     assert "refusing" in capsys.readouterr().out
     assert _q(dst / "sessions.db", "SELECT count(*) FROM session_messages") == [(1,)]
+
+
+def test_fts_keeps_each_documents_rowid(tmp_path):
+    """A deleted document leaves a gap in the rowids; the engine joins the index
+    on rowid, so a renumbered index answers with the wrong document."""
+    src, dst = tmp_path / "s", tmp_path / "d"
+    src.mkdir()
+    dst.mkdir()
+    _db(src / "memory.db", DOCS, [("INSERT INTO documents VALUES(?,?,?)", ("d3", "zebra", ""))])
+    _db(dst / "memory.db", DOCS, [
+        ("INSERT INTO documents(rowid, id, content) VALUES(?,?,?)", (1, "d1", "apple")),
+        ("INSERT INTO documents(rowid, id, content) VALUES(?,?,?)", (3, "d2", "pear")),
+    ])
+    meh.merge(src, dst, apply=True)
+    hit = ("SELECT d.id FROM documents_fts f JOIN documents d ON d.rowid = f.rowid "
+           "WHERE documents_fts MATCH ?")
+    con = sqlite3.connect(dst / "memory.db")
+    try:
+        assert [con.execute(hit, (w,)).fetchall() for w in ("apple", "pear", "zebra")] == [
+            [("d1",)], [("d2",)], [("d3",)]]
+    finally:
+        con.close()

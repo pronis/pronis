@@ -425,7 +425,7 @@ else
 fi
 run "systemctl --user set-environment OPENJARVIS_HOME=$OPENJARVIS_HOME"
 [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis" ] && [ "${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis" != "$OPENJARVIS_HOME" ] \
-  && note "a second engine home exists at ${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis — merge it with scripts/merge-engine-home.py while the gateway is stopped"
+  && note "a second engine home exists at ${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis — merge it with scripts/merge_engine_home.py while the gateway is stopped"
 
 # Where OpenJarvis reads its config is NOT a fixed path: get_config_dir()
 # takes $OPENJARVIS_HOME, then $XDG_DATA_HOME/openjarvis, then ~/.openjarvis.

@@ -92,10 +92,42 @@ def test_a_dump_from_a_differently_ordered_table_loads_by_name(tmp_path):
     assert _q(b / "memory.db", "select id, content, source, metadata, created_at from documents") == [
         ("d1", "alpha beta", "src", "{}", 42.5)
     ]
-    # documents_fts is standalone: the import must feed it.
-    assert _q(b / "memory.db", "select content from documents_fts where documents_fts match 'alpha'") == [
-        ("alpha beta",)
-    ]
+    # documents_fts is standalone: the import must feed it, on the document's
+    # rowid, which is how the engine joins a hit back to its document.
+    assert _q(b / "memory.db", "select d.id from documents_fts f join documents d on d.rowid = f.rowid"
+              " where documents_fts match 'alpha'") == [("d1",)]
+
+
+def test_fts_entries_take_their_documents_rowid(tmp_path):
+    """B's index runs behind its table (documents 1 and 3, the index renumbered
+    1 and 2 by the old merge), so an entry inserted without a rowid takes 3 and
+    answers with B's own row 3 instead of the new document."""
+    a, stores = _box(tmp_path, "a")
+    b, _ = _box(tmp_path, "b")
+    _sql(a / "memory.db", DOCS_FRESH + "insert into documents values ('new', 'zebra', '', '{}', 2.0);")
+    _sql(b / "memory.db", DOCS_FRESH +
+         "insert into documents(rowid, id, content, created_at) values (1, 'old', 'keep', 1.0),"
+         " (3, 'pear', 'pear', 1.0);"
+         "insert into documents_fts(rowid, content, source) values (1, 'keep', ''), (2, 'pear', '');")
+    _publish(a, stores, "boxa")
+    proc = _run("stores_import.py", b, stores)
+    assert proc.returncode == 0, proc.stderr
+    assert _q(b / "memory.db", "select d.id from documents_fts f join documents d on d.rowid = f.rowid"
+              " where documents_fts match 'zebra'") == [("new",)]
+
+
+def test_a_continued_session_carries_its_newer_last_activity(tmp_path):
+    a, stores = _box(tmp_path, "a")
+    b, _ = _box(tmp_path, "b")
+    schema = "create table sessions (session_id text primary key, user_id text, last_activity real);"
+    _sql(a / "sessions.db", schema + "insert into sessions values ('s1', 'u', 50.0), ('s2', 'u', 5.0);")
+    _sql(b / "sessions.db", schema + "insert into sessions values ('s1', 'u', 10.0), ('s2', 'u', 9.0);")
+    _publish(a, stores, "boxa")
+    proc = _run("stores_import.py", b, stores)
+    assert proc.returncode == 0, proc.stderr
+    # Newer wins, older never rolls a local session back.
+    assert _q(b / "sessions.db", "select session_id, last_activity from sessions order by 1") == [
+        ("s1", 50.0), ("s2", 9.0)]
 
 
 def test_sessions_round_trip_reassigns_ids_and_is_idempotent(tmp_path):
@@ -165,11 +197,17 @@ def test_a_dump_with_a_foreign_statement_is_rejected_and_changes_nothing(tmp_pat
     (stores / "evil-documents.sql").write_text(good + "DROP TABLE documents;\n")
     (stores / "evil2-documents.sql").write_text(good.replace("INSERT INTO", "INSERT INTO main.", 1))
     (stores / "evil3-documents.sql").write_text(good.rstrip("\n") + " DROP TABLE documents;\n")
+    # Right form, but not literals: a subquery reading the target, a function call.
+    (stores / "evil4-documents.sql").write_text(
+        'INSERT INTO "documents"("id","content","created_at") VALUES(\'n\',(SELECT content FROM main.documents),2.0);\n')
+    (stores / "evil5-documents.sql").write_text(
+        'INSERT INTO "documents"("id","content","created_at") VALUES(\'n\',hex(randomblob(9)),2.0);\n')
     (stores / "fine-knowledge.sql").write_text('INSERT INTO "knowledge_chunks"("id","content") VALUES(\'k1\',\'c\');\n')
 
     proc = _run("stores_import.py", b, stores)
     assert proc.returncode != 0
-    for name in ("evil-documents.sql", "evil2-documents.sql", "evil3-documents.sql"):
+    for name in ("evil-documents.sql", "evil2-documents.sql", "evil3-documents.sql",
+                 "evil4-documents.sql", "evil5-documents.sql"):
         assert name in proc.stderr, proc.stderr
     assert _q(b / "memory.db", "select id from documents") == [("k",)], "the real table was touched"
     # The other store still imported: one bad file does not stop the rest.

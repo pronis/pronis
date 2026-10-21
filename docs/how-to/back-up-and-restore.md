@@ -144,7 +144,8 @@ it's slow and the point of the smaller drills is that they exercise the same
   ever grow to the union of both boxes.
   Documents imported are also written into `documents_fts` (a standalone FTS5
   table, `EvolveJarvis/src/openjarvis/tools/storage/sqlite.py:69`) by the
-  import; `knowledge_fts` is fed by the `knowledge_ai` trigger. A store the
+  import, under the document's own rowid, which is how the engine's search
+  joins a hit back to its document; `knowledge_fts` is fed by the `knowledge_ai` trigger. A store the
   engine has not created yet is skipped until it exists.
 - **Texting corpus**: the rendered vault notes (per the vault export above)
   are the corpus; KnowledgeStore's `texting:<platform>` chunks are its index.

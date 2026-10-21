@@ -37,8 +37,7 @@ from pathlib import Path
 FACTS = "memory_facts.jsonl"
 
 #: FTS5 tables holding their own copy of the text (not `content=`), which the
-#: engine fills itself; refreshed with the statements of
-#: docs/how-to/back-up-and-restore.md.
+#: engine fills itself and joins back to its table on rowid.
 STANDALONE_FTS = {"documents_fts": ("documents", "content, source")}
 
 
@@ -121,8 +120,9 @@ def merge_db(src: Path, dst: Path, apply: bool) -> list[str]:
         for v in dst_virtual:
             if v in STANDALONE_FTS:
                 table, fts_cols = STANDALONE_FTS[v]
+                # the engine joins on rowid, so each entry keeps its document's
                 con.execute(f"DELETE FROM {v}")
-                con.execute(f"INSERT INTO {v}({fts_cols}) SELECT {fts_cols} FROM {table}")
+                con.execute(f"INSERT INTO {v}(rowid, {fts_cols}) SELECT rowid, {fts_cols} FROM {table}")
             else:
                 con.execute(f"INSERT INTO {v}({v}) VALUES('rebuild')")
         con.execute("COMMIT" if apply else "ROLLBACK")

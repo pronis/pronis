@@ -66,7 +66,7 @@ gates = []
 # above: it reads two files read-only, costs no tokens, touches no model, and
 # a dump that only refreshes while the box is otherwise idle is dump enough.
 [jobs.stores]
-description = "Writes SQL dumps of the engine's knowledge and document stores into .hai-shared/stores so the other box can read them; costs no tokens."
+description = "Writes dumps of the engine's knowledge, document and chat-session stores and its facts into .hai-shared/stores so the other box can read them; costs no tokens."
 enabled = true
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/stores.py"
