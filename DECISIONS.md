@@ -4811,3 +4811,24 @@ sending chat down the pass-through lane, either of which widens the cloud
 egress fence and skips the escalation lane's provenance filter. **Who:** the owner, 2026-10-21: "it isn't the same list in both
 sides but it should be"; tiers everywhere, `no model` and `load when needed`
 kept in the header, subscription always last.
+
+**Addendum, 2026-10-21 (later): models, not tiers; the mode lives in the chat.**
+Listing tiers showed one model twice ("local · one completion", "local · agent")
+and greyed rows a picker could never run. Every picker now lists models, built
+by `hai-surface/src/hai_surface/choices.py`: the header lists the owner's GGUFs
+by name (picking one loads it, so the separate GGUF menu is gone), each cloud
+model once and the subscription last; anything a picker cannot run is left out.
+How the chat runs is a switch beside the compose box, kept with the pick: on the
+loaded GGUF, `agent` is the engine chat (tools, memory) and `one completion` is a
+single hai-context call as `surface`; a cloud or subscription pick answers in
+one completion until its agent path is built, and the switch says so. The Coder
+always runs an agent; a job keeps its tier's mode and its picker changes only
+the model; the other pickers name the loaded GGUF as their one local option.
+Plan and what is left: `hai-surface/docs/plans/model-picker.md`. **Rejected:**
+greying (shows what cannot be picked). Claude's calls while building, for the
+owner to confirm: no mode-filtered header list (toggling would make the picked
+model vanish), and one local option rather than every GGUF in the Jobs, Coder
+and Morning pickers (they run on whatever is loaded). **Who:** the owner, 2026-10-21: "stuff
+it can't run we can remove", "one completion vs agentic is something we should
+setup when chatting with it", "local needs my actual local models"; header loads
+the GGUF, switch by the compose box.
