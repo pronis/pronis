@@ -409,7 +409,8 @@ def test_cloud_bound_retrieval_cannot_default_its_provenance_filter() -> None:
 
 
 def test_the_unfenced_routes_are_only_the_research_ingress_lane() -> None:
-    """Two routes leave the box without the fence, both in hai-research's ingress lane.
+    """Three routes leave the box without the fence, all in hai-research's ingress lane
+    (the third is the DNS lookup that vets the host fetch_page reads).
     A third one is a decision, not an edit."""
     unfenced = {
         (repo, key)
@@ -419,5 +420,6 @@ def test_the_unfenced_routes_are_only_the_research_ingress_lane() -> None:
     }
     assert unfenced == {
         ("hai-research", ("hai_research/fetch.py", "fetch_page")),
+        ("hai-research", ("hai_research/fetch.py", "_check_public")),
         ("hai-research", ("hai_research/search.py", "_ddgs_text")),
     }
