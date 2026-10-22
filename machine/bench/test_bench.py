@@ -141,6 +141,19 @@ def test_the_golden_patch_resolves(fixture, tmp_path, capsys):
     assert json.loads(results.read_text().splitlines()[-1]) == row
 
 
+def test_a_bench_with_no_workdir_leaves_no_copy_behind(fixture, tmp_path, monkeypatch):
+    # One ~400 MB clone left per row filled a 7.6 GB tmpfs /tmp mid-run.
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(bench_run.tempfile, "tempdir", str(scratch))
+    patch = bench_run.golden_patch(fixture["repo"], fixture["start"], fixture["golden"])
+    row = bench_run.bench(
+        fixture["transcript"], fixture["repo"], StubCandidate(patch), results=tmp_path / "results.jsonl"
+    )
+    assert row["resolved"] is True
+    assert list(scratch.iterdir()) == []
+
+
 def test_a_candidate_that_rewrites_an_unrelated_file_still_resolves_but_scores_lower_precision(
     fixture, tmp_path, capsys
 ):

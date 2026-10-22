@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -192,38 +193,44 @@ def bench(
     plan: Reconstructed = reconstruct_turn(turn, repo, file_history_root=file_history_root)
 
     base = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="hai-bench-"))
-    copy = checkout(repo, plan.start_sha, base / "repo", plan.overlay)
-    started = time.monotonic()
-    result = candidate.run(copy, plan.prompt)
-    wall_clock_s = time.monotonic() - started
-    candidate_files, diff_lines = _diff_stat(copy)
-    golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
-    precision, recall = _overlap(candidate_files, golden_files)
-    resolved, grader = score(copy, plan.golden_commit, repo)
-    tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
-    return append_row(
-        {
-            "schema": SCHEMA,
-            "model": candidate.name,
-            "task_type": task_type,
-            "repo": str(Path(repo).resolve()),
-            "turn_id": turn.turn_id,
-            "resolved": resolved,
-            "grader": grader,
-            "fidelity": plan.fidelity,
-            "cost_usd": result.cost_usd,
-            "turns": result.turns,
-            "wall_clock_s": wall_clock_s,
-            "diff_files_touched": len(candidate_files),
-            "diff_lines_changed": diff_lines,
-            "file_overlap_precision": precision,
-            "file_overlap_recall": recall,
-            "tree_dirty": tree_dirty,
-            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            **(extra or {}),
-        },
-        results,
-    )
+    # Each copy is a whole clone (~400 MB for a sidecar) on a tmpfs /tmp; one left per
+    # row filled it within a run and every later grade failed on ENOSPC.
+    try:
+        copy = checkout(repo, plan.start_sha, base / "repo", plan.overlay)
+        started = time.monotonic()
+        result = candidate.run(copy, plan.prompt)
+        wall_clock_s = time.monotonic() - started
+        candidate_files, diff_lines = _diff_stat(copy)
+        golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
+        precision, recall = _overlap(candidate_files, golden_files)
+        resolved, grader = score(copy, plan.golden_commit, repo)
+        tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
+        return append_row(
+            {
+                "schema": SCHEMA,
+                "model": candidate.name,
+                "task_type": task_type,
+                "repo": str(Path(repo).resolve()),
+                "turn_id": turn.turn_id,
+                "resolved": resolved,
+                "grader": grader,
+                "fidelity": plan.fidelity,
+                "cost_usd": result.cost_usd,
+                "turns": result.turns,
+                "wall_clock_s": wall_clock_s,
+                "diff_files_touched": len(candidate_files),
+                "diff_lines_changed": diff_lines,
+                "file_overlap_precision": precision,
+                "file_overlap_recall": recall,
+                "tree_dirty": tree_dirty,
+                "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                **(extra or {}),
+            },
+            results,
+        )
+    finally:
+        if not workdir:
+            shutil.rmtree(base, ignore_errors=True)
 
 
 def main(argv: list[str] | None = None) -> int:
