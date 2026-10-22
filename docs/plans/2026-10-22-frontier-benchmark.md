@@ -93,6 +93,32 @@ Chunks 1 and 2+3 touch disjoint files and run in parallel; 4 starts after both.
 - Live check after that fix (10 sampled tasks: 2 hai-texting, 3 hai-surface, 3
   hai-os, 2 hai-context): every golden patch passes and every start state fails,
   so all 10 are gradeable. Before it, 4 of 10 were.
+- After that live check, grading got faster and more legible (80ee155, dcf2ec4).
+  - In a repo without its own `pyproject.toml`, the golden tests run before the
+    gate, so a hai-os start row takes seconds instead of about 90 s.
+  - The grader's checkout no longer leaks into `tree_dirty`.
+  - Each row keeps the tail of whatever failed the grade (`gate_tail`) and of
+    the lane's reason for stopping (`candidate_tail`).
+- A lane cell now costs what hai-context's ledger grew by, plus the Claude
+  tiers at list price (ffb3d58). The omp steps' own estimate had read $1.94
+  where the ledger grew by $1.23. On the next run, rows summed to $1.79 against
+  a ledger delta of $1.76 plus the Claude judge and clean-up.
+- A second paid two-task Qwen run (lane-live-2, $1.76 in the ledger) found why
+  the Qwen planner produced no plan on 801c0850: its thinking counts against
+  omp's `maxTokens`. At 8192 tokens, the planning turn ended twice on `length`
+  mid-thought, and the planner timed out after about 15 minutes per attempt.
+  - The cap is now 32768 (hai-surface a40464d; OpenRouter allows 65536).
+  - The lane reads the shipped catalogue rather than the installed
+    `~/.omp` copy, which install.sh never refreshes (ebf3731).
+  - Rerun live: the planner wrote a plan on its first attempt in 404 s, the
+    executor touched 3 files, the judge kept the work, and the golden tests
+    still failed. That cell is a real lane result, not a harness fault.
+  - On 28d3aa2a both cells planned and executed; the judge rejected the
+    work. The golden commit is a large feature, the kind of task
+    calibration should drop.
+- Lane cells take 19 to 36 minutes and $0.20 to $0.73 each (five cells), so a
+  frontier run over many tasks with 3 repeats takes days, not hours, and
+  should start from a small `max_tasks`.
 - Not covered: the gate runs a candidate's code unsandboxed, with the live
   sidecars linked in; a crash during grading records a plain fail (the task drops,
   the safe direction); sidecars are linked at today's HEAD, and the baseline
