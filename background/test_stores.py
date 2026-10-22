@@ -136,7 +136,10 @@ def test_the_sessions_dump_carries_both_tables_without_message_ids(tmp_path):
     sql = (tmp_path / "stores" / f"{os.uname().nodename}-sessions.sql").read_text()
     assert 'INSERT INTO "sessions"(' in sql and 'INSERT INTO "session_messages"(' in sql
     assert '"id"' not in sql.split('INSERT INTO "session_messages"', 1)[1].split(" VALUES")[0]
-    assert "1760000000.123456" in sql, "a timestamp lost precision"
+    # SQLite's quote() writes this float as 1760000000.123456 or 1.760000000123456e+09
+    # depending on its version: compare the number, not its spelling.
+    created = sql.split("VALUES('s1','u',", 1)[1].split(")", 1)[0]
+    assert float(created) == 1760000000.123456, "a timestamp lost precision"
 
 
 def test_the_facts_file_is_copied_whole(tmp_path):

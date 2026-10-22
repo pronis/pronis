@@ -16,6 +16,7 @@ REPO = HERE.parent.parent
 EXAMPLE_CONFIG = HERE / "config.example.toml"
 SOUL = HERE / "proposals" / "SOUL.md"
 USER = HERE / "proposals" / "USER.md"
+USER_TEMPLATE = HERE / "proposals" / "USER.template.md"
 
 
 @pytest.fixture
@@ -59,11 +60,13 @@ def test_drafts_fit_the_raised_budgets_untruncated(cfg):
 def test_upstream_defaults_would_truncate_both_which_is_why_the_config_raises_them(cfg):
     defaults = SystemPromptConfig()
     assert len(SOUL.read_text(encoding="utf-8")) > defaults.soul_max_chars
-    assert len(USER.read_text(encoding="utf-8")) > defaults.user_max_chars
+    # USER.md is each box's own and may be short; the template a fresh box copies is not.
+    assert len(USER_TEMPLATE.read_text(encoding="utf-8")) > defaults.user_max_chars
     builder = SystemPromptBuilder(
         agent_template="", memory_files_config=_memory_files(cfg), system_prompt_config=defaults
     )
-    assert builder.build().count("truncated") == 2
+    over = 1 + (len(USER.read_text(encoding="utf-8")) > defaults.user_max_chars)
+    assert builder.build().count("truncated") == over
 
 
 def test_soul_names_the_forks_trust_tiers():
