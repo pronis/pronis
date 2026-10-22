@@ -515,7 +515,7 @@ def test_the_golden_gate_failures_are_the_baseline_of_the_start_and_every_candid
     against no baseline the golden patch itself failed on 6 of 10 sampled tasks."""
     seen = []
 
-    def score(repo_copy, golden_commit=None, source=None, *, baseline=(), reference=False):
+    def score(repo_copy, golden_commit=None, source=None, *, baseline=(), reference=False, **_):
         seen.append((reference, list(baseline)))
         return (True, "fail-to-pass", ["t.py::test_box"]) if reference else (golden_commit is None, "fail-to-pass", [])
 

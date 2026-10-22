@@ -30,6 +30,8 @@ from reconstruct import Reconstructed, reconstruct_turn, safe_tracking_path, tur
 
 RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
+# Characters of a failing gate's output kept in its row: enough for the failure summary.
+GATE_TAIL = 2000
 # The copy is scratch, so an identity is needed and none of his is used.
 GIT_ID = ["-c", "user.name=hai-bench", "-c", "user.email=bench@localhost"]
 # v1 wrote {model, task_type, repo, turn_id, resolved, fidelity, cost_usd, turns, ts}.
@@ -110,6 +112,7 @@ def score(
     *,
     baseline: Iterable[str] = (),
     reference: bool = False,
+    gate_output: list[str] | None = None,
 ) -> tuple[bool, str, list[str] | None]:
     """`(passed, grader, gate_failing)`. Where the golden commit changed test files
     the grade is fail-to-pass: the gate (no regressions) AND those tests, checked
@@ -126,7 +129,8 @@ def score(
     `reference` grades the golden patch itself: its failing tests become that
     baseline (`gate_failing`) instead of failing it. A gate that fails without
     naming a test or a lint finding (a lock, a dirty tree) has no baseline:
-    `gate_failing` is None and the grade fails."""
+    `gate_failing` is None and the grade fails. A failing gate's output tail is
+    appended to `gate_output`, so a grade can be read without replaying it."""
     # A gate may guard against a dirty tree, so the candidate's work is committed
     # first — the same shape as a session ending in a commit.
     _git(repo_copy, "add", "-A")
@@ -140,34 +144,64 @@ def score(
         _link_siblings(Path(source), repo_copy)
         _link_ignored(Path(source), repo_copy)
     failing: list[str] | None = []
+    # The gate is the slow half (minutes for hai-os). Where it builds no venv the
+    # golden tests run on the same interpreter either side of it, so they run first
+    # and a candidate failing them never waits for it. `gate_failing` is then None.
+    early = bool(tests) and not reference and not (repo_copy / "pyproject.toml").exists()
+    if early:
+        passed = _golden_tests_pass(repo_copy, golden_commit, tests, source, baseline)
+        # Back to the candidate's commit: the gate fails a dirty tree.
+        _git(repo_copy, "reset", "--quiet", "--hard", "HEAD")
+        _git(repo_copy, "clean", "-fdq")
+        if not passed:
+            return False, grader, None
     if gate.is_file():
         done = subprocess.run([str(gate)], cwd=repo_copy, capture_output=True, text=True)
         if done.returncode != 0:
             failing = _failed_tests(done.stdout + done.stderr)
+            if gate_output is not None:
+                gate_output.append((done.stdout + done.stderr)[-GATE_TAIL:])
             if failing is None or not (reference or set(failing) <= set(baseline)):
                 return False, grader, failing
     elif not tests:
         return False, grader, failing
-    if not tests:
+    if not tests or early:
         return True, grader, failing
+    # A golden test the gate fails on the golden patch too reads the box, not the
+    # change: as in SWE-bench it is not fail-to-pass.
+    skip = (failing or []) if reference else list(baseline)
+    return _golden_tests_pass(repo_copy, golden_commit, tests, source, skip), grader, failing
+
+
+def _golden_tests_pass(
+    repo_copy: Path, golden_commit: str, tests: list[str], source: Path | None, skip: Iterable[str]
+) -> bool:
+    """Whether the golden commit's test files pass on the copy's end state, less
+    the nodeids in `skip`. All of them skipped leaves pytest nothing to collect,
+    and that fails. The files are put back as they were after, so the row's
+    `tree_dirty` reports what the gate left, not the grader's own checkout."""
     # SWE-bench's shape: the reference *tests* land on the candidate's end state.
     _git(repo_copy, "checkout", golden_commit, "--", *tests, check=False)
     # The gate's `uv sync` builds the copy its own venv; the source's holds the source
     # installed editable, so its `src/` would shadow the candidate's without PYTHONPATH.
     venvs = [repo_copy / ".venv/bin/python"] + ([Path(source) / ".venv/bin/python"] if source else [])
     python = next((str(v) for v in venvs if v.exists()), sys.executable)
-    env = dict(os.environ)
+    # No bytecode or cache left behind for `tree_dirty` or a dirty-tree gate to see.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     if (repo_copy / "src").is_dir():
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo_copy / "src"), env.get("PYTHONPATH")]))
-    # A golden test the gate fails on the golden patch too reads the box, not the
-    # change: as in SWE-bench it is not fail-to-pass. All of them out leaves pytest
-    # nothing to collect, and that fails the grade.
-    skip = (failing or []) if reference else list(baseline)
     deselect = [arg for nodeid in skip if nodeid.split("::")[0] in tests for arg in ("--deselect", nodeid)]
     done = subprocess.run(
-        [python, "-m", "pytest", "-q", *deselect, *tests], cwd=repo_copy, capture_output=True, text=True, env=env
+        [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", *deselect, *tests],
+        cwd=repo_copy, capture_output=True, text=True, env=env,
     )
-    return done.returncode == 0, grader, failing
+    _git(repo_copy, "reset", "--quiet", "HEAD", "--", *tests, check=False)
+    for path in tests:
+        if _git(repo_copy, "cat-file", "-e", f"HEAD:{path}", check=False).returncode == 0:
+            _git(repo_copy, "checkout", "HEAD", "--", path)
+        else:
+            (repo_copy / path).unlink(missing_ok=True)
+    return done.returncode == 0
 
 
 def _failed_tests(output: str) -> list[str] | None:
@@ -293,8 +327,9 @@ def bench(
         candidate_files, diff_lines = _diff_stat(copy)
         golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
         precision, recall = _overlap(candidate_files, golden_files)
+        gate_output: list[str] = []
         resolved, grader, gate_failing = score(
-            copy, plan.golden_commit, repo, baseline=baseline, reference=reference
+            copy, plan.golden_commit, repo, baseline=baseline, reference=reference, gate_output=gate_output
         )
         tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
         return append_row(
@@ -309,6 +344,9 @@ def bench(
                 "fidelity": plan.fidelity,
                 "cost_usd": result.cost_usd,
                 "turns": result.turns,
+                # Why the candidate stopped (the lane's reason, claude's last output): the copy
+                # and the cell's sessions are gone once the row is written.
+                "candidate_tail": result.stdout[-GATE_TAIL:] or None,
                 "wall_clock_s": wall_clock_s,
                 "diff_files_touched": len(candidate_files),
                 "diff_lines_changed": diff_lines,
@@ -316,6 +354,7 @@ def bench(
                 "file_overlap_recall": recall,
                 "tree_dirty": tree_dirty,
                 "gate_failing": gate_failing,
+                "gate_tail": gate_output[0] if gate_output else None,
                 "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 **(extra or {}),
             },

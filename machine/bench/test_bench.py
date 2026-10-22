@@ -115,7 +115,7 @@ def test_the_start_state_is_the_state_before_the_turn(fixture, tmp_path):
 ROW_KEYS = {
     "schema", "grader", "model", "task_type", "repo", "turn_id", "resolved", "fidelity", "cost_usd", "turns",
     "wall_clock_s", "diff_files_touched", "diff_lines_changed", "file_overlap_precision",
-    "file_overlap_recall", "tree_dirty", "gate_failing", "ts",
+    "file_overlap_recall", "tree_dirty", "gate_failing", "gate_tail", "candidate_tail", "ts",
 }
 
 
@@ -843,3 +843,59 @@ def test_the_golden_tests_left_after_the_baseline_still_grade_the_candidate(tmp_
     repo, start, golden = _box_bound_golden_test(tmp_path)
     copy = _copy(repo, start, tmp_path)
     assert bench_run.score(copy, golden, repo, baseline=["test_calc.py::test_box"])[:2] == (False, "fail-to-pass")
+
+
+def _marking_gate(mark):
+    """A gate that leaves `mark` behind when it runs and fails a dirty tree."""
+    return f"#!/bin/sh\ntouch {mark}\n[ -z \"$(git status --porcelain)\" ] || {{ echo dirty; exit 1; }}\n"
+
+
+def test_a_candidate_failing_the_golden_tests_never_waits_for_the_gate(tmp_path):
+    mark = tmp_path / "gate-ran"
+    repo, start, golden = _mini_repo(tmp_path, gate=_marking_gate(mark))
+    assert bench_run.score(_copy(repo, start, tmp_path), golden, repo) == (False, "fail-to-pass", None)
+    assert not mark.exists()
+
+
+def test_golden_tests_run_first_leave_the_gate_a_clean_tree(tmp_path):
+    mark = tmp_path / "gate-ran"
+    repo, start, golden = _mini_repo(tmp_path, gate=_marking_gate(mark))
+    assert bench_run.score(_solved(_copy(repo, start, tmp_path)), golden, repo) == (True, "fail-to-pass", [])
+    assert mark.exists()
+
+
+def test_a_repo_whose_gate_builds_a_venv_runs_the_gate_first(tmp_path):
+    mark = tmp_path / "gate-ran"
+    repo, start, golden = _mini_repo(tmp_path, gate=_marking_gate(mark))
+    copy = _copy(repo, start, tmp_path)
+    (copy / "pyproject.toml").write_text("[project]\nname = 'mini'\n")
+    assert bench_run.score(copy, golden, repo)[:2] == (False, "fail-to-pass")
+    assert mark.exists()
+
+
+def test_a_failing_gate_leaves_its_output_tail_in_the_row(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\necho 'ruff: 1 error'\nexit 1\n")
+    out = []
+    bench_run.score(_solved(_copy(repo, start, tmp_path)), golden, repo, reference=True, gate_output=out)
+    assert out == ["ruff: 1 error\n"]
+
+
+def test_the_golden_tests_are_put_back_so_a_clean_end_state_reads_clean(tmp_path):
+    # The row's `tree_dirty` is read after `score`; the grader's own checkout made it always true.
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
+    for kwargs in ({"reference": True}, {}):
+        copy = _solved(_copy(repo, start, tmp_path / str(len(kwargs))))
+        assert bench_run.score(copy, golden, repo, **kwargs)[0]
+        assert bench_run._git(copy, "status", "--porcelain").stdout == "", kwargs
+
+
+def test_a_row_keeps_why_the_candidate_stopped(fixture, tmp_path):
+    class Says:
+        name = "stub/says"
+
+        def run(self, repo_copy, prompt):
+            return CandidateResult(cost_usd=0.0, turns=1, stdout="x" * 3000 + "task 1 rejected: judge said no")
+
+    row = bench_run.bench(fixture["transcript"], fixture["repo"], Says(), results=tmp_path / "r.jsonl")
+    assert row["candidate_tail"].endswith("task 1 rejected: judge said no")
+    assert len(row["candidate_tail"]) == bench_run.GATE_TAIL

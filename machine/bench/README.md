@@ -110,12 +110,20 @@ tasks with the setup and with nothing, same model.
    `[variants.profile]` with `config_dir = "~/.claude-hai"`, the same `model`
    in both, `repeats = 3`, `self_comparison = true` (the default; it adds a
    `bare-selfcheck` twin). Set `max_tasks` to start small.
-4. **Run it.** `EvolveJarvis/.venv/bin/python machine/bench/plan.py plan.toml`.
+4. **Check the grader on your box first, free.** `plan.py plan.toml --checks-only`
+   grades each task's start state and golden patch, runs no model, and prints,
+   per repo, how many tasks can count, how many are trivial and on how many the
+   golden patch fails. Each of these rows is a full gate run, minutes per task in
+   hai-os. A repo where most golden patches fail
+   is a grader problem on that box: read a `(golden)` row's `gate_tail` (the
+   last 2000 characters of a failing gate's output) before paying for a model run. The rows are kept, so the real run does not grade them
+   again.
+5. **Run it.** `EvolveJarvis/.venv/bin/python machine/bench/plan.py plan.toml`.
    It resumes: a killed run skips finished cells. Read `report.md` (path set in
    `[plan]`): gate pass rate per lane, spread of cost, turns, wall clock and
    diff size, and a verdict that names a winner only if the gap beats the
    twin's noise floor.
-5. **Find what the setup unlocks (optional, avoids wasted spend).** A task the
+6. **Find what the setup unlocks (optional, avoids wasted spend).** A task the
    bare lane already passes cannot show a gain, and one even the strongest model
    fails cannot either, so first run a calibration plan: `[variants.bare]` (the
    cheap configuration, no setup), a ceiling variant (for example the strongest
@@ -133,7 +141,7 @@ tasks with the setup and with nothing, same model.
    itself, once per task before its cells, with no model call, and stores the
    results as rows named `(start)` and `(golden)`; a task that is trivial or
    ungradeable gets no model cell at all, so it costs nothing. Point
-   the real plan's `taskset` at `frontier.json` and run it as in step 4.
+   the real plan's `taskset` at `frontier.json` and run it as in step 5.
    `report.md` then has a "Per task" table (the start state's pass or fail, passes
    out of runs per variant, and which tasks flipped against the first variant),
    an "Unlocked" count, and the cost per solved task. Trivial tasks are marked
@@ -173,6 +181,9 @@ regression. In those repos the gate's own tests never run, so pass-to-pass there
 covers lint only. A golden test the gate also fails on the golden patch is not
 fail-to-pass either, and is left out of that run. A gate that fails without
 naming a pytest test or a ruff finding (a lockfile, a dirty tree) fails the grade.
+In a repo whose gate builds no venv (hai-os), the golden tests of a start check
+or a candidate run before the gate, and a failure there skips the gate. Their
+row's `gate_failing` is then null, meaning the gate never ran.
 A gate alone is not a grade: the start state of a past turn
 normally already passes the whole suite, so a candidate that did nothing would
 be marked solved. Only when the golden commit changed no test file does the
@@ -212,8 +223,18 @@ never the owner's; only `coder.RUNS`, which records real spend, is the real one,
 and the skills' no-skill control run is switched off (the `setup = false` variant
 is the control).
 
-Cost is the sum of the lane's steps: an omp tier reports its own estimate, so
-hai-context's ledger is the real figure. `turns` counts agent steps (planning,
+A lane cell's cost is how much hai-context's ledger grew during the cell
+(`/v1/cloud/ledger`, read with `HAI_TOKEN`). The omp steps' own estimate
+overstated it: $1.94 against $1.23 in the ledger over the four cells of a live
+two-task run (2026-10-22). If the ledger does not answer, the cell falls back to
+that estimate and says so on stderr. Cells run one at a time, so anything else
+spending through hai-context during a cell, such as a dream tick, is counted in
+it. The judge and the clean-up run on the catalogue's Claude tiers (haiku and
+sonnet in that run). The ledger does not see those, so their own list-price
+figure is added to the cell's cost; on a Claude subscription that money is not
+actually billed. Each row's `candidate_tail` keeps the last 2000 characters of the
+lane's reason for stopping. The cell's sessions are deleted with the copy, so
+this tail is the only record of why it stopped. `turns` counts agent steps (planning,
 attempts, clean-up), not model turns. A lane cell is not wrapped in the bench's
 sandbox (omp and the claude tiers fence themselves) and is given no claude login.
 An omp tier needs `HAI_TOKEN` in the environment, so launch the plan from a unit
