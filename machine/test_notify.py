@@ -112,3 +112,16 @@ def test_clear_resolved_keeps_a_key_still_active(state_file):
         "git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
     )
     assert fired is False  # still the same, unresolved condition — still suppressed
+
+
+def test_a_quiet_notice_is_dropped_when_the_surface_is_down(monkeypatch):
+    """Quiet means an Activity row or nothing: never a desktop popup instead."""
+    def down(*a, **k):
+        raise OSError("no surface")
+    popped = []
+    monkeypatch.setattr(notify, "to_surface", down)
+    monkeypatch.setattr(notify.subprocess, "run", lambda *a, **k: popped.append(a))
+    notify.send("job finished", "did a thing", "low", quiet=True)
+    assert popped == []
+    notify.send("loud", "body")
+    assert len(popped) == 1

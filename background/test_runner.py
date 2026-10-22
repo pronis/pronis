@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import sys
 import textwrap
 import urllib.error
@@ -1126,3 +1127,22 @@ def test_a_failing_job_runs_once_per_interval(tmp_path):
     with pytest.raises(JobRunError):
         run_all([job], GatePorts(), store_path=store_path, clock=lambda: start + timedelta(days=1, minutes=1))
     assert counter.read_text() == "xx"
+
+
+def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch):
+    """A job writes what it did into `HAI_JOB_REPORT`; the runner turns that into
+    one Activity row with no toast. A run that writes nothing is not announced."""
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append((a, k)))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "busy.py").write_text(
+        "import os\nfrom pathlib import Path\n"
+        "Path(os.environ['HAI_JOB_REPORT']).write_text('drafted 10-21-26 11h30\\n')\n"
+    )
+    (repo / "idle.py").write_text("")
+    busy = Job(id="busy", repo=repo, entrypoint="busy.py", trigger="idle")
+    idle = Job(id="idle", repo=repo, entrypoint="idle.py", trigger="idle")
+    assert run_job(busy, GatePorts()) is True and run_job(idle, GatePorts()) is True
+    assert sent == [(("busy finished", "drafted 10-21-26 11h30", "low"), {"quiet": True})]
+    assert not list(Path(tempfile.gettempdir()).glob("hai-job-busy-*"))

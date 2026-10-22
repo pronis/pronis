@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 import urllib.error
@@ -52,6 +53,7 @@ from dream_tick import (
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from machine import notify  # noqa: E402
 from machine.doctor.doctor import (  # noqa: E402
     DEFAULT_TOKEN_DIR,
     DEFAULT_TOKEN_FILE,
@@ -276,6 +278,12 @@ JOB_RUNS = Path.home() / ".local" / "state" / "hai" / "jobs" / "runs.jsonl"
 PARENT_ENV = "HAI_RUN_PARENT"
 #: The job's picked tier name (`Job.model`), set only when the manifest names one.
 MODEL_ENV = "HAI_JOB_MODEL"
+#: A file the child may write what it did into. A run that leaves text there is
+#: announced as finished on Activity, quietly; one that leaves it empty did
+#: nothing worth a row (observe every five minutes, an empty meeting inbox).
+REPORT_ENV = "HAI_JOB_REPORT"
+#: Read off the module per call, so the suite's conftest can replace it.
+NOTIFY = notify.send
 #: This job runner's own principal. It reads hai-context's meter and nothing else,
 #: so it never needs — and never gets — the gateway's cloud escalation authority.
 SCHEDULER = "scheduler"
@@ -509,7 +517,10 @@ def _launch(job: Job) -> None:
     started = datetime.now(UTC)
     run_id = f"{job.id}-{started.strftime('%Y%m%dT%H%M%S%f')}"
     row = {"id": run_id, "job": job.id, "at": started.isoformat(), "status": "running"}
-    env = {**os.environ, GATED_ENV: job.id, PARENT_ENV: run_id}
+    fd, report_name = tempfile.mkstemp(prefix=f"hai-job-{job.id}-", suffix=".txt")
+    os.close(fd)
+    report = Path(report_name)
+    env = {**os.environ, GATED_ENV: job.id, PARENT_ENV: run_id, REPORT_ENV: str(report)}
     if job.model:
         env[MODEL_ENV] = job.model
     status = "failed"
@@ -536,9 +547,27 @@ def _launch(job: Job) -> None:
         if code:
             raise subprocess.CalledProcessError(code, argv)
         status = "done"
+        _announce_done(job, report)
     finally:
         seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
         _record_job_run({**row, "status": status, "seconds": seconds})
+        report.unlink(missing_ok=True)
+
+
+def _announce_done(job: Job, report: Path) -> None:
+    """A quiet Activity row for a run that reported work: no toast on the
+    avatar, nothing on the desktop when the surface is down. Best effort,
+    like the ledger: a notice that cannot land never fails the job."""
+    try:
+        text = report.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return
+    if not text:
+        return
+    try:
+        NOTIFY(f"{job.id} finished", text[:500], "low", quiet=True)
+    except Exception as err:  # noqa: BLE001 - any send failure is only a lost row
+        print(f"{job.id}: could not announce the finished run: {err}", file=sys.stderr)
 
 
 def _record_job_run(row: dict) -> None:

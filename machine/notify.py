@@ -61,7 +61,7 @@ ESCALATE_S = 6 * 3600.0
 
 def to_surface(
     title: str, body: str, urgency: str = "normal", *, app_name: str = APP_NAME,
-    token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL,
+    token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL, quiet: bool = False,
 ) -> None:
     """One ``notify`` message on hai-surface's socket. Raises when there is no
     token or no surface to take it, which `send` answers with the fallback."""
@@ -74,24 +74,28 @@ def to_surface(
         ws.recv(timeout=3)
         ws.send(json.dumps({
             "type": "notify", "summary": title, "body": body,
-            "urgency": URGENCY.get(urgency, 1), "app_name": app_name,
+            "urgency": URGENCY.get(urgency, 1), "app_name": app_name, "quiet": quiet,
         }))
 
 
 def send(
     title: str, body: str, urgency: str = "normal", *, app_name: str = APP_NAME,
-    token_files: tuple[Path, ...] = TOKEN_FILES,
+    token_files: tuple[Path, ...] = TOKEN_FILES, quiet: bool = False,
 ) -> None:
     """One notice on the avatar, through the surface's socket; the desktop's
     ``notify-send`` only when the surface cannot be reached, so a notice is
     never shown twice and never lost to a stopped surface. The fallback is
     never wrapped in try/except here: `notice` below is what swallows the
-    failure, so a caller testing `send` directly sees a real error."""
+    failure, so a caller testing `send` directly sees a real error.
+
+    `quiet` leaves the notice at its Activity row, with no toast; with the
+    surface down it is dropped rather than popped on the desktop."""
     try:
-        to_surface(title, body, urgency, app_name=app_name, token_files=token_files)
+        to_surface(title, body, urgency, app_name=app_name, token_files=token_files, quiet=quiet)
         return
     except Exception:  # noqa: BLE001 - no token, no surface, no websockets: fall back
-        pass
+        if quiet:
+            return
     subprocess.run(
         ["notify-send", f"--app-name={app_name}", f"--urgency={urgency}", title, body],
         check=True,

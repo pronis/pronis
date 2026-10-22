@@ -26,6 +26,8 @@ def runs_elsewhere(tmp_path, monkeypatch):
     monkeypatch.setattr(coder, "RUNS", tmp_path / "runs.jsonl")
     monkeypatch.setattr(coder, "GOAL_RUNS", tmp_path / "goal-runs")
     monkeypatch.setattr(runner, "JOB_RUNS", tmp_path / "job-runs.jsonl")
+    # A job that reports its work would otherwise put a row on the owner's Activity.
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: None)
     # The ledger is synced to the other box, and the skill roots and the memory search
     # are the owner's own: a test sees none of them unless it puts them there.
     monkeypatch.setattr(coder, "USAGE", tmp_path / "usage")
