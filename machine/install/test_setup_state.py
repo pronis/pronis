@@ -197,3 +197,17 @@ def test_the_other_account_answer_is_stored_by_the_script_and_a_bad_one_refused(
                         capture_output=True, text=True, check=False)
     assert ok.returncode == 0 and '"other": true' in ok.stdout
     assert setup_state.messages_choice.other_path().read_text() == "yes\n"
+
+
+def test_companions_never_block_and_name_what_is_ticked_but_missing(box):
+    install_everything(box)
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "companions")
+    assert step["options"] and step["blocking"] is False
+    assert step["ok"] is True and step["chosen"] == [] and step["fix"] is None
+
+    setup_state.companions.choose("activitywatch")
+    state = setup_state.read(str(box))
+    step = next(s for s in state["steps"] if s["id"] == "companions")
+    assert step["missing"] == ["ActivityWatch"] and step["chosen"] == ["activitywatch"]
+    assert step["fix"].endswith("machine/install/companions.sh")
+    assert state["done"] is True

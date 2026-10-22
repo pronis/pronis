@@ -32,6 +32,7 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 
+import companions
 import engine_config
 import messages_choice
 
@@ -73,6 +74,7 @@ def read(root: str | None = None) -> dict:
         _model(here),
         _shared_memoryfield(here),
         _messages(here),
+        _companions(here),
     ]
     return {
         "checked": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -216,6 +218,21 @@ def _messages(root: Path) -> dict:
         {"id": "own", "why": "your box runs its own encrypted chat server (recommended)"},
         {"id": "friend", "why": "sign in to an account on a friend's box (not built yet)"},
     ]
+    return step
+
+
+def _companions(root: Path) -> dict:
+    """The side apps HAI OS works with (`companions.py`). Not blocking: none is
+    needed, so only an app ticked and not yet on the box is short."""
+    apps = companions.read()
+    missing = [a["label"] for a in apps if a["chosen"] and not a["installed"]]
+    step = _step("companions", "companion apps", missing,
+                 "ticked and not installed yet" if missing
+                 else ", ".join(a["label"] for a in apps if a["chosen"]) or "none ticked",
+                 blocking=False,
+                 fix=str(root / "machine/install/companions.sh") if missing else None)
+    step["chosen"] = [a["id"] for a in apps if a["chosen"]]
+    step["options"] = apps
     return step
 
 
