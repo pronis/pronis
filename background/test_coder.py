@@ -1268,6 +1268,27 @@ def test_the_catalogue_finds_staged_curated_and_plugin_skills_and_the_first_root
     assert found["mine"].description == "folded over two lines"
 
 
+def test_the_catalogue_reads_the_claude_profile_the_setting_names(tmp_path: Path, monkeypatch) -> None:
+    profile, plugin = tmp_path / "claude-hai", tmp_path / "plugin"
+    skill(profile / "skills", "foo", "profile text")
+    skill(plugin / "skills", "bar", "plugin text")
+    (profile / "plugins").mkdir()
+    (profile / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {"p@m": [{"installPath": str(plugin)}]}}))
+    default = tmp_path / "default-skills"
+    skill(default, "owners", "must not appear")
+    monkeypatch.setattr(coder, "CLAUDE_SKILLS", default)
+    monkeypatch.setattr(coder, "SKILL_ROOTS", ((default, "curated"),))
+    monkeypatch.setenv("HAI_CLAUDE_CONFIG_DIR", str(profile))
+    assert set(coder.skill_catalogue()) == {"foo", "bar"}
+    # The headless child keeps the default config: its plugin-disable list ignores the profile.
+    defaults = tmp_path / "installed_plugins.json"
+    defaults.write_text(json.dumps({"plugins": {"d@m": []}}))
+    monkeypatch.setattr(coder, "INSTALLED_PLUGINS", defaults)
+    assert "d@m" in coder.claude_settings(tmp_path)["enabledPlugins"]
+    assert "p@m" not in coder.claude_settings(tmp_path)["enabledPlugins"]
+
+
 def test_a_skill_the_learning_chain_installed_beside_curated_ones_is_still_drafted(
     tmp_path: Path, monkeypatch
 ) -> None:

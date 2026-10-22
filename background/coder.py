@@ -176,9 +176,10 @@ HAI_RESEARCH = REPO / "hai-research" / ".venv" / "bin" / "hai-research"
 SKILL_MAX_CHARS = 12_000
 #: How long learn-first may take to read the docs and draft.
 DRAFT_TIMEOUT_S = 600
+CLAUDE_SKILLS = Path.home() / ".claude" / "skills"
 SKILL_ROOTS: tuple[tuple[Path, str], ...] = (
     (AGENT_SKILLS / "staged", "drafted"),
-    (Path.home() / ".claude" / "skills", "curated"),
+    (CLAUDE_SKILLS, "curated"),
     (AGENT_SKILLS, "curated"),
 )
 CLAUDE = Path.home() / ".local" / "bin" / "claude"
@@ -186,6 +187,11 @@ CLAUDE = Path.home() / ".local" / "bin" / "claude"
 #: hooks and skills, unless each is switched off by name (measured 2026-09-15:
 #: `--setting-sources project` still loaded all 18).
 INSTALLED_PLUGINS = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
+#: A separate Claude Code profile (a CLAUDE_CONFIG_DIR, e.g. ~/.claude-hai) whose skills and
+#: plugins the catalogue reads instead of ~/.claude's. Named by one setting that hai-context's
+#: `hai-memory seed` reads too; read when called. `claude_settings` ignores it: the headless
+#: child runs on the default ~/.claude config, so its plugin-disable list stays `INSTALLED_PLUGINS`.
+CLAUDE_CONFIG_DIR_ENV = "HAI_CLAUDE_CONFIG_DIR"
 #: Plugins Claude Code ships itself, which `installed_plugins.json` never lists
 #: (2.1.283 loads these two into every run; plugin-authoring was first seen 2026-10-12).
 #: A new one still fails the run by name in `read_stream`; add it here once seen.
@@ -1575,8 +1581,12 @@ def skill_catalogue() -> dict[str, SkillRef]:
     """Every skill the lane could name: the staged drafts, the owner's own library, and
     the installed plugins' skills. The first root to carry a name wins it."""
     roots = list(SKILL_ROOTS)
+    plugins_file = INSTALLED_PLUGINS
+    if profile := os.environ.get(CLAUDE_CONFIG_DIR_ENV):
+        roots = [r for r in roots if r[0] != CLAUDE_SKILLS] + [(Path(profile).expanduser() / "skills", "curated")]
+        plugins_file = Path(profile).expanduser() / "plugins" / "installed_plugins.json"
     try:
-        installed = json.loads(INSTALLED_PLUGINS.read_text(encoding="utf-8")).get("plugins") or {}
+        installed = json.loads(plugins_file.read_text(encoding="utf-8")).get("plugins") or {}
     except (OSError, ValueError, AttributeError):
         installed = {}
     for installs in installed.values():
