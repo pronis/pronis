@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -260,6 +261,28 @@ def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
     root = coder.sandbox_profile(tmp_path / "home")
     inside = sorted(p.name for p in root.rglob("*") if p.is_file())
     assert inside == ["config.yml", "models.yml"], "something of the owner's was copied in"
+
+
+def test_the_sandbox_routes_by_the_shipped_catalogue_not_a_stale_installed_one(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """install.sh never overwrites `~/.omp`'s copy, so a box kept the 8192-token cap
+    on Qwen that ended its plans mid-thought (2026-10-22), or no Qwen at all."""
+    stale = tmp_path / "owner" / ".omp" / "profiles" / coder.PROFILE / "agent" / "models.yml"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("providers:\n  hai:\n    models:\n      - id: hai-local\n")
+    monkeypatch.setenv("HOME", str(tmp_path / "owner"))
+    root = coder.sandbox_profile(tmp_path / "home")
+    copied = (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
+    shipped = (coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text()
+    assert copied == shipped
+
+
+def test_the_shipped_qwen_has_room_to_think_and_still_answer() -> None:
+    template = (coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text()
+    block = template.split("- id: qwen/qwen3.8-27b", 1)[1].split("- id:", 1)[0]
+    cap = int(re.search(r"maxTokens:\s*(\d+)", block).group(1))
+    assert cap >= 32768, "a plan's thinking alone ran past 8192 tokens"
 
 
 def test_the_sandbox_profile_turns_on_omps_guard_against_a_stop_without_a_tool_call(

@@ -413,12 +413,12 @@ def sandbox_profile(root: Path, model: str = MODEL) -> Path:
     the run's own model: the one model this run is known to reach."""
     agent = root / "profiles" / PROFILE / "agent"
     agent.mkdir(parents=True, exist_ok=True)
-    models = Path.home() / ".omp" / "profiles" / PROFILE / "agent" / "models.yml"
+    # The shipped template, not `~/.omp`'s copy: install.sh never overwrites that one,
+    # so a box keeps whatever its first install wrote, and a lane tier only ever
+    # names a `hai` model, which the template is the record of (D.43).
+    models = REPO / "hai-surface" / "omp-hai-models.yml"
     if not models.exists():
-        raise CoderError(
-            f"no model catalogue at {models}; install.sh writes it from"
-            " hai-surface/omp-hai-models.yml, and omp cannot route a model without it"
-        )
+        raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     shutil.copy(models, agent / "models.yml")
     (agent / "config.yml").write_text(
         f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n", encoding="utf-8"
