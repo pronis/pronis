@@ -61,6 +61,18 @@ min_pass = 0.5
 # At or above this pass rate a cheaper tier is taken in place of the planned one.
 prefer_pass = 0.8
 
+# What stops a running agent (docs/coding-lane.md §4, background/run_monitor.py). The
+# monitor only counts what the agent did, never whether the work is good; a trigger stops
+# the process and the task counts as a failed attempt with the trigger as its reason, so
+# the lane climbs the ladder. Counts are over tool calls, in omp's and claude's own logs.
+[monitor]
+# this many tool calls failing in a row stop the agent
+consecutive_failures = 5
+# the call past this many tool calls stops the agent (one good omp run made 317)
+step_budget = 150
+# the same tool with the same arguments twice in a row stops the agent
+repeated_call = true
+
 [tiers.ctx-local]
 runner = "ctx"
 model = "local"

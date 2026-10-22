@@ -170,6 +170,17 @@ def test_a_level_runs_inside_bwrap_over_one_writable_repo(tmp_path: Path) -> Non
     assert "--unshare-user" in argv
 
 
+def test_a_read_only_level_gets_a_read_only_repo_and_no_tool_that_writes(tmp_path: Path) -> None:
+    """Two fences for a planner or a judge on omp: the tool whitelist and the mount."""
+    argv = sandboxed(tmp_path, read_only=True)
+    assert ["--ro-bind", str(tmp_path.resolve()), coder.SANDBOX_ROOT] == argv[
+        argv.index("--chdir") - 3 : argv.index("--chdir")
+    ]
+    assert f"--tools={coder.OMP_READER_TOOLS}" in argv
+    assert not {"bash", "edit", "eval", "write"} & set(coder.OMP_READER_TOOLS.split(","))
+    assert f"--tools={coder.OMP_TOOLS}" in sandboxed(tmp_path)
+
+
 def test_the_sandboxed_level_still_carries_the_gate(tmp_path: Path) -> None:
     argv = sandboxed(tmp_path)
     assert f"--hook={coder.SANDBOX_POLICY}/omp_hook.js" in argv
@@ -503,9 +514,6 @@ def test_the_shipped_catalogue_loads_and_every_role_names_a_runnable_tier() -> N
     assert catalogue.offered(), "a catalogue offering no tier plans nothing"
     for name in (catalogue.planner, catalogue.judge, catalogue.cleanup, *catalogue.ladder):
         assert not catalogue.tier(name).blocked
-    # Roles that must not write cannot sit on omp, which this lane cannot hold read-only.
-    for role in (catalogue.planner, catalogue.judge):
-        assert catalogue.tier(role).runner == "claude"
 
 
 def test_a_blocked_tier_is_neither_offered_nor_run(tmp_path: Path) -> None:
@@ -789,6 +797,18 @@ def test_an_omp_run_is_recorded_as_already_fenced(tmp_path: Path) -> None:
     assert rows[0]["runner"] == "omp" and rows[0]["fenced"] is True
 
 
+def test_a_read_only_omp_tier_runs_over_a_read_only_repo(tmp_path: Path) -> None:
+    """A planner or judge on omp reaches `run_step` read-only, not refused."""
+    omp = coder.Tier("omp-x", "omp", "hai/x", "x")
+    runner = fake_omp("a plan")
+    coder.run_tier(omp, "plan", cwd=tmp_path, session_dir=tmp_path / "s", runner=runner,
+                   runs=tmp_path / "runs.jsonl", read_only=True)
+    assert ["--ro-bind", str(tmp_path.resolve()), coder.SANDBOX_ROOT] in [
+        runner.calls[0][i : i + 3] for i in range(len(runner.calls[0]))
+    ]
+    assert f"--tools={coder.OMP_READER_TOOLS}" in runner.calls[0]
+
+
 def test_a_run_record_says_how_it_ended_and_who_started_it(tmp_path: Path, monkeypatch) -> None:
     """The cockpit's run ledger reads this record too: `status` from the exit, and
     `parent` from the job that launched the run, so the ledger can nest it."""
@@ -1044,9 +1064,10 @@ def test_a_pick_the_lane_cannot_run_is_refused_before_any_agent_runs() -> None:
     base = dataclasses.replace(catalogue(), tiers=tiers)
     with pytest.raises(coder.CoderError, match="gpt-9"):
         base.pin(coder="gpt-9")
-    # A planner must not write, and omp cannot be held read-only.
-    with pytest.raises(coder.CoderError, match="read-only"):
-        base.pin(planner="omp-x")
+    with pytest.raises(coder.CoderError, match="gpt-9"):
+        base.pin(planner="gpt-9")
+    # An omp planner runs read-only (`test_a_read_only_level_gets_a_read_only_repo...`).
+    assert base.pin(planner="omp-x").planner == "omp-x"
     assert base.pin(coder="omp-x").offered()[0].name == "omp-x"
 
 
@@ -1054,7 +1075,8 @@ def test_the_tier_listing_says_which_tiers_may_plan(tmp_path: Path, capsys) -> N
     assert coder.main(["--list-tiers"]) == 0
     listed = {t["name"]: t for t in json.loads(capsys.readouterr().out)["tiers"]}
     assert listed["opus"]["plans"] and listed["ctx-local"]["plans"]
-    assert not listed["openrouter-coder"]["plans"]
+    # An omp tier plans read-only (D.85).
+    assert listed["openrouter-coder"]["plans"]
     assert listed["sonnet"]["model"] == "sonnet"
 
 

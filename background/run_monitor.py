@@ -1,0 +1,247 @@
+"""Counted triggers that stop a running agent (docs/coding-lane.md §4).
+
+Ported from hai-research's `RunMonitor`, with the same rule: the monitor counts what an
+agent did, it never judges whether the work is good. Three counts, each a setting in
+`tiers.toml [monitor]`: consecutive tool failures, an identical call made twice running,
+and a step budget. A count that trips stops the agent and hands the lane a `Trigger`.
+
+The module also holds what feeds the monitor live: the two event shapes (omp's session
+JSONL, claude's stream-json) and `run_watched`, which runs a process while following
+its log and stops it by PID the moment a trigger fires. It imports nothing of the
+lane, so `coder.py` can import it."""
+
+from __future__ import annotations
+
+import json
+import signal
+import subprocess
+import tempfile
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Trigger:
+    kind: str
+    detail: str
+
+    def as_dict(self) -> dict:
+        return {"kind": self.kind, "detail": self.detail}
+
+    @property
+    def why(self) -> str:
+        return f"the run monitor stopped the agent: {self.kind}, {self.detail}"
+
+
+@dataclass(frozen=True)
+class MonitorLimits:
+    """`tiers.toml [monitor]`. The defaults stop a stuck agent and leave a long honest
+    one alone: omp has been seen making 317 tool calls in a single good run."""
+
+    #: this many tool failures in a row stop the agent
+    consecutive_failures: int = 5
+    #: the call past this many tool calls stops the agent
+    step_budget: int = 150
+    #: the same tool with the same arguments twice running stops the agent
+    repeated_call: bool = True
+
+
+class RunMonitor:
+    def __init__(self, limits: MonitorLimits | None = None) -> None:
+        self.limits = limits or MonitorLimits()
+        self._failures = 0
+        self._steps = 0
+        self._last: tuple[str, str] | None = None
+
+    def observe(self, tool: str, arguments: dict, *, ok: bool) -> Trigger | None:
+        """Called once per finished tool call. Returns the trigger that fired, if any."""
+        self._steps += 1
+        call = (tool, json.dumps(arguments, sort_keys=True))
+        repeated = call == self._last
+        self._last = call
+        self._failures = 0 if ok else self._failures + 1
+        if self._steps > self.limits.step_budget:
+            return Trigger("step_budget", f"{self._steps} > {self.limits.step_budget}")
+        if self._failures >= self.limits.consecutive_failures:
+            return Trigger("consecutive_failures", f"{self._failures} on {tool}")
+        if repeated and self.limits.repeated_call:
+            return Trigger("repeated_call", f"{tool} {call[1]}")
+        return None
+
+
+# --- the two event shapes, confirmed on real runs (2026-10-22) -------------------
+
+
+class ClaudeEvents:
+    """`claude -p --output-format stream-json`: an `assistant` row carries `tool_use`
+    parts (`id`, `name`, `input`); the `user` row after it carries a `tool_result` part
+    (`tool_use_id`, and `is_error: true` on a failure, absent otherwise)."""
+
+    def __init__(self) -> None:
+        self._calls: dict[str, tuple[str, dict]] = {}
+
+    def feed(self, row: dict) -> list[tuple[str, dict, bool]]:
+        content = (row.get("message") or {}).get("content")
+        done: list[tuple[str, dict, bool]] = []
+        for part in content if isinstance(content, list) else ():
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") == "tool_use":
+                self._calls[str(part.get("id"))] = (str(part.get("name")), part.get("input") or {})
+            elif part.get("type") == "tool_result":
+                name, args = self._calls.get(str(part.get("tool_use_id")), ("?", {}))
+                done.append((name, args, not part.get("is_error")))
+        return done
+
+
+class OmpEvents:
+    """omp's session JSONL: a `custom` row `tool_execution_start` (`data.toolCallId`,
+    `toolName`, and `args` on current omp), a `toolCall` part in the assistant message
+    (`id`, `name`, `arguments`), and a `message` row with `role: toolResult`
+    (`toolCallId`, `toolName`, `isError`).
+
+    Arguments come from the start row, else the assistant's `toolCall` part. The
+    September omp wrote neither: a call whose arguments the log lacks is keyed by its
+    id, so two of them are never mistaken for one repeated call."""
+
+    def __init__(self) -> None:
+        self._calls: dict[str, tuple[str, dict]] = {}
+
+    def _note(self, call_id: str, name: str, args: object) -> None:
+        old = self._calls.get(call_id)
+        if isinstance(args, dict) and args:
+            self._calls[call_id] = (name, args)
+        elif old is None:
+            self._calls[call_id] = (name, {})
+
+    def feed(self, row: dict) -> list[tuple[str, dict, bool]]:
+        if row.get("type") == "custom" and row.get("customType") == "tool_execution_start":
+            data = row.get("data") or {}
+            self._note(str(data.get("toolCallId")), str(data.get("toolName")), data.get("args"))
+            return []
+        message = row.get("message") if row.get("type") == "message" else None
+        if not isinstance(message, dict):
+            return []
+        if message.get("role") == "assistant":
+            for part in message.get("content") or ():
+                if isinstance(part, dict) and part.get("type") == "toolCall":
+                    self._note(str(part.get("id")), str(part.get("name")), part.get("arguments"))
+            return []
+        if message.get("role") == "toolResult":
+            call_id = str(message.get("toolCallId"))
+            name, args = self._calls.get(call_id, (str(message.get("toolName")), {}))
+            return [(name, args or {"call": call_id}, not message.get("isError"))]
+        return []
+
+
+# --- running a process while watching its log ----------------------------------------
+
+
+class Tail:
+    """New complete lines of a file that another process is still writing. `path` is a
+    callable because omp's session file does not exist until it has started."""
+
+    def __init__(self, path: Callable[[], Path | None]) -> None:
+        self._path = path
+        self._offset = 0
+        self._partial = b""
+
+    def new_lines(self) -> list[str]:
+        path = self._path()
+        if path is None or not path.exists():
+            return []
+        with path.open("rb") as handle:
+            handle.seek(self._offset)
+            chunk = handle.read()
+        self._offset += len(chunk)
+        *lines, self._partial = (self._partial + chunk).split(b"\n")
+        return [line.decode(errors="replace") for line in lines if line.strip()]
+
+
+@dataclass(frozen=True)
+class Watched:
+    stdout: str
+    returncode: int
+    trigger: Trigger | None = None
+    timed_out: bool = False
+
+
+POLL_S = 0.1
+STOP_GRACE_S = 5.0
+
+
+def stop(proc: subprocess.Popen) -> None:
+    """Stop a process by its PID: SIGTERM, then SIGKILL after a grace period."""
+    proc.send_signal(signal.SIGTERM)
+    try:
+        proc.wait(STOP_GRACE_S)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
+def run_watched(
+    spawn: Callable[..., subprocess.Popen],
+    argv: list[str],
+    *,
+    monitor: RunMonitor,
+    events: ClaudeEvents | OmpEvents,
+    log: Callable[[Path], Tail],
+    timeout: float,
+    stdin_text: str | None = None,
+    **popen,
+) -> Watched:
+    """Run `argv`, feed each tool call in its log to `monitor`, and stop it on a trigger.
+
+    stdout goes to a file, never a pipe: nobody reads a pipe while this loop sleeps, and
+    omp's `--mode json` prints a whole session. `log(stdout_path)` says which file to
+    follow, so claude follows its stdout and omp follows the session it is writing."""
+    with tempfile.TemporaryDirectory(prefix="hai-watch-") as tmp:
+        out, stdin_file = Path(tmp) / "stdout", Path(tmp) / "stdin"
+        stdin_file.write_text(stdin_text or "", encoding="utf-8")
+        tail = log(out)
+        with out.open("wb") as sink, stdin_file.open("rb") as source:
+            proc = spawn(argv, stdin=source if stdin_text is not None else subprocess.DEVNULL,
+                         stdout=sink, stderr=subprocess.DEVNULL, **popen)
+            deadline = time.monotonic() + timeout
+            trigger: Trigger | None = None
+            timed_out = False
+            while True:
+                exited = proc.poll() is not None
+                trigger = _drain(tail, events, monitor)
+                if trigger or exited:
+                    break
+                if time.monotonic() > deadline:
+                    timed_out = True
+                    break
+                time.sleep(POLL_S)
+            if proc.poll() is None:
+                stop(proc)
+        return Watched(out.read_bytes().decode(errors="replace"), proc.returncode, trigger, timed_out)
+
+
+def _drain(tail: Tail, events: ClaudeEvents | OmpEvents, monitor: RunMonitor) -> Trigger | None:
+    for line in tail.new_lines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        for tool, args, ok in events.feed(row) if isinstance(row, dict) else ():
+            fired = monitor.observe(tool, args, ok=ok)
+            if fired:
+                return fired
+    return None
+
+
+def parse_limits(raw: dict) -> MonitorLimits:
+    default = MonitorLimits()
+    limits = MonitorLimits(
+        consecutive_failures=int(raw.get("consecutive_failures", default.consecutive_failures)),
+        step_budget=int(raw.get("step_budget", default.step_budget)),
+        repeated_call=bool(raw.get("repeated_call", default.repeated_call)),
+    )
+    if limits.consecutive_failures < 1 or limits.step_budget < 1:
+        raise ValueError("[monitor] consecutive_failures and step_budget are 1 or more")
+    return limits

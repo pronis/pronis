@@ -60,12 +60,14 @@ EvolveJarvis/.venv/bin/python background/coder.py \
 without one, only the judge grades each task.
 
 Two options override the catalogue for one run. `--planner=<tier>` plans the
-goal on that tier instead of `[roles] planner`; it must be a `claude` or `ctx`
-tier, because the planner must not write and omp cannot be held read-only.
+goal on that tier instead of `[roles] planner`. Any tier can plan, because the
+planner runs read-only: a `claude` tier gets only its reading tools, a `ctx` tier
+writes nothing back, and an omp tier gets `read,glob,grep` over a repository
+mounted read-only (D.91).
 `--coder=<tier>` runs every task on that one tier: the planner is offered no
 other, and a failing task retries there and never climbs the ladder.
 `--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set
-on those that may plan. The cockpit's coder panel offers exactly that list in
+on each (every tier, since D.91). The cockpit's coder panel offers exactly that list in
 its two menus; left on "auto", a run is the default one described below.
 
 The run never touches the checkout it is pointed at. It cuts a git worktree
@@ -280,6 +282,32 @@ the sandbox profile also turns on its `unexpectedStopDetection`, which asks a
 classifier model (the profile's `smol` role, set to the run's own model) whether
 the turn stopped mid-promise and, if so, prompts it to continue, at most three
 times.
+
+### The run monitor
+
+While an `omp` or `claude` agent works, the lane counts what it does. It never
+judges whether the work is good; it only counts tool calls, and stops the agent
+when a count trips. There are three counts, and each is a setting in the
+`[monitor]` table of `tiers.toml`:
+
+- `consecutive_failures` (default 5): that many tool calls failing in a row.
+- `step_budget` (default 150): the tool call past this many in total. One good
+  omp run has made 317, so the default is meant to catch a loop, not a long task.
+- `repeated_call` (default on): the same tool with the same arguments twice in a row.
+
+The lane reads each runner's own log as it is written: omp's session file (a tool
+call is a `tool_execution_start` row, its result a `toolResult` message with
+`isError`) and claude's `stream-json` output (a `tool_use` part, answered by a
+`tool_result` part, which carries `is_error` on a failure). When a count trips,
+the lane stops the process by its PID, first asking it to exit and killing it after
+five seconds. The step comes back not ok, with a `trigger` of `kind` and `detail`.
+
+A stopped attempt counts as a failed one. Its reason is the trigger, so the next
+attempt is told what went wrong, the task retries or climbs the ladder exactly as
+after a judge's fail, and its ledger row carries the `trigger` beside the reason.
+Only executors are watched: the planner and judge are read-only and short. The `ctx`
+runner makes one completion and calls no tool, so it has nothing to count. A test
+that injects its own `runner` is not watched either, since it has no process.
 
 ## 5. Assess — built
 

@@ -95,6 +95,9 @@ from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
 from dream_ports import ask_model  # noqa: E402
 import track_record  # noqa: E402
 import tier_selection  # noqa: E402
+from run_monitor import (  # noqa: E402
+    ClaudeEvents, MonitorLimits, OmpEvents, RunMonitor, Tail, Trigger, parse_limits, run_watched,
+)
 from tier_selection import Selection, choose_tier  # noqa: E402,F401
 
 #: Where the sandbox mounts what omp needs and `/usr` does not carry. omp is
@@ -207,6 +210,9 @@ WEB_TOOLS = ("WebSearch", "WebFetch")
 #: (subagents; the planner already split the work), `todo` (the task is the list) and
 #: `web_search` (the sandbox has no egress). About 1.5k tokens of schema per turn.
 OMP_TOOLS = "read,bash,edit,eval,glob,grep,write"
+#: A read-only omp run's (a planner or a judge): no bash, no eval, no write, on top of
+#: the repo mounted read-only, so neither fence alone holds it.
+OMP_READER_TOOLS = "read,glob,grep"
 #: Named like a credential, so kept out of a `claude` child. `ANTHROPIC_API_KEY` is the
 #: sharp one: present, it moves the run off the subscription onto paid API billing.
 SECRET_NAME = re.compile(r"TOKEN|SECRET|PASSW|API_KEY|_KEY$|CREDENTIAL", re.IGNORECASE)
@@ -248,6 +254,9 @@ class StepResult:
     #: price, which a subscription does not bill; it is still the size of the step.
     cost_usd: float = 0.0
     seconds: float = 0.0
+    #: Set when the run monitor stopped the agent (`run_monitor.py`): `{"kind", "detail"}`.
+    #: A triggered step is never ok, and its `text` says what fired.
+    trigger: dict | None = None
 
     @property
     def handover(self) -> str:
@@ -352,6 +361,7 @@ def argv_for(
     binary: str | None = None,
     hook: str | Path = HOOK,
     thinking: str = "",
+    tools: str = OMP_TOOLS,
 ) -> list[str]:
     """The command one level runs. Separate from running it so a test can assert
     the gate is actually in the argv — a lane that quietly dropped `--hook` would
@@ -365,7 +375,7 @@ def argv_for(
         "--mode",
         "json",
         "--no-lsp",
-        f"--tools={OMP_TOOLS}",
+        f"--tools={tools}",
         f"--hook={hook}",
         "--profile",
         PROFILE,
@@ -422,6 +432,7 @@ def sandbox_argv(
     model: str,
     profile_root: Path,
     thinking: str = "",
+    read_only: bool = False,
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
 
@@ -446,6 +457,7 @@ def sandbox_argv(
         binary=SANDBOX_OMP,
         hook=f"{SANDBOX_POLICY}/omp_hook.js",
         thinking=thinking,
+        tools=OMP_READER_TOOLS if read_only else OMP_TOOLS,
     )
     inner = [*head, *inner[1:]]
     passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
@@ -463,6 +475,7 @@ def sandbox_argv(
         # the unit that gets mounted, not the one file.
         ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY)),
         rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
+        repo_read_only=read_only,
     )
 
 
@@ -487,11 +500,17 @@ def run_step(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     model: str = MODEL,
     thinking: str = "",
+    read_only: bool = False,
+    monitor: RunMonitor | None = None,
+    spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
 ) -> StepResult:
     """Run one level to completion in its own omp process.
 
     `runner` is the seam every test drives; nothing here reaches the network or
-    the model on its own."""
+    the model on its own. With a `monitor` and the real `runner`, omp is instead
+    started with `spawn` and its session file is followed while it writes it: a
+    trigger stops the process by PID. An injected `runner` is a double with no
+    process to watch, so it runs as it always did."""
     session_dir.mkdir(parents=True, exist_ok=True)
     before = set(session_dir.rglob("*.jsonl"))
     # The profile copy lives exactly as long as the run that writes into it.
@@ -504,26 +523,47 @@ def run_step(
             model=model,
             profile_root=sandbox_profile(Path(home), model=model),
             thinking=thinking,
+            read_only=read_only,
         )
-        try:
-            proc = runner(
-                argv,
-                capture_output=True,
-                text=True,
-                env=_env(),
-                cwd=str(cwd),
-                # Measured 2026-09-18: with an inherited stdin omp blocks in its
-                # `readPipedInput` phase waiting for an EOF that never comes, and
-                # spends the run's whole budget before the first token. The
-                # instruction is an argument, so the child has nothing to read.
-                stdin=subprocess.DEVNULL,
-                # The wall clock is omp's own --max-time plus slack: killing the
-                # process ourselves first would orphan the session file half-written.
-                timeout=max_time_s + 60,
+        trigger: Trigger | None = None
+        if monitor is not None and runner is subprocess.run:
+            found: list[Path] = []
+
+            def session_file() -> Path | None:
+                # The session file appears after the process starts; once it does it is fixed.
+                if not found and (made := _newest_session(session_dir, before)):
+                    found.append(made)
+                return found[0] if found else None
+
+            watched = run_watched(
+                spawn, argv, monitor=monitor, events=OmpEvents(), log=lambda _out: Tail(session_file),
+                timeout=max_time_s + 60, env=_env(), cwd=str(cwd),
             )
-        except subprocess.TimeoutExpired:
-            path = _newest_session(session_dir, before)
-            return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
+            if watched.timed_out:
+                path = _newest_session(session_dir, before)
+                return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
+            proc = subprocess.CompletedProcess(argv, watched.returncode, watched.stdout, "")
+            trigger = watched.trigger
+        else:
+            try:
+                proc = runner(
+                    argv,
+                    capture_output=True,
+                    text=True,
+                    env=_env(),
+                    cwd=str(cwd),
+                    # Measured 2026-09-18: with an inherited stdin omp blocks in its
+                    # `readPipedInput` phase waiting for an EOF that never comes, and
+                    # spends the run's whole budget before the first token. The
+                    # instruction is an argument, so the child has nothing to read.
+                    stdin=subprocess.DEVNULL,
+                    # The wall clock is omp's own --max-time plus slack: killing the
+                    # process ourselves first would orphan the session file half-written.
+                    timeout=max_time_s + 60,
+                )
+            except subprocess.TimeoutExpired:
+                path = _newest_session(session_dir, before)
+                return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
 
     path = _newest_session(session_dir, before)
     summary = read_session(path) if path else None
@@ -533,11 +573,13 @@ def run_step(
     # stdout stays the fallback for a run that died before saying anything.
     return StepResult(
         instruction=instruction,
-        ok=proc.returncode == 0,
+        ok=proc.returncode == 0 and trigger is None,
         session_id=summary.session_id if summary else "",
         session_path=path,
-        text=(summary.final_text if summary and summary.final_text else (proc.stdout or "")).strip(),
+        text=(trigger.why if trigger else
+              summary.final_text if summary and summary.final_text else (proc.stdout or "")).strip(),
         exit_code=proc.returncode,
+        trigger=trigger.as_dict() if trigger else None,
     )
 
 
@@ -764,6 +806,13 @@ def _selection(raw: dict) -> Selection:
     return sel
 
 
+def _monitor_limits(raw: dict) -> MonitorLimits:
+    try:
+        return parse_limits(raw)
+    except ValueError as err:
+        raise CoderError(str(err)) from None
+
+
 #: The provider in omp's `hai` profile, and the only one an `omp` tier may name. It points
 #: at hai-context, which prices, redacts, announces and records whatever leaves the box —
 #: for the cloud coding models as much as for the local one (DECISIONS D.43). omp would
@@ -785,6 +834,8 @@ class Catalogue:
     pinned: str = ""
     #: `[selection]`: how choose_tier corrects the plan's tiers from the ledger (D.83).
     selection: Selection = field(default_factory=Selection)
+    #: `[monitor]`: the counts that stop a running agent (run_monitor.py).
+    monitor: MonitorLimits = field(default_factory=MonitorLimits)
 
     def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -793,8 +844,7 @@ class Catalogue:
         never climbs: the owner chose what this run spends on (the cockpit's coder panel)."""
         out = self
         if planner:
-            if self.tier(planner).runner == "omp":
-                raise CoderError(f"tier {planner!r} runs omp, which this lane cannot hold read-only to plan")
+            self.tier(planner)
             out = dataclasses.replace(out, planner=planner)
         if coder:
             self.tier(coder)
@@ -853,6 +903,7 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
         same_tier_retries=int(roles.get("same_tier_retries", 1)),
         skills=_skill_rules(data.get("skills") or {}),
         selection=_selection(data.get("selection") or {}),
+        monitor=_monitor_limits(data.get("monitor") or {}),
     )
     # A role or rung naming a missing or blocked tier fails here, at load, rather than
     # an hour into a run when the first task climbs onto it.
@@ -1059,31 +1110,46 @@ def run_claude(
     web: bool = False,
     tools: str | None = None,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    monitor: RunMonitor | None = None,
+    spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
 ) -> StepResult:
     session_dir.mkdir(parents=True, exist_ok=True)
     log = session_dir / f"{time.strftime('%Y%m%dT%H%M%S')}-{tier.name}-{uuid.uuid4().hex[:8]}.jsonl"
     started = time.monotonic()
-    try:
-        proc = runner(
-            claude_argv(tier, cwd=cwd, read_only=read_only, web=web, tools=tools),
-            input=prompt,
-            capture_output=True,
-            text=True,
-            env=_claude_env(),
-            cwd=str(cwd),
-            timeout=max_time_s,
+    trigger: Trigger | None = None
+    argv = claude_argv(tier, cwd=cwd, read_only=read_only, web=web, tools=tools)
+    if monitor is not None and runner is subprocess.run:
+        # An injected runner is a double with no process to watch; the real one is
+        # followed through its stream-json on stdout, and stopped by PID on a trigger.
+        watched = run_watched(
+            spawn, argv, monitor=monitor, events=ClaudeEvents(), log=lambda out: Tail(lambda: out),
+            timeout=max_time_s, stdin_text=prompt, env=_claude_env(), cwd=str(cwd),
         )
-        stdout, code = proc.stdout or "", proc.returncode
-    except subprocess.TimeoutExpired as exc:
-        partial = exc.stdout or ""
-        stdout = partial.decode(errors="replace") if isinstance(partial, bytes) else partial
-        code = 124
+        stdout, code, trigger = watched.stdout, (124 if watched.timed_out else watched.returncode), watched.trigger
+    else:
+        try:
+            proc = runner(
+                argv,
+                input=prompt,
+                capture_output=True,
+                text=True,
+                env=_claude_env(),
+                cwd=str(cwd),
+                timeout=max_time_s,
+            )
+            stdout, code = proc.stdout or "", proc.returncode
+        except subprocess.TimeoutExpired as exc:
+            partial = exc.stdout or ""
+            stdout = partial.decode(errors="replace") if isinstance(partial, bytes) else partial
+            code = 124
     log.write_text(stdout, encoding="utf-8")
     stream = read_stream(stdout)
     text = stream.text or (f"claude did not finish within {max_time_s}s" if code == 124 else "")
-    ok = code == 0 and stream.ok and not stream.contaminated
+    ok = code == 0 and stream.ok and not stream.contaminated and trigger is None
     if stream.contaminated:
         text = f"the run was not isolated, it loaded {stream.contaminated}\n{text}"
+    if trigger:
+        text = trigger.why
     return StepResult(
         instruction=prompt,
         ok=ok,
@@ -1094,6 +1160,7 @@ def run_claude(
         tier=tier.name,
         cost_usd=stream.cost_usd,
         seconds=round(time.monotonic() - started, 1),
+        trigger=trigger.as_dict() if trigger else None,
     )
 
 
@@ -1371,13 +1438,18 @@ def run_tier(
     tools: str | None = None,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     runs: Path | None = None,
+    monitor: MonitorLimits | None = None,
+    spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
 ) -> StepResult:
     """One agent run on one tier, whatever runs that tier.
 
     Both branches end at `record_run`, because this is the one function every
     lane goes through — `run_levels`, `orchestrate` and the bench arms all call
     it, and a row written anywhere else would miss whichever lane was added
-    next. `web` and `tools` reach only a `claude` tier; the other runners have no such list to set."""
+    next. `web` and `tools` reach only a `claude` tier; the other runners have no such list to set.
+
+    `monitor` is the limits of `tiers.toml [monitor]`; a run gets its own counter from them.
+    The `ctx` runner makes one completion and calls no tool, so there is nothing to count."""
     if tier.blocked:
         raise CoderError(f"tier {tier.name!r} is blocked: {tier.blocked}")
     if tier.runner == "ctx":
@@ -1394,6 +1466,7 @@ def run_tier(
             run_claude(
                 tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
                 read_only=read_only, web=web, tools=tools, runner=runner,
+                monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
             ),
             tier,
             path=runs,
@@ -1406,14 +1479,10 @@ def run_tier(
                 f" itself: off this box with no ledger row, no budget cap, no redaction and"
                 f" no egress descriptor. Only {LOCAL_PROVIDER!r}, which is hai-context, runs here"
             )
-        if read_only:
-            # The HAI hook gates a call; it does not take the edit tools away. A
-            # judge or planner that must not write gets a claude tier.
-            raise CoderError(f"tier {tier.name!r} runs omp, which this lane cannot hold read-only")
         started = time.monotonic()
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
-            thinking=tier.thinking,
+            thinking=tier.thinking, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(
@@ -1438,6 +1507,7 @@ def step_dict(step: StepResult) -> dict:
         "seconds": step.seconds,
         "session": str(step.session_path) if step.session_path else None,
         "handover": step.handover[:1000],
+        "trigger": step.trigger,
     }
 
 
@@ -1871,6 +1941,8 @@ class Attempt:
     cost_usd: float
     seconds: float
     session: str
+    #: What the run monitor fired, when it stopped the agent.
+    trigger: dict | None = None
 
 
 @dataclass
@@ -2028,6 +2100,7 @@ def ledger_row(
         "check": "pass" if checked.ok else "fail",
         "verdict": "keep" if verdict == "pass" else "reject",
         "reason": why[:500],
+        "trigger": step.trigger,
         "cost_usd": step.cost_usd,
         "seconds": step.seconds,
         "session": str(step.session_path) if step.session_path else None,
@@ -2070,6 +2143,8 @@ def orchestrate(
         step = run_tier(
             catalogue.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
             max_time_s=max_time_s, read_only=read_only, web=web, runner=runner,
+            # Only an executor is counted: a planner or judge is read-only and short.
+            monitor=None if read_only else catalogue.monitor,
         )
         result.cost_usd += step.cost_usd
         return step
@@ -2227,7 +2302,9 @@ def _run_task(
         step = run(tier_name, prompt)
         checked = run_check(check, cwd)
         verdict = "fail"
-        if not step.ok:
+        if step.trigger:
+            why = f"the run monitor stopped the agent: {step.trigger['kind']}, {step.trigger['detail']}"
+        elif not step.ok:
             why = f"the agent did not finish ({step.exit_code}): {step.text[-800:]}"
         elif not checked.ok:
             why = f"`{check_text}` failed after it:\n{checked.tail}"
@@ -2280,7 +2357,7 @@ def _run_task(
         head, step, checked, verdict, why = attempt(tier_name, skill_block, why)
         task.attempts.append(
             Attempt(tier_name, step.ok, checked.ok, verdict, why, step.cost_usd, step.seconds,
-                    str(step.session_path or ""))
+                    str(step.session_path or ""), step.trigger)
         )
         # Written here, by the runner, next to the judge: no model is asked to keep it.
         record_attempt(ledger_row(task, goal, catalogue.tier(tier_name), step, checked, verdict, why))
@@ -2438,9 +2515,9 @@ def main(argv: list[str] | None = None) -> int:
         except CoderError as err:
             print(json.dumps({"error": str(err)}))
             return 2
-        # `plans`: the planner must not write, which only an omp tier cannot promise.
+        # `plans`: every runner can now be held read-only to plan; kept for the cockpit's reader.
         print(json.dumps({"tiers": [
-            {"name": t.name, "runner": t.runner, "model": t.model, "use_for": t.use_for, "plans": t.runner != "omp"}
+            {"name": t.name, "runner": t.runner, "model": t.model, "use_for": t.use_for, "plans": True}
             for t in offered
         ]}))
         return 0

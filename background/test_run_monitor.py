@@ -1,0 +1,298 @@
+"""The run monitor: counted triggers that stop a live agent (docs/coding-lane.md §4).
+
+The agents here are real child processes (a python one-liner standing in for omp or
+claude), because what is under test is that a trigger stops a process by its PID while
+it is still running, which a canned CompletedProcess cannot show."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import coder  # noqa: E402
+import run_monitor  # noqa: E402
+from run_monitor import MonitorLimits, RunMonitor, Trigger  # noqa: E402
+
+HAIKU = coder.Tier("haiku", "claude", "haiku", "small things")
+LOCAL = "hai/hai-local"
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A child we have not waited on lingers as a zombie; Popen.poll() reaped it already.
+    return True
+
+
+# --- the rule itself -------------------------------------------------------
+
+
+def test_a_repeated_identical_call_fires_at_the_second() -> None:
+    mon = RunMonitor(MonitorLimits())
+    assert mon.observe("read", {"path": "a"}, ok=True) is None
+    assert mon.observe("read", {"path": "a"}, ok=True) == Trigger("repeated_call", 'read {"path": "a"}')
+
+
+def test_a_different_argument_is_not_a_repeat() -> None:
+    mon = RunMonitor(MonitorLimits())
+    assert mon.observe("read", {"path": "a"}, ok=True) is None
+    assert mon.observe("read", {"path": "b"}, ok=True) is None
+
+
+def test_the_nth_consecutive_failure_fires_and_a_success_resets_the_count() -> None:
+    mon = RunMonitor(MonitorLimits(consecutive_failures=3))
+    assert mon.observe("bash", {"c": "1"}, ok=False) is None
+    assert mon.observe("bash", {"c": "2"}, ok=False) is None
+    assert mon.observe("bash", {"c": "3"}, ok=True) is None
+    assert mon.observe("bash", {"c": "4"}, ok=False) is None
+    assert mon.observe("bash", {"c": "5"}, ok=False) is None
+    assert mon.observe("bash", {"c": "6"}, ok=False) == Trigger("consecutive_failures", "3 on bash")
+
+
+def test_the_call_past_the_step_budget_fires() -> None:
+    mon = RunMonitor(MonitorLimits(step_budget=2))
+    assert mon.observe("a", {}, ok=True) is None
+    assert mon.observe("b", {}, ok=True) is None
+    assert mon.observe("c", {}, ok=True) == Trigger("step_budget", "3 > 2")
+
+
+def test_the_repeat_rule_can_be_turned_off() -> None:
+    mon = RunMonitor(MonitorLimits(repeated_call=False))
+    assert mon.observe("read", {"path": "a"}, ok=True) is None
+    assert mon.observe("read", {"path": "a"}, ok=True) is None
+
+
+# --- the settings ------------------------------------------------------------
+
+
+def test_the_shipped_catalogue_carries_its_monitor_settings() -> None:
+    limits = coder.load_catalogue().monitor
+    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_call=True)
+
+
+def test_a_catalogue_without_a_monitor_table_gets_the_defaults(tmp_path: Path) -> None:
+    text = coder.TIERS.read_text(encoding="utf-8")
+    cut = text.index("[monitor]")
+    end = text.index("[tiers.ctx-local]")
+    path = tmp_path / "tiers.toml"
+    path.write_text(text[:cut] + text[end:], encoding="utf-8")
+    assert coder.load_catalogue(path).monitor == MonitorLimits()
+
+
+def test_a_monitor_limit_below_one_is_refused(tmp_path: Path) -> None:
+    text = coder.TIERS.read_text(encoding="utf-8").replace("step_budget = 150", "step_budget = 0")
+    path = tmp_path / "tiers.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(coder.CoderError, match="monitor"):
+        coder.load_catalogue(path)
+
+
+# --- claude: stream-json on stdout --------------------------------------------
+
+
+def tool_use(i: str, name: str, **args) -> dict:
+    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": name, "input": args}]}}
+
+
+def tool_result(i: str, *, error: bool = False) -> dict:
+    part = {"type": "tool_result", "tool_use_id": i, "content": "x"}
+    if error:
+        part["is_error"] = True
+    return {"type": "user", "message": {"content": [part]}}
+
+
+def spawn_printing(rows: list[dict], procs: list):
+    """A claude that prints `rows` one by one, then hangs as a stuck agent would."""
+    script = (
+        "import json,time\n"
+        f"for r in json.loads({json.dumps(json.dumps(rows))}):\n"
+        "    print(json.dumps(r), flush=True); time.sleep(0.4)\n"
+        "time.sleep(60)\n"
+    )
+
+    def spawn(argv, **kwargs):
+        proc = subprocess.Popen([sys.executable, "-c", script], **kwargs)
+        procs.append(proc)
+        return proc
+
+    return spawn
+
+
+def run_watched_claude(tmp_path: Path, rows: list[dict], limits: MonitorLimits):
+    procs: list = []
+    started = time.monotonic()
+    step = coder.run_claude(
+        HAIKU, "do it", session_dir=tmp_path / "s", cwd=tmp_path, max_time_s=30,
+        monitor=RunMonitor(limits), spawn=spawn_printing(rows, procs),
+    )
+    return step, procs[0], time.monotonic() - started
+
+
+def test_a_claude_that_repeats_one_call_is_stopped_at_the_second(tmp_path: Path) -> None:
+    rows = [
+        tool_use("t1", "Read", file_path="a"), tool_result("t1"),
+        tool_use("t2", "Read", file_path="a"), tool_result("t2"),
+        tool_use("t3", "Read", file_path="b"), tool_result("t3"),
+    ]
+    step, proc, took = run_watched_claude(tmp_path, rows, MonitorLimits())
+    assert not step.ok
+    assert step.trigger == {"kind": "repeated_call", "detail": 'Read {"file_path": "a"}'}
+    assert "run monitor" in step.text and "repeated_call" in step.text
+    assert proc.poll() is not None and took < 20, "the agent was not stopped while it ran"
+    assert "t3" not in step.session_path.read_text(), "the stop came after the third call"
+
+
+def test_a_claude_that_fails_three_times_in_a_row_is_stopped_at_the_third(tmp_path: Path) -> None:
+    rows = []
+    for n in range(1, 6):
+        rows += [tool_use(f"t{n}", "Bash", command=str(n)), tool_result(f"t{n}", error=True)]
+    step, proc, _ = run_watched_claude(tmp_path, rows, MonitorLimits(consecutive_failures=3))
+    assert step.trigger == {"kind": "consecutive_failures", "detail": "3 on Bash"}
+    assert not step.ok and proc.poll() is not None
+    assert '"t4"' not in step.session_path.read_text()
+
+
+def test_a_claude_past_its_step_budget_is_stopped(tmp_path: Path) -> None:
+    rows = []
+    for n in range(1, 6):
+        rows += [tool_use(f"t{n}", "Read", file_path=str(n)), tool_result(f"t{n}")]
+    step, proc, _ = run_watched_claude(tmp_path, rows, MonitorLimits(step_budget=2))
+    assert step.trigger == {"kind": "step_budget", "detail": "3 > 2"}
+    assert proc.poll() is not None
+
+
+def test_a_claude_that_finishes_inside_its_limits_is_read_back_as_before(tmp_path: Path) -> None:
+    rows = [tool_use("t1", "Read", file_path="a"), tool_result("t1"),
+            {"type": "result", "subtype": "success", "is_error": False, "result": "all good",
+             "total_cost_usd": 0.4, "num_turns": 2}]
+    script = "import json\n" + "".join(f"print({json.dumps(json.dumps(r))})\n" for r in rows)
+
+    def spawn(argv, **kwargs):
+        return subprocess.Popen([sys.executable, "-c", script], **kwargs)
+
+    step = coder.run_claude(HAIKU, "do it", session_dir=tmp_path, cwd=tmp_path, max_time_s=30,
+                            monitor=RunMonitor(MonitorLimits()), spawn=spawn)
+    assert step.ok and step.trigger is None and step.text == "all good"
+    assert step.cost_usd == pytest.approx(0.4)
+
+
+# --- omp: the session JSONL it writes as it goes -------------------------------
+
+
+def omp_start(i: str, name: str, **args) -> dict:
+    return {"type": "custom", "customType": "tool_execution_start",
+            "data": {"toolCallId": i, "toolName": name, "args": args}}
+
+
+def omp_result(i: str, name: str, *, error: bool = False) -> dict:
+    return {"type": "message", "message": {"role": "toolResult", "toolCallId": i, "toolName": name,
+                                           "content": [{"type": "text", "text": "x"}], "isError": error}}
+
+
+def run_watched_omp(tmp_path: Path, rows: list[dict], limits: MonitorLimits, monkeypatch, *, hang: bool = True):
+    # run_step builds a bwrap argv from the owner's profile; the fake agent ignores it.
+    monkeypatch.setattr(coder, "sandbox_argv", lambda *a, **k: ["bwrap"])
+    monkeypatch.setattr(coder, "sandbox_profile", lambda root, model=coder.MODEL: root)
+    session_dir = tmp_path / "s"
+    script = (
+        "import json,sys,time\n"
+        f"rows=json.loads({json.dumps(json.dumps(rows))})\n"
+        "f=open(sys.argv[1],'w')\n"
+        "for r in rows:\n"
+        "    f.write(json.dumps(r)+'\\n'); f.flush(); time.sleep(0.4)\n"
+        + ("time.sleep(60)\n" if hang else "")
+    )
+    procs: list = []
+
+    def spawn(argv, **kwargs):
+        session_dir.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.Popen([sys.executable, "-c", script, str(session_dir / "run.jsonl")], **kwargs)
+        procs.append(proc)
+        return proc
+
+    step = coder.run_step("go", session_dir=session_dir, cwd=tmp_path, max_time_s=30,
+                          monitor=RunMonitor(limits), spawn=spawn)
+    return step, procs[0]
+
+
+def test_an_omp_that_repeats_one_call_is_stopped_at_the_second(tmp_path: Path, monkeypatch) -> None:
+    rows = [omp_start("a", "read", path="x"), omp_result("a", "read"),
+            omp_start("b", "read", path="x"), omp_result("b", "read"),
+            omp_start("c", "read", path="y"), omp_result("c", "read")]
+    step, proc = run_watched_omp(tmp_path, rows, MonitorLimits(), monkeypatch)
+    assert not step.ok
+    assert step.trigger == {"kind": "repeated_call", "detail": 'read {"path": "x"}'}
+    assert proc.poll() is not None
+    assert '"c"' not in step.session_path.read_text()
+
+
+def test_an_omp_that_fails_three_times_in_a_row_is_stopped_at_the_third(tmp_path: Path, monkeypatch) -> None:
+    rows = []
+    for n in "abcde":
+        rows += [omp_start(n, "bash", command=n), omp_result(n, "bash", error=True)]
+    step, proc = run_watched_omp(tmp_path, rows, MonitorLimits(consecutive_failures=3), monkeypatch)
+    assert step.trigger == {"kind": "consecutive_failures", "detail": "3 on bash"}
+    assert proc.poll() is not None
+
+
+def test_an_omp_call_whose_arguments_the_log_lacks_is_never_a_repeat(tmp_path: Path, monkeypatch) -> None:
+    """The September omp wrote no `args` on the start row. Two calls of one tool with
+    unknown arguments are not known to be identical, so they must not be stopped as such."""
+    rows = []
+    for n in "ab":
+        rows += [{"type": "custom", "customType": "tool_execution_start",
+                  "data": {"toolCallId": n, "toolName": "edit"}}, omp_result(n, "edit")]
+    rows += [{"type": "custom", "customType": "session_exit", "data": {"reason": "dispose", "kind": "normal"}}]
+    step, proc = run_watched_omp(tmp_path, rows, MonitorLimits(step_budget=10), monkeypatch, hang=False)
+    assert step.trigger is None
+
+
+# --- the lane --------------------------------------------------------------------
+
+
+def _repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "README").write_text("start\n")
+    coder.git(root, "init", "-q")
+    coder.commit(root, "start")
+    return root
+
+
+def test_a_triggered_attempt_climbs_the_ladder_and_its_ledger_row_carries_the_trigger(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    tiers = {n: coder.Tier(n, "claude", n, "w") for n in ("haiku", "sonnet", "opus")}
+    cat = coder.Catalogue(tiers, "opus", "haiku", "sonnet", ("haiku", "sonnet", "opus"), 0)
+    trigger = {"kind": "repeated_call", "detail": "Read x"}
+
+    def run(tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False) -> coder.StepResult:
+        if read_only:
+            return coder.StepResult(prompt, True, "j", None, "VERDICT: pass\nWHY: fine", 0, tier_name)
+        if tier_name == "haiku":
+            return coder.StepResult(prompt, False, "h", None, "stopped by the run monitor: repeated_call, Read x",
+                                    -15, "haiku", trigger=trigger)
+        (root / "b.txt").write_text(tier_name)
+        return coder.StepResult(prompt, True, "s", None, "wrote b.txt", 0, tier_name)
+
+    task = coder.TaskRecord("one", "haiku", "write b.txt")
+    result = coder.OrchestraResult(base="x", tasks=[task])
+    coder._run_task(task, 1, result, goal="g", cwd=root, catalogue=cat, check=None, run=run)
+
+    assert task.status == "done"
+    assert [a.tier for a in task.attempts] == ["haiku", "sonnet"]
+    assert task.attempts[0].why.startswith("the run monitor stopped the agent: repeated_call, Read x")
+    assert task.attempts[0].trigger == trigger and task.attempts[1].trigger is None
+    rows = [json.loads(l) for l in (coder.USAGE / f"{os.uname().nodename}.jsonl").read_text().splitlines()]
+    assert [r["tier"] for r in rows] == ["haiku", "sonnet"]
+    assert rows[0]["trigger"] == trigger and rows[0]["verdict"] == "reject"
+    assert rows[1]["trigger"] is None and rows[1]["verdict"] == "keep"
