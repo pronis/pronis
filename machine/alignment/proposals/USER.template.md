@@ -14,44 +14,49 @@ who sees a section is the point of the file.
 
 ### Trusted
 
-Name, age, where you live, what you do. The one paragraph you would give
-someone who is about to work with you.
+Your name, rough age, where you live, and what you do for work or study. Then
+one sentence on how you like to work with an assistant (for example: "I decide,
+you execute", or "ask me before anything irreversible"). This is the paragraph
+you would give someone about to work with you.
 
 ## Rhythm
 
 ### Owner
 
-When you work well, when you do not, and what a normal working session looks
-like.
+When you do your best work and when you do not (time of day, how long you
+stay on one thing). Whether you work in long sessions or short bursts, and how
+you want to be handed work back: a summary at the end, or a running commentary.
 
 ## People
 
 ### Owner
 
-Who you work with and what each relationship is for.
+A line per person the assistant will meet in your files or messages: name, role
+(colleague, mentor, family, client) and what they are to you. Say who may ask it
+for things on your behalf. Leave out anyone you would not want named.
 
 ## Projects
 
 ### Trusted
 
-What you are building now, what is finished, and what is only cloned rather
-than written by you — the last of these keeps the box from crediting you with
-someone else's work.
+- Current: what you are building now, in one line each, with the repository or
+  folder name so the assistant can find it.
+- Finished or paused: what is done and should not be reopened.
+- Cloned or forked, not written by you: list these, so the box never credits
+  you with someone else's work.
 
 ## Privacy
 
 ### Trusted
 
 What you are relaxed about and what you are strict about, in enough detail that
-a machine could act on it.
+a machine could act on it: which accounts, documents and people are off-limits,
+what may go to a hosted model and what stays on the machine, which tools you
+prefer or avoid.
 
 ## Direction
 
 ### Trusted
 
-What you are for. Two or three sentences.
-
-<!-- Seeding:
-Where the content above came from, if it was generated rather than written by
-hand. `seed.py` fills this in and no audience ever sees it.
--->
+What you are for, in two or three sentences: what you want your time and this
+assistant to add up to. The priorities list reads this when two goals compete.
