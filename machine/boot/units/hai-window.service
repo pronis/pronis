@@ -20,6 +20,13 @@ WorkingDirectory=%h/Documents/GitHub/hai-os/hai-surface/window
 ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/hai-surface/window/hai_window.py
 Restart=on-failure
 RestartSec=2
+# WebKitGTK's JavaScriptCore can deadlock the window's main loop while the
+# process stays up (hai_window.feed_watchdog); the loop pings every 15s, and a
+# silent one is killed and restarted. SIGKILL, not the default SIGABRT: a core
+# of a wedged WebKit process is ~800M and Ubuntu's apport would pop a crash dialog.
+WatchdogSec=30
+WatchdogSignal=SIGKILL
+NotifyAccess=main
 
 [Install]
 WantedBy=hai.target
