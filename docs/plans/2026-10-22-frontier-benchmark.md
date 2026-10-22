@@ -81,3 +81,20 @@ Chunks 1 and 2+3 touch disjoint files and run in parallel; 4 starts after both.
   scored as solved; the task set held 2100 turns for 510 golden commits. Grading is
   now fail-to-pass with a start-state check, one turn per golden commit. Of the 511
   deduplicated hai-os tasks, 276 have golden tests and can be graded fail-to-pass.
+- A first paid two-task Qwen lane run (about 0.87 USD on OpenRouter) is invalid: the
+  grader failed most golden patches on this box, so no row in it measures the lane.
+  Fixed since then: each grade's copy is deleted (25ad190; 4110 leaked copies had
+  filled `/tmp` and every later grade failed on ENOSPC), `--checks-only` and the
+  golden check grade the reference patch before paying for a candidate (5272891).
+  Then bd7f6f5: the copy carries its source's name and gitignored state (nested sidecars, `SOUL.md`). The grade is also
+  pass-to-pass. Tests and ruff findings the gate fails on the golden patch are
+  that task's baseline, because they read today's box or are lint debt the
+  commit already carried.
+- Live check after that fix (10 sampled tasks: 2 hai-texting, 3 hai-surface, 3
+  hai-os, 2 hai-context): every golden patch passes and every start state fails,
+  so all 10 are gradeable. Before it, 4 of 10 were.
+- Not covered: the gate runs a candidate's code unsandboxed, with the live
+  sidecars linked in; a crash during grading records a plain fail (the task drops,
+  the safe direction); sidecars are linked at today's HEAD, and the baseline
+  absorbs that drift rather than removing it; in a sidecar the gate stops at ruff,
+  so its own pytest never runs there and pass-to-pass covers lint only.
