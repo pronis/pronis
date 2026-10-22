@@ -4926,6 +4926,16 @@ folder, so readers use the bucket's `hostname` field. A pull also creates an emp
 stub at `<other-host>/<own-device-id>/test.db`. Only this box writes it, so it is
 clutter, not a conflict. The daemon logs every pushed event batch at info level.
 
+**ActivityWatch 0.14.1 (2026-10-22).** Its daemon pushes only, unless
+`~/.config/activitywatch/aw-sync/config.toml` sets `pull = true` or it is started
+with `--mode both`; 0.13's daemon rejects that flag. The unit passes it only when
+`daemon --help` lists it, so both versions push and pull. 0.14.1 pushes to
+`<device-id>/test.db` with no hostname folder; pull reads both layouts and, when a
+device id sits under several folders, takes the largest file and warns. Its
+aw-server also runs `sqlite.db` in WAL mode; whether the staging file can leave a
+`-wal` beside it in the shared folder is unverified (one was seen briefly on
+omarchy's side), and `hai-os.stignore` keeps out only `*.db-journal`.
+
 **Reaching the other box.** `git_sync.shared_stale` installs the canonical
 `.stignore` and links and enables `hai-aw-sync.service` on a box whose `hai.target`
 is running. It acts once per box: a box without aw-sync exits 127, which stops the

@@ -10,7 +10,9 @@ Type=exec
 Environment=AW_SYNC_DIR=%h/Documents/GitHub/hai-os/.hai-shared/activitywatch
 # The binary ships with ActivityWatch: on PATH, or in its unpacked release under
 # ~/activitywatch. A drop-in setting AW_SYNC_BIN points at any other install.
-ExecStart=/bin/sh -c 'exec "$${AW_SYNC_BIN:-$$(command -v aw-sync || echo %h/activitywatch/aw-server-rust/aw-sync)}" daemon'
+# Since ActivityWatch 0.14 the daemon only pushes unless told `--mode both`; 0.13's
+# rejects the flag and always does both, so it is passed only when offered.
+ExecStart=/bin/sh -c 'b="$${AW_SYNC_BIN:-$$(command -v aw-sync || echo %h/activitywatch/aw-server-rust/aw-sync)}"; m=$$("$$b" daemon --help | grep -q -- --mode && echo "--mode both"); exec "$$b" daemon $$m'
 # The daemon exits when aw-server is not up yet, so a slow login retries.
 Restart=on-failure
 RestartSec=60
