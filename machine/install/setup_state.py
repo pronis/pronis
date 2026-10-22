@@ -223,11 +223,12 @@ def _messages(root: Path) -> dict:
 
 def _companions(root: Path) -> dict:
     """The side apps HAI OS works with (`companions.py`). Not blocking: none is
-    needed. Short until answered once, as Messages is, so the card offers them;
-    after that only an app ticked and not yet on the box is short."""
+    needed. Short until answered once, as Messages is, so the card offers them,
+    but only while one is absent: a box that has them all has nothing to ask.
+    After that only an app ticked and not yet on the box is short."""
     apps = companions.read()
     missing = [a["label"] for a in apps if a["chosen"] and not a["installed"]]
-    if not companions.path().exists():
+    if not companions.path().exists() and not all(a["installed"] for a in apps):
         missing, detail = ["a choice"], "optional apps that work with HAI OS — tick any to install"
     else:
         detail = ("ticked and not installed yet" if missing

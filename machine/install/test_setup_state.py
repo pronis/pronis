@@ -216,3 +216,12 @@ def test_companions_never_block_and_name_what_is_ticked_but_missing(box):
     assert step["missing"] == ["ActivityWatch"] and step["chosen"] == ["activitywatch"]
     assert step["fix"].endswith("machine/install/companions.sh")
     assert state["done"] is True
+
+
+def test_companions_ask_nothing_when_every_app_is_already_there(box, monkeypatch):
+    rows = setup_state.companions.read()
+    assert rows
+    monkeypatch.setattr(setup_state.companions, "read",
+                        lambda: [{**r, "installed": True} for r in rows])
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "companions")
+    assert step["ok"] is True and step["missing"] == []
