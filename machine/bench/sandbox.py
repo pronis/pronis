@@ -74,8 +74,12 @@ def bwrap_argv(
     env: Mapping[str, str] | None = None,
     ro_binds: Iterable[tuple[str | Path, str]] = (),
     rw_binds: Iterable[tuple[str | Path, str]] = (),
+    repo_read_only: bool = False,
 ) -> list[str]:
     """The argv that runs `cmd` over a writable `repo_copy` and nothing else.
+
+    `repo_read_only` mounts the repo read-only instead: the kernel's refusal, for an
+    agent (a planner, a judge) whose tools must not be the only thing keeping it out.
 
     `ro_binds` is for an agent whose own program does not live under `/usr` —
     omp is a binary in `~/.bun` with a profile beside it, and without its own
@@ -109,7 +113,7 @@ def bwrap_argv(
     for target, link in SYMLINK:
         argv += ["--symlink", target, link]
     argv += extra
-    argv += ["--bind", str(repo_copy), SANDBOX_ROOT, "--chdir", SANDBOX_ROOT]
+    argv += ["--ro-bind" if repo_read_only else "--bind", str(repo_copy), SANDBOX_ROOT, "--chdir", SANDBOX_ROOT]
     argv += ["--clearenv", "--setenv", "PATH", "/usr/bin:/bin:/usr/sbin:/sbin"]
     # HOME on the tmpfs: the child gets a writable home that is discarded with
     # the sandbox, instead of a bind of the real one.
