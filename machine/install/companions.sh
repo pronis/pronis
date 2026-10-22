@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# hai-companions — install the companion apps the owner ticked on the setup card.
+# No sudo, everything under $HOME.
+#
+#   machine/install/companions.sh --dry-run   # print what would happen, change nothing
+#   machine/install/companions.sh             # do it
+#
+# The ticked ids come from ~/.config/hai/companions and the pins (URL, sha256,
+# destination) from companions.py's table, read back through `companions.py plan`:
+# that table is the only place a pin is written. An app already on the box is left
+# alone. A download whose sha256 differs stops that app with nothing unpacked and the
+# script exits non-zero at the end; the other ticked apps still run. An app that needs
+# sudo has its command printed, never run: nothing here calls sudo. Unticking never
+# uninstalls, so this script has no remove path.
+#
+# For a test: HAI_COMPANIONS_CATALOGUE names a JSON table replacing the real one,
+# HAI_COMPANIONS_MIRROR replaces https://github.com in every release URL, and
+# HAI_COMPANIONS_NO_SYSTEMD=1 skips the `systemctl --user` calls. None of them
+# loosens the checksum comparison. HAI_PYTHON picks the interpreter.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PY="${HAI_PYTHON:-python3}"
+DRY=0
+case "${1:-}" in
+  --dry-run) DRY=1 ;;
+  -h|--help) sed -n '2,5p' "$0" | cut -c3-; exit 0 ;;
+  "") ;;
+  *) echo "hai-companions: unknown argument $1" >&2; exit 2 ;;
+esac
+
+step() { echo; echo "== $*"; }
+note() { echo "   $*"; }
+bad() { echo "hai-companions: FAIL — $*" >&2; }
+
+PLAN="$("$PY" "$HERE/companions.py" plan)"
+FAILED=0
+CACHE="$HOME/.cache/hai/companions"
+TMP=""
+cleanup() { if [ -n "$TMP" ]; then rm -rf "$TMP"; fi; }
+trap cleanup EXIT
+
+# Tab-separated fields of the plan line $1 -> $F (array).
+TAB="$(printf '\t')"
+fields() { IFS="$TAB" read -r -a F <<<"$1"; }
+
+size() {
+  curl -sIL "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ll]ength: //p' | tail -1
+}
+
+unpack() { # url sha dest unpack strip members file
+  local dest="$HOME/$3" kind="$4" strip="$5" members="$6" file="$7"
+  case "$kind" in
+    zip) mkdir -p "$dest"; unzip -q -o "$file" -d "$dest" ;;
+    tar)
+      mkdir -p "$dest"
+      local pats=() m
+      if [ "$members" != "-" ]; then
+        for m in $members; do if [ "$strip" -gt 0 ]; then pats+=("*/$m"); else pats+=("$m"); fi; done
+      fi
+      tar xzf "$file" -C "$dest" --strip-components="$strip" --wildcards --no-wildcards-match-slash "${pats[@]}" ;;
+    file) mkdir -p "$(dirname "$dest")"; cp "$file" "$dest"; chmod +x "$dest" ;;
+    *) bad "unknown unpack kind $kind"; return 1 ;;
+  esac
+}
+
+# What an app needs besides its files. Each is skipped when it is already there.
+post_activitywatch() {
+  # Wayland: aw-awatcher replaces both stock watchers, which only see X11 windows.
+  local conf="$HOME/.config/activitywatch/aw-qt/aw-qt.toml" line='autostart_modules = ["aw-server-rust", "aw-awatcher"]'
+  mkdir -p "$(dirname "$conf")"
+  if [ ! -f "$conf" ]; then
+    printf '[aw-qt]\n%s\n' "$line" >"$conf"
+  elif grep -q '^autostart_modules' "$conf"; then
+    note "$conf already sets autostart_modules — unchanged"
+    return 0
+  elif grep -q '^\[aw-qt\]' "$conf"; then
+    sed -i "/^\[aw-qt\]/a $line" "$conf"
+  else
+    printf '\n[aw-qt]\n%s\n' "$line" >>"$conf"
+  fi
+  note "wrote autostart_modules to $conf"
+}
+
+post_syncthing() {
+  local unit="$HOME/.config/systemd/user/syncthing.service"
+  if [ ! -f "$unit" ]; then
+    mkdir -p "$(dirname "$unit")"
+    cat >"$unit" <<'EOF'
+[Unit]
+Description=Syncthing - Open Source Continuous File Synchronization
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+ExecStart=%h/.local/bin/syncthing serve --no-browser --no-restart
+Restart=on-failure
+RestartSec=1
+SuccessExitStatus=3 4
+RestartForceExitStatus=3 4
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
+EOF
+  fi
+  if [ "${HAI_COMPANIONS_NO_SYSTEMD:-0}" = 1 ]; then
+    note "systemd skipped (HAI_COMPANIONS_NO_SYSTEMD)"
+  else
+    systemctl --user daemon-reload
+    systemctl --user enable --now syncthing.service
+  fi
+}
+
+post_obsidian() {
+  local desk="$HOME/.local/share/applications/obsidian.desktop"
+  [ -f "$desk" ] && return 0
+  mkdir -p "$(dirname "$desk")"
+  cat >"$desk" <<EOF
+[Desktop Entry]
+Name=Obsidian
+Exec=$HOME/.local/bin/Obsidian.AppImage %u
+Type=Application
+Categories=Office;
+MimeType=x-scheme-handler/obsidian;
+EOF
+}
+
+# Download and verify every asset of app $1 first, so a bad one leaves nothing unpacked.
+install_app() {
+  local id="$1" line n=0 files=() rows=() got
+  while IFS= read -r line; do
+    fields "$line"
+    [ "${F[0]}" = asset ] && [ "${F[1]}" = "$id" ] || continue
+    n=$((n + 1))
+    local file="$TMP/$id-$n"
+    note "downloading ${F[2]}"
+    curl -fL --retry 3 -sS -o "$file" "${F[2]}" || { bad "$id: download failed: ${F[2]}"; return 1; }
+    got="$(sha256sum "$file" | cut -d' ' -f1)"
+    if [ "$got" != "${F[3]}" ]; then
+      bad "$id: sha256 of ${F[2]} is $got, pinned ${F[3]} — nothing unpacked"
+      return 1
+    fi
+    files+=("$file"); rows+=("$line")
+  done <<<"$PLAN"
+  for n in "${!files[@]}"; do
+    fields "${rows[$n]}"
+    unpack "${F[2]}" "${F[3]}" "${F[4]}" "${F[5]}" "${F[6]}" "${F[7]}" "${files[$n]}" || return 1
+  done
+  if declare -F "post_$id" >/dev/null; then "post_$id"; fi
+}
+
+if [ -z "$PLAN" ]; then echo "hai-companions: nothing ticked"; exit 0; fi
+[ "$DRY" = 1 ] && echo "hai-companions: DRY RUN — nothing is downloaded or written"
+if [ "$DRY" = 0 ]; then mkdir -p "$CACHE"; TMP="$(mktemp -d "$CACHE/run.XXXXXX")"; fi
+
+while IFS= read -r line; do
+  fields "$line"
+  [ "${F[0]}" = app ] || continue
+  id="${F[1]}" label="${F[2]}" have="${F[3]}" version="${F[4]}"
+  step "$label $version"
+  if [ "$have" = 1 ]; then note "already installed — unchanged"; continue; fi
+  if grep -q "^cmd${TAB}$id${TAB}" <<<"$PLAN"; then
+    echo "   $label needs sudo; run it yourself in a terminal:"
+    sed -n "s/^cmd${TAB}$id${TAB}/     /p" <<<"$PLAN"
+  elif [ "$DRY" = 1 ]; then
+    while IFS= read -r a; do
+      fields "$a"
+      [ "${F[0]}" = asset ] && [ "${F[1]}" = "$id" ] || continue
+      s="$(size "${F[2]}")"
+      note "would download ${F[2]} (${s:-unknown} bytes) into ~/${F[4]}"
+    done <<<"$PLAN"
+  elif ! install_app "$id"; then
+    FAILED=1
+  else
+    note "installed"
+  fi
+done <<<"$PLAN"
+
+echo
+if [ "$FAILED" = 1 ]; then echo "hai-companions: finished with failures" >&2; exit 1; fi
+echo "hai-companions: done"

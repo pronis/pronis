@@ -1,0 +1,75 @@
+"""companions.py: the table's shape, the stored choice, installed detection."""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import companions
+
+SCRIPT = Path(companions.__file__)
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("HAI_COMPANIONS_CATALOGUE", raising=False)
+    return tmp_path
+
+
+def test_table_shape():
+    rows = companions.TABLE
+    assert rows
+    ids = [r["id"] for r in rows]
+    assert len(set(ids)) == len(ids)
+    for r in rows:
+        assert re.fullmatch(r"[a-z][a-z-]*", r["id"])
+        assert ("release" in r) != ("command" in r), r["id"]
+        assert r["detect"] and r["why"] and r["label"] and r["version"]
+        for a in r.get("release", []):
+            assert re.fullmatch(r"[0-9a-f]{64}", a["sha256"])
+            assert not a["dest"].startswith("/")
+
+
+def test_unknown_id_refused(home):
+    with pytest.raises(ValueError):
+        companions.choose("activitywatch,nope")
+    r = subprocess.run([sys.executable, str(SCRIPT), "choose", "nope"], capture_output=True, text=True)
+    assert r.returncode == 2 and "nope" in r.stderr and not r.stdout
+    assert not (home / ".config").exists()
+
+
+def test_round_trip_and_clear(home):
+    out = subprocess.run([sys.executable, str(SCRIPT), "choose", "tailscale, syncthing tailscale"],
+                         capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+    assert out.returncode == 0, out.stderr
+    stored = (home / ".config/hai/companions").read_text()
+    assert stored == "tailscale syncthing\n"
+    ticked = [c["id"] for c in json.loads(out.stdout)["companions"] if c["chosen"]]
+    assert ticked == ["syncthing", "tailscale"]  # table order
+    companions.choose("")
+    assert (home / ".config/hai/companions").read_text() == ""
+    assert not any(c["chosen"] for c in companions.read())
+    # Every write went under the fake HOME.
+    assert sorted(p.name for p in home.rglob("*") if p.is_file()) == ["companions"]
+
+
+def test_installed_detection(home):
+    row = next(r for r in companions.read() if r["id"] == "activitywatch")
+    assert row["installed"] is False
+    (home / "activitywatch").mkdir()
+    (home / "activitywatch/aw-qt").write_text("")
+    row = next(r for r in companions.read() if r["id"] == "activitywatch")
+    assert row["installed"] is True and row["needs_sudo"] is False
+    assert next(r for r in companions.read() if r["id"] == "tailscale")["needs_sudo"] is True
+
+
+def test_plan_lists_only_ticked(home):
+    assert companions.plan() == []
+    companions.choose("syncthing,tailscale")
+    kinds = [(l.split("\t")[0], l.split("\t")[1]) for l in companions.plan()]
+    assert kinds[0] == ("app", "syncthing") and ("asset", "syncthing") in kinds
+    assert ("cmd", "tailscale") in kinds and not any(i == "obsidian" for _, i in kinds)

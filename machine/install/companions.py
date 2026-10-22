@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""The companion apps (setup card), their pinned releases and the owner's ticks.
+
+HAI OS works with a few side apps. The setup card offers each one; the ticked ids
+live in `~/.config/hai/companions` (space separated) and `companions.sh` installs
+what is ticked and missing. Unticking never uninstalls anything.
+
+    machine/install/companions.py                 # {"companions": [...]}
+    machine/install/companions.py choose a,b      # stores the ids ("" for none), prints the same
+    machine/install/companions.py plan            # tab lines for companions.sh, ticked apps only
+
+The table below is the only place a pin or a sudo command is written; `companions.sh`
+reads it back through `plan`. Each row carries EITHER a `release` (what to download
+and where it unpacks under $HOME, no sudo) OR a `command` (printed for the owner to
+run, never executed). `HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same
+shape and replaces the table, so a test can serve a fake release from a local server;
+`HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
+
+Stdlib only; one JSON object on stdout, exit 2 on an id it does not know.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+GITHUB = "https://github.com"
+
+# Asset fields: url, sha256, dest (relative to $HOME; a directory for zip/tar, the
+# file for "file"), unpack ("zip" | "tar" | "file"), members (tar paths to keep,
+# with `strip` leading components dropped).
+# detect: "/abs/path", "which:cmd" or a path relative to $HOME; any hit = installed.
+TABLE: list[dict] = [
+    {
+        "id": "activitywatch",
+        "label": "ActivityWatch",
+        "why": "Window and away-from-keyboard history the engine reads; its aw-sync shares it between boxes (D.93).",
+        "version": "0.14.1",
+        "detect": ["activitywatch/aw-qt"],
+        # One pin on every box, so aw-sync writes the same folder layout everywhere.
+        "release": [
+            {
+                "url": f"{GITHUB}/ActivityWatch/activitywatch/releases/download/v0.14.1/activitywatch-v0.14.1-linux-x86_64.zip",
+                "sha256": "211514a8912c0a399a8c7048101b699e0a2fedb5e81b5ed224304d5c8e091f2a",
+                "dest": ".",
+                "unpack": "zip",
+            },
+            {
+                # The stock watchers only see X11 windows; awatcher also sees Wayland.
+                "url": f"{GITHUB}/2e3s/awatcher/releases/download/v0.4.0/aw-awatcher.zip",
+                "sha256": "8cdbb99916800bc509afc28785d85d5a1f74fdcea0d378d8019e2244df507eca",
+                "dest": "activitywatch/aw-awatcher",
+                "unpack": "zip",
+            },
+        ],
+    },
+    {
+        "id": "syncthing",
+        "label": "Syncthing",
+        "why": "Carries .hai-shared and ~/.claude between boxes.",
+        "version": "2.1.7",
+        "detect": ["which:syncthing", ".local/bin/syncthing"],
+        "release": [
+            {
+                "url": f"{GITHUB}/syncthing/syncthing/releases/download/v2.1.7/syncthing-linux-amd64-v2.1.7.tar.gz",
+                "sha256": "2edc416e7ed136b7c858ed5f3f02a3b8316589605e54c380228ceea7acbf0142",
+                "dest": ".local/bin",
+                "unpack": "tar",
+                "members": ["syncthing"],
+                "strip": 1,
+            },
+        ],
+    },
+    {
+        "id": "obsidian",
+        "label": "Obsidian",
+        "why": "Opens the vault notes the engine writes.",
+        "version": "1.14.4",
+        "detect": ["which:obsidian", "/opt/obsidian/obsidian", ".local/bin/Obsidian.AppImage"],
+        "release": [
+            {
+                "url": f"{GITHUB}/obsidianmd/obsidian-releases/releases/download/v1.14.4/Obsidian-1.14.4.AppImage",
+                "sha256": "6362ddbeeeebb7bbccb48fae009572cf2284ef92f5c919c1332aba48de6ffeaa",
+                "dest": ".local/bin/Obsidian.AppImage",
+                "unpack": "file",
+            },
+        ],
+    },
+    {
+        "id": "sunshine",
+        "label": "Sunshine",
+        "why": "Streams this desktop to another device.",
+        "version": "2026.516.143833",
+        "detect": ["which:sunshine"],
+        # Needs the uinput udev rule the .deb installs, so it stays a printed command.
+        "command": "# download the .deb for your distro from https://github.com/LizardByte/Sunshine/releases\n"
+        "sudo apt install ./sunshine-*.deb",
+    },
+    {
+        "id": "tailscale",
+        "label": "Tailscale",
+        "why": "Reaches this box from outside the LAN.",
+        "version": "1.104.2",
+        "detect": ["which:tailscale"],
+        "command": "curl -fsSL https://tailscale.com/install.sh | sh\nsudo tailscale up",
+    },
+]
+
+
+def table() -> list[dict]:
+    """The catalogue, or the test one `HAI_COMPANIONS_CATALOGUE` names; read when called."""
+    override = os.environ.get("HAI_COMPANIONS_CATALOGUE")
+    return json.loads(Path(override).read_text(encoding="utf-8")) if override else TABLE
+
+
+def path() -> Path:
+    return Path.home() / ".config/hai/companions"
+
+
+def chosen() -> list[str]:
+    try:
+        return path().read_text(encoding="utf-8").split()
+    except OSError:
+        return []
+
+
+def installed(row: dict) -> bool:
+    for probe in row["detect"]:
+        if probe.startswith("which:"):
+            if shutil.which(probe[6:]):
+                return True
+        else:
+            p = Path(probe) if probe.startswith("/") else Path.home() / probe
+            if p.exists():
+                return True
+    return False
+
+
+def read() -> list[dict]:
+    ticked = chosen()
+    return [
+        {
+            "id": r["id"],
+            "label": r["label"],
+            "why": r["why"],
+            "version": r["version"],
+            "installed": installed(r),
+            "chosen": r["id"] in ticked,
+            "needs_sudo": "command" in r,
+        }
+        for r in table()
+    ]
+
+
+def parse(value: str) -> list[str]:
+    """The ids a comma or space list names; an unknown one is refused."""
+    known = [r["id"] for r in table()]
+    ids = list(dict.fromkeys(i for i in re.split(r"[,\s]+", value) if i))
+    for i in ids:
+        if i not in known:
+            raise ValueError(f"companions: unknown app {i!r}; known: {', '.join(known)}")
+    return ids
+
+
+def choose(value: str) -> list[str]:
+    ids = parse(value)
+    target = path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_text(" ".join(ids) + "\n" if ids else "", encoding="utf-8")
+    tmp.replace(target)
+    return ids
+
+
+def plan() -> list[str]:
+    """Tab lines for companions.sh, one app after another, ticked apps only.
+
+    `app id label installed(0|1) version`, then its `asset id url sha256 dest unpack
+    strip members` lines, or one `cmd id line` per command line. "-" is an empty field.
+    """
+    mirror = os.environ.get("HAI_COMPANIONS_MIRROR")
+    ticked = chosen()
+    out = []
+    for r in table():
+        if r["id"] not in ticked:
+            continue
+        out.append("\t".join(["app", r["id"], r["label"], "1" if installed(r) else "0", r["version"]]))
+        for a in r.get("release", []):
+            url = mirror.rstrip("/") + a["url"][len(GITHUB):] if mirror and a["url"].startswith(GITHUB) else a["url"]
+            out.append("\t".join(["asset", r["id"], url, a["sha256"], a["dest"], a["unpack"],
+                                  str(a.get("strip", 0)), " ".join(a.get("members", [])) or "-"]))
+        for line in r.get("command", "").splitlines():
+            out.append("\t".join(["cmd", r["id"], line]))
+    return out
+
+
+def main(argv: list[str]) -> int:
+    try:
+        if argv[:1] == ["choose"] and len(argv) == 2:
+            choose(argv[1])
+        elif argv[:1] == ["plan"] and len(argv) == 1:
+            print("\n".join(plan()))
+            return 0
+        elif argv and argv != ["read"]:
+            print("usage: companions.py [read | choose LIST | plan]", file=sys.stderr)
+            return 2
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    print(json.dumps({"companions": read()}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

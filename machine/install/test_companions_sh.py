@@ -1,0 +1,136 @@
+"""companions.sh against a local file server and a fake release; HOME is a temp dir."""
+
+import hashlib
+import http.server
+import json
+import os
+import subprocess
+import sys
+import threading
+import zipfile
+from functools import partial
+from pathlib import Path
+
+import pytest
+
+SH = Path(__file__).with_name("companions.sh")
+GH = "https://github.com"
+
+
+@pytest.fixture
+def box(tmp_path):
+    """(env, home, catalogue-writer): a served fake release and a HOME to install into."""
+    www = tmp_path / "www"
+    www.mkdir()
+    with zipfile.ZipFile(www / "aw.zip", "w") as z:
+        z.writestr("activitywatch/aw-qt", "#!/bin/sh\n")
+    (www / "obs.AppImage").write_bytes(b"appimage")
+    good = hashlib.sha256((www / "aw.zip").read_bytes()).hexdigest()
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+    handler = partial(Quiet, directory=str(www))
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    home = tmp_path / "home"
+    home.mkdir()
+
+    def catalogue(sha=good):
+        rows = [
+            {"id": "activitywatch", "label": "AW", "why": "w", "version": "1", "detect": ["activitywatch/aw-qt"],
+             "release": [{"url": f"{GH}/aw.zip", "sha256": sha, "dest": ".", "unpack": "zip"}]},
+            {"id": "obsidian", "label": "Obs", "why": "w", "version": "1", "detect": [".local/bin/Obsidian.AppImage"],
+             "release": [{"url": f"{GH}/obs.AppImage", "dest": ".local/bin/Obsidian.AppImage", "unpack": "file",
+                          "sha256": hashlib.sha256(b"appimage").hexdigest()}]},
+            {"id": "tailscale", "label": "TS", "why": "w", "version": "1", "detect": ["which:no-such-cmd-xyz"],
+             "command": "sudo touch SUDO_RAN\necho second"},
+        ]
+        cat = tmp_path / "cat.json"
+        cat.write_text(json.dumps(rows))
+        return cat
+
+    env = {**os.environ, "HOME": str(home), "HAI_PYTHON": sys.executable,
+           "HAI_COMPANIONS_MIRROR": f"http://127.0.0.1:{srv.server_address[1]}",
+           "HAI_COMPANIONS_NO_SYSTEMD": "1"}
+    env["HAI_COMPANIONS_CATALOGUE"] = str(catalogue())
+    yield env, home, lambda sha: env.update(HAI_COMPANIONS_CATALOGUE=str(catalogue(sha)))
+    srv.shutdown()
+
+
+def run(env, *args):
+    return subprocess.run(["bash", str(SH), *args], env=env, capture_output=True, text=True, cwd=env["HOME"])
+
+
+def tick(env, ids):
+    subprocess.run([sys.executable, str(SH.with_name("companions.py")), "choose", ids], env=env, check=True,
+                   capture_output=True)
+
+
+def tree(home):
+    return sorted(str(p.relative_to(home)) for p in home.rglob("*") if ".cache" not in p.parts)
+
+
+def test_install_then_rerun_changes_nothing(box):
+    env, home, _ = box
+    tick(env, "activitywatch,obsidian")
+    r = run(env)
+    assert r.returncode == 0, r.stderr
+    assert (home / "activitywatch/aw-qt").is_file()
+    assert os.access(home / ".local/bin/Obsidian.AppImage", os.X_OK)
+    assert (home / ".local/share/applications/obsidian.desktop").is_file()
+    before = tree(home)
+    r = run(env)
+    assert r.returncode == 0 and r.stdout.count("already installed") == 2
+    assert tree(home) == before
+
+
+def test_wrong_checksum_stops_that_app(box):
+    env, home, bad_sha = box
+    bad_sha("0" * 64)
+    tick(env, "activitywatch,obsidian")
+    r = run(env)
+    assert r.returncode != 0 and "sha256" in r.stderr
+    assert not (home / "activitywatch").exists()
+    assert not (home / ".config/activitywatch").exists()
+    assert (home / ".local/bin/Obsidian.AppImage").is_file()  # the other app still ran
+
+
+def test_sudo_app_prints_and_runs_nothing(box):
+    env, home, _ = box
+    tick(env, "tailscale")
+    r = run(env)
+    assert r.returncode == 0
+    assert "TS needs sudo; run it yourself in a terminal:" in r.stdout
+    assert "sudo touch SUDO_RAN" in r.stdout and "echo second" in r.stdout
+    assert not (home / "SUDO_RAN").exists()
+
+
+def test_dry_run_writes_nothing(box):
+    env, home, _ = box
+    tick(env, "activitywatch,obsidian,tailscale")
+    before = tree(home)
+    r = run(env, "--dry-run")
+    assert r.returncode == 0 and "would download" in r.stdout
+    assert tree(home) == before
+
+
+def test_autostart_toml_written_or_preserved(box):
+    env, home, _ = box
+    tick(env, "activitywatch")
+    assert run(env).returncode == 0
+    toml = home / ".config/activitywatch/aw-qt/aw-qt.toml"
+    assert 'autostart_modules = ["aw-server-rust", "aw-awatcher"]' in toml.read_text()
+
+    # Existing file with the key: left byte for byte. Existing without: key added, rest kept.
+    import shutil
+    shutil.rmtree(home / "activitywatch")
+    toml.write_text('[aw-qt]\nautostart_modules = ["mine"]\n[other]\nx = 1\n')
+    assert run(env).returncode == 0
+    assert toml.read_text() == '[aw-qt]\nautostart_modules = ["mine"]\n[other]\nx = 1\n'
+
+    shutil.rmtree(home / "activitywatch")
+    toml.write_text("[aw-qt]\n#autostart_modules = []\n[other]\nx = 1\n")
+    assert run(env).returncode == 0
+    text = toml.read_text()
+    assert 'autostart_modules = ["aw-server-rust", "aw-awatcher"]' in text and "x = 1" in text
