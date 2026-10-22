@@ -158,11 +158,6 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "every model call in this repo goes to the context proxy on 127.0.0.1:18701,"
             " so it is fenced by hai-context rather than here",
         ),
-        ("hai_research/dispatch.py", "managed_agent_runner._post"): (
-            LOCAL,
-            "the gateway's managed-agent API on 127.0.0.1:8000; the agent it launches"
-            " reaches a model through the proxy, not from here",
-        ),
         ("hai_research/plugin.py", "start_run"): (
             LOCAL,
             "hai-surface's own AG-UI socket on 127.0.0.1:18700, authenticated with this"
