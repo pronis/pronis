@@ -115,7 +115,7 @@ def test_the_start_state_is_the_state_before_the_turn(fixture, tmp_path):
 ROW_KEYS = {
     "schema", "grader", "model", "task_type", "repo", "turn_id", "resolved", "fidelity", "cost_usd", "turns",
     "wall_clock_s", "diff_files_touched", "diff_lines_changed", "file_overlap_precision",
-    "file_overlap_recall", "tree_dirty", "ts",
+    "file_overlap_recall", "tree_dirty", "gate_failing", "ts",
 }
 
 
@@ -606,14 +606,14 @@ def _copy(repo, start, tmp_path):
 
 def test_a_candidate_that_does_nothing_fails_fail_to_pass_even_when_the_gate_passes(tmp_path):
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
-    assert bench_run.score(_copy(repo, start, tmp_path), golden, repo) == (False, "fail-to-pass")
+    assert bench_run.score(_copy(repo, start, tmp_path), golden, repo)[:2] == (False, "fail-to-pass")
 
 
 def test_a_candidate_that_makes_the_golden_tests_pass_resolves(tmp_path):
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
     copy = _copy(repo, start, tmp_path)
     (copy / "calc.py").write_text("def f():\n    return 1\n")
-    assert bench_run.score(copy, golden, repo) == (True, "fail-to-pass")
+    assert bench_run.score(copy, golden, repo)[:2] == (True, "fail-to-pass")
 
 
 def test_a_regression_the_gate_catches_fails_even_with_the_golden_tests_green(tmp_path):
@@ -621,15 +621,15 @@ def test_a_regression_the_gate_catches_fails_even_with_the_golden_tests_green(tm
     copy = _copy(repo, start, tmp_path)
     (copy / "calc.py").write_text("def f():\n    return 1\n")
     (copy / "BROKEN").write_text("x\n")
-    assert bench_run.score(copy, golden, repo) == (False, "fail-to-pass")
+    assert bench_run.score(copy, golden, repo)[:2] == (False, "fail-to-pass")
 
 
 def test_with_no_golden_test_file_the_grade_is_the_gate_alone(tmp_path):
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\ngrep -q 'return 1' calc.py\n", golden_tests=False)
     copy = _copy(repo, start, tmp_path)
-    assert bench_run.score(copy, golden, repo) == (False, "gate-only")
+    assert bench_run.score(copy, golden, repo)[:2] == (False, "gate-only")
     (copy / "calc.py").write_text("def f():\n    return 1\n")
-    assert bench_run.score(copy, golden, repo) == (True, "gate-only")
+    assert bench_run.score(copy, golden, repo)[:2] == (True, "gate-only")
 
 
 def test_the_row_records_which_grader_applied(fixture, tmp_path):
@@ -649,7 +649,7 @@ def test_the_gate_finds_the_siblings_the_source_repo_sits_beside(tmp_path):
     repo, start, golden = _mini_repo(root, gate="#!/bin/sh\ntest -f ../dep/marker\n")
     copy = bench_run.checkout(repo, start, tmp_path / "work" / "copy")
     (copy / "calc.py").write_text("def f():\n    return 1\n")
-    assert bench_run.score(copy, golden, repo) == (True, "fail-to-pass")
+    assert bench_run.score(copy, golden, repo)[:2] == (True, "fail-to-pass")
 
 
 def test_the_golden_tests_import_the_candidates_code_not_the_sources(tmp_path):
@@ -672,4 +672,174 @@ def test_the_golden_tests_import_the_candidates_code_not_the_sources(tmp_path):
     venv_python.write_text(f'#!/bin/sh\nPYTHONPATH="$PYTHONPATH:{repo}/src" exec {sys.executable} "$@"\n')
     venv_python.chmod(0o755)
     copy = bench_run.checkout(repo, start, tmp_path / "work" / "copy")
-    assert bench_run.score(copy, golden, repo) == (False, "fail-to-pass")
+    assert bench_run.score(copy, golden, repo)[:2] == (False, "fail-to-pass")
+
+
+# A gate replayed at a past commit fails a test that reads today's box; the copy
+# here fails `test_box` whatever the code, and `test_calc_gate` only when BROKEN.
+_BOX_GATE = """#!/bin/sh
+rc=0
+echo 'FAILED t.py::test_box - reads the live box'; rc=1
+if [ -f BROKEN ]; then echo 'FAILED t.py::test_calc_gate - broken'; rc=1; fi
+exit $rc
+"""
+
+
+def _solved(copy):
+    (copy / "calc.py").write_text("def f():\n    return 1\n")
+    return copy
+
+
+def test_the_golden_patch_records_the_tests_its_gate_fails_as_the_baseline(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate=_BOX_GATE)
+    copy = _solved(_copy(repo, start, tmp_path))
+    assert bench_run.score(copy, golden, repo, reference=True) == (True, "fail-to-pass", ["t.py::test_box"])
+
+
+def test_a_test_failing_on_the_golden_patch_too_is_not_a_regression(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate=_BOX_GATE)
+    copy = _solved(_copy(repo, start, tmp_path))
+    assert bench_run.score(copy, golden, repo, baseline=["t.py::test_box"])[:2] == (True, "fail-to-pass")
+
+
+def test_with_no_baseline_every_test_the_gate_fails_fails_the_grade(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate=_BOX_GATE)
+    copy = _solved(_copy(repo, start, tmp_path))
+    assert bench_run.score(copy, golden, repo)[:2] == (False, "fail-to-pass")
+
+
+def test_a_test_the_golden_patch_passes_and_the_candidate_breaks_is_a_regression(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate=_BOX_GATE)
+    copy = _solved(_copy(repo, start, tmp_path))
+    (copy / "BROKEN").write_text("x\n")
+    assert bench_run.score(copy, golden, repo, baseline=["t.py::test_box"]) == (
+        False, "fail-to-pass", ["t.py::test_box", "t.py::test_calc_gate"],
+    )
+
+
+def test_a_gate_failing_on_no_named_test_fails_even_the_golden_patch(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\necho 'ruff: 1 error'\nexit 1\n")
+    copy = _solved(_copy(repo, start, tmp_path))
+    assert bench_run.score(copy, golden, repo, reference=True) == (False, "fail-to-pass", None)
+
+
+def test_the_gate_sees_the_sources_ignored_state_but_not_its_venv(tmp_path):
+    """hai-os's gate reads sidecars nested in it and a local SOUL.md, all gitignored."""
+    repo, start, golden = _mini_repo(
+        tmp_path, gate="#!/bin/sh\ntest -f nested/local.md && ! test -e .venv\n"
+    )
+    (repo / ".gitignore").write_text("nested/\n.venv/\n")
+    (repo / "nested").mkdir()
+    (repo / "nested" / "local.md").write_text("x\n")
+    (repo / ".venv").mkdir()
+    copy = _solved(_copy(repo, start, tmp_path))
+    assert bench_run.score(copy, golden, repo)[:2] == (True, "fail-to-pass")
+
+
+def test_the_copy_is_named_as_its_source(fixture, tmp_path):
+    """hai-os's tests find the composition root by its directory name."""
+    source = tmp_path / "src" / "hai-os"
+    subprocess.run(["git", "clone", "-q", str(fixture["repo"]), str(source)], check=True, capture_output=True)
+    bench_run.bench(fixture["transcript"], source, StubCandidate(), results=tmp_path / "r.jsonl", workdir=tmp_path / "w")
+    assert (tmp_path / "w" / "hai-os").is_dir()
+
+
+def test_removing_the_copy_leaves_the_linked_source_state_alone(fixture, tmp_path, monkeypatch):
+    """The copy holds links into the live sidecars; its cleanup must unlink them, never follow."""
+    repo = Path(fixture["repo"])
+    (repo / ".gitignore").write_text("nested/\n")
+    (repo / "nested").mkdir()
+    (repo / "nested" / "local.md").write_text("x\n")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(bench_run.tempfile, "tempdir", str(scratch))
+    bench_run.bench(fixture["transcript"], repo, StubCandidate(), results=tmp_path / "r.jsonl")
+    assert list(scratch.iterdir()) == []
+    assert (repo / "nested" / "local.md").read_text() == "x\n"
+
+
+def test_a_path_only_the_sources_own_exclude_ignores_leaves_the_copy_clean(tmp_path):
+    """`.claude` ignored by the source's `.git/info/exclude` turned up untracked in the
+    copy, and hai-texting's dirty-tree check failed its golden patch on it."""
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\ntest -z \"$(git status --porcelain)\"\n")
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "exclude").write_text(".claude\n")
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "settings.json").write_text("{}\n")
+    copy = _solved(_copy(repo, start, tmp_path))
+    assert bench_run.score(copy, golden, repo)[:2] == (True, "fail-to-pass")
+    assert (copy / ".claude").is_symlink()
+
+
+# ruff's full output format, as a sidecar gate prints it before pytest ever runs.
+_RUFF_OUT = """E501 Line too long (108 > 100)
+   --> window/keepcheck.py:224:101
+    |
+224 |         said = until(lambda: next((p for p in probes())))
+    |
+
+F401 [*] `http.server` imported but unused
+  --> window/keepcheck.py:24:8
+   |
+
+E501 Line too long (106 > 100)
+   --> window/keepcheck.py:230:101
+    |
+
+Found 3 errors.
+"""
+
+
+def test_each_ruff_finding_is_named_by_file_rule_and_occurrence():
+    assert bench_run._failed_tests(_RUFF_OUT) == [
+        "ruff window/keepcheck.py E501 #1",
+        "ruff window/keepcheck.py E501 #2",
+        "ruff window/keepcheck.py F401 #1",
+    ]
+
+
+def _ruff_gate(findings: int) -> str:
+    out = "".join(f"E501 Line too long\\n  --> a.py:{n}:101\\n" for n in range(findings))
+    extra = "E501 Line too long\\n  --> a.py:99:101\\n"
+    return f"#!/bin/sh\nprintf '{out}'\n[ -f BROKEN ] && printf '{extra}'\nexit 1\n"
+
+
+def test_lint_debt_the_golden_patch_carries_is_the_baseline_not_a_failure(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate=_ruff_gate(2))
+    copy = _solved(_copy(repo, start, tmp_path))
+    ruff = ["ruff a.py E501 #1", "ruff a.py E501 #2"]
+    assert bench_run.score(copy, golden, repo, reference=True) == (True, "fail-to-pass", ruff)
+    assert bench_run.score(copy, golden, repo, baseline=ruff)[:2] == (True, "fail-to-pass")
+
+
+def test_one_more_finding_of_a_baselined_rule_is_a_regression(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate=_ruff_gate(2))
+    copy = _solved(_copy(repo, start, tmp_path))
+    baseline = bench_run.score(copy, golden, repo, reference=True)[2]
+    (copy / "BROKEN").write_text("x\n")
+    assert bench_run.score(copy, golden, repo, baseline=baseline)[:2] == (False, "fail-to-pass")
+
+
+def _box_bound_golden_test(tmp_path):
+    """A golden commit whose new test file also holds `test_box`, which fails on the
+    golden patch too (it reads the box) and which the gate names."""
+    gate = "#!/bin/sh\necho 'FAILED test_calc.py::test_box - reads the live box'\nexit 1\n"
+    repo, start, _ = _mini_repo(tmp_path, gate=gate)
+    with (repo / "test_calc.py").open("a") as f:
+        f.write("\n\ndef test_box():\n    assert False\n")
+    subprocess.run(["git", "-C", str(repo), "reset", "-q", "--soft", "HEAD~1"], check=True)
+    return repo, start, _commit(repo, "golden", C2_TIME)
+
+
+def test_a_golden_test_failing_on_the_golden_patch_too_is_not_fail_to_pass(tmp_path):
+    repo, start, golden = _box_bound_golden_test(tmp_path)
+    copy = _solved(_copy(repo, start, tmp_path))
+    baseline = ["test_calc.py::test_box"]
+    assert bench_run.score(copy, golden, repo, reference=True) == (True, "fail-to-pass", baseline)
+    assert bench_run.score(copy, golden, repo, baseline=baseline)[:2] == (True, "fail-to-pass")
+
+
+def test_the_golden_tests_left_after_the_baseline_still_grade_the_candidate(tmp_path):
+    repo, start, golden = _box_bound_golden_test(tmp_path)
+    copy = _copy(repo, start, tmp_path)
+    assert bench_run.score(copy, golden, repo, baseline=["test_calc.py::test_box"])[:2] == (False, "fail-to-pass")

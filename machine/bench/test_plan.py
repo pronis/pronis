@@ -453,7 +453,7 @@ def test_each_task_gets_one_start_row_and_a_resume_does_not_repeat_it(bench_fixt
 
 def _every_grade(monkeypatch, passed: bool) -> None:
     """Every state grades `passed`, the start and the golden patch included."""
-    monkeypatch.setattr(run_mod, "score", lambda repo_copy, golden_commit=None, source=None: (passed, "fail-to-pass"))
+    monkeypatch.setattr(run_mod, "score", lambda *a, **k: (passed, "fail-to-pass", []))
 
 
 def test_a_task_its_own_golden_patch_fails_runs_no_candidate(bench_fixture, monkeypatch):
@@ -508,3 +508,25 @@ def test_checks_only_grades_start_and_golden_and_runs_no_candidate(bench_fixture
     assert stubs["alpha"].calls == [] and _runs(rows) == []
     assert len(rows) == 4
     assert plan_mod.check_summary(rows).splitlines()[1] == "repo: 2 / 0 / 0 / 0"
+
+
+def test_the_golden_gate_failures_are_the_baseline_of_the_start_and_every_candidate(bench_fixture, monkeypatch):
+    """A gate replayed at a past commit fails tests that read today's box; graded
+    against no baseline the golden patch itself failed on 6 of 10 sampled tasks."""
+    seen = []
+
+    def score(repo_copy, golden_commit=None, source=None, *, baseline=(), reference=False):
+        seen.append((reference, list(baseline)))
+        return (True, "fail-to-pass", ["t.py::test_box"]) if reference else (golden_commit is None, "fail-to-pass", [])
+
+    monkeypatch.setattr(run_mod, "score", score)
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    run_plan(plan, candidate_factory=_factory(stubs))
+    assert len(seen) == 8, "golden, start and two candidates on each of two tasks"
+    assert seen[0] == (True, [])
+    assert all(graded == (False, ["t.py::test_box"]) for graded in seen[1:4] + seen[5:])
+    resumed = []
+    monkeypatch.setattr(run_mod, "score", lambda *a, baseline=(), **k: resumed.append(list(baseline)) or (True, "x", []))
+    run_plan(plan.__class__(**{**plan.__dict__, "repeats": 2}), candidate_factory=_factory(stubs))
+    assert resumed and all(b == ["t.py::test_box"] for b in resumed), "a resume reads the baseline back from the row"

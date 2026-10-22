@@ -15,14 +15,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Mapping
 
 from candidate import Candidate, StubCandidate
 from reconstruct import Reconstructed, reconstruct_turn, safe_tracking_path, turns
@@ -103,14 +104,29 @@ def _overlap(candidate_files: set[str], golden_files: set[str]) -> tuple[float |
 
 
 def score(
-    repo_copy: Path, golden_commit: str | None = None, source: Path | None = None
-) -> tuple[bool, str]:
-    """`(passed, grader)`. Where the golden commit changed test files the grade is
-    fail-to-pass: the gate (no regressions) AND those tests, checked out onto the
-    end state, must pass. A gate alone is not a grade — the start state of a past
-    turn usually passes it, so a candidate that changes nothing would "resolve".
-    With no golden test file it falls back to the gate alone ("gate-only").
-    `source` is the repo the copy came from; its `.venv` runs the golden tests."""
+    repo_copy: Path,
+    golden_commit: str | None = None,
+    source: Path | None = None,
+    *,
+    baseline: Iterable[str] = (),
+    reference: bool = False,
+) -> tuple[bool, str, list[str] | None]:
+    """`(passed, grader, gate_failing)`. Where the golden commit changed test files
+    the grade is fail-to-pass: the gate (no regressions) AND those tests, checked
+    out onto the end state, must pass. A gate alone is not a grade — the start
+    state of a past turn usually passes it, so a candidate that changes nothing
+    would "resolve". With no golden test file it falls back to the gate alone
+    ("gate-only"). `source` is the repo the copy came from; its `.venv` runs the
+    golden tests.
+
+    A gate replayed at a past commit fails tests that read today's box (a live
+    `~/.claude/CLAUDE.md`, a sidecar at today's HEAD, a home path in a config), so
+    a regression is pass-to-pass, as in SWE-bench: a test the gate fails that is
+    not in `baseline`, the tests it failed on the golden patch in this same copy.
+    `reference` grades the golden patch itself: its failing tests become that
+    baseline (`gate_failing`) instead of failing it. A gate that fails without
+    naming a test or a lint finding (a lock, a dirty tree) has no baseline:
+    `gate_failing` is None and the grade fails."""
     # A gate may guard against a dirty tree, so the candidate's work is committed
     # first — the same shape as a session ending in a commit.
     _git(repo_copy, "add", "-A")
@@ -122,13 +138,18 @@ def score(
     gate = repo_copy / GATE
     if source:
         _link_siblings(Path(source), repo_copy)
+        _link_ignored(Path(source), repo_copy)
+    failing: list[str] | None = []
     if gate.is_file():
-        if subprocess.run([str(gate)], cwd=repo_copy, capture_output=True, text=True).returncode != 0:
-            return False, grader
+        done = subprocess.run([str(gate)], cwd=repo_copy, capture_output=True, text=True)
+        if done.returncode != 0:
+            failing = _failed_tests(done.stdout + done.stderr)
+            if failing is None or not (reference or set(failing) <= set(baseline)):
+                return False, grader, failing
     elif not tests:
-        return False, grader
+        return False, grader, failing
     if not tests:
-        return True, grader
+        return True, grader, failing
     # SWE-bench's shape: the reference *tests* land on the candidate's end state.
     _git(repo_copy, "checkout", golden_commit, "--", *tests, check=False)
     # The gate's `uv sync` builds the copy its own venv; the source's holds the source
@@ -138,10 +159,75 @@ def score(
     env = dict(os.environ)
     if (repo_copy / "src").is_dir():
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo_copy / "src"), env.get("PYTHONPATH")]))
+    # A golden test the gate fails on the golden patch too reads the box, not the
+    # change: as in SWE-bench it is not fail-to-pass. All of them out leaves pytest
+    # nothing to collect, and that fails the grade.
+    skip = (failing or []) if reference else list(baseline)
+    deselect = [arg for nodeid in skip if nodeid.split("::")[0] in tests for arg in ("--deselect", nodeid)]
     done = subprocess.run(
-        [python, "-m", "pytest", "-q", *tests], cwd=repo_copy, capture_output=True, text=True, env=env
+        [python, "-m", "pytest", "-q", *deselect, *tests], cwd=repo_copy, capture_output=True, text=True, env=env
     )
-    return done.returncode == 0, grader
+    return done.returncode == 0, grader, failing
+
+
+def _failed_tests(output: str) -> list[str] | None:
+    """The nodeids of pytest's `FAILED`/`ERROR` summary lines, and one id per ruff
+    finding, or None when the output names none: the gate then failed on
+    something other than a test or a lint finding.
+
+    Past commits often carry lint debt, and a gate stops at ruff before pytest, so
+    a ruff finding is a baselined failure like a test. It is named by file and
+    rule, numbered per occurrence (`ruff a.py E501 #2`): line numbers shift with
+    any edit above them, while a new finding of a rule in a file still adds an id."""
+    found = {
+        line.split(" - ", 1)[0].split(" ", 1)[1]
+        for line in output.splitlines()
+        if line.startswith(("FAILED ", "ERROR ")) and " " in line.split(" - ", 1)[0]
+    }
+    lines = output.splitlines()
+    seen: dict[tuple[str, str], int] = {}
+    for above, line in zip(["", *lines], lines):
+        # ruff's full format: "E501 Line too long" then "  --> path:line:col".
+        where = _RUFF_ARROW.match(line)
+        rule = _RUFF_RULE.match(above)
+        if where and rule:
+            key = (where.group(1), rule.group(1))
+            seen[key] = seen.get(key, 0) + 1
+            found.add(f"ruff {key[0]} {key[1]} #{seen[key]}")
+    return sorted(found) or None
+
+
+_RUFF_RULE = re.compile(r"([A-Z]+[0-9]+) ")
+_RUFF_ARROW = re.compile(r"\s+--> (\S+?):\d+:\d+$")
+
+
+# Ignored state a gate may read (sidecars nested in the composition root, a local
+# SOUL.md) is linked in; a venv is not, as the gate's `uv sync` would rewrite the
+# source's, and caches would only be stale.
+_NOT_LINKED = {".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".codegraph"}
+
+
+def _link_ignored(source: Path, repo_copy: Path) -> None:
+    """Link the source's gitignored paths the copy lacks. Done at grading, after
+    the candidate ran, so the candidate never sees them. Some are ignored only by
+    the source's own `.git/info/exclude` or the global excludes, which a clone
+    lacks, so each link is excluded in the copy too: a gate that fails on a dirty
+    tree would otherwise fail on the links."""
+    out = _git(source, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").stdout
+    linked = []
+    for rel in filter(None, out.split("\0")):
+        rel = rel.rstrip("/")
+        if _NOT_LINKED & set(Path(rel).parts):
+            continue
+        link = repo_copy / rel
+        if link.parent.is_dir() and not link.exists() and not link.is_symlink():
+            link.symlink_to(source.resolve() / rel)
+            linked.append(rel)
+    if linked:
+        exclude = repo_copy / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        with exclude.open("a") as fh:
+            fh.writelines(f"/{rel}\n" for rel in linked)
 
 
 def _link_siblings(source: Path, repo_copy: Path) -> None:
@@ -179,11 +265,14 @@ def bench(
     workdir: Path | None = None,
     file_history_root: Path | None = None,
     extra: Mapping[str, object] | None = None,
+    baseline: Iterable[str] = (),
+    reference: bool = False,
 ) -> dict:
     """Run one turn against one candidate and return the row that was stored.
 
     `extra` is merged into the row — `plan.py` stamps the matrix cell
-    (plan, variant, repeat) it ran, which is what a resume reads back."""
+    (plan, variant, repeat) it ran, which is what a resume reads back.
+    `baseline` and `reference` are `score`'s."""
     found = turns(transcript)
     if not found:
         raise ValueError(f"{transcript} holds no string-content user turn")
@@ -196,14 +285,17 @@ def bench(
     # Each copy is a whole clone (~400 MB for a sidecar) on a tmpfs /tmp; one left per
     # row filled it within a run and every later grade failed on ENOSPC.
     try:
-        copy = checkout(repo, plan.start_sha, base / "repo", plan.overlay)
+        # Named as its source: hai-os's own tests find themselves by directory name.
+        copy = checkout(repo, plan.start_sha, base / Path(repo).resolve().name, plan.overlay)
         started = time.monotonic()
         result = candidate.run(copy, plan.prompt)
         wall_clock_s = time.monotonic() - started
         candidate_files, diff_lines = _diff_stat(copy)
         golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
         precision, recall = _overlap(candidate_files, golden_files)
-        resolved, grader = score(copy, plan.golden_commit, repo)
+        resolved, grader, gate_failing = score(
+            copy, plan.golden_commit, repo, baseline=baseline, reference=reference
+        )
         tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
         return append_row(
             {
@@ -223,6 +315,7 @@ def bench(
                 "file_overlap_precision": precision,
                 "file_overlap_recall": recall,
                 "tree_dirty": tree_dirty,
+                "gate_failing": gate_failing,
                 "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 **(extra or {}),
             },

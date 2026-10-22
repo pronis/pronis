@@ -151,7 +151,29 @@ gate builds a path dependency next to it (`../EvolveJarvis`). The tests run with
 the copy's `.venv/bin/python` (which the gate's `uv sync` builds), else the
 source repo's, else the bench's own interpreter, with the copy's `src/` first on
 `PYTHONPATH`: the source's venv holds the source installed editable, which would
-otherwise test the source's code instead of the candidate's. A gate alone is not a grade: the start state of a past turn
+otherwise test the source's code instead of the candidate's.
+
+The copy is a directory named after its source repo, because hai-os's own tests
+find the composition root by name. At grading time, after the candidate has
+run, the source's gitignored state is linked into the copy: for hai-os that is
+the sidecar repos nested inside it and the local `SOUL.md`. Venvs and caches are
+not linked. The copy is deleted when its row is written; each one is a whole
+clone, about 400 MB for a sidecar.
+
+"The gate must pass" means pass-to-pass, as in SWE-bench. A gate replayed at a
+past commit fails some tests whatever the code, because they read today's box
+(the live `~/.claude/CLAUDE.md`, a sidecar at today's HEAD, a home path in a
+config). The `(golden)` check therefore records the tests its gate fails, in the
+row's `gate_failing` field, and those tests never fail the start check or a
+candidate. Any other test the gate fails is a regression. Lint is baselined the
+same way, because past commits often carry lint debt and a sidecar gate stops at
+ruff before pytest runs. Each ruff finding is named by its file, its rule and its
+occurrence (`ruff a.py E501 #2`), so one more finding of a rule in a file is a
+regression. In those repos the gate's own tests never run, so pass-to-pass there
+covers lint only. A golden test the gate also fails on the golden patch is not
+fail-to-pass either, and is left out of that run. A gate that fails without
+naming a pytest test or a ruff finding (a lockfile, a dirty tree) fails the grade.
+A gate alone is not a grade: the start state of a past turn
 normally already passes the whole suite, so a candidate that did nothing would
 be marked solved. Only when the golden commit changed no test file does the
 grade fall back to the gate alone. Each row records which one applied in its

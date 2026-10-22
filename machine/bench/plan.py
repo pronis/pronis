@@ -335,13 +335,21 @@ def run_plan(
     done = {cell(r) for r in previous}
     # turn_id -> variant -> resolved, for this plan's check rows only.
     checks = {}
+    # turn_id -> the tests the gate fails on the golden patch: what no grade blames.
+    baselines: dict[str, list[str]] = {}
     for r in previous:
         if r.get("plan") == plan.name and r.get("variant") in CHECKS:
             checks.setdefault(r.get("turn_id"), {})[r["variant"]] = bool(r.get("resolved"))
+            if r["variant"] == GOLDEN:
+                baselines[r["turn_id"]] = r.get("gate_failing") or []
     ran = 0
 
     def attempt(task: Task, candidate: Candidate, variant: Variant, repeat: int) -> dict | None:
         try:
+            if variant.name == GOLDEN:
+                graded = {"reference": True}
+            else:
+                graded = {"baseline": baselines.get(task.turn_id, [])}
             return bench(
                 task.transcript,
                 task.repo,
@@ -351,6 +359,7 @@ def run_plan(
                 results=plan.results,
                 file_history_root=file_history_root,
                 extra={"plan": plan.name, "variant": variant.name, "repeat": repeat},
+                **graded,
             )
         except Exception as exc:  # noqa: BLE001 - one dead cell must not kill the matrix
             # No row is written, so the next resume retries this cell.
@@ -373,12 +382,15 @@ def run_plan(
     for repeat in range(plan.repeats):
         for task in tasks:
             mine = checks.setdefault(task.turn_id, {})
-            for name, make in ((START, lambda t: StubCandidate(name=START)), (GOLDEN, golden)):
+            # Golden first: its gate failures are the baseline the start is graded on.
+            for name, make in ((GOLDEN, golden), (START, lambda t: StubCandidate(name=START))):
                 if repeat == 0 and (plan.name, task.turn_id, name, 0) not in done:
                     row = attempt(task, make(task), Variant(name=name), 0)
                     done.add((plan.name, task.turn_id, name, 0))
                     if row is not None:
                         mine[name] = bool(row["resolved"])
+                        if name == GOLDEN:
+                            baselines[task.turn_id] = row.get("gate_failing") or []
             # No candidate is paid for on a task nothing can flip: a start that
             # already passes, or a golden patch the grader fails (or never graded).
             if checks_only or mine.get(START, True) or not mine.get(GOLDEN, False):
