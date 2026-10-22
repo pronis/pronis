@@ -4841,3 +4841,23 @@ and Morning pickers (they run on whatever is loaded). **Who:** the owner, 2026-1
 it can't run we can remove", "one completion vs agentic is something we should
 setup when chatting with it", "local needs my actual local models"; header loads
 the GGUF, switch by the compose box.
+
+## D.91 — An omp tier can plan and judge, held read-only by its tools and its mount
+
+**Date:** 2026-10-22 · **Files:** `background/coder.py` (`OMP_READER_TOOLS`,
+`sandbox_argv`, `run_step`, `run_tier`, `Catalogue.pin`), `machine/bench/sandbox.py`
+(`bwrap_argv(repo_read_only=)`), `hai-surface/src/hai_surface/choices.py` (docstring)
+
+**What changed.** A read-only run on an omp tier used to be refused, because the
+HAI hook gates a call but does not take the edit tools away, so planners and
+judges had to sit on a claude tier. Now a read-only omp run gets
+`--tools=read,glob,grep` and its repo is `--ro-bind` inside the bwrap: two fences,
+so a tool slipping through the whitelist still meets the kernel. `pin(planner=)`
+takes an omp tier, and `--list-tiers` marks every tier `plans`.
+
+**Why.** To measure what the setup unlocks for a self-hostable model, Qwen3.8 has
+to plan as well as execute (`docs/plans/2026-10-22-frontier-benchmark.md`).
+**Rejected:** Qwen3.8 inside Claude Code through an Anthropic Messages route on
+hai-context, which would have let `machine/bench/plan.py` drive it directly; the
+owner judged Claude Code's harness too context-hungry for it. **Who:** the owner,
+2026-10-22: "should be an easy way to make omp read only no?"
