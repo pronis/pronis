@@ -36,13 +36,17 @@ def _rows(turn, variant, results):
 def _setup(tmp_path):
     (tmp_path / "plan.toml").write_text(PLAN)
     (tmp_path / "taskset.json").write_text(
-        json.dumps({"kept": [_record(t) for t in ("sat", "imp", "front", "unrun")], "rejected": {"x": 1}})
+        json.dumps({"kept": [_record(t) for t in ("sat", "imp", "front", "unrun", "triv", "nostart")], "rejected": {"x": 1}})
     )
     rows = (
         _rows("sat", "cheap", [True, True, False]) + _rows("sat", "opus", [True])
         + _rows("imp", "cheap", [False] * 3) + _rows("imp", "opus", [False])
         + _rows("front", "cheap", [False, False, True]) + _rows("front", "opus", [True])
         + _rows("unrun", "cheap", [False] * 3)
+        + _rows("triv", "cheap", [False] * 3) + _rows("triv", "opus", [True])
+        + _rows("nostart", "cheap", [False] * 3) + _rows("nostart", "opus", [True])
+        + [r for t in ("sat", "imp", "front", "unrun") for r in _rows(t, "(start)", [False])]
+        + _rows("triv", "(start)", [True])
     )
     (tmp_path / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     return tmp_path / "plan.toml"
@@ -59,6 +63,8 @@ def test_only_frontier_tasks_survive_and_every_drop_has_a_reason(tmp_path, capsy
     assert "dropped sat: saturated (cheap 2/3)" in err
     assert "dropped imp: ceiling failed (0/1)" in err
     assert "dropped unrun: not run on both" in err
+    assert "dropped triv: trivial (start state passes)" in err
+    assert "dropped nostart: start state not checked" in err
 
 
 def test_the_threshold_decides_what_is_saturated(tmp_path):
@@ -69,7 +75,7 @@ def test_the_threshold_decides_what_is_saturated(tmp_path):
     strict, _ = frontier.select(taskset, counts, "cheap", "opus", 0.0)
     loose, _ = frontier.select(taskset, counts, "cheap", "opus", 0.7)
     assert [r["turn_id"] for r in strict["kept"]] == []
-    assert [r["turn_id"] for r in loose["kept"]] == ["sat", "front"]
+    assert [r["turn_id"] for r in loose["kept"]] == ["sat", "front"], "trivial and unchecked stay out"
 
 
 def test_an_unknown_variant_name_is_refused(tmp_path, capsys):

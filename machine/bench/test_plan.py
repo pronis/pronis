@@ -28,6 +28,7 @@ from plan import (
     load_plan,
     load_tasks,
     noise_floor,
+    START,
     plan_rows,
     read_rows,
     report,
@@ -119,6 +120,11 @@ def bench_fixture(tmp_path):
     return {"repo": repo, "taskset": taskset_json, "tmp": tmp_path}
 
 
+def _runs(rows):
+    """The matrix cells, without the per-task start-state rows."""
+    return [r for r in rows if r["variant"] != START]
+
+
 def _write_plan(tmp_path: Path, body: str, name: str = "plan.toml") -> Path:
     path = tmp_path / name
     path.write_text(body)
@@ -154,7 +160,7 @@ def test_two_variants_two_turns_two_repeats_is_the_full_matrix(bench_fixture, ca
     plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2)
     stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
     rows = run_plan(plan, candidate_factory=_factory(stubs))
-    cells = [cell(r) for r in rows]
+    cells = [cell(r) for r in _runs(rows)]
     with capsys.disabled():
         print(f"\n{len(cells)} cells: {sorted(c[1:] for c in cells)}")
     assert len(cells) == 8, "2 turns x 2 variants x 2 repeats"
@@ -237,19 +243,19 @@ def test_a_killed_run_resumes_without_duplicating_rows(bench_fixture, capsys):
     first = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1, filename="first.toml")
     stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
     partial = run_plan(first, candidate_factory=_factory(stubs))
-    assert len(partial) == 4
+    assert len(_runs(partial)) == 4
     # A run killed mid-write leaves a torn last line; the resume must read past it.
     with first.results.open("a") as fh:
         fh.write('{"schema": 2, "model": "harn')
 
     resumed_plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2, filename="second.toml")
     rows = run_plan(resumed_plan, candidate_factory=_factory(stubs))
-    cells = [cell(r) for r in rows]
+    cells = [cell(r) for r in _runs(rows)]
     with capsys.disabled():
         print(f"\nfirst pass ran {len(partial)} cells, resume holds {len(cells)}")
     assert len(cells) == 8 and len(set(cells)) == 8
     assert len(stubs["alpha"].calls) == 4, "the resume re-ran only the missing cells"
-    assert [c for c in cells if c[3] == 0] == [c for c in [cell(r) for r in partial]]
+    assert [c for c in cells if c[3] == 0] == [cell(r) for r in _runs(partial)]
 
 
 def test_max_cells_runs_one_slice_and_leaves_the_rest_for_the_next_resume(bench_fixture, capsys):
@@ -262,16 +268,16 @@ def test_max_cells_runs_one_slice_and_leaves_the_rest_for_the_next_resume(bench_
     first = run_plan(plan, candidate_factory=factory, max_cells=1)
     with capsys.disabled():
         print(f"\nfirst slice: {len(first)} rows")
-    assert len(first) == 1
+    assert len(_runs(first)) == 1
     assert len(stubs["alpha"].calls) + len(stubs["beta"].calls) == 1
 
     second = run_plan(plan, candidate_factory=factory, max_cells=1)
-    assert len(second) == 2
+    assert len(_runs(second)) == 2
     assert len(stubs["alpha"].calls) + len(stubs["beta"].calls) == 2
-    assert len({cell(r) for r in second}) == 2, "the second slice ran a different cell, not the same one again"
+    assert len({cell(r) for r in _runs(second)}) == 2, "the second slice ran a different cell, not the same one again"
 
     full = run_plan(plan, candidate_factory=factory)
-    assert len(full) == 8, "an unbounded run finishes the rest of the matrix"
+    assert len(_runs(full)) == 8, "an unbounded run finishes the rest of the matrix"
 
 
 def test_only_this_plans_rows_are_reported(bench_fixture):
@@ -280,7 +286,7 @@ def test_only_this_plans_rows_are_reported(bench_fixture):
     with plan.results.open("a") as fh:
         fh.write(json.dumps({"plan": "someone-elses", "variant": "alpha", "resolved": True}) + "\n")
         fh.write(json.dumps({"model": "one-off bench() run", "resolved": True}) + "\n")
-    assert len(plan_rows(plan, read_rows(plan.results))) == 4
+    assert len(_runs(plan_rows(plan, read_rows(plan.results)))) == 4
 
 
 def test_a_plan_without_a_self_comparison_lane_names_no_winner(bench_fixture, capsys):
@@ -318,7 +324,7 @@ def test_a_dead_cell_leaves_no_row_so_the_next_run_retries_it(bench_fixture):
         candidate_factory=lambda v: Exploding() if v.name == "beta" else WriteStub(v.name),
         on_error=lambda task, variant, repeat, exc: seen.append((variant.name, str(exc))),
     )
-    assert len(rows) == 2 and {r["variant"] for r in rows} == {"alpha"}
+    assert len(_runs(rows)) == 2 and {r["variant"] for r in _runs(rows)} == {"alpha"}
     assert [name for name, _ in seen] == ["beta", "beta"]
 
 
@@ -388,8 +394,8 @@ def test_the_report_shows_which_tasks_flipped_against_the_baseline(bench_fixture
     assert len(rows) == 2, "one row per task"
     t1 = next(l for l in rows if "`turn-1`" in l)
     t2 = next(l for l in rows if "`turn-2`" in l)
-    assert t1 == "| `turn-1` | 0/2 | 2/2 | 2/2 | beta: fail→pass |"
-    assert t2 == "| `turn-2` | 2/2 | 0/2 | 2/2 | beta: pass→fail |"
+    assert t1 == "| `turn-1` | fail | 0/2 | 2/2 | 2/2 | beta: fail→pass |"
+    assert t2 == "| `turn-2` | fail | 2/2 | 0/2 | 2/2 | beta: pass→fail |"
     assert "| `beta` | 1 | 1 |" in section
     assert "alpha-selfcheck" not in section.split("## Unlocked")[1].split("## Cost")[0]
     assert "| `alpha` | 4.000 | 2 | 2.000 |" in section
@@ -416,6 +422,39 @@ def test_flips_compare_against_the_named_baseline_not_the_first_variant(bench_fi
     }
     section = report(plan, run_plan(plan, candidate_factory=_factory(stubs))).split("## Per task")[1]
     t1 = next(l for l in section.splitlines() if l.startswith("| `turn-1`"))
-    assert t1 == "| `turn-1` | 0/1 | 1/1 | 0/1 | beta: fail→pass; gamma: pass→fail |"
+    assert t1 == "| `turn-1` | fail | 0/1 | 1/1 | 0/1 | beta: fail→pass; gamma: pass→fail |"
     unlocked = section.split("## Unlocked")[1].split("## Cost")[0]
     assert "| `beta` | 1 | 0 |" in unlocked and "| `gamma` | 0 | 1 |" in unlocked
+
+
+def test_each_task_gets_one_start_row_and_a_resume_does_not_repeat_it(bench_fixture):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=2)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    starts = [r for r in rows if r["variant"] == START]
+    assert sorted((r["turn_id"], r["repeat"], r["resolved"]) for r in starts) == [
+        ("turn-1", 0, False), ("turn-2", 0, False)
+    ], "the untouched start fails the gate here, and is graded once per task"
+    assert len(stubs["alpha"].calls) == 4, "the start check ran no candidate"
+    again = run_plan(plan, candidate_factory=_factory(stubs))
+    assert len([r for r in again if r["variant"] == START]) == 2
+
+
+def _row(turn, variant, ok, repeat=0):
+    return {"plan": "p", "turn_id": turn, "variant": variant, "repeat": repeat, "resolved": ok, "cost_usd": 1.0}
+
+
+def test_a_trivial_task_is_marked_and_kept_out_of_flips_and_every_summary(bench_fixture):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    rows = [
+        _row("turn-1", START, True), _row("turn-1", "alpha", False), _row("turn-1", "beta", True),
+        _row("turn-2", START, False), _row("turn-2", "alpha", False), _row("turn-2", "beta", True),
+    ]
+    assert START not in summarize(plan, rows)
+    text = report(plan, rows)
+    section = text.split("## Per task")[1].split("## Verdict")[0]
+    assert "| `turn-1` (trivial) | pass | 0/1 | 1/1 | — |" in section
+    assert "| `turn-2` | fail | 0/1 | 1/1 | beta: fail→pass |" in section
+    assert "| `beta` | 1 | 0 |" in section, "only the non-trivial flip is counted"
+    assert "(start)" not in text.split("## Per task")[0] + section.split("## Unlocked")[1]
+    assert "4 rows of an expected" in text

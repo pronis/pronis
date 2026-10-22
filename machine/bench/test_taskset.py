@@ -243,3 +243,21 @@ def test_cli_writes_json_and_a_stderr_summary(tmp_path, capsys):
     assert len(stored["kept"]) == 1
     captured = capsys.readouterr()
     assert "kept=1" in captured.err
+
+
+def test_turns_sharing_a_golden_commit_keep_only_the_earliest(tmp_path):
+    repo = _init_repo(tmp_path / "repo")
+    (repo / "README.md").write_text("x\n")
+    _commit(repo, "start", C1_TIME)
+    (repo / "app.py").write_text("print('hi')\n")
+    golden = _commit(repo, "golden", C2_TIME)
+    times = ["2026-01-01T11:30:00+00:00", TURN_TIME, "2026-01-01T11:45:00+00:00"]
+    # Out of order in the file: the earliest by timestamp wins, not the first read.
+    _write_transcript(
+        tmp_path / "projects" / "s.jsonl",
+        [_turn_record(turn_id=f"t{i}", cwd=repo, timestamp=t, session_id="s") for i, t in enumerate(times)],
+    )
+    result = taskset.build_taskset(tmp_path / "projects")
+    assert [r["turn_id"] for r in result["kept"]] == ["t1"]
+    assert result["kept"][0]["golden_commit"] == golden
+    assert result["rejected"] == {taskset.SAME_GOLDEN: 2}

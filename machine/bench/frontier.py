@@ -1,7 +1,7 @@
 """Pick the frontier of a calibration run: tasks the cheap configuration mostly
 fails and the ceiling can solve.
 
-A task the cheap lane already passes cannot show what a setup unlocks (it
+A task whose start state already passes is trivial. A task the cheap lane already passes cannot show what a setup unlocks (it
 saturates), and one even the ceiling fails is impossible or has a broken
 grader. Only what is left can flip, so the real plan runs on that set alone.
 
@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from plan import PlanError, load_plan, load_tasks, plan_rows, read_rows, task_counts
+from plan import START, PlanError, load_plan, load_tasks, plan_rows, read_rows, task_counts
 
 DEFAULT_MAX_PASS = 0.34
 
@@ -35,6 +35,10 @@ def select(
         low, top = by.get(cheap), by.get(ceiling)
         if not low or not top:
             dropped[record["turn_id"]] = "not run on both"
+        elif START not in by:
+            dropped[record["turn_id"]] = "start state not checked"
+        elif by[START][0]:
+            dropped[record["turn_id"]] = "trivial (start state passes)"
         elif low[0] / low[1] > max_pass:
             dropped[record["turn_id"]] = f"saturated (cheap {low[0]}/{low[1]})"
         elif top[0] == 0:

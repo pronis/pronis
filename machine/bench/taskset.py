@@ -11,6 +11,9 @@ condition the harness actually needs:
 - `reconstruct_turn` finds both a `start_sha` and a `golden_commit` (a turn that
   changed nothing cannot be scored);
 - the golden diff between them is non-empty;
+- it is the earliest turn ending at its (repo, golden commit): later turns of a
+  session share the commit and carry the earlier turns' partial work, so they
+  duplicate the task rather than add one;
 - the repo is not under `sandbox.py`'s `DENIED` list (`denied_root` answers this
   directly — never reimplemented here).
 
@@ -46,6 +49,7 @@ NO_GATE = "no_gate"
 NO_START_COMMIT = "no_start_commit"
 NO_GOLDEN_COMMIT = "no_golden_commit"
 EMPTY_DIFF = "empty_diff"
+SAME_GOLDEN = "same_golden"
 
 DOC_EXT = {".md", ".rst", ".txt"}
 CONFIG_EXT = {".toml", ".yaml", ".yml", ".json", ".ini", ".cfg"}
@@ -171,7 +175,7 @@ def evaluate_turn(
 
 def build_taskset(transcripts_dir: Path, *, file_history_root: Path | None = None) -> dict:
     """Every gradeable turn under `transcripts_dir`, plus rejection counts by reason."""
-    kept: list[dict] = []
+    earliest: dict[tuple[str, str], tuple[str, dict]] = {}
     rejected: Counter[str] = Counter()
     repo_cache: dict[str, Path | None] = {}
     gate_cache: dict[Path, bool] = {}
@@ -183,11 +187,16 @@ def build_taskset(transcripts_dir: Path, *, file_history_root: Path | None = Non
                 gate_cache=gate_cache,
                 file_history_root=file_history_root,
             )
-            if record is not None:
-                kept.append(record)
-            else:
+            if record is None:
                 rejected[reason] += 1
-    return {"kept": kept, "rejected": dict(rejected)}
+                continue
+            key = (record["repo"], record["golden_commit"])
+            if key in earliest:
+                rejected[SAME_GOLDEN] += 1
+                if turn.timestamp >= earliest[key][0]:
+                    continue
+            earliest[key] = (turn.timestamp, record)
+    return {"kept": [record for _, record in earliest.values()], "rejected": dict(rejected)}
 
 
 def main(argv: list[str] | None = None) -> int:

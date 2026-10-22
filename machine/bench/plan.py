@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Sequence
 
-from candidate import Candidate, HarnessCandidate, HarnessVariant, Lane, LaneCandidate, pinned_catalogue
+from candidate import Candidate, HarnessCandidate, StubCandidate, HarnessVariant, Lane, LaneCandidate, pinned_catalogue
 from run import RESULTS, bench
 
 #: The observables `run.py` writes beside the gate. `resolved` is not here: it
@@ -58,6 +58,10 @@ MEASURES = (
 #: Suffix of the lane a plan clones for itself. It competes under its own name
 #: and is excluded from the ranking — a variant cannot beat itself.
 TWIN_SUFFIX = "-selfcheck"
+
+#: The variant name of a task's start-state check: the untouched start graded by
+#: the same grader, no candidate. A start that already passes cannot show a flip.
+START = "(start)"
 
 NO_DIFFERENCE = "no difference detectable at this sample size"
 
@@ -279,7 +283,7 @@ def cell(row: Mapping[str, object]) -> tuple:
 def plan_rows(plan: Plan, rows: Iterable[Mapping]) -> list[dict]:
     """Only this plan's own rows — `results.jsonl` is shared with one-off
     `bench()` runs and with every other plan ever run against it."""
-    names = {v.name for v in plan.variants}
+    names = {v.name for v in plan.variants} | {START}
     return [dict(r) for r in rows if r.get("plan") == plan.name and r.get("variant") in names]
 
 
@@ -319,31 +323,39 @@ def run_plan(
         raise PlanError(f"{plan.taskset} holds no gradeable turns")
     done = {cell(r) for r in read_rows(plan.results)}
     ran = 0
+
+    def attempt(task: Task, candidate: Candidate, variant: Variant, repeat: int) -> None:
+        try:
+            bench(
+                task.transcript,
+                task.repo,
+                candidate,
+                task_type=task.task_type,
+                turn_id=task.turn_id,
+                results=plan.results,
+                file_history_root=file_history_root,
+                extra={"plan": plan.name, "variant": variant.name, "repeat": repeat},
+            )
+        except Exception as exc:  # noqa: BLE001 - one dead cell must not kill the matrix
+            # No row is written, so the next resume retries this cell.
+            if on_error is not None:
+                on_error(task, variant, repeat, exc)
+            else:
+                print(f"cell failed: {task.turn_id} {variant.name} #{repeat}: {exc}", file=sys.stderr)
+
     for repeat in range(plan.repeats):
         for task in tasks:
+            key = (plan.name, task.turn_id, START, 0)
+            if repeat == 0 and key not in done:
+                attempt(task, StubCandidate(name=START), Variant(name=START), 0)
+                done.add(key)
             for variant in plan.variants:
                 key = (plan.name, task.turn_id, variant.name, repeat)
                 if key in done:
                     continue
                 if max_cells is not None and ran >= max_cells:
                     return plan_rows(plan, read_rows(plan.results))
-                try:
-                    bench(
-                        task.transcript,
-                        task.repo,
-                        candidate_factory(variant),
-                        task_type=task.task_type,
-                        turn_id=task.turn_id,
-                        results=plan.results,
-                        file_history_root=file_history_root,
-                        extra={"plan": plan.name, "variant": variant.name, "repeat": repeat},
-                    )
-                except Exception as exc:  # noqa: BLE001 - one dead cell must not kill the matrix
-                    # No row is written, so the next resume retries this cell.
-                    if on_error is not None:
-                        on_error(task, variant, repeat, exc)
-                    else:
-                        print(f"cell failed: {task.turn_id} {variant.name} #{repeat}: {exc}", file=sys.stderr)
+                attempt(task, candidate_factory(variant), variant, repeat)
                 done.add(key)
                 ran += 1
     return plan_rows(plan, read_rows(plan.results))
@@ -386,7 +398,8 @@ class LaneSummary:
 def summarize(plan: Plan, rows: Sequence[Mapping]) -> dict[str, LaneSummary]:
     by_variant: dict[str, list[Mapping]] = {v.name: [] for v in plan.variants}
     for row in rows:
-        by_variant.setdefault(str(row.get("variant")), []).append(row)
+        if row.get("variant") != START:
+            by_variant.setdefault(str(row.get("variant")), []).append(row)
     twins = {v.name: v.twin_of for v in plan.variants}
     summaries = {}
     for name, lane in by_variant.items():
@@ -537,6 +550,8 @@ def flip(base: tuple[int, int] | None, other: tuple[int, int] | None) -> str | N
 
 def per_task_section(plan: Plan, rows: Sequence[Mapping]) -> list[str]:
     counts = task_counts(rows)
+    # A start state that passes makes the task trivial: nothing to flip.
+    start = {t: by.pop(START)[0] > 0 for t, by in counts.items() if START in by}
     names = [v.name for v in plan.variants]
     # Each counted variant's baseline: the one it names, else the first variant.
     bases = {v.name: v.baseline or names[0] for v in plan.variants if not v.twin_of}
@@ -547,20 +562,25 @@ def per_task_section(plan: Plan, rows: Sequence[Mapping]) -> list[str]:
         f"baseline (`{names[0]}`, the first variant, unless the variant names another): a task "
         f"flips up when the variant's pass rate on it exceeds the baseline's by at least "
         f"{FLIP_THRESHOLD}, down when it falls short by as much. Self-comparison lanes are shown "
-        f"but never counted.", "",
-        "| task | " + " | ".join(f"`{n}`" for n in names) + " | flips |",
-        "| --- |" + " --- |" * (len(names) + 1),
+        f"but never counted. "
+        f"The first column is the untouched start state graded the same way: a task whose start "
+        f"already passes is trivial, cannot show a flip, and is left out of the flips and Unlocked "
+        f"counts.", "",
+        "| task | start | " + " | ".join(f"`{n}`" for n in names) + " | flips |",
+        "| --- | --- |" + " --- |" * (len(names) + 1),
     ]
     for turn in sorted(counts):
         by = counts[turn]
         marks = []
-        for n in flips:
+        for n in flips if not start.get(turn) else ():
             f = flip(by.get(bases[n]), by.get(n))
             if f:
                 flips[n][f] += 1
                 marks.append(f"{n}: {'fail→pass' if f == 'up' else 'pass→fail'}")
         cells = [f"{by[n][0]}/{by[n][1]}" if n in by else "—" for n in names]
-        out.append(f"| `{turn}` | " + " | ".join(cells) + f" | {'; '.join(marks) or '—'} |")
+        label = f"`{turn}`" + (" (trivial)" if start.get(turn) else "")
+        first = "—" if turn not in start else "pass" if start[turn] else "fail"
+        out.append(f"| {label} | {first} | " + " | ".join(cells) + f" | {'; '.join(marks) or '—'} |")
     out += ["", "## Unlocked", "", "| variant | flipped up | flipped down |", "| --- | --- | --- |"]
     out += [f"| `{n}` | {c['up']} | {c['down']} |" for n, c in flips.items()]
     out += ["", "## Cost per solved task", "",
@@ -575,6 +595,8 @@ def per_task_section(plan: Plan, rows: Sequence[Mapping]) -> list[str]:
 
 
 def report(plan: Plan, rows: Sequence[Mapping]) -> str:
+    start_rows = [r for r in rows if r.get("variant") == START]
+    rows = [r for r in rows if r.get("variant") != START]
     summaries = summarize(plan, rows)
     floor = noise_floor(plan, summaries)
     seen_turns = {r.get("turn_id") for r in rows}
@@ -617,7 +639,7 @@ def report(plan: Plan, rows: Sequence[Mapping]) -> str:
                 f"| `{name}` | `{measure}` | {stat.n} | {stat.mean:.3f} | {stat.low:.3f} | "
                 f"{stat.high:.3f} | {stat.spread:.3f} |"
             )
-    out += [""] + per_task_section(plan, rows)
+    out += [""] + per_task_section(plan, rows + start_rows)
     out += ["## Verdict", ""] + verdict(plan, summaries, floor) + [""]
     return "\n".join(out)
 

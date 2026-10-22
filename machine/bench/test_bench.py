@@ -108,11 +108,11 @@ def test_reconstruct_names_start_prompt_and_golden(fixture, capsys):
 def test_the_start_state_is_the_state_before_the_turn(fixture, tmp_path):
     copy = bench_run.checkout(fixture["repo"], fixture["start"], tmp_path / "copy")
     assert (copy / "answer.txt").read_text() == "ANSWER=0\n"
-    assert not bench_run.score(copy, fixture["golden"]), "the gate must fail before the work"
+    assert not bench_run.score(copy, fixture["golden"])[0], "the gate must fail before the work"
 
 
 ROW_KEYS = {
-    "schema", "model", "task_type", "repo", "turn_id", "resolved", "fidelity", "cost_usd", "turns",
+    "schema", "grader", "model", "task_type", "repo", "turn_id", "resolved", "fidelity", "cost_usd", "turns",
     "wall_clock_s", "diff_files_touched", "diff_lines_changed", "file_overlap_precision",
     "file_overlap_recall", "tree_dirty", "ts",
 }
@@ -532,3 +532,59 @@ def test_a_config_dir_over_a_denied_root_or_missing_is_refused(tmp_path, monkeyp
         prepare_config(HarnessVariant("x", "m", config_dir=home / ".claude"), tmp_path / "c")
     with pytest.raises(FileNotFoundError):
         prepare_config(HarnessVariant("x", "m", config_dir=tmp_path / "nope"), tmp_path / "c")
+
+
+def _mini_repo(tmp_path, *, gate: str, golden_tests: bool = True):
+    """Start: `f()` returns 0. Golden: `f()` returns 1 and, if `golden_tests`, a
+    test that fails at the start and passes at the golden commit."""
+    repo = tmp_path / "mini"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True, capture_output=True)
+    g = repo / ".conductor-check"
+    g.write_text(gate)
+    g.chmod(0o755)
+    (repo / "calc.py").write_text("def f():\n    return 0\n")
+    start = _commit(repo, "start", C1_TIME)
+    (repo / "calc.py").write_text("def f():\n    return 1\n")
+    if golden_tests:
+        (repo / "test_calc.py").write_text("from calc import f\n\n\ndef test_f():\n    assert f() == 1\n")
+    return repo, start, _commit(repo, "golden", C2_TIME)
+
+
+def _copy(repo, start, tmp_path):
+    return bench_run.checkout(repo, start, tmp_path / "copy")
+
+
+def test_a_candidate_that_does_nothing_fails_fail_to_pass_even_when_the_gate_passes(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
+    assert bench_run.score(_copy(repo, start, tmp_path), golden, repo) == (False, "fail-to-pass")
+
+
+def test_a_candidate_that_makes_the_golden_tests_pass_resolves(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
+    copy = _copy(repo, start, tmp_path)
+    (copy / "calc.py").write_text("def f():\n    return 1\n")
+    assert bench_run.score(copy, golden, repo) == (True, "fail-to-pass")
+
+
+def test_a_regression_the_gate_catches_fails_even_with_the_golden_tests_green(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\n! test -f BROKEN\n")
+    copy = _copy(repo, start, tmp_path)
+    (copy / "calc.py").write_text("def f():\n    return 1\n")
+    (copy / "BROKEN").write_text("x\n")
+    assert bench_run.score(copy, golden, repo) == (False, "fail-to-pass")
+
+
+def test_with_no_golden_test_file_the_grade_is_the_gate_alone(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\ngrep -q 'return 1' calc.py\n", golden_tests=False)
+    copy = _copy(repo, start, tmp_path)
+    assert bench_run.score(copy, golden, repo) == (False, "gate-only")
+    (copy / "calc.py").write_text("def f():\n    return 1\n")
+    assert bench_run.score(copy, golden, repo) == (True, "gate-only")
+
+
+def test_the_row_records_which_grader_applied(fixture, tmp_path):
+    row = bench_run.bench(
+        fixture["transcript"], fixture["repo"], StubCandidate(), turn_id="turn-1", results=tmp_path / "r.jsonl"
+    )
+    assert row["grader"] == "gate-only"

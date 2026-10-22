@@ -99,8 +99,10 @@ tasks with the setup and with nothing, same model.
    really gave Claude Code in git repos that still exist and carry an
    executable `.conductor-check` (the pass/fail gate):
    `EvolveJarvis/.venv/bin/python machine/bench/taskset.py ~/.claude/projects --out taskset.json`.
-   It prints how many turns were kept and why the rest were rejected. The file
-   holds hashes, never prompt text, but is still never committed.
+   It prints how many turns were kept and why the rest were rejected. Several
+   turns of one session often end at the same commit, so only the earliest turn
+   per (repo, golden commit) is kept and the others are counted as `same_golden`.
+   The file holds hashes, never prompt text, but is still never committed.
 2. **Install the profile.** `bash hai-memoryfield/claude/install-profile.sh ~/.claude-hai`
    (a separate profile; it never touches `~/.claude`). Log in once with
    `claude-hai` so there is a login to copy, or have `ANTHROPIC_API_KEY` set.
@@ -122,11 +124,32 @@ tasks with the setup and with nothing, same model.
    `EvolveJarvis/.venv/bin/python machine/bench/frontier.py calibration.toml --cheap bare --ceiling opus --out frontier.json`.
    It keeps tasks the cheap lane passes in at most `--max-pass` of its runs
    (default 0.34) and the ceiling passed at least once, and prints every dropped
-   task with its reason (saturated, ceiling failed, or not run on both). Point
+   task with its reason (trivial, start state not checked, saturated, ceiling
+   failed, or not run on both). A task is trivial when its untouched start state
+   already passes the grader: a candidate that changes nothing would score as
+   solved, so the task can never show what a setup unlocks. `plan.py` checks
+   this itself, once per task before its cells, with no model call, and stores
+   the result as a row named `(start)`. Point
    the real plan's `taskset` at `frontier.json` and run it as in step 4.
-   `report.md` then has a "Per task" table (passes out of runs per variant, and
-   which tasks flipped against the first variant), an "Unlocked" count, and the
-   cost per solved task.
+   `report.md` then has a "Per task" table (the start state's pass or fail, passes
+   out of runs per variant, and which tasks flipped against the first variant),
+   an "Unlocked" count, and the cost per solved task. Trivial tasks are marked
+   and left out of the flips and the "Unlocked" count.
+
+### How a run is graded
+
+A run is graded on the end state of the repo copy. Where the golden commit (the
+commit the original session ended in) changed test files, the grade is
+fail-to-pass, as in SWE-bench: those test files are checked out onto the
+candidate's end state and must pass, and the repo's `.conductor-check` gate must
+pass too, so a fix that breaks something else does not count. The tests run with
+the source repo's `.venv/bin/python` if it exists, else the bench's own
+interpreter. A gate alone is not a grade: the start state of a past turn
+normally already passes the whole suite, so a candidate that did nothing would
+be marked solved. Only when the golden commit changed no test file does the
+grade fall back to the gate alone. Each row records which one applied in its
+`grader` field (`fail-to-pass` or `gate-only`); a gate-only task is the weaker
+measurement, because nothing proves its start state fails.
 
 ### The coding lane as a variant
 

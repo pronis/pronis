@@ -2,7 +2,8 @@
 
 reconstruct -> check the repo out at the start SHA into a writable copy -> run the
 candidate -> score the *end state* by re-executing the repo's own
-`.conductor-check` (the grader already exists; it is a pass/fail gate) -> append a
+`.conductor-check` and, where the golden commit changed tests, those tests (see
+`score`) -> append a
 row to `results.jsonl`, which is where the router reads.
 
 Scoring never replays the transcript. A candidate that solves the task a different
@@ -14,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -98,27 +100,37 @@ def _overlap(candidate_files: set[str], golden_files: set[str]) -> tuple[float |
     return hit / len(candidate_files), hit / len(golden_files)
 
 
-def score(repo_copy: Path, golden_commit: str | None = None) -> bool:
-    """Did the end state pass? The repo's gate, else the golden commit's tests."""
+def score(
+    repo_copy: Path, golden_commit: str | None = None, source: Path | None = None
+) -> tuple[bool, str]:
+    """`(passed, grader)`. Where the golden commit changed test files the grade is
+    fail-to-pass: the gate (no regressions) AND those tests, checked out onto the
+    end state, must pass. A gate alone is not a grade — the start state of a past
+    turn usually passes it, so a candidate that changes nothing would "resolve".
+    With no golden test file it falls back to the gate alone ("gate-only").
+    `source` is the repo the copy came from; its `.venv` runs the golden tests."""
     # A gate may guard against a dirty tree, so the candidate's work is committed
     # first — the same shape as a session ending in a commit.
     _git(repo_copy, "add", "-A")
     _git(repo_copy, *GIT_ID, "commit", "--quiet", "--allow-empty", "-m", "candidate", check=False)
+    tests = []
+    if golden_commit:
+        tests = [p for p in _changed_files(repo_copy, golden_commit) if "test" in Path(p).name and p.endswith(".py")]
+    grader = "fail-to-pass" if tests else "gate-only"
     gate = repo_copy / GATE
     if gate.is_file():
-        done = subprocess.run([str(gate)], cwd=repo_copy, capture_output=True, text=True)
-        return done.returncode == 0
-    if not golden_commit:
-        return False
-    tests = [p for p in _changed_files(repo_copy, golden_commit) if "test" in Path(p).name and p.endswith(".py")]
+        if subprocess.run([str(gate)], cwd=repo_copy, capture_output=True, text=True).returncode != 0:
+            return False, grader
+    elif not tests:
+        return False, grader
     if not tests:
-        return False
+        return True, grader
     # SWE-bench's shape: the reference *tests* land on the candidate's end state.
     _git(repo_copy, "checkout", golden_commit, "--", *tests, check=False)
-    done = subprocess.run(
-        ["python", "-m", "pytest", "-q", *tests], cwd=repo_copy, capture_output=True, text=True
-    )
-    return done.returncode == 0
+    venv = Path(source) / ".venv/bin/python" if source else None
+    python = str(venv) if venv and venv.exists() else sys.executable
+    done = subprocess.run([python, "-m", "pytest", "-q", *tests], cwd=repo_copy, capture_output=True, text=True)
+    return done.returncode == 0, grader
 
 
 def append_row(row: dict, results: Path = RESULTS) -> dict:
@@ -168,7 +180,7 @@ def bench(
     candidate_files, diff_lines = _diff_stat(copy)
     golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
     precision, recall = _overlap(candidate_files, golden_files)
-    resolved = score(copy, plan.golden_commit)
+    resolved, grader = score(copy, plan.golden_commit, repo)
     tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
     return append_row(
         {
@@ -178,6 +190,7 @@ def bench(
             "repo": str(Path(repo).resolve()),
             "turn_id": turn.turn_id,
             "resolved": resolved,
+            "grader": grader,
             "fidelity": plan.fidelity,
             "cost_usd": result.cost_usd,
             "turns": result.turns,
