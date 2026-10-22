@@ -293,6 +293,43 @@ def test_the_run_itself_is_the_sandboxed_command(tmp_path: Path) -> None:
     assert runner.calls[0][0] == "bwrap"
 
 
+def test_the_run_has_no_network_but_its_model_and_its_gate(tmp_path: Path, monkeypatch) -> None:
+    """The sandbox shared the host's network: 1.1.1.1 and the cockpit's board answered
+    from inside (2026-10-22). Now it has none, and a bridge serves exactly two ports."""
+    from sandbox import BRIDGE_PYTHON, SANDBOX_BRIDGE_CODE
+
+    monkeypatch.setenv("HAI_POLICY_URL", "http://127.0.0.1:8000")
+    runner = fake_omp("finished")
+    coder.run_step("add a test", session_dir=tmp_path / "s", cwd=tmp_path, runner=runner)
+    argv = runner.calls[0]
+    assert "--unshare-net" in argv
+    split = argv.index("--", argv.index("--chdir"))
+    assert argv[split + 1 : split + 4] == [BRIDGE_PYTHON, "-I", SANDBOX_BRIDGE_CODE]
+    ports = argv[split + 5 : argv.index("--", split + 1)]
+    assert ports == ["8000", "18701"], "the gate and hai-context, from the profile's own baseUrl"
+
+
+def test_bridged_ports_refuse_a_route_that_leaves_loopback(tmp_path: Path, monkeypatch) -> None:
+    agent = tmp_path / "profiles" / coder.PROFILE / "agent"
+    agent.mkdir(parents=True)
+    catalogue = agent / "models.yml"
+    shipped = Path(coder.__file__).parent.parent / "hai-surface" / "omp-hai-models.yml"
+    catalogue.write_text(shipped.read_text(encoding="utf-8"))
+    monkeypatch.setenv("HAI_POLICY_URL", "http://127.0.0.1:8000")
+    assert coder.bridged_ports(tmp_path) == (8000, 18701)
+    monkeypatch.setenv("HAI_POLICY_URL", "http://gate.example:8000")
+    with pytest.raises(coder.CoderError):
+        coder.bridged_ports(tmp_path)
+    monkeypatch.setenv("HAI_POLICY_URL", "http://127.0.0.1:8000")
+    catalogue.write_text("providers:\n  x:\n    baseUrl: https://api.example.com/v1\n")
+    with pytest.raises(coder.CoderError):
+        coder.bridged_ports(tmp_path)
+
+
+def test_an_unbridged_sandbox_has_no_network_at_all(tmp_path: Path) -> None:
+    assert "--unshare-net" in sandboxed(tmp_path)
+
+
 def test_the_run_is_handed_no_stdin_to_wait_on(tmp_path: Path) -> None:
     """Measured 2026-09-18: an inherited stdin parks omp in `readPipedInput`
     until EOF, so a lane launched from a pipe spends its whole budget starting

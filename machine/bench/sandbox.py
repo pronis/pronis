@@ -42,6 +42,11 @@ DENIED = (
     "Documents/GitHub/sandbox-office-vault",
 )
 SANDBOX_ROOT = "/repo"
+# The port bridge (bridge.py): its sockets, and its own code, run by the system python.
+SANDBOX_BRIDGE = "/bridge"
+SANDBOX_BRIDGE_CODE = "/opt/hai-bridge.py"
+BRIDGE = Path(__file__).with_name("bridge.py")
+BRIDGE_PYTHON = "/usr/bin/python3"
 
 
 class SandboxRefused(Exception):
@@ -75,8 +80,13 @@ def bwrap_argv(
     ro_binds: Iterable[tuple[str | Path, str]] = (),
     rw_binds: Iterable[tuple[str | Path, str]] = (),
     repo_read_only: bool = False,
+    bridge: tuple[Path, Sequence[int]] | None = None,
 ) -> list[str]:
     """The argv that runs `cmd` over a writable `repo_copy` and nothing else.
+
+    `bridge` is `(directory, ports)` from `bridge.port_bridge`: the sandbox gets no
+    network, and inside it exactly those loopback ports reach the host's. It and an
+    egress allowlist are exclusive, since the allowlist is what opens the network.
 
     `repo_read_only` mounts the repo read-only instead: the kernel's refusal, for an
     agent (a planner, a judge) whose tools must not be the only thing keeping it out.
@@ -101,6 +111,14 @@ def bwrap_argv(
                 raise SandboxRefused(f"{source} is inside or over {exposed}, which is never mounted")
             extra += [flag, str(source), target]
     allowlist = [host for host in egress_allowlist]
+    if bridge is not None:
+        if allowlist:
+            raise SandboxRefused("a bridged sandbox has no network to allowlist")
+        if not Path(BRIDGE_PYTHON).exists():
+            raise SandboxRefused(f"{BRIDGE_PYTHON} is missing, so the port bridge cannot run inside")
+        sockets, ports = bridge
+        extra += ["--bind", str(sockets), SANDBOX_BRIDGE, "--ro-bind", str(BRIDGE), SANDBOX_BRIDGE_CODE]
+        cmd = [BRIDGE_PYTHON, "-I", SANDBOX_BRIDGE_CODE, SANDBOX_BRIDGE, *map(str, ports), "--", *cmd]
 
     argv = ["bwrap", "--die-with-parent", "--new-session"]
     for ns in ("user", "ipc", "pid", "uts", "cgroup"):

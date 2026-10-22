@@ -61,6 +61,7 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import os
@@ -73,6 +74,7 @@ import sys
 import time
 import tempfile
 import tomllib
+import urllib.parse
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -91,6 +93,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine" / "ben
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ENGINEERING.parent))
 from compose import ComposeError, select  # noqa: E402
+from bridge import port_bridge  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
 from dream_ports import ask_model  # noqa: E402
 import track_record  # noqa: E402
@@ -119,13 +122,13 @@ SANDBOX_OMP_HOME = "/tmp/.omp"
 #: supplied, never read out of the file that holds it.
 SANDBOX_ENV = ("HAI_TOKEN", "HAI_POLICY_URL")
 
-#: bwrap cannot filter egress by host (`machine/bench/sandbox.py` says so in
-#: full), so this is not a firewall: it is where the run is expected to go, and
-#: passing it is what keeps the namespace's network up at all. The protection
-#: that holds is the mount set, which carries no credential to steal — and since
-#: D.43 there is no cloud key to carry: the cloud models are reached through
-#: hai-context on 127.0.0.1 like the local one.
-SANDBOX_EGRESS = ("127.0.0.1",)
+#: The sandbox has no network: an IP address on the internet and every loopback
+#: service that answers without a credential (the cockpit's board, ActivityWatch)
+#: were both reachable while it shared the host's (plans/2026-10-22-local-model-
+#: hardening.md, F1). `machine/bench/bridge.py` hands it back exactly the two
+#: loopback ports a run calls: the model through hai-context, where the profile's
+#: `baseUrl` points (since D.43 the cloud models too), and the gate at `HAI_POLICY_URL`.
+LOOPBACK_URL = re.compile(r"\bbaseUrl:\s*http://(?:127\.0\.0\.1|localhost):(\d+)")
 
 #: The profile whose only model provider is hai-context, so every token this
 #: lane spends is metered and logged (`hai-surface/omp-hai-models.yml`).
@@ -423,6 +426,18 @@ def sandbox_profile(root: Path, model: str = MODEL) -> Path:
     return root
 
 
+def bridged_ports(profile_root: Path) -> tuple[int, ...]:
+    """The loopback ports a sandboxed run may reach: its model's and its gate's."""
+    catalogue = profile_root / "profiles" / PROFILE / "agent" / "models.yml"
+    models = {int(port) for port in LOOPBACK_URL.findall(catalogue.read_text(encoding="utf-8"))}
+    if not models:
+        raise CoderError(f"{catalogue} names no loopback baseUrl, and the sandbox reaches nothing else")
+    gate = urllib.parse.urlsplit(os.environ.get("HAI_POLICY_URL", "http://127.0.0.1:8000"))
+    if gate.hostname not in ("127.0.0.1", "localhost") or gate.port is None:
+        raise CoderError(f"HAI_POLICY_URL={gate.geturl()} is not a loopback port the sandbox can be bridged to")
+    return tuple(sorted(models | {gate.port}))
+
+
 def sandbox_argv(
     instruction: str,
     *,
@@ -433,6 +448,7 @@ def sandbox_argv(
     profile_root: Path,
     thinking: str = "",
     read_only: bool = False,
+    bridge: tuple[Path, Sequence[int]] | None = None,
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
 
@@ -469,13 +485,13 @@ def sandbox_argv(
     return bwrap_argv(
         inner,
         cwd,
-        SANDBOX_EGRESS,
         env=passed,
         # The hook imports `pane_state.js` from beside it, so the directory is
         # the unit that gets mounted, not the one file.
         ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY)),
         rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
         repo_read_only=read_only,
+        bridge=bridge,
     )
 
 
@@ -514,16 +530,20 @@ def run_step(
     session_dir.mkdir(parents=True, exist_ok=True)
     before = set(session_dir.rglob("*.jsonl"))
     # The profile copy lives exactly as long as the run that writes into it.
-    with tempfile.TemporaryDirectory(prefix="hai-coder-omp-") as home:
+    with contextlib.ExitStack() as scope:
+        profile_root = sandbox_profile(Path(scope.enter_context(
+            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model)
+        ports = bridged_ports(profile_root)
         argv = sandbox_argv(
             instruction,
             session_dir=session_dir,
             cwd=cwd,
             max_time_s=max_time_s,
             model=model,
-            profile_root=sandbox_profile(Path(home), model=model),
+            profile_root=profile_root,
             thinking=thinking,
             read_only=read_only,
+            bridge=(scope.enter_context(port_bridge(ports)), ports),
         )
         trigger: Trigger | None = None
         if monitor is not None and runner is subprocess.run:
