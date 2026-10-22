@@ -129,8 +129,9 @@ def score(
     `reference` grades the golden patch itself: its failing tests become that
     baseline (`gate_failing`) instead of failing it. A gate that fails without
     naming a test or a lint finding (a lock, a dirty tree) has no baseline:
-    `gate_failing` is None and the grade fails. A failing gate's output tail is
-    appended to `gate_output`, so a grade can be read without replaying it."""
+    `gate_failing` is None and the grade fails. The output tail of whatever failed
+    the grade, the gate or the golden tests, is appended to `gate_output`, so a
+    grade can be read without replaying it."""
     # A gate may guard against a dirty tree, so the candidate's work is committed
     # first — the same shape as a session ending in a commit.
     _git(repo_copy, "add", "-A")
@@ -149,7 +150,7 @@ def score(
     # and a candidate failing them never waits for it. `gate_failing` is then None.
     early = bool(tests) and not reference and not (repo_copy / "pyproject.toml").exists()
     if early:
-        passed = _golden_tests_pass(repo_copy, golden_commit, tests, source, baseline)
+        passed = _golden_tests_pass(repo_copy, golden_commit, tests, source, baseline, gate_output)
         # Back to the candidate's commit: the gate fails a dirty tree.
         _git(repo_copy, "reset", "--quiet", "--hard", "HEAD")
         _git(repo_copy, "clean", "-fdq")
@@ -170,11 +171,16 @@ def score(
     # A golden test the gate fails on the golden patch too reads the box, not the
     # change: as in SWE-bench it is not fail-to-pass.
     skip = (failing or []) if reference else list(baseline)
-    return _golden_tests_pass(repo_copy, golden_commit, tests, source, skip), grader, failing
+    return _golden_tests_pass(repo_copy, golden_commit, tests, source, skip, gate_output), grader, failing
 
 
 def _golden_tests_pass(
-    repo_copy: Path, golden_commit: str, tests: list[str], source: Path | None, skip: Iterable[str]
+    repo_copy: Path,
+    golden_commit: str,
+    tests: list[str],
+    source: Path | None,
+    skip: Iterable[str],
+    output: list[str] | None = None,
 ) -> bool:
     """Whether the golden commit's test files pass on the copy's end state, less
     the nodeids in `skip`. All of them skipped leaves pytest nothing to collect,
@@ -201,6 +207,8 @@ def _golden_tests_pass(
             _git(repo_copy, "checkout", "HEAD", "--", path)
         else:
             (repo_copy / path).unlink(missing_ok=True)
+    if done.returncode != 0 and output is not None:
+        output.append((done.stdout + done.stderr)[-GATE_TAIL:])
     return done.returncode == 0
 
 

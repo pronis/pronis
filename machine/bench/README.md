@@ -115,9 +115,10 @@ tasks with the setup and with nothing, same model.
    per repo, how many tasks can count, how many are trivial and on how many the
    golden patch fails. Each of these rows is a full gate run, minutes per task in
    hai-os. A repo where most golden patches fail
-   is a grader problem on that box: read a `(golden)` row's `gate_tail` (the
-   last 2000 characters of a failing gate's output) before paying for a model run. The rows are kept, so the real run does not grade them
-   again.
+   is a grader problem on that box: read a `(golden)` row's `gate_tail` before
+   paying for a model run. It holds the last 2000 characters of whatever failed
+   the grade, the gate or the golden tests. The rows are kept, so the real run
+   does not grade them again.
 5. **Run it.** `EvolveJarvis/.venv/bin/python machine/bench/plan.py plan.toml`.
    It resumes: a killed run skips finished cells. Read `report.md` (path set in
    `[plan]`): gate pass rate per lane, spread of cost, turns, wall clock and
@@ -267,7 +268,10 @@ was live.)
 and a 900 s timeout, so the hard ceiling is 90 x $2 = $180 and 22 h; typical
 cells are far below (a trivial haiku task cost $0.003 bare and $0.013 with the
 profile, 5 s vs 21 s: the profile's plugins and hooks add startup tokens and
-time on every cell). Run a 2-task, `repeats = 1` plan first to see your own
+time on every cell). A lane cell is far slower than a `claude -p` cell: with
+Qwen3.8 planning and executing on hai-texting tasks it took 19 to 36 minutes
+and $0.20 to $0.73 per cell (five cells on 2026-10-22, four of them under the
+old 8192-token Qwen cap). Run a 2-task, `repeats = 1` plan first to see your own
 per-cell numbers, then scale. Cells run serially.
 
 **What it shows and does not.** It shows whether, on tasks like your own past

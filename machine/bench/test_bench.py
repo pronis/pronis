@@ -880,6 +880,18 @@ def test_a_failing_gate_leaves_its_output_tail_in_the_row(tmp_path):
     assert out == ["ruff: 1 error\n"]
 
 
+@pytest.mark.parametrize("builds_venv", [False, True])
+def test_golden_tests_that_fail_leave_their_output_tail_in_the_row(tmp_path, builds_venv):
+    # A live cell passed its gate and failed the golden tests with both tails empty.
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
+    copy = _copy(repo, start, tmp_path)
+    if builds_venv:
+        (copy / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    out = []
+    assert not bench_run.score(copy, golden, repo, gate_output=out)[0]
+    assert len(out) == 1 and "failed" in out[0], out
+
+
 def test_the_golden_tests_are_put_back_so_a_clean_end_state_reads_clean(tmp_path):
     # The row's `tree_dirty` is read after `score`; the grader's own checkout made it always true.
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
