@@ -17,9 +17,12 @@ correction to it:
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
+
+from bridge import ENV_FILE
 
 # Merged-/usr layout (both his boxes — this one on Ubuntu, the other on Arch/
 # Omarchy — use it): the toolchain is one read-only bind and four symlinks, so
@@ -139,6 +142,12 @@ def bwrap_argv(
     if allowlist:
         # Read by the egress proxy the child is pointed at, not by bwrap.
         argv += ["--setenv", "HAI_BENCH_EGRESS_ALLOWLIST", ",".join(allowlist)]
+    if bridge is not None and env:
+        # argv is world-readable in /proc, and env carries HAI_TOKEN: the bridge's
+        # private directory hands it to the child instead (bridge.ENV_FILE).
+        # shortcut: an unbridged caller still gets --setenv; none passes a secret yet.
+        (Path(bridge[0]) / ENV_FILE).write_text(json.dumps(dict(env)), encoding="utf-8")
+        env = None
     for key, value in sorted((env or {}).items()):
         argv += ["--setenv", key, value]
     return argv + ["--", *cmd]

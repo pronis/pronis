@@ -19,6 +19,7 @@ Two halves, both stdlib, one per side of the namespace:
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import signal
 import socket
@@ -28,6 +29,10 @@ import tempfile
 import threading
 from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
+
+#: The child's environment, written by `sandbox.bwrap_argv` into the bridge's
+#: private directory because a `--setenv` value is readable in /proc by every user.
+ENV_FILE = "env"
 
 
 def _pump(src: socket.socket, dst: socket.socket) -> None:
@@ -110,7 +115,12 @@ def main(argv: Sequence[str]) -> int:
     for port in ports:
         listener = socket.create_server(("127.0.0.1", port))
         _start(listener, lambda port=port: _unix(f"{root}/{port}.sock"))
-    child = subprocess.Popen(cmd)
+    env = dict(os.environ)
+    env_file = Path(root) / ENV_FILE
+    if env_file.exists():
+        env.update(json.loads(env_file.read_text(encoding="utf-8")))
+        env_file.unlink()  # the child holds it now; nothing in the sandbox rereads it
+    child = subprocess.Popen(cmd, env=env)
     for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(signum, lambda signum, _: child.send_signal(signum))
     code = child.wait()

@@ -74,6 +74,11 @@ Measured with the real `coder.sandbox_argv` and a probe in place of omp:
 `1.1.1.1`, `:18704`, `:5600` and `:18713` raised URLError; `:18701/healthz`
 and `:8000/health` answered 200. A live `code` run (planner `ctx-local`,
 coder `local`) landed `hai-coder/20261022T212536-a4484d` with its check passing.
+A peer then found `HAI_TOKEN` in bwrap's argv as `--setenv`, readable by every
+user in `/proc` (no hidepid here) for the whole run; a bridged sandbox now gets
+its env through a file in the bridge's private directory, which the forwarder
+inside reads and deletes. A sandbox without the bridge still uses `--setenv`,
+and no such caller passes a secret.
 
 Left open for the owner: the bench install phase (D.83) needs the internet for package installs, so cutting the
 network is not available there. It reaches loopback too. A real fix needs an

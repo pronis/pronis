@@ -64,6 +64,21 @@ def test_a_bridged_sandbox_reaches_only_its_ports(tmp_path, servers):
     assert done.returncode == 7, done.stderr
 
 
+def test_a_bridged_env_reaches_the_child_but_never_the_argv(tmp_path):
+    # Every user on the box reads argv in /proc; the token must not be in it.
+    secret = "not-on-the-command-line"
+    probe = "import os, sys; sys.exit(0 if os.environ.get('HAI_TOKEN') == sys.argv[1][::-1] else 9)"
+    with port_bridge([]) as sockets:
+        argv = bwrap_argv(
+            [BRIDGE_PYTHON, "-I", "-c", probe, secret[::-1]], tmp_path,
+            env={"HAI_TOKEN": secret}, bridge=(sockets, []),
+        )
+        assert not any(secret in arg for arg in argv), argv
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        assert done.returncode == 0, done.stderr
+        assert not list(sockets.iterdir()), "the env file outlived the bridge's start"
+
+
 def test_closing_the_bridge_ends_its_threads(servers):
     before = threading.active_count()
     with port_bridge(servers):
