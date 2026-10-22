@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from plan import START, PlanError, load_plan, load_tasks, plan_rows, read_rows, task_counts
+from plan import GOLDEN, START, PlanError, load_plan, load_tasks, plan_rows, read_rows, task_counts
 
 DEFAULT_MAX_PASS = 0.34
 
@@ -39,6 +39,8 @@ def select(
             dropped[record["turn_id"]] = "start state not checked"
         elif by[START][0]:
             dropped[record["turn_id"]] = "trivial (start state passes)"
+        elif not by.get(GOLDEN, (0, 0))[0]:
+            dropped[record["turn_id"]] = "grader fails the golden patch"
         elif low[0] / low[1] > max_pass:
             dropped[record["turn_id"]] = f"saturated (cheap {low[0]}/{low[1]})"
         elif top[0] == 0:

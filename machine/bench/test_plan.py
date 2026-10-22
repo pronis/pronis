@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 import plan as plan_mod
+import run as run_mod
 import taskset as taskset_mod
 from candidate import CandidateResult
 from plan import (
@@ -28,6 +29,7 @@ from plan import (
     load_plan,
     load_tasks,
     noise_floor,
+    GOLDEN,
     START,
     plan_rows,
     read_rows,
@@ -42,7 +44,11 @@ C2 = "2026-02-01T12:00:00+00:00"
 TURN2 = "2026-02-01T13:00:00+00:00"
 C3 = "2026-02-01T14:00:00+00:00"
 # Two files, so both turns start from a state the gate rejects.
-GATE = "#!/bin/sh\ngrep -q '^42$' a.txt && grep -q '^42$' b.txt\n"
+GATE = "#!/bin/sh\nexit 0\n"
+# Each golden commit lands the test that its turn must make pass (fail-to-pass): a
+# gate alone cannot grade consecutive turns, as the next turn's start is this one's golden.
+TEST_A = "from pathlib import Path\n\n\ndef test_a():\n    assert Path('a.txt').read_text() == '42\\n'\n"
+TEST_B = TEST_A.replace("test_a", "test_b").replace("a.txt", "b.txt")
 
 
 @dataclass
@@ -95,8 +101,10 @@ def bench_fixture(tmp_path):
     (repo / "b.txt").write_text("0\n")
     _commit(repo, "start", C1)
     (repo / "a.txt").write_text("42\n")
+    (repo / "test_a.py").write_text(TEST_A)
     _commit(repo, "half of it", C2)
     (repo / "b.txt").write_text("42\n")
+    (repo / "test_b.py").write_text(TEST_B)
     _commit(repo, "the rest", C3)
 
     transcripts = tmp_path / "transcripts"
@@ -121,8 +129,8 @@ def bench_fixture(tmp_path):
 
 
 def _runs(rows):
-    """The matrix cells, without the per-task start-state rows."""
-    return [r for r in rows if r["variant"] != START]
+    """The matrix cells, without the per-task start and golden check rows."""
+    return [r for r in rows if r["variant"] not in (START, GOLDEN)]
 
 
 def _write_plan(tmp_path: Path, body: str, name: str = "plan.toml") -> Path:
@@ -434,10 +442,41 @@ def test_each_task_gets_one_start_row_and_a_resume_does_not_repeat_it(bench_fixt
     starts = [r for r in rows if r["variant"] == START]
     assert sorted((r["turn_id"], r["repeat"], r["resolved"]) for r in starts) == [
         ("turn-1", 0, False), ("turn-2", 0, False)
-    ], "the untouched start fails the gate here, and is graded once per task"
+    ], "the untouched start fails its golden test here, and is graded once per task"
+    goldens = [r for r in rows if r["variant"] == GOLDEN]
+    assert sorted((r["turn_id"], r["resolved"]) for r in goldens) == [("turn-1", True), ("turn-2", True)]
     assert len(stubs["alpha"].calls) == 4, "the start check ran no candidate"
     again = run_plan(plan, candidate_factory=_factory(stubs))
     assert len([r for r in again if r["variant"] == START]) == 2
+    assert len([r for r in again if r["variant"] == GOLDEN]) == 2
+
+
+def _every_grade(monkeypatch, passed: bool) -> None:
+    """Every state grades `passed`, the start and the golden patch included."""
+    monkeypatch.setattr(run_mod, "score", lambda repo_copy, golden_commit=None, source=None: (passed, "fail-to-pass"))
+
+
+def test_a_task_its_own_golden_patch_fails_runs_no_candidate(bench_fixture, monkeypatch):
+    """A grader the reference solution cannot pass grades every model as failing:
+    seen live, two Qwen runs (0.87 USD) on tasks whose gate could not run in a copy."""
+    _every_grade(monkeypatch, False)
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    assert sorted((r["turn_id"], r["resolved"]) for r in rows if r["variant"] == GOLDEN) == [
+        ("turn-1", False), ("turn-2", False)
+    ]
+    assert stubs["alpha"].calls == [] and stubs["beta"].calls == [] and _runs(rows) == []
+
+
+def test_a_trivial_task_runs_no_candidate(bench_fixture, monkeypatch):
+    """A start that already passes cannot flip, so its cells are not paid for."""
+    _every_grade(monkeypatch, True)
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    assert [r["resolved"] for r in rows if r["variant"] == START] == [True, True]
+    assert stubs["alpha"].calls == [] and _runs(rows) == []
 
 
 def _row(turn, variant, ok, repeat=0):
@@ -450,11 +489,22 @@ def test_a_trivial_task_is_marked_and_kept_out_of_flips_and_every_summary(bench_
         _row("turn-1", START, True), _row("turn-1", "alpha", False), _row("turn-1", "beta", True),
         _row("turn-2", START, False), _row("turn-2", "alpha", False), _row("turn-2", "beta", True),
     ]
-    assert START not in summarize(plan, rows)
+    rows += [_row("turn-1", GOLDEN, True), _row("turn-2", GOLDEN, True)]
+    assert START not in summarize(plan, rows) and GOLDEN not in summarize(plan, rows)
     text = report(plan, rows)
     section = text.split("## Per task")[1].split("## Verdict")[0]
     assert "| `turn-1` (trivial) | pass | 0/1 | 1/1 | — |" in section
     assert "| `turn-2` | fail | 0/1 | 1/1 | beta: fail→pass |" in section
     assert "| `beta` | 1 | 0 |" in section, "only the non-trivial flip is counted"
     assert "(start)" not in text.split("## Per task")[0] + section.split("## Unlocked")[1]
+    assert "(golden)" not in text.split("## Per task")[0] + section.split("## Unlocked")[1]
     assert "4 rows of an expected" in text
+
+
+def test_checks_only_grades_start_and_golden_and_runs_no_candidate(bench_fixture):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    rows = run_plan(plan, candidate_factory=_factory(stubs), checks_only=True)
+    assert stubs["alpha"].calls == [] and _runs(rows) == []
+    assert len(rows) == 4
+    assert plan_mod.check_summary(rows).splitlines()[1] == "repo: 2 / 0 / 0 / 0"

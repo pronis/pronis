@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass, field
@@ -41,7 +42,8 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Sequence
 
 from candidate import Candidate, HarnessCandidate, StubCandidate, HarnessVariant, Lane, LaneCandidate, pinned_catalogue
-from run import RESULTS, bench
+from reconstruct import reconstruct
+from run import RESULTS, bench, golden_patch
 
 #: The observables `run.py` writes beside the gate. `resolved` is not here: it
 #: is the floor, reported as a pass rate, never averaged in with the rest.
@@ -62,6 +64,13 @@ TWIN_SUFFIX = "-selfcheck"
 #: The variant name of a task's start-state check: the untouched start graded by
 #: the same grader, no candidate. A start that already passes cannot show a flip.
 START = "(start)"
+
+#: The variant name of a task's grader check: the golden patch graded the same way.
+#: A grader the reference solution fails grades every candidate as failing.
+GOLDEN = "(golden)"
+
+#: Rows that grade the task, not a candidate; kept out of every summary.
+CHECKS = (START, GOLDEN)
 
 NO_DIFFERENCE = "no difference detectable at this sample size"
 
@@ -283,7 +292,7 @@ def cell(row: Mapping[str, object]) -> tuple:
 def plan_rows(plan: Plan, rows: Iterable[Mapping]) -> list[dict]:
     """Only this plan's own rows — `results.jsonl` is shared with one-off
     `bench()` runs and with every other plan ever run against it."""
-    names = {v.name for v in plan.variants} | {START}
+    names = {v.name for v in plan.variants} | set(CHECKS)
     return [dict(r) for r in rows if r.get("plan") == plan.name and r.get("variant") in names]
 
 
@@ -304,6 +313,7 @@ def run_plan(
     file_history_root: Path | None = None,
     on_error: Callable[[Task, Variant, int, Exception], None] | None = None,
     max_cells: int | None = None,
+    checks_only: bool = False,
 ) -> list[dict]:
     """Run every missing cell of turns x variants x repeats; return this plan's
     rows, the resumed ones included.
@@ -321,12 +331,18 @@ def run_plan(
     tasks = list(tasks) if tasks is not None else load_tasks(plan.taskset, limit=plan.max_tasks)
     if not tasks:
         raise PlanError(f"{plan.taskset} holds no gradeable turns")
-    done = {cell(r) for r in read_rows(plan.results)}
+    previous = read_rows(plan.results)
+    done = {cell(r) for r in previous}
+    # turn_id -> variant -> resolved, for this plan's check rows only.
+    checks = {}
+    for r in previous:
+        if r.get("plan") == plan.name and r.get("variant") in CHECKS:
+            checks.setdefault(r.get("turn_id"), {})[r["variant"]] = bool(r.get("resolved"))
     ran = 0
 
-    def attempt(task: Task, candidate: Candidate, variant: Variant, repeat: int) -> None:
+    def attempt(task: Task, candidate: Candidate, variant: Variant, repeat: int) -> dict | None:
         try:
-            bench(
+            return bench(
                 task.transcript,
                 task.repo,
                 candidate,
@@ -342,13 +358,31 @@ def run_plan(
                 on_error(task, variant, repeat, exc)
             else:
                 print(f"cell failed: {task.turn_id} {variant.name} #{repeat}: {exc}", file=sys.stderr)
+            return None
+
+    def golden(task: Task) -> Candidate:
+        # A turn that cannot be reconstructed has no golden patch: graded as the
+        # start, it fails and the task is skipped rather than the matrix dying.
+        try:
+            found = reconstruct(task.transcript, task.repo, turn_id=task.turn_id, file_history_root=file_history_root)
+            patch = golden_patch(task.repo, found.start_sha, found.golden_commit) if found.golden_commit else ""
+        except (ValueError, subprocess.CalledProcessError):
+            patch = ""
+        return StubCandidate(patch, name=GOLDEN)
 
     for repeat in range(plan.repeats):
         for task in tasks:
-            key = (plan.name, task.turn_id, START, 0)
-            if repeat == 0 and key not in done:
-                attempt(task, StubCandidate(name=START), Variant(name=START), 0)
-                done.add(key)
+            mine = checks.setdefault(task.turn_id, {})
+            for name, make in ((START, lambda t: StubCandidate(name=START)), (GOLDEN, golden)):
+                if repeat == 0 and (plan.name, task.turn_id, name, 0) not in done:
+                    row = attempt(task, make(task), Variant(name=name), 0)
+                    done.add((plan.name, task.turn_id, name, 0))
+                    if row is not None:
+                        mine[name] = bool(row["resolved"])
+            # No candidate is paid for on a task nothing can flip: a start that
+            # already passes, or a golden patch the grader fails (or never graded).
+            if checks_only or mine.get(START, True) or not mine.get(GOLDEN, False):
+                continue
             for variant in plan.variants:
                 key = (plan.name, task.turn_id, variant.name, repeat)
                 if key in done:
@@ -398,7 +432,7 @@ class LaneSummary:
 def summarize(plan: Plan, rows: Sequence[Mapping]) -> dict[str, LaneSummary]:
     by_variant: dict[str, list[Mapping]] = {v.name: [] for v in plan.variants}
     for row in rows:
-        if row.get("variant") != START:
+        if row.get("variant") not in CHECKS:
             by_variant.setdefault(str(row.get("variant")), []).append(row)
     twins = {v.name: v.twin_of for v in plan.variants}
     summaries = {}
@@ -552,6 +586,8 @@ def per_task_section(plan: Plan, rows: Sequence[Mapping]) -> list[str]:
     counts = task_counts(rows)
     # A start state that passes makes the task trivial: nothing to flip.
     start = {t: by.pop(START)[0] > 0 for t, by in counts.items() if START in by}
+    for by in counts.values():
+        by.pop(GOLDEN, None)
     names = [v.name for v in plan.variants]
     # Each counted variant's baseline: the one it names, else the first variant.
     bases = {v.name: v.baseline or names[0] for v in plan.variants if not v.twin_of}
@@ -596,7 +632,7 @@ def per_task_section(plan: Plan, rows: Sequence[Mapping]) -> list[str]:
 
 def report(plan: Plan, rows: Sequence[Mapping]) -> str:
     start_rows = [r for r in rows if r.get("variant") == START]
-    rows = [r for r in rows if r.get("variant") != START]
+    rows = [r for r in rows if r.get("variant") not in CHECKS]
     summaries = summarize(plan, rows)
     floor = noise_floor(plan, summaries)
     seen_turns = {r.get("turn_id") for r in rows}
@@ -644,6 +680,28 @@ def report(plan: Plan, rows: Sequence[Mapping]) -> str:
     return "\n".join(out)
 
 
+def check_summary(rows: Iterable[Mapping]) -> str:
+    """How many tasks each check leaves gradeable, per repo."""
+    by: dict[str, dict[str, dict[str, bool]]] = {}
+    for r in rows:
+        if r.get("variant") in CHECKS:
+            by.setdefault(str(r.get("repo")), {}).setdefault(str(r.get("turn_id")), {})[r["variant"]] = bool(r.get("resolved"))
+    lines = ["repo: gradeable / trivial / golden fails / not checked"]
+    for repo, tasks in sorted(by.items()):
+        tally = [0, 0, 0, 0]
+        for checks in tasks.values():
+            if START not in checks or GOLDEN not in checks:
+                tally[3] += 1
+            elif checks[START]:
+                tally[1] += 1
+            elif not checks[GOLDEN]:
+                tally[2] += 1
+            else:
+                tally[0] += 1
+        lines.append(f"{Path(repo).name}: " + " / ".join(map(str, tally)))
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("plan", type=Path, help="the plan TOML")
@@ -652,13 +710,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="re-render the report from results.jsonl without running any cell",
     )
+    ap.add_argument(
+        "--checks-only",
+        action="store_true",
+        help="grade each task's start state and golden patch, run no model, and say which tasks can count",
+    )
     args = ap.parse_args(argv)
     try:
         plan = load_plan(args.plan)
     except PlanError as exc:
         print(f"bad plan: {exc}", file=sys.stderr)
         return 2
-    rows = plan_rows(plan, read_rows(plan.results)) if args.report_only else run_plan(plan)
+    rows = plan_rows(plan, read_rows(plan.results)) if args.report_only else run_plan(plan, checks_only=args.checks_only)
+    if args.checks_only:
+        print(check_summary(rows))
+        return 0
     plan.report.parent.mkdir(parents=True, exist_ok=True)
     plan.report.write_text(report(plan, rows))
     print(f"{len(rows)} rows -> {plan.results}\nreport -> {plan.report}")

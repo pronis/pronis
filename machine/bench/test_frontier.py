@@ -1,5 +1,6 @@
 """Frontier selection over fixture rows: one saturated, one impossible, one
-frontier, one unrun task. No model runs; rows are written by hand."""
+frontier, one unrun, one trivial, one unchecked and one ungradeable task. No
+model runs; rows are written by hand."""
 
 from __future__ import annotations
 
@@ -36,7 +37,10 @@ def _rows(turn, variant, results):
 def _setup(tmp_path):
     (tmp_path / "plan.toml").write_text(PLAN)
     (tmp_path / "taskset.json").write_text(
-        json.dumps({"kept": [_record(t) for t in ("sat", "imp", "front", "unrun", "triv", "nostart")], "rejected": {"x": 1}})
+        json.dumps({
+            "kept": [_record(t) for t in ("sat", "imp", "front", "unrun", "triv", "nostart", "badgrader")],
+            "rejected": {"x": 1},
+        })
     )
     rows = (
         _rows("sat", "cheap", [True, True, False]) + _rows("sat", "opus", [True])
@@ -47,6 +51,9 @@ def _setup(tmp_path):
         + _rows("nostart", "cheap", [False] * 3) + _rows("nostart", "opus", [True])
         + [r for t in ("sat", "imp", "front", "unrun") for r in _rows(t, "(start)", [False])]
         + _rows("triv", "(start)", [True])
+        + _rows("badgrader", "cheap", [False] * 3) + _rows("badgrader", "opus", [False])
+        + _rows("badgrader", "(start)", [False]) + _rows("badgrader", "(golden)", [False])
+        + [r for t in ("sat", "imp", "front", "unrun", "triv") for r in _rows(t, "(golden)", [True])]
     )
     (tmp_path / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     return tmp_path / "plan.toml"
@@ -65,6 +72,7 @@ def test_only_frontier_tasks_survive_and_every_drop_has_a_reason(tmp_path, capsy
     assert "dropped unrun: not run on both" in err
     assert "dropped triv: trivial (start state passes)" in err
     assert "dropped nostart: start state not checked" in err
+    assert "dropped badgrader: grader fails the golden patch" in err
 
 
 def test_the_threshold_decides_what_is_saturated(tmp_path):

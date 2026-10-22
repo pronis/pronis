@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -118,6 +119,8 @@ def score(
         tests = [p for p in _changed_files(repo_copy, golden_commit) if "test" in Path(p).name and p.endswith(".py")]
     grader = "fail-to-pass" if tests else "gate-only"
     gate = repo_copy / GATE
+    if source:
+        _link_siblings(Path(source), repo_copy)
     if gate.is_file():
         if subprocess.run([str(gate)], cwd=repo_copy, capture_output=True, text=True).returncode != 0:
             return False, grader
@@ -127,10 +130,26 @@ def score(
         return True, grader
     # SWE-bench's shape: the reference *tests* land on the candidate's end state.
     _git(repo_copy, "checkout", golden_commit, "--", *tests, check=False)
-    venv = Path(source) / ".venv/bin/python" if source else None
-    python = str(venv) if venv and venv.exists() else sys.executable
-    done = subprocess.run([python, "-m", "pytest", "-q", *tests], cwd=repo_copy, capture_output=True, text=True)
+    # The gate's `uv sync` builds the copy its own venv; the source's holds the source
+    # installed editable, so its `src/` would shadow the candidate's without PYTHONPATH.
+    venvs = [repo_copy / ".venv/bin/python"] + ([Path(source) / ".venv/bin/python"] if source else [])
+    python = next((str(v) for v in venvs if v.exists()), sys.executable)
+    env = dict(os.environ)
+    if (repo_copy / "src").is_dir():
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo_copy / "src"), env.get("PYTHONPATH")]))
+    done = subprocess.run(
+        [python, "-m", "pytest", "-q", *tests], cwd=repo_copy, capture_output=True, text=True, env=env
+    )
     return done.returncode == 0, grader
+
+
+def _link_siblings(source: Path, repo_copy: Path) -> None:
+    """A gate may reach a path dependency beside its repo (`../EvolveJarvis` in a
+    sidecar's uv.lock); the copy's parent gets a link to each of the source's siblings."""
+    for sibling in Path(source).resolve().parent.iterdir():
+        link = repo_copy.parent / sibling.name
+        if sibling.name != Path(source).resolve().name and not link.exists() and not link.is_symlink():
+            link.symlink_to(sibling)
 
 
 def append_row(row: dict, results: Path = RESULTS) -> dict:

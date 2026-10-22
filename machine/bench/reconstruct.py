@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -113,9 +114,12 @@ def safe_tracking_path(base: Path, tracking_path: str) -> Path:
 
 
 def collect_overlay(
-    turn: Turn, *, file_history_root: Path | None = None
+    turn: Turn, *, file_history_root: Path | None = None, since: str | None = None
 ) -> tuple[dict[str, bytes], str]:
     """`trackingPath -> content` for every backup made before `turn`, plus fidelity.
+
+    A backup older than `since` (the start commit's time) is skipped: it is the file
+    before an edit that commit already holds, and laying it on would revert it.
 
     Backups are read from the UNSANDBOXED caller's `~/.claude/file-history` (or
     `file_history_root` in tests) — never mounted into any sandbox built later.
@@ -129,7 +133,8 @@ def collect_overlay(
     for record in records:
         if record.get("type") != "file-history-delta":
             continue
-        if record.get("timestamp", "") >= turn.timestamp:
+        when = record.get("timestamp")
+        if not when or _instant(when) >= _instant(turn.timestamp) or (since and _instant(when) < _instant(since)):
             continue
         tracking_path = record.get("trackingPath")
         if tracking_path:
@@ -160,10 +165,46 @@ def reconstruct_turn(
     # rev-list is newest-first, so the *earliest* commit after the turn is last.
     after = _git(repo, "rev-list", f"--since={turn.timestamp}", branch).splitlines()
     golden = after[-1].strip() if after else None
-    overlay, fidelity = collect_overlay(turn, file_history_root=file_history_root)
+    since = _git(repo, "show", "-s", "--format=%cI", start)
+    overlay, fidelity = collect_overlay(turn, file_history_root=file_history_root, since=since)
     return Reconstructed(
-        start_sha=start, prompt=turn.prompt, golden_commit=golden, overlay=overlay, fidelity=fidelity
+        start_sha=start, prompt=turn.prompt, golden_commit=golden,
+        overlay=_under_repo(overlay, _launch_cwd(turn.transcript) or turn.cwd, repo), fidelity=fidelity,
     )
+
+
+def _instant(stamp: str) -> datetime:
+    """Transcripts write `…Z`, git writes `…+02:00`: compared as strings they disagree."""
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def _launch_cwd(transcript: Path) -> str:
+    """The cwd the session started in: the first record carrying one."""
+    with Path(transcript).open() as fh:
+        for line in fh:
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(record, dict) and record.get("cwd"):
+                return record["cwd"]
+    return ""
+
+
+def _under_repo(overlay: dict[str, bytes], cwd: str, repo: Path) -> dict[str, bytes]:
+    """A tracking path is relative to the session's launch cwd, not the turn's, and can
+    sit above `repo` (a hai-os session that later cds into a sidecar): keep the files
+    inside `repo`, keyed relative to it."""
+    if not cwd:
+        return overlay
+    root = Path(repo).resolve()
+    kept: dict[str, bytes] = {}
+    for tracking_path, content in overlay.items():
+        try:
+            kept[str((Path(cwd) / tracking_path).resolve().relative_to(root))] = content
+        except ValueError:
+            continue
+    return kept
 
 
 def reconstruct(

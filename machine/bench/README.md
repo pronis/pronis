@@ -124,12 +124,15 @@ tasks with the setup and with nothing, same model.
    `EvolveJarvis/.venv/bin/python machine/bench/frontier.py calibration.toml --cheap bare --ceiling opus --out frontier.json`.
    It keeps tasks the cheap lane passes in at most `--max-pass` of its runs
    (default 0.34) and the ceiling passed at least once, and prints every dropped
-   task with its reason (trivial, start state not checked, saturated, ceiling
-   failed, or not run on both). A task is trivial when its untouched start state
-   already passes the grader: a candidate that changes nothing would score as
-   solved, so the task can never show what a setup unlocks. `plan.py` checks
-   this itself, once per task before its cells, with no model call, and stores
-   the result as a row named `(start)`. Point
+   task with its reason (trivial, start state not checked, grader fails the
+   golden patch, saturated, ceiling failed, or not run on both). A task is
+   trivial when its untouched start state already passes the grader: a candidate
+   that changes nothing would score as solved, so the task can never show what a
+   setup unlocks. A task is ungradeable when the golden patch itself fails the
+   grader: every candidate would fail it whatever it did. `plan.py` checks both
+   itself, once per task before its cells, with no model call, and stores the
+   results as rows named `(start)` and `(golden)`; a task that is trivial or
+   ungradeable gets no model cell at all, so it costs nothing. Point
    the real plan's `taskset` at `frontier.json` and run it as in step 4.
    `report.md` then has a "Per task" table (the start state's pass or fail, passes
    out of runs per variant, and which tasks flipped against the first variant),
@@ -142,9 +145,13 @@ A run is graded on the end state of the repo copy. Where the golden commit (the
 commit the original session ended in) changed test files, the grade is
 fail-to-pass, as in SWE-bench: those test files are checked out onto the
 candidate's end state and must pass, and the repo's `.conductor-check` gate must
-pass too, so a fix that breaks something else does not count. The tests run with
-the source repo's `.venv/bin/python` if it exists, else the bench's own
-interpreter. A gate alone is not a grade: the start state of a past turn
+pass too, so a fix that breaks something else does not count. The copy's
+parent holds a link to each of the source repo's siblings, because a sidecar's
+gate builds a path dependency next to it (`../EvolveJarvis`). The tests run with
+the copy's `.venv/bin/python` (which the gate's `uv sync` builds), else the
+source repo's, else the bench's own interpreter, with the copy's `src/` first on
+`PYTHONPATH`: the source's venv holds the source installed editable, which would
+otherwise test the source's code instead of the candidate's. A gate alone is not a grade: the start state of a past turn
 normally already passes the whole suite, so a candidate that did nothing would
 be marked solved. Only when the golden commit changed no test file does the
 grade fall back to the gate alone. Each row records which one applied in its

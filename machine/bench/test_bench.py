@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -265,6 +266,20 @@ def test_an_exact_overlay_recovers_uncommitted_state(tmp_path):
     assert (copy / "answer.txt").read_text() == "ANSWER=uncommitted\n"
 
 
+def test_a_backup_older_than_the_start_commit_is_not_laid_on_it(tmp_path):
+    """The backup is the file before an edit; once a commit holds that edit, laying the
+    backup on the start state reverts committed work (seen live on hai-texting)."""
+    history_root = tmp_path / "file-history"
+    session_dir = history_root / "sess-hist"
+    session_dir.mkdir(parents=True)
+    (session_dir / "old@v1").write_text("ANSWER=before-the-commit\n")
+    repo, start, turn = _history_turn(
+        tmp_path, delta_records=[_delta("answer.txt", "old@v1", "2026-01-01T09:59:00Z")]
+    )
+    plan = reconstruct_turn(turn, repo, file_history_root=history_root)
+    assert plan.overlay == {}
+
+
 def test_a_missing_backup_file_degrades_to_partial_and_still_runs(tmp_path):
     history_root = tmp_path / "file-history"  # no session dir created — the backup is "gone"
     repo, start, turn = _history_turn(
@@ -285,6 +300,27 @@ def test_no_file_history_records_is_sha_only_and_unchanged(tmp_path):
     assert plan.overlay == {}
     copy = bench_run.checkout(repo, plan.start_sha, tmp_path / "copy", plan.overlay)
     assert (copy / "answer.txt").read_text() == "ANSWER=0\n"
+
+
+def test_a_session_started_above_the_repo_overlays_only_its_files_relative_to_it(tmp_path):
+    """A session launched in hai-os that later cds into a sidecar tracks
+    `hai-texting/src/x.py`, relative to where it started, not to the turn's cwd;
+    laid on the sidecar's copy unmapped it lands at `hai-texting/hai-texting/…`."""
+    history_root = tmp_path / "file-history"
+    session_dir = history_root / "sess-hist"
+    session_dir.mkdir(parents=True)
+    (session_dir / "a@v1").write_text("ANSWER=uncommitted\n")
+    (session_dir / "b@v1").write_text("elsewhere\n")
+    repo, start, turn = _history_turn(
+        tmp_path,
+        delta_records=[
+            {"type": "system", "cwd": str(tmp_path)},
+            _delta("repo/answer.txt", "a@v1", C1_TIME),
+            _delta("other/x.txt", "b@v1", C1_TIME),
+        ],
+    )
+    plan = reconstruct_turn(turn, repo, file_history_root=history_root)
+    assert plan.overlay == {"answer.txt": b"ANSWER=uncommitted\n"}
 
 
 @pytest.mark.parametrize("bad_path", ["../evil.txt", "a/../../evil.txt", "/etc/passwd"])
@@ -588,3 +624,39 @@ def test_the_row_records_which_grader_applied(fixture, tmp_path):
         fixture["transcript"], fixture["repo"], StubCandidate(), turn_id="turn-1", results=tmp_path / "r.jsonl"
     )
     assert row["grader"] == "gate-only"
+
+
+def test_the_gate_finds_the_siblings_the_source_repo_sits_beside(tmp_path):
+    """A sidecar's gate resolves `../EvolveJarvis`; a copy in a temp dir has no such
+    sibling, and every candidate (the golden patch too) failed on it."""
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "dep").mkdir()
+    (root / "dep" / "marker").write_text("x\n")
+    repo, start, golden = _mini_repo(root, gate="#!/bin/sh\ntest -f ../dep/marker\n")
+    copy = bench_run.checkout(repo, start, tmp_path / "work" / "copy")
+    (copy / "calc.py").write_text("def f():\n    return 1\n")
+    assert bench_run.score(copy, golden, repo) == (True, "fail-to-pass")
+
+
+def test_the_golden_tests_import_the_candidates_code_not_the_sources(tmp_path):
+    """The source's `.venv` holds the source installed editable, so its `src/` is on
+    the path; the copy's `src/` must come first or the grade tests the owner's tree."""
+    repo = tmp_path / "pkg"
+    (repo / "src").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True, capture_output=True)
+    gate = repo / ".conductor-check"
+    gate.write_text("#!/bin/sh\nexit 0\n")
+    gate.chmod(0o755)
+    (repo / "src" / "calc.py").write_text("def f():\n    return 0\n")
+    start = _commit(repo, "start", C1_TIME)
+    (repo / "src" / "calc.py").write_text("def f():\n    return 1\n")
+    (repo / "test_calc.py").write_text("from calc import f\n\n\ndef test_f():\n    assert f() == 1\n")
+    golden = _commit(repo, "golden", C2_TIME)
+    # The source's tree is at golden, so its own src/ passes: only the copy's may count.
+    venv_python = repo / ".venv" / "bin" / "python"
+    venv_python.parent.mkdir(parents=True)
+    venv_python.write_text(f'#!/bin/sh\nPYTHONPATH="$PYTHONPATH:{repo}/src" exec {sys.executable} "$@"\n')
+    venv_python.chmod(0o755)
+    copy = bench_run.checkout(repo, start, tmp_path / "work" / "copy")
+    assert bench_run.score(copy, golden, repo) == (False, "fail-to-pass")
