@@ -125,11 +125,6 @@ remote_size() {
     | sed -n 's/^[Xx]-[Ll]inked-[Ss]ize: //p;s/^[Cc]ontent-[Ll]ength: //p' \
     | sort -n | tail -1
 }
-# LC_ALL=C on the awk, not the script: awk's printf takes its decimal point from
-# the locale, so a box with LC_NUMERIC=nl_BE (or any other comma locale) printed
-# "609,8 MB" and every size this script reports read wrong to anything parsing
-# it. Scoped to the one command that formats a number, so the script's own UTF-8
-# output is left in the owner's locale.
 # $1 file, $2 expected sha256 (empty = none known). A mismatch deletes the file:
 # a poisoned GGUF left on disk would be served by the next unit start.
 verify_sha() {
@@ -144,6 +139,11 @@ verify_sha() {
   fi
   note "sha256 verified"
 }
+# LC_ALL=C on the awk, not the script: awk's printf takes its decimal point from
+# the locale, so a box with LC_NUMERIC=nl_BE (or any other comma locale) printed
+# "609,8 MB" and every size this script reports read wrong to anything parsing
+# it. Scoped to the one command that formats a number, so the script's own UTF-8
+# output is left in the owner's locale.
 mb() { [ -n "${1:-}" ] && echo "$1" | LC_ALL=C awk '{printf "%.1f MB", $1/1048576}' || echo "unknown"; }
 
 echo "hai-model-backend: binary -> $BIN"
