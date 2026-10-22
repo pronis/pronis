@@ -1,0 +1,69 @@
+# A benchmark that shows what the setup unlocks
+
+Started 2026-10-22. Follows `2026-10-22-collaborator-setup-and-setup-benchmark.md`.
+
+The owner's question: what is the setup (skills, memoryfield, ENGINEERING.md) worth,
+measured as tasks a cheap configuration could not do before and can do with it,
+including a lane where Qwen3.8 both plans and executes.
+
+## Why the current harnesses cannot answer it
+
+- The ledger fixture saturates: every arm scores 21/21, so nothing can flip.
+- `machine/bench/plan.py` reports one pass rate per variant; a task that flips from
+  fail to pass is averaged away.
+- `plan.py` runs `claude -p` only; the coding lane (where Qwen3.8 runs) is not a variant.
+- The lane refuses an omp tier as planner (`Catalogue.pin`, `run_tier`): omp could not be
+  held read-only. Running Qwen inside Claude Code instead was rejected by the owner
+  (2026-10-22): the harness is too context-hungry for it.
+
+## Method
+
+1. Candidate tasks from real transcripts (`taskset.py`).
+2. Calibration: the cheap configuration without the setup, 3 repeats, and Opus alone once
+   as the ceiling. Keep the frontier: tasks the cheap run mostly fails and the ceiling
+   passes. Saturated and impossible tasks (and broken graders) drop out.
+3. On the frontier set, with and without the setup, 3 repeats: Opus plans and Qwen
+   executes; Qwen plans and executes.
+4. Report per task which flipped, and cost per solved task.
+
+## Chunks
+
+### 1. omp can run read-only (hai-os: `background/coder.py`, `machine/bench/sandbox.py`)
+
+- `bwrap_argv` takes `repo_read_only`; the repo is then `--ro-bind`.
+- A read-only omp run gets `read,glob,grep` instead of `OMP_TOOLS`, and the read-only
+  mount: two fences, the whitelist and the kernel.
+- `run_tier` and `Catalogue.pin` stop refusing an omp planner or judge.
+- Done-check: unit tests on the argv; a live run on `openrouter-selfhost` asked to write
+  a file leaves the repo untouched; a goal planned with `--planner openrouter-selfhost`
+  yields a parsed plan.
+
+### 2. Per-task flips and cost per solve in the report (`machine/bench/plan.py`)
+
+- A table task by variant: passes out of runs; a column marking tasks that flipped
+  relative to the first variant (the baseline).
+- Cost per solved task per variant.
+- Done-check: test on fixture rows with a known flip; existing tests pass.
+
+### 3. Frontier selection (`machine/bench/frontier.py`, new)
+
+- Reads a calibration plan's results, writes the frontier task set (cheap pass rate at
+  or under a threshold, ceiling passed), and names what it dropped and why.
+- Done-check: test on fixture rows covering saturated, impossible and frontier tasks.
+
+### 4. The lane as a bench variant (`machine/bench/candidate.py`, `plan.py`, README)
+
+- A variant with a `lane` table (`planner`, `coder`, `setup = true|false`) runs
+  `coder.orchestrate` on the task's repo copy with the catalogue pinned; `setup = false`
+  offers no skills and no memory hits.
+- Graded by the plan's existing gate; cost from the steps.
+- Done-check: unit tests with a fake runner; one live two-task run, Qwen planning and
+  executing, end to end.
+
+Chunks 1 and 2+3 touch disjoint files and run in parallel; 4 starts after both.
+
+## Not in scope
+
+- Qwen inside Claude Code (rejected above).
+- Running the full frontier measurement here: that is the collaborator's run, with the
+  README runbook.
