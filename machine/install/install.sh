@@ -281,15 +281,24 @@ for entry in $REPO_LIST; do
   if [ "$DRY" = 0 ] && [ ! -f "$dir/pyproject.toml" ]; then
     fail "$dir has no pyproject.toml — step 2 did not produce a checkout"
   fi
-  run "cd $dir && $UV sync --locked --python $PYTHON_PIN $(extras_for "$name")"
-  # The sync removes everything uv.lock does not name, this extension included
-  # (it vanished that way on 2026-09-27). --no-sync: a plain `uv run` would
-  # re-sync without the extras above and drop pytest.
+  # An exact sync removes everything uv.lock does not name, the engine's Rust
+  # extension included (it vanished that way on 2026-09-27), and forced a
+  # release rebuild on every run; --inexact keeps it, as git_sync's sync does.
+  inexact=""; [ "$name" = EvolveJarvis ] && inexact="--inexact"
+  run "cd $dir && $UV sync --locked${inexact:+ $inexact} --python $PYTHON_PIN $(extras_for "$name")"
+  # Built only when missing or older than the checked-out rust/ (the stamp git_sync
+  # reads too). --no-sync: a plain `uv run` would re-sync without the extras above
+  # and drop pytest.
   if [ "$name" = EvolveJarvis ]; then
-    run "cd $dir && PATH=$CARGO_BIN:\$PATH $UV run --no-sync maturin develop --release -m rust/crates/openjarvis-python/Cargo.toml"
-    # git_sync rebuilds whenever this stamp differs from the checked-out rust/;
-    # without one it rebuilds once more, so failing to write it is harmless.
-    run "git -C $dir rev-parse HEAD:rust > $dir/.venv/.hai-rust-build 2>/dev/null || true"
+    tree="$(git -C "$dir" rev-parse HEAD:rust 2>/dev/null || true)"
+    if [ -n "$tree" ] && [ "$tree" = "$(cat "$dir/.venv/.hai-rust-build" 2>/dev/null)" ] \
+       && ls -d "$dir"/.venv/lib/python*/site-packages/openjarvis_rust >/dev/null 2>&1; then
+      note "openjarvis_rust is current with rust/ — not rebuilt"
+    else
+      run "cd $dir && PATH=$CARGO_BIN:\$PATH $UV run --no-sync maturin develop --release -m rust/crates/openjarvis-python/Cargo.toml"
+      # Without a stamp the next run rebuilds once more, so failing to write it is harmless.
+      run "git -C $dir rev-parse HEAD:rust > $dir/.venv/.hai-rust-build 2>/dev/null || true"
+    fi
   fi
 done
 

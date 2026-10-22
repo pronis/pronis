@@ -5,6 +5,7 @@ security_toml, never a shell-side copy of the table.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -68,7 +69,7 @@ def test_missing_cairo_headers_fail_in_step_1_with_the_apt_line(tmp_path: Path) 
 def _dry_run(tmp_path: Path, path: str) -> subprocess.CompletedProcess:
     home = tmp_path / "home"
     home.mkdir()
-    env = dict(os.environ, PATH=path, HOME=str(home))
+    env = dict(os.environ, PATH=path, HOME=str(home), HAI_REPOS=str(tmp_path / "repos"))
     for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
         env.pop(key, None)
     return subprocess.run(
@@ -92,6 +93,39 @@ def test_the_rust_memory_extension_is_rebuilt_after_every_engine_sync(tmp_path: 
     assert "maturin develop --release -m rust/crates/openjarvis-python/Cargo.toml" in build
     assert "run --no-sync" in build  # a plain `uv run` re-syncs and drops the extras
     assert f"PATH={bin_dir}:" in build
+
+
+def test_a_current_rust_extension_is_not_rebuilt(tmp_path: Path) -> None:
+    """Every install recompiled 140+ crates (2026-10-22) though rust/ had not
+    changed; a build matching the stamp is kept, a stale one rebuilt."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    cargo = bin_dir / "cargo"
+    cargo.write_text("#!/bin/sh\necho cargo 1.94.1\n")
+    cargo.chmod(0o755)
+    engine = tmp_path / "repos" / "EvolveJarvis"
+    (engine / "rust").mkdir(parents=True)
+    (engine / "rust" / "lib.rs").write_text("")
+    git = ["git", "-C", str(engine), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(engine)], check=True)
+    subprocess.run([*git, "add", "rust"], check=True)
+    subprocess.run([*git, "commit", "-qm", "rust"], check=True)
+    tree = subprocess.run([*git, "rev-parse", "HEAD:rust"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+    venv = engine / ".venv"
+    (venv / "lib" / "python3.12" / "site-packages" / "openjarvis_rust").mkdir(parents=True)
+    (venv / ".hai-rust-build").write_text(tree + "\n")
+
+    def maturin_lines() -> list[str]:
+        result = _dry_run(tmp_path, f"{bin_dir}:{os.environ['PATH']}")
+        assert result.returncode == 0, result.stderr
+        assert "EvolveJarvis" in result.stdout and "sync --locked" in result.stdout
+        return [l for l in result.stdout.splitlines() if "maturin develop" in l]
+
+    assert maturin_lines() == []
+    shutil.rmtree(tmp_path / "home")
+    (venv / ".hai-rust-build").write_text("0" * 40 + "\n")
+    assert len(maturin_lines()) == 1
 
 
 def test_missing_cargo_fails_in_step_1_with_the_rustup_line(tmp_path: Path) -> None:
