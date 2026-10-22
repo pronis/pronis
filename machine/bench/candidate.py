@@ -28,6 +28,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -385,13 +387,16 @@ class LaneCandidate:
     the end state in `run.score`, identically for every candidate.
 
     `turns` counts the lane's agent steps (planning, attempts, clean-up), not model
-    turns; `cost_usd` is the sum of the steps' own cost, which for an omp tier is its
-    estimate (hai-context's ledger holds the real figure)."""
+    turns. `cost_usd` is what hai-context's ledger says this month's spend grew by
+    during the cell, plus the `claude` tiers' own figure (the ledger never sees
+    them): an omp tier's own estimate overstated the ledger by about half in a live
+    run (2026-10-22). With no ledger answer it falls back to the lane's estimate."""
 
     lane: Lane
     label: str = "lane"
     max_time_s: int | None = None
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run
+    spent: Callable[[], float | None] = field(default=lambda: ledger_spent())
 
     @property
     def name(self) -> str:
@@ -406,6 +411,7 @@ class LaneCandidate:
             coder.commit(repo_copy, "bench: start state")
         cell.mkdir(parents=True, exist_ok=True)
         kwargs = {} if self.max_time_s is None else {"max_time_s": self.max_time_s}
+        before = self.spent()
         try:
             with lane_environment(cell, setup=self.lane.setup):
                 result = coder.orchestrate(
@@ -417,4 +423,28 @@ class LaneCandidate:
             coder.git(repo_copy, "reset", "-q", "--soft", start)
         (cell / "result.json").write_text(json.dumps(result.as_dict(), indent=2))
         steps = len(result.planning) + sum(len(t.attempts) for t in result.tasks) + bool(result.cleanup)
-        return CandidateResult(cost_usd=result.cost_usd, turns=steps, stdout=result.reason)
+        after = self.spent()
+        # shortcut: anything else spending through hai-context during the cell (a dream
+        # tick) is counted too; a per-cell session key would separate it if that matters.
+        if before is None or after is None or after < before:
+            print(f"bench: {self.name}: no ledger figure, using the lane's own estimate", file=sys.stderr)
+            cost = result.cost_usd
+        else:
+            cost = after - before + result.unfenced_cost_usd
+        return CandidateResult(cost_usd=cost, turns=steps, stdout=result.reason)
+
+
+LEDGER_URL = "http://127.0.0.1:18701/v1/cloud/ledger"
+
+
+def ledger_spent() -> float | None:
+    """This month's spend in hai-context's ledger, or None when it does not answer."""
+    token = os.environ.get("HAI_TOKEN")
+    if not token:
+        return None
+    request = urllib.request.Request(LEDGER_URL, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return float(json.load(answer)["spent_this_month_usd"])
+    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError):
+        return None

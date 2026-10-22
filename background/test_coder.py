@@ -936,6 +936,8 @@ def test_each_task_is_its_own_agent_its_own_commit_then_a_cleanup(tmp_path: Path
     second = [c for c in runner.calls if c[0] == "task"]
     assert len(second) == 2
     assert result.cost_usd == pytest.approx(0.6)
+    # Every tier here is `claude`, which hai-context's ledger never sees.
+    assert result.unfenced_cost_usd == pytest.approx(0.6)
     assert (tmp_path / "s" / "plan.json").exists()
 
 

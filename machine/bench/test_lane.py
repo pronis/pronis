@@ -89,7 +89,9 @@ def test_a_lane_cell_pins_the_tiers_isolates_the_ledgers_and_keeps_runs_real(rep
     monkeypatch.setattr(coder, "orchestrate", _fake(seen))
     real_runs = coder.RUNS
     sentinel = object()
-    result = LaneCandidate(Lane("opus", "openrouter-selfhost", True), "v", runner=sentinel).run(repo, "the goal")
+    result = LaneCandidate(
+        Lane("opus", "openrouter-selfhost", True), "v", runner=sentinel, spent=lambda: None
+    ).run(repo, "the goal")
 
     cat = seen["catalogue"]
     assert (cat.planner, cat.pinned, cat.skills.control_every) == ("opus", "openrouter-selfhost", 0)
@@ -153,3 +155,26 @@ def test_the_self_comparison_twin_of_a_lane_variant_runs_the_lane_too(tmp_path):
     first, twin = load_plan(tmp_path / "twin.toml").variants
     assert twin.twin_of == "v" and twin.lane == first.lane == Lane("", "sonnet", True)
     assert isinstance(harness_candidate(twin), LaneCandidate)
+
+
+def test_a_lane_cell_costs_what_the_ledger_grew_by_not_the_lanes_estimate(repo, monkeypatch):
+    monkeypatch.setattr(coder, "orchestrate", _fake({}))
+    readings = iter([10.25, 11.0])
+    result = LaneCandidate(Lane(coder="sonnet"), spent=lambda: next(readings)).run(repo, "g")
+    assert result.cost_usd == 0.75
+
+
+def test_the_claude_tiers_the_ledger_never_sees_are_added_to_it(repo, monkeypatch):
+    def orchestrate(goal, **_):
+        return coder.OrchestraResult(cost_usd=2.0, unfenced_cost_usd=0.5, planning=[{}])
+
+    monkeypatch.setattr(coder, "orchestrate", orchestrate)
+    readings = iter([1.0, 1.25])
+    assert LaneCandidate(Lane(coder="sonnet"), spent=lambda: next(readings)).run(repo, "g").cost_usd == 0.75
+
+
+def test_with_no_ledger_answer_a_lane_cell_falls_back_to_its_estimate(repo, monkeypatch, capsys):
+    monkeypatch.setattr(coder, "orchestrate", _fake({}))
+    monkeypatch.delenv("HAI_TOKEN", raising=False)
+    assert LaneCandidate(Lane(coder="sonnet")).run(repo, "g").cost_usd == 1.5
+    assert "no ledger figure" in capsys.readouterr().err
