@@ -121,3 +121,24 @@ skill and control rows in the usage ledger.
 - Giving the collaborator write access to Forgejo (owner's call; without it his
   pages stay on his box).
 - The owner's personal skills and hooks (anneal, Syncthing, vault, host notes).
+
+## Status (2026-10-22)
+
+All five chunks landed and were verified: hai-memoryfield 8491124 and 57972fe
+(shipped setup, profile installer), hai-os c40c06a (SOUL and USER defaults),
+4f66a69 with hai-context e1ddca7 (the lane reads the profile, install seeds),
+34e4e2f (bench variants take a whole profile).
+
+Open:
+- The ledger lane run on 2026-10-22 (Opus plan, Qwen3.8 executor, 21/21,
+  0.39 USD, 385 s) chose no skill for either task, so no control ran: it
+  measures nothing about the setup. A plan.py run on a task set built from
+  real transcripts is the measurement.
+- In that run the Sonnet cleanup step's every Bash call failed with
+  `apply-seccomp: write /proc/self/setgroups ... Permission denied` (launched
+  through systemd-run); not investigated.
+- The executor's instruction names `EvolveJarvis/.venv/bin/python`, which is
+  not inside its sandbox.
+- marketplace.json still lists lua-lsp, which the owner disabled; refresh.py.
+- Whether hai-context grows an Anthropic Messages route, so Claude Code can
+  drive Qwen inside plan.py: the owner's call.
