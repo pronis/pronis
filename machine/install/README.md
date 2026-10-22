@@ -132,6 +132,23 @@ tokens/second against the CPU build's 38, and generation runs at 29 against
 3.5 — which is the difference between a coding agent that answers in half a
 minute and one that takes eleven.
 
+## Companion apps — `companions.sh`
+
+```sh
+machine/install/companions.py choose activitywatch,syncthing   # what the setup card's ticks store
+machine/install/companions.sh --dry-run   # what would be downloaded, change nothing
+machine/install/companions.sh             # install what is ticked and missing
+```
+
+The side apps HAI OS works with, each optional: ActivityWatch 0.14.1 with
+aw-awatcher (aw-sync ships inside it, D.93), Syncthing, Obsidian as an AppImage,
+and Sunshine and Tailscale, which need root and so are printed as commands for you
+to run. `companions.py` holds the one table of pins; every download is checked
+against its sha256 before anything unpacks, an app already on the box is left
+alone, and unticking never uninstalls. The cockpit's setup card asks once and
+starts this script in a terminal tab when you save. Not run by `install.sh`, for the
+same reason as the model backend: a download is a decision (D.94).
+
 ## Is this box installed? — `setup_state.py`
 
 ```sh

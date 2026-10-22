@@ -4955,3 +4955,36 @@ is written every few seconds and Syncthing can copy it torn. A consistent
 needed SQL against aw-server's undocumented schema. **Who:** the owner, 2026-10-22:
 two databases synced through Syncthing and combined in the interface; aw-sync
 chosen over the snapshot.
+
+## D.94 — The setup card offers the apps HAI OS works with; sudo ones are printed
+
+**Date:** 2026-10-22 · **Files:** `machine/install/companions.py`,
+`machine/install/companions.sh`, `machine/install/setup_state.py` (`_companions`),
+`hai-surface/src/hai_surface/setup.py` (`choose_companions`), `hai-surface/cockpit/app.js`,
+`hai-surface/terminals.toml` · **Plan:** `docs/plans/2026-10-22-companions.md`
+
+**What changed.** HAI OS leans on side apps that were installed by hand on each box:
+ActivityWatch (with aw-awatcher and aw-sync, D.93), Syncthing, Obsidian, Sunshine and
+Tailscale. The setup card now offers them as ticks, the way it offers engine keys.
+The ticked ids live in `~/.config/hai/companions`; `companions.sh`, started in a
+terminal tab when the owner saves, installs each ticked app that is missing under
+`$HOME` from a pinned release whose sha256 is checked before anything unpacks. An app
+that needs root (Sunshine, Tailscale) has its install command printed for the owner to
+run; nothing in HAI OS runs sudo. `companions.py`'s table is the only place a pin is
+written.
+
+**Why pinned.** Two boxes on different ActivityWatch versions wrote different
+aw-sync layouts and stopped seeing each other (D.93), so every box installs 0.14.1.
+The other pins (Syncthing 2.1.7, aw-awatcher 0.4.0, Obsidian 1.14.4) are the versions
+in use on 2026-10-22, with each sha256 taken from the project's GitHub release.
+
+**Choices.** Unticking stops HAI OS offering or wiring an app and never uninstalls
+it (suggested by Claude as the reversible default; the owner did not answer this
+one). The step is asked once, as Messages is, and never blocks `done`. `install.sh`
+does not run `companions.sh` on a re-run, the same way it leaves `model-backend.sh`
+to the owner: a download is a decision.
+
+**Rejected:** Sunshine as an AppImage under `$HOME`. It still needs the `uinput`
+udev rule its package installs, so it would arrive half-working without root.
+**Who:** the owner, 2026-10-22: "all those apps you're suggesting, except those that
+need sudo, those just write them out. pin a version yes 14.1 is fine."
