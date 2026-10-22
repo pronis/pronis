@@ -26,7 +26,13 @@
 # against, and what loads fast enough to test a lane's wiring — point both the
 # unit and this at it:
 #
-#   HAI_MODEL_URL=https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf
+#   HAI_MODEL_URL=https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf
+#   HAI_MODEL_SHA256=9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+#
+# Every default download is pinned to a revision and checked against a sha256
+# kept below. An override URL (or build) drops the default hash: give its own
+# HAI_MODEL_SHA256 / HAI_EMBED_MODEL_SHA256 / HAI_LLAMA_SHA256, or the file is
+# installed with a warning that it is unverified.
 #
 # Idempotent: an existing binary and a full-size model are left alone.
 set -eu
@@ -59,12 +65,31 @@ EMBED_UNIT="$ROOT/machine/boot/units/hai-llama-embed.service"
 BUILD="${HAI_LLAMA_BUILD:-b10853}"
 ASSET="${HAI_LLAMA_ASSET:-llama-$BUILD-bin-ubuntu-vulkan-x64.tar.gz}"
 ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
-MODEL_URL="${HAI_MODEL_URL:-https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf}"
+# sha256 of the two b10853 assets, measured 2026-10-22. Any other build or asset
+# has no known hash here and needs HAI_LLAMA_SHA256.
+LLAMA_SHA256="${HAI_LLAMA_SHA256:-}"
+if [ -z "$LLAMA_SHA256" ]; then
+  case "$BUILD/$ASSET" in
+    b10853/llama-b10853-bin-ubuntu-vulkan-x64.tar.gz) LLAMA_SHA256=f3a66c8e676f4aa2f5a7c9383590f6937ba00df3948b7496f7a64bf1ae9f70a6 ;;
+    b10853/llama-b10853-bin-ubuntu-x64.tar.gz) LLAMA_SHA256=e995f96f3b82732e831ffbb540161cc2e45e0a7ee33db9340925563b37ecb3b6 ;;
+  esac
+fi
+# The GGUF defaults are pinned to a commit, not `main`, so the bytes the hash
+# below was measured on (2026-10-22) are the bytes a later install gets.
+MODEL_URL="${HAI_MODEL_URL:-https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/8e81be55c5aa3d63bb82b6ceec62d50805d9e1bb/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf}"
+MODEL_SHA256="${HAI_MODEL_SHA256:-}"
+if [ -z "$MODEL_SHA256" ] && [ -z "${HAI_MODEL_URL:-}" ]; then
+  MODEL_SHA256=9efead1e9e5ae0e9c7cb1822ca2e5e1b50fb8c2f872071b9b217801e5eb474a9
+fi
 # 140 MB, so it is fetched by default where the 3.5 GB chat model is a decision:
 # without it `hai-memory` answers every search with an unreachable embedder, and
 # a fresh box's memoryfield is unusable rather than merely empty. The same model
 # Ollama served as `nomic-embed-text` (D.42), in the Q8_0 quant.
-EMBED_MODEL_URL="${HAI_EMBED_MODEL_URL:-https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q8_0.gguf}"
+EMBED_MODEL_URL="${HAI_EMBED_MODEL_URL:-https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/0188c9bf409793f810680a5a431e7b899c46104c/nomic-embed-text-v1.5.Q8_0.gguf}"
+EMBED_MODEL_SHA256="${HAI_EMBED_MODEL_SHA256:-}"
+if [ -z "$EMBED_MODEL_SHA256" ] && [ -z "${HAI_EMBED_MODEL_URL:-}" ]; then
+  EMBED_MODEL_SHA256=3e24342164b3d94991ba9692fdc0dd08e3fd7362e0aacc396a9a5c54a544c3b7
+fi
 
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
@@ -105,6 +130,20 @@ remote_size() {
 # "609,8 MB" and every size this script reports read wrong to anything parsing
 # it. Scoped to the one command that formats a number, so the script's own UTF-8
 # output is left in the owner's locale.
+# $1 file, $2 expected sha256 (empty = none known). A mismatch deletes the file:
+# a poisoned GGUF left on disk would be served by the next unit start.
+verify_sha() {
+  if [ -z "$2" ]; then
+    note "WARNING: $1 is unverified — no sha256 known for this override (set HAI_*_SHA256)"
+    return 0
+  fi
+  sum="$(sha256sum "$1" | cut -d' ' -f1)"
+  if [ "$sum" != "$2" ]; then
+    rm -f "$1"
+    fail "sha256 mismatch for $1: got [$sum], expected [$2] — file deleted"
+  fi
+  note "sha256 verified"
+}
 mb() { [ -n "${1:-}" ] && echo "$1" | LC_ALL=C awk '{printf "%.1f MB", $1/1048576}' || echo "unknown"; }
 
 echo "hai-model-backend: binary -> $BIN"
@@ -125,6 +164,7 @@ else
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   curl -fL --retry 3 -o "$tmp/$ASSET" "$ASSET_URL" || fail "download failed: $ASSET_URL"
+  verify_sha "$tmp/$ASSET" "$LLAMA_SHA256"
   mkdir -p "$(dirname "$BIN")"
   # The release tarball is one flat <build>/ directory; --strip-components=1
   # lands its contents where the unit looks. The .so files must stay beside the
@@ -136,9 +176,10 @@ else
 fi
 
 # --------------------------------------------------------------------------
-# One GGUF: $1 the destination the unit named, $2 where it comes from.
+# One GGUF: $1 the destination the unit named, $2 where it comes from, $3 its
+# expected sha256 (empty = unverified).
 fetch_model() {
-  dest="$1"; src="$2"
+  dest="$1"; src="$2"; sha="$3"
   want="$(remote_size "$src")"
   have=""
   [ -f "$dest" ] && have="$(wc -c < "$dest" | tr -d ' ')"
@@ -158,27 +199,30 @@ fetch_model() {
     # what is already on disk.
     curl -fL -C - --retry 3 -o "$dest" "$src" || fail "download failed: $src"
     got="$(wc -c < "$dest" | tr -d ' ')"
-    # Size, not a checksum: the realistic failure here is a truncated transfer,
-    # not a tampered file, and the server states the length up front.
+    # Size first: it names a truncated transfer clearly, and the server states
+    # the length up front. Then the hash, because a tampered file is the case
+    # that matters — a backdoored GGUF or chat template passes every size check,
+    # and another person installs this on their own box.
     if [ -n "$want" ] && [ "$got" != "$want" ]; then
       # Delimited: this fired once on 2026-09-08 with both numbers printing the
       # same, and a bare "$got vs $want" could not say which side carried the
       # stray byte. The re-run against the same file passed.
       fail "downloaded [$got] bytes, server said [$want] — delete $dest and re-run"
     fi
+    verify_sha "$dest" "$sha"
     note "$(mb "$got") written"
   fi
 }
 
 step "2/3  chat model ($(basename "$MODEL"))"
-fetch_model "$MODEL" "$MODEL_URL"
+fetch_model "$MODEL" "$MODEL_URL" "$MODEL_SHA256"
 
 # --------------------------------------------------------------------------
 step "3/3  embedding model${EMBED_MODEL:+ ($(basename "$EMBED_MODEL"))}"
 if [ -z "$EMBED_MODEL" ]; then
   note "no $EMBED_UNIT on this checkout — skipped"
 else
-  fetch_model "$EMBED_MODEL" "$EMBED_MODEL_URL"
+  fetch_model "$EMBED_MODEL" "$EMBED_MODEL_URL" "$EMBED_MODEL_SHA256"
 fi
 
 

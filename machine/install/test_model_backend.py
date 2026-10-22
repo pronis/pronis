@@ -6,6 +6,7 @@ shape as test_install.py, so no test ever reaches the network or writes 656 MB.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 from pathlib import Path
@@ -18,6 +19,15 @@ SCRIPT = ROOT / "machine" / "install" / "model-backend.sh"
 ASSET_BYTES = 16_746_939
 MODEL_BYTES = 639_446_688
 EMBED_BYTES = 146_146_432
+
+
+def zeros_sha(n: int) -> str:
+    """sha256 of n zero bytes — what the stubbed curl writes."""
+    h, chunk = hashlib.sha256(), bytes(1 << 20)
+    for _ in range(n // len(chunk)):
+        h.update(chunk)
+    h.update(bytes(n % len(chunk)))
+    return h.hexdigest()
 
 
 def stub(bin_dir: Path, name: str, body: str) -> None:
@@ -69,6 +79,13 @@ exit 0''')
 
     env = dict(os.environ)
     env.update(HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}")
+    # The stub writes zeros, which can never match a pinned default hash; the
+    # explicit hashes stand in for them. Tests of the defaults drop these.
+    env.update(
+        HAI_LLAMA_SHA256=zeros_sha(ASSET_BYTES),
+        HAI_MODEL_SHA256=zeros_sha(MODEL_BYTES),
+        HAI_EMBED_MODEL_SHA256=zeros_sha(EMBED_BYTES),
+    )
     return {"home": home, "env": env, "unit": unit, "calls": calls, "tmp": tmp_path}
 
 
@@ -159,6 +176,7 @@ out=""; next=0
 for a in "$@"; do [ "$next" = 1 ] && out="$a" && next=0; [ "$a" = "-o" ] && next=1; done
 case "$out" in *.gguf) head -c 1024 /dev/zero > "$out" ;; *) head -c 100 /dev/zero > "$out" ;; esac
 exit 0''')
+    box["env"]["HAI_LLAMA_SHA256"] = zeros_sha(100)  # this curl's 100-byte archive
     result = run(box)
     assert result.returncode != 0
     assert "server said" in result.stderr
@@ -184,3 +202,42 @@ def test_a_checkout_without_the_embed_unit_skips_that_step(box: dict) -> None:
     assert "3/3  embedding model" in result.stdout
     assert "skipped" in result.stdout
     assert "would download" in result.stdout  # step 2 still ran to completion
+
+
+def test_a_right_sized_file_with_the_wrong_hash_is_deleted(box: dict) -> None:
+    """Size passes, hash does not: the shape of a tampered GGUF. The file must
+    not be left where the unit would serve it, and both hashes are named."""
+    box["env"]["HAI_MODEL_SHA256"] = "ab" * 32
+    result = run(box)
+    model = box["home"] / "models" / "test.gguf"
+    assert result.returncode != 0
+    assert not model.exists()
+    assert f"got [{zeros_sha(MODEL_BYTES)}], expected [{'ab' * 32}]" in result.stderr
+
+
+def test_the_pinned_default_hash_rejects_other_bytes(box: dict) -> None:
+    """No HAI_*_SHA256 and no override URL: the hash kept in the script applies,
+    and the stub's zeros are not the Nemotron GGUF."""
+    del box["env"]["HAI_MODEL_SHA256"]
+    result = run(box)
+    assert result.returncode != 0
+    assert not (box["home"] / "models" / "test.gguf").exists()
+    assert "expected [9efead1e9e5ae0e9c7cb1822ca2e5e1b50fb8c2f872071b9b217801e5eb474a9]" in result.stderr
+
+
+def test_a_tampered_llama_archive_is_not_extracted(box: dict) -> None:
+    box["env"]["HAI_LLAMA_SHA256"] = "cd" * 32
+    result = run(box)
+    assert result.returncode != 0
+    assert "sha256 mismatch" in result.stderr
+    assert not (box["home"] / "somewhere" / "llama-server").exists()
+    assert not any(line.startswith("tar ") for line in box["calls"].read_text().splitlines())
+
+
+def test_an_override_url_without_a_hash_installs_with_a_warning(box: dict) -> None:
+    del box["env"]["HAI_MODEL_SHA256"]
+    box["env"]["HAI_MODEL_URL"] = "https://example.invalid/x/resolve/abc/mine.gguf"
+    result = run(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "WARNING" in result.stdout and "unverified" in result.stdout
+    assert (box["home"] / "models" / "test.gguf").stat().st_size == MODEL_BYTES
