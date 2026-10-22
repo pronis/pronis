@@ -67,6 +67,14 @@ Done-check: from inside the sandbox, `1.1.1.1`, `:18704` and `:5600` fail, a
 model call through `:18701` succeeds, and the gate answers on `:8000`; one
 live `code` run lands a commit. Correct `docs/coding-lane.md` and D.83.
 
+Done 2026-10-22, with `machine/bench/bridge.py` as the stdlib forwarder; the
+gate port comes from `HAI_POLICY_URL` and the model port from the copied
+profile's `models.yml`, and a non-loopback value for either refuses the run.
+Measured with the real `coder.sandbox_argv` and a probe in place of omp:
+`1.1.1.1`, `:18704`, `:5600` and `:18713` raised URLError; `:18701/healthz`
+and `:8000/health` answered 200. A live `code` run (planner `ctx-local`,
+coder `local`) landed `hai-coder/20261022T212536-a4484d` with its check passing.
+
 Left open for the owner: the bench install phase (D.83) needs the internet for package installs, so cutting the
 network is not available there. It reaches loopback too. A real fix needs an
 egress proxy or `pasta`/`slirp4netns` with host loopback disabled; neither is
@@ -107,6 +115,17 @@ public in llama-server, so doctor and `wait-healthy.sh` are unaffected. The
 evals scripts that hit `:18703` directly take the key from the same file.
 Done-check: an unauthenticated completion on `:18703` gets 401, a cockpit chat
 answers, and a memoryfield search returns hits.
+
+Done 2026-10-22 (hai-os `eeabbc3`, hai-context `9cdde35`, hai-surface `dbc3095`), with
+one change of shape: the units mint the key themselves (`machine/boot/llama-key.sh` as
+`ExecStartPre`, into `~/.config/hai/credentials/llama`) instead of `LoadCredential=`.
+git_sync updates the symlinked units before `install.sh` is re-run, and a unit whose
+credential source is missing never starts, so the other box would have lost its model
+on the pull. Measured live: all four ports answer `/health` and refuse a chat,
+an embedding and `/props` with no key (401); a chat through the engine and through
+hai-context answers; the embedder returns 768-d vectors; the GPU dot reads `/props`.
+A `hai-memory serve` started before the change keeps the old embedder and gets 401
+until its Claude Code session reconnects the MCP server (`/mcp`) or restarts.
 
 ### F4 — Model and runner downloads are pinned to nothing (checked, medium)
 

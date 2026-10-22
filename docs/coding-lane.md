@@ -253,7 +253,11 @@ to heaviest:
   `machine/policy/omp_hook.js`, inside bwrap. It is handed seven of omp's tools
   by name (read, bash, edit, eval, glob, grep, write). Subagents (`task`,
   `wait`), the to-do list and web search are left out: the planner has already
-  split the work, and the sandbox has no network. That brings the context omp
+  split the work, and the sandbox has no network of its own. A bridge
+  (`machine/bench/bridge.py`) carries exactly two loopback ports into it: hai-context's,
+  read from the profile's `baseUrl`, and the gate's, from `HAI_POLICY_URL`. Before
+  2026-10-22 it shared the host's network, internet and loopback services included
+  (`docs/plans/2026-10-22-local-model-hardening.md`, F1). That brings the context omp
   starts with from about 6,400 tokens to about 4,500 (measured on omp 18.3.4
   against a fake server that recorded the request).
 - `claude`: Claude Code headless on the owner's subscription, with his
@@ -517,7 +521,9 @@ repository code, so it happens on the host. The ecosystem is read from the files
 `machine/bench/sandbox.py` with the network on, and the repository's own tests run in
 the same sandbox with the network cut. The copy of the repository is the only writable
 mount. The install phase's egress allowlist is advisory, since bwrap only cuts or shares
-the network, so an install script can reach the whole internet but never a secret. A
+the network, so an install script can reach the whole internet but never a secret.
+It also reaches every service on the box's loopback: the cockpit board and the model
+now ask a credential the sandbox does not hold, but ActivityWatch answers anyone. A
 repository whose ecosystem is not recognised is recorded as "no test runner" and nothing
 of it runs. Without `bwrap` the script exits 2 and runs nothing.
 

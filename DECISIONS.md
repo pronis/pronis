@@ -4418,7 +4418,12 @@ session of the owner's would load.
 **What it costs.** The install phase's egress allowlist is advisory: bwrap
 either cuts the network or shares it, and nothing proxies it yet, so a cloned
 repository's install script reaches the whole internet, though never a secret
-(clean environment, a throwaway HOME, the denied paths unmounted). A drafted
+(clean environment, a throwaway HOME, the denied paths unmounted). Amended
+2026-10-22: "never a secret" held for files, not for the box's loopback. The
+install phase reached the cockpit's board and the raw model with no
+credential; both now ask one, and ActivityWatch's history is still open to it
+(`docs/plans/2026-10-22-local-model-hardening.md`). The coding lane's omp
+sandbox no longer shares the network at all (`machine/bench/bridge.py`). A drafted
 skill is live for the agents before the owner has seen it.
 
 **What would change.** `hai-context/src/hai_context/cloud.py`,

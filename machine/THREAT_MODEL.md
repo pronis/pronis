@@ -435,6 +435,40 @@ The owner's position, recorded 2026-09-08: the second machine is his and the lin
 between them is not treated as a boundary, so these are register entries rather than
 findings.
 
+## A poisoned local model, measured 2026-10-22
+
+A model file runs nothing by itself, but a backdoored or injected model can steer an
+agent that has tools, and the agent does the sending (ProjectDiscovery's demonstration:
+a trigger phrase made a fine-tuned Qwen 2.5 7B read `.env` and send it away, with clean
+tool-call accuracy unchanged). The audit against that actor, layer by layer, is
+`docs/plans/2026-10-22-local-model-hardening.md`; what it changed:
+
+- **The file.** `model-backend.sh` pins each GGUF to an upstream revision and checks
+  its sha256, and the llama.cpp release archive's, before use (F4).
+- **The runner.** Both llama-server units ask a key of every caller but `/health` and
+  `/v1/models` (`machine/boot/llama-key.sh`); before, any local process and any web page
+  could call the model around hai-context's caps and ledger (F3). `POST /props` is
+  refused, so a request cannot rewrite the chat template.
+- **The network.** The cockpit's static server refuses a foreign `Host` and asks the
+  cockpit token for the board snapshot (F2). The coding lane's omp sandbox has no
+  network of its own; `machine/bench/bridge.py` carries hai-context's port and the
+  gate's into it and nothing else (F1).
+
+What stays open, by design or for want of a tool:
+
+- **Interactive agents in the cockpit's terminals** (omp, Claude Code) run as the
+  owner, with his home directory and the network. The owner supervises them and the
+  gate asks at the `interactive` bar; only unattended runs are confined.
+- **ActivityWatch's API has no authentication** (upstream's design). It refuses a
+  foreign `Host`, so a web page cannot rebind to it, but any local process reads the
+  full activity history.
+- **The repository scout's install phase** (D.83) shares the host's network, since
+  package installs need it. It reaches the internet and ActivityWatch; closing that
+  needs an egress proxy or `pasta`/`slirp4netns` with host loopback off, neither
+  installed.
+- **The llama.cpp build is b10853** (2026-08-31), behind loopback and the key. Moving
+  it is a deliberate `HAI_LLAMA_BUILD` bump with its hash added to `model-backend.sh`.
+
 ## The command classifier and the coding agent, measured 2026-09-11
 
 Everything in the section above turns on one function. `ApprovalGate` decides whether
