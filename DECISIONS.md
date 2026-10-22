@@ -4926,7 +4926,15 @@ folder, so readers use the bucket's `hostname` field. A pull also creates an emp
 stub at `<other-host>/<own-device-id>/test.db`. Only this box writes it, so it is
 clutter, not a conflict. The daemon logs every pushed event batch at info level.
 
-**ActivityWatch 0.14.1 (2026-10-22).** Its daemon pushes only, unless
+**Every box runs the same aw-sync, 0.14.1 (2026-10-22).** 0.14.1 writes
+`<device-id>/test.db` with no host folder, which 0.13.2's pull never reads, so a box
+left on 0.13.2 stops seeing the other. A box running `awatcher` (omarchy) has no
+ActivityWatch release at all: its aw-sync is the binary alone, unpacked from the
+0.14.1 Linux zip into `~/activitywatch/aw-server-rust/`. This replaces the 0.13.2
+pin first written here the same day: 0.14.1 fixes the duplicate synced events of
+upstream #713, and the unit below copes with either daemon.
+
+**ActivityWatch 0.14.1.** Its daemon pushes only, unless
 `~/.config/activitywatch/aw-sync/config.toml` sets `pull = true` or it is started
 with `--mode both`; 0.13's daemon rejects that flag. The unit passes it only when
 `daemon --help` lists it, so both versions push and pull. 0.14.1 pushes to
