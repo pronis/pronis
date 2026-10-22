@@ -203,12 +203,12 @@ commit. The commits are listed by repo below.
 
 Open, for the owner:
 
-- The check over agent-written code now runs in bwrap, which cannot see a
-  worktree's git directory. A check that runs git, such as a repo's
-  `.conductor-check`, therefore fails closed in the coder lane; this was
-  measured on a hai-research worktree. One fix could be to mount the git
-  directory read-only, but `.git/config` can hold a remote's credentials
-  (to decide).
+- Resolved 2026-10-22: the check over agent-written code runs in bwrap, which
+  could not see a worktree's git directory, so a check that runs git failed
+  closed in the coder lane. The main repo's `.git` is now mounted read-only
+  into the check. No repo here keeps a credential in its local git config
+  (checked on hai-os, the four sidecars and EvolveJarvis); a credential added
+  to one later would be readable by the check.
 - `fetch._check_public` resolves the host, and then `urlopen` resolves it a
   second time (a `shortcut:` comment). Connecting to the checked address
   would close that gap.
