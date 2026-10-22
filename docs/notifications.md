@@ -193,8 +193,8 @@ twice: the Messages line opens Messages, the application's line opens the
 application.
 
 A notification about a message in Messages opens the cockpit's Messages on that
-message, scrolled to it, whether you click its popup card or double-click its
-line in the Activity panel. A reaction opens the message it reacts to. If the box could not
+message, scrolled to it, whether you click its popup card, the line under the
+orb, or double-click its line in the Activity panel. A reaction opens the message it reacts to. If the box could not
 ask the Messages server where the conversation is filed, Messages opens without
 choosing one.
 
