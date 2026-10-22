@@ -67,3 +67,17 @@ Chunks 1 and 2+3 touch disjoint files and run in parallel; 4 starts after both.
 - Qwen inside Claude Code (rejected above).
 - Running the full frontier measurement here: that is the collaborator's run, with the
   README runbook.
+
+## Status (2026-10-22)
+
+- Chunk 1 landed (1b82a6d, 7496dca with the run-monitor work, D.91 in 8a74939). Live:
+  Qwen3.8 on `openrouter-selfhost`, read-only and told to write, saw only
+  read/glob/grep and left the repo clean; pinned as planner and coder it planned and
+  fixed a one-bug repo for 0.06 USD; a write under `--ro-bind` fails with
+  "Read-only file system".
+- Chunks 2-4 landed (6043758).
+- Found while preparing the live run, fixed in 0526b82: the grader was the repo's
+  gate alone, which a past turn's start state already passes, so doing nothing
+  scored as solved; the task set held 2100 turns for 510 golden commits. Grading is
+  now fail-to-pass with a start-state check, one turn per golden commit. Of the 511
+  deduplicated hai-os tasks, 276 have golden tests and can be graded fail-to-pass.
