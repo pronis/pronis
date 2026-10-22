@@ -41,7 +41,8 @@ dream-wrap use: **spec search every** and **wrap timeout (s)**.
 
 Each job's row is two lines. The first has the **up and down arrows**, the
 switch, the runner's last pass, **Run now** and, while it runs, its Stop. The
-second has the gates (click one to wait for it or to drop it), **from** (a
+second has the gates (hover one to read what it asks, click it to wait for it
+or to drop it), **from** (a
 local time of day, such as `17:00`; before it the job is skipped as `start`,
 empty means any time), **every** (the least time between two runs, such as
 `30m`, `12h` or `7d`), on a job that calls a model its **model**, and when it
