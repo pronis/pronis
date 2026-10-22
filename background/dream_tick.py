@@ -52,8 +52,13 @@ if _MEMORY_DIR not in sys.path:
 _POLICY_DIR = str(Path(__file__).resolve().parent.parent / "machine" / "policy")
 if _POLICY_DIR not in sys.path:
     sys.path.append(_POLICY_DIR)
+_ROOT = str(Path(__file__).resolve().parent.parent)
+if _ROOT not in sys.path:
+    sys.path.append(_ROOT)
 
 from hooks_policy import Action as PolicyAction  # noqa: E402
+
+from machine import notify  # noqa: E402
 from hooks_policy import Decision, LayerPaths, Verdict, evaluate  # noqa: E402
 from memory_policy import (  # noqa: E402
     SUPPRESSION_DAYS,
@@ -1285,6 +1290,9 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"dream-tick: ran (tick {state.tick_index}), "
         f"{len(result.page_candidates)} page candidate file(s) staged in {args.review_dir}/pages"
+    )
+    notify.report(
+        f"Dream tick {state.tick_index}: {len(result.page_candidates)} page candidate(s) to review"
     )
     return 0
 

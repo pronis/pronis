@@ -104,6 +104,18 @@ def send(
     )
 
 
+def report(line: str) -> None:
+    """One line a background job writes about the work it finished, which
+    ``background/runner.py`` sends as a quiet Activity row once the job exits
+    cleanly (``HAI_JOB_REPORT``). Nothing when the job runs by hand. Only jobs
+    whose work the owner reads (a model wrote something) call this; routine
+    housekeeping stays silent."""
+    path = os.environ.get("HAI_JOB_REPORT")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+
 def _load(state_file: Path) -> dict:
     try:
         return json.loads(state_file.read_text(encoding="utf-8"))
