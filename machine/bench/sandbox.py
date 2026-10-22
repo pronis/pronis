@@ -134,4 +134,6 @@ def bwrap_run(
 ) -> subprocess.CompletedProcess:
     """Run `cmd` under bwrap. Nests fine inside a task's own sandbox (`README.md`)."""
     argv = bwrap_argv(cmd, repo_copy, egress_allowlist, env=env, ro_binds=ro_binds, rw_binds=rw_binds)
-    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+    return subprocess.run(
+        argv, capture_output=True, text=True, timeout=timeout, check=False, stdin=subprocess.DEVNULL
+    )

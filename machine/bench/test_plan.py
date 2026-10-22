@@ -335,3 +335,35 @@ def test_a_dead_cell_leaves_no_row_so_the_next_run_retries_it(bench_fixture):
 def test_a_plan_that_cannot_be_run_fails_loud(tmp_path, body, message):
     with pytest.raises(PlanError, match=message.replace("[", r"\[")):
         load_plan(_write_plan(tmp_path, body))
+
+
+def test_config_dir_parses_expands_and_reaches_the_twin_and_the_harness_variant(tmp_path):
+    path = _write_plan(
+        tmp_path,
+        """
+[plan]
+taskset = "t.json"
+[variants.bare]
+model = "m"
+[variants.profile]
+model = "m"
+config_dir = "~/.claude-hai"
+""",
+    )
+    plan = load_plan(path)
+    by_name = {v.name: v for v in plan.variants}
+    assert by_name["bare"].config_dir is None
+    assert by_name["profile"].config_dir == Path("~/.claude-hai").expanduser()
+    assert by_name["profile"].as_harness_variant().config_dir == by_name["profile"].config_dir
+
+    first_profile = _write_plan(
+        tmp_path,
+        '[plan]\ntaskset = "t.json"\n[variants.p]\nmodel = "m"\nconfig_dir = "prof"\n',
+        name="p2.toml",
+    )
+    lanes = {v.name: v for v in load_plan(first_profile).variants}
+    assert lanes["p-selfcheck"].config_dir == lanes["p"].config_dir == (tmp_path / "prof").resolve()
+
+    bad = _write_plan(tmp_path, '[plan]\ntaskset = "t"\n[variants.p]\nmodel = "m"\nconfig_dir = 3\n', name="p3.toml")
+    with pytest.raises(PlanError, match="config_dir"):
+        load_plan(bad)

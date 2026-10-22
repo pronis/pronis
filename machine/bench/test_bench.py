@@ -427,3 +427,108 @@ def test_a_clean_child_reads_cost_and_turns_the_way_conductor_does():
     assert result.cost_usd == 0.42
     assert result.turns == 7
     assert result.stdout == stdout
+
+
+# --- config_dir: a whole Claude Code profile, per-cell copy ------------------
+
+
+def _fake_profile(root: Path) -> Path:
+    """A profile whose rules are symlinks into a checkout, as install-profile.sh builds."""
+    checkout = root / "checkout"
+    checkout.mkdir()
+    (checkout / "code.md").write_text("rule")
+    profile = root / "prof"
+    (profile / "rules").mkdir(parents=True)
+    (profile / "rules" / "code.md").symlink_to(checkout / "code.md")
+    (profile / "CLAUDE.md").write_text("PINEAPPLE")
+    return profile
+
+
+def _capture(monkeypatch):
+    import candidate as cand
+
+    seen = {}
+
+    def fake(argv, repo, egress, *, env=None, rw_binds=(), timeout=None, **_):
+        seen["argv"] = list(argv)
+        (src, target), = rw_binds
+        seen.update(env=dict(env), target=target, files=sorted(p.name for p in Path(src).iterdir()),
+                    login=(Path(src) / ".credentials.json").read_text() if (Path(src) / ".credentials.json").exists() else None,
+                    claude_md=(Path(src) / "CLAUDE.md").read_text() if (Path(src) / "CLAUDE.md").exists() else None,
+                    rule_is_link=(Path(src) / "rules" / "code.md").is_symlink() if (Path(src) / "rules").exists() else None,
+                    src=Path(src))
+        return subprocess.CompletedProcess(argv, 0, "{}", "")
+
+    monkeypatch.setattr(cand, "bwrap_run", fake)
+    monkeypatch.setattr(cand.shutil, "which", lambda name: "/usr/bin/true")
+    return seen
+
+
+def test_profile_cell_gets_a_dereferenced_copy_at_the_profiles_own_path(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".claude" / ".credentials.json").write_text("LOGIN")
+    (home / ".claude" / "CLAUDE.md").write_text("OWNER GLOBAL")
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    profile = _fake_profile(tmp_path)
+    seen = _capture(monkeypatch)
+
+    harness = HarnessCandidate(HarnessVariant("p", "m", config_dir=profile))
+    harness.run_in_sandbox(["claude"], tmp_path)
+
+    assert seen["env"] == {"CLAUDE_CONFIG_DIR": str(profile)}
+    assert seen["argv"][0] == "/opt/claude/claude"
+    assert seen["target"] == str(profile)
+    assert seen["claude_md"] == "PINEAPPLE"          # the profile's, not ~/.claude's
+    assert seen["login"] == "LOGIN"
+    assert seen["rule_is_link"] is False             # dereferenced: readable inside bwrap
+    assert not seen["src"].exists(), "the credential copy must be deleted after the cell"
+    assert not (profile / ".credentials.json").exists(), "the real profile is never written"
+
+
+def test_bare_cell_holds_only_the_login_and_never_the_owners_global_config(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".claude" / ".credentials.json").write_text("LOGIN")
+    (home / ".claude" / "CLAUDE.md").write_text("OWNER GLOBAL")
+    (home / ".claude" / "settings.json").write_text("{}")
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    seen = _capture(monkeypatch)
+
+    HarnessCandidate(HarnessVariant("bare", "m")).run_in_sandbox(["claude"], tmp_path)
+
+    assert seen["files"] == [".credentials.json"]
+    assert seen["env"] == {"CLAUDE_CONFIG_DIR": "/cfg"}
+
+
+def test_login_copy_is_0600_and_missing_login_refuses_without_an_api_key(tmp_path, monkeypatch):
+    from candidate import prepare_config
+
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".claude" / ".credentials.json").write_text("LOGIN")
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    cfg, _ = prepare_config(HarnessVariant("bare", "m"), tmp_path / "cfg")
+    assert (cfg / ".credentials.json").stat().st_mode & 0o777 == 0o600
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "nobody")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    _capture(monkeypatch)
+    with pytest.raises(RuntimeError, match="could not log in"):
+        HarnessCandidate(HarnessVariant("bare", "m")).run_in_sandbox(["claude"], tmp_path)
+
+
+def test_a_config_dir_over_a_denied_root_or_missing_is_refused(tmp_path, monkeypatch):
+    from candidate import prepare_config
+    from sandbox import SandboxRefused
+
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    with pytest.raises(SandboxRefused):
+        prepare_config(HarnessVariant("x", "m", config_dir=home / ".claude"), tmp_path / "c")
+    with pytest.raises(FileNotFoundError):
+        prepare_config(HarnessVariant("x", "m", config_dir=tmp_path / "nope"), tmp_path / "c")

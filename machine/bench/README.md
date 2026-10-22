@@ -88,3 +88,63 @@ what was believed at the time.
 The practical consequence: `HarnessCandidate` and `plan.py` are not restricted
 to an unsandboxed parent. A conductor task can run a bench cell. What still
 keeps live `claude -p` out of the test suite is cost, not capability.
+
+## Measuring a whole setup
+
+What a collaborator runs once to learn what a Claude Code setup (CLAUDE.md,
+rules, hooks, settings, plugins and their skills) is worth to them: the same
+tasks with the setup and with nothing, same model.
+
+1. **Build the task set from your own transcripts.** The tasks are turns you
+   really gave Claude Code in git repos that still exist and carry an
+   executable `.conductor-check` (the pass/fail gate):
+   `EvolveJarvis/.venv/bin/python machine/bench/taskset.py ~/.claude/projects --out taskset.json`.
+   It prints how many turns were kept and why the rest were rejected. The file
+   holds hashes, never prompt text, but is still never committed.
+2. **Install the profile.** `bash hai-memoryfield/claude/install-profile.sh ~/.claude-hai`
+   (a separate profile; it never touches `~/.claude`). Log in once with
+   `claude-hai` so there is a login to copy, or have `ANTHROPIC_API_KEY` set.
+3. **Write the plan** (copy `plan.example.toml`): `[variants.bare]` first, then
+   `[variants.profile]` with `config_dir = "~/.claude-hai"`, the same `model`
+   in both, `repeats = 3`, `self_comparison = true` (the default; it adds a
+   `bare-selfcheck` twin). Set `max_tasks` to start small.
+4. **Run it.** `EvolveJarvis/.venv/bin/python machine/bench/plan.py plan.toml`.
+   It resumes: a killed run skips finished cells. Read `report.md` (path set in
+   `[plan]`): gate pass rate per lane, spread of cost, turns, wall clock and
+   diff size, and a verdict that names a winner only if the gap beats the
+   twin's noise floor.
+
+**How a cell is isolated.** Each cell copies the profile into a temp dir
+(symlinks dereferenced, because `install-profile.sh` links rules and hooks into
+its checkout and a link's target is not mounted in bwrap), mounts that copy
+read-write at the profile's own path (so absolute paths recorded by plugin
+manifests resolve) and sets `CLAUDE_CONFIG_DIR` to it. The real profile is never
+written; sessions and state die with the copy. The bare lane gets an empty dir.
+In both, the only login is `.credentials.json` copied (0600) from the profile,
+else `$CLAUDE_CONFIG_DIR`, else `~/.claude`, deleted after the cell; absent
+that, `ANTHROPIC_API_KEY` is passed by name. `~/.claude` is not mounted
+(`$HOME` is a tmpfs), and a `config_dir` over it is refused. Shipped hooks
+resolve `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` to the copy. Checked 2026-10-22 in
+the stream-json `init` row: bare showed 3 harness-builtin plugins
+(`cc-plugin-*`), no MCP servers, 19 skills; profile showed those plus the 9
+profile plugins, `plugin:context7:context7` MCP (needs-auth), 75 skills, and
+asked about its CLAUDE.md it quoted the profile's rule while bare answered NONE.
+(`init` carries no CLAUDE.md field; its `memory_paths` shows which config dir
+was live.)
+
+**Cost and time.** Cells = tasks x lanes x repeats; with the twin that is
+3 lanes, so 10 tasks x 3 x 3 = 90 cells. Caps per cell: `--max-budget-usd 2.0`
+and a 900 s timeout, so the hard ceiling is 90 x $2 = $180 and 22 h; typical
+cells are far below (a trivial haiku task cost $0.003 bare and $0.013 with the
+profile, 5 s vs 21 s: the profile's plugins and hooks add startup tokens and
+time on every cell). Run a 2-task, `repeats = 1` plan first to see your own
+per-cell numbers, then scale. Cells run serially.
+
+**What it shows and does not.** It shows whether, on tasks like your own past
+turns, this whole setup changes the gate pass rate, cost, turns and diff size
+for this model, beyond what one configuration varies against itself. It does not
+show: effect of memory or context the setup would build over weeks (each cell
+starts cold, with no session history); anything the sandbox removes (no `$HOME`,
+no localhost services, no MCP that needs a login: context7 reports
+`needs-auth`); quality the gate cannot see (style, review); other models; or
+significance below about 3 repeats. Tasks are replays of old turns, not new work.

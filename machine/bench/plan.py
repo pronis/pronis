@@ -75,6 +75,7 @@ class Variant:
     claude_md: str | None = None
     skills: Mapping[str, Path] = field(default_factory=dict)
     settings: Mapping[str, object] | None = None
+    config_dir: Path | None = None
     twin_of: str | None = None
 
     def as_harness_variant(self) -> HarnessVariant:
@@ -84,6 +85,7 @@ class Variant:
             claude_md=self.claude_md,
             skills=dict(self.skills),
             settings=self.settings,
+            config_dir=self.config_dir,
         )
 
 
@@ -115,7 +117,7 @@ def _resolve(base: Path, value: str) -> Path:
 
 
 def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
-    unknown = set(table) - {"model", "claude_md", "skills", "settings"}
+    unknown = set(table) - {"model", "claude_md", "skills", "settings", "config_dir"}
     if unknown:
         raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
     model = table.get("model")
@@ -130,12 +132,16 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
     settings = table.get("settings")
     if settings is not None and not isinstance(settings, dict):
         raise PlanError(f"variant {name!r}: `settings` must be a table")
+    config_dir = table.get("config_dir")
+    if config_dir is not None and not isinstance(config_dir, str):
+        raise PlanError(f"variant {name!r}: `config_dir` must be a path string")
     return Variant(
         name=name,
         model=model,
         claude_md=claude_md,
         skills={k: _resolve(base, str(v)) for k, v in skills_table.items()},
         settings=settings,
+        config_dir=_resolve(base, config_dir) if config_dir else None,
     )
 
 
@@ -178,6 +184,7 @@ def load_plan(path: Path) -> Plan:
                 claude_md=first.claude_md,
                 skills=first.skills,
                 settings=first.settings,
+                config_dir=first.config_dir,
                 twin_of=first.name,
             )
         )

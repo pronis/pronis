@@ -22,11 +22,12 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Protocol
 
-from sandbox import bwrap_run
+from sandbox import SandboxRefused, bwrap_run, denied_root
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_KEY_ENV = "OPENROUTER_API_KEY"
@@ -106,6 +107,9 @@ class HarnessVariant:
     claude_md: str | None = None
     skills: Mapping[str, Path] = field(default_factory=dict)
     settings: Mapping[str, object] | None = None
+    # A whole Claude Code profile (a CLAUDE_CONFIG_DIR). Read only when the cell
+    # runs; `HarnessCandidate` copies it per cell and points the child at the copy.
+    config_dir: Path | None = None
 
     def write_into(self, repo_copy: Path) -> None:
         if self.claude_md is not None:
@@ -131,6 +135,62 @@ def parse_claude_result(stdout: str) -> CandidateResult:
         turns=result.get("num_turns") or 0,
         stdout=stdout,
     )
+
+
+CREDENTIALS = ".credentials.json"
+#: Where a profile's `claude` finds its login inside the sandbox when the variant
+#: names no profile of its own: an empty directory holding only the credentials.
+BARE_CONFIG_TARGET = "/cfg"
+#: `claude` lives under the owner's home (a native binary), not `/usr`, so the
+#: sandbox has none unless this one file is mounted read-only.
+CLAUDE_BIN_TARGET = "/opt/claude/claude"
+
+
+def credentials_source(profile: Path | None = None) -> Path | None:
+    """The login file a cell authenticates with: the profile's own, else the
+    parent's `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Read when called, never at import."""
+    homes = [Path(os.environ["CLAUDE_CONFIG_DIR"])] if os.environ.get("CLAUDE_CONFIG_DIR") else []
+    homes.append(Path.home() / ".claude")
+    if profile is not None:
+        homes.insert(0, profile)
+    return next((h / CREDENTIALS for h in homes if (h / CREDENTIALS).is_file()), None)
+
+
+def _resolver_binds() -> list[tuple[str, str]]:
+    """`/etc/resolv.conf` is a link into `/run/systemd/resolve` on systemd-resolved
+    hosts; without it the sandbox's open network cannot resolve a name (EAI_AGAIN)."""
+    return [(d, d) for d in ("/run/systemd/resolve",) if Path(d).is_dir()]
+
+
+def prepare_config(variant: HarnessVariant, dest: Path) -> tuple[Path, str]:
+    """Build the cell's private CLAUDE_CONFIG_DIR at `dest`; return it and the
+    path it is mounted at inside the sandbox.
+
+    The copy DEREFERENCES symlinks: `install-profile.sh` links rules/hooks into
+    its checkout, and a link's target is outside the mount set, so a copy that
+    kept links would dangle inside bwrap. Copying also means a run's sessions and
+    state never land in the real profile. A bare variant gets an empty dir. Either
+    way the only login in it is the one file `credentials_source` names (0600) —
+    the owner's own `~/.claude` (CLAUDE.md, plugins, hooks) is never mounted.
+    The profile is mounted at its own real path so absolute paths its plugin
+    manifests recorded still resolve."""
+    target = BARE_CONFIG_TARGET
+    if variant.config_dir is not None:
+        source = Path(variant.config_dir).expanduser().resolve()
+        if not source.is_dir():
+            raise FileNotFoundError(f"variant {variant.name!r}: config_dir {source} is not a directory")
+        exposed = denied_root(source)
+        if exposed:
+            raise SandboxRefused(f"{source} is inside or over {exposed}, which is never mounted")
+        shutil.copytree(source, dest, symlinks=False, dirs_exist_ok=True)
+        target = str(source)
+    else:
+        dest.mkdir(parents=True, exist_ok=True)
+    login = credentials_source(variant.config_dir and Path(variant.config_dir).expanduser())
+    if login is not None:
+        shutil.copyfile(login, dest / CREDENTIALS)
+        (dest / CREDENTIALS).chmod(0o600)
+    return dest, target
 
 
 @dataclass(frozen=True)
@@ -183,8 +243,34 @@ class HarnessCandidate:
 
     def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
         self.variant.write_into(repo_copy)
-        done = bwrap_run(self.argv(prompt), repo_copy, CLAUDE_EGRESS, timeout=self.timeout)
+        done = self.run_in_sandbox(self.argv(prompt), repo_copy)
         return parse_claude_result(done.stdout)
+
+    def run_in_sandbox(self, argv: list[str], repo_copy: Path) -> subprocess.CompletedProcess:
+        """`argv` under bwrap with the cell's own config dir; the copy (which holds
+        a login) is deleted whatever happens. Without a login file an
+        `ANTHROPIC_API_KEY` in the parent env is passed by name, else it refuses."""
+        claude = shutil.which(argv[0])
+        if claude is None:
+            raise RuntimeError(f"{argv[0]!r} is not on PATH: nothing to mount into the sandbox")
+        argv = [CLAUDE_BIN_TARGET, *argv[1:]]
+        tmp = Path(tempfile.mkdtemp(prefix="hai-bench-cfg-"))
+        try:
+            cfg, target = prepare_config(self.variant, tmp / "cfg")
+            env = {"CLAUDE_CONFIG_DIR": target}
+            if not (cfg / CREDENTIALS).is_file():
+                key = os.environ.get("ANTHROPIC_API_KEY")
+                if not key:
+                    raise RuntimeError(
+                        f"no {CREDENTIALS} to copy and ANTHROPIC_API_KEY is unset: claude -p could not log in"
+                    )
+                env["ANTHROPIC_API_KEY"] = key
+            return bwrap_run(
+                argv, repo_copy, CLAUDE_EGRESS, env=env, rw_binds=[(cfg, target)],
+                ro_binds=[(claude, CLAUDE_BIN_TARGET), *_resolver_binds()], timeout=self.timeout,
+            )
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 @dataclass(frozen=True)
