@@ -73,6 +73,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("senses: activitywatch", "hai-senses-activitywatch.service"),
     ServiceCheck("senses: watchdog", "hai-senses-watchdog.service"),
     ServiceCheck("senses: dbus notify", "hai-senses-dbus-notify.service"),
+    ServiceCheck("activitywatch sync", "hai-aw-sync.service"),
     ServiceCheck("scheduler", "hai-scheduler.timer"),
     ServiceCheck(
         "voice",

@@ -488,14 +488,19 @@ def test_a_coding_agent_transcript_never_reaches_the_snapshot(tmp_path):
 
 
 def box_file(tmp: Path, host: str, *, day: str, hours: float, top: list[tuple[str, int]],
-             tokens: int = 0, cost: float = 0.0) -> None:
-    """One other box's published reading, in the shape `observe.py` publishes."""
+             tokens: int = 0, cost: float = 0.0, by_host: dict[str, float] | None = None) -> None:
+    """One other box's published reading, in the shape `observe.py` publishes.
+    `by_host` is set once aw-sync has brought other boxes' windows to it; a box
+    published before that carries none."""
     (tmp / "boxes").mkdir(parents=True, exist_ok=True)
+    activity = {"window_hours": 24, "tracked_hours": hours,
+                "top": [{"app": a, "minutes": m} for a, m in top]}
+    if by_host is not None:
+        activity["by_host"] = by_host
     (tmp / "boxes" / f"{host}.json").write_text(json.dumps({
         "generated": f"{day}T09:00:00+00:00",
         "host": host,
-        "activity": {"window_hours": 24, "tracked_hours": hours,
-                     "top": [{"app": a, "minutes": m} for a, m in top]},
+        "activity": activity,
         "context": {"day": day, "tokens_spent": tokens, "local_calls": 1, "local_tokens": tokens,
                     "cloud_calls": 0, "cloud_tokens": 0, "cloud_cost_usd": cost},
     }))
@@ -529,6 +534,71 @@ def test_two_boxes_that_both_ran_today_add_up_app_by_app(tmp_path):
     assert both["totals"]["tracked_hours"] == 3.5, both["totals"]
     assert both["totals"]["tokens_spent"] == 150, both["totals"]
     assert {r["app"]: r["minutes"] for r in both["top"]}["konsole"] == 90, both["top"]
+
+
+def test_hours_aw_sync_already_combined_are_counted_once(tmp_path):
+    """D.93: with aw-sync each box's activity already holds the other's windows,
+    so summing the two readings would count every hour twice. The reading that
+    covers the most boxes is taken; one covering only boxes already counted is not
+    — which also holds while the other box still publishes only its own."""
+    today = __import__("datetime").date.today().isoformat()
+    box_file(tmp_path, "one", day=today, hours=3.5, top=[("konsole", 150), ("brave", 60)],
+             by_host={"one": 2.0, "two": 1.5})
+    box_file(tmp_path, "two", day=today, hours=3.4, top=[("konsole", 145), ("brave", 59)],
+             by_host={"one": 1.9, "two": 1.5})
+    box_file(tmp_path, "three", day=today, hours=1.5, top=[("konsole", 90)])
+    data, _ = run(tmp_path)
+    both = data["boxes"]
+    # "three" carries no by_host, so it counts as covering itself only.
+    assert both["totals"]["tracked_hours"] == 5.0, both["totals"]
+    assert {r["app"]: r["minutes"] for r in both["top"]} == {"konsole": 240, "brave": 60}
+    # Each box is still named by its own hours, not the combined figure.
+    hours = {h["host"]: h["tracked_hours"] for h in both["hosts"]}
+    assert (hours["one"], hours["two"], hours["three"]) == (2.0, 1.5, 1.5), hours
+
+
+def test_activity_reads_every_box_aw_sync_brought_here(tmp_path):
+    """The window buckets aw-sync imports carry their own box's hostname; the
+    tile is the sum of all of them, split by that field rather than the id."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    buckets = {
+        "aw-watcher-window_here": {"type": "currentwindow", "hostname": "here"},
+        "aw-watcher-window_there-synced-from-there": {"type": "currentwindow", "hostname": "there"},
+        "aw-watcher-afk_here": {"type": "afkstatus", "hostname": "here"},
+    }
+    events = {
+        "aw-watcher-window_here": [{"duration": 3600, "data": {"app": "konsole"}}],
+        "aw-watcher-window_there-synced-from-there": [
+            {"duration": 1800, "data": {"app": "konsole"}},
+            {"duration": 1800, "data": {"app": "brave"}}],
+        "aw-watcher-afk_here": [{"duration": 99999, "data": {"status": "not-afk"}}],
+    }
+
+    class AW(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            path = self.path.split("?")[0]
+            body = buckets if path == "/api/0/buckets/" else events[path.split("/")[4]]
+            raw = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), AW)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        data, _ = run(tmp_path, HAI_AW_BASE=f"http://127.0.0.1:{server.server_port}")
+    finally:
+        server.shutdown()
+    activity = data["activity"]
+    assert activity["tracked_hours"] == 2.0, activity
+    assert activity["by_host"] == {"here": 1.0, "there": 1.0}, activity
+    assert {r["app"]: r["minutes"] for r in activity["top"]} == {"konsole": 90, "brave": 30}
 
 
 def test_a_box_that_has_been_off_for_a_week_adds_nothing_to_today(tmp_path):

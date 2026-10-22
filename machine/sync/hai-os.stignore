@@ -15,6 +15,10 @@
 // reached. Each directory needs both its own line and a `/**` line — the bare
 // name un-ignores the directory, not its contents.
 
+// aw-sync's databases cross (D.93), but a rollback journal must not: one that
+// lands beside the other box's copy is hot, and the reader's open rolls it back
+// into a file that box alone writes.
+/.hai-shared/activitywatch/**/*.db-journal
 !/.hai-shared
 !/.hai-shared/**
 !/local.env

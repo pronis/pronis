@@ -4888,3 +4888,52 @@ hai-research with its runner swapped to call hai-os, which crosses two venvs in
 both directions. **Who:** the owner, 2026-10-22: "don't delete dispatch, finish
 building it to match my vision fully"; placement in `background/`, entry from the
 cockpit and the engine's chat, background jobs left open.
+
+## D.93 — ActivityWatch crosses boxes through aw-sync; D.27's sum stays for the rest
+
+**Date:** 2026-10-22 · **Files:** `machine/boot/units/hai-aw-sync.service`,
+`machine/sync/hai-os.stignore`, `machine/sync/git_sync.py` (`shared_stale`),
+`background/observe.py` (`activity`, `boxes`), `hai-surface/src/hai_surface/day.py`,
+`hai-senses/adapters/activitywatch.py` (`discover_buckets`)
+
+**What changed.** D.27 carried each box's ActivityWatch as a reading: hours and the
+top eight apps, summed in the cockpit's tile. Nothing else saw the other box: the
+morning page's desk time and Brave tabs read only this box's buckets. Each box now
+runs `aw-sync daemon`, which ships with ActivityWatch. Every 5 minutes it copies this
+box's window and afk buckets into `.hai-shared/activitywatch/<hostname>/<device-id>/test.db`,
+which Syncthing carries, and imports every other box's as
+`aw-watcher-<kind>_<host>-synced-from-<origin>` into the local aw-server. Each reader
+now asks for buckets by type, so it reads all of them: `observe.activity` (split by
+the bucket's `hostname` field into `by_host`) and `day.activity`/`_tabs`. The senses
+adapter is the exception and keeps only this box's buckets, because an imported
+afk event is not what is happening here. `boxes()` keeps summing tokens and cost
+across readings, but hours are counted from the widest reading only: once aw-sync
+runs, each box's hours already include the other's.
+
+**Why this keeps D.27's rule.** D.27 refused to sync a live SQLite file. aw-sync
+writes its staging file in short bursts every 5 minutes, and each file has exactly
+one writer: the box named by its folder. Verified 2026-10-22 against a scratch
+aw-server on port 5667: a pull leaves the other box's file byte-identical (same
+sha256), so reading never writes it. The rollback journal is kept out of Syncthing
+(`hai-os.stignore`), because a journal that arrived hot would be rolled back into the
+other box's file by the reader's open. Remaining risk: Syncthing copies a staging
+file while aw-sync is writing it. Syncthing rehashes a file that changed during its
+scan, and the next pass rewrites the file.
+
+**Known quirks (aw-sync 0.1, shipped with ActivityWatch 0.13.2).** An imported
+bucket's suffix names the `$aw.sync.origin` it was pushed with, not reliably the
+folder, so readers use the bucket's `hostname` field. A pull also creates an empty
+stub at `<other-host>/<own-device-id>/test.db`. Only this box writes it, so it is
+clutter, not a conflict. The daemon logs every pushed event batch at info level.
+
+**Reaching the other box.** `git_sync.shared_stale` installs the canonical
+`.stignore` and links and enables `hai-aw-sync.service` on a box whose `hai.target`
+is running. It acts once per box: a box without aw-sync exits 127, which stops the
+unit restarting (`RestartPreventExitStatus`), and the box is not asked again.
+
+**Rejected:** syncing each box's live `sqlite.db` under a per-host name. The file
+is written every few seconds and Syncthing can copy it torn. A consistent
+`.backup` snapshot per box would have been safe, but every reader would have
+needed SQL against aw-server's undocumented schema. **Who:** the owner, 2026-10-22:
+two databases synced through Syncthing and combined in the interface; aw-sync
+chosen over the snapshot.

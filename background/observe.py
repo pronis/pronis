@@ -456,24 +456,33 @@ def sessions() -> dict:
 
 
 def activity() -> dict:
-    """ActivityWatch, if its server is up: where the last day actually went."""
-    host = os.uname().nodename
+    """ActivityWatch, if its server is up: where the last day actually went, on
+    this box and every box whose window bucket aw-sync has imported here (D.93).
+    `by_host` splits the hours by the bucket's own hostname field."""
     from urllib.parse import urlencode  # noqa: PLC0415
 
-    url = f"{AW_BASE}/api/0/buckets/aw-watcher-window_{host}/events"
+    with urllib.request.urlopen(f"{AW_BASE}/api/0/buckets/", timeout=3) as res:
+        buckets = json.loads(res.read())
     now = datetime.now(UTC)
     # urlencode, not an f-string: an ISO timestamp ends in "+00:00", and a raw
     # "+" in a query string decodes to a space — which AW answers with a 500.
     query = urlencode({"start": (now - timedelta(days=1)).isoformat(), "end": now.isoformat()})
-    with urllib.request.urlopen(f"{url}?{query}", timeout=3) as res:
-        events = json.loads(res.read())
     spent: Counter = Counter()
-    for e in events:
-        spent[e.get("data", {}).get("app") or "?"] += e.get("duration") or 0
+    by_host: Counter = Counter()
+    for bucket_id, info in buckets.items():
+        if (info or {}).get("type") != "currentwindow":
+            continue
+        url = f"{AW_BASE}/api/0/buckets/{bucket_id}/events"
+        with urllib.request.urlopen(f"{url}?{query}", timeout=3) as res:
+            events = json.loads(res.read())
+        for e in events:
+            spent[e.get("data", {}).get("app") or "?"] += e.get("duration") or 0
+            by_host[info.get("hostname") or bucket_id] += e.get("duration") or 0
     total = sum(spent.values())
     return {
         "window_hours": 24,
         "tracked_hours": round(total / 3600, 1),
+        "by_host": {h: round(s / 3600, 1) for h, s in sorted(by_host.items())},
         "top": [{"app": a, "minutes": round(s / 60)} for a, s in spent.most_common(8)],
     }
 
@@ -950,31 +959,44 @@ def boxes() -> dict:
     )
     minutes: Counter = Counter()
     hosts = []
+    readings = []
     for path in sorted(BOXES.glob("*.json")):
         try:
             box = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
+        host = box.get("host") or path.stem
         activity = box.get("activity") or {}
         context = box.get("context") or {}
         fresh = context.get("day") == today
         hosts.append({
-            "host": box.get("host") or path.stem,
+            "host": host,
             "generated": box.get("generated"),
             "day": context.get("day"),
             "stale": not fresh,
-            "tracked_hours": activity.get("tracked_hours"),
+            "tracked_hours": (activity.get("by_host") or {}).get(host, activity.get("tracked_hours")),
             "tokens_spent": context.get("tokens_spent"),
             "cloud_cost_usd": context.get("cloud_cost_usd"),
         })
         if not fresh:
             continue
-        totals["tracked_hours"] += activity.get("tracked_hours") or 0
-        for row in activity.get("top") or []:
-            minutes[row.get("app", "")] += row.get("minutes") or 0
+        readings.append((set(activity.get("by_host") or ()) | {host}, activity))
         for field in ("local_calls", "local_tokens", "cloud_calls",
                       "cloud_tokens", "cloud_cost_usd", "tokens_spent"):
             totals[field] += context.get(field) or 0
+    # aw-sync puts every box's windows in each box's reading (D.93): the widest
+    # reading is taken and one naming a box already counted is not, or each hour
+    # would count once per box.
+    # shortcut: assumes coverage is nested, true for two boxes; three boxes that
+    # each saw a different subset would undercount.
+    counted: set[str] = set()
+    for covers, activity in sorted(readings, key=lambda r: -len(r[0])):
+        if covers & counted:
+            continue
+        counted |= covers
+        totals["tracked_hours"] += activity.get("tracked_hours") or 0
+        for row in activity.get("top") or []:
+            minutes[row.get("app", "")] += row.get("minutes") or 0
     totals["tracked_hours"] = round(totals["tracked_hours"], 1)
     totals["cloud_cost_usd"] = round(totals["cloud_cost_usd"], 4)
     for count in ("local_calls", "local_tokens", "cloud_calls", "cloud_tokens", "tokens_spent"):

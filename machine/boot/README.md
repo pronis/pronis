@@ -113,6 +113,7 @@ auto-run or gated on here.
 | `hai-senses-activitywatch.service` | `python -m adapters.activitywatch` | — | systemd state only |
 | `hai-senses-watchdog.service` | `python -m adapters.watchdog` | — | systemd state only |
 | `hai-senses-dbus-notify.service` | `python adapters/dbus_notify.py` | — | systemd state only |
+| `hai-aw-sync.service` | `aw-sync daemon` (ships with ActivityWatch): every 5 min, this box's window and afk buckets out to `.hai-shared/activitywatch/`, the other boxes' in (D.93) | — | systemd state only |
 | `hai-scheduler.service` + `.timer` | `background/runner.py` (BG3's job manifest) every 5 min | — | exit code of the last run |
 | `hai.target` | wants everything above | — | `haictl.py status` |
 

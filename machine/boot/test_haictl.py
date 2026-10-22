@@ -203,6 +203,7 @@ def test_every_registered_unit_check_covers_all_real_services():
         "senses: activitywatch",
         "senses: watchdog",
         "senses: dbus notify",
+        "activitywatch sync",
         "scheduler",
         "voice",
         "mcp servers",

@@ -233,6 +233,9 @@ was recorded for this day."
 A source that is missing is left out rather than breaking the page: without
 ActivityWatch there is no desk time, without Brave there is no browsing line.
 
+Desk time, applications and Brave tabs cover every box, not only the one showing
+the page: `aw-sync` brings the other box's ActivityWatch buckets here (D.93).
+
 ### The journal
 
 Write a few lines; there is no save button. The box saves itself a moment

@@ -780,6 +780,41 @@ def test_no_cinny_means_no_other_cinny(messages_box, no_real_units):
     assert not any("hai-cinny-other" in " ".join(c) for c in no_real_units)
 
 
+def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
+        composition, no_real_units, monkeypatch, tmp_path):
+    """D.93: the other box has to join the ActivityWatch sync with no one at its
+    keyboard; a pull brings the unit and the ignore list, this step installs them."""
+    unit = composition / "machine/boot/units/hai-aw-sync.service"
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("[Unit]\n")
+    canonical = composition / "machine/sync/hai-os.stignore"
+    canonical.parent.mkdir(parents=True, exist_ok=True)
+    canonical.write_text("new\n")
+    (composition / ".stignore").write_text("old\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
+
+    reports = git_sync.restart_stale(composition)
+
+    assert ("enable", "--now", "hai-aw-sync.service") in no_real_units
+    assert (tmp_path / "xdg/systemd/user/hai-aw-sync.service").resolve() == unit
+    assert (composition / ".stignore").read_text() == "new\n"
+    assert reports == ["syncthing: installed machine/sync/hai-os.stignore",
+                       "hai-aw-sync: enabled — ActivityWatch shared between boxes"]
+
+    # Linked but not running (no aw-sync on this box): asked once, not every sync.
+    no_real_units.clear()
+    assert git_sync.restart_stale(composition) == []
+    assert no_real_units == []
+
+
+def test_a_box_not_running_the_composition_gets_no_aw_sync(composition, no_real_units):
+    (composition / ".stignore").write_text("old\n")
+    git_sync.restart_stale(composition)
+    assert no_real_units == []
+    assert (composition / ".stignore").read_text() == "old\n"
+
+
 def _tuwunel_box(messages_box, monkeypatch, rewrite):
     root, _, calls = messages_box
     toml = Path.home() / ".config/hai/tuwunel/tuwunel.toml"

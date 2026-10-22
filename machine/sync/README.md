@@ -138,7 +138,8 @@ Syncthing used to carry this whole tree, `.git` included. Two boxes each writing
 their own object store into the same folder is how purged history came back, so
 the tree left Syncthing when the repositories moved to Forgejo. `hai-os.stignore`
 in this directory is the canonical ignore list: git carries the code, Syncthing
-carries the handful of files git does not — the memoryfield under `.hai-shared/`,
+carries the handful of files git does not — the memoryfield and aw-sync's
+ActivityWatch copies (D.93) under `.hai-shared/`,
 `local.env`, and the owner's own `USER.md` / `SOUL.md` / `SEEDING.md`.
 
 Syncthing never syncs `.stignore` itself, so each box installs its own copy:
@@ -147,6 +148,9 @@ Syncthing never syncs `.stignore` itself, so each box installs its own copy:
 cd ~/Documents/GitHub/hai-os && cp machine/sync/hai-os.stignore .stignore
 syncthing cli config folders hai-os paused set false
 ```
+
+On a box running `hai.target`, `git_sync.py` does the copy itself whenever the
+two differ (`shared_stale`), so a change to the list reaches both boxes.
 
 Both boxes must hold the same copy. A box still running the old ignore list keeps
 offering `.git` to a box that now refuses it, which shows up as a folder that

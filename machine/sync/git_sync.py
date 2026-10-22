@@ -394,24 +394,52 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             reports.append(f"hai-cinny: install failed ({(done.stderr or done.stdout).strip()[:200]})")
         elif done.stdout.startswith("installed"):
             reports.append(f"hai-cinny: {done.stdout.strip()}")
-        if done.returncode == 0 and unit_started("hai-cinny-other") is None:
-            # A box that enabled hai-cinny before B11 has neither the unit's link nor its
-            # enablement; boot/install.sh is not run by a sync, so do just this unit.
-            unit = root / "machine/boot/units/hai-cinny-other.service"
-            dest = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd/user"
-            if unit.is_file():
-                dest.mkdir(parents=True, exist_ok=True)
-                (dest / unit.name).unlink(missing_ok=True)
-                (dest / unit.name).symlink_to(unit)
-                systemctl("daemon-reload")
-                if systemctl("enable", "--now", unit.name).returncode == 0:
-                    reports.append("hai-cinny-other: enabled — the owner's other Matrix account")
+        # A box that enabled hai-cinny before B11 has neither the unit's link nor its enablement.
+        if (done.returncode == 0 and unit_started("hai-cinny-other") is None
+                and _enable_new_unit(root, "hai-cinny-other.service")):
+            reports.append("hai-cinny-other: enabled — the owner's other Matrix account")
+    return reports
+
+
+def _user_units() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd/user"
+
+
+def _enable_new_unit(root: Path, name: str) -> bool:
+    """Link one unit a pull brought and enable it; boot/install.sh is not run by a sync."""
+    unit, dest = root / "machine/boot/units" / name, _user_units()
+    if not unit.is_file():
+        return False
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / unit.name).unlink(missing_ok=True)
+    (dest / unit.name).symlink_to(unit)
+    systemctl("daemon-reload")
+    return systemctl("enable", "--now", unit.name).returncode == 0
+
+
+def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """What a box running the composition needs to share ActivityWatch (D.93) and a
+    pull alone does not install: Syncthing's ignore list and the aw-sync unit."""
+    if dry_run or unit_started("hai.target") is None:
+        return []
+    reports = []
+    canonical, live = root / "machine/sync/hai-os.stignore", root / ".stignore"
+    if canonical.is_file() and live.is_file() and live.read_bytes() != canonical.read_bytes():
+        tmp = live.with_name(".stignore.tmp")
+        tmp.write_bytes(canonical.read_bytes())
+        tmp.replace(live)
+        reports.append("syncthing: installed machine/sync/hai-os.stignore")
+    # Once linked it is hai.target's to start; a box without aw-sync is not asked again.
+    if (not (_user_units() / "hai-aw-sync.service").is_symlink()
+            and _enable_new_unit(root, "hai-aw-sync.service")):
+        reports.append("hai-aw-sync: enabled — ActivityWatch shared between boxes")
     return reports
 
 
 def restart_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
-    """Restart the stale units (`_restart_units`), then catch up Messages (`messages_stale`)."""
-    return _restart_units(root, dry_run) + messages_stale(root, dry_run)
+    """Restart the stale units (`_restart_units`), then catch up Messages (`messages_stale`)
+    and the pieces shared between boxes (`shared_stale`)."""
+    return _restart_units(root, dry_run) + messages_stale(root, dry_run) + shared_stale(root, dry_run)
 
 
 def _restart_units(root: Path = ROOT, dry_run: bool = False) -> list[str]:
