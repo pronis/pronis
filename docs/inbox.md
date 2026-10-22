@@ -14,7 +14,12 @@ switch on under **Apps & people** reach the Inbox. Notifications from the
 other apps still show in Activity as before. One conversation is one card:
 the app, who it is from (the contact or the group the notification names),
 how long ago the last message came, and the most recent messages, oldest
-first. Your own earlier replies show on the right, marked **You**.
+first. Your own messages show on the right, marked **You**. For a chat that
+comes through Messages (a connected Signal or WhatsApp), the card shows the chat
+itself, both sides, as the last draft read it: what you wrote from your phone is
+there on your side, and in a group each message carries its sender's name.
+Messages that arrived after that draft follow it. For any other app the card
+shows what its notifications brought, plus the replies you sent from the card.
 
 For a network you have connected in Messages (Signal and WhatsApp on this
 box), the bridge is the source. It receives every message whether or not the
@@ -51,7 +56,33 @@ collects. Each change is saved as soon as you make it.
 
 A draft is written by the local model on this box. Nothing you receive is
 sent to a cloud service to write it. While the model is still writing, the
-reply box says *Drafting with the local model…*. If the model is not
+reply box says *Drafting with the local model…*. A draft takes a few model
+calls, about 10 to 20 seconds with a 27B model. A conversation must be quiet for
+15 seconds before its reply is drafted (`HAI_INBOX_SETTLE_S` in
+`~/.config/hai/surface.env`), so a burst of messages gets one draft, not one each.
+
+A message often raises several things at once, and a chat left unanswered for a
+while piles up topics. The draft first lists the topics the other person raised
+since your last message (a question, a request, news, a feeling worth
+acknowledging), with messages about the same thing taken as one topic however far
+apart they came. A topic that needs action within the hour is marked urgent and
+answered first; one a later message already settled (*never mind, found it*) is
+only acknowledged, never answered as if still open. Up to five open topics are
+then read one at a time, and only then is the reply written, answering each. Where a
+point turns on something only you know (a reason, a yes or no, a time, a
+promise), the draft leaves a short gap in brackets, like `[yes/no]` or
+`[reason]`, for you to fill in, rather than make it up. Where a point is unclear,
+the reply asks the sender one short question about it.
+
+**Notes for you** under the reply lists those open topics, each with the model's
+reading of it: what the sender wants, and what an unfamiliar word, name or
+reference most likely means and how sure it is. Use it to check that the reply
+covers everything, and to understand a message before you answer it. Under a
+note, in italics, are the earlier messages it rests on, such as where a meeting
+place was settled 40 messages back. They are found by the words the note shares
+with them, not chosen by the model, so a message shown there is always one the
+chat really holds. The notes come from the model's own knowledge; nothing is
+looked up on the web, since that would send your chat's words to a search engine. If the model is not
 answering, a line at the top of the panel says so, and each card shows why it
 has no draft. **Try again** asks for a new draft.
 
@@ -78,7 +109,7 @@ time the panel reads the Inbox.
 
 The model keeps no memory of its own; each draft starts fresh. It is given:
 
-- **The conversation so far:** up to the last 30 messages, as long as they
+- **The conversation so far:** up to the last 60 messages, as long as they
   fit in about 12,000 characters. Older ones are left out first. For a chat
   that comes through Messages (a connected Signal or WhatsApp, or a chat with
   another HAI OS box), they are read from the chat itself, both sides: what you
