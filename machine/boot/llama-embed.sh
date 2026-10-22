@@ -62,4 +62,4 @@ fi
 
 exec "${LLAMA_EMBED_BIN:?}" -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_BACKEND_PORT" \
   -c "$LLAMA_EMBED_CTX_SIZE" -b "$LLAMA_EMBED_CTX_SIZE" -ub "$LLAMA_EMBED_CTX_SIZE" -np 1 "$@" \
-  --embeddings --pooling mean -t "$(nproc)" ${LLAMA_SLEEP_ARGS:-}
+  --embeddings --pooling mean -t "$(nproc)" --api-key-file "${HAI_LLAMA_KEY_FILE:?}" ${LLAMA_SLEEP_ARGS:-}

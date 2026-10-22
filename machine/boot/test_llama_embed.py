@@ -90,6 +90,7 @@ def launch(tmp_path: Path, sysfs: Path, device: str | None = None) -> dict:
         "LLAMA_EMBED_BACKEND_PORT": "18716",
         "LLAMA_EMBED_CTX_SIZE": "2048",
         "LLAMA_SLEEP_ARGS": "",
+        "HAI_LLAMA_KEY_FILE": "/k",
         "HAI_EMBED_SYSFS": str(sysfs),
     }
     if device is not None:
@@ -106,6 +107,7 @@ def test_auto_picks_the_integrated_gpu_so_the_discrete_one_can_sleep(tmp_path):
     assert got["SELECT"] == "*intel*"
     assert "-ngl 99" in got["ARGS"] and "--device none" not in got["ARGS"]
     assert "--port 18716" in got["ARGS"] and "-m m.gguf" in got["ARGS"] and "--embeddings" in got["ARGS"]
+    assert "--api-key-file /k" in got["ARGS"]
 
 
 def test_auto_picks_an_amd_igpu_beside_an_nvidia_card(tmp_path):

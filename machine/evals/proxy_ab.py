@@ -48,7 +48,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from endpoint import ChatEndpoint, EndpointError, chat_json
+from endpoint import ChatEndpoint, EndpointError, backend_key, chat_json
 from tasks import run_all
 
 # The siblings above import by bare name because this runs with `machine/evals/` as
@@ -244,9 +244,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no usable token in {args.token_dir}: the proxy arm cannot run", file=sys.stderr)
         return 2
     arms = {
-        "direct": ChatEndpoint(base_url=args.direct, model=args.model, timeout=300.0),
-        # The direct arm gets no token: llama-server on this box takes none, and
-        # sending one there would put the secret somewhere it is not needed.
+        # The direct arm presents the backend's own key (llama-key.sh), never a
+        # principal token: that one is hai-context's business only.
+        "direct": ChatEndpoint(
+            base_url=args.direct, model=args.model, api_key=backend_key(), timeout=300.0
+        ),
         "proxy": ChatEndpoint(
             base_url=args.proxy, model=args.model, api_key=token, timeout=300.0
         ),

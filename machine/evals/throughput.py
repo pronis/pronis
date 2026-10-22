@@ -31,7 +31,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from endpoint import ChatEndpoint, EndpointError, chat_json
+from endpoint import ChatEndpoint, EndpointError, backend_key, chat_json
 
 #: One block of the filler below, as Nemotron 3 Nano's tokenizer counts it
 #: (measured against `POST :18703/tokenize`, 2026-09-08: 772 chars, 184
@@ -161,7 +161,9 @@ def main(argv: list[str] | None = None) -> int:
         "measures the same model through hai-context",
     )
     parser.add_argument("--model", default="local", help="ignored by llama-server, routes on a proxy")
-    parser.add_argument("--api-key", default=None)
+    parser.add_argument(
+        "--api-key", default=None, help="default: the local backend's key (llama-key.sh)"
+    )
     parser.add_argument("--prompt-tokens", type=int, default=DEFAULT_PROMPT_TOKENS)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
     parser.add_argument(
@@ -173,7 +175,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     endpoint = ChatEndpoint(
-        base_url=args.base_url, model=args.model, api_key=args.api_key, timeout=args.timeout
+        base_url=args.base_url,
+        model=args.model,
+        api_key=args.api_key or backend_key(),
+        timeout=args.timeout,
     )
     try:
         result = measure(endpoint, args.prompt_tokens, args.max_tokens)

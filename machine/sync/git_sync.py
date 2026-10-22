@@ -207,6 +207,11 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
                    ("hai-surface", "window/hypr.py"), ("hai-surface", "cockpit/snapshot.js")),
     # The server process, not the files it serves: those are read per request.
     "hai-cockpit": ((".", "machine/boot/cockpit_server.py"),),
+    # Their own unit file is always added below; these are the scripts it runs. A
+    # restart reloads the model, but a server that never idles would otherwise keep
+    # running without the key it now asks (llama-key.sh) until the next reboot.
+    "hai-llama-server": ((".", "machine/boot/llama-key.sh"),),
+    "hai-llama-embed": ((".", "machine/boot/llama-key.sh"), (".", "machine/boot/llama-embed.sh")),
 }
 
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
