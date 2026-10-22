@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Sequence
 
-from candidate import Candidate, HarnessCandidate, HarnessVariant
+from candidate import Candidate, HarnessCandidate, HarnessVariant, Lane, LaneCandidate, pinned_catalogue
 from run import RESULTS, bench
 
 #: The observables `run.py` writes beside the gate. `resolved` is not here: it
@@ -71,12 +71,16 @@ class Variant:
     """One lane of the matrix: an X4 harness variant plus its lane name."""
 
     name: str
-    model: str
+    model: str = ""
     claude_md: str | None = None
     skills: Mapping[str, Path] = field(default_factory=dict)
     settings: Mapping[str, object] | None = None
     config_dir: Path | None = None
     twin_of: str | None = None
+    #: The coding lane (`coder.orchestrate`) instead of `claude -p`; excludes the fields above.
+    lane: Lane | None = None
+    #: The variant the per-task flips compare this one with; None means the first variant.
+    baseline: str | None = None
 
     def as_harness_variant(self) -> HarnessVariant:
         return HarnessVariant(
@@ -116,10 +120,37 @@ def _resolve(base: Path, value: str) -> Path:
     return path if path.is_absolute() else (base / path).resolve()
 
 
+#: What configures `claude -p`; a `lane` variant sets none of it.
+HARNESS_KEYS = ("model", "claude_md", "skills", "settings", "config_dir")
+
+
+def _lane(name: str, table: object) -> Lane:
+    if not isinstance(table, dict) or set(table) - {"planner", "coder", "setup"}:
+        raise PlanError(f"variant {name!r}: `lane` is a table of planner, coder and setup only")
+    lane = Lane(
+        planner=table.get("planner", ""), coder=table.get("coder", ""), setup=table.get("setup", True)
+    )
+    if not isinstance(lane.planner, str) or not isinstance(lane.coder, str) or not isinstance(lane.setup, bool):
+        raise PlanError(f"variant {name!r}: lane planner/coder are tier names, setup is true or false")
+    try:
+        pinned_catalogue(lane)
+    except Exception as exc:  # noqa: BLE001 - CoderError lives in a module imported late
+        raise PlanError(f"variant {name!r}: {exc}") from exc
+    return lane
+
+
 def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
-    unknown = set(table) - {"model", "claude_md", "skills", "settings", "config_dir"}
+    unknown = set(table) - {*HARNESS_KEYS, "lane", "baseline"}
     if unknown:
         raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
+    baseline = table.get("baseline")
+    if baseline is not None and (not isinstance(baseline, str) or baseline == name):
+        raise PlanError(f"variant {name!r}: `baseline` must name another variant")
+    if "lane" in table:
+        clash = sorted(set(table) & set(HARNESS_KEYS))
+        if clash:
+            raise PlanError(f"variant {name!r} sets `lane` and also {clash}: the lane runs omp, not claude")
+        return Variant(name=name, lane=_lane(name, table["lane"]), baseline=baseline)
     model = table.get("model")
     if not isinstance(model, str) or not model:
         raise PlanError(f"variant {name!r} needs a `model`")
@@ -142,6 +173,7 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
         skills={k: _resolve(base, str(v)) for k, v in skills_table.items()},
         settings=settings,
         config_dir=_resolve(base, config_dir) if config_dir else None,
+        baseline=baseline,
     )
 
 
@@ -172,6 +204,9 @@ def load_plan(path: Path) -> Plan:
         raise PlanError(f"[plan] max_tasks must be an integer >= 1, got {max_tasks!r}")
 
     variants = [_variant(name, table, base) for name, table in variants_table.items()]
+    for v in variants:
+        if v.baseline is not None and v.baseline not in variants_table:
+            raise PlanError(f"variant {v.name!r}: baseline {v.baseline!r} is not a variant of this plan")
     if head.get("self_comparison", True):
         first = variants[0]
         twin_name = f"{first.name}{TWIN_SUFFIX}"
@@ -185,6 +220,7 @@ def load_plan(path: Path) -> Plan:
                 skills=first.skills,
                 settings=first.settings,
                 config_dir=first.config_dir,
+                lane=first.lane,
                 twin_of=first.name,
             )
         )
@@ -248,7 +284,11 @@ def plan_rows(plan: Plan, rows: Iterable[Mapping]) -> list[dict]:
 
 
 def harness_candidate(variant: Variant) -> Candidate:
-    """The default: `claude -p` configured by the variant, model held fixed."""
+    """The default: `claude -p` configured by the variant, model held fixed. A lane
+    variant runs the coding lane instead — in no bench sandbox: omp and the claude
+    tiers fence themselves, and the claude login is never copied for it."""
+    if variant.lane is not None:
+        return LaneCandidate(variant.lane, label=variant.name)
     return HarnessCandidate(variant.as_harness_variant())
 
 
@@ -472,6 +512,68 @@ def verdict(plan: Plan, summaries: Mapping[str, LaneSummary], floor: NoiseFloor)
     return lines
 
 
+#: A task flips for a variant when its pass rate on it differs from the
+#: baseline's (the first variant unless the variant names one) by at least this much.
+FLIP_THRESHOLD = 0.5
+
+
+def task_counts(rows: Iterable[Mapping]) -> dict[str, dict[str, tuple[int, int]]]:
+    """turn_id -> variant -> (passed, runs). The per-task view `summarize` averages away."""
+    counts: dict[str, dict[str, list[int]]] = {}
+    for row in rows:
+        c = counts.setdefault(str(row.get("turn_id")), {}).setdefault(str(row.get("variant")), [0, 0])
+        c[0] += bool(row.get("resolved"))
+        c[1] += 1
+    return {t: {v: (p, n) for v, (p, n) in by.items()} for t, by in counts.items()}
+
+
+def flip(base: tuple[int, int] | None, other: tuple[int, int] | None) -> str | None:
+    """"up" / "down" when both ran and the pass rates differ by FLIP_THRESHOLD or more."""
+    if not base or not other or not base[1] or not other[1]:
+        return None
+    gap = other[0] / other[1] - base[0] / base[1]
+    return "up" if gap >= FLIP_THRESHOLD else "down" if gap <= -FLIP_THRESHOLD else None
+
+
+def per_task_section(plan: Plan, rows: Sequence[Mapping]) -> list[str]:
+    counts = task_counts(rows)
+    names = [v.name for v in plan.variants]
+    # Each counted variant's baseline: the one it names, else the first variant.
+    bases = {v.name: v.baseline or names[0] for v in plan.variants if not v.twin_of}
+    flips = {n: {"up": 0, "down": 0} for n, b in bases.items() if n != b}
+    out = [
+        "## Per task", "",
+        f"Passes out of runs for each task. The last column compares each variant with its "
+        f"baseline (`{names[0]}`, the first variant, unless the variant names another): a task "
+        f"flips up when the variant's pass rate on it exceeds the baseline's by at least "
+        f"{FLIP_THRESHOLD}, down when it falls short by as much. Self-comparison lanes are shown "
+        f"but never counted.", "",
+        "| task | " + " | ".join(f"`{n}`" for n in names) + " | flips |",
+        "| --- |" + " --- |" * (len(names) + 1),
+    ]
+    for turn in sorted(counts):
+        by = counts[turn]
+        marks = []
+        for n in flips:
+            f = flip(by.get(bases[n]), by.get(n))
+            if f:
+                flips[n][f] += 1
+                marks.append(f"{n}: {'fail→pass' if f == 'up' else 'pass→fail'}")
+        cells = [f"{by[n][0]}/{by[n][1]}" if n in by else "—" for n in names]
+        out.append(f"| `{turn}` | " + " | ".join(cells) + f" | {'; '.join(marks) or '—'} |")
+    out += ["", "## Unlocked", "", "| variant | flipped up | flipped down |", "| --- | --- | --- |"]
+    out += [f"| `{n}` | {c['up']} | {c['down']} |" for n, c in flips.items()]
+    out += ["", "## Cost per solved task", "",
+            "Summed `cost_usd` of every run of the variant, divided by its passed runs.", "",
+            "| variant | total cost | passed | cost per solved |", "| --- | --- | --- | --- |"]
+    for n in names:
+        mine = [r for r in rows if r.get("variant") == n]
+        cost = sum(r["cost_usd"] for r in mine if isinstance(r.get("cost_usd"), (int, float)))
+        passed = sum(1 for r in mine if r.get("resolved"))
+        out.append(f"| `{n}` | {cost:.3f} | {passed} | {f'{cost / passed:.3f}' if passed else '—'} |")
+    return out + [""]
+
+
 def report(plan: Plan, rows: Sequence[Mapping]) -> str:
     summaries = summarize(plan, rows)
     floor = noise_floor(plan, summaries)
@@ -515,7 +617,8 @@ def report(plan: Plan, rows: Sequence[Mapping]) -> str:
                 f"| `{name}` | `{measure}` | {stat.n} | {stat.mean:.3f} | {stat.low:.3f} | "
                 f"{stat.high:.3f} | {stat.spread:.3f} |"
             )
-    out += ["", "## Verdict", ""] + verdict(plan, summaries, floor) + [""]
+    out += [""] + per_task_section(plan, rows)
+    out += ["## Verdict", ""] + verdict(plan, summaries, floor) + [""]
     return "\n".join(out)
 
 

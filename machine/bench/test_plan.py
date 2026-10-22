@@ -367,3 +367,55 @@ config_dir = "~/.claude-hai"
     bad = _write_plan(tmp_path, '[plan]\ntaskset = "t"\n[variants.p]\nmodel = "m"\nconfig_dir = 3\n', name="p3.toml")
     with pytest.raises(PlanError, match="config_dir"):
         load_plan(bad)
+
+
+def test_the_report_shows_which_tasks_flipped_against_the_baseline(bench_fixture, capsys):
+    """alpha (baseline) fails turn-1 and passes turn-2; beta passes turn-1 and
+    fails turn-2. One flip up, one down, and the twin is shown but not counted."""
+    variants = TWO_VARIANTS
+    plan = _plan(bench_fixture, variants=variants, repeats=2, self_comparison=True)
+    # run order per lane: turn-1@r0, turn-2@r0, turn-1@r1, turn-2@r1
+    stubs = {
+        "alpha": WriteStub("alpha", passes=[False, True, False, True], cost_usd=1.0),
+        "alpha-selfcheck": WriteStub("alpha-selfcheck", passes=[True, True, True, True]),
+        "beta": WriteStub("beta", passes=[True, False, True, False], cost_usd=3.0),
+    }
+    text = report(plan, run_plan(plan, candidate_factory=_factory(stubs)))
+    with capsys.disabled():
+        print("\n" + text.split("## Per task")[1].split("## Verdict")[0])
+    section = text.split("## Per task")[1].split("## Verdict")[0]
+    rows = [l for l in section.splitlines() if l.startswith("| `turn-")]
+    assert len(rows) == 2, "one row per task"
+    t1 = next(l for l in rows if "`turn-1`" in l)
+    t2 = next(l for l in rows if "`turn-2`" in l)
+    assert t1 == "| `turn-1` | 0/2 | 2/2 | 2/2 | beta: fail→pass |"
+    assert t2 == "| `turn-2` | 2/2 | 0/2 | 2/2 | beta: pass→fail |"
+    assert "| `beta` | 1 | 1 |" in section
+    assert "alpha-selfcheck" not in section.split("## Unlocked")[1].split("## Cost")[0]
+    assert "| `alpha` | 4.000 | 2 | 2.000 |" in section
+    assert "| `beta` | 12.000 | 2 | 6.000 |" in section
+
+
+def test_cost_per_solved_is_a_dash_when_nothing_passed(bench_fixture):
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    stubs = {"alpha": WriteStub("alpha", passes=False), "beta": WriteStub("beta")}
+    text = report(plan, run_plan(plan, candidate_factory=_factory(stubs)))
+    assert "| `alpha` | 2.000 | 0 | — |" in text
+
+
+def test_flips_compare_against_the_named_baseline_not_the_first_variant(bench_fixture):
+    """alpha fails turn-1, beta passes it, gamma fails it. Against beta, gamma
+    flips down on turn-1; against alpha (the default) it would not flip at all."""
+    variants = TWO_VARIANTS + '\n[variants.gamma]\nmodel = "m"\nbaseline = "beta"\n'
+    plan = _plan(bench_fixture, variants=variants, repeats=1)
+    assert plan.variants[2].baseline == "beta" and plan.variants[0].baseline is None
+    stubs = {
+        "alpha": WriteStub("alpha", passes=[False, False]),
+        "beta": WriteStub("beta", passes=[True, False]),
+        "gamma": WriteStub("gamma", passes=[False, False]),
+    }
+    section = report(plan, run_plan(plan, candidate_factory=_factory(stubs))).split("## Per task")[1]
+    t1 = next(l for l in section.splitlines() if l.startswith("| `turn-1`"))
+    assert t1 == "| `turn-1` | 0/1 | 1/1 | 0/1 | beta: fail→pass; gamma: pass→fail |"
+    unlocked = section.split("## Unlocked")[1].split("## Cost")[0]
+    assert "| `beta` | 1 | 0 |" in unlocked and "| `gamma` | 0 | 1 |" in unlocked

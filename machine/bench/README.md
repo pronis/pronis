@@ -113,6 +113,63 @@ tasks with the setup and with nothing, same model.
    `[plan]`): gate pass rate per lane, spread of cost, turns, wall clock and
    diff size, and a verdict that names a winner only if the gap beats the
    twin's noise floor.
+5. **Find what the setup unlocks (optional, avoids wasted spend).** A task the
+   bare lane already passes cannot show a gain, and one even the strongest model
+   fails cannot either, so first run a calibration plan: `[variants.bare]` (the
+   cheap configuration, no setup), a ceiling variant (for example the strongest
+   model alone), `repeats = 3`, `self_comparison = false`. Run it with `plan.py`,
+   then select the tasks in between:
+   `EvolveJarvis/.venv/bin/python machine/bench/frontier.py calibration.toml --cheap bare --ceiling opus --out frontier.json`.
+   It keeps tasks the cheap lane passes in at most `--max-pass` of its runs
+   (default 0.34) and the ceiling passed at least once, and prints every dropped
+   task with its reason (saturated, ceiling failed, or not run on both). Point
+   the real plan's `taskset` at `frontier.json` and run it as in step 4.
+   `report.md` then has a "Per task" table (passes out of runs per variant, and
+   which tasks flipped against the first variant), an "Unlocked" count, and the
+   cost per solved task.
+
+### The coding lane as a variant
+
+A variant can run the HAI coding lane (`background/coder.py` `orchestrate`: a
+planner, tiered tasks, a judge, a clean-up) instead of `claude -p`, so one plan
+compares, per task, a model with the setup against the same model without it:
+
+```toml
+[variants.qwen-bare]
+lane = { planner = "openrouter-selfhost", coder = "openrouter-selfhost", setup = false }
+
+[variants.qwen-setup]
+lane = { planner = "openrouter-selfhost", coder = "openrouter-selfhost", setup = true }
+baseline = "qwen-bare"
+```
+
+`planner` and `coder` are tier names from `background/tiers.toml` (an unknown or
+blocked name is refused when the plan loads; leave one out for the catalogue's
+default). A lane variant cannot also set `model`, `claude_md`, `skills`,
+`settings` or `config_dir`. `baseline` names the variant the "flipped" column and
+the "Unlocked" table compare this one with (default: the first variant).
+
+`setup = false` removes, for that one run only: every skill, the memoryfield's
+hits (the lane behaves as if the memory were unavailable), and the ENGINEERING
+rules in the prompts. It is meant for the bench alone: it patches the lane's
+module in this process and restores it afterwards. The lane is given the same
+information a `claude` variant gets, the turn's prompt and nothing about the gate;
+the repo's `.conductor-check` still scores every variant the same way. Its usage
+ledger, track-record pages and skill drafts go into the cell's own directory,
+never the owner's; only `coder.RUNS`, which records real spend, is the real one,
+and the skills' no-skill control run is switched off (the `setup = false` variant
+is the control).
+
+Cost is the sum of the lane's steps: an omp tier reports its own estimate, so
+hai-context's ledger is the real figure. `turns` counts agent steps (planning,
+attempts, clean-up), not model turns. A lane cell is not wrapped in the bench's
+sandbox (omp and the claude tiers fence themselves) and is given no claude login.
+An omp tier needs `HAI_TOKEN` in the environment, so launch the plan from a unit
+that reads it itself and it never appears on a command line:
+
+```sh
+systemd-run --user --wait --pipe --quiet -p WorkingDirectory=$PWD /bin/sh -c 'HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec EvolveJarvis/.venv/bin/python machine/bench/plan.py <plan.toml>'
+```
 
 **How a cell is isolated.** Each cell copies the profile into a temp dir
 (symlinks dereferenced, because `install-profile.sh` links rules and hooks into

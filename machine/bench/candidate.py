@@ -1,4 +1,4 @@
-"""What gets handed the start state and the prompt — one interface, three candidates.
+"""What gets handed the start state and the prompt — one interface, four candidates.
 
 `AiderCandidate` varies WHICH MODEL solves the turn, holding the harness (aider)
 fixed: model-agnostic, one OpenAI-compatible base URL per candidate through
@@ -11,6 +11,9 @@ call time.
 `HarnessCandidate` is the other axis: it holds the model fixed and varies THE
 HARNESS. See its own docstring for what it runs and what it never does.
 
+`LaneCandidate` runs the box's own coding lane (`background/coder.py` `orchestrate`)
+on the repo copy, with or without the setup around it. See its docstring.
+
 `StubCandidate` applies a fixed diff to the repo copy. It is what the tests use,
 and it is what proves the loop scores both ways: hand it the golden patch and the
 gate passes, hand it nothing and the gate fails.
@@ -18,14 +21,18 @@ gate passes, hand it nothing and the gate fails.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Protocol
+from typing import Callable, Mapping, Protocol
+from unittest import mock
 
 from sandbox import SandboxRefused, bwrap_run, denied_root
 
@@ -291,3 +298,123 @@ class StubCandidate:
             check=True,
         )
         return CandidateResult(cost_usd=0.0, turns=1)
+
+
+BACKGROUND = Path(__file__).resolve().parents[2] / "background"
+
+
+def _coder():
+    """`background/coder.py`, imported the way its own tests reach it (hai-os python
+    is scripts, not a package) and only when a lane cell needs it, so a plan of
+    claude variants never loads the lane."""
+    if str(BACKGROUND) not in sys.path:
+        sys.path.insert(0, str(BACKGROUND))
+    import coder
+
+    return coder
+
+
+@dataclass(frozen=True)
+class Lane:
+    """Which tiers (names in `background/tiers.toml`) plan and execute, and whether
+    the setup is offered. An empty tier name is the catalogue's own default."""
+
+    planner: str = ""
+    coder: str = ""
+    setup: bool = True
+
+
+def pinned_catalogue(lane: Lane):
+    """The catalogue a lane cell plans against: the lane's tiers pinned, and the
+    skills' no-skill control switched off. The bench's own `setup = false` variant is
+    the control, so a cell must not draw a skill-less twin of its own. Raises
+    `CoderError` for an unknown or blocked tier."""
+    coder = _coder()
+    catalogue = coder.load_catalogue().pin(planner=lane.planner, coder=lane.coder)
+    return dataclasses.replace(catalogue, skills=dataclasses.replace(catalogue.skills, control_every=0))
+
+
+@contextmanager
+def lane_environment(cell: Path, *, setup: bool):
+    """BENCH-ONLY: patches `background/coder.py`'s module attributes for one lane run
+    and restores them in a `finally`, whatever the run does. Never use it outside a
+    bench cell: it rewrites what the lane reads and writes for the whole process.
+
+    The track-record state (usage ledger, pages, goal runs) and the skill-drafting
+    tool are pointed into `cell`, so a bench run leaves the owner's track records
+    alone; `coder.RUNS`, the real-money ledger, is deliberately left real. The
+    memory search still reads the real field: `_memory_search` builds its root from
+    `PAGES`, so it sees the real `PAGES` for the duration of that one call.
+
+    `setup=False` removes the setup: no skills, no memory hits (`MemoryHits(False)`,
+    what the code returns for "memory unavailable"), and no ENGINEERING rules."""
+    coder = _coder()
+    real_pages, real_search = coder.PAGES, coder._memory_search
+
+    def search(query, top_k):
+        with mock.patch.object(coder, "PAGES", real_pages):
+            return real_search(query, top_k)
+
+    patches = {
+        "USAGE": cell / "usage",
+        "GOAL_RUNS": cell / "goal-runs",
+        "PAGES": cell / "memoryfield" / "pages",
+        "HAI_RESEARCH": cell / "no-hai-research",
+        "_memory_search": search,
+    }
+    if not setup:
+        patches |= {
+            "skill_catalogue": lambda: {},
+            "memory_hits": lambda goal, kinds=None: coder.MemoryHits(False),
+            "engineering": lambda section: "",
+        }
+    with mock.patch.multiple(coder, **patches):
+        yield
+
+
+@dataclass(frozen=True)
+class LaneCandidate:
+    """The HAI coding lane as a candidate: `coder.orchestrate` on the repo copy.
+
+    Not sandboxed by the bench: omp runs in its own bwrap and a claude tier in its
+    own sandbox, so wrapping the cell again would nest them, and no claude login is
+    copied. Needs `HAI_TOKEN` in the environment for omp tiers (README).
+
+    `check=None`: a claude variant is handed only the turn's prompt, never the gate,
+    so the lane is not told it either. The repo's own `.conductor-check` still scores
+    the end state in `run.score`, identically for every candidate.
+
+    `turns` counts the lane's agent steps (planning, attempts, clean-up), not model
+    turns; `cost_usd` is the sum of the steps' own cost, which for an omp tier is its
+    estimate (hai-context's ledger holds the real figure)."""
+
+    lane: Lane
+    label: str = "lane"
+    max_time_s: int | None = None
+    runner: Callable[..., subprocess.CompletedProcess] = subprocess.run
+
+    @property
+    def name(self) -> str:
+        return f"lane/{self.label}@{self.lane.planner or 'default'}+{self.lane.coder or 'default'}"
+
+    def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
+        coder = _coder()
+        cell = repo_copy.parent / "lane"
+        start = coder.git(repo_copy, "rev-parse", "HEAD").strip()
+        # orchestrate refuses a dirty tree, and a turn's recovered working state is one.
+        if coder.git(repo_copy, "status", "--porcelain").strip():
+            coder.commit(repo_copy, "bench: start state")
+        cell.mkdir(parents=True, exist_ok=True)
+        kwargs = {} if self.max_time_s is None else {"max_time_s": self.max_time_s}
+        try:
+            with lane_environment(cell, setup=self.lane.setup):
+                result = coder.orchestrate(
+                    prompt, cwd=repo_copy, session_dir=cell / "sessions",
+                    catalogue=pinned_catalogue(self.lane), check=None, runner=self.runner, **kwargs,
+                )
+        finally:
+            # The lane commits per task; bench diffs the copy against HEAD, so fold them back.
+            coder.git(repo_copy, "reset", "-q", "--soft", start)
+        (cell / "result.json").write_text(json.dumps(result.as_dict(), indent=2))
+        steps = len(result.planning) + sum(len(t.attempts) for t in result.tasks) + bool(result.cleanup)
+        return CandidateResult(cost_usd=result.cost_usd, turns=steps, stdout=result.reason)

@@ -50,3 +50,18 @@ permissions = { defaultMode = "acceptEdits" }
 # [variants.profile]
 # model = "claude-sonnet-5"
 # config_dir = "~/.claude-hai"
+
+# --- The HAI coding lane as a variant (see README "The coding lane as a variant") ---
+# `lane` runs `background/coder.py` `orchestrate` instead of `claude -p`: `planner`
+# and `coder` are tier names from background/tiers.toml (either may be left out for
+# the catalogue's default); `setup = false` removes skills, memory hits and the
+# ENGINEERING rules for that run. A lane variant sets none of model, claude_md,
+# skills, settings, config_dir. `baseline` (any variant may name one) is the variant
+# the per-task flips are measured against; without it, the first variant.
+#
+# [variants.qwen-bare]
+# lane = { planner = "openrouter-selfhost", coder = "openrouter-selfhost", setup = false }
+#
+# [variants.qwen-setup]
+# lane = { planner = "openrouter-selfhost", coder = "openrouter-selfhost", setup = true }
+# baseline = "qwen-bare"
