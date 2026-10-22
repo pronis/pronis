@@ -4861,3 +4861,30 @@ to plan as well as execute (`docs/plans/2026-10-22-frontier-benchmark.md`).
 hai-context, which would have let `machine/bench/plan.py` drive it directly; the
 owner judged Claude Code's harness too context-hungry for it. **Who:** the owner,
 2026-10-22: "should be an easy way to make omp read only no?"
+
+## D.92 — One dispatcher for every task; hai-research stops launching agents
+
+**Date:** 2026-10-22 · **Files:** `docs/plans/2026-10-22-dispatch.md`,
+`hai-research/src/hai_research/cli.py` (`verdict`), `background/run_monitor.py`,
+`background/coder.py` (`run_step`, `run_claude`, `_run_task`), `background/tiers.toml`
+(`[monitor]`); `hai-research/src/hai_research/dispatch.py` deleted
+
+**What changed.** Spec 5 Stage 4 (dispatch) was built twice and the halves never met.
+The coding lane had fresh agents, the ladder, the judge and the ledger, but took only
+code goals with a repository and a check. hai-research had the capability verdict,
+the in-run triggers and the skill's model binding, but launched its agents through
+the gateway's `/v1/managed-agents`, around hai-context: no ledger row, no cap, no
+redaction, and it never ran live. The two are being joined into one dispatcher in
+`background/`, beside the coding lane, which stays its path for code. hai-research
+keeps the skill library and answers `hai-research verdict` over its CLI; its runner
+is deleted. The counted in-run triggers (failures in a row, a repeated call, a step
+budget) moved into the shared step runners, so the coding lane stops a stuck agent
+too, and climbs the ladder on it.
+
+**Why.** One copy of each mechanism, and every agent run through `run_tier`.
+**Rejected:** deleting dispatch as covered by the coding lane (proposed by Claude
+during the 2026-10-21 audit; the owner refused it), and keeping the dispatcher in
+hai-research with its runner swapped to call hai-os, which crosses two venvs in
+both directions. **Who:** the owner, 2026-10-22: "don't delete dispatch, finish
+building it to match my vision fully"; placement in `background/`, entry from the
+cockpit and the engine's chat, background jobs left open.
