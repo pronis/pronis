@@ -1556,6 +1556,24 @@ def _worktree_common_dir(cwd: Path) -> Path | None:
     return Path(proc.stdout.strip()).resolve() if proc.returncode == 0 and proc.stdout.strip() else None
 
 
+def check_lines(check: Sequence[str] | None) -> dict[str, str]:
+    """The prompts' sentences about the repository check. With none configured
+    (a bench cell is given none, like a `claude` variant) they say so, rather
+    than telling an agent to run a command named "(no check)"."""
+    if not check:
+        return {
+            "check_rule": "- No repository check is configured: each instruction names the tests that prove it.",
+            "check_stop": "Before you stop, run the tests this task touches and make them pass.",
+            "check_passed": "No repository check is configured, so none ran.",
+        }
+    command = shlex.join(check)
+    return {
+        "check_rule": f"- After every task the repository check `{command}` must pass.",
+        "check_stop": f"Before you stop, run `{command}` and make it pass.",
+        "check_passed": f"The repository check `{command}` passed.",
+    }
+
+
 def run_check(check: Sequence[str] | None, cwd: Path) -> CheckResult:
     """The mechanical half of accepting a task. Its exit code is the answer; its
     output is what a judge and a retry are shown."""
@@ -1828,7 +1846,7 @@ For every task, pick the cheapest tier that will do it reliably. The tiers:
 Rules for the plan:
 - 1 to {max_tasks} tasks, in the order they must run. Fewer, larger tasks beat many
   tiny ones when the pieces touch the same code.
-- After every task the repository check `{check}` must pass.
+{check_rule}
 - An instruction is self-contained: name the files and functions to change, the exact
   behaviour and output formats (quote the goal's formats, never paraphrase them), and
   the tests to add.
@@ -1877,7 +1895,7 @@ Your task, number {index}: {title}
 Keep to these rules:
 {rules}
 
-{skill}Before you stop, run `{check}` and make it pass.
+{skill}{check_stop}
 {previous}{retry}
 End with a short report for the agents after you: what you changed (files, functions)
 and anything they must know.
@@ -1894,7 +1912,7 @@ The task the agent was given:
 The change it made, as a diff against the state before it{cut}:
 {diff}
 
-The repository check `{check}` passed.
+{check_passed}
 
 What the agent reported:
 {handover}
@@ -1924,7 +1942,7 @@ Keep to these rules:
 The tasks:
 {tasks}
 
-Before you stop, run `{check}` and make it pass. End with a short report of what you
+{check_stop} End with a short report of what you
 changed.
 
 The goal:
@@ -2137,7 +2155,6 @@ def orchestrate(
             "`git reset --hard` and `git clean`, which would take them too"
         )
     result = OrchestraResult(base=git(cwd, "rev-parse", "HEAD").strip())
-    check_text = shlex.join(check) if check else "(no check)"
 
     def run(tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False) -> StepResult:
         step = run_tier(
@@ -2174,7 +2191,7 @@ def orchestrate(
     rejected = ""
     for _ in range(2):
         prompt = PLANNER_PROMPT.format(
-            tiers=tiers_text, max_tasks=MAX_TASKS, check=check_text, skills=skills_block, goal=goal,
+            tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), skills=skills_block, goal=goal,
             rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),
         )
         if rejected:
@@ -2222,7 +2239,7 @@ def orchestrate(
         listing = "\n".join(f"{n}. [{t.tier}, {t.status}] {t.title}: {t.handover[:600]}"
                             for n, t in enumerate(result.tasks, 1))
         step = run(catalogue.cleanup, CLEANUP_PROMPT.format(
-            base=result.base, tasks=listing, check=check_text, goal=goal, rules=engineering("Build")))
+            base=result.base, tasks=listing, **check_lines(check), goal=goal, rules=engineering("Build")))
         checked = run_check(check, cwd)
         # A clean-up that breaks the check is undone whole: the tasks' own work was
         # already accepted, and tidying is not worth losing it.
@@ -2294,7 +2311,7 @@ def _run_task(
         head = git(cwd, "rev-parse", "HEAD").strip()
         prompt = TASK_PROMPT.format(
             outline=outline, index=index, title=task.title, instruction=task.instruction,
-            skill=skill_block, check=check_text, rules=engineering("Build"),
+            skill=skill_block, **check_lines(check), rules=engineering("Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
             retry=f"\nAn earlier attempt at this task was rejected and undone, because: {retry}\n" if retry else "",
             goal=goal,
@@ -2317,7 +2334,7 @@ def _run_task(
                     instruction=task.instruction,
                     cut=" (cut short; read the files for the rest)" if len(diff) > DIFF_MAX_CHARS else "",
                     diff=diff[:DIFF_MAX_CHARS] or "(no change at all)",
-                    check=check_text,
+                    **check_lines(check),
                     handover=step.handover or "(it said nothing)",
                     rules=engineering("Build"),
                 ),

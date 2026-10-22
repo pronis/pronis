@@ -939,6 +939,24 @@ def test_each_task_is_its_own_agent_its_own_commit_then_a_cleanup(tmp_path: Path
     assert (tmp_path / "s" / "plan.json").exists()
 
 
+def test_with_no_check_no_prompt_names_a_command_to_run(tmp_path: Path) -> None:
+    # A bench cell gives the lane no check; its agents were told to run `(no check)`.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    by_role = dict(zip((role for role, _ in runner.calls), runner.prompts))
+    assert set(by_role) == {"plan", "task", "judge", "cleanup"}
+    for role, prompt in by_role.items():
+        assert "(no check)" not in prompt, role
+        assert "No repository check is configured" in prompt or "run the tests this task touches" in prompt, role
+
+
 def test_a_rejected_attempt_is_undone_and_the_task_climbs(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "hard", "tier": "haiku", "instruction": "write ok.txt"}]}
