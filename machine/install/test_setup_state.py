@@ -73,7 +73,7 @@ def test_an_empty_box_is_not_done(box):
     by_id = {s["id"]: s for s in state["steps"]}
     assert [s for s in by_id if not by_id[s]["ok"]] == [
         "repositories", "dependencies", "tokens", "units", "engine", "model", "memoryfield",
-        "messages",
+        "messages", "companions",
     ]
     assert by_id["tokens"]["missing"] == list(setup_state.PRINCIPALS)
     assert by_id["engine"]["missing"] == ["the file itself"]
@@ -203,6 +203,11 @@ def test_companions_never_block_and_name_what_is_ticked_but_missing(box):
     install_everything(box)
     step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "companions")
     assert step["options"] and step["blocking"] is False
+    # Asked once, so the card offers the apps; never a fix before anything is ticked.
+    assert step["missing"] == ["a choice"] and step["fix"] is None
+
+    setup_state.companions.choose("")
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "companions")
     assert step["ok"] is True and step["chosen"] == [] and step["fix"] is None
 
     setup_state.companions.choose("activitywatch")
