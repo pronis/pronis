@@ -1998,6 +1998,9 @@ class OrchestraResult:
     cleanup: dict = field(default_factory=dict)
     final_check: CheckResult | None = None
     cost_usd: float = 0.0
+    #: The part of `cost_usd` not run on an `omp` tier, which hai-context's ledger
+    #: never sees; an omp step reached its model through hai-context and is priced there.
+    unfenced_cost_usd: float = 0.0
     reason: str = ""
     #: The kinds of work the skill search ran on (`KINDS_PROMPT`).
     kinds: list[str] = field(default_factory=list)
@@ -2164,6 +2167,9 @@ def orchestrate(
             monitor=None if read_only else catalogue.monitor,
         )
         result.cost_usd += step.cost_usd
+        # The same split as `run_tier`'s `fenced` row key.
+        if catalogue.tier(tier_name).runner != "omp":
+            result.unfenced_cost_usd += step.cost_usd
         return step
 
     tier_records = tier_selection.load_records(USAGE)
