@@ -138,6 +138,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert f"would: sh {ROOT}/machine/boot/install.sh" in out
     assert 'host = "http://127.0.0.1:18701"' in out
     assert f"would: {ROOT}/machine/doctor/hai-doctor" in out
+    assert "bin/hai-memory seed" in out
     assert "nothing was written" in out
 
     # The whole point of the mode: an empty home is still empty afterwards.

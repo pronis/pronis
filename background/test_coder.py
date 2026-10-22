@@ -1268,6 +1268,27 @@ def test_the_catalogue_finds_staged_curated_and_plugin_skills_and_the_first_root
     assert found["mine"].description == "folded over two lines"
 
 
+def test_the_catalogue_reads_the_claude_profile_the_setting_names(tmp_path: Path, monkeypatch) -> None:
+    profile, plugin = tmp_path / "claude-hai", tmp_path / "plugin"
+    skill(profile / "skills", "foo", "profile text")
+    skill(plugin / "skills", "bar", "plugin text")
+    (profile / "plugins").mkdir()
+    (profile / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {"p@m": [{"installPath": str(plugin)}]}}))
+    default = tmp_path / "default-skills"
+    skill(default, "owners", "must not appear")
+    monkeypatch.setattr(coder, "CLAUDE_SKILLS", default)
+    monkeypatch.setattr(coder, "SKILL_ROOTS", ((default, "curated"),))
+    monkeypatch.setenv("HAI_CLAUDE_CONFIG_DIR", str(profile))
+    assert set(coder.skill_catalogue()) == {"foo", "bar"}
+    # The headless child keeps the default config: its plugin-disable list ignores the profile.
+    defaults = tmp_path / "installed_plugins.json"
+    defaults.write_text(json.dumps({"plugins": {"d@m": []}}))
+    monkeypatch.setattr(coder, "INSTALLED_PLUGINS", defaults)
+    assert "d@m" in coder.claude_settings(tmp_path)["enabledPlugins"]
+    assert "p@m" not in coder.claude_settings(tmp_path)["enabledPlugins"]
+
+
 def test_a_skill_the_learning_chain_installed_beside_curated_ones_is_still_drafted(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -1546,6 +1567,32 @@ def test_the_check_gets_no_environment_and_no_network(tmp_path: Path, monkeypatc
     result = coder.run_check([sys.executable, "-c", probe], root)
     assert result.ok, result.tail
     assert "env=None" in result.tail and "net=closed" in result.tail
+
+
+def test_the_check_reads_a_worktrees_git_but_cannot_write_it(tmp_path: Path) -> None:
+    """A run's worktree keeps its git dir in the main repo's `.git`, outside the sandbox;
+    a repo gate (`.conductor-check`) runs git, so it must see it, never write it."""
+    root = repo(tmp_path)
+    work = tmp_path / "work"
+    coder.git(root, "worktree", "add", "-q", "-b", "hai-coder/t", str(work))
+    (work / "a.txt").write_text("new\n")
+    hook = root / ".git" / "hooks" / "post-checkout"
+    probe = (
+        "import subprocess\n"
+        "print(subprocess.run(['git', 'status', '--porcelain'], capture_output=True, text=True,"
+        " check=True).stdout)\n"
+        "print(subprocess.run(['git', 'log', '-1', '--format=%s'], capture_output=True, text=True,"
+        " check=True).stdout)\n"
+        "try:\n"
+        f"    open({str(hook)!r}, 'w').write('planted')\n"
+        "    print('hook=written')\n"
+        "except OSError:\n"
+        "    print('hook=refused')\n"
+    )
+    result = coder.run_check([sys.executable, "-c", probe], work)
+    assert result.ok, result.tail
+    assert "?? a.txt" in result.tail and "start" in result.tail
+    assert "hook=refused" in result.tail and not hook.exists()
 
 
 def test_a_check_that_hangs_is_killed_whole(tmp_path: Path, monkeypatch) -> None:

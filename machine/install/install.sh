@@ -583,6 +583,21 @@ if [ -x "$REPOS/EvolveJarvis/.venv/bin/python" ]; then
   run "$REPOS/EvolveJarvis/.venv/bin/python $ROOT/machine/sync/git_sync.py --restart-only"
 fi
 
+# The skill pages the coding lane's search suggests from. Without them a fresh box's
+# lane has no skill suggestions and says nothing. `hai-memory seed` needs the embedder
+# (llama-server, :18706), which a first install has not started: then it is pending,
+# never a failure. HAI_CLAUDE_CONFIG_DIR (default ~/.claude) names where skills are read.
+SEED="HAI_MEMORYFIELD_ROOT=${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield} $REPOS/hai-context/.venv/bin/hai-memory seed"
+if [ "$DRY" = 1 ]; then
+  echo "   would: $SEED   (when the embedder answers on :18706)"
+elif [ -x "$REPOS/hai-context/.venv/bin/hai-memory" ] \
+     && curl -fsS -m 3 http://127.0.0.1:18706/health >/dev/null 2>&1; then
+  run "$SEED"
+else
+  note "skill pages not seeded — the embedder is not up (or hai-context has no venv yet)."
+  note "after starting the stack:  $SEED"
+fi
+
 # --------------------------------------------------------------------------
 step "6/6  hai-doctor"
 if [ "$DRY" = 1 ]; then

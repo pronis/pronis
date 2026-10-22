@@ -142,6 +142,13 @@ score separates a fitting skill from a near miss (`help` scored 0.71 for
 does). If the search cannot run (the embedder is down, the binary is missing),
 the planner is told so and plans without skills from memory.
 
+Both the catalogue and the pages that search finds read skills from one
+Claude configuration directory, `~/.claude` unless `HAI_CLAUDE_CONFIG_DIR`
+names another (a separate Claude Code profile such as `~/.claude-hai`; the
+unattended `claude` child keeps the default config). The search only finds what
+`hai-memory seed` has written, so a fresh box needs the seed once the embedder
+is up; `install.sh` runs it then, or prints the command when it cannot.
+
 Beneath each tier's description the planner is shown that tier's record in this
 lane, one line per task class it has run, such as "python-cli: 4 runs, 3 kept,
 $0.21 mean". Runs with no record show nothing. The record is folded from the
