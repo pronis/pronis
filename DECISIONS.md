@@ -4926,6 +4926,14 @@ folder, so readers use the bucket's `hostname` field. A pull also creates an emp
 stub at `<other-host>/<own-device-id>/test.db`. Only this box writes it, so it is
 clutter, not a conflict. The daemon logs every pushed event batch at info level.
 
+**Every box runs the same aw-sync, 0.13.2.** The 0.14.1 release's daemon is
+push-only unless `--mode both` or `pull = true` in its own `config.toml`, and it
+writes `<device-id>/test.db` with no host folder, which 0.13.2's pull never reads;
+0.13.2's `daemon` also rejects `--mode`, so the unit cannot pass it to both. A box
+running `awatcher` (omarchy) has no ActivityWatch release at all: its aw-sync is
+the binary alone, unpacked from the 0.13.2 Linux zip into
+`~/activitywatch/aw-server-rust/` (2026-10-22, after the unit exited 127 there).
+
 **Reaching the other box.** `git_sync.shared_stale` installs the canonical
 `.stignore` and links and enables `hai-aw-sync.service` on a box whose `hai.target`
 is running. It acts once per box: a box without aw-sync exits 127, which stops the
