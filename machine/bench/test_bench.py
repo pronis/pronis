@@ -723,6 +723,47 @@ def test_a_gate_failing_on_no_named_test_fails_even_the_golden_patch(tmp_path):
     assert bench_run.score(copy, golden, repo, reference=True) == (False, "fail-to-pass", None)
 
 
+def _legs_gate(python_fails: bool) -> str:
+    """hai-surface's shape: legs run at once, the closing line names every failed
+    one. Its cockpit leg always fails under that load and passes alone unless
+    BROKEN_UI; its python leg fails `test_box`, which reads the live box."""
+    python = "echo 'FAILED t.py::test_box - reads the live box'; echo 'FAIL: python (rc=1)'\n"
+    return f"""#!/bin/sh
+if [ "$1" = cockpit ]; then
+  if [ -f BROKEN_UI ]; then echo 'FAIL: cockpit (rc=1)'; echo 'FAIL: cockpit'; exit 1; fi
+  echo 'PARTIAL OK: ./cockpit/check.sh'; exit 0
+fi
+echo '--- running at once: cockpit python'
+{python if python_fails else ""}echo 'FAIL: cockpit (rc=1)'
+echo 'FAIL: cockpit{" python" if python_fails else ""}'
+exit 1
+"""
+
+
+def test_a_leg_that_fails_only_under_the_gates_load_does_not_fail_the_grade(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate=_legs_gate(python_fails=False))
+    copy = _solved(_copy(repo, start, tmp_path))
+    assert bench_run.score(copy, golden, repo, reference=True) == (True, "fail-to-pass", [])
+
+
+def test_a_flaky_leg_stays_out_of_the_golden_patchs_baseline(tmp_path):
+    repo, start, golden = _mini_repo(tmp_path, gate=_legs_gate(python_fails=True))
+    copy = _solved(_copy(repo, start, tmp_path))
+    assert bench_run.score(copy, golden, repo, reference=True) == (True, "fail-to-pass", ["t.py::test_box"])
+
+
+def test_a_leg_that_fails_alone_too_fails_the_grade_behind_a_baselined_test(tmp_path):
+    """The python leg's baselined failure named a test, which hid the broken cockpit."""
+    repo, start, golden = _mini_repo(tmp_path, gate=_legs_gate(python_fails=True))
+    copy = _solved(_copy(repo, start, tmp_path))
+    (copy / "BROKEN_UI").write_text("x\n")
+    out: list[str] = []
+    assert bench_run.score(copy, golden, repo, baseline=["t.py::test_box"], gate_output=out) == (
+        False, "fail-to-pass", None,
+    )
+    assert "FAIL: cockpit" in out[-1]
+
+
 def test_the_gate_sees_the_sources_ignored_state_but_not_its_venv(tmp_path):
     """hai-os's gate reads sidecars nested in it and a local SOUL.md, all gitignored."""
     repo, start, golden = _mini_repo(

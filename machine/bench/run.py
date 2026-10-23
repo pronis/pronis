@@ -162,6 +162,12 @@ def score(
             failing = _failed_tests(done.stdout + done.stderr)
             if gate_output is not None:
                 gate_output.append((done.stdout + done.stderr)[-GATE_TAIL:])
+            legs = _failed_legs(done.stdout)
+            if legs is not None:
+                if not _legs_pass_alone(gate, repo_copy, [leg for leg in legs if leg != "python"], gate_output):
+                    return False, grader, None
+                if "python" not in legs:
+                    failing = []
             if failing is None or not (reference or set(failing) <= set(baseline)):
                 return False, grader, failing
     elif not tests:
@@ -239,6 +245,34 @@ def _failed_tests(output: str) -> list[str] | None:
     return sorted(found) or None
 
 
+def _failed_legs(output: str) -> list[str] | None:
+    """The legs a gate that runs them at once (hai-surface's) names on its closing
+    `FAIL: cockpit python` line, or None for a gate that does not."""
+    if "--- running at once:" not in output:
+        return None
+    closing = [m.group(1).split() for m in _LEGS_FAILED.finditer(output)]
+    return closing[-1] if closing else None
+
+
+def _legs_pass_alone(gate: Path, repo_copy: Path, legs: list[str], gate_output: list[str] | None) -> bool:
+    """Whether each leg passes run on its own, one after another. Browser legs run
+    at once stall each other's page timers and fail with no test named; alone,
+    a leg fails only on what it grades. A leg failing alone also fails the grade,
+    even where the python leg's named failures are all baselined. The gate's own
+    dirty-tree check never ran (it stops at a failed leg), so it is checked here."""
+    for leg in legs:
+        done = subprocess.run([str(gate), leg], cwd=repo_copy, capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            if gate_output is not None:
+                gate_output.append((done.stdout + done.stderr)[-GATE_TAIL:])
+            return False
+    dirty = _git(repo_copy, "status", "--porcelain").stdout.strip()
+    if dirty and gate_output is not None:
+        gate_output.append(f"the gate left the tree dirty: {dirty[:GATE_TAIL]}")
+    return not dirty
+
+
+_LEGS_FAILED = re.compile(r"^FAIL:((?: [\w/.-]+)+)$", re.MULTILINE)
 _RUFF_RULE = re.compile(r"([A-Z]+[0-9]+) ")
 _RUFF_ARROW = re.compile(r"\s+--> (\S+?):\d+:\d+$")
 
