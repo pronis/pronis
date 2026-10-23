@@ -54,7 +54,10 @@ full title.
 
 The second row picks the directory the next launcher starts in: the current
 path, a button to go up, and one button per folder below it. It cannot leave
-your home directory.
+your home directory. A folder drawn in the accent colour is one your recent
+coding-agent sessions (the newest 200 Claude Code and oh-my-pi conversations)
+ran in or below; hovering it says how many. The counts refresh every five
+minutes.
 
 ## Tabs, and why they survive
 
