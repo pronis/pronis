@@ -51,7 +51,10 @@ from trust import Dial, budget_for, load_dream  # noqa: E402
 #: install.sh's PROXY, ENABLED_TOOLS and PLUGIN_MODULES. Restated rather than
 #: parsed out of the shell; `test_engine_config.py` holds them together.
 PROXY = "http://127.0.0.1:18701"
-ENABLED_TOOLS = '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember"]'
+ENABLED_TOOLS = (
+    '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",'
+    ' "research_private"]'
+)
 PLUGIN_MODULES = (
     '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
 )
@@ -89,8 +92,8 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "the engine still talks to its own default, not hai-context",
             check="host", contains="18701"),
         Key("tools", "tools", {"enabled": ENABLED_TOOLS},
-            "some of research, notify, code, learn and remember are registered but never "
-            "offered to the agent",
+            "some of research, research_private, notify, code, learn and remember are "
+            "registered but never offered to the agent",
             check="enabled", includes=tuple(json.loads(ENABLED_TOOLS))),
         Key("plugins", "plugins", {"modules": PLUGIN_MODULES},
             "no sidecar registers with the engine"),
