@@ -155,10 +155,16 @@ when it does.
 ## Past sessions
 
 The **Past sessions** panel lists the conversations Claude Code and oh-my-pi
-have saved on this box, newest first, and clicking one opens it to read. The
-number in its heading is how many are shown: 50 by default. Click it to show
-the newest 100, and click again to go back to 50. Older sessions are still on
-disk; the list stops at those two lengths so it opens quickly. Claude Code
+have saved on this box, and clicking one opens it to read. They are ordered
+by when each was last used, the time shown on its row; the **by use** button
+in the heading flips to **by start**, which orders them by when each began, so
+a session resumed days later sits at the top in one view and where it was
+started in the other. Both times are read from the session's own records, not
+the file's modification time, which Claude Code keeps bumping on an open
+session hours after its last turn. The number in the heading is how many are
+shown: 50 by default. Click it to show the newest 100, and click again to go
+back to 50. Older sessions are still on disk; the list stops at those two
+lengths so it opens quickly. Claude Code
 itself deletes a session 30 days after it was last used, unless
 `cleanupPeriodDays` in `~/.claude/settings.json` says otherwise.
 
