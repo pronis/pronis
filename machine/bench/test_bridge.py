@@ -79,6 +79,22 @@ def test_a_bridged_env_reaches_the_child_but_never_the_argv(tmp_path):
         assert not list(sockets.iterdir()), "the env file outlived the bridge's start"
 
 
+def test_bwrap_run_keeps_a_key_off_the_argv_on_an_allowlisted_sandbox(tmp_path, monkeypatch):
+    # The bench candidates pass OPENROUTER_API_KEY and ANTHROPIC_API_KEY this way.
+    import sandbox
+
+    secret = "sk-not-on-the-command-line"
+    seen = []
+    real_run = subprocess.run
+    monkeypatch.setattr(sandbox.subprocess, "run", lambda argv, **kw: seen.append(argv) or real_run(argv, **kw))
+    probe = "import os, sys; sys.exit(0 if os.environ.get('KEY') == sys.argv[1][::-1] else 9)"
+    done = sandbox.bwrap_run(
+        [BRIDGE_PYTHON, "-I", "-c", probe, secret[::-1]], tmp_path, ("127.0.0.1",), env={"KEY": secret}, timeout=60,
+    )
+    assert seen and not any(secret in arg for arg in seen[0]), seen
+    assert done.returncode == 0, done.stderr
+
+
 def test_closing_the_bridge_ends_its_threads(servers):
     before = threading.active_count()
     with port_bridge(servers):

@@ -77,8 +77,10 @@ coder `local`) landed `hai-coder/20261022T212536-a4484d` with its check passing.
 A peer then found `HAI_TOKEN` in bwrap's argv as `--setenv`, readable by every
 user in `/proc` (no hidepid here) for the whole run; a bridged sandbox now gets
 its env through a file in the bridge's private directory, which the forwarder
-inside reads and deletes. A sandbox without the bridge still uses `--setenv`,
-and no such caller passes a secret.
+inside reads and deletes. The bench candidates had the same leak with
+`OPENROUTER_API_KEY` and `ANTHROPIC_API_KEY`; `bwrap_run` now hands env over
+through a zero-port bridge too. Only `coder.py`'s PATH-only check still uses
+`--setenv`.
 
 Left open for the owner: the bench install phase (D.83) needs the internet for package installs, so cutting the
 network is not available there. It reaches loopback too. A real fix needs an

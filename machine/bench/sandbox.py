@@ -22,7 +22,7 @@ import subprocess
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
-from bridge import ENV_FILE
+from bridge import ENV_FILE, port_bridge
 
 # Merged-/usr layout (both his boxes — this one on Ubuntu, the other on Arch/
 # Omarchy — use it): the toolchain is one read-only bind and four symlinks, so
@@ -115,7 +115,7 @@ def bwrap_argv(
             extra += [flag, str(source), target]
     allowlist = [host for host in egress_allowlist]
     if bridge is not None:
-        if allowlist:
+        if allowlist and bridge[1]:
             raise SandboxRefused("a bridged sandbox has no network to allowlist")
         if not Path(BRIDGE_PYTHON).exists():
             raise SandboxRefused(f"{BRIDGE_PYTHON} is missing, so the port bridge cannot run inside")
@@ -145,7 +145,7 @@ def bwrap_argv(
     if bridge is not None and env:
         # argv is world-readable in /proc, and env carries HAI_TOKEN: the bridge's
         # private directory hands it to the child instead (bridge.ENV_FILE).
-        # shortcut: an unbridged caller still gets --setenv; none passes a secret yet.
+        # A bridge with no ports is how `bwrap_run` hands over env alone.
         (Path(bridge[0]) / ENV_FILE).write_text(json.dumps(dict(env)), encoding="utf-8")
         env = None
     for key, value in sorted((env or {}).items()):
@@ -163,8 +163,15 @@ def bwrap_run(
     rw_binds: Iterable[tuple[str | Path, str]] = (),
     timeout: int | None = None,
 ) -> subprocess.CompletedProcess:
-    """Run `cmd` under bwrap. Nests fine inside a task's own sandbox (`README.md`)."""
-    argv = bwrap_argv(cmd, repo_copy, egress_allowlist, env=env, ro_binds=ro_binds, rw_binds=rw_binds)
-    return subprocess.run(
-        argv, capture_output=True, text=True, timeout=timeout, check=False, stdin=subprocess.DEVNULL
-    )
+    """Run `cmd` under bwrap. Nests fine inside a task's own sandbox (`README.md`).
+
+    `env` goes through a zero-port bridge, never `--setenv`: the bench candidates
+    pass API keys, and argv is readable in /proc by every user on the box."""
+    with port_bridge([]) as handoff:
+        argv = bwrap_argv(
+            cmd, repo_copy, egress_allowlist, env=env, ro_binds=ro_binds, rw_binds=rw_binds,
+            bridge=(handoff, []) if env else None,
+        )
+        return subprocess.run(
+            argv, capture_output=True, text=True, timeout=timeout, check=False, stdin=subprocess.DEVNULL
+        )
