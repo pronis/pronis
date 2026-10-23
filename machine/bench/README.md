@@ -95,14 +95,35 @@ What a collaborator runs once to learn what a Claude Code setup (CLAUDE.md,
 rules, hooks, settings, plugins and their skills) is worth to them: the same
 tasks with the setup and with nothing, same model.
 
-1. **Build the task set from your own transcripts.** The tasks are turns you
-   really gave Claude Code in git repos that still exist and carry an
-   executable `.conductor-check` (the pass/fail gate):
-   `EvolveJarvis/.venv/bin/python machine/bench/taskset.py ~/.claude/projects --out taskset.json`.
-   It prints how many turns were kept and why the rest were rejected. Several
-   turns of one session often end at the same commit, so only the earliest turn
-   per (repo, golden commit) is kept and the others are counted as `same_golden`.
-   The file holds hashes, never prompt text, but is still never committed.
+1. **Build the task set.** There are two sources, and they measure different
+   things.
+   - **The shared HAI OS tasks (the default).** Every commit of hai-os and its
+     sidecars that changed a test file, up to a fixed date, is a task: the
+     commit's parent is the start state, the commit is the golden patch, and the
+     commit message's subject and first paragraph are the prompt. Every box
+     with the same repos pulled builds the same tasks, so results from
+     different people compare task by task:
+     `EvolveJarvis/.venv/bin/python machine/bench/taskset.py --from-commits --out taskset.json`.
+     Name repos after `--from-commits` to scan others, and pass `--until` to
+     move the cut-off (`COMMITS_UNTIL` in `taskset.py`; keep it the same as
+     whoever you compare with). These prompts read easier than a real request:
+     a commit message explains the change, and its first paragraph can name the
+     fix. The comparison with and without a setup stays fair, since both get
+     the same prompt, but the absolute pass rate reads high.
+   - **Your own past turns (a personal benchmark).** The tasks are turns you
+     really gave Claude Code in git repos that still exist and carry an
+     executable `.conductor-check` (the pass/fail gate):
+     `EvolveJarvis/.venv/bin/python machine/bench/taskset.py ~/.claude/projects --out taskset.json`.
+     Several turns of one session often end at the same commit, so only the
+     earliest turn per (repo, golden commit) is kept and the others are counted
+     as `same_golden`. The file holds hashes, never prompt text, but is still
+     never committed. These prompts are your real requests, so this is the
+     harder and truer test; nobody else can rerun it.
+
+   Both print how many tasks were kept and why the rest were rejected. Neither
+   keeps a task without a grader: a repo with no `.conductor-check` contributes
+   none, and step 4 drops any task whose golden patch fails or whose start
+   state already passes before a model is paid for.
 2. **Install the profile.** `bash hai-memoryfield/claude/install-profile.sh ~/.claude-hai`
    (a separate profile; it never touches `~/.claude`). Log in once with
    `claude-hai` so there is a login to copy, or have `ANTHROPIC_API_KEY` set.

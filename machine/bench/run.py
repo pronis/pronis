@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from candidate import Candidate, StubCandidate
-from reconstruct import Reconstructed, reconstruct_turn, safe_tracking_path, turns
+from reconstruct import Reconstructed, is_golden_test, reconstruct_task, reconstruct_turn, safe_tracking_path, turns
 
 RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
@@ -138,7 +138,7 @@ def score(
     _git(repo_copy, *GIT_ID, "commit", "--quiet", "--allow-empty", "-m", "candidate", check=False)
     tests = []
     if golden_commit:
-        tests = [p for p in _changed_files(repo_copy, golden_commit) if "test" in Path(p).name and p.endswith(".py")]
+        tests = [p for p in _changed_files(repo_copy, golden_commit) if is_golden_test(p)]
     grader = "fail-to-pass" if tests else "gate-only"
     gate = repo_copy / GATE
     if source:
@@ -297,7 +297,7 @@ def append_row(row: dict, results: Path = RESULTS) -> dict:
 
 
 def bench(
-    transcript: Path,
+    transcript: Path | None,
     repo: Path,
     candidate: Candidate,
     *,
@@ -312,16 +312,21 @@ def bench(
 ) -> dict:
     """Run one turn against one candidate and return the row that was stored.
 
-    `extra` is merged into the row — `plan.py` stamps the matrix cell
+    With no `transcript`, `turn_id` names a commit of `repo` and the task is that
+    commit (`reconstruct_commit`). `extra` is merged into the row — `plan.py` stamps the matrix cell
     (plan, variant, repeat) it ran, which is what a resume reads back.
     `baseline` and `reference` are `score`'s."""
-    found = turns(transcript)
-    if not found:
-        raise ValueError(f"{transcript} holds no string-content user turn")
-    turn = next((t for t in found if t.turn_id == turn_id), None) if turn_id else found[0]
-    if turn is None:
-        raise ValueError(f"{transcript} holds no turn {turn_id}")
-    plan: Reconstructed = reconstruct_turn(turn, repo, file_history_root=file_history_root)
+    if transcript is None:
+        plan: Reconstructed = reconstruct_task(None, repo, turn_id=turn_id)
+    else:
+        found = turns(transcript)
+        if not found:
+            raise ValueError(f"{transcript} holds no string-content user turn")
+        turn = next((t for t in found if t.turn_id == turn_id), None) if turn_id else found[0]
+        if turn is None:
+            raise ValueError(f"{transcript} holds no turn {turn_id}")
+        turn_id = turn.turn_id
+        plan = reconstruct_turn(turn, repo, file_history_root=file_history_root)
 
     base = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="hai-bench-"))
     # Each copy is a whole clone (~400 MB for a sidecar) on a tmpfs /tmp; one left per
@@ -346,7 +351,7 @@ def bench(
                 "model": candidate.name,
                 "task_type": task_type,
                 "repo": str(Path(repo).resolve()),
-                "turn_id": turn.turn_id,
+                "turn_id": turn_id,
                 "resolved": resolved,
                 "grader": grader,
                 "fidelity": plan.fidelity,

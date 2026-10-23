@@ -261,3 +261,45 @@ def test_turns_sharing_a_golden_commit_keep_only_the_earliest(tmp_path):
     assert [r["turn_id"] for r in result["kept"]] == ["t1"]
     assert result["kept"][0]["golden_commit"] == golden
     assert result["rejected"] == {taskset.SAME_GOLDEN: 2}
+
+
+def test_commits_that_changed_a_test_are_the_shared_tasks_newest_first(tmp_path):
+    repo = _init_repo(tmp_path / "repo")
+    (repo / "a.py").write_text("x = 0\n")
+    _commit(repo, "root", C1_TIME)
+    (repo / "a.py").write_text("x = 1\n")
+    (repo / "test_a.py").write_text("def test_a(): pass\n")
+    first = _commit(repo, "first", TURN_TIME)
+    (repo / "a.py").write_text("x = 2\n")
+    _commit(repo, "code only", C2_TIME)
+    (repo / "test_a.py").write_text("def test_a(): assert 1\n")
+    second = _commit(repo, "second", "2026-01-01T13:00:00+00:00")
+    (repo / "test_a.py").write_text("def test_a(): assert 2\n")
+    _commit(repo, "after the cut-off", AFTER_ANY_COMMIT)
+    ungated = _init_repo(tmp_path / "ungated", with_gate=False)
+    (ungated / "test_b.py").write_text("")
+    _commit(ungated, "root", C1_TIME)
+    (ungated / "test_b.py").write_text("def test_b(): pass\n")
+    _commit(ungated, "tested", TURN_TIME)
+
+    built = taskset.build_commit_taskset([repo, ungated], until="2026-06-01T00:00:00+00:00")
+    assert [r["turn_id"] for r in built["kept"]] == [second, first]
+    assert built["kept"][1]["start_sha"] != first and built["kept"][1]["golden_commit"] == first
+    assert built["rejected"] == {"no_tests": 1, "no_start_commit": 1}
+    assert {r["source"] for r in built["kept"]} == {"commit"}
+
+
+def test_a_commit_prompt_keeps_the_ask_and_drops_how_it_was_done():
+    from reconstruct import commit_prompt
+
+    message = "fix(x): the thing breaks\n\nWhy it broke.\n\nRejected: another way.\n\nVerified: 3 passed.\n"
+    assert commit_prompt(message) == "fix(x): the thing breaks\n\nWhy it broke."
+    assert commit_prompt("fix(x): s\n\nRejected: y\n") == "fix(x): s"
+    assert commit_prompt("fix(x): s\n\nCo-Authored-By: a <b>\n") == "fix(x): s"
+
+
+def test_a_golden_test_is_a_file_pytest_collects():
+    from reconstruct import is_golden_test
+
+    assert [p for p in ["a/test_x.py", "x_test.py", "cockpit/selftest.py", "tests/conftest.py", "test_x.js"]
+            if is_golden_test(p)] == ["a/test_x.py", "x_test.py"]

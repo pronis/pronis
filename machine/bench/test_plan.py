@@ -530,3 +530,21 @@ def test_the_golden_gate_failures_are_the_baseline_of_the_start_and_every_candid
     monkeypatch.setattr(run_mod, "score", lambda *a, baseline=(), **k: resumed.append(list(baseline)) or (True, "x", []))
     run_plan(plan.__class__(**{**plan.__dict__, "repeats": 2}), candidate_factory=_factory(stubs))
     assert resumed and all(b == ["t.py::test_box"] for b in resumed), "a resume reads the baseline back from the row"
+
+
+def test_a_commit_task_set_runs_end_to_end_with_the_commit_message_as_prompt(bench_fixture):
+    """The shared task set: no transcript, the commit is the task. Graded for real,
+    the golden patch passes, the parent fails, and only a candidate that does the
+    work resolves."""
+    built = taskset_mod.build_commit_taskset([bench_fixture["repo"]])
+    assert [r["source"] for r in built["kept"]] == ["commit", "commit"]
+    bench_fixture["taskset"].write_text(json.dumps(built))
+    assert all(t.transcript is None for t in load_tasks(bench_fixture["taskset"]))
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta", passes=False)}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    by = {(r["turn_id"], r["variant"]): r["resolved"] for r in rows}
+    for record in built["kept"]:
+        sha = record["turn_id"]
+        assert (by[sha, GOLDEN], by[sha, START], by[sha, "alpha"], by[sha, "beta"]) == (True, False, True, False)
+    assert stubs["alpha"].calls == ["the rest", "half of it"], "newest first, message as prompt"

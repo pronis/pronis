@@ -3,8 +3,9 @@
 # thing — so this system has one config language, not two.
 #
 # Paths resolve against this file's directory. `taskset` is the JSON
-# `taskset.py` writes; a task set built from real transcripts is never
-# committed, so this points at one you generate.
+# `taskset.py` writes: `--from-commits` for the shared HAI OS tasks, or your
+# transcripts for a personal set. Neither is committed, so this points at one
+# you generate.
 
 [plan]
 name = "writing-code-skill"

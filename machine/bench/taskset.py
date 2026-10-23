@@ -17,6 +17,12 @@ condition the harness actually needs:
 - the repo is not under `sandbox.py`'s `DENIED` list (`denied_root` answers this
   directly — never reimplemented here).
 
+`--from-commits` builds the other kind of task set: every commit of hai-os and
+its sidecars (or the repos named) up to `COMMITS_UNTIL` that changed a test file,
+the parent as start and the message as prompt (`reconstruct_commit`). Its tasks
+are the same on every box, so it is the shared benchmark; the transcript one is
+personal.
+
 Every rejection is counted by reason, because on a first run that count is the
 more useful half: it says what fraction of a real history is gradeable at all.
 
@@ -38,7 +44,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from reconstruct import Turn, reconstruct_turn, turns
+from reconstruct import Turn, is_golden_test, reconstruct_commit, reconstruct_turn, turns
 from sandbox import denied_root
 
 GATE = ".conductor-check"
@@ -50,6 +56,12 @@ NO_START_COMMIT = "no_start_commit"
 NO_GOLDEN_COMMIT = "no_golden_commit"
 EMPTY_DIFF = "empty_diff"
 SAME_GOLDEN = "same_golden"
+NO_TESTS = "no_tests"
+
+#: The shared task set's cut-off: every box scanning the same repos up to this
+#: date builds the same tasks, so results from different people compare.
+COMMITS_UNTIL = "2026-10-23T00:00:00+00:00"
+HAI_OS = Path(__file__).resolve().parents[2]
 
 DOC_EXT = {".md", ".rst", ".txt"}
 CONFIG_EXT = {".toml", ".yaml", ".yml", ".json", ".ini", ".cfg"}
@@ -199,13 +211,74 @@ def build_taskset(transcripts_dir: Path, *, file_history_root: Path | None = Non
     return {"kept": [record for _, record in earliest.values()], "rejected": dict(rejected)}
 
 
+def default_repos(root: Path = HAI_OS) -> list[Path]:
+    """hai-os and every `hai-*` sidecar checked out inside it."""
+    return [root, *sorted(p for p in root.glob("hai-*") if (p / ".git").exists())]
+
+
+def build_commit_taskset(repos: list[Path], *, until: str = COMMITS_UNTIL) -> dict:
+    """Every commit of `repos` up to `until` that changed a test file, as a task:
+    its parent the start, its message the prompt. A commit that changed no test
+    gets only the gate as grader, which its parent usually passes already, so it
+    is rejected as `no_tests`. Newest first, so `max_tasks` takes recent work."""
+    kept: list[tuple[str, dict]] = []
+    rejected: Counter[str] = Counter()
+    for repo in repos:
+        repo = Path(repo).resolve()
+        if denied_root(repo) is not None or not _has_gate(repo, {}):
+            continue
+        log = subprocess.run(
+            ["git", "-C", str(repo), "log", "--no-merges", f"--until={until}", "--format=%H %ct", "HEAD"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        for line in log.splitlines():
+            sha, when = line.split(" ", 1)
+            try:
+                task = reconstruct_commit(repo, sha)
+            except subprocess.CalledProcessError:
+                rejected[NO_START_COMMIT] += 1  # the root commit has no parent
+                continue
+            diff = _diff_stat(repo, task.start_sha, sha)
+            if not diff.paths:
+                rejected[EMPTY_DIFF] += 1
+                continue
+            if not any(is_golden_test(p) for p in diff.paths):
+                rejected[NO_TESTS] += 1
+                continue
+            kept.append((int(when), {
+                "source": "commit",
+                "turn_id": sha,
+                "repo": str(repo),
+                "start_sha": task.start_sha,
+                "golden_commit": sha,
+                "prompt_length": len(task.prompt),
+                "prompt_sha256": hashlib.sha256(task.prompt.encode()).hexdigest(),
+                "diff_files": len(diff.paths),
+                "diff_lines": diff.lines,
+                "fidelity": task.fidelity,
+                "task_type": guess_task_type(diff.paths),
+            }))
+    kept.sort(key=lambda item: (item[0], item[1]["turn_id"]), reverse=True)
+    return {"kept": [record for _, record in kept], "rejected": dict(rejected), "until": until}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("transcripts_dir", type=Path)
+    ap.add_argument("transcripts_dir", type=Path, nargs="?", help="your own turns (else --from-commits)")
     ap.add_argument("--out", type=Path, help="write the JSON task set here (else stdout)")
     ap.add_argument("--file-history-root", type=Path)
+    ap.add_argument(
+        "--from-commits", nargs="*", type=Path, metavar="REPO",
+        help="tasks from these repos' commits instead (none named: hai-os and its sidecars)",
+    )
+    ap.add_argument("--until", default=COMMITS_UNTIL, help="--from-commits: the newest commit date taken")
     args = ap.parse_args(argv)
-    result = build_taskset(args.transcripts_dir, file_history_root=args.file_history_root)
+    if args.from_commits is not None:
+        result = build_commit_taskset(args.from_commits or default_repos(), until=args.until)
+    elif args.transcripts_dir is not None:
+        result = build_taskset(args.transcripts_dir, file_history_root=args.file_history_root)
+    else:
+        ap.error("name a transcripts directory, or --from-commits")
     text = json.dumps(result, indent=2, sort_keys=True)
     if args.out:
         args.out.write_text(text + "\n")

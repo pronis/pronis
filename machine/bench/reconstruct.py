@@ -20,6 +20,7 @@ was: `exact` (every tracked path resolved), `partial` (some backups gone), or
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime
@@ -205,6 +206,49 @@ def _under_repo(overlay: dict[str, bytes], cwd: str, repo: Path) -> dict[str, by
         except ValueError:
             continue
     return kept
+
+
+def is_golden_test(path: str) -> bool:
+    """A file the fail-to-pass grade checks out of the golden commit and runs: one
+    pytest collects by default. A `selftest.py` is a script pytest never collects,
+    so naming it would leave the grade nothing to run, and that fails."""
+    name = Path(path).name
+    return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+
+
+def commit_prompt(message: str) -> str:
+    """The task a commit message states: its subject and its first paragraph.
+
+    Later paragraphs here record how the change was made (`Rejected:`, `Verified:`,
+    trailers), which would hand a candidate the solution. The first paragraph can
+    still name the fix, so a commit task reads easier than the request behind it."""
+    paragraphs = [p.strip() for p in message.strip().split("\n\n") if p.strip()]
+    kept = paragraphs[:1]
+    if len(paragraphs) > 1 and not re.match(r"[\w-]+( [\w-]+)?:", paragraphs[1]):
+        kept.append(paragraphs[1])
+    return "\n\n".join(kept)
+
+
+def reconstruct_commit(repo: Path, commit: str) -> Reconstructed:
+    """A commit as a task: its parent is the start, the commit the golden patch, and
+    its message the prompt. Every clone of the repo rebuilds the same task."""
+    start = _git(Path(repo), "rev-parse", f"{commit}^")
+    message = _git(Path(repo), "show", "-s", "--format=%B", commit)
+    return Reconstructed(
+        start_sha=start, prompt=commit_prompt(message), golden_commit=commit, overlay={}, fidelity="exact"
+    )
+
+
+def reconstruct_task(
+    transcript: Path | None, repo: Path, *, turn_id: str | None = None, file_history_root: Path | None = None
+) -> Reconstructed:
+    """A task-set record's task: a past turn of `transcript`, or with no transcript,
+    the commit `turn_id` names."""
+    if transcript is None:
+        if not turn_id:
+            raise ValueError("a commit task needs its commit as turn_id")
+        return reconstruct_commit(repo, turn_id)
+    return reconstruct(transcript, repo, turn_id=turn_id, file_history_root=file_history_root)
 
 
 def reconstruct(

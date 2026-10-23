@@ -124,3 +124,29 @@ Chunks 1 and 2+3 touch disjoint files and run in parallel; 4 starts after both.
   the safe direction); sidecars are linked at today's HEAD, and the baseline
   absorbs that drift rather than removing it; in a sidecar the gate stops at ruff,
   so its own pytest never runs there and pass-to-pass covers lint only.
+
+## Two task sources (2026-10-23)
+
+The owner chose both, with the shared one as the default.
+
+- **Shared HAI OS tasks** (`taskset.py --from-commits`): every commit of hai-os
+  and its sidecars up to `COMMITS_UNTIL` that changed a test file. The parent
+  is the start, the commit the golden patch, and the message's subject and
+  first paragraph the prompt. Everyone who runs HAI OS builds the same set, so
+  results compare across people. On this box at the 2026-10-23 cut-off: 807
+  tasks (hai-surface 302, hai-os 275, hai-context 78, others 152), 995 commits
+  rejected for changing no test. A golden test is now a file pytest collects
+  (`test_*.py`, `*_test.py`): the old rule ("test" in the name) also took
+  `cockpit/selftest.py`, a script pytest never collects, so 159 hai-surface
+  commits touching only it had a grade that could not pass. A commit message explains the change, so these
+  prompts read easier than real requests; with-setup against without stays fair.
+- **Personal tasks** (`taskset.py ~/.claude/projects`): the owner's or a
+  collaborator's own past turns. The truer test, but private and not
+  comparable between people.
+- Live checks-only on commit tasks: hai-os 3 of 3 gradeable; hai-surface 2 of
+  3. Both hai-surface golden failures seen so far (b6afea0b, 9cbba49d) were a
+  browser leg (`FAIL: integration`, `FAIL: cockpit`) with every named test
+  passing; the integration leg alone passed on the same tree. The gate runs its
+  legs in parallel and the browser legs flake under that load. A golden flake
+  only drops the task; a candidate flake would score a solve as a fail. Open:
+  retry once a gate failure that names no test.

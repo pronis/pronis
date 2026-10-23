@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Sequence
 
 from candidate import Candidate, HarnessCandidate, StubCandidate, HarnessVariant, Lane, LaneCandidate, pinned_catalogue
-from reconstruct import reconstruct
+from reconstruct import reconstruct_task
 from run import RESULTS, bench, golden_patch
 
 #: The observables `run.py` writes beside the gate. `resolved` is not here: it
@@ -108,11 +108,12 @@ class Variant:
 
 @dataclass(frozen=True)
 class Task:
-    """One gradeable turn out of a `taskset.py` task set."""
+    """One gradeable task out of a `taskset.py` task set: a past turn, or with no
+    transcript, the commit `turn_id` names."""
 
     turn_id: str
     repo: Path
-    transcript: Path
+    transcript: Path | None
     task_type: str = "code"
 
 
@@ -254,14 +255,15 @@ def load_tasks(taskset: Path, *, limit: int | None = None) -> list[Task]:
     kept = data.get("kept", data if isinstance(data, list) else [])
     tasks = []
     for record in kept:
-        missing = {"turn_id", "repo", "transcript"} - set(record)
+        commit = record.get("source") == "commit"
+        missing = ({"turn_id", "repo"} | (set() if commit else {"transcript"})) - set(record)
         if missing:
             raise PlanError(f"task set record lacks {sorted(missing)}; rebuild it with taskset.py")
         tasks.append(
             Task(
                 turn_id=record["turn_id"],
                 repo=Path(record["repo"]),
-                transcript=Path(record["transcript"]),
+                transcript=None if commit else Path(record["transcript"]),
                 task_type=record.get("task_type", "code"),
             )
         )
@@ -373,7 +375,7 @@ def run_plan(
         # A turn that cannot be reconstructed has no golden patch: graded as the
         # start, it fails and the task is skipped rather than the matrix dying.
         try:
-            found = reconstruct(task.transcript, task.repo, turn_id=task.turn_id, file_history_root=file_history_root)
+            found = reconstruct_task(task.transcript, task.repo, turn_id=task.turn_id, file_history_root=file_history_root)
             patch = golden_patch(task.repo, found.start_sha, found.golden_commit) if found.golden_commit else ""
         except (ValueError, subprocess.CalledProcessError):
             patch = ""
