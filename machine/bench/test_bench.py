@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -762,6 +763,22 @@ def test_a_leg_that_fails_alone_too_fails_the_grade_behind_a_baselined_test(tmp_
         False, "fail-to-pass", None,
     )
     assert "FAIL: cockpit" in out[-1]
+
+
+def test_a_gate_that_hangs_is_killed_with_what_it_started_and_fails_the_grade(tmp_path, monkeypatch):
+    """hai-surface's music check once deadlocked under the gate's load and held
+    its gate for hours. The sleeper is a grandchild holding the gate's pipes."""
+    monkeypatch.setattr(bench_run, "CHECK_TIMEOUT", 2)
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nsh -c 'echo $$ > ../sleeper; exec sleep 600' &\nwait\n")
+    copy = _solved(_copy(repo, start, tmp_path))
+    out: list[str] = []
+    began = time.monotonic()
+    assert bench_run.score(copy, golden, repo, gate_output=out) == (False, "fail-to-pass", None)
+    assert time.monotonic() - began < 30
+    assert "killed: still running after 2 s" in out[-1]
+    sleeper = int((tmp_path / "sleeper").read_text())
+    time.sleep(0.2)
+    assert not Path(f"/proc/{sleeper}").exists() or "Z" in Path(f"/proc/{sleeper}/stat").read_text().split()[2]
 
 
 def test_the_gate_sees_the_sources_ignored_state_but_not_its_venv(tmp_path):

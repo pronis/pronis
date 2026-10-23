@@ -208,7 +208,10 @@ at once, and under that load a leg can fail with no test named, a page timer
 stalled behind another leg's browser. Each leg its closing line names as failed,
 other than `python`, is therefore run again on its own, one after another. A leg
 that passes alone was load and is dropped. A leg that fails alone fails the
-grade, even when every test the python leg failed is in the baseline. In a repo whose gate builds no venv (hai-os), the golden tests of a start check
+grade, even when every test the python leg failed is in the baseline. A gate
+run or golden-test run still going after `CHECK_TIMEOUT` (an hour) is killed
+with every process it started and fails the grade, its row's tail ending in
+`killed:`; a deadlocked check would otherwise stall the whole run. In a repo whose gate builds no venv (hai-os), the golden tests of a start check
 or a candidate run before the gate, and a failure there skips the gate. Their
 row's `gate_failing` is then null, meaning the gate never ran.
 A gate alone is not a grade: the start state of a past turn

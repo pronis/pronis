@@ -198,16 +198,24 @@ def bwrap_run(
             cmd, repo_copy, egress_allowlist, env=env, ro_binds=ro_binds, rw_binds=rw_binds,
             bridge=(handoff, []) if env else None,
         )
-        with subprocess.Popen(
-            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL,
-            start_new_session=True,
-        ) as proc:
-            try:
-                out, err = proc.communicate(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                # Killing pasta alone leaves bwrap running (its --die-with-parent does not
-                # fire under pasta, measured 2026-10-23), so the whole group goes.
-                os.killpg(proc.pid, signal.SIGKILL)
-                out, err = proc.communicate()
-                raise subprocess.TimeoutExpired(argv, timeout or 0, out, err) from None
-        return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+        # Killing pasta alone leaves bwrap running (its --die-with-parent does not
+        # fire under pasta, measured 2026-10-23), so the whole group goes.
+        return run_group(argv, timeout)
+
+
+def run_group(argv: Sequence[str], timeout: float | None, **popen) -> subprocess.CompletedProcess:
+    """`subprocess.run` with output captured, in a session of its own whose whole
+    process group is killed on `timeout` (then `TimeoutExpired` carries what it
+    printed). `subprocess.run`'s timeout kills the child alone and leaves a
+    grandchild running: a hung check's browser or player outlives its grade."""
+    with subprocess.Popen(
+        argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL,
+        start_new_session=True, **popen,
+    ) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            out, err = proc.communicate()
+            raise subprocess.TimeoutExpired(argv, timeout or 0, out, err) from None
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)

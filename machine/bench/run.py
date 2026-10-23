@@ -27,11 +27,16 @@ from pathlib import Path
 
 from candidate import Candidate, StubCandidate
 from reconstruct import Reconstructed, is_golden_test, reconstruct_task, reconstruct_turn, safe_tracking_path, turns
+from sandbox import run_group
 
 RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
 # Characters of a failing gate's output kept in its row: enough for the failure summary.
 GATE_TAIL = 2000
+# Seconds a gate run or the golden tests may take before their process group is
+# killed and the grade fails: a leg that hangs (a deadlocked player, measured
+# 2026-10-23) would otherwise stall the whole bench. Gates here take minutes.
+CHECK_TIMEOUT = 3600
 # The copy is scratch, so an identity is needed and none of his is used.
 GIT_ID = ["-c", "user.name=hai-bench", "-c", "user.email=bench@localhost"]
 # v1 wrote {model, task_type, repo, turn_id, resolved, fidelity, cost_usd, turns, ts}.
@@ -43,6 +48,16 @@ def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     return subprocess.run(
         ["git", "-C", str(repo), *args], capture_output=True, text=True, check=check
     )
+
+
+def _check(argv: list[str], cwd: Path, env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
+    """A gate or test run, killed with everything it started after `CHECK_TIMEOUT`;
+    a killed run fails, its output ending in why."""
+    try:
+        return run_group(argv, CHECK_TIMEOUT, cwd=cwd, env=env)
+    except subprocess.TimeoutExpired as hung:
+        return subprocess.CompletedProcess(
+            argv, -9, hung.stdout or "", f"{hung.stderr or ''}\nkilled: still running after {CHECK_TIMEOUT} s\n")
 
 
 def checkout(
@@ -157,7 +172,7 @@ def score(
         if not passed:
             return False, grader, None
     if gate.is_file():
-        done = subprocess.run([str(gate)], cwd=repo_copy, capture_output=True, text=True)
+        done = _check([str(gate)], repo_copy)
         if done.returncode != 0:
             failing = _failed_tests(done.stdout + done.stderr)
             if gate_output is not None:
@@ -203,10 +218,7 @@ def _golden_tests_pass(
     if (repo_copy / "src").is_dir():
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo_copy / "src"), env.get("PYTHONPATH")]))
     deselect = [arg for nodeid in skip if nodeid.split("::")[0] in tests for arg in ("--deselect", nodeid)]
-    done = subprocess.run(
-        [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", *deselect, *tests],
-        cwd=repo_copy, capture_output=True, text=True, env=env,
-    )
+    done = _check([python, "-m", "pytest", "-q", "-p", "no:cacheprovider", *deselect, *tests], repo_copy, env)
     _git(repo_copy, "reset", "--quiet", "HEAD", "--", *tests, check=False)
     for path in tests:
         if _git(repo_copy, "cat-file", "-e", f"HEAD:{path}", check=False).returncode == 0:
@@ -261,7 +273,7 @@ def _legs_pass_alone(gate: Path, repo_copy: Path, legs: list[str], gate_output: 
     even where the python leg's named failures are all baselined. The gate's own
     dirty-tree check never ran (it stops at a failed leg), so it is checked here."""
     for leg in legs:
-        done = subprocess.run([str(gate), leg], cwd=repo_copy, capture_output=True, text=True, check=False)
+        done = _check([str(gate), leg], repo_copy)
         if done.returncode != 0:
             if gate_output is not None:
                 gate_output.append((done.stdout + done.stderr)[-GATE_TAIL:])
