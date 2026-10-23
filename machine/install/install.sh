@@ -346,6 +346,9 @@ note "the gateway unit exports its own token as LLAMACPP_API_KEY for the engine"
 # rather than nothing.
 echo
 note "cloud escalation key (OpenRouter) — $CLOUD_CRED, mode 0400"
+# Every run, not only when the key is missing: the folder also holds the llama
+# key and the Matrix owner secrets, and a box had it at 0775.
+[ -d "$CLOUD_CRED_DIR" ] && run "chmod 700 $CLOUD_CRED_DIR"
 if [ -s "$CLOUD_CRED" ]; then
   note "$CLOUD_CRED exists and is non-empty — unchanged"
 elif [ "$DRY" = 1 ]; then

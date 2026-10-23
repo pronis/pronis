@@ -445,6 +445,13 @@ def test_the_installer_asks_for_the_cloud_key_and_never_prompts_twice(box: dict)
     assert "sk-or-v1-already-here" not in second.stdout
     assert cred.read_text(encoding="utf-8") == "sk-or-v1-already-here"
 
+    # A folder something else made group-writable is tightened, key present or not:
+    # the llama key and the Matrix owner secrets live in it too.
+    cred.parent.chmod(0o775)
+    third = install(box)
+    assert third.returncode == 0, third.stdout + third.stderr
+    assert stat.S_IMODE(cred.parent.stat().st_mode) == 0o700
+
 
 def test_dry_run_would_prompt_and_writes_nothing(box: dict) -> None:
     out = install(box, "--dry-run").stdout
