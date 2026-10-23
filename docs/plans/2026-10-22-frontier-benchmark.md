@@ -160,4 +160,11 @@ The owner chose both, with the shared one as the default.
   (8c2449a). The music check once deadlocked in GStreamer for 1 h 49; its
   cause is open, and a recurrence now prints every thread's stack. Also
   open: one live run showed the Messages view at the overlay's full size
-  (ce6b935 records every size it reports).
+  (ce6b935 records every size it reports). It did not recur in 57 runs of
+  the Messages check alone (12 idle, 45 under 18 busy loops); one of those
+  showed the full size briefly before the frame's, and in 30 runs that
+  logged GTK's allocation the view was always given the frame's size.
+  Reloading the hidden view before showing it is not the cause: with the
+  show delayed 1.5 s, the page kept its old size and then took the
+  frame's. The same loaded runs found a second flake, fixed in d5758fd:
+  the check's window search could return the previous run's closing window.
