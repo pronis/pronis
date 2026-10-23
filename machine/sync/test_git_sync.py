@@ -774,6 +774,34 @@ def test_a_running_cinny_gets_the_other_cinny_enabled_once(messages_box, no_real
     assert reports == ["hai-cinny-other: enabled — the owner's other Matrix account"]
 
 
+def test_a_running_bridge_gets_the_wake_restart_enabled_once(messages_box, no_real_units, monkeypatch, tmp_path):
+    root, _, _ = messages_box
+    unit = root / "machine/boot/units/hai-bridges-resume.service"
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("[Unit]\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+
+    reports = git_sync.restart_stale(root)
+
+    assert ("enable", "--now", "hai-bridges-resume.service") in no_real_units
+    assert (tmp_path / "xdg/systemd/user/hai-bridges-resume.service").resolve() == unit
+    assert "hai-bridges-resume: enabled — the bridges reconnect after the box wakes" in reports
+    no_real_units.clear()
+    git_sync.restart_stale(root)
+    assert not any("hai-bridges-resume" in " ".join(c) for c in no_real_units), "once linked, not asked again"
+
+
+def test_no_running_bridge_means_no_wake_restart(messages_box, no_real_units, monkeypatch, tmp_path):
+    root, _, _ = messages_box
+    unit = root / "machine/boot/units/hai-bridges-resume.service"
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("[Unit]\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
+    git_sync.restart_stale(root)
+    assert not any("hai-bridges-resume" in " ".join(c) for c in no_real_units)
+
+
 def test_no_cinny_means_no_other_cinny(messages_box, no_real_units):
     root, _, _ = messages_box
     git_sync.restart_stale(root)

@@ -356,11 +356,13 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     except (OSError, tomllib.TOMLDecodeError):
         pins = {}
     arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(os.uname().machine, "")
+    bridged = False
     for net in sorted(d.name for d in data.iterdir()) if data.is_dir() else []:
         d = data / net
         unit = f"hai-bridge@{net}"
         if not (d / ".registered.sha256").is_file() or (started := unit_started(unit)) is None:
             continue
+        bridged = True
         want = pins.get(net, {}).get("sha256", {}).get(arch)
         stamp = d / ".binary.sha256"
         old_pin = bool(want) and (not stamp.is_file() or stamp.read_text().strip() != want)
@@ -407,6 +409,10 @@ def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         if (done.returncode == 0 and unit_started("hai-cinny-other") is None
                 and _enable_new_unit(root, "hai-cinny-other.service")):
             reports.append("hai-cinny-other: enabled — the owner's other Matrix account")
+    # A box running a bridge gets the restart-after-wake unit once (bridges-resume.sh).
+    if (bridged and not dry_run and not (_user_units() / "hai-bridges-resume.service").is_symlink()
+            and _enable_new_unit(root, "hai-bridges-resume.service")):
+        reports.append("hai-bridges-resume: enabled — the bridges reconnect after the box wakes")
     return reports
 
 
