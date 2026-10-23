@@ -94,7 +94,7 @@ importance read before the text does. Hovering over a mark names it.
 | › violet | a step inside a run |
 | ◇ teal | a tool call |
 | ◉ | a message from one of the senses (a desktop toast the system noticed) |
-| ▣, ▤ | a panel or a page an agent sent to the cockpit |
+| ▣, ▤ | a panel or a page an agent sent to the cockpit, such as a finished research answer, named by its first heading |
 
 A notification's icon takes the colour of its importance: red for the most
 important (a message to you alone, or anything urgent, also in bold), amber for
