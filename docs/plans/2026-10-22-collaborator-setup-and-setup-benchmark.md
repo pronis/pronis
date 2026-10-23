@@ -51,6 +51,12 @@ Files: `claude/CLAUDE.md`, `claude/rules/{code,git,peers}.md` (new),
   inside a profile.
 - `settings.json` wires every shipped hook and lists the plugins and marketplaces
   the owner has enabled (no `env` block, no secrets, no owner paths).
+- 2026-10-23, owner's ask ("by default my setup, impersonal"): `settings.json` also
+  carries his preference keys (per-model effort and compaction, auto permission mode,
+  `cleanupPeriodDays`, interface) and an `env` block holding only the caveman and
+  ponytail plugin settings; the profile adds the Playwright MCP server (codegraph when
+  installed) and the `notify-clear` autostart. Still left out: anything tied to his
+  company (depot, claude-office), his own skills, the anneal and image MCP servers.
 
 Done-check: `test-context-rules.sh` passes against the shipped copies; `jq` parses
 the settings; `grep` finds no owner name, hostname or `/home/` path in `claude/`.
