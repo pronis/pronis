@@ -217,6 +217,18 @@ so it is there, and in the journal note, before you open the page.
 Until a
 summary arrives, the line shows the newest commit, dimmed.
 
+After the size of the change, a repository's line shows what the coding agents
+cost that day while working in it, each kind of cost drawn differently, and
+only the kinds that happened. **paid**, in bold, is money that left an
+account: an omp session on a metered API. **API equiv.**, in italics, is
+Claude Code on the subscription priced at the API's list rate: the plan is
+flat, so this is the size of the work, never a bill. **local tokens** is what
+ran on the local model, which costs no money. A turn belongs to the deepest
+repository holding the folder it ran in, so a session working inside a
+sidecar counts for the sidecar, not for hai-os around it. Money an omp session
+spent through hai-context reaches no repository yet: the ledger records each
+call without the folder it came from, so it stays in the trust panel's total.
+
 The summaries feed the evening reflection and the journal note's "The day"
 section. The reflection says what moved and what did not, measured against the
 morning's direction, the calendar and the tasks due. It may end with one thing
