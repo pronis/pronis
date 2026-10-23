@@ -542,6 +542,21 @@ sudo -u git forgejo admin user create --config /etc/forgejo/app.ini \
 Hand the generated password over out of band, once. They change it on first
 login and enrol a second factor at the same time.
 
+On the as-built box, one command does this and the team step below:
+`python3 machine/scripts/forgejo_add_collaborator.py <name> <email>` (run it
+outside any sandbox, since it reaches Forgejo on localhost). It creates a
+restricted account with a random 24-character password that must be changed
+at first login, adds it to the `collaborators` team (read access over every
+repository), checks that Forgejo reports `read` on `hai/hai-os`, and prints the
+password once. Write access, and the person's Tailscale login in
+`group:collab`, are still separate steps. The web interface does the same
+thing: Site administration, then User accounts, then Create user account,
+with "must change password" ticked, followed by adding the person to the team.
+
+As of 2026-10-23, `friend` also holds direct write access on `hai/hai-os`, on top
+of the team's read access to the other repositories. The owner wants it that
+way; the "Read, not write" record above describes how the account started.
+
 ### 3.3 Org and team
 
 Create one organisation (`hai`) and add the nine repositories to it. The
