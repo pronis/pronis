@@ -1,7 +1,8 @@
 # Research
 
-HAI OS can look something up on the web and write down what it found as a
-page of cited claims. You ask a question; it searches, reads a few pages, and
+HAI OS can look something up on the web, in its own code, in its own
+documents, or (with your approval each time) in your private notes, and write
+down what it found as a page of cited claims. You ask a question; it searches, reads a few pages, and
 has the local model build a short report in which every claim points back to
 the page it came from. The report is a draft for you to read. It never becomes
 something the machine believes on its own.
@@ -34,11 +35,48 @@ the model hoped they said.
   background and the page arrives on the Research page like any other.
 - **A terminal.** From the `hai-os` directory:
   `hai-research/.venv/bin/hai-research ask "your question" --max-sources 5`.
+  Add `--where code,docs` to look somewhere other than the web.
   It prints one JSON object when it is done, including each source's link,
   authority and the reason it was ranked there.
 
 Only one run happens at a time. A second request while one is going is refused,
 not queued. While a run is going the orb shows the research mode.
+
+## Where a run looks
+
+A run can look in four places, one after the other:
+
+- **web**: the internet, as described below.
+- **code**: the HAI OS repositories. Repositories indexed by codegraph are
+  searched with it; the others are searched by keyword with `rg`.
+- **docs**: our own documents, meaning the memoryfield's pages and the
+  repositories' Markdown files (`DECISIONS.md`, `docs/`, READMEs).
+- **vault**: your private Obsidian vault. `Data Mining/` and the raw WhatsApp
+  exports are never read, and nothing outside the vault folder is followed.
+
+Each place gets a pass of its own, starting from an empty report, so the model
+never sees two places' material in the same call and its context stays small.
+After the last pass, one more call presents the result. It sees each place's
+summary and verified claims but none of the sources, and writes the page's
+summary and the order its claims are shown in. The code enforces this step:
+the page's summary can only come from it, a run whose presenter does not answer
+fails without saving anything, and it can reorder claims but never add or
+change one.
+
+When the avatar starts a run, its model picks the places (`where`, any of
+`web`, `code`, `docs`; all three if it does not say). The cockpit's Research
+page and the terminal default to the web.
+
+**The vault asks you first, every time.** The avatar searches it only through
+a separate tool, `research_private`. Each call puts an approval card in the
+cockpit, and nothing is read until you approve it. Neither the trust dial nor
+an earlier "always allow" answers that card, and with approvals switched off
+the tool is refused. hai-surface also refuses a vault run from any caller but
+the cockpit and the engine. The finished page is shown in the cockpit only,
+and the notification names the question and nothing from the notes. The page
+is saved in the research review directory, a local git repository with no
+remote, so it does not leave this machine. The model calls for a vault run go
+to the local model only: the cloud critic ranks web results and nothing else.
 
 ## What a run does
 

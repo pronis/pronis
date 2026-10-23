@@ -53,6 +53,17 @@ enforced by code, not by a prompt.
    dial bar nor an "always approve" rule answers it. With the gate off it refuses
    rather than auto-approving.
 
+## Status (2026-10-23)
+
+Chunks 1-4 built and committed: hai-research 59c8b1d, hai-surface 8793689,
+EvolveJarvis bb0c34a3 (`approval_policy.ALWAYS_ASK`), hai-os da5ed0a. Chunk 5:
+see the live checks below.
+
+Settled checks: the review directory (`hai-research/var/review`) is its own git
+repository with no remote, so a vault-derived page stays on the box. Docs search
+reads the memoryfield's Markdown pages directly, so it needs no
+`HAI_MEMORYFIELD_ROOT` in hai-surface's environment.
+
 ## Chunks
 
 Each chunk ends verified before the next starts. Repos commit on `main` (hai-research,
