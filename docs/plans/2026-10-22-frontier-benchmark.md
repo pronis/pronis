@@ -148,5 +148,16 @@ The owner chose both, with the shared one as the default.
   browser leg (`FAIL: integration`, `FAIL: cockpit`) with every named test
   passing; the integration leg alone passed on the same tree. The gate runs its
   legs in parallel and the browser legs flake under that load. A golden flake
-  only drops the task; a candidate flake would score a solve as a fail. Open:
-  retry once a gate failure that names no test.
+  only drops the task; a candidate flake would score a solve as a fail. Fixed
+  three ways. hai-surface's checks lost five test-side races and bounds
+  (54894af); before the fix 2 of 5 sequential gate runs flaked, after it 4
+  of 5 were clean, and the fifth was the last race, fixed in the same
+  commit. The grader reruns each failed browser leg alone, since task trees
+  older than that fix still carry the races; a leg that also fails alone
+  fails the grade, even when python's named failures are baselined. A hang
+  is capped: the gate kills a leg after 900 s (90f121b), and the grader
+  kills a gate or golden-test run after an hour and fails its grade
+  (8c2449a). The music check once deadlocked in GStreamer for 1 h 49; its
+  cause is open, and a recurrence now prints every thread's stack. Also
+  open: one live run showed the Messages view at the overlay's full size
+  (ce6b935 records every size it reports).
