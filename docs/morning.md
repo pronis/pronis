@@ -223,9 +223,17 @@ only the kinds that happened. **paid**, in bold, is money that left an
 account: an omp session on a metered API. **API equiv.**, in italics, is
 Claude Code on the subscription priced at the API's list rate: the plan is
 flat, so this is the size of the work, never a bill. **local tokens** is what
-ran on the local model, which costs no money. A turn belongs to the deepest
-repository holding the folder it ran in, so a session working inside a
-sidecar counts for the sidecar, not for hai-os around it. Money an omp session
+ran on the local model, which costs no money. A Claude Code turn counts for
+the repositories its tool calls worked in: the files it read or edited, and
+the folders its commands entered with `cd` or `git -C`, split evenly when
+there are several. A turn that only thinks or answers counts where its session
+last worked, so a session started in fabrile that moves to ingram-cloud-sdks
+charges the second until it comes back; before any tool call it counts for the
+folder the session started in. Each path goes to the deepest repository
+holding it, so work inside a sidecar counts for the sidecar, not for hai-os
+around it. A command that changes folder some other way (`make -C`, a path in
+a variable) is not followed, and an omp turn always counts for the folder its
+session started in. Money an omp session
 spent through hai-context reaches no repository yet: the ledger records each
 call without the folder it came from, so it stays in the trust panel's total.
 
