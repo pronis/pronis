@@ -6,9 +6,11 @@ allowlist. One honest limit carried over from the research note, and one
 correction to it:
 
 - bwrap itself cannot filter egress by host — `--unshare-net` is all or nothing.
-  An allowlist therefore means "network is open at the namespace layer, and the
-  list is handed to the proxy the child is pointed at"; the protection that
-  actually holds is the mount set, which contains no credential to steal.
+  An allowlist therefore means "the internet is open, and the list is handed to
+  the proxy the child is pointed at"; the protection that actually holds is the
+  mount set, which contains no credential to steal. The network an allowlist
+  opens is pasta's, never the host's: the host's loopback services (the
+  unauthenticated ActivityWatch API among them) are not on it.
 - bwrap does nest — a conductor task's own sandbox runs this fine, measured
   2026-09-06 (`README.md`). Tests still assert the argv this builds, because
   that check has to hold where bwrap is simply absent; `test_sandbox_escape.py`
@@ -18,6 +20,9 @@ correction to it:
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import signal
 import subprocess
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
@@ -50,6 +55,16 @@ SANDBOX_BRIDGE = "/bridge"
 SANDBOX_BRIDGE_CODE = "/opt/hai-bridge.py"
 BRIDGE = Path(__file__).with_name("bridge.py")
 BRIDGE_PYTHON = "/usr/bin/python3"
+# An allowlisted sandbox runs in pasta's network namespace: internet through pasta,
+# nothing forwarded in either direction (-t/-u/-T/-U), and no address remapped onto
+# the host's loopback. Its resolver is PASTA_DNS, which pasta forwards to the host's.
+PASTA_DNS = "169.254.1.1"
+PASTA = (
+    "pasta", "--config-net", "--quiet", "--foreground",
+    "--tcp-ports", "none", "--udp-ports", "none", "--tcp-ns", "none", "--udp-ns", "none",
+    "--map-host-loopback", "none", "--map-guest-addr", "none", "--dns-forward", PASTA_DNS,
+)
+PASTA_RESOLV = Path(__file__).with_name("pasta-resolv.conf")
 
 
 class SandboxRefused(Exception):
@@ -123,7 +138,8 @@ def bwrap_argv(
         extra += ["--bind", str(sockets), SANDBOX_BRIDGE, "--ro-bind", str(BRIDGE), SANDBOX_BRIDGE_CODE]
         cmd = [BRIDGE_PYTHON, "-I", SANDBOX_BRIDGE_CODE, SANDBOX_BRIDGE, *map(str, ports), "--", *cmd]
 
-    argv = ["bwrap", "--die-with-parent", "--new-session"]
+    argv = [*PASTA, "--"] if allowlist else []
+    argv += ["bwrap", "--die-with-parent", "--new-session"]
     for ns in ("user", "ipc", "pid", "uts", "cgroup"):
         argv += [f"--unshare-{ns}"]
     if not allowlist:
@@ -134,6 +150,10 @@ def bwrap_argv(
     for target, link in SYMLINK:
         argv += ["--symlink", target, link]
     argv += extra
+    if allowlist:
+        # Over wherever /etc/resolv.conf really lives (on systemd-resolved hosts a link
+        # into /run/systemd/resolve, which bwrap creates); bwrap makes the parents.
+        argv += ["--ro-bind", str(PASTA_RESOLV), os.path.realpath("/etc/resolv.conf")]
     argv += ["--ro-bind" if repo_read_only else "--bind", str(repo_copy), SANDBOX_ROOT, "--chdir", SANDBOX_ROOT]
     argv += ["--clearenv", "--setenv", "PATH", "/usr/bin:/bin:/usr/sbin:/sbin"]
     # HOME on the tmpfs: the child gets a writable home that is discarded with
@@ -167,11 +187,27 @@ def bwrap_run(
 
     `env` goes through a zero-port bridge, never `--setenv`: the bench candidates
     pass API keys, and argv is readable in /proc by every user on the box."""
+    egress_allowlist = list(egress_allowlist)
+    if egress_allowlist and shutil.which(PASTA[0]) is None:
+        raise SandboxRefused(
+            "an allowlisted sandbox needs pasta (`sudo apt install passt`, `pacman -S passt`):"
+            " without it the sandbox would share the host's network, loopback included"
+        )
     with port_bridge([]) as handoff:
         argv = bwrap_argv(
             cmd, repo_copy, egress_allowlist, env=env, ro_binds=ro_binds, rw_binds=rw_binds,
             bridge=(handoff, []) if env else None,
         )
-        return subprocess.run(
-            argv, capture_output=True, text=True, timeout=timeout, check=False, stdin=subprocess.DEVNULL
-        )
+        with subprocess.Popen(
+            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        ) as proc:
+            try:
+                out, err = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                # Killing pasta alone leaves bwrap running (its --die-with-parent does not
+                # fire under pasta, measured 2026-10-23), so the whole group goes.
+                os.killpg(proc.pid, signal.SIGKILL)
+                out, err = proc.communicate()
+                raise subprocess.TimeoutExpired(argv, timeout or 0, out, err) from None
+        return subprocess.CompletedProcess(argv, proc.returncode, out, err)

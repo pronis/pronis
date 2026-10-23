@@ -82,10 +82,16 @@ inside reads and deletes. The bench candidates had the same leak with
 through a zero-port bridge too. Only `coder.py`'s PATH-only check still uses
 `--setenv`.
 
-Left open for the owner: the bench install phase (D.83) needs the internet for package installs, so cutting the
-network is not available there. It reaches loopback too. A real fix needs an
-egress proxy or `pasta`/`slirp4netns` with host loopback disabled; neither is
-installed. Until then, F2 and F3 shrink what loopback offers it.
+The bench install phase (D.83) and the bench candidates need the internet, so
+cutting the network is not available there. Done 2026-10-23: an allowlisted sandbox
+runs bwrap inside `pasta` with every port forward off and host loopback unmapped,
+DNS through pasta's forwarder (`machine/bench/pasta-resolv.conf`), and refuses to
+start without pasta (`install.sh` names `passt`). Measured through the real
+`bwrap_run`: PyPI answered 200; `:18701`, `:18703`, `:18704`, `:5600` and `:8000`
+were refused. Nested bwrap passes this box's AppArmor userns restriction. Killing
+pasta on a timeout left bwrap running, so `bwrap_run` kills the process group. Left
+open: the allowlist is still not enforced, and the box's wildcard-bound services
+(cyberspace `:3000`, Syncthing `:22000`) answer on its Tailscale address.
 
 ### F2 — The cockpit's static server hands out board state with no credential (checked, high)
 

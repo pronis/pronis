@@ -176,6 +176,16 @@ if [ -n "$MISSING" ]; then
 else
   note "window   xvfb-run, xdotool, a window manager — the window checks can run"
 fi
+# A sandbox with internet (the scout's install step, the bench candidates) runs
+# in pasta's network namespace so the host's loopback services are out of its
+# reach; without pasta machine/bench/sandbox.py refuses to start one.
+if command -v pasta >/dev/null 2>&1; then
+  note "pasta    present — sandboxes with internet cannot reach this box's loopback"
+else
+  note "WARNING: pasta is missing; the scout and the bench candidates will refuse to run"
+  note "  sudo pacman -S passt"
+  note "  sudo apt install passt"
+fi
 
 # EvolveJarvis's memory store is a Rust extension (openjarvis_rust) that step 3
 # builds after the sync; without it the engine's document tier never opens.

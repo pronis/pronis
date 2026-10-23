@@ -165,12 +165,6 @@ def credentials_source(profile: Path | None = None) -> Path | None:
     return next((h / CREDENTIALS for h in homes if (h / CREDENTIALS).is_file()), None)
 
 
-def _resolver_binds() -> list[tuple[str, str]]:
-    """`/etc/resolv.conf` is a link into `/run/systemd/resolve` on systemd-resolved
-    hosts; without it the sandbox's open network cannot resolve a name (EAI_AGAIN)."""
-    return [(d, d) for d in ("/run/systemd/resolve",) if Path(d).is_dir()]
-
-
 def prepare_config(variant: HarnessVariant, dest: Path) -> tuple[Path, str]:
     """Build the cell's private CLAUDE_CONFIG_DIR at `dest`; return it and the
     path it is mounted at inside the sandbox.
@@ -276,7 +270,7 @@ class HarnessCandidate:
                 env["ANTHROPIC_API_KEY"] = key
             return bwrap_run(
                 argv, repo_copy, CLAUDE_EGRESS, env=env, rw_binds=[(cfg, target)],
-                ro_binds=[(claude, CLAUDE_BIN_TARGET), *_resolver_binds()], timeout=self.timeout,
+                ro_binds=[(claude, CLAUDE_BIN_TARGET)], timeout=self.timeout,
             )
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

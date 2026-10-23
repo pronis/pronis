@@ -4423,7 +4423,12 @@ repository's install script reaches the whole internet, though never a secret
 install phase reached the cockpit's board and the raw model with no
 credential; both now ask one, and ActivityWatch's history is still open to it
 (`docs/plans/2026-10-22-local-model-hardening.md`). The coding lane's omp
-sandbox no longer shares the network at all (`machine/bench/bridge.py`). A drafted
+sandbox no longer shares the network at all (`machine/bench/bridge.py`). Amended
+2026-10-23: the install phase, and every allowlisted bench sandbox, now runs in
+pasta's network namespace (`machine/bench/sandbox.py` `PASTA`): the internet stays
+open, the box's loopback services are out of reach, and without pasta the sandbox
+refuses to start. A service bound to every interface is still reachable through the
+box's other addresses (the Tailscale one, measured). A drafted
 skill is live for the agents before the owner has seen it.
 
 **What would change.** `hai-context/src/hai_context/cloud.py`,

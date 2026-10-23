@@ -462,10 +462,13 @@ What stays open, by design or for want of a tool:
 - **ActivityWatch's API has no authentication** (upstream's design). It refuses a
   foreign `Host`, so a web page cannot rebind to it, but any local process reads the
   full activity history.
-- **The repository scout's install phase** (D.83) shares the host's network, since
-  package installs need it. It reaches the internet and ActivityWatch; closing that
-  needs an egress proxy or `pasta`/`slirp4netns` with host loopback off, neither
-  installed.
+- **The repository scout's install phase** (D.83) and the bench candidates have the
+  internet, since package installs and the vendors' APIs need it. Since 2026-10-23 they
+  get it through pasta's namespace with host loopback off, so ActivityWatch and the
+  other loopback services are out of reach. Two things remain: the egress allowlist is
+  not enforced (no proxy filters by host), and a service bound to every interface
+  answers on the box's other addresses (measured: the Tailscale address reached
+  `:3000` and `:22000`).
 - **The llama.cpp build is b10853** (2026-08-31), behind loopback and the key. Moving
   it is a deliberate `HAI_LLAMA_BUILD` bump with its hash added to `model-backend.sh`.
 

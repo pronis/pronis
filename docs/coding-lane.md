@@ -520,10 +520,12 @@ repository code, so it happens on the host. The ecosystem is read from the files
 (Python, Node, Rust or Go). Then the install runs inside the bwrap sandbox of
 `machine/bench/sandbox.py` with the network on, and the repository's own tests run in
 the same sandbox with the network cut. The copy of the repository is the only writable
-mount. The install phase's egress allowlist is advisory, since bwrap only cuts or shares
-the network, so an install script can reach the whole internet but never a secret.
-It also reaches every service on the box's loopback: the cockpit board and the model
-now ask a credential the sandbox does not hold, but ActivityWatch answers anyone. A
+mount. The install phase's egress allowlist is advisory, since nothing filters by host,
+so an install script can reach the whole internet but never a secret. Its network is
+pasta's own namespace, not the host's: the services on the box's loopback (the cockpit,
+the model, ActivityWatch) are out of its reach, and DNS goes through pasta to the host's
+resolver. A service bound to every interface stays reachable through the box's other
+addresses. Without `pasta` (the `passt` package) the install step refuses to run. A
 repository whose ecosystem is not recognised is recorded as "no test runner" and nothing
 of it runs. Without `bwrap` the script exits 2 and runs nothing.
 

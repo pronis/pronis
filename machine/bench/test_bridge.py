@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import http.server
+import os
 import shutil
+import signal
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -85,14 +88,83 @@ def test_bwrap_run_keeps_a_key_off_the_argv_on_an_allowlisted_sandbox(tmp_path, 
 
     secret = "sk-not-on-the-command-line"
     seen = []
-    real_run = subprocess.run
-    monkeypatch.setattr(sandbox.subprocess, "run", lambda argv, **kw: seen.append(argv) or real_run(argv, **kw))
+    real_popen = subprocess.Popen
+    monkeypatch.setattr(sandbox.subprocess, "Popen", lambda argv, **kw: seen.append(argv) or real_popen(argv, **kw))
     probe = "import os, sys; sys.exit(0 if os.environ.get('KEY') == sys.argv[1][::-1] else 9)"
     done = sandbox.bwrap_run(
         [BRIDGE_PYTHON, "-I", "-c", probe, secret[::-1]], tmp_path, ("127.0.0.1",), env={"KEY": secret}, timeout=60,
     )
     assert seen and not any(secret in arg for arg in seen[0]), seen
     assert done.returncode == 0, done.stderr
+
+
+needs_pasta = pytest.mark.skipif(shutil.which("pasta") is None, reason="pasta is not installed")
+
+
+@needs_pasta
+def test_an_allowlisted_sandbox_has_a_network_without_the_hosts_loopback(tmp_path, servers):
+    # The scout's install step and the bench candidates: internet yes, ActivityWatch no.
+    probe = (
+        "import socket, sys\n"
+        "try:\n    socket.create_connection(('127.0.0.1', int(sys.argv[1])), timeout=3).close()\n"
+        "except OSError:\n    sys.exit(7)\n"
+        "sys.exit('reached the host loopback')\n"
+    )
+    done = sandbox_run([BRIDGE_PYTHON, "-I", "-c", probe, str(servers[0])], tmp_path)
+    assert done.returncode == 7, done.stderr
+    assert done.args[0] == "pasta"
+
+
+@needs_pasta
+def test_an_allowlisted_sandbox_resolves_through_pastas_forwarder(tmp_path):
+    done = sandbox_run(["cat", "/etc/resolv.conf"], tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert "nameserver 169.254.1.1" in done.stdout
+
+
+@needs_pasta
+def test_a_timed_out_sandbox_leaves_nothing_running(tmp_path):
+    # Killing pasta alone left bwrap and its child alive; argv is unique to this test.
+    # A leaked child also holds the output pipes, so the call hangs instead of raising.
+    marker = ["sleep", "3599.25"]
+    raised = []
+    call = threading.Thread(target=lambda: raised.append(timed_out(marker, tmp_path)), daemon=True)
+    call.start()
+    call.join(30)
+    time.sleep(0.5)
+    alive = []
+    for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            if cmdline.read_bytes().split(b"\0")[:2] == [m.encode() for m in marker]:
+                alive.append(int(cmdline.parent.name))
+        except OSError:
+            pass
+    for pid in alive:
+        os.kill(pid, signal.SIGKILL)
+    assert raised == [True] and not alive, f"raised={raised} left running: {alive}"
+
+
+def timed_out(cmd, repo):
+    try:
+        sandbox_run(cmd, repo, timeout=2)
+    except subprocess.TimeoutExpired:
+        return True
+    return False
+
+
+def test_an_allowlist_without_pasta_is_refused(tmp_path, monkeypatch):
+    import sandbox
+    from sandbox import SandboxRefused
+
+    monkeypatch.setattr(sandbox.shutil, "which", lambda name: None)
+    with pytest.raises(SandboxRefused, match="pasta"):
+        sandbox.bwrap_run(["true"], tmp_path, ("pypi.org",))
+
+
+def sandbox_run(cmd, repo, timeout=60):
+    import sandbox
+
+    return sandbox.bwrap_run(cmd, repo, ("pypi.org",), timeout=timeout)
 
 
 def test_closing_the_bridge_ends_its_threads(servers):

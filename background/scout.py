@@ -214,9 +214,6 @@ def tool_mounts(eco: str) -> tuple[list[tuple[str, str]], str]:
 
 def step(cmd: str, src: Path, eco: str, *, network: bool, timeout: int) -> dict:
     binds, path = tool_mounts(eco)
-    if network and Path("/run/systemd/resolve").is_dir():
-        # /etc/resolv.conf is a symlink into here; without it the install cannot resolve a name.
-        binds.append(("/run/systemd/resolve", "/run/systemd/resolve"))
     env = {"PATH": path, **RECIPES[eco][3], **({} if network else OFFLINE_ENV.get(eco, {}))}
     began = time.monotonic()
     try:
