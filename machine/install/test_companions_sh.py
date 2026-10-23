@@ -25,6 +25,7 @@ def box(tmp_path):
     with zipfile.ZipFile(www / "aw.zip", "w") as z:
         z.writestr("activitywatch/aw-qt", "#!/bin/sh\n")
     (www / "obs.AppImage").write_bytes(b"appimage")
+    (www / "anneal_memory-9-py3-none-any.whl").write_bytes(b"wheel")
     good = hashlib.sha256((www / "aw.zip").read_bytes()).hexdigest()
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *_):
@@ -45,6 +46,10 @@ def box(tmp_path):
                           "sha256": hashlib.sha256(b"appimage").hexdigest()}]},
             {"id": "tailscale", "label": "TS", "why": "w", "version": "1", "detect": ["which:no-such-cmd-xyz"],
              "command": "sudo touch SUDO_RAN\necho second"},
+            {"id": "anneal", "label": "AN", "why": "w", "version": "9", "detect": [".local/bin/anneal-memory"],
+             "release": [{"url": f"{GH}/anneal_memory-9-py3-none-any.whl", "unpack": "file",
+                          "dest": ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl",
+                          "sha256": hashlib.sha256(b"wheel").hexdigest()}]},
             {"id": "polybar", "label": "PB", "why": "w", "version": "1", "detect": [".config/polybar/config.ini"],
              "command": "sudo touch SUDO_RAN"},
         ]
@@ -121,6 +126,24 @@ def test_sudo_app_still_gets_its_sudo_free_step(box):
     before = tree(home)
     assert "already installed" in run(env).stdout
     assert tree(home) == before
+
+
+def test_anneal_wheel_goes_to_uv_tool_install(box, tmp_path):
+    env, home, _ = box
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    # Stands in for `uv tool install`: records the call and drops the entry point it would.
+    (fake / "uv").write_text('#!/bin/sh\necho "$@" >"$HOME/uv-args"\nmkdir -p "$HOME/.local/bin"\n'
+                             'touch "$HOME/.local/bin/anneal-memory"\n')
+    (fake / "uv").chmod(0o755)
+    env["PATH"] = f"{fake}:{env['PATH']}"
+    tick(env, "anneal")
+    r = run(env)
+    assert r.returncode == 0, r.stderr
+    whl = home / ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl"
+    assert whl.read_bytes() == b"wheel"
+    assert (home / "uv-args").read_text().split() == ["tool", "install", "--quiet", str(whl)]
+    assert "already installed" in run(env).stdout
 
 
 def test_sudo_app_keeps_an_existing_bar(box):

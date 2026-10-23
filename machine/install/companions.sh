@@ -127,6 +127,13 @@ MimeType=x-scheme-handler/obsidian;
 EOF
 }
 
+post_anneal() {
+  local whl
+  whl="$(ls "$HOME"/.local/share/hai/wheels/anneal_memory-*.whl | tail -1)"
+  command -v uv >/dev/null || { bad "anneal: uv is not on the PATH (install.sh needs it too)"; return 1; }
+  uv tool install --quiet "$whl"
+}
+
 post_polybar() {
   # Links, not copies: a tweak to the bar lands in the repo and reaches the other box.
   local dir="$HOME/.config/polybar" f desk="$HOME/.config/autostart/polybar.desktop"

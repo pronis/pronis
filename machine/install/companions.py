@@ -109,6 +109,23 @@ TABLE: list[dict] = [
         "command": "curl -fsSL https://tailscale.com/install.sh | sh\nsudo tailscale up",
     },
     {
+        "id": "anneal",
+        "label": "anneal-memory",
+        "why": "The episodic memory the engine files episodes and dream wraps in (hai-gateway.service), and Claude Code's MCP memory.",
+        "version": "1.0.1",
+        # The path hai-gateway.service runs; any copy already there (e.g. levain's) is left alone.
+        "detect": [".local/bin/anneal-memory"],
+        "release": [
+            {
+                # No dependencies, so the one pinned wheel is the whole install; `uv tool install` puts it on the PATH.
+                "url": "https://files.pythonhosted.org/packages/b2/59/12eba074ed20194e28f591c72e33b2fe4651f7c858f2c17bef36949cff51/anneal_memory-1.0.1-py3-none-any.whl",
+                "sha256": "a744265a4b1076b032e5beebb3270cf68475d086538436f0d6f31a978f73303b",
+                "dest": ".local/share/hai/wheels/anneal_memory-1.0.1-py3-none-any.whl",
+                "unpack": "file",
+            },
+        ],
+    },
+    {
         "id": "polybar",
         "label": "Polybar",
         "why": "The owner's status bar: CPU, memory, temperature, NVIDIA card, power draw (X11 and XWayland).",
