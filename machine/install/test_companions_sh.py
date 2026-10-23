@@ -45,6 +45,8 @@ def box(tmp_path):
                           "sha256": hashlib.sha256(b"appimage").hexdigest()}]},
             {"id": "tailscale", "label": "TS", "why": "w", "version": "1", "detect": ["which:no-such-cmd-xyz"],
              "command": "sudo touch SUDO_RAN\necho second"},
+            {"id": "polybar", "label": "PB", "why": "w", "version": "1", "detect": [".config/polybar/config.ini"],
+             "command": "sudo touch SUDO_RAN"},
         ]
         cat = tmp_path / "cat.json"
         cat.write_text(json.dumps(rows))
@@ -106,9 +108,33 @@ def test_sudo_app_prints_and_runs_nothing(box):
     assert not (home / "SUDO_RAN").exists()
 
 
+def test_sudo_app_still_gets_its_sudo_free_step(box):
+    env, home, _ = box
+    tick(env, "polybar")
+    r = run(env)
+    assert r.returncode == 0, r.stderr
+    assert "PB needs sudo" in r.stdout and not (home / "SUDO_RAN").exists()
+    conf = home / ".config/polybar"
+    assert (conf / "config.ini").resolve() == SH.with_name("polybar").joinpath("config.ini").resolve()
+    assert (conf / "scripts/gpu.sh").is_file() and (conf / "scripts/watts.sh").is_file()
+    assert "Exec=polybar" in (home / ".config/autostart/polybar.desktop").read_text()
+    before = tree(home)
+    assert "already installed" in run(env).stdout
+    assert tree(home) == before
+
+
+def test_sudo_app_keeps_an_existing_bar(box):
+    env, home, _ = box
+    (home / ".config/polybar/scripts").mkdir(parents=True)
+    tick(env, "polybar")
+    assert run(env).returncode == 0
+    assert (home / ".config/polybar/scripts").is_dir() and not (home / ".config/polybar/scripts").is_symlink()
+    assert (home / ".config/polybar/config.ini").is_symlink()
+
+
 def test_dry_run_writes_nothing(box):
     env, home, _ = box
-    tick(env, "activitywatch,obsidian,tailscale")
+    tick(env, "activitywatch,obsidian,tailscale,polybar")
     before = tree(home)
     r = run(env, "--dry-run")
     assert r.returncode == 0 and "would download" in r.stdout

@@ -142,8 +142,13 @@ machine/install/companions.sh             # install what is ticked and missing
 
 The side apps HAI OS works with, each optional: ActivityWatch 0.14.1 with
 aw-awatcher (aw-sync ships inside it, D.93), Syncthing, Obsidian as an AppImage,
-and Sunshine and Tailscale, which need root and so are printed as commands for you
-to run. `companions.py` holds the one table of pins; every download is checked
+and Sunshine, Tailscale and Polybar, which need root and so are printed as commands
+for you to run. Polybar is the owner's bar as it is set up: `polybar/` holds its
+`config.ini` and scripts, and the script links them into `~/.config/polybar` (never
+over a file already there) and adds the autostart entry, so a tweak to the bar is a
+change in this repo; its printed commands also make Intel's platform energy counter
+readable, which the power-draw module needs on mains. An X11 bar: it runs under
+XWayland on Plasma, not on a Wayland-only compositor such as Hyprland. `companions.py` holds the one table of pins; every download is checked
 against its sha256 before anything unpacks, an app already on the box is left
 alone, and unticking never uninstalls. The cockpit's setup card asks once and
 starts this script in a terminal tab when you save. Not run by `install.sh`, for the

@@ -12,9 +12,9 @@ what is ticked and missing. Unticking never uninstalls anything.
 The table below is the only place a pin or a sudo command is written; `companions.sh`
 reads it back through `plan`. Each row carries EITHER a `release` (what to download
 and where it unpacks under $HOME, no sudo) OR a `command` (printed for the owner to
-run, never executed). `HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same
-shape and replaces the table, so a test can serve a fake release from a local server;
-`HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
+run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs).
+`HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
+table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
 
 Stdlib only; one JSON object on stdout, exit 2 on an id it does not know.
 """
@@ -107,6 +107,19 @@ TABLE: list[dict] = [
         "version": "1.104.2",
         "detect": ["which:tailscale"],
         "command": "curl -fsSL https://tailscale.com/install.sh | sh\nsudo tailscale up",
+    },
+    {
+        "id": "polybar",
+        "label": "Polybar",
+        "why": "The owner's status bar: CPU, memory, temperature, NVIDIA card, power draw (X11 and XWayland).",
+        "version": "3.7.2",
+        # Installed = the bar's config is in place; companions.sh links the tracked one from polybar/.
+        "detect": [".config/polybar/config.ini"],
+        "command": "sudo apt install polybar\n"
+        "# the power-draw module on mains reads Intel's platform energy counter, root-only by default:\n"
+        "echo 'ACTION==\"add\", SUBSYSTEM==\"powercap\", KERNEL==\"intel-rapl:1\", RUN+=\"/bin/chmod 0444 /sys%p/energy_uj\"'"
+        " | sudo tee /etc/udev/rules.d/70-rapl-psys-readable.rules\n"
+        "sudo udevadm trigger --action=add --subsystem-match=powercap",
     },
 ]
 

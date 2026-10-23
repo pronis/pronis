@@ -10,7 +10,8 @@
 # that table is the only place a pin is written. An app already on the box is left
 # alone. A download whose sha256 differs stops that app with nothing unpacked and the
 # script exits non-zero at the end; the other ticked apps still run. An app that needs
-# sudo has its command printed, never run: nothing here calls sudo. Unticking never
+# sudo has its command printed, never run: nothing here calls sudo; its post_<id> step,
+# which needs none, still runs. Unticking never
 # uninstalls, so this script has no remove path.
 #
 # For a test: HAI_COMPANIONS_CATALOGUE names a JSON table replacing the real one,
@@ -126,6 +127,25 @@ MimeType=x-scheme-handler/obsidian;
 EOF
 }
 
+post_polybar() {
+  # Links, not copies: a tweak to the bar lands in the repo and reaches the other box.
+  local dir="$HOME/.config/polybar" f desk="$HOME/.config/autostart/polybar.desktop"
+  mkdir -p "$dir"
+  for f in config.ini scripts; do
+    if [ -e "$dir/$f" ] || [ -L "$dir/$f" ]; then note "$dir/$f already there — unchanged"; continue; fi
+    ln -s "$HERE/polybar/$f" "$dir/$f"
+    note "linked $dir/$f"
+  done
+  [ -f "$desk" ] && return 0
+  mkdir -p "$(dirname "$desk")"
+  cat >"$desk" <<'EOF'
+[Desktop Entry]
+Name=Polybar
+Exec=polybar
+Type=Application
+EOF
+}
+
 # Download and verify every asset of app $1 first, so a bad one leaves nothing unpacked.
 install_app() {
   local id="$1" line n=0 files=() rows=() got
@@ -163,6 +183,7 @@ while IFS= read -r line; do
   if grep -q "^cmd${TAB}$id${TAB}" <<<"$PLAN"; then
     echo "   $label needs sudo; run it yourself in a terminal:"
     sed -n "s/^cmd${TAB}$id${TAB}/     /p" <<<"$PLAN"
+    if [ "$DRY" = 0 ] && declare -F "post_$id" >/dev/null; then "post_$id" || FAILED=1; fi
   elif [ "$DRY" = 1 ]; then
     while IFS= read -r a; do
       fields "$a"
