@@ -87,7 +87,7 @@ importance read before the text does. Hovering over a mark names it.
 | speech bubble | a message from a messaging application (Signal, WhatsApp, Discord, Messages and the others in `HAI_MESSAGING_APPS`) |
 | terminal | a notification from a cockpit terminal (a coding agent) |
 | bell | a notification from any other application |
-| ◆ amber | an approval waiting on you |
+| ◆ amber | an approval waiting on you; once it is answered the same line turns green and starts with the answer, so a request and its outcome are one line |
 | ✕ red | an error |
 | ▲ red | a security event |
 | ▸ green | a run starting or finishing |
@@ -185,7 +185,11 @@ opens that terminal instead.
 In the Activity panel a single click only opens the line onto its whole text and
 marks it read; a double-click opens where it came from, as a click on its popup
 card does: the terminal it was sent from, Messages on that message, or else the
-application itself, when it offers to open on a click. A Messages line from
+application itself, when it offers to open on a click. A line about something
+inside the cockpit opens the page holding it: "Research finished" opens that
+research page in the Research panel, a finished or failed coding run the Coder
+panel, a reply the chat scrolled to it, a panel or a page where it was drawn,
+an approval the Approvals list, and a run the run ledger. A Messages line from
 before notices named their conversation opens Messages without choosing one. A
 message that also reaches the
 desktop through its own application (the Slack or WhatsApp desktop app) shows
