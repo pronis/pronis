@@ -249,3 +249,19 @@ def test_an_attended_ask_does_not_also_toast() -> None:
     # The dialog is already in front of him; a toast beside it is noise.
     _, _, notified = run_full("ask_approved_in_terminal")
     assert notified == []
+
+
+def test_a_slow_gate_cannot_hold_the_handler_past_its_budget() -> None:
+    """omp abandons a handler at 30s and runs the tool; every call, the wait and
+    the last poll must fit inside one budget (D.40's wait alone did not)."""
+    out = _out("ask_slow_gate_within_budget")
+    assert "nobody answered" in blocked(out["result"])
+    # 700ms budget; the slack is timer and process jitter, not a poll's 270ms.
+    assert out["elapsedMs"] <= out["budgetMs"] + 60, out["elapsedMs"]
+    assert out["hits"][0] == "POST /v1/policy/decide"
+
+
+def test_a_block_on_budget_leaves_the_row_for_the_retry() -> None:
+    out = _out("retry_slow_gate_keeps_the_row")
+    assert "nobody answered" in blocked(out["result"])
+    assert "still parked and unanswered" in blocked(out["retry"])

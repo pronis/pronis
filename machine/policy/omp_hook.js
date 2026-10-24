@@ -74,6 +74,16 @@ export const APPROVAL_POLL_MS = 1_000;
  *  lands, on the retry rather than on this call. */
 export const APPROVAL_WAIT_MS = 20 * 1_000;
 
+/** Everything one handler invocation may spend, from entry to its return.
+ *
+ *  omp abandons a `tool_call` handler at 30 s and then runs the tool, so the
+ *  whole handler — resume GET, decide POST, the pane spawns, the wait and the
+ *  last poll — has to answer before that, not just the wait. This is that 30 s
+ *  less a margin for the one thing it cannot cap: the closing `markPane`
+ *  spawnSync (2 s) after the wait. Past it the call blocks with the row left
+ *  open, exactly like an unanswered wait. */
+export const HANDLER_BUDGET_MS = 25 * 1_000;
+
 /** The row a given call is already parked behind, keyed by the call itself.
  *
  *  Without this, every retry of a blocked call POSTs `/v1/policy/decide` again
@@ -227,12 +237,19 @@ export async function decide(event, opts = {}) {
   const timeoutMs = opts.timeoutMs ?? GATE_TIMEOUT_MS;
   const waitMs = opts.waitMs ?? APPROVAL_WAIT_MS;
   const pollMs = opts.pollMs ?? APPROVAL_POLL_MS;
+  const end = Date.now() + (opts.budgetMs ?? HANDLER_BUDGET_MS);
   const base = String(env.HAI_POLICY_URL ?? "").replace(/\/+$/, "");
   const token = String(env.HAI_TOKEN ?? "");
   if (!base) return block("HAI_POLICY_URL is unset, so there is no gate to ask.");
   if (!token) return block("HAI_TOKEN is unset, so the gate cannot be authenticated to.");
 
-  const call = (url, init) => callJson(fetchImpl, url, token, init, timeoutMs);
+  // Each call gets the smaller of its own timeout and what the budget has left,
+  // so no single call can run the handler past omp's ceiling.
+  const call = (url, init) => {
+    const left = end - Date.now();
+    if (left <= 0) throw new Error("the handler's time budget ran out");
+    return callJson(fetchImpl, url, token, init, Math.min(timeoutMs, left));
+  };
 
   // A retry of a call this process already parked resumes that row rather than
   // asking for a second one. Anything other than a plain "still pending" —
@@ -259,6 +276,8 @@ export async function decide(event, opts = {}) {
           ` ${resumed.id}; answer it in the cockpit and run the call again.`,
       );
     } catch {
+      // Out of budget is not a stale id: the row is still open for the retry.
+      if (end - Date.now() <= 0) return block(`this call is still parked (${resumed.reason}); the gate was too slow to answer in time. It stays open as ${resumed.id}; run the call again.`);
       pendingApprovals.delete(key);
     }
   }
@@ -297,15 +316,16 @@ export async function decide(event, opts = {}) {
   // Remembered before the wait, not after it: omp may abandon this handler
   // mid-wait, and the row it left open is exactly what the retry has to find.
   pendingApprovals.set(key, { id, pollUrl, reason });
-  const answered = await race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs);
+  const answered = await race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, end);
   markPane("working", env);
   if (answered === true || answered === false) pendingApprovals.delete(key);
   return answered === true ? undefined : block(answered === false ? `the approval for this call was denied (${reason}).` : answered);
 }
 
 /** true / false / a string reason to block with. */
-async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs) {
-  const deadline = Date.now() + waitMs;
+async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, end) {
+  const started = Date.now();
+  const deadline = Math.min(Date.now() + waitMs, end);
   let settled = false;
   // What the owner wrote on a denial in the cockpit or on the orb: the model is
   // told it, so a "no, do X instead" is not lost as a bare refusal.
@@ -358,7 +378,7 @@ async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs) 
     // own), so nobody answered *yet* — the row is still open, and a retry of
     // this same call resumes it instead of parking another.
     return (
-      `nobody answered the parked approval within ${Math.round(waitMs / 1000)}s, so the call was not` +
+      `nobody answered the parked approval within ${Math.round((deadline - started) / 1000)}s, so the call was not` +
       ` allowed. It stays open as ${id}; answer it in the cockpit and run the call again.`
     );
   } catch (err) {
