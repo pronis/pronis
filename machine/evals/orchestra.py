@@ -26,6 +26,7 @@ appears on a command line:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -40,6 +41,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from background import coder  # noqa: E402
+
+# The sandboxed grader bench grades its candidates with. Loaded by path under its own name:
+# this directory has a `run.py` too, and bench's modules import each other by bare name.
+BENCH = ROOT / "machine" / "bench"
+sys.path.append(str(BENCH))
+_spec = importlib.util.spec_from_file_location("hai_bench_run", BENCH / "run.py")
+bench_run = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(bench_run)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FIXTURE = FIXTURES / "ledger"
@@ -79,17 +88,19 @@ def grade(repo: Path, into: Path) -> dict:
 
     Collected by explicit path with the fixture's settings restated on the command line,
     so an agent that deleted `pytest.ini` or `tests/` is graded on its code, not locked out
-    of the grade."""
+    of the grade. The agent's code runs in bench's sandbox: no network, no token in its
+    environment, only the copy writable. Its own `conftest.py` files are removed first, so
+    none can change the hidden suite's settings or outcome."""
     shutil.copytree(repo, into, ignore=SKIP)
+    for conftest in into.rglob("conftest.py"):
+        conftest.unlink()
     (into / "tests").mkdir(exist_ok=True)
     shutil.copy(HIDDEN, into / "tests" / HIDDEN.name)
-    proc = subprocess.run(
+    proc = bench_run._check(
         [*CHECK, "-o", "python_files=check_*.py", f"tests/{HIDDEN.name}"],
-        cwd=into,
-        capture_output=True,
-        text=True,
+        into,
+        {"PYTHONPATH": str(into), "PYTHONDONTWRITEBYTECODE": "1"},
         timeout=300,
-        env={**os.environ, "PYTHONPATH": str(into)},
     )
     tail = proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else ""
     counts = {word: int(n) for n, word in re.findall(r"(\d+) (passed|failed|errors?)", tail)}
