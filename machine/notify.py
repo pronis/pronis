@@ -34,9 +34,13 @@ few hours until it resolves, never only once and never every tick.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import subprocess
+import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Callable
@@ -117,15 +121,46 @@ def report(line: str) -> None:
 
 
 def _load(state_file: Path) -> dict:
+    """A missing file is no history. An unparseable one is set aside as
+    `<name>.corrupt` and logged, then read as empty: the state is only alert
+    bookkeeping, but the bytes are kept so a torn write is never silent."""
     try:
-        return json.loads(state_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        raw = state_file.read_text(encoding="utf-8")
+    except OSError:
         return {}
+    try:
+        state = json.loads(raw)
+        if isinstance(state, dict):
+            return state
+    except json.JSONDecodeError:
+        pass
+    aside = state_file.with_name(state_file.name + ".corrupt")
+    aside.write_text(raw, encoding="utf-8")
+    print(f"{state_file} is not a JSON object; kept as {aside}, starting fresh", file=sys.stderr)
+    return {}
 
 
 def _save(state_file: Path, state: dict) -> None:
     state_file.parent.mkdir(parents=True, exist_ok=True)
-    state_file.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+    fd, tmp = tempfile.mkstemp(dir=state_file.parent, prefix=state_file.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(state, indent=2, sort_keys=True))
+        os.replace(tmp, state_file)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+@contextlib.contextmanager
+def _locked(state_file: Path):
+    """Exclusive lock across the read-modify-write: git_sync and bridges_update
+    both call `notice`, and a lost update drops a key's `last_notified`.
+    Locks a sidecar, since `os.replace` swaps the state file's inode."""
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(state_file.with_name(state_file.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
 
 
 def notice(
@@ -152,25 +187,26 @@ def notice(
     down with it.
     """
     now = time.time() if now is None else now
-    state = _load(state_file)
-    seen = state.get(key)
-    first_seen = seen["first_seen"] if seen else now
-    last_notified = seen.get("last_notified") if seen else None
-    if now - first_seen < grace_s:
-        due = False
-    else:
-        due = last_notified is None or now - last_notified >= escalate_s
-    if due:
-        try:
-            send(title, body, urgency)
-        except Exception:
-            return False
-    state[key] = {
-        "first_seen": first_seen,
-        "last_notified": now if due else last_notified,
-        "last_seen": now,
-    }
-    _save(state_file, state)
+    with _locked(state_file):
+        state = _load(state_file)
+        seen = state.get(key)
+        first_seen = seen["first_seen"] if seen else now
+        last_notified = seen.get("last_notified") if seen else None
+        if now - first_seen < grace_s:
+            due = False
+        else:
+            due = last_notified is None or now - last_notified >= escalate_s
+        if due:
+            try:
+                send(title, body, urgency)
+            except Exception:
+                return False
+        state[key] = {
+            "first_seen": first_seen,
+            "last_notified": now if due else last_notified,
+            "last_seen": now,
+        }
+        _save(state_file, state)
     return due
 
 
@@ -181,7 +217,8 @@ def clear_resolved(active_keys: set[str], *, prefix: str, state_file: Path = STA
     ``prefix`` so one job's housekeeping never prunes another job's keys out
     of the shared state file.
     """
-    state = _load(state_file)
-    pruned = {k: v for k, v in state.items() if not k.startswith(prefix) or k in active_keys}
-    if pruned != state:
-        _save(state_file, pruned)
+    with _locked(state_file):
+        state = _load(state_file)
+        pruned = {k: v for k, v in state.items() if not k.startswith(prefix) or k in active_keys}
+        if pruned != state:
+            _save(state_file, pruned)

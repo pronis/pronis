@@ -4,7 +4,10 @@
 
 from __future__ import annotations
 
+import json
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -135,3 +138,38 @@ def test_report_appends_a_line_only_under_the_runner(tmp_path, monkeypatch):
     notify.report("one")
     notify.report("two")
     assert line.read_text() == "one\ntwo\n"
+
+
+def test_a_torn_state_file_is_kept_aside_and_logged_then_started_fresh(state_file, capsys):
+    state_file.write_text('{"git_sync:a": {"first_seen": 1.0, "last_no')
+    fake = Recorder()
+    assert notify.notice("k", "t", "b", state_file=state_file, send=fake, now=1000.0) is True
+    assert state_file.with_name("notices.json.corrupt").read_text() == (
+        '{"git_sync:a": {"first_seen": 1.0, "last_no'
+    )
+    assert "notices.json" in capsys.readouterr().err
+    assert list(json.loads(state_file.read_text())) == ["k"]
+
+
+def test_a_save_leaves_no_temp_file_behind(state_file):
+    notify.notice("k", "t", "b", state_file=state_file, send=Recorder(), now=1000.0)
+    notify.clear_resolved(set(), prefix="k", state_file=state_file)
+    assert sorted(p.name for p in state_file.parent.iterdir()) == ["notices.json", "notices.json.lock"]
+    assert json.loads(state_file.read_text()) == {}
+
+
+def test_concurrent_notices_from_two_processes_all_land(state_file):
+    code = (
+        "import sys, notify\n"
+        "from pathlib import Path\n"
+        "for i in range(25):\n"
+        "    notify.notice(f'{sys.argv[2]}:{i}', 't', 'b', state_file=Path(sys.argv[1]),\n"
+        "                  send=lambda *a: None, now=1.0)\n"
+    )
+    env = {**os.environ, "PYTHONPATH": str(Path(notify.__file__).parent)}
+    procs = [
+        subprocess.Popen([sys.executable, "-c", code, str(state_file), tag], env=env)
+        for tag in ("a", "b")
+    ]
+    assert [p.wait(timeout=60) for p in procs] == [0, 0]
+    assert len(json.loads(state_file.read_text())) == 50
