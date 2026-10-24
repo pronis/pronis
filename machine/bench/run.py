@@ -27,7 +27,7 @@ from pathlib import Path
 
 from candidate import Candidate, StubCandidate
 from reconstruct import Reconstructed, is_golden_test, reconstruct_task, reconstruct_turn, safe_tracking_path, turns
-from sandbox import run_group
+from sandbox import SandboxRefused, run_group
 
 RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
@@ -385,14 +385,25 @@ def bench(
         started = time.monotonic()
         result = candidate.run(copy, plan.prompt)
         wall_clock_s = time.monotonic() - started
-        candidate_files, diff_lines = _diff_stat(copy)
-        golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
-        precision, recall = _overlap(candidate_files, golden_files)
+        candidate_files: set[str] = set()
+        diff_lines = 0
+        precision = recall = grader = gate_failing = error = None
+        resolved = tree_dirty = False
         gate_output: list[str] = []
-        resolved, grader, gate_failing = score(
-            copy, plan.golden_commit, repo, baseline=baseline, reference=reference, gate_output=gate_output
-        )
-        tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
+        # The candidate has been paid for by now: a grade that raises (it corrupted its own
+        # `.git`, a refused mount set) is a failed row, or a plan resume pays for it again.
+        try:
+            candidate_files, diff_lines = _diff_stat(copy)
+            golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
+            precision, recall = _overlap(candidate_files, golden_files)
+            resolved, grader, gate_failing = score(
+                copy, plan.golden_commit, repo, baseline=baseline, reference=reference, gate_output=gate_output
+            )
+            tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
+        except (OSError, subprocess.SubprocessError, SandboxRefused) as err:
+            resolved = False
+            detail = getattr(err, "stderr", None) or ""
+            error = f"{type(err).__name__}: {err} {detail}".strip()[-GATE_TAIL:]
         return append_row(
             {
                 "schema": SCHEMA,
@@ -416,6 +427,7 @@ def bench(
                 "tree_dirty": tree_dirty,
                 "gate_failing": gate_failing,
                 "gate_tail": gate_output[0] if gate_output else None,
+                **({"error": error} if error else {}),
                 "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 **(extra or {}),
             },
