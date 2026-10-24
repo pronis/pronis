@@ -47,12 +47,19 @@ not queued. While a run is going the orb shows the research mode.
 A run can look in four places, one after the other:
 
 - **web**: the internet, as described below.
-- **code**: the HAI OS repositories. Repositories indexed by codegraph are
-  searched with it; the others are searched by keyword with `rg`.
+- **code**: the HAI OS repositories. Every repository is searched by keyword
+  with `rg`, and the ones indexed by codegraph are searched with it too.
 - **docs**: our own documents, meaning the memoryfield's pages and the
   repositories' Markdown files (`DECISIONS.md`, `docs/`, READMEs).
 - **vault**: your private Obsidian vault. `Data Mining/` and the raw WhatsApp
   exports are never read, and nothing outside the vault folder is followed.
+
+The local places rank what they find with BM25, the standard keyword score: a
+word few files contain counts for more than one most files contain, and each
+file is scored on the passage the model will read, not on the whole file. Two
+adjacent words in the question also count as one term, so "research run" finds
+`research_run`. Words that only phrase the request ("please explain the code")
+are ignored, and tests rank after the source they test.
 
 Each place gets a pass of its own, starting from an empty report, so the model
 never sees two places' material in the same call and its context stays small.
@@ -69,7 +76,10 @@ page and the terminal default to the web.
 
 **The vault asks you first, every time.** The avatar searches it only through
 a separate tool, `research_private`. Each call puts an approval card in the
-cockpit, and nothing is read until you approve it. Neither the trust dial nor
+cockpit, and nothing is read until you approve it; the chat waits up to ten
+minutes for your answer, and no answer counts as no. Only the cockpit can
+approve the card (the engine's `always_ask_approvers`), so no agent can approve
+its own request, though any caller may deny it. Neither the trust dial nor
 an earlier "always allow" answers that card, and with approvals switched off
 the tool is refused. hai-surface also refuses a vault run from any caller but
 the cockpit and the engine. The finished page is shown in the cockpit only,

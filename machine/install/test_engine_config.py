@@ -41,6 +41,7 @@ memory_wrap_principals = ["scheduler"]
 memory_write_principals = ["surface"]
 mail_read_principals = ["cockpit"]
 connectors_write_principals = ["cockpit"]
+always_ask_approvers = ["cockpit"]
 
 [security.approval_policy]
 enabled = true
