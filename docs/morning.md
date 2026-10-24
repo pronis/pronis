@@ -321,7 +321,9 @@ suggests archiving: near-duplicates, very long ones, ones that read as
 temporary. Untick what you want to keep and press **Archive ticked, keep the rest**. The
 ticked facts move to an archive the engine never reads; every fact that was
 listed counts as reviewed and stops coming back. Up to 50 older facts are listed
-at a time, so a long backlog takes a few evenings.
+at a time, so a long backlog takes a few evenings. The **⛶** at the right of
+the panel's heading spreads it over the whole cockpit, so long facts can be read
+in full; press it again to put the panel back.
 
 A row of buttons above the list opens the files that shape what the machine
 remembers and how it behaves: **SOUL.md** (its constitution), **USER.md** (who
