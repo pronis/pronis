@@ -59,6 +59,22 @@ Chunks 1-4 built and committed: hai-research 59c8b1d, hai-surface 8793689,
 EvolveJarvis bb0c34a3 (`approval_policy.ALWAYS_ASK`), hai-os da5ed0a. Chunk 5:
 see the live checks below.
 
+Chunk 5, live 2026-10-24: a chat as `evals` made the engine call `research`
+with `where=code,docs` and a page arrived, once local ranking moved to BM25
+(hai-research 7902381). `research_private` was never called until the chat route
+got a confirm callback for always-ask tools only (EvolveJarvis 237035c9). A
+probe then showed any token could approve its own card, so the engine now
+admits only `[security] always_ask_approvers` (EvolveJarvis 7a2fddec), which the
+installer sets to `["cockpit"]` (hai-os ad8c961), and hai-surface answers cards
+as `cockpit` (bb55985). Live: `evals` and `surface` approvals got 403, the
+owner's cockpit click got 200. That vault run then failed with no claim kept:
+"owner" and "write" ranked a wrong note first (fixed, hai-research 281b761).
+An approved vault run producing a page is still unseen.
+
+Known flaws left: the docs place can pick an unrelated doc and the presenter
+blends its claims in; a claim can restate a quoted number wrongly and the
+grader, which matches the quote, keeps it.
+
 Settled checks: the review directory (`hai-research/var/review`) is its own git
 repository with no remote, so a vault-derived page stays on the box. Docs search
 reads the memoryfield's Markdown pages directly, so it needs no
