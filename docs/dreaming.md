@@ -46,7 +46,8 @@ or to drop it), **from** (a
 local time of day, such as `17:00`; before it the job is skipped as `start`,
 empty means any time), **every** (the least time between two runs, such as
 `30m`, `12h` or `7d`), on a job that calls a model its **model**, and when it
-last ran. A third, muted line says what the job does.
+last ran. A third, muted line says what the job does, cut to one line until
+you point at the job, which shows all of it.
 
 The order of the rows is the priority: the top job runs first when several
 come due on one pass. The arrows swap a job with its neighbour; behind them the
