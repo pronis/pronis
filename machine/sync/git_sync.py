@@ -309,8 +309,13 @@ def changed_since(repo: Path, when: int, prefixes: list[str]) -> list[str]:
 def texting(root: Path, *args: str) -> subprocess.CompletedProcess:
     """`hai-texting matrix <args>` from that checkout's own venv."""
     py = root / "hai-texting/.venv/bin/python"
-    return subprocess.run([str(py), "-m", "hai_texting.cli", "matrix", *args],
-                          capture_output=True, text=True, timeout=300)
+    cmd = [str(py), "-m", "hai_texting.cli", "matrix", *args]
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as exc:
+        # A missing venv or a hang is reported by the caller's "failed (...)" line;
+        # letting it out aborted the whole tick before the notices were written.
+        return subprocess.CompletedProcess(cmd, 1, "", str(exc))
 
 
 #: The hash of the `uv.lock` hai-texting's venv was last synced to. hai-texting runs no

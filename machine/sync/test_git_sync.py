@@ -954,3 +954,19 @@ def test_a_failed_hai_texting_sync_is_reported_and_retried(messages_box, monkeyp
 
     assert "hai-texting: dependencies not synced (uv sync failed)" in git_sync.restart_stale(root)
     assert not (repo / git_sync.TEXTING_STAMP).exists()
+
+
+def test_texting_without_its_venv_is_a_failed_result_not_an_exception(tmp_path):
+    done = git_sync.texting(tmp_path, "init")
+    assert done.returncode != 0
+    assert "hai-texting/.venv/bin/python" in done.stderr
+
+
+def test_texting_that_times_out_is_a_failed_result(tmp_path, monkeypatch):
+    def hang(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], 300)
+
+    monkeypatch.setattr(git_sync.subprocess, "run", hang)
+    done = git_sync.texting(tmp_path, "backup-keys")
+    assert done.returncode != 0
+    assert "timed out after 300" in done.stderr
