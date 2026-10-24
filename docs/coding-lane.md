@@ -82,6 +82,12 @@ hai-coder/<run>`), then merging or deleting it. The command exits 0 when every
 task was kept, 1 when the run stopped part-way, and 2 when it could not start
 (`{"error": ...}`).
 
+The engine's `code` tool, which hands the lane a list of levels rather than a
+goal, follows the same rule: it refuses a directory that is not inside a git
+repository, runs the levels in a worktree on `hai-coder/<run>`, and its notice
+names that branch. Unlike a goal run, it files no pending proposal; the branch
+is reviewed by hand.
+
 The omp executor reaches its model through hai-context and asks the engine's
 gate before each tool call, so the command needs a credential in `HAI_TOKEN`.
 From a shell, that is the gateway principal's token, read inside the command
