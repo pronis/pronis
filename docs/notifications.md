@@ -152,8 +152,10 @@ icon for what it lets through. Each press moves to the next filter: **all**
 from messaging applications), **notices** (a bell, every notification) and
 **agents** (a chip: the engine's runs, their steps, tool calls and replies,
 approvals, and notifications from a cockpit terminal). The count on the
-heading counts what the filter shows. The choice is remembered by the cockpit
-on this box.
+heading counts what the filter shows. Each page keeps its own filter, so the
+Activity panel on one page can show only messages while the one on another
+shows the agents' rows. The choice is remembered by the cockpit on this box; a
+page never set starts on the last filter chosen before filters were per page.
 
 The check mark left of it marks every notification read at once: each one
 dims as if its line had been clicked, the orange lines under the dock and under
