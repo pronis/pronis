@@ -151,7 +151,12 @@ the record, not a confidence score:
 
 **Open questions** hold what the report could not settle. A line starting with
 `UNVERIFIED:` is something the model asserted without any downloaded page to
-back it: kept so the thought is not lost, flagged so it is not believed.
+back it: kept so the thought is not lost, flagged so it is not believed. A
+claim also lands there when it names a figure its source never states: any
+word holding a digit, such as a version, a count, a range or a machine name.
+A paraphrase can read well and still change a number, and the quote check
+looks only at the quote. A unit written differently ("1.8GB" for "1.8 GB") or
+a version's leading "v" still counts as stated.
 
 **When two sources disagree**, the newer claim replaces the older one only when
 it is at least as recent, as authoritative and as well graded. A source's
