@@ -222,6 +222,15 @@ def approve(proposal_id: str) -> dict:
     elif change["type"] == "page":
         change["page_id"] = _write_page(change)
     elif change["type"] == "branch":
+        head = subprocess.run(
+            ["git", "-C", change["repo"], "symbolic-ref", "--short", "HEAD"],
+            capture_output=True, text=True, check=False,
+        ).stdout.strip()
+        if head != change["base"]:
+            raise RuntimeError(
+                f"the branch checked out is {head!r}, not {change['base']!r}; "
+                f"check {change['base']} out in {change['repo']} first"
+            )
         done = subprocess.run(
             ["git", "-C", change["repo"], "merge", "--ff-only", change["branch"]],
             capture_output=True, text=True, check=False,

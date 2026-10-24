@@ -147,6 +147,27 @@ def test_approving_a_branch_fast_forwards_its_base(tmp_path):
     assert (repo / "new.txt").read_text() == "from the lane\n"
 
 
+def test_a_branch_is_not_merged_into_another_checked_out_branch(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base")
+    git(repo, "checkout", "-q", "-b", "hai-coder/run1")
+    (repo / "new.txt").write_text("from the lane\n")
+    git(repo, "add", "new.txt")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "lane")
+    git(repo, "checkout", "-q", "-b", "other", "main")
+
+    record = proposals.add("code", "run1", "w", "coder",
+                           {"type": "branch", "repo": str(repo), "branch": "hai-coder/run1", "base": "main"})
+
+    with pytest.raises(RuntimeError, match="checked out is 'other', not 'main'"):
+        proposals.approve(record["id"])
+
+    assert not (repo / "new.txt").exists()
+    assert proposals.load(record["id"])["state"] == proposals.PENDING
+
+
 def test_the_command_prints_one_json_object(tmp_path, capsys):
     proposals.add("skill", "s", "w", "src", skill_change(tmp_path / "f", None, "x"))
 
