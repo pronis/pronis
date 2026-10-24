@@ -49,7 +49,8 @@ empty means any time), **every** (the least time between two runs, such as
 last ran. Pointing at a job's name shows what the job does.
 
 The order of the rows is the priority: the top job runs first when several
-come due on one pass. The arrows swap a job with its neighbour; behind them the
+come due on one pass. The arrows swap a job with its neighbour, and with Shift
+held they send it to the top or the bottom; behind them the
 panel rewrites every job's `priority` key in `background/jobs.toml` in one
 write, so no number is shown. **Run now** starts that job at once through
 `runner.py --run <job>`: it skips the gates, the job's `enabled` switch and its
