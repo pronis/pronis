@@ -74,9 +74,10 @@ def test_a_titleless_notification_is_refused() -> None:
 
 def test_a_run_starts_with_the_levels_and_the_repo_it_was_given(tmp_path: Path) -> None:
     started = Recorder()
-    result = plugin.CodeTool(run=started).execute(levels=["one", "two"], cwd=str(tmp_path))
+    root = _git_repo(tmp_path)
+    result = plugin.CodeTool(run=started).execute(levels=["one", "two"], cwd=str(root))
     assert result.success
-    assert started.calls == [(["one", "two"], tmp_path)]
+    assert started.calls == [(["one", "two"], root)]
 
 
 def test_a_second_run_is_refused_while_one_is_going(tmp_path: Path) -> None:
@@ -84,7 +85,7 @@ def test_a_second_run_is_refused_while_one_is_going(tmp_path: Path) -> None:
     # that is not `run_plan` — which is the state a live run is in for minutes.
     held = Recorder()
     plugin._running.acquire()
-    result = plugin.CodeTool(run=held).execute(levels=["one"], cwd=str(tmp_path))
+    result = plugin.CodeTool(run=held).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
     assert not result.success
     assert "already going" in result.content
     assert held.calls == []
@@ -92,7 +93,7 @@ def test_a_second_run_is_refused_while_one_is_going(tmp_path: Path) -> None:
 
 def test_a_finished_run_gives_the_slot_back(tmp_path: Path) -> None:
     done = Recorder()
-    plugin.CodeTool(run=done).execute(levels=["one"], cwd=str(tmp_path))
+    plugin.CodeTool(run=done).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
     for thread in __import__("threading").enumerate():
         if thread.name == "hai-coder":
             thread.join(timeout=5)
@@ -108,13 +109,15 @@ def test_a_run_in_a_directory_that_is_not_there_never_starts(tmp_path: Path) -> 
 
 
 def test_an_empty_plan_is_refused(tmp_path: Path) -> None:
-    assert not plugin.CodeTool(run=Recorder()).execute(levels=[], cwd=str(tmp_path)).success
+    assert not plugin.CodeTool(run=Recorder()).execute(levels=[], cwd=str(_git_repo(tmp_path))).success
 
 
 # --- what the finished run says -------------------------------------------
 
 
-def test_a_finished_lane_announces_itself(tmp_path: Path) -> None:
+def test_a_finished_lane_announces_itself(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "GOAL_RUNS", tmp_path / "runs")
+    tmp_path = _git_repo(tmp_path)
     told = Recorder()
     result = coder.LaneResult()
     result.steps.append(
@@ -134,7 +137,9 @@ def test_a_finished_lane_announces_itself(tmp_path: Path) -> None:
     assert "did the thing" in body
 
 
-def test_a_lane_that_stopped_says_why_rather_than_reporting_a_finish(tmp_path: Path) -> None:
+def test_a_lane_that_stopped_says_why_rather_than_reporting_a_finish(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "GOAL_RUNS", tmp_path / "runs")
+    tmp_path = _git_repo(tmp_path)
     told = Recorder()
     result = coder.LaneResult()
     result.reason = "level 2 was judged a failure"
@@ -143,7 +148,9 @@ def test_a_lane_that_stopped_says_why_rather_than_reporting_a_finish(tmp_path: P
     assert "judged a failure" in told.calls[0][1]
 
 
-def test_a_lane_that_could_not_start_is_still_announced(tmp_path: Path) -> None:
+def test_a_lane_that_could_not_start_is_still_announced(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "GOAL_RUNS", tmp_path / "runs")
+    tmp_path = _git_repo(tmp_path)
     # A run that vanishes without a word is worse than one that failed loudly.
     told = Recorder()
 
@@ -203,3 +210,47 @@ def test_the_announcement_says_what_waits_in_the_review() -> None:
     _, failed = plugin._learned("x", {"skill": {"stage": "research", "error": "no page"},
                                       "repos": {"verdict": "none"}, "next": {"kind": "build", "tier_floor": None}})
     assert "No skill: research no page" in failed and "No repository passed" in failed
+
+
+# --- the code tool works in a worktree -------------------------------------
+
+
+def _git_repo(tmp_path: Path) -> Path:
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "README").write_text("start\n")
+    coder.git(root, "init", "-q")
+    coder.commit(root, "start")
+    return root
+
+
+def test_a_directory_that_is_not_a_git_repo_is_refused(tmp_path: Path) -> None:
+    started = Recorder()
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    result = plugin.CodeTool(run=started).execute(levels=["one"], cwd=str(plain))
+    assert not result.success and "git" in result.content
+    assert started.calls == []
+    assert not plugin._running.locked()
+
+
+def test_the_levels_run_in_a_worktree_and_the_checkout_is_untouched(tmp_path: Path, monkeypatch) -> None:
+    root = _git_repo(tmp_path)
+    monkeypatch.setattr(coder, "GOAL_RUNS", tmp_path / "runs")
+    seen: list[Path] = []
+
+    def lane(plan, *, session_dir, cwd, ask):
+        seen.append(cwd)
+        (cwd / "new.txt").write_text("x\n")
+        coder.commit(cwd, "level")
+        return coder.LaneResult()
+
+    told = Recorder()
+    before = coder.git(root, "rev-parse", "HEAD").strip()
+    plugin.run_plan(["one"], root, ask=None, notify=told, lane=lane)
+    assert seen and seen[0] != root and seen[0].parent.parent == tmp_path / "runs"
+    assert coder.git(root, "rev-parse", "HEAD").strip() == before
+    assert not (root / "new.txt").exists()
+    branch = next(b.strip() for b in coder.git(root, "branch", "--list", "hai-coder/*").splitlines())
+    assert "new.txt" in coder.git(root, "ls-tree", "--name-only", branch)
+    assert branch in told.calls[0][1], "the notice names the branch"

@@ -39,7 +39,9 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -145,13 +147,23 @@ def run_plan(
     notify: Callable[..., None] = send,
     lane: Callable[..., coder.LaneResult] = coder.run_levels,
 ) -> None:
-    """Run the lane to the end and announce it. Never raises: nobody is waiting."""
+    """Run the lane to the end, in a worktree of `cwd`'s HEAD on its own branch, and
+    announce it. Never raises: nobody is waiting."""
+    wt = None
     try:
-        result = lane(plan, session_dir=SESSION_DIR, cwd=cwd, ask=ask)
+        stamp = f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
+        wt = coder.add_worktree(cwd, coder.GOAL_RUNS / stamp)
+        result = lane(plan, session_dir=SESSION_DIR, cwd=wt.path, ask=ask)
         title, body = _report(result, plan)
     except Exception as exc:  # noqa: BLE001 - a thread that dies quietly is a run that vanished
         logger.exception("coding lane failed")
         title, body = "Coding run failed to start", str(exc)
+    if wt:
+        try:
+            branch = coder.remove_worktree(wt)
+            body += f"\n\nThe work is on branch {branch} of {wt.top}." if branch else "\n\nNo file changed; no branch kept."
+        except coder.CoderError as exc:
+            body += f"\n\nThe worktree {wt.path} could not be closed: {exc}"
     try:
         notify(title, body, "normal")
     except Exception:  # noqa: BLE001
@@ -227,6 +239,8 @@ class CodeTool(BaseTool):
                 "Do coding work in a repository, one level at a time. Each level runs"
                 " in its own agent with its own fresh context and is graded before the"
                 " next starts, so split the work into ordered, self-contained steps."
+                " Works in a worktree of the repository's HEAD on its own branch, never in"
+                " the checkout itself; the directory must be inside a git repository."
                 " Returns immediately: the run takes minutes and announces itself when"
                 " it is done. One run at a time."
             ),
@@ -260,6 +274,10 @@ class CodeTool(BaseTool):
         cwd = Path(str(params.get("cwd") or "")).expanduser()
         if not cwd.is_dir():
             return _fail(self.tool_id, f"{cwd} is not a directory on this box")
+        try:
+            coder.git(cwd, "rev-parse", "--show-toplevel")
+        except coder.CoderError:
+            return _fail(self.tool_id, f"{cwd} is not inside a git repository; the code tool only works in a worktree of one")
         if not _running.acquire(blocking=False):
             return _fail(self.tool_id, "a coding run is already going; wait for it to announce itself")
 
@@ -275,7 +293,8 @@ class CodeTool(BaseTool):
         return ToolResult(
             tool_name=self.tool_id,
             content=(
-                f"Started a {len(levels)}-level coding run in {cwd}. It takes minutes and"
+                f"Started a {len(levels)}-level coding run in a worktree of {cwd} (branch"
+                f" {coder.BRANCH_PREFIX}<run>, named when it finishes). It takes minutes and"
                 " will notify when it finishes; its transcripts land in"
                 f" {SESSION_DIR}."
             ),
