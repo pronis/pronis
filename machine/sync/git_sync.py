@@ -91,6 +91,7 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
     ("merge is in progress", "busy"),
     ("cherry-pick is in progress", "busy"),
     ("holds the index", "busy"),
+    ("waiting on local changes", "busy"),
     ("fetch failed", "fetch-failed"),
     ("push failed", "push-failed"),
     ("detached HEAD", "detached"),
@@ -665,6 +666,11 @@ def sync(repo: Path, dry_run: bool = False) -> str:
             # A hook or an untracked file stopped what merge-tree called clean;
             # never leave a half-merge behind for the next tick to trip on.
             git(repo, "merge", "--abort", check=False)
+            if "Your local changes to the following files" in str(exc):
+                # A peer session staged or edited a file the incoming commits touch,
+                # after the clash check above: it clears when they commit or revert.
+                return (f"{name}: diverged, but the merge is waiting on local changes "
+                        f"a peer left in files the incoming commits touch, skipped")
             return f"{name}: diverged and the merge stopped ({exc}) — needs a person, skipped"
         merged = f"merged {behind} commit(s) from {REMOTE} under {ahead} local, then "
 

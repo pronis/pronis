@@ -970,3 +970,28 @@ def test_texting_that_times_out_is_a_failed_result(tmp_path, monkeypatch):
     done = git_sync.texting(tmp_path, "backup-keys")
     assert done.returncode != 0
     assert "timed out after 300" in done.stderr
+
+
+def test_a_merge_refused_over_a_peers_edit_is_transient_not_a_conflict(pair, monkeypatch):
+    """Diverged, and the incoming commit touches a tracked file a peer session
+    has edited: git refuses the merge, the edit clears on its own, so the
+    report must map to a graced key and never to the critical conflict one."""
+    _, clone = pair
+    push_from_other(pair, "file.txt", "theirs\n", "theirs")
+    (clone / "mine.txt").write_text("mine\n")
+    run(clone, "add", "mine.txt")
+    run(clone, "commit", "--quiet", "-m", "mine")
+    (clone / "file.txt").write_text("a peer's unsaved edit\n")
+    # The pre-merge clash check sees this edit; the merge itself is refused only
+    # when the edit lands in the gap after it, so the check is blinded here.
+    monkeypatch.setattr(git_sync, "changed", lambda repo, *span: set())
+
+    before = run(clone, "rev-parse", "HEAD")
+    report = git_sync.sync(clone)
+
+    assert "needs a person" not in report
+    assert git_sync.notice_reason(report) == "busy"
+    assert "busy" in git_sync.TRANSIENT
+    assert run(clone, "rev-parse", "HEAD") == before
+    assert (clone / "file.txt").read_text() == "a peer's unsaved edit\n"
+    assert not (clone / ".git" / "MERGE_HEAD").exists()
