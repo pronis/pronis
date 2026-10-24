@@ -1212,3 +1212,17 @@ def test_the_harvest_watermark_survives_serialisation():
     again = state_from_json(state_to_json(state))
     assert (again.tick_index, again.harvested_through) == (4, 1_790_000_000.5)
     assert state_from_json("{}").harvested_through is None  # a state file from before harvest
+
+
+def test_a_tick_stopped_before_reflection_leaves_its_window_for_the_next(tmp_path):
+    over = budget_for(Dial.ASSISTANT).caps.per_day_usd + 0.05
+    spend = iter([0.0, 0.0, over, over, over, over])
+    before = NOW - timedelta(hours=2)
+    state = TickState(last_tick_at=before)
+    result = run_tick(make_config(tmp_path, dial=Dial.ASSISTANT),
+                      make_ports(tmp_path, cost_so_far=lambda: next(spend)), state)
+    assert result.stopped_on_budget is True and result.episodes == []
+    assert state.last_tick_at == before  # reflection never read that window's failures
+    # A tick that gets past reflection moves it on.
+    run_tick(make_config(tmp_path), make_ports(tmp_path), state)
+    assert state.last_tick_at == NOW

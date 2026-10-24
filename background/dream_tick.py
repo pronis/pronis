@@ -855,9 +855,11 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
         and rate >= config.approval_rate_alarm
     )
 
+    reflected = False
     try:
         result.briefing_commit = _briefing_step(config, ports, ledger, result)
         _reflection_step(config, ports, ledger, state, policy, result, now)
+        reflected = True
         _harvest_step(ports, ledger, state, result, now)
         result.spec_search_ran = _spec_search_step(config, ports, ledger, state, result)
 
@@ -881,7 +883,10 @@ def run_tick(config: TickConfig, ports: DreamPorts, state: TickState) -> TickRes
         ),
     )
 
-    state.last_tick_at = now
+    # Only reflection reads this: a tick the budget stopped before it leaves its window of
+    # failure traces for the next tick instead of skipping it for good.
+    if reflected:
+        state.last_tick_at = now
     return result
 
 
