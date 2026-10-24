@@ -39,6 +39,8 @@ GATE_TAIL = 2000
 CHECK_TIMEOUT = 3600
 # The copy is scratch, so an identity is needed and none of his is used.
 GIT_ID = ["-c", "user.name=hai-bench", "-c", "user.email=bench@localhost"]
+# Host git runs over a `.git` the candidate wrote: its fsmonitor and hooks would run as him.
+GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
 # v1 wrote {model, task_type, repo, turn_id, resolved, fidelity, cost_usd, turns, ts}.
 # v2 adds the observables that rank passing variants instead of just gating them.
 SCHEMA = 2
@@ -46,7 +48,7 @@ SCHEMA = 2
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=check
+        ["git", *GIT_SAFE, "-C", str(repo), *args], capture_output=True, text=True, check=check
     )
 
 
