@@ -33,6 +33,8 @@ in your journal.
 | **Mail** | above the mail, **Waiting on you**: up to eight conversations in the [Inbox](inbox.md) you have not answered, oldest first, a click opening that card; then the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest (see below) | the mail accounts connected to the engine, read live; then Thunderbird's offline copy for every other account, read only (see below) |
 | **Agenda** | today's calendar events and the tasks dated today or earlier; under them, events found for you to accept or refuse, and the accepted ones still to come | Thunderbird's calendar cache and the iCal calendars added under the panel's **Calendars** line (the **+** takes a name and an address; **×** removes one in two clicks; [how](prospects.md#calendars-kept-in-hai-os-itself)), and the open `- [ ]` lines dated `@YYYY-MM-DD` in the file named by `HAI_TASKS_FILE`; the suggestions come from the `prospect-event` job ([prospecting](prospects.md)) |
 
+A section that could not be read (the calendar, the mail) shows why in its place, as a short dim line, instead of staying blank; the other sections still draw.
+
 ### The Today tile in the snapshot
 
 A second tile also titled **Today** sits in the cockpit's status grid, apart
