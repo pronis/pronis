@@ -318,7 +318,11 @@ Every prompt the machine builds carries all the facts it remembers about you,
 so a wrong or stale one misleads every conversation. The review lists today's
 facts and the older ones nobody has looked at yet, and pre-ticks the ones it
 suggests archiving: near-duplicates, very long ones, ones that read as
-temporary. Untick what you want to keep and press **Archive ticked, keep the rest**. The
+temporary. The local model also reads each fact once, in the evening's
+`work-summary` job, and a fact it judges junk (about the assistant or a plugin
+rather than about you, a test message, a fragment) is pre-ticked with
+"likely junk:" and its reason. It only ever suggests: nothing leaves without
+your press. Untick what you want to keep and press **Archive ticked, keep the rest**. The
 ticked facts move to an archive the engine never reads; every fact that was
 listed counts as reviewed and stops coming back. Up to 50 older facts are listed
 at a time, so a long backlog takes a few evenings. The **⛶** at the right of
@@ -342,6 +346,13 @@ and the change itself as a diff: the lines it adds in green, the lines it
 removes in red, each block's position in grey, the file names in bold. A long
 diff shows its first 40 lines until you press **Show all**. The text on a card
 comes from files and models, so it is drawn as plain text and never run.
+
+Under the reason, the local model's own reading of the change, written by the
+same `work-summary` job: one sentence on what the change does and whether it
+is worth keeping, tagged **local model**, or **likely junk** in amber when it
+judged the change empty, repetitive or of no clear use. A change is read once;
+it is read again only if its content changes. The reading is a hint from a
+small model, not a decision: the buttons are still yours.
 
 The kind says what the change is: **skill** (a skill the machine drafted for its
 agents), **page** (a page for the memory field, the shared notes every box reads),

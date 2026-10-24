@@ -161,7 +161,7 @@ model = "sonnet"
 # `model` (the picker; `HAI_JOB_MODEL` in the script) is not set: brief routes `hai-local`
 # through hai-context unless a tier is chosen. Add `model = "ctx-local"` to offer the picker.
 [jobs.work-summary]
-description = "From the evening, summarises each repository you committed to today with the local model, for the Morning page's Work list and the journal's day."
+description = "From the evening, summarises each repository you committed to today with the local model, for the Morning page's Work list and the journal's day, then has it grade the remembered facts and read the machine's changes for the evening review."
 enabled = true
 repo = "~/Documents/GitHub/hai-os/hai-surface"
 entrypoint = "scripts/work_summary.py"
