@@ -1177,3 +1177,60 @@ def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch)
 def test_anneal_sync_is_not_gated_on_the_senses_queue():
     jobs = {j.id: j for j in load_jobs(Path(runner.__file__).with_name("jobs.toml"))}
     assert jobs["anneal-sync"].gates == ("afk", "battery")
+
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+
+
+def test_manifest_timeout_defaults_to_an_hour_and_is_parsed(tmp_path):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.a]
+        repo = "r"
+        entrypoint = "e.py"
+        trigger = "idle"
+        timeout = "90s"
+        [jobs.b]
+        repo = "r"
+        entrypoint = "e.py"
+        trigger = "idle"
+        """,
+    )
+    jobs = {j.id: j for j in load_jobs(manifest, repos_base=tmp_path)}
+    assert jobs["a"].timeout == timedelta(seconds=90)
+    assert jobs["b"].timeout == timedelta(hours=1)
+
+
+def test_a_hung_job_is_killed_with_its_children_and_recorded_failed(tmp_path):
+    repo = tmp_path / "hung"
+    repo.mkdir()
+    grandchild = repo / "grandchild.pid"
+    (repo / "entry.py").write_text(
+        "import subprocess, sys, time\n"
+        "g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"open({str(grandchild)!r}, 'w').write(str(g.pid))\n"
+        "time.sleep(60)\n"
+    )
+    job = Job(
+        id="hung", repo=repo, entrypoint="entry.py", trigger="idle",
+        timeout=timedelta(seconds=2),
+    )
+    started = time.monotonic()
+    with pytest.raises(subprocess.CalledProcessError):
+        runner._launch(job)
+    assert time.monotonic() - started < 20
+    pid = int(grandchild.read_text())
+    for _ in range(50):
+        if not _pid_alive(pid):
+            break
+        time.sleep(0.1)
+    assert not _pid_alive(pid)
+    rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
+    assert [r["status"] for r in rows if r["job"] == "hung"] == ["running", "failed"]

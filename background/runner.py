@@ -21,10 +21,12 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -113,6 +115,9 @@ class Job:
     trigger: str
     gates: tuple[str, ...] = ()
     min_interval: timedelta | None = None
+    #: A run still going after this is killed (whole process group) and counts as
+    #: failed: the scheduler is a oneshot, so one hung job would stop every job.
+    timeout: timedelta = timedelta(hours=1)
     #: Local "HH:MM" before which the job is skipped each day (`start` in the manifest).
     start: str | None = None
     enabled: bool = True
@@ -164,6 +169,12 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     min_interval = parse_duration(min_interval_raw)
                 except JobManifestError as bad_duration:
                     raise JobManifestError(f"{job_id}: {bad_duration}") from bad_duration
+            timeout = timedelta(hours=1)
+            if entry.get("timeout") is not None:
+                try:
+                    timeout = parse_duration(entry["timeout"])
+                except JobManifestError as bad_duration:
+                    raise JobManifestError(f"{job_id}: {bad_duration}") from bad_duration
             start = entry.get("start")
             if start is not None and not (
                 isinstance(start, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", start)
@@ -186,6 +197,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     trigger=trigger,
                     gates=tuple(entry.get("gates", ())),
                     min_interval=min_interval,
+                    timeout=timeout,
                     start=start,
                     enabled=enabled,
                     priority=priority,
@@ -527,7 +539,8 @@ def _launch(job: Job) -> None:
     argv = [str(python), str(job.script)]
     try:
         try:
-            child = subprocess.Popen(argv, cwd=job.repo, env=env)  # noqa: S603
+            child = subprocess.Popen(argv, cwd=job.repo, env=env,  # noqa: S603
+                start_new_session=True)
         except OSError as unlaunchable:
             # A job whose repo is not checked out on this box (whisperX on a box that
             # never cloned it) is that job failing: letting the OSError out would drop
@@ -539,10 +552,13 @@ def _launch(job: Job) -> None:
         row = {**row, "pid": child.pid, "argv": argv}
         _record_job_run(row)
         try:
-            code = child.wait()
+            code = child.wait(timeout=job.timeout.total_seconds())
+        except subprocess.TimeoutExpired:
+            _kill_group(child)
+            print(f"{job.id}: killed after {job.timeout}", file=sys.stderr)
+            raise subprocess.CalledProcessError(124, argv) from None
         except BaseException:
-            child.kill()
-            child.wait()
+            _kill_group(child)
             raise
         if code:
             raise subprocess.CalledProcessError(code, argv)
@@ -552,6 +568,14 @@ def _launch(job: Job) -> None:
         seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
         _record_job_run({**row, "status": status, "seconds": seconds})
         report.unlink(missing_ok=True)
+
+
+def _kill_group(child: subprocess.Popen) -> None:
+    """The child leads its own session, so its group is the job and whatever it
+    spawned; killing only the pid would leave grandchildren holding the unit."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(child.pid, signal.SIGKILL)
+    child.wait()
 
 
 def _announce_done(job: Job, report: Path) -> None:

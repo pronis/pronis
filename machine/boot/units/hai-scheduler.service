@@ -6,6 +6,9 @@ Description=HAI OS job runner (background/runner.py, BG3 manifest)
 
 [Service]
 Type=oneshot
+# A hung job must not hold the oneshot (and so the timer) forever; runner.py kills
+# a job at its own `timeout` (default 1h), this is the backstop above it.
+TimeoutStartSec=2h
 WorkingDirectory=%h/Documents/GitHub/hai-os/background
 # What the memory tile reports as this composition's stores. observe.py only
 # ever stats them — the anneal store is held open by the engine's own server,
