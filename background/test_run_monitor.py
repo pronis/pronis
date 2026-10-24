@@ -297,3 +297,27 @@ def test_a_triggered_attempt_climbs_the_ladder_and_its_ledger_row_carries_the_tr
     assert [r["tier"] for r in rows] == ["haiku", "sonnet"]
     assert rows[0]["trigger"] == trigger and rows[0]["verdict"] == "reject"
     assert rows[1]["trigger"] is None and rows[1]["verdict"] == "keep"
+
+
+def test_stopping_a_run_kills_the_tool_processes_it_started(tmp_path: Path) -> None:
+    pidfile = tmp_path / "grandchild.pid"
+    script = (
+        "import subprocess, sys, time\n"
+        "g = subprocess.Popen(['sleep', '60'])\n"
+        f"open({str(pidfile)!r}, 'w').write(str(g.pid))\n"
+        "time.sleep(60)\n"
+    )
+    run_monitor.run_watched(
+        subprocess.Popen, [sys.executable, "-c", script], monitor=RunMonitor(MonitorLimits()),
+        events=run_monitor.ClaudeEvents(), log=lambda _out: run_monitor.Tail(lambda: None), timeout=1.5,
+    )
+    pid = int(pidfile.read_text())
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    os.kill(pid, 9)
+    pytest.fail(f"the grandchild {pid} outlived its stopped run")

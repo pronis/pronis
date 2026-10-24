@@ -13,6 +13,7 @@ lane, so `coder.py` can import it."""
 from __future__ import annotations
 
 import json
+import os
 import signal
 import subprocess
 import tempfile
@@ -172,13 +173,25 @@ POLL_S = 0.1
 STOP_GRACE_S = 5.0
 
 
+def _signal(proc: subprocess.Popen, sig: int) -> None:
+    """Signal the run's process group, so the tools the agent started die with it. Only
+    a group the run leads: a child that shares ours would take this process down."""
+    try:
+        if os.getpgid(proc.pid) == proc.pid:
+            os.killpg(proc.pid, sig)
+            return
+    except ProcessLookupError:
+        pass
+    proc.send_signal(sig)
+
+
 def stop(proc: subprocess.Popen) -> None:
-    """Stop a process by its PID: SIGTERM, then SIGKILL after a grace period."""
-    proc.send_signal(signal.SIGTERM)
+    """Stop a run: SIGTERM, then SIGKILL after a grace period, to its whole group."""
+    _signal(proc, signal.SIGTERM)
     try:
         proc.wait(STOP_GRACE_S)
     except subprocess.TimeoutExpired:
-        proc.kill()
+        _signal(proc, signal.SIGKILL)
         proc.wait()
 
 
@@ -204,7 +217,7 @@ def run_watched(
         tail = log(out)
         with out.open("wb") as sink, stdin_file.open("rb") as source:
             proc = spawn(argv, stdin=source if stdin_text is not None else subprocess.DEVNULL,
-                         stdout=sink, stderr=subprocess.DEVNULL, **popen)
+                         stdout=sink, stderr=subprocess.DEVNULL, start_new_session=True, **popen)
             deadline = time.monotonic() + timeout
             trigger: Trigger | None = None
             timed_out = False
