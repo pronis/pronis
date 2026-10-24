@@ -50,6 +50,8 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from trust import load_jobs_table  # run as a script from background/, which is on sys.path
+
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path(os.environ.get("HAI_HOME_OVERRIDE") or Path.home())
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
@@ -832,7 +834,7 @@ def operator() -> dict:
     is not an error: it is the answer on a box whose scheduler never fired.
     """
     manifest = Path(os.environ.get("HAI_JOBS_TOML") or REPO / "background/jobs.toml")
-    jobs = tomllib.loads(manifest.read_text()).get("jobs") or {}
+    jobs = load_jobs_table(manifest)
     store = manifest.with_name("jobs_status.json")
     status = json.loads(store.read_text()) if store.is_file() else {}
     rows = []

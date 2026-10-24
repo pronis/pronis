@@ -11,6 +11,11 @@
 # in the same pass, highest priority first, and jobs sharing a priority keep
 # the order this file lists them in. The cockpit panel lists them the same
 # way, so the panel's order is the running order.
+#
+# This file is the composition's defaults and is never written by the cockpit.
+# What the panel changes (enabled, gates, min_interval, start, priority, order,
+# model) goes to `jobs.local.toml` beside it: gitignored, merged over this file
+# key by key, and per machine, not synced (D.95).
 
 [jobs.dream-tick]
 description = "Runs the dream: the idle-time pass that works on the anneal memory and the repo with every gate in front, writing notes to the vault and review files for you."

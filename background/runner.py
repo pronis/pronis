@@ -29,7 +29,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -65,6 +64,7 @@ from trust import (  # noqa: E402
     budget_for,
     caps_for,
     daily_budget_mode,
+    load_jobs_table,
     read_overrides,
 )
 
@@ -136,11 +136,11 @@ class Job:
 
 
 def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]:
-    """Parse `jobs.toml` into `Job`s, highest `priority` first. A bad trigger
-    is rejected at load time."""
-    raw = tomllib.loads(path.read_text())
+    """Parse `jobs.toml`, with this machine's `jobs.local.toml` merged over it
+    (D.95), into `Job`s, highest `priority` first. A bad trigger is rejected at
+    load time."""
     jobs = []
-    for job_id, entry in raw.get("jobs", {}).items():
+    for job_id, entry in load_jobs_table(path).items():
         try:
             trigger = entry["trigger"]
             if trigger not in KNOWN_TRIGGERS:

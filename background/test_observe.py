@@ -267,6 +267,15 @@ def test_the_operator_says_never_run_rather_than_going_quiet(tmp_path):
     assert ran["jobs"][0]["last"] is None, "one job running does not date the others"
 
 
+def test_the_operator_reads_this_machines_job_overlay_and_skips_orphans(tmp_path):
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text('[jobs.observe]\ntrigger = "idle"\ngates = []\n')
+    (tmp_path / "jobs.local.toml").write_text(
+        '[jobs.observe]\nenabled = false\n[jobs.gone]\nenabled = true\n')
+    data, _ = run(tmp_path, HAI_JOBS_TOML=str(manifest))
+    assert [(j["job"], j["enabled"]) for j in data["operator"]["jobs"]] == [("observe", False)]
+
+
 def test_the_dial_is_read_from_what_the_gateway_published(tmp_path, monkeypatch):
     """The live surface's own `/budget` delta, not a second copy of the config."""
     sys.path.insert(0, str(OBSERVE.parent))

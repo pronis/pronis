@@ -209,16 +209,13 @@ def valid_cap(value: object) -> float:
     return round(value, 2)
 
 
-def load_dream(path: str | Path) -> dict:
-    """`dream.toml` with the owner's `dream.local.toml` merged over it (D.59).
+def load_overlaid(path: str | Path) -> dict:
+    """`X.toml` with the owner's `X.local.toml` beside it merged over it.
 
-    The tracked file ships the gates, the agent prompt and the dial a fresh box
-    starts on; the overlay beside it is gitignored, carried between the owner's
-    boxes by Syncthing, and holds what he set from the cockpit (the dial, his
-    caps, the dream knobs). The overlay wins key by key. The tracked file's
-    OSError / TOMLDecodeError propagate; an absent overlay is the normal state
-    of a box nobody has turned a knob on. `hai-surface`'s `dreamfile.py` is the
-    same merge, restated because its venv does not carry this package.
+    The overlay wins key by key. The tracked file's OSError / TOMLDecodeError
+    propagate; an absent overlay is the normal state of a box nobody has turned
+    a knob on. `hai-surface`'s `dreamfile.py` is the same merge, restated
+    because its venv does not carry this package.
     """
     tracked = Path(path).expanduser()
     base = tomllib.loads(tracked.read_text(encoding="utf-8"))
@@ -228,6 +225,31 @@ def load_dream(path: str | Path) -> dict:
     except FileNotFoundError:
         return base
     return _merge(base, local)
+
+
+def load_dream(path: str | Path) -> dict:
+    """`dream.toml` with the owner's `dream.local.toml` merged over it (D.59).
+
+    The tracked file ships the gates, the agent prompt and the dial a fresh box
+    starts on; the overlay is gitignored, carried between the owner's boxes by
+    Syncthing, and holds what he set from the cockpit (the dial, his caps, the
+    dream knobs).
+    """
+    return load_overlaid(path)
+
+
+def load_jobs_table(path: str | Path) -> dict:
+    """`[jobs]` of `jobs.toml` with this machine's `jobs.local.toml` merged over it (D.95).
+
+    The overlay holds the cockpit panel's edits (enabled, gates, cadence, order,
+    model) and stays on its own machine. A job only the overlay names, because
+    the tracked manifest dropped it, is ignored: it would have no repo or
+    entrypoint to run.
+    """
+    tracked = tomllib.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    known = tracked.get("jobs") or {}
+    merged = load_overlaid(path).get("jobs") or {}
+    return {job_id: spec for job_id, spec in merged.items() if job_id in known}
 
 
 def _merge(base: dict, over: dict) -> dict:

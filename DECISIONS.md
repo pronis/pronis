@@ -4998,3 +4998,38 @@ to the owner: a download is a decision.
 udev rule its package installs, so it would arrive half-working without root.
 **Who:** the owner, 2026-10-22: "all those apps you're suggesting, except those that
 need sudo, those just write them out. pin a version yes 14.1 is fine."
+
+## D.95 — The cockpit's job switches live in a per-machine overlay on `jobs.toml`
+
+**Date:** 2026-10-24 · **Files:** `background/trust.py` (`load_overlaid`, `load_jobs_table`),
+`background/runner.py` (`load_jobs`), `background/observe.py` (`operator`),
+`background/jobs.toml`, `.gitignore`, `machine/sync/hai-os.stignore`,
+`hai-surface/src/hai_surface/dreamfile.py` (`write_many`), `jobs.py`, `hai-surface/CLAUDE.md`
+
+**What.** The Background-jobs panel wrote its edits (enabled, gates, cadence
+floor, start, priority, the whole order, the model tier) straight into the
+tracked `background/jobs.toml`. That repo is git-synced to every box, including
+another person's, so one person flipping a job flipped it for everyone and left
+the checkout dirty. Those edits now go to `background/jobs.local.toml`,
+gitignored and merged over `jobs.toml` key by key by every reader: `load_jobs`
+in the runner, `operator()` in observe, and `jobs.py` in hai-surface through
+`dreamfile.load`. The merge is D.59's, generalised: `trust.load_overlaid` serves
+`load_dream` and the jobs readers alike. An overlay entry for a job the tracked
+manifest no longer has is ignored, since it would have no repo or entrypoint.
+A save of a whole order stays one atomic write (`dreamfile.write_many`).
+On the box this landed on, the panel's uncommitted edits to the tracked file
+(the whole order and work-summary's gates) moved into its overlay unchanged.
+
+**Rejected.** Syncing the overlay between the owner's boxes the way
+`dream.local.toml` is: he asked for per-machine, so it is deliberately absent
+from `hai-os.stignore`. A hostname-keyed table in the tracked file: it puts
+personal data in a tracked file and is still a git conflict surface.
+
+**Tradeoff.** Clearing a min_interval or start in the panel removes the overlay
+key, so a value the tracked manifest sets itself shows again; the panel cannot
+blank a tracked floor (no sentinel was invented). A tracked change to a job's
+default is overridden on any machine whose overlay already names that key. The
+owner's own boxes no longer agree on job switches unless he sets them twice.
+
+**Who:** the owner, 2026-10-24: "can you handle the job switches per machine? it
+shouldn't conflict right lol it's def for different ppl".

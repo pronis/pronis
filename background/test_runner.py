@@ -49,6 +49,30 @@ def _write_manifest(tmp_path: Path, body: str) -> Path:
     return path
 
 
+def test_the_local_overlay_wins_key_by_key_and_an_orphan_job_is_ignored(tmp_path):
+    manifest = _write_manifest(
+        tmp_path,
+        """
+        [jobs.a]
+        repo = "hai-os"
+        entrypoint = "a.py"
+        trigger = "idle"
+        gates = ["afk"]
+        [jobs.b]
+        repo = "hai-os"
+        entrypoint = "b.py"
+        trigger = "idle"
+        """,
+    )
+    (tmp_path / "jobs.local.toml").write_text(
+        '[jobs.a]\nenabled = false\npriority = 3\n[jobs.gone]\nenabled = false\n')
+    jobs = {j.id: j for j in load_jobs(manifest, repos_base=tmp_path)}
+    assert set(jobs) == {"a", "b"}, "an overlay-only job has no repo or entrypoint to run"
+    assert jobs["a"].enabled is False and jobs["a"].priority == 3
+    assert jobs["a"].gates == ("afk",) and jobs["a"].entrypoint == "a.py"
+    assert jobs["b"].enabled is True
+
+
 def test_manifest_parses(tmp_path):
     manifest = _write_manifest(
         tmp_path,
