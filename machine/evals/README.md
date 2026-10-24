@@ -124,6 +124,18 @@ empty on both arms and the report claimed a proxy regression that did not exist;
 at `ANSWER_TOKENS = 1024` all six pass. A cap is part of the harness, not part
 of the model's score.
 
+## `chat_turn.py` — one live chat turn, as the evals principal
+
+    EvolveJarvis/.venv/bin/python machine/evals/chat_turn.py "your message"
+
+Proving that a tool works from chat means one real turn through the running
+engine on `:8000`. A test session must never authenticate as `surface`,
+because only the cockpit writes long-term memory, so this script reads
+`~/.config/hai/tokens/evals` in-process. It prints any tool calls or other
+frames the stream carries, then the reply. The engine runs tools inside the
+turn, so a tool's effect is checked where that tool writes (a research page,
+the approval queue), not in this output.
+
 ## Open decision: judge model
 
 Blueprint slot 12 item 3 costs one judge model for the eval loop. These
