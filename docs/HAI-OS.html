@@ -649,7 +649,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
       </button>
     </div>
     <div class="sb-badges">
-      <span class="sbadge">v0.3</span>
+      <span class="sbadge">2026-10-24</span>
       <span class="sbadge">Open Source</span>
       <span class="sbadge">Linux-first</span>
     </div>
@@ -732,14 +732,14 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
     ══════════════════════════════════════════ -->
     <section id="home" class="section active">
     <div class="inner">
-      <div class="sec-lbl">v0.3 architecture · a running composition</div>
+      <div class="sec-lbl">A running composition · figures dated 2026-10-24</div>
       <h1 style="font-size:38px;font-weight:300;letter-spacing:-0.5px;margin-bottom:6px;">HAI OS</h1>
       <p style="font-size:17px;color:var(--text-muted);margin-bottom:22px;font-weight:400;">
         A locally-run cognitive AI operating system.
       </p>
 
       <div class="hq" style="font-size:15px;margin-bottom:24px;">
-        "Intelligence lives in the <strong>system</strong> — somatic state, curated prompts, memory retrieval — not just the model. A small model with the right context layer outperforms a large model without one."
+        "Intelligence lives in the <strong>system</strong> — curated prompts, memory retrieval, tools — not just the model. A small model with the right context layer outperforms a large model without one."
       </div>
 
       <div class="pill-row">
@@ -761,7 +761,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         <div class="card tl">
           <div class="c-lbl">Core Model</div>
           <div class="c-title">Nemotron 3 Nano</div>
-          <div class="c-body">Decided 2026-09-04, replacing the Gemma 4 family named here before — neither Gemma build was ever installed. This machine loads Qwen3 0.6B (Q8_0) today. System 1 fast inference. Small model + right context outperforms a large model without one, especially with memory and search tools.</div>
+          <div class="c-body">Decided 2026-09-04, replacing the Gemma 4 family named here before — neither Gemma build was ever installed. As of 2026-10-24 the install downloads the 4B model (Q4_K_XL, 2.9 GB) and <code>llama-server</code> serves it as <code>hai-local</code> (RULES.md, machine/install/README.md). Qwen3 0.6B is only the optional small plumbing model for the benchmark, and cannot run a coding agent. Small model + right context outperforms a large model without one, especially with memory and search tools.</div>
         </div>
         <div class="card tl">
           <div class="c-lbl">LLM Brain</div>
@@ -770,15 +770,15 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         </div>
         <div class="card tl">
           <div class="c-lbl">Differentiator</div>
-          <div class="c-title">Somatic Markers</div>
-          <div class="c-body">6-dim Haidt moral valence vectors + Hebbian learning. Urgency scoring without burning LLM tokens.</div>
+          <div class="c-title">Urgency without a model call</div>
+          <div class="c-body">Notifications are rated by plain code (<code>translate.py</code> in hai-surface) and senses events by a triage score table in hai-senses, so nothing waits on the model to decide what is urgent. The earlier idea of somatic markers (valence vectors with Hebbian learning) is a prototype idea only: nothing in this repository implements it.</div>
         </div>
       </div>
       <p style="margin-bottom:8px;">
-        Everything runs on your hardware, with cloud as backup for extra power if wanted. The AI backend is <strong>llama.cpp</strong>, wrapping <strong>OpenJarvis</strong> as the LLM brain with a personality layer on top: somatic markers, multi-channel messaging, voice I/O, and a browser cockpit of plain HTML and JavaScript — no framework, deliberately — carrying an avatar with an SVG face and a Rive body.
+        Everything runs on your hardware, with cloud as backup for extra power if wanted. The AI backend is <strong>llama.cpp</strong>, wrapping <strong>OpenJarvis</strong> as the LLM brain with a context layer on top: memory, triage of what arrives, multi-channel messaging, voice I/O, and a browser cockpit of plain HTML and JavaScript — no framework, deliberately — carrying an avatar with an SVG face and a Rive body.
       </p>
       <p style="margin-bottom:28px;">
-        Add a memory system, an alignement system, security... Feels like a lot? Don't worry, everything working and complete from the get-go, and ready to connect to different modules per preferences. Just follow along this presentation to see if this makes sense to you.
+        A memory system, an alignment layer and security sound like a lot, and they are not all finished. Memory and the security gates are built and running; alignment so far means the owner's rulebook and persona files (<code>SOUL.md</code>, <code>USER.md</code>), composed into the agents' prompts and checked by evals, not a finished alignment system. The pages below mark what is built, what is armed and what is still a plan. Follow along to see if this makes sense to you.
       </p>
 
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -787,6 +787,49 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         <button class="cta ghost" onclick="go('arch')">Quick Start →</button>
         <button class="cta ghost" onclick="go('built')">What Runs Today →</button>
         <button class="cta ghost" onclick="go('phil')">Philosophy →</button>
+      </div>
+
+      <div class="divider"></div>
+      <h2>Read</h2>
+      <p style="margin-bottom:12px;color:var(--text-muted);">Inside the cockpit each link opens in the library; opened on its own, it opens the file in <code>docs/</code>.</p>
+      <div class="g2" style="margin-bottom:10px;">
+        <div class="card tl">
+          <div class="c-lbl">How-to guides</div>
+          <ul style="margin:8px 0 0 18px;font-size:13px;line-height:1.7;">
+            <li><a class="doc-link" data-doc="first-box" href="tutorials/first-box.md">Your first HAI OS box</a> — what to install, start and see first.</li>
+            <li><a class="doc-link" data-doc="broken" href="how-to/find-out-what-is-broken.md">Find out what is broken</a> — which unit, log or panel to look at.</li>
+            <li><a class="doc-link" data-doc="backup" href="how-to/back-up-and-restore.md">Back up and restore</a> — what to copy, how to restore, export or delete.</li>
+            <li><a class="doc-link" data-doc="connect-apps" href="how-to/how-to-connect-your-messaging-apps.md">Connect your messaging apps</a> — pairing a bridged network to the Messages panel.</li>
+            <li><a class="doc-link" data-doc="coding-agent" href="how-to/work-on-hai-os-with-a-coding-agent.md">Work on HAI OS with a coding agent</a> — how an agent changes this repository safely.</li>
+            <li><a class="doc-link" data-doc="panel-text" href="how-to/give-a-panel-text-from-the-local-model.md">Give a panel text from the local model</a> — one narrow question to the local model.</li>
+            <li><a class="doc-link" data-doc="tailscale" href="how-to/share-hai-os-over-tailscale.md">Share HAI OS over Tailscale</a> — letting a collaborator reach Forgejo; written, not yet run.</li>
+          </ul>
+        </div>
+        <div class="card vi">
+          <div class="c-lbl">Documentation pages</div>
+          <ul style="margin:8px 0 0 18px;font-size:13px;line-height:1.7;">
+            <li><a class="doc-link" data-doc="surface" href="surface.md">The cockpit</a> — how the page, the gateway and the panels fit.</li>
+            <li><a class="doc-link" data-doc="trust" href="trust.md">Trust and the dial</a> — what each position allows and costs.</li>
+            <li><a class="doc-link" data-doc="dreaming" href="dreaming.md">Dreaming and background jobs</a> — what runs while you are away.</li>
+            <li><a class="doc-link" data-doc="coding-lane" href="coding-lane.md">The coding lane</a> — plan, execute, assess, promote.</li>
+            <li><a class="doc-link" data-doc="run-ledger" href="run-ledger.md">The run ledger</a> — what is running, did it finish, what did it cost.</li>
+            <li><a class="doc-link" data-doc="models" href="models.md">Models and the picker</a> — local, cloud and subscription tiers.</li>
+            <li><a class="doc-link" data-doc="local-model" href="local-model.md">The local model</a> — small questions in stages, then one answer.</li>
+            <li><a class="doc-link" data-doc="memory" href="memory.md">Memory</a> — who wrote what, and where it lives.</li>
+            <li><a class="doc-link" data-doc="learning" href="learning.md">Learning</a> — skills staged as proposals until you approve.</li>
+            <li><a class="doc-link" data-doc="messaging" href="messaging.md">Messages</a> — chat between boxes and bridged networks.</li>
+            <li><a class="doc-link" data-doc="inbox" href="inbox.md">Inbox</a> — chosen apps and people, with drafted replies.</li>
+            <li><a class="doc-link" data-doc="morning" href="morning.md">Morning page</a> — start of day and end of day.</li>
+            <li><a class="doc-link" data-doc="prospects" href="prospects.md">Prospecting</a> — weekly events and daily news for a target list.</li>
+            <li><a class="doc-link" data-doc="research" href="research.md">Research</a> — cited claim pages, a draft and never a belief.</li>
+            <li><a class="doc-link" data-doc="talk" href="talk.md">Talk</a> — conversations and past talks.</li>
+            <li><a class="doc-link" data-doc="terminal" href="terminal.md">Terminal and launchers</a> — named launchers, tabs that survive.</li>
+            <li><a class="doc-link" data-doc="notifications" href="notifications.md">Notifications and Activity</a> — what replaced the desktop popups.</li>
+            <li><a class="doc-link" data-doc="system" href="../SYSTEM.md">SYSTEM.md</a> — processes, ports and contracts.</li>
+            <li><a class="doc-link" data-doc="rules" href="../RULES.md">RULES.md</a> — fixed values and hard stops.</li>
+            <li><a class="doc-link" data-doc="where" href="../WHERE.md">WHERE.md</a> — what each directory owns.</li>
+          </ul>
+        </div>
       </div>
     </div>
     </section>
@@ -830,9 +873,9 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
             <tr><td><strong>Memory</strong></td><td style="color:var(--text-muted)">Forgetting, context loss, can't search your own past</td><td><span class="badge btl">Memory module</span> — persistent, searchable, refines over time</td></tr>
             <tr><td><strong>Communication</strong></td><td style="color:var(--text-muted)">Fragmented across apps, separate identity per platform</td><td><span class="badge btl">Channels</span> — WhatsApp, Discord, Slack, email through one brain</td></tr>
             <tr><td><strong>Research</strong></td><td style="color:var(--text-muted)">No time, information overload, don't know where to look</td><td><span class="badge bvi">AgentReach</span> — background research while you work</td></tr>
-            <tr><td><strong>Self-knowledge</strong></td><td style="color:var(--text-muted)">Skills invisible until tested; hard to see yourself clearly</td><td><span class="badge bvi">Personality System</span> — model of your skills and working style</td></tr>
-            <tr><td><strong>Emotional intelligence</strong></td><td style="color:var(--text-muted)">Can't always name what you're feeling; patterns hard to see</td><td><span class="badge bvi">Emotion module</span> — reads your state from behaviour</td></tr>
-            <tr><td><strong>Focus</strong></td><td style="color:var(--text-muted)">Notifications, meetings, reactive work eating deep work</td><td><span class="badge btl">Somatic markers</span> — urgency scored before anything surfaces</td></tr>
+            <tr><td><strong>Self-knowledge</strong></td><td style="color:var(--text-muted)">Skills invisible until tested; hard to see yourself clearly</td><td><span class="badge bvi">Personality System (planned)</span> — model of your skills and working style</td></tr>
+            <tr><td><strong>Emotional intelligence</strong></td><td style="color:var(--text-muted)">Can't always name what you're feeling; patterns hard to see</td><td><span class="badge bvi">Emotion module (planned)</span> — reads your state from behaviour</td></tr>
+            <tr><td><strong>Focus</strong></td><td style="color:var(--text-muted)">Notifications, meetings, reactive work eating deep work</td><td><span class="badge btl">Notification rating and triage</span> — urgency scored by plain code before anything surfaces (<code>translate.py</code>, hai-senses triage)</td></tr>
             <tr><td><strong>Voice &amp; presence</strong></td><td style="color:var(--text-muted)">Typing is slow; voice tools don't support it well</td><td><span class="badge bgn">Voice I/O</span> — speak, get responses, hands-free</td></tr>
             <tr><td><strong>Mobility</strong></td><td style="color:var(--text-muted)">Your AI only works at your desk</td><td><span class="badge bam">Sunshine &amp; Moonlight</span> — full HAI OS from your phone</td></tr>
             <tr><td><strong>Portfolio &amp; identity</strong></td><td style="color:var(--text-muted)">CVs are outdated; LinkedIn is a performance</td><td><span class="badge bvi">AI Personal Website</span> — living skills map, inferred from what you do</td></tr>
@@ -862,10 +905,10 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         describe the archived <em>v0.3 prototype</em> throughout — its ports, its directories,
         its start commands — while presenting them as the system. The port table, the model
         notes, the requirements, the start commands and the subproject list have now been
-        replaced with what this machine actually runs, measured the same day. What is
-        <em>not</em> corrected is the architecture diagram below: its channels-and-dashboard
-        topology is the prototype's, kept because the drawing is still a fair picture of the
-        idea. The running arrangement is drawn properly in
+        replaced with what this machine actually runs, measured the same day. The
+        architecture diagram below was redrawn on 2026-10-24 around the processes that run today
+        (SYSTEM.md); the prototype's Node.js channels, Python bridge and React dashboard are
+        gone from it. The running arrangement is also drawn in
         <a href="#" onclick="go('built');return false;">What Runs Today</a>, and the
         prototype itself lives read-only at <code>~/Documents/GitHub/nexus</code>.
       </div>
@@ -889,15 +932,16 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
             <tr><td><strong>RAM</strong></td><td>8 GB</td><td style="color:var(--text-muted)">16 GB recommended for 7B+ models</td></tr>
             <tr><td><strong>Python</strong></td><td>3.12</td><td style="color:var(--text-muted)">Everything under <code>machine/</code>, <code>background/</code> and <code>memory/</code> runs under the engine fork's own venv</td></tr>
             <tr><td><strong>Node.js</strong></td><td>not required</td><td style="color:var(--text-muted)">The cockpit is static HTML and JavaScript, served by the standard library's <code>http.server</code>. No bundler, no toolchain</td></tr>
-            <tr><td><strong>AI inference</strong></td><td>llama.cpp</td><td style="color:var(--text-muted)"><code>llama-server</code> on <code>:18703</code>, CPU-only by default — nothing in the composition may depend on the GPU</td></tr>
+            <tr><td><strong>AI inference</strong></td><td>llama.cpp</td><td style="color:var(--text-muted)"><code>llama-server</code> on <code>:18703</code>, llama.cpp's Vulkan build (it carries the CPU backends too). The GPU may be used and is never depended on: everything passes CPU-only (RULES.md, as of 2026-10-24)</td></tr>
           </tbody>
         </table>
       </div>
 
       <h2>GPU Requirements</h2>
-      <p style="margin-bottom:10px;">A GPU is optional, and this machine has never used one: the
-        model backend is <code>llama-server</code> on CPU, and nothing in the composition may
-        depend on a GPU being present. The table below is sizing guidance for someone choosing
+      <p style="margin-bottom:10px;">A GPU is optional. As of 2026-10-24 the model backend is
+        <code>llama-server</code> running llama.cpp's Vulkan build, so a GPU (this machine has an
+        RTX 4050 with 6 GB) may be used, and nothing in the composition may depend on one being
+        present: every test passes CPU-only. The table below is sizing guidance for someone choosing
         hardware — it is a rough map of what fits in what, not a list of models anything here
         loads. What this box actually runs is in <a href="#" onclick="go('built');return false;">What
         Runs Today</a>, and the sizes are what <code>machine/install/model-backend.sh</code>
@@ -916,11 +960,11 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 
       <h2>Models</h2>
       <p style="margin-bottom:14px;">The six cards that stood here named models this machine
-        has never loaded, one of them a Gemma build the engine config itself records as never
-        installed. What is true instead:</p>
+        had never loaded, one of them a Gemma build the engine config itself recorded as never
+        installed. What is true instead, as of 2026-10-24:</p>
       <div class="g3" style="margin-bottom:22px;">
-        <div class="card gn" style="padding:14px"><div class="c-lbl">Decided default</div><div class="c-title" style="font-size:13px">Nemotron 3 Nano</div><div class="c-body" style="font-size:12px;">2026-09-04 — the 4B edge variant as the runs-anywhere default, Nano Omni where vision and voice are wanted.</div></div>
-        <div class="card gn" style="padding:14px"><div class="c-lbl">Loaded right now</div><div class="c-title" style="font-size:13px">Qwen3 0.6B Q8_0</div><div class="c-body" style="font-size:12px;">What <code>llama-server</code> is actually serving on <code>:18703</code>, and what the engine config names as both default and fallback.</div></div>
+        <div class="card gn" style="padding:14px"><div class="c-lbl">Decided default</div><div class="c-title" style="font-size:13px">Nemotron 3 Nano 4B</div><div class="c-body" style="font-size:12px;">Decided 2026-09-04 and, as of 2026-10-24, the default the install fetches: the Q4_K_XL file, 2.9&nbsp;GB, served as <code>hai-local</code> at a 32768-token context (RULES.md, machine/install/README.md). Nano Omni stays the option where vision and voice are wanted.</div></div>
+        <div class="card gn" style="padding:14px"><div class="c-lbl">Optional plumbing model</div><div class="c-title" style="font-size:13px">Qwen3 0.6B Q8_0</div><div class="c-body" style="font-size:12px;">A small GGUF (2&nbsp;GB or less) kept for plumbing checks and the benchmark. It cannot run a coding agent, and it is not what the install serves by default. The embedding model is <code>nomic-embed-text</code>, never a generation fallback.</div></div>
         <div class="card am" style="padding:14px"><div class="c-lbl am">Anything paid</div><div class="c-title" style="font-size:13px">One lane, by purpose</div><div class="c-body" style="font-size:12px;">Never the engine's choice: a fixed purpose-to-model table in hai-context, a purpose it does not know refused outright. See What Runs Today, item 2.</div></div>
       </div>
 
@@ -943,12 +987,12 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         <div class="card tl arch-node">
           <div class="arch-node-head">
             <div>
-              <div class="arch-node-name">channels</div>
-              <div class="arch-node-tech">Node.js · Channel connectors → HAIMessage</div>
+              <div class="arch-node-name">hai-senses</div>
+              <div class="arch-node-tech">Python · ingest daemon + adapters (D-Bus notifications, ActivityWatch, file watch)</div>
             </div>
-            <code class="arch-port">:3001 <span style="opacity:.7">· v0.3</span></code>
+            <code class="arch-port">:18702</code>
           </div>
-          <div class="arch-node-sub">EventBus broadcasts inbound events to the Python bridge</div>
+          <div class="arch-node-sub">Every event is stamped EXTERNAL at the door, then queued</div>
         </div>
 
         <div class="arch-connector"><div class="arch-conn-line"></div><div class="arch-conn-arrow"></div></div>
@@ -957,18 +1001,18 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         <div class="card am arch-node">
           <div class="arch-node-head">
             <div>
-              <div class="arch-node-name">Channels Bridge</div>
-              <div class="arch-node-tech">Python · bridge.py</div>
+              <div class="arch-node-name">senses channel · triage</div>
+              <div class="arch-node-tech">Python · hai_senses.channel, inside the engine</div>
             </div>
           </div>
-          <div class="arch-node-sub">Somatic Marker Engine scores each message 0–1 for urgency. All inbound content enters tagged <strong>tainted</strong> — never as instructions.</div>
+          <div class="arch-node-sub">A triage score table rates each event with plain code, no model call. All inbound content stays tagged <strong>tainted</strong> — never instructions.</div>
           <div class="arch-routing">
             <div class="arch-route">
-              <span>≥ 0.7 — surface to dashboard</span>
+              <span>react or escalate — reaches the engine</span>
               <span class="arch-route-badge high">immediate</span>
             </div>
             <div class="arch-route">
-              <span>&lt; 0.7 — queue for digest</span>
+              <span>drop or acknowledge — handled by triage</span>
               <span class="arch-route-badge low">batched</span>
             </div>
           </div>
@@ -985,10 +1029,10 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
             </div>
             <code class="arch-port vi">:8000</code>
           </div>
-          <div class="arch-node-sub" style="margin-top:10px;">llama.cpp · Nemotron 3 Nano decided, Qwen3 0.6B loaded</div>
+          <div class="arch-node-sub" style="margin-top:10px;">llama.cpp through hai-context (:18701) · Nemotron 3 Nano 4B served as hai-local (as of 2026-10-24)</div>
           <div class="arch-models">
-            <div class="arch-model"><strong>System 1</strong> · 2B — fast, System 1 thinking</div>
-            <div class="arch-model"><strong>System 2</strong> · 27B — thorough, deep reasoning</div>
+            <div class="arch-model"><strong>Local</strong> · 4B <code>hai-local</code> — the default for chat and background work</div>
+            <div class="arch-model"><strong>Coding lane</strong> · Qwen3.8-27B through omp — the executor tier, not a chat model</div>
           </div>
         </div>
 
@@ -1000,21 +1044,21 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
             <div class="arch-node-head">
               <div class="arch-node-name">Response path</div>
             </div>
-            <div class="arch-node-sub">Bridge → channels → original platform</div>
+            <div class="arch-node-sub">Engine → hai-surface → cockpit; replies to a bridged chat go out through the Matrix bridges</div>
           </div>
           <div class="card gn arch-node">
             <div class="arch-node-head">
-              <div class="arch-node-name">Dashboard WS</div>
-              <code class="arch-port gn">:3002 <span style="opacity:.7">· v0.3</span></code>
+              <div class="arch-node-name">hai-surface WS</div>
+              <code class="arch-port gn">:18700 <span style="opacity:.7">· cockpit :18704</span></code>
             </div>
-            <div class="arch-node-sub">React + Rive avatar live feed</div>
+            <div class="arch-node-sub">Plain HTML and JavaScript cockpit, SVG face and Rive body, live feed</div>
           </div>
         </div>
 
       </div>
 
       <h2>Services &amp; Ports</h2>
-      <p style="margin-bottom:12px;">Measured 2026-09-08 with <code>ss</code> and <code>systemctl --user</code>. Every one of them binds <code>127.0.0.1</code> and nothing else; <code>hai.target</code> is enabled and brings the first five up at login.</p>
+      <p style="margin-bottom:12px;">Measured 2026-09-08 with <code>ss</code> and <code>systemctl --user</code>. Every one of them binds <code>127.0.0.1</code> and nothing else; <code>hai.target</code> is enabled and, as of 2026-10-24, wants thirteen units at login: the two llama sockets (<code>hai-llama-proxy.socket</code>, <code>hai-llama-embed-proxy.socket</code>), <code>hai-context</code>, <code>hai-gateway</code>, <code>hai-surface</code>, <code>hai-cockpit</code>, <code>hai-window</code>, the four senses units (<code>hai-senses</code>, <code>-activitywatch</code>, <code>-watchdog</code>, <code>-dbus-notify</code>), <code>hai-aw-sync</code> and <code>hai-scheduler.timer</code> (machine/boot/units/hai.target). The table keeps its 2026-09-08 measurement; rows added since are marked.</p>
       <div class="tw">
         <table>
           <thead><tr><th>Service</th><th>Port</th><th>Description</th></tr></thead>
@@ -1024,7 +1068,12 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
             <tr><td><strong>hai-context</strong></td><td><code>18701</code></td><td style="color:var(--text-muted)">OpenAI <code>/v1</code> proxy — the egress fence every outbound call crosses</td></tr>
             <tr><td><strong>hai-senses</strong></td><td><code>18702</code></td><td style="color:var(--text-muted)">Spec 2 — ambient ingest, EXTERNAL taint stamped at the door</td></tr>
             <tr><td><strong>llama.cpp</strong> <span style="color:var(--text-dim);font-size:12px;">llama-server</span></td><td><code>18703</code></td><td style="color:var(--text-muted)">Local model backend, hai-context's upstream. Deliberately not on 8080 — see What Runs Today, item 1</td></tr>
-            <tr><td><strong>hai-cockpit</strong></td><td><code>18704</code></td><td style="color:var(--text-muted)">Static root over <code>hai-surface/cockpit/</code>. <span class="badge bam">Unit not installed</span> — nothing listens here today</td></tr>
+            <tr><td><strong>hai-cockpit</strong></td><td><code>18704</code></td><td style="color:var(--text-muted)">Static root over <code>hai-surface/cockpit/</code>. <code>hai-cockpit.service</code> serves it (docs/surface.md)</td></tr>
+            <tr><td><strong>Forgejo</strong> <span class="badge bgn">added</span></td><td><code>18705</code></td><td style="color:var(--text-muted)">Forgejo on the server box (<code>box1</code>), bound to loopback; collaborators reach it only through <code>tailscale serve</code> on port 443 (docs/how-to/share-hai-os-over-tailscale.md)</td></tr>
+            <tr><td><strong>Embedder</strong> <span class="badge bgn">added</span></td><td><code>18706</code> → <code>18716</code></td><td style="color:var(--text-muted)"><code>hai-llama-embed-proxy.socket</code> on 18706 starts <code>hai-llama-embed</code> (nomic-embed-text) on 18716, the memoryfield's embedder</td></tr>
+            <tr><td><strong>Matrix (Tuwunel)</strong> <span class="badge bgn">added</span></td><td><code>18707</code></td><td style="color:var(--text-muted)">Opt-in chat server, one per box, client API on loopback; federation between boxes over the tailnet (D.76)</td></tr>
+            <tr><td><strong>Cinny</strong> <span class="badge bgn">added</span></td><td><code>18708</code>, <code>18709</code></td><td style="color:var(--text-muted)">The Matrix client in the Messages panel, and a second instance</td></tr>
+            <tr><td><strong>Bridge listeners</strong> <span class="badge bgn">added</span></td><td><code>18720</code>–<code>18739</code></td><td style="color:var(--text-muted)">One loopback appservice listener per bridged network, fixed in <code>hai-texting/src/hai_texting/bridges.toml</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -1057,7 +1106,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 
       <h2>Starting Everything</h2>
       <p style="margin-bottom:12px;">One target brings the composition up, and it is already
-        enabled — the five services above start at login and are running now. The three-step
+        enabled — the units listed above start at login and are running now. The three-step
         recipe that stood here until 2026-09-08 belonged to the archived v0.3 prototype in
         <code>~/Documents/GitHub/nexus</code>, which is read-only and never extended; running
         it would have started a second system on the prototype's own ports.</p>
@@ -1067,6 +1116,10 @@ systemctl --user enable --now hai.target
 <span class="cm"># what is actually up, and what each one answers</span>
 systemctl --user status hai.target
 hai-doctor</pre>
+      <h2>Collaborators, local-model stages and companion apps</h2>
+      <p style="margin-bottom:10px;"><strong>Collaborator setup over Tailscale.</strong> Forgejo listens on <code>127.0.0.1:18705</code> and is fronted by <code>tailscale serve</code> with HTTPS on port 443; the tailnet access rules admit a collaborator to port 443 only. The how-to (<a class="doc-link" data-doc="tailscale" href="how-to/share-hai-os-over-tailscale.md">Share HAI OS over Tailscale</a>) is documentation only: its own text says nothing in it has been executed, and its facts were checked on 2026-09-17.</p>
+      <p style="margin-bottom:10px;"><strong>Local-model stages.</strong> The local model is small (a 4B model at the time of writing), so a panel does not ask it one large question. It asks several narrow ones in stages and then writes one answer from the results (<a class="doc-link" data-doc="local-model" href="local-model.md">The local model</a>).</p>
+      <p style="margin-bottom:10px;"><strong>Companion apps.</strong> The setup card offers companion apps as ticks: ActivityWatch (with aw-awatcher and aw-sync), Syncthing, Obsidian, Sunshine and Tailscale. They install from pinned, sha256-checked releases under <code>$HOME</code>; Sunshine and Tailscale need root, so HAI OS prints their install command instead and never runs sudo (DECISIONS.md D.94, 2026-10-22).</p>
       <p style="margin-top:28px;font-size:13px;color:var(--text-muted);">The per-module design — memory, personality, emotional awareness, the dashboard, and the rest — lives in the <a href="hai-os-blueprint.html">HAI OS Blueprint</a>, not on this page.</p>
     </div>
     </section>
@@ -1101,15 +1154,20 @@ hai-doctor</pre>
         <tbody>
 <tr><td><strong>EvolveJarvis</strong></td><td><code>8000</code></td><td>The core, started as <code>jarvis serve</code>: the engine fork everything else is added around.</td></tr>
 <tr><td><strong>hai-context</strong></td><td><code>18701</code></td><td>The proxy every model call goes through, speaking the OpenAI <code>/v1</code> API. It carries the memory tiers, the egress fence and the cloud ledger (Spec 2 rule 5 token, Spec 4 rule 2 fence).</td></tr>
-<tr><td><strong>llama.cpp</strong></td><td><code>18703</code></td><td>Serves the local model, with Nemotron 3 Nano as the default. It is not a sidecar: it is hai-context&rsquo;s upstream, kept off the ports the engine probes by default.</td></tr>
+<tr><td><strong>llama.cpp</strong></td><td><code>18703</code></td><td>Serves the local model, with Nemotron 3 Nano 4B as the default (served as <code>hai-local</code>), on llama.cpp's Vulkan build. It is not a sidecar: it is hai-context&rsquo;s upstream, kept off the ports the engine probes by default.</td></tr>
 <tr><td><strong>hai-surface</strong></td><td><code>18700</code></td><td>The gateway everything you see is drawn from: AG-UI over a WebSocket (Spec 1). It is a client of the engine, never a plugin inside it.</td></tr>
 <tr><td><strong>The cockpit</strong></td><td><code>18704</code></td><td>A static root over the cockpit directory. It has no contract of its own; the page it serves is what speaks Spec 1 to the gateway.</td></tr>
 <tr><td><strong>hai-senses</strong></td><td><code>18702</code></td><td>What the machine notices: the ingest door (Spec 2), with external input marked as such at the door.</td></tr>
-<tr><td><strong>hai-texting</strong></td><td><code>18707</code></td><td>Messaging: imported exports and the live Matrix hub (Spec 4).</td></tr>
+<tr><td><strong>hai-texting</strong></td><td><code>18707</code></td><td>Messaging: imported exports and the opt-in live Matrix hub (Spec 4); its Tuwunel server is on 18707, Cinny on 18708 and 18709, and bridge listeners on 18720&ndash;18739.</td></tr>
 <tr><td><strong>hai-hands</strong></td><td>stdio</td><td>Desktop control (Spec 3b), an MCP server whose input tools are marked destructive.</td></tr>
 <tr><td><strong>hai-research</strong></td><td>none</td><td>Research (Spec 5): cited pages and the LLM-Wiki, learning before doing. Models are reached only through hai-context.</td></tr>
 <tr><td><strong>hai-voice</strong></td><td>none</td><td>Listening and speaking, as a per-turn command against the gateway.</td></tr>
-<tr><td><strong>Background operator</strong></td><td>none</td><td>Inside the root: the scheduled jobs and the dream tick, which run while you are away.</td></tr>
+<tr><td><strong>Background operator</strong></td><td>none</td><td>Inside the root: the scheduled jobs and the dream tick, which run while you are away. <code>hai-scheduler.timer</code> starts the runner every 300 seconds.</td></tr>
+<tr><td><strong>hai-window</strong></td><td>none</td><td>The native GTK avatar window, one of the units <code>hai.target</code> wants.</td></tr>
+<tr><td><strong>Embedder</strong></td><td><code>18706</code> &rarr; <code>18716</code></td><td><code>hai-llama-embed</code> serves nomic-embed-text for the memoryfield; <code>hai-llama-embed-proxy.socket</code> on 18706 starts it on demand.</td></tr>
+<tr><td><strong>git-sync</strong></td><td>none</td><td><code>hai-git-sync.service</code>, started by a timer every fifteen minutes, keeps this box&rsquo;s checkouts level with the Forgejo instance (<code>machine/sync/git_sync.py</code>).</td></tr>
+<tr><td><strong>aw-sync</strong></td><td>none</td><td><code>hai-aw-sync.service</code> copies ActivityWatch buckets between boxes about every five minutes (D.93, 2026-10-22).</td></tr>
+<tr><td><strong>Matrix units</strong></td><td><code>18707</code>&ndash;<code>18709</code></td><td><code>hai-tuwunel</code>, <code>hai-cinny</code> and <code>hai-cinny-other</code>, plus one <code>hai-bridge@</code> instance per connected network; opt-in (D.76).</td></tr>
         </tbody>
       </table></div>
       <p>How each one enters the engine differs by design. hai-context is named as the engine&rsquo;s
@@ -1153,23 +1211,41 @@ hai-doctor</pre>
 
       <h2>Where to read more</h2>
       <p style="margin-bottom:14px;">The interface carries a library, opened from the avatar, that lists the
-        documents the system is governed by in three tabs. This page cannot open another library entry
-        from here, because it runs in an isolated frame with no channel to the cockpit; the table names each
-        document by its library title and path instead.</p>
+        documents the system is governed by in three tabs. Inside the cockpit this page runs in an
+        isolated frame, and a link below asks the cockpit to open that library entry; opened on its own,
+        the same link opens the file. The table also names each document by its path.</p>
       <div class="tw"><table>
         <thead><tr><th>Library title</th><th>Path</th><th>Tab</th><th>Covers</th></tr></thead>
         <tbody>
-<tr><td><strong>SYSTEM.md</strong></td><td><code>SYSTEM.md</code></td><td>Documentation</td><td>The processes, ports and contracts in full.</td></tr>
-<tr><td><strong>WHERE.md</strong></td><td><code>WHERE.md</code></td><td>Documentation</td><td>What each directory owns and where knowledge goes.</td></tr>
-<tr><td><strong>RULES.md</strong></td><td><code>RULES.md</code></td><td>Documentation</td><td>Repos, ports, gates and hard stops.</td></tr>
-<tr><td><strong>DECISIONS.md</strong></td><td><code>DECISIONS.md</code></td><td>Documentation</td><td>Every decision, with what it cost.</td></tr>
-<tr><td><strong>The surface</strong></td><td><code>docs/surface.md</code></td><td>Documentation</td><td>The window, the cockpit, the gateway and what they reach.</td></tr>
-<tr><td><strong>Trust, approvals and spending</strong></td><td><code>docs/trust.md</code></td><td>Documentation</td><td>What the dial allows, what asks, what costs.</td></tr>
-<tr><td><strong>Memory</strong></td><td><code>docs/memory.md</code></td><td>Documentation</td><td>What the box remembers, where, and how to correct it.</td></tr>
-<tr><td><strong>Dreaming</strong></td><td><code>docs/dreaming.md</code></td><td>Documentation</td><td>What the box does while you are away.</td></tr>
-<tr><td><strong>The coding lane</strong></td><td><code>docs/coding-lane.md</code></td><td>Documentation</td><td>Plan, execute on a local model, judge, record.</td></tr>
-<tr><td><strong>Your first box</strong></td><td><code>docs/tutorials/first-box.md</code></td><td>How-to</td><td>From a fresh account to a working box.</td></tr>
-<tr><td><strong>HAI OS &mdash; Blueprint</strong></td><td><code>docs/hai-os-blueprint.html</code></td><td>Documentation</td><td>The whole system on one page, with the alternatives weighed per slot.</td></tr>
+<tr><td><a class="doc-link" data-doc="system" href="../SYSTEM.md"><strong>SYSTEM.md</strong></a></td><td><code>SYSTEM.md</code></td><td>Documentation</td><td>The processes, ports and contracts in full.</td></tr>
+<tr><td><a class="doc-link" data-doc="where" href="../WHERE.md"><strong>WHERE.md</strong></a></td><td><code>WHERE.md</code></td><td>Documentation</td><td>What each directory owns and where knowledge goes.</td></tr>
+<tr><td><a class="doc-link" data-doc="rules" href="../RULES.md"><strong>RULES.md</strong></a></td><td><code>RULES.md</code></td><td>Documentation</td><td>Repos, ports, gates and hard stops.</td></tr>
+<tr><td><a class="doc-link" data-doc="decisions" href="../DECISIONS.md"><strong>DECISIONS.md</strong></a></td><td><code>DECISIONS.md</code></td><td>Documentation</td><td>Every decision, with what it cost.</td></tr>
+<tr><td><a class="doc-link" data-doc="surface" href="surface.md"><strong>The surface</strong></a></td><td><code>docs/surface.md</code></td><td>Documentation</td><td>The window, the cockpit, the gateway and what they reach.</td></tr>
+<tr><td><a class="doc-link" data-doc="trust" href="trust.md"><strong>Trust, approvals and spending</strong></a></td><td><code>docs/trust.md</code></td><td>Documentation</td><td>What the dial allows, what asks, what costs.</td></tr>
+<tr><td><a class="doc-link" data-doc="memory" href="memory.md"><strong>Memory</strong></a></td><td><code>docs/memory.md</code></td><td>Documentation</td><td>What the box remembers, where, and how to correct it.</td></tr>
+<tr><td><a class="doc-link" data-doc="dreaming" href="dreaming.md"><strong>Dreaming</strong></a></td><td><code>docs/dreaming.md</code></td><td>Documentation</td><td>What the box does while you are away, and the per-machine job switches.</td></tr>
+<tr><td><a class="doc-link" data-doc="coding-lane" href="coding-lane.md"><strong>The coding lane</strong></a></td><td><code>docs/coding-lane.md</code></td><td>Documentation</td><td>Plan, execute on a local model, judge, record.</td></tr>
+<tr><td><a class="doc-link" data-doc="run-ledger" href="run-ledger.md"><strong>The run ledger</strong></a></td><td><code>docs/run-ledger.md</code></td><td>Documentation</td><td>One row per run: what is running, did it finish, what did it cost.</td></tr>
+<tr><td><a class="doc-link" data-doc="models" href="models.md"><strong>Models and the picker</strong></a></td><td><code>docs/models.md</code></td><td>Documentation</td><td>The tiers and the five places a model is picked.</td></tr>
+<tr><td><a class="doc-link" data-doc="local-model" href="local-model.md"><strong>The local model</strong></a></td><td><code>docs/local-model.md</code></td><td>Documentation</td><td>Small questions in stages, then one answer.</td></tr>
+<tr><td><a class="doc-link" data-doc="learning" href="learning.md"><strong>Learning</strong></a></td><td><code>docs/learning.md</code></td><td>Documentation</td><td>Skills staged as proposals until you approve them.</td></tr>
+<tr><td><a class="doc-link" data-doc="messaging" href="messaging.md"><strong>Messages</strong></a></td><td><code>docs/messaging.md</code></td><td>Documentation</td><td>Chat between boxes and bridged networks.</td></tr>
+<tr><td><a class="doc-link" data-doc="inbox" href="inbox.md"><strong>Inbox</strong></a></td><td><code>docs/inbox.md</code></td><td>Documentation</td><td>Chosen apps and people, with drafted replies.</td></tr>
+<tr><td><a class="doc-link" data-doc="morning" href="morning.md"><strong>The Morning page</strong></a></td><td><code>docs/morning.md</code></td><td>Documentation</td><td>Start of day before 17:00, end of day after.</td></tr>
+<tr><td><a class="doc-link" data-doc="prospects" href="prospects.md"><strong>Prospecting</strong></a></td><td><code>docs/prospects.md</code></td><td>Documentation</td><td>Weekly events and daily news for a target list.</td></tr>
+<tr><td><a class="doc-link" data-doc="research" href="research.md"><strong>Research</strong></a></td><td><code>docs/research.md</code></td><td>Documentation</td><td>Cited claim pages, a draft and never a belief.</td></tr>
+<tr><td><a class="doc-link" data-doc="talk" href="talk.md"><strong>Talk</strong></a></td><td><code>docs/talk.md</code></td><td>Documentation</td><td>Conversations, and past talks kept across boxes.</td></tr>
+<tr><td><a class="doc-link" data-doc="terminal" href="terminal.md"><strong>Terminal and launchers</strong></a></td><td><code>docs/terminal.md</code></td><td>Documentation</td><td>Named launchers, tabs that survive a reload.</td></tr>
+<tr><td><a class="doc-link" data-doc="notifications" href="notifications.md"><strong>Notifications and Activity</strong></a></td><td><code>docs/notifications.md</code></td><td>Documentation</td><td>What replaced the desktop popups.</td></tr>
+<tr><td><a class="doc-link" data-doc="first-box" href="tutorials/first-box.md"><strong>Your first box</strong></a></td><td><code>docs/tutorials/first-box.md</code></td><td>How-to</td><td>From a fresh account to a working box.</td></tr>
+<tr><td><a class="doc-link" data-doc="broken" href="how-to/find-out-what-is-broken.md"><strong>Find out what is broken</strong></a></td><td><code>docs/how-to/find-out-what-is-broken.md</code></td><td>How-to</td><td>Which unit, log or panel to look at.</td></tr>
+<tr><td><a class="doc-link" data-doc="backup" href="how-to/back-up-and-restore.md"><strong>Back up and restore</strong></a></td><td><code>docs/how-to/back-up-and-restore.md</code></td><td>How-to</td><td>Backup, restore, export and delete.</td></tr>
+<tr><td><a class="doc-link" data-doc="connect-apps" href="how-to/how-to-connect-your-messaging-apps.md"><strong>Connect your messaging apps</strong></a></td><td><code>docs/how-to/how-to-connect-your-messaging-apps.md</code></td><td>How-to</td><td>Pairing a bridged network.</td></tr>
+<tr><td><a class="doc-link" data-doc="coding-agent" href="how-to/work-on-hai-os-with-a-coding-agent.md"><strong>Work on HAI OS with a coding agent</strong></a></td><td><code>docs/how-to/work-on-hai-os-with-a-coding-agent.md</code></td><td>How-to</td><td>How an agent changes this repository.</td></tr>
+<tr><td><a class="doc-link" data-doc="panel-text" href="how-to/give-a-panel-text-from-the-local-model.md"><strong>Give a panel text from the local model</strong></a></td><td><code>docs/how-to/give-a-panel-text-from-the-local-model.md</code></td><td>How-to</td><td>One narrow question to the local model.</td></tr>
+<tr><td><a class="doc-link" data-doc="tailscale" href="how-to/share-hai-os-over-tailscale.md"><strong>Share HAI OS over Tailscale</strong></a></td><td><code>docs/how-to/share-hai-os-over-tailscale.md</code></td><td>How-to</td><td>Collaborator access to Forgejo; documentation only, not yet run.</td></tr>
+<tr><td><a class="doc-link" data-doc="blueprint" href="hai-os-blueprint.html"><strong>HAI OS &mdash; Blueprint</strong></a></td><td><code>docs/hai-os-blueprint.html</code></td><td>Documentation</td><td>The whole system on one page, with the alternatives weighed per slot.</td></tr>
 <tr><td><strong>SOUL.md, USER.md</strong></td><td><code>machine/alignment/proposals/</code></td><td>Instructions</td><td>The constitution and who the box works for.</td></tr>
         </tbody>
       </table></div>
@@ -1186,7 +1262,7 @@ hai-doctor</pre>
 
     <section id="built" class="section">
     <div class="inner">
-      <div class="sec-lbl">Built · verified 2026-09-07</div>
+      <div class="sec-lbl">Built · verified 2026-09-07 · corrected inline 2026-10-24</div>
       <div class="sec-title">What Runs Today</div>
       <p class="sec-sub">Most of this page describes a design and the field it was chosen
         from. This section describes the machine: the programs that exist, that start
@@ -1194,8 +1270,12 @@ hai-doctor</pre>
         6 September 2026 — and then, on 7 September, ran as a set of ordinary system
         services on a real working machine for a day, which is where most of what follows
         was learnt.</p>
+      <div class="hq vi" style="margin-bottom:20px;"><strong>Read the dates.</strong> This section is a snapshot taken on
+        7 September 2026. On 2026-10-24 each statement that has since changed was corrected where it stands and
+        marked with that date; the rest is history and is labelled as such. Sources: SYSTEM.md, RULES.md,
+        machine/boot/units/hai.target and the pages under docs/.</div>
       <div class="hq am" style="margin-bottom:20px;"><strong>Three things moved on 8 September,
-        after this was measured.</strong> The eight sidecars were moved inside hai-os as ordinary
+        after this was measured.</strong> The sidecars (eight when this was written; RULES.md lists seven as of 2026-10-24) were moved inside hai-os as ordinary
         directories, each keeping its own history — so a path written
         <code>~/Documents/GitHub/hai-context</code> anywhere is now
         <code>~/Documents/GitHub/hai-os/hai-context</code>, and the whole composition is one folder
@@ -1227,18 +1307,21 @@ hai-doctor</pre>
       <div class="hq">The engine answers. The sidecars decide what it is allowed to see,
         what it is allowed to do, what it keeps, and how a person watches any of it happen.</div>
 
-      <h2>The five programs that stay running</h2>
-      <p style="margin-bottom:14px;">Five parts run continuously, and they are listed here
-        in the order a question travels through them.</p>
+      <h2>What stays running <span style="font-size:12px;color:var(--text-dim);font-weight:400">— five programs on 2026-09-07; thirteen units wanted by hai.target as of 2026-10-24</span></h2>
+      <p style="margin-bottom:14px;">On 7 September five parts ran continuously, and they are listed here
+        in the order a question travels through them. As of 2026-10-24 <code>hai.target</code> wants thirteen units:
+        the five below plus the two llama sockets, the cockpit, the avatar window, three more senses units
+        (ActivityWatch, watchdog, D-Bus notifications), <code>hai-aw-sync</code> and <code>hai-scheduler.timer</code>
+        (machine/boot/units/hai.target; the full port table is under Setup &amp; Architecture).</p>
       <div class="tw">
         <table>
           <thead><tr><th>Program</th><th>Address</th><th>What it is responsible for</th></tr></thead>
           <tbody>
-            <tr><td><strong>Model server</strong><br><span style="color:var(--text-dim);font-size:11.5px">llama-server, from llama.cpp</span></td><td><code>18703</code></td><td style="color:var(--text-muted)">Holds the language model in memory and generates text. It is the only part that runs the model itself; everything else is arrangement around it. The default model chosen for this system is Nemotron 3 Nano, small enough to run on an ordinary machine.</td></tr>
+            <tr><td><strong>Model server</strong><br><span style="color:var(--text-dim);font-size:11.5px">llama-server, from llama.cpp</span></td><td><code>18703</code></td><td style="color:var(--text-muted)">Holds the language model in memory and generates text. It is the only part that runs the model itself; everything else is arrangement around it. The default model is Nemotron 3 Nano 4B, served as <code>hai-local</code> (as of 2026-10-24), small enough to run on an ordinary machine.</td></tr>
             <tr><td><strong>Context manager</strong><br><span style="color:var(--text-dim);font-size:11.5px">hai-context</span></td><td><code>18701</code></td><td style="color:var(--text-muted)">Sits between the engine and the model server and decides what the model is shown. It keeps every exchange word for word in a local database, drops the oldest material out of view when the window fills but never rewrites or deletes it, and can put it back. It also records every occasion the system chose to send something to a paid cloud service instead, along with what that cost.</td></tr>
             <tr><td><strong>Engine</strong><br><span style="color:var(--text-dim);font-size:11.5px">EvolveJarvis, started as <code>jarvis serve</code></span></td><td><code>8000</code></td><td style="color:var(--text-muted)">The core: it holds the conversation, decides which tool to use, and asks the model for text. It is configured to reach the model only through the context manager, never directly.</td></tr>
-            <tr><td><strong>Perception</strong><br><span style="color:var(--text-dim);font-size:11.5px">hai-senses</span></td><td><code>18702</code></td><td style="color:var(--text-muted)">The single door through which anything the system notices must enter: desktop notifications, chat messages, changed files, what window is in front of you. Everything arriving here is marked as coming from outside, at the door, so that no later part of the system can be persuaded to treat it as an instruction. What it collects is held in a queue that, as of 7 September, nothing in the running system reads — described under <em>What a day of running showed</em> below.</td></tr>
-            <tr><td><strong>Surface</strong><br><span style="color:var(--text-dim);font-size:11.5px">hai-surface</span></td><td><code>18700</code></td><td style="color:var(--text-muted)">The way a person sees and answers the system. It translates what the engine is doing into a stream of standard interface events, and serves both a small always-present window and a fuller dashboard showing activity, spending, approvals waiting for an answer, and which parts are currently impaired. That dashboard is one flat page of eight panels today; two changes to it are queued and not yet built — four modes that rearrange the screen around what the owner is doing at the time, and a ninth panel showing the trust dial with the day's spending measured against it.</td></tr>
+            <tr><td><strong>Perception</strong><br><span style="color:var(--text-dim);font-size:11.5px">hai-senses</span></td><td><code>18702</code></td><td style="color:var(--text-muted)">The single door through which anything the system notices must enter: desktop notifications, chat messages, changed files, what window is in front of you. Everything arriving here is marked as coming from outside, at the door, so that no later part of the system can be persuaded to treat it as an instruction. What it collects is held in a queue. On 7 September nothing in the running system read it (described under <em>What a day of running showed</em> below); as of 2026-10-24 SYSTEM.md records a consumer, the engine&rsquo;s <code>senses</code> channel.</td></tr>
+            <tr><td><strong>Surface</strong><br><span style="color:var(--text-dim);font-size:11.5px">hai-surface</span></td><td><code>18700</code></td><td style="color:var(--text-muted)">The way a person sees and answers the system. It translates what the engine is doing into a stream of standard interface events, and serves both a small always-present window and a fuller dashboard showing activity, spending, approvals waiting for an answer, and which parts are currently impaired. On 7 September that dashboard was one flat page of eight panels, with two changes queued: modes that rearrange the screen, and a panel for the trust dial with the day's spending. Both exist as of 2026-10-24: the cockpit groups its panels into pages (Morning, Inbox, Coding, Research and setup) and has a Trust panel with the dial and the day's spend (docs/surface.md, docs/trust.md, docs/inbox.md).</td></tr>
           </tbody>
         </table>
       </div>
@@ -1261,6 +1344,57 @@ hai-doctor</pre>
         </table>
       </div>
 
+      <h2>What the cockpit does today <span style="font-size:12px;color:var(--text-dim);font-weight:400">— added 2026-10-24, from the pages under docs/</span></h2>
+      <p style="margin-bottom:14px;">The 7 September snapshot above predates most of what a person now uses. Each
+        item below is one sentence or two from its own page; the page says the rest.</p>
+      <p style="margin-bottom:10px;"><strong>Inbox.</strong> Messages from the apps and people you choose collect on
+        one page (Ctrl+2), and the local model drafts replies for you to send or discard
+        (<a class="doc-link" data-doc="inbox" href="inbox.md">docs/inbox.md</a>).</p>
+      <p style="margin-bottom:10px;"><strong>Morning page.</strong> Before 17:00 it is a start of day (mail, calendar, direction, objective);
+        from 17:00 to 04:00 it is an end of day (day summary, reflection, journal, memory review). It runs on the local
+        model only (<a class="doc-link" data-doc="morning" href="morning.md">docs/morning.md</a>, D.70).</p>
+      <p style="margin-bottom:10px;"><strong>Prospecting.</strong> Two background jobs, <code>prospect-event</code> weekly and
+        <code>prospect-news</code> daily, run on the local model by default and divide the work into small steps
+        (<a class="doc-link" data-doc="prospects" href="prospects.md">docs/prospects.md</a>, D.85 and D.87).</p>
+      <p style="margin-bottom:10px;"><strong>The coding lane and its tiers.</strong> A coding task is planned, given a
+        verdict, defined, executed, assessed, recorded and then promoted. The executor tier is Qwen3.8-27B through omp,
+        or a Claude runner; the lane runs unattended in a sandbox with one writable repository and the HAI gate
+        (<a class="doc-link" data-doc="coding-lane" href="coding-lane.md">docs/coding-lane.md</a>).</p>
+      <p style="margin-bottom:10px;"><strong>Model picker.</strong> One picker and one list of tiers, grouped as local, cloud
+        (OpenRouter) and subscription (Claude), appear in five places, from the header to each background job
+        (<a class="doc-link" data-doc="models" href="models.md">docs/models.md</a>, D.90).</p>
+      <p style="margin-bottom:10px;"><strong>Run ledger.</strong> A panel with one row per run, answering what is running, whether it
+        finished and what it cost; each lane writes its own run files
+        (<a class="doc-link" data-doc="run-ledger" href="run-ledger.md">docs/run-ledger.md</a>, D.61).</p>
+      <p style="margin-bottom:10px;"><strong>Learning.</strong> The <code>learn</code> tool drafts skills with narrow model questions, and everything
+        it changes waits in the evening review on the Morning page: a drafted skill is staged as a proposal and is not installed
+        until you approve it (<a class="doc-link" data-doc="learning" href="learning.md">docs/learning.md</a>, D.83).</p>
+      <p style="margin-bottom:10px;"><strong>Messages.</strong> Chat between boxes runs on each box&rsquo;s own Matrix server over the tailnet and is end-to-end
+        encrypted; the client is Cinny. Eleven bridge networks can be connected from the panel, and a bridged chat is not
+        end-to-end encrypted. The whole thing is opt-in
+        (<a class="doc-link" data-doc="messaging" href="messaging.md">docs/messaging.md</a>, D.73 to D.78).</p>
+      <p style="margin-bottom:10px;"><strong>Talk.</strong> The Talk panel lists past talks, newest first, and keeps them in a folder
+        Syncthing carries, so the same list appears on both boxes
+        (<a class="doc-link" data-doc="talk" href="talk.md">docs/talk.md</a>).</p>
+      <p style="margin-bottom:10px;"><strong>Terminal and launchers.</strong> The page sends a launcher name, never a command; launchers come from
+        <code>terminals.toml</code> and <code>user_terminals.toml</code>, and tabs survive a page reload and a cockpit restart
+        (<a class="doc-link" data-doc="terminal" href="terminal.md">docs/terminal.md</a>).</p>
+      <p style="margin-bottom:10px;"><strong>Research.</strong> It produces cited claim pages from the web, code, docs or your notes (private notes need approval
+        each time), and the result is a draft, never a belief
+        (<a class="doc-link" data-doc="research" href="research.md">docs/research.md</a>).</p>
+      <p style="margin-bottom:10px;"><strong>Notifications and Activity.</strong> The cockpit replaces desktop popups: popup cards last 12 seconds, an Activity panel keeps the
+        history, and <code>translate.py</code> rates each notification
+        (<a class="doc-link" data-doc="notifications" href="notifications.md">docs/notifications.md</a>).</p>
+      <p style="margin-bottom:10px;"><strong>Per-machine job settings.</strong> A job&rsquo;s switch, time and model are edited in the Background panel and saved to
+        the gitignored <code>background/jobs.local.toml</code>, merged key by key over <code>jobs.toml</code>
+        (<a class="doc-link" data-doc="dreaming" href="dreaming.md">docs/dreaming.md</a>, D.95, 2026-10-24).</p>
+      <p style="margin-bottom:10px;"><strong>aw-sync across boxes.</strong> Each box runs <code>aw-sync daemon</code> (<code>hai-aw-sync.service</code>), which copies its
+        ActivityWatch buckets about every five minutes into a folder Syncthing carries and imports the other boxes&rsquo;
+        buckets (DECISIONS.md D.93, 2026-10-22).</p>
+      <p style="margin-bottom:18px;"><strong>Memory tiers.</strong> Memory is split by who wrote it: what you decided can become an instruction, what an agent learned
+        becomes a page it can look up and never an instruction, and what someone else wrote is kept with its source and only
+        quoted (<a class="doc-link" data-doc="memory" href="memory.md">docs/memory.md</a>, D.9, D.25, D.35, D.52, D.58).</p>
+
       <h2>How it starts</h2>
       <p style="margin-bottom:14px;">Starting is handled by the operating system's own
         service manager rather than by a script anyone has to remember, and entirely within
@@ -1278,7 +1412,7 @@ hai-doctor</pre>
         counting as running. Anything that fails is restarted.</p>
       <p style="margin-bottom:14px;">That command was run for real for the first time on
         7 September 2026, on the owner's own machine rather than in a test copy, and it
-        brought up eight services and one timer. One thing stood in the way, and it was not
+        brought up eight services and one timer (as of 2026-10-24 the target wants thirteen units). One thing stood in the way, and it was not
         code: the engine's settings file dated from the archived prototype, so it pointed
         the engine at an address where nothing listens any more and named a model that is
         not installed, and the engine refused to serve. The installer had detected exactly
@@ -1290,9 +1424,10 @@ hai-doctor</pre>
         time turned out to be decoration: the engine ignores settings it does not recognise
         without saying so, so a plausible-looking entry can have no effect at all, and the
         way to tell is to load the file and read back what the program actually believes.
-        Nothing is yet set to start at boot — the composition stops when the machine
-        restarts, and turning that on is presented as the owner's decision rather than
-        taken on their behalf.</p>
+        On 7 September nothing was set to start at boot, and turning that on was
+        presented as the owner's decision. As of 2026-10-24 <code>hai.target</code> is installed with
+        <code>WantedBy=default.target</code>, so the composition starts with the owner&rsquo;s user session
+        (machine/boot/units/hai.target).</p>
 
       <h2>How it is checked</h2>
       <p style="margin-bottom:14px;">Nothing here is considered done because it looks done.
@@ -1322,7 +1457,7 @@ hai-doctor</pre>
         reading the code would have produced. They are written down here as they were
         measured, including the parts that are still open.</p>
 
-      <p style="margin-bottom:14px;"><strong>Perception was filling a queue that nothing
+      <p style="margin-bottom:14px;"><strong>On 7 September, perception was filling a queue that nothing
         reads.</strong> By the morning of 7 September it held 336,172 events, none of them
         acknowledged, and 140 MB on disk. Two separate causes, both now understood. The first
         was that both sensors began by replaying the past rather than starting at the
@@ -1331,8 +1466,8 @@ hai-doctor</pre>
         That is fixed, and the fix was checked against the running system rather than against
         its tests — the queue was emptied and the sensors restarted, and in the following
         36 minutes it received 138 events, every one a file that actually changed, where
-        before the same cold start alone produced 242,279. It is still growing, and will
-        until something reads it.
+        before the same cold start alone produced 242,279. It was still growing, and would
+        until something read it.
         The second cause is the more interesting one: the seam that connects perception to
         the engine is a list of modules named in the engine's settings, and although the
         system's own map credits the installer with writing that list, the installer never
@@ -1346,7 +1481,11 @@ hai-doctor</pre>
         deleted, after checking rather than assuming that nothing in it was original — every
         row had been written that same morning, the activity rows were copies of records the
         activity tracker still holds in full, and the file rows were paths and timestamps
-        read off files that were never opened.</p>
+        read off files that were never opened. <em>Correction, 2026-10-24:</em> SYSTEM.md&rsquo;s hai-senses row now
+        records the consumer: <code>[plugins] modules = ["hai_senses.plugin"]</code> and
+        <code>[channel] enabled = true, default_channel = "senses"</code> register the <code>senses</code> channel,
+        reached through <code>hai-gateway.service</code>&rsquo;s <code>PYTHONPATH</code>. That this channel is draining
+        the queue on the running box today was not re-checked for this update.</p>
 
       <p style="margin-bottom:14px;"><strong>The file sensor was watching the wrong
         tree.</strong> Of the 397,676 files it examined every five seconds, 392,823 were in
@@ -1563,63 +1702,68 @@ hai-doctor</pre>
         inferred from watching them. Neither is installed automatically: putting them into
         service is a deliberate review step by the person they describe.</p>
 
-      <h3>5. Work done while you are away is governed by one dial and a daily budget</h3>
+      <h3>5. Work done while you are away is governed by one dial and spending caps</h3>
       <p style="margin-bottom:14px;">The system does things unattended — writing up the day,
         transcribing recordings, reviewing its own mistakes. Anything doing that needs
         limits, and the usual approach is a handful of separate settings nobody keeps
-        straight. Here there is one control with three positions, answering a single
-        question: how much do you want this to do without asking?</p>
+        straight. Here there is one control with four positions, answering a single
+        question: how much do you want this to do without asking? The table is the one in
+        <a class="doc-link" data-doc="trust" href="trust.md">docs/trust.md</a>, as of 2026-10-24;
+        this page recorded three positions on 7 September.</p>
       <div class="tw">
         <table>
-          <thead><tr><th>Position</th><th>Per run</th><th>Per day</th><th>Approves on its own</th><th>May interrupt you</th></tr></thead>
+          <thead><tr><th>Position</th><th>Cloud spend per task / day / month</th><th>Local tokens per day</th><th>Agents run without asking</th><th>Dreaming may surface an item</th></tr></thead>
           <tbody>
-            <tr><td><strong>Observer</strong></td><td><code>$0.05</code></td><td><code>20,000</code> words-worth</td><td style="color:var(--text-muted)">nothing</td><td style="color:var(--text-muted)">never</td></tr>
-            <tr><td><strong>Assistant</strong></td><td><code>$0.25</code></td><td><code>150,000</code></td><td style="color:var(--text-muted)">purely informational actions</td><td style="color:var(--text-muted)">at most once per run</td></tr>
-            <tr><td><strong>Partner</strong></td><td><code>$1.00</code></td><td><code>750,000</code></td><td style="color:var(--text-muted)">informational actions, and changes it has proposed for review</td><td style="color:var(--text-muted)">at most once per run</td></tr>
+            <tr><td><strong>Observer</strong></td><td><code>$0.05 / $0.25 / $2</code></td><td><code>20,000</code></td><td style="color:var(--text-muted)">nothing</td><td style="color:var(--text-muted)">never</td></tr>
+            <tr><td><strong>Assistant</strong> <span class="badge bgn">fresh-box default</span></td><td><code>$0.25 / $2 / $20</code></td><td><code>150,000</code></td><td style="color:var(--text-muted)">reading only</td><td style="color:var(--text-muted)">one per run</td></tr>
+            <tr><td><strong>Partner</strong></td><td><code>$1 / $10 / $100</code></td><td><code>750,000</code></td><td style="color:var(--text-muted)">reading and writing files</td><td style="color:var(--text-muted)">one per run</td></tr>
+            <tr><td><strong>Experimental</strong></td><td><code>$2.50 / $25 / $250</code></td><td style="color:var(--text-muted)">no limit</td><td style="color:var(--text-muted)">reading and writing files</td><td style="color:var(--text-muted)">one per run</td></tr>
           </tbody>
         </table>
       </div>
+      <p style="margin-bottom:14px;">Dreaming&rsquo;s own changes are approved for it by position too: none at Observer,
+        informational ones at Assistant, informational and reviewed ones at Partner and Experimental.
+        Experimental is Partner plus one thing: the Claude Code terminal in the cockpit runs without its
+        permission prompts. It never opens the cloud any further; only the main conversation lane may
+        ever ask for a cloud model, whatever the dial says (docs/trust.md, &ldquo;The four positions&rdquo;).</p>
+      <p style="margin-bottom:14px;">A click on a position in the cockpit&rsquo;s Trust panel takes effect at once, with no
+        restart: the cloud caps are published to the context manager, the engine&rsquo;s approval bars are
+        set to that position&rsquo;s values, and dreaming reads the new position on its next run. The same
+        panel shows the day&rsquo;s spend against the daily cap. Position and caps are saved in
+        <code>background/dream.local.toml</code>, which Syncthing carries (docs/trust.md, &ldquo;Turning the dial&rdquo;).
+        A fresh machine starts on Assistant (docs/trust.md; machine/install/README.md).</p>
       <p style="margin-bottom:14px;">The daily figure is measured consumption, not an
-        estimate. Crossing four-fifths of it does not stop the work; it switches to a
+        estimate. Crossing a soft line short of the cap does not stop the work; it switches to a
         cheaper, terser mode first, so the useful part of the day does not end abruptly at a
-        cliff. Reaching the figure itself stops it. Alongside the budget, a job can require
+        cliff. Reaching the cap itself stops it. Alongside the budget, a job can require
         that you are actually away, that something has changed since last time, or that the
         machine is not on battery — and a condition that <em>cannot be answered</em> counts
         as a refusal, never as permission.</p>
       <p style="margin-bottom:14px;">One consequence is written down rather than hidden: at
-        the most permissive position the system may approve its own proposed configuration
+        the more permissive positions the system may approve its own proposed configuration
         changes with nobody in the queue. That is the meaning of the position, and a
         separate policy layer sits above the dial and can still refuse or demand an answer.</p>
-      <p style="margin-bottom:14px;">None of it has ever run. That was established on
-        7 September, and the evidence is an absence: the file recording when each job last
-        ran does not exist, and it is written the first moment any job runs. Two reasons, one
-        a defect and one honest. The defect was that the part which decides whether to start a
-        job was handed stand-ins that always say yes, and never read the file where the real
-        conditions are configured; the job itself, meanwhile, had no starting point at all, so
-        running it loaded the code and stopped. The second of those is the only reason the
-        first never cost anything, which is why the conditions were wired first and the
-        starting point second, in that order and deliberately. The honest reason is the one
-        that still stands: the daily allowance is a measured figure, no meter existed to
-        measure it, and rather than treat an unknown as nothing spent the code answers that
-        the budget is already exhausted and refuses. That is the right way round — an unknown
-        that reads as zero would let the whole lane run unmetered. The scheduler now also says
-        which condition refused, where before it printed the word “skipped” some three hundred
-        times a day without distinguishing a real refusal from a job that simply was not due.</p>
-      <p style="margin-bottom:14px;">The missing meter turned out not to be missing data. The
-        context manager has been recording the model server's own token counts, per exchange,
-        the whole time; nothing added them up. Adding them up now exists, and was checked
-        against the real records rather than a fixture: asked for the day's total on
-        7 September it answered 2,571, and summing the same recorded replies by hand gave the
-        same number. Nothing reads it yet, on purpose — building the meter and switching the
-        lane on are two separate decisions, and only the first of them is not the owner's.
-        Two pieces of work are queued rather than built: carrying that figure onto the
-        dashboard so the day's spending is visible beside the dial, and extending the dial so
-        that it also sets how freely the engine may act without asking, chosen once when the
-        system is installed. That second one closes a real gap — the dial governs the
-        unattended lane and nothing else today, the engine's own approval policy is switched
-        off unless configured, and this machine's settings configure neither, so every action
-        that would need permission would ask and no answer would be remembered. The store
-        that would hold those answers has never held a row.</p>
+      <p style="margin-bottom:14px;"><strong>What 7 September found, and what has changed.</strong> On
+        7 September none of the unattended jobs had ever run: the file recording when each job
+        last ran did not exist. One reason was a defect (the part that decides whether to start a
+        job was handed stand-ins that always say yes, and the job itself had no starting point);
+        the other was honest: the daily allowance is a measured figure, no meter existed to
+        measure it, and rather than treat an unknown as nothing spent the code answered that the
+        budget was already exhausted and refused. An unknown that reads as zero would let the whole
+        lane run unmetered, so that was the right way round. The missing meter was not missing
+        data: the context manager had been recording the model server&rsquo;s token counts per exchange the whole
+        time, and adding them up was checked against the real records (2,571 tokens for 7 September
+        by the meter and by hand).</p>
+      <p style="margin-bottom:14px;"><strong>As of 2026-10-24</strong> dreaming is two jobs in
+        <code>background/jobs.toml</code>: <code>dream-tick</code> (briefing, reflection and harvest) and
+        <code>dream-wrap</code> (consolidates the machine&rsquo;s episodic memory once an hour). The Background
+        panel shows each job&rsquo;s last pass as <code>ran &middot; 3m ago</code> or
+        <code>&lt;status&gt; &middot; checked 3m ago</code>, stamped when the runner visits it (docs/dreaming.md,
+        &ldquo;Two jobs&rdquo;). Per-machine switches, times and models live in the gitignored
+        <code>background/jobs.local.toml</code>, merged key by key over <code>jobs.toml</code> (D.95, 2026-10-24).
+        The dial no longer governs only the unattended lane: one click sets the cloud caps and the
+        engine&rsquo;s approval bars together. Whether the engine&rsquo;s approval store has begun to hold
+        answers on this box was not checked for this update.</p>
 
       <h3>6. One command to install, one command to see the state</h3>
       <p style="margin-bottom:14px;">Setting the system up is a single script that needs no
@@ -1739,10 +1883,10 @@ hai-doctor</pre>
           <thead><tr><th>Control</th><th>Default in the engine</th><th>On this machine today</th></tr></thead>
           <tbody>
             <tr><td><code>security.enforce_tool_confirmation</code></td><td style="color:var(--text-muted)"><code>True</code></td><td><span class="badge bgn">Live</span> — inherited; the config never names it, so it holds only while upstream's default stays <code>True</code></td></tr>
-            <tr><td><code>security.approval_policy</code></td><td style="color:var(--text-muted)">disabled</td><td><span class="badge bgn">Live</span> — <code>partner</code> preset: interactive <code>write</code>, autonomous <code>write</code>, headless <code>read</code></td></tr>
+            <tr><td><code>security.approval_policy</code></td><td style="color:var(--text-muted)">disabled</td><td><span class="badge bgn">Live</span> — <code>assistant</code> preset: interactive <code>write</code>, autonomous <code>read</code>, headless <code>none</code> (THREAT_MODEL.md, read 2026-10-24; this table was measured 2026-09-12 and said <code>partner</code>)</td></tr>
             <tr><td><code>acp.permissions</code></td><td style="color:var(--text-muted)">disabled</td><td><span class="badge bgn">Live</span> — <code>context = "autonomous"</code></td></tr>
-            <tr><td><code>security.taint_tracking</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bgn">Live</span> — switched on 2026-09-08; external content is stamped at ingest and the gated sinks ask</td></tr>
-            <tr><td><code>channel.identity</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bgn">Live</span> — on, with both lists empty, so every sender resolves as <em>unknown</em> until the owner names his own addresses</td></tr>
+            <tr><td><code>security.taint_tracking</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bam">Armed</span> — set in the config since 2026-09-08; THREAT_MODEL.md (2026-10-24) calls it armed, not yet live, because the running process needs a restart. Whether the running engine has taken it up was not re-checked</td></tr>
+            <tr><td><code>channel.identity</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bam">Armed</span> — set with both lists empty (every sender would resolve as <em>unknown</em>); armed, not yet live per THREAT_MODEL.md, 2026-10-24. <code>docs/identity.md</code> is a design document, not a record of a decision taken</td></tr>
             <tr><td><code>security.require_auth</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bgn">Live</span> — switched on 2026-09-12; without it an engine with no API key served all 94 <code>/v1/*</code> routes to any local process, the one that answers approvals included</td></tr>
             <tr><td><code>security.policy_decide_endpoint</code></td><td style="color:var(--text-muted)"><code>False</code></td><td><span class="badge bgn">Live</span> — opens <code>/v1/policy/decide</code>, which is how a coding agent's pre-tool hook reaches the same bars</td></tr>
             <tr><td><code>analytics</code></td><td style="color:var(--text-muted)">on, to the upstream project's own server</td><td><span class="badge bgn">Opted out</span> — a fresh install elsewhere is opted in until someone writes that line</td></tr>
@@ -1750,10 +1894,10 @@ hai-doctor</pre>
         </table>
       </div>
       <div class="hq am" style="font-style:normal;">
-        <strong>The consequence, stated plainly.</strong> All three boundaries are live now,
-        but they are not equally load-bearing. The trust tiers are on with both identity
-        lists empty, so every sender resolves as a stranger — safe, and not yet the graded
-        matrix the capability table describes. The approval gate is still the thing standing
+        <strong>The consequence, stated plainly.</strong> The approval boundary is live; taint
+        tracking and channel identity are set in the config but, as of 2026-10-24, armed and
+        not yet live. With both identity lists empty every sender would resolve as a
+        stranger — safe, and not yet the graded matrix the capability table describes. The approval gate is still the thing standing
         between a model and a sink, which is why what that gate is able to recognise in a
         command matters as much as the bars themselves.
       </div>
@@ -1779,7 +1923,7 @@ hai-doctor</pre>
       </div>
       <div class="card am" style="margin-bottom:14px;">
         <div class="c-lbl am">2 · Taint at ingest</div>
-        <div class="c-title" style="font-size:14px;">Live since 2026-09-08</div>
+        <div class="c-title" style="font-size:14px;">Armed since 2026-09-08, not yet live (2026-10-24)</div>
         <div class="c-body">Every entry point that brings in content from outside the owner's
           keystrokes stamps it <code>EXTERNAL</code> and runs the injection scanner once,
           there, through a single helper: a channel message on any of its three wiring paths,
@@ -1788,8 +1932,8 @@ hai-doctor</pre>
           set, seeded at entry, only ever widened within a turn and never narrowed, and there
           is exactly one place that decides whether a call proceeds past the taint check.
           Every one of those sites is guarded by <code>taint_tracking</code>, which this
-          machine now sets, so content is stamped at ingest and a gated sink driven by
-          external content asks. The scanner
+          machine sets in its config; once the running process restarts, content is stamped
+          at ingest and a gated sink driven by external content asks. The scanner
           <strong>flags and logs; it never blocks</strong> — a signal for the approval prompt
           and the audit trail, not a gate.</div>
       </div>
@@ -1906,8 +2050,8 @@ hai-doctor</pre>
       </div>
 
       <div class="hq am" style="font-style:normal;">
-        <strong>The crown jewel that does not exist yet.</strong> A Matrix hub bridging the
-        owner's other messengers would put every plaintext conversation across every bridged
+        <strong>The crown jewel, now built and opt-in.</strong> The Matrix hub (Tuwunel on :18707, mautrix bridges, Cinny) exists as of 2026-10-24. Chat between boxes is end-to-end encrypted; a bridged chat is not (docs/messaging.md). A hub bridging the
+        owner's other messengers puts every plaintext conversation across every bridged
         network into one database on this machine. Today, compromising HAI OS means
         compromising whatever one channel's bridge exposes; a hub collapses that into one
         target whose breach is a breach of everything. Two things follow for a design that is
@@ -1915,7 +2059,7 @@ hai-doctor</pre>
         different in kind from an MCP server, so every message crossing it must be stamped
         <code>EXTERNAL</code> at ingest rather than trusted because it arrived over a local
         socket; and the hub's database becomes the highest-value file on the box, which needs
-        encryption at rest — a control that does not exist here — before it ships.
+        encryption at rest. Whether the hub's database has that was not verified from the docs.
       </div>
 
       <div class="divider"></div>
@@ -1941,8 +2085,8 @@ hai-doctor</pre>
       <h2>Sandboxing — the intended tiers</h2>
       <p style="margin-bottom:10px;">Isolation was to be tiered by trust rather than
         one-size-fits-all, on the reasoning that in-process Python cannot be sandboxed so
-        anything untrusted must run out-of-process. <strong>None of these tiers exists
-        today</strong>; the runtimes in the middle two rows are not installed.</p>
+        anything untrusted must run out-of-process. <strong>These tiers as drawn do not exist
+        today</strong>; the runtimes in the middle two rows are not installed. What does exist, as of 2026-10-24, is a <code>bwrap</code> sandbox for the coding lane and the bench (below).</p>
       <div class="tw">
         <table>
           <thead><tr><th>Trust tier</th><th>Isolation</th><th>Notes</th><th>Status</th></tr></thead>
@@ -1957,11 +2101,11 @@ hai-doctor</pre>
       <p style="margin:12px 0 22px;color:var(--text-muted);font-size:13px;">
         <code>bwrap</code> and <code>nft</code> <em>are</em> installed and are the nearest
         available lever — an unprivileged-namespace wrapper around the shell and code tools,
-        and a per-uid egress rule — but neither is wired into the engine's tool path today.</p>
+        and a per-uid egress rule — but neither is wired into the engine's own tool path today. The coding lane and the bench do run agents under <code>bwrap</code> with no network of their own: <code>machine/bench/bridge.py</code> carries exactly two loopback ports in, hai-context's and the gate's. Before 2026-10-22 the sandbox shared the host network (<a class="doc-link" data-doc="coding-lane" href="coding-lane.md">Coding lane</a>).</p>
 
       <h2>Backups, Remote Access, Supply Chain</h2>
       <div class="g3" style="margin-bottom:20px;">
-        <div class="card am"><div class="c-lbl am">Managed backups <span class="badge bam">Written, never run</span></div><div class="c-title" style="font-size:14px;">restic + Litestream + git</div><div class="c-body">The procedure exists as a document written for a cold reader — the stores, a verify step that is not just "the command exited 0", a restore drill, and an export/delete story per store. <strong>Neither restic nor Litestream is installed, and nothing in it has been executed.</strong> An untested backup is not a backup, and this one has not been tested.</div></div>
+        <div class="card am"><div class="c-lbl am">Managed backups <span class="badge bam">Written; run date unrecorded</span></div><div class="c-title" style="font-size:14px;">restic + Litestream + git</div><div class="c-body">The procedure exists as a document written for a cold reader — the stores, a verify step that is not just "the command exited 0", a restore drill, and an export/delete story per store. <strong>As of the 2026-09 measurement neither restic nor Litestream was installed and nothing in it had been executed; whether a run has happened since was not checked 2026-10-24.</strong> The how-to is <a class="doc-link" data-doc="backup" href="how-to/back-up-and-restore.md">back up and restore</a>. An untested backup is not a backup.</div></div>
         <div class="card gn"><div class="c-lbl">Remote access <span class="badge bgn">Partly live</span></div><div class="c-title" style="font-size:14px;">Tailnet, never public</div><div class="c-body">Verified 2026-09-08: all five long-running services bind <code>127.0.0.1</code> and nothing else. Tailscale is installed and the tailnet is up across three devices. <strong>What is not done</strong> is the rest of the design — the deny-by-default ACL, and binding the desktop stream to the tailnet interface. Remote desktop and remote agent are separate paths, and the agent API must not become reachable from the desktop one.</div></div>
         <div class="card am"><div class="c-lbl am">Supply chain <span class="badge bvi">Not built</span></div><div class="c-title" style="font-size:14px;">Signed, pinned, reviewed</div><div class="c-body">Signed module manifests, pinned versions, review-before-update, SBOM per module. The Sept 2025 npm compromise reached the MCP SDK's own dependency tree — blind auto-update is not an option. Today the allow-list controls which names are callable, and nothing checks what stands behind an approved one.</div></div>
       </div>
@@ -2008,8 +2152,8 @@ hai-doctor</pre>
       </div>
       <div class="card vi" style="margin-bottom:14px;">
         <div class="c-lbl vi">2 · Which switch goes on first?</div>
-        <div class="c-body">Taint tracking and channel identity are both built and both off.
-          Turning either on changes behaviour under load. Which one buys more, and what
+        <div class="c-body">Taint tracking and channel identity are both set in the config but armed, not yet live (2026-10-24).
+          Taking either live changes behaviour under load. Which one buys more, and what
           breaks first?</div>
       </div>
       <div class="card vi" style="margin-bottom:14px;">
@@ -2034,8 +2178,8 @@ hai-doctor</pre>
       </div>
       <div class="card vi" style="margin-bottom:22px;">
         <div class="c-lbl vi">6 · What has to exist before the hub does?</div>
-        <div class="c-body">The Matrix hub is the highest-value target this system could
-          acquire, and nothing here encrypts data at rest. What is the minimum control set
+        <div class="c-body">The Matrix hub is now built and opt-in, and is the highest-value target this system has;
+          whether its database is encrypted at rest was not verified. What is the minimum control set
           that must ship before it, rather than with it?</div>
       </div>
 
@@ -2051,38 +2195,39 @@ hai-doctor</pre>
     ══════════════════════════════════════════ -->
     <section id="rules" class="section">
     <div class="inner">
-      <div class="sec-lbl">RULES.md · read by every build task</div>
+      <div class="sec-lbl">RULES.md · snapshot re-read 2026-10-24</div>
       <div class="sec-title">The Rulebook</div>
-      <p class="sec-sub">The shared rules every conductor task in this repo reads first, verbatim from <code>RULES.md</code> at the repo root.</p>
+      <p class="sec-sub">The shared rules every build task in this repo reads first, condensed from <code>RULES.md</code> at the repo root as it stood on 2026-10-24. The file itself is the authority; where this page and it differ, the file wins. The sections below were first copied in September and are corrected in place.</p>
 
       <p>Every task in the Conductor.md "HAI OS week" block reads this first. These rules override older repo notes for the week (including "don't worry about committing" — conductor tasks commit as evidence, always).</p>
 
       <h2>Repos, branches, worktrees</h2>
       <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
         <li style="margin-bottom:10px;"><strong>EvolveJarvis</strong> (engine fork): work in <code>~/Documents/GitHub/hai-os/EvolveJarvis</code> on branch <code>evolve</code>, which is the branch checked out there. Sequential lane — one engine task at a time. There is no worktree: the <code>~/Documents/GitHub/.wt/evolve</code> worktree was dropped 2026-09-04 when the repo went off GitHub and became a Syncthing folder — its per-checkout state lived inside the synced <code>.git</code> while its working directory sat outside every synced folder, which cannot be coherent across the two boxes. <code>main</code> still tracks upstream and is a strict ancestor of <code>evolve</code>; fast-forward it without switching branches — <code>git fetch upstream &amp;&amp; git update-ref refs/heads/main upstream/main</code>. Never check out <code>main</code> and leave it checked out. Its own <code>CLAUDE.md</code> carries the test gate; <code>PATCHES.md</code> is the ledger: every edit to an upstream file is its own commit with a ledger row, opt-in behind a flag, default preserving upstream behavior, tests proving both sides. The ledger is untracked there — see the public-repo rule below.</li>
-        <li style="margin-bottom:10px;"><strong>Sidecars — one repo each</strong>, at <code>~/Documents/GitHub/</code>: <code>hai-surface</code>, <code>hai-context</code>, <code>hai-senses</code>, <code>hai-voice</code>, <code>hai-texting</code>, <code>hai-research</code>, <code>hai-hands</code>. Commit directly on <code>main</code> — no branches, no worktrees. Never touch a repo your task does not name; that is what makes parallel tasks safe.</li>
+        <li style="margin-bottom:10px;"><strong>Sidecars — one repo each</strong>, inside <code>hai-os/</code> (the <code>~/Documents/GitHub/hai-*</code> clones beside it are stale and run nothing): <code>hai-surface</code>, <code>hai-context</code>, <code>hai-senses</code>, <code>hai-voice</code>, <code>hai-texting</code>, <code>hai-research</code>, <code>hai-hands</code>. Commit directly on <code>main</code> — no branches, no worktrees. Never touch a repo your task does not name; that is what makes parallel tasks safe.</li>
         <li style="margin-bottom:10px;"><strong>hai-os</strong> (this repo) is the composition root: these rules, <code>machine/</code> (contract tests, hardware profiles, evals, runbooks, policy, review dir), <code>background/</code>, the installer, one-command boot, <code>SYSTEM.md</code>, the week report. Commit on <code>main</code>. <code>~/Documents/GitHub/nexus</code> is the archived v0.3 prototype — read-only source material; nothing new lands there, and its <code>AGENTS.md</code> startup order (ports 18789/3001/3002, <code>core/src.gateway</code>) describes the old architecture, not this one.</li>
         <li style="margin-bottom:10px;"><strong>texting privacy rule</strong>: parsers are built and tested on synthetic fixtures only. No task ever opens, greps, or samples a real export or anything under the vault's <code>Data Mining/</code> — the first real-corpus run is the owner's, from the runbook.</li>
-        <li><strong>No pushes from a task.</strong> Commit locally. Conductor itself pushes a repo when its batch gate (or the week report) passes — so never leave a commit you would not want on the remote; merging <code>evolve</code> into the fork's <code>main</code> waits for the owner's review day.</li>
+        <li><strong>A commit is the publish.</strong> <code>git_sync</code> pushes every commit within minutes (CLAUDE.md, 2026-10-24), so verify before committing and never leave a commit you would not want on the remote. Merging <code>evolve</code> into the fork's <code>main</code> still waits for the owner's review day.</li>
       </ul>
 
       <h2>Contracts</h2>
       <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
         <li style="margin-bottom:10px;">The specs are frozen contracts: <code>~/Documents/vault/Work/Plans/HAI OS Fabric Specs.md</code> (Spec 1 surface, Spec 2 senses, Spec 3 connectors) and the Fabric section of <code>HAI OS Blueprint.md</code> (same dir). Exactly one task (surface A1) may edit exactly one paragraph of Spec 1 ("Open before building"). Any other spec change you think you need: stop, report blocked with the reason. Lanes integrate over the contracts at runtime, not over imports across lane dirs.</li>
-        <li style="margin-bottom:10px;">Ports for new services: surface gateway WS <code>:18700</code>, context proxy <code>:18701</code>, senses ingest <code>:18702</code>. The v0.3 prototype's <code>18789/3001/3002</code> stay untouched.</li>
+        <li style="margin-bottom:10px;">Ports for new services: surface gateway WS <code>:18700</code>, context proxy <code>:18701</code>, senses ingest <code>:18702</code>, cockpit static root <code>:18704</code>, the Matrix server <code>:18707</code> (opt-in, D.76), its Cinny web client <code>:18708</code> and a second copy <code>:18709</code>, and one appservice listener per mautrix bridge in <code>18720</code> to <code>18739</code>, all on loopback. The memoryfield's embedder sits behind <code>:18706</code> (socket-activated; it listens on <code>18716</code>). The v0.3 prototype's <code>18789/3001/3002</code> stay untouched.</li>
         <li>The local model backend (<code>llama-server</code>) listens on <code>18703</code>, and no HAI process may take a port OpenJarvis's engine registry probes by default (<code>8080</code> is <code>mlx</code>'s, <code>30000</code> <code>sglang</code>'s, <code>11434</code> <code>ollama</code>'s, …): discovery finds the backend there, <code>MultiEngine</code> gives it the model, and inference bypasses <code>hai-context</code> silently (<code>machine/contracts/test_engine_reaches_the_proxy.py</code>).</li>
       </ul>
 
       <h2>Checks — nothing is done without one</h2>
       <ul style="font-size:13px;padding-left:18px;margin-bottom:20px;">
         <li style="margin-bottom:10px;">Every repo carries an executable <code>.conductor-check</code> at its root; conductor runs it after each task's commit and reverts the commit when it fails. Run it yourself before committing — <code>./.conductor-check</code> — and quote its closing line.</li>
-        <li style="margin-bottom:10px;">EvolveJarvis: <code>.conductor-check</code> = ruff on src/ and tests/ + the CLAUDE.md pytest gate with a pass-count floor. Read the current <code>FLOOR=</code> out of <code>.conductor-check</code> rather than trusting a number quoted here — it was <code>8073</code> when this line was written and is <code>8449</code> as of 2026-09-04. Adding tests raises the count; a task that adds tests may raise <code>FLOOR</code> in the same commit, never lower it.</li>
+        <li style="margin-bottom:10px;">EvolveJarvis: <code>.conductor-check</code> = ruff on src/ and tests/ + the CLAUDE.md pytest gate with a pass-count floor. Read the current <code>FLOOR=</code> out of <code>.conductor-check</code> rather than trusting a number quoted here — it was <code>8073</code> when this line was written and <code>8449</code> on 2026-09-04; RULES.md now says only to read it out of the file. Adding tests raises the count; a task that adds tests may raise <code>FLOOR</code> in the same commit, never lower it.</li>
         <li style="margin-bottom:10px;">Sidecars (hai-*): <code>.conductor-check</code> expects <code>pyproject.toml</code> with a committed <code>uv.lock</code>, <code>.venv/</code> ignored, tests under <code>tests/</code>; it runs <code>uv sync --locked</code>, <code>ruff check .</code>, <code>pytest tests</code>. The first task in a repo creates that layout and commits the lock; a missing lock fails the gate.</li>
         <li style="margin-bottom:10px;">hai-os: python under <code>machine/</code>, <code>background/</code>, <code>memory/</code> is run by EvolveJarvis's venv (<code>~/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python -m pytest</code>), so it may depend on stdlib, openjarvis, pytest and pytest-asyncio only. Tests drive fakes in-process — a sandboxed child cannot reach a server started outside its own call (own network namespace), so never test against a separately-launched server.</li>
         <li style="margin-bottom:10px;">Browser checks: headless only, throwaway profile, killed in the same call. GUI windows only under <code>xvfb-run</code>. Nothing may open a window, tab, or notification on the real desktop.</li>
-        <li style="margin-bottom:10px;">The GPU works (driver 580, RTX 4050, 6 GB) but nothing may depend on it: everything must pass CPU-only. Allowed downloads, all user-local, no sudo: llama.cpp source; one test GGUF ≤ 2 GB (Qwen3 0.6B instruct or similar) into <code>~/Documents/models/</code>; faster-whisper distil/small and Kokoro weights for the voice lane; the opencode release binary; python/npm deps a lane's tests need. Anything bigger or stranger: blocked, report.</li>
-        <li style="margin-bottom:10px;"><strong>Default local model (decided 2026-09-04): Nemotron 3 Nano</strong> — the 4B edge variant as the runs-anywhere default, Nano Omni where vision+voice are needed; NOT Gemma 26B (most machines cannot run it) and NOT Qwen 27B. Test everything against it at the model-testing phase (D2, AL1). The ≤2 GB test GGUF above is plumbing only. No nomic-embed fallback for generation — <code>nomic-embed-text</code> is the embedding model, a separate role.</li>
-        <li>GUI verification: <code>xvfb-run</code> + xprop/xdotool for native windows, headless chromium for pages. The real display is never touched.</li>
+        <li style="margin-bottom:10px;">The GPU (RTX 4050, 6 GB) may be used, never depended on: everything must pass CPU-only. As of 2026-10-24 <code>hai-llama-server.service</code> runs llama.cpp's prebuilt Vulkan build, which carries the CPU backends too. Allowed downloads, all user-local, no sudo: llama.cpp source; one test GGUF ≤ 2 GB (Qwen3 0.6B instruct or similar) into <code>~/Documents/models/</code>; faster-whisper distil/small and Kokoro weights for the voice lane; the opencode release binary; python/npm deps a lane's tests need. Anything bigger or stranger: blocked, report.</li>
+        <li style="margin-bottom:10px;"><strong>Default local model (decided 2026-09-04): Nemotron 3 Nano</strong> — the 4B edge variant as the runs-anywhere default, Nano Omni where vision+voice are needed; NOT Gemma 26B (most machines cannot run it) and NOT Qwen 27B. Test everything against it at the model-testing phase (D2, AL1). As of 2026-10-24 RULES.md fixes Nemotron 3 Nano 4B, served as <code>hai-local</code> at <code>n_ctx</code> 32768, as the default. The ≤2 GB test GGUF above is plumbing only. No nomic-embed fallback for generation — <code>nomic-embed-text</code> is the embedding model, a separate role.</li>
+        <li style="margin-bottom:10px;">GUI verification: <code>xvfb-run</code> + xprop/xdotool for native windows, headless chromium for pages. The real display is never touched.</li>
+        <li style="margin-bottom:10px;"><code>machine/system/run_all_gates.py</code> is meaningful only unsandboxed; confirm a red result with one unsandboxed <code>./.conductor-check</code> (RULES.md, 2026-10-24). The memoryfield's embedder is a second <code>llama-server</code> with <code>--embeddings</code> only; the chat model never carries that flag.</li>
       </ul>
 
       <h2>Standing principles</h2>
@@ -2101,7 +2246,7 @@ hai-doctor</pre>
           <li style="margin-bottom:8px;">A credential, login, QR pairing, or live API key is needed → blocked. Never copy a secret out of any file.</li>
           <li style="margin-bottom:8px;">The check fails and a retry with a real fix fails again → stop, report exactly what you did and what failed. No third blind attempt.</li>
           <li style="margin-bottom:8px;">The task needs a decision the spec does not answer → blocked, name the decision.</li>
-          <li>sudo → never; report instead. anneal-memory → never touch it.</li>
+          <li>sudo → never; report instead. The owner's own anneal store → never touch it; the composition's (<code>~/.local/state/hai/anneal</code>, named by <code>HAI_ANNEAL_MCP_COMMAND</code>) is hai's to write.</li>
         </ul>
       </div>
 
@@ -2288,7 +2433,7 @@ hai-doctor</pre>
 
       <div style="margin-top:28px;padding:14px 18px;background:var(--surface);border-radius:var(--r);border:1px solid var(--border);text-align:center;">
         <p style="font-size:12px;color:var(--text-dim);margin:0;">
-          <strong style="color:var(--text-muted)">Last updated:</strong> 2026-09-12 &nbsp;·&nbsp;
+          <strong style="color:var(--text-muted)">Last updated:</strong> 2026-10-24 &nbsp;·&nbsp;
           <strong style="color:var(--text-muted)">Status:</strong> A running composition, not a proposal — sections carry their own measurement date, and this stamp is the newest of them &nbsp;·&nbsp;
           <strong style="color:var(--text-muted)">Maintainer:</strong> the owner owner
         </p>
@@ -2420,7 +2565,7 @@ hai-doctor</pre>
             </div>
           </div>
           <div class="pv-statusbar">
-            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);margin-right:5px;vertical-align:middle;"></span>Qwen3 0.6B Q8_0</span>
+            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);margin-right:5px;vertical-align:middle;"></span>Nemotron 3 Nano 4B</span>
             <span>Morning Mode · Listening</span>
             <span>mem: 2.1 GB · uptime: 8h 34m · discord</span>
           </div>
@@ -2466,7 +2611,7 @@ hai-doctor</pre>
               <div class="pv-step">Running tests</div>
               <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
                 <div style="font-size:10px;color:var(--text-muted);margin-bottom:4px;">Claude Code <span style="color:var(--amber);">● active</span></div>
-                <div style="font-size:10px;color:var(--text-muted);margin-bottom:8px;">Model: Qwen3 0.6B Q8_0</div>
+                <div style="font-size:10px;color:var(--text-muted);margin-bottom:8px;">Model: Nemotron 3 Nano 4B</div>
                 <div style="font-size:9px;color:var(--text-muted);margin-bottom:3px;">Confidence</div>
                 <div style="height:4px;background:var(--surface-2);border-radius:2px;overflow:hidden;">
                   <div style="height:100%;width:91%;background:var(--teal);border-radius:2px;"></div>
@@ -2507,7 +2652,7 @@ hai-doctor</pre>
             </div>
           </div>
           <div class="pv-statusbar">
-            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--amber);margin-right:5px;vertical-align:middle;"></span>Qwen3 0.6B Q8_0</span>
+            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--amber);margin-right:5px;vertical-align:middle;"></span>Nemotron 3 Nano 4B</span>
             <span>Working on: auth refactor · 3 files changed</span>
             <span>mem: 2.1 GB · uptime: 8h 34m</span>
           </div>
@@ -2677,7 +2822,7 @@ hai-doctor</pre>
             </div>
           </div>
           <div class="pv-statusbar">
-            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--violet);margin-right:5px;vertical-align:middle;"></span>Qwen3 0.6B Q8_0</span>
+            <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--violet);margin-right:5px;vertical-align:middle;"></span>Nemotron 3 Nano 4B</span>
             <span>Cockpit — Operator View</span>
             <span>mem: 2.1 GB · uptime: 8h 34m</span>
           </div>
@@ -2853,9 +2998,9 @@ hai-doctor</pre>
 
 <!-- STATUS BAR -->
 <div class="status-bar">
-  <span><span class="sdot"></span>Qwen3 0.6B Q8_0</span>
+  <span><span class="sdot"></span>Nemotron 3 Nano 4B</span>
   <span class="s-mid">HAI OS — cognitive AI operating system</span>
-  <span>v0.3 · 2026-09-12</span>
+  <span>figures dated 2026-10-24</span>
 </div>
 
 <script>
@@ -3026,6 +3171,15 @@ items.forEach((it, i) => {
     lbl.style.textDecoration = e.target.checked ? 'line-through' : 'none';
   });
   cl.appendChild(lbl);
+});
+</script>
+<script>
+// Inside the cockpit this page is a sandboxed frame; the cockpit opens the library entry named by data-doc. Standalone, the link itself is followed.
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('a[data-doc]');
+  if (!a || window.parent === window) return;
+  e.preventDefault();
+  window.parent.postMessage({ hai: 'doc', id: a.getAttribute('data-doc'), title: a.textContent }, '*');
 });
 </script>
 </body>

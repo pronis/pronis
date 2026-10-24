@@ -665,7 +665,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .pg-stage.pg-full .pg-research .c-lbl{color:var(--acc);}
 .pg-stage.pg-full .pg-r-title{color:var(--ink);font-size:16px;} .pg-stage.pg-full .pg-r-must,.pg-stage.pg-full .pg-rs p{color:var(--dim);} .pg-stage.pg-full .pg-rs-pick p{color:var(--ink);}
 .pg-stage.pg-full .pg-rs-grid{grid-template-columns:1fr;} .pg-stage.pg-full .pg-r-links{align-items:flex-start;} .pg-stage.pg-full .pg-rs-pick{border-color:var(--ghost);}
-.pg-stage.pg-full .pg-r-links a{background:transparent;border-color:var(--ghost);color:var(--dim);} .pg-stage.pg-full .pg-r-links a:hover{color:var(--ink);border-color:var(--dim);background:rgba(160,200,255,.08);}
+.pg-stage.pg-full .pg-r-links a,.pg-stage.pg-full .pg-i-docs a{background:transparent;border-color:var(--ghost);color:var(--dim);} .pg-stage.pg-full .pg-r-links a:hover,.pg-stage.pg-full .pg-i-docs a:hover{color:var(--ink);border-color:var(--dim);background:rgba(160,200,255,.08);}
 /* in full screen the inspector is part of the plate: same panel language as the title block */
 .pg-stage.pg-full .pg-insp{background:rgba(12,26,48,.85);border:1px solid var(--ghost);border-radius:8px;box-shadow:none;}
 .pg-stage.pg-full .pg-i-lbl,.pg-stage.pg-full .pg-i-must,.pg-stage.pg-full .pg-i-empty,.pg-stage.pg-full .pg-i-foot,.pg-stage.pg-full .pg-r-proto{color:var(--dim);}
@@ -787,8 +787,9 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .pg-r-title{font-family:var(--font-display);font-size:20.5px;font-weight:600;color:var(--text);margin-top:2px;letter-spacing:-.01em;}
 .pg-r-must{font-size:14px;color:var(--text-muted);}
 .pg-r-links{display:flex;flex-direction:column;gap:4px;align-items:flex-end;}
-.pg-r-links a{font-family:var(--font-mono);font-size:12px;color:var(--teal-ink);text-decoration:none;border:1px solid var(--teal-line);border-radius:8px;padding:3px 9px;background:var(--teal-tint);}
-.pg-r-links a:hover{background:var(--teal-glow);}
+.pg-i-docs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;} .pg-i-docs .pg-i-lbl{margin-right:4px;}
+.pg-r-links a,.pg-i-docs a{font-family:var(--font-mono);font-size:12px;color:var(--teal-ink);text-decoration:none;border:1px solid var(--teal-line);border-radius:8px;padding:3px 9px;background:var(--teal-tint);}
+.pg-r-links a:hover,.pg-i-docs a:hover{background:var(--teal-glow);}
 .pg-rs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 26px;}
 .pg-rs p{font-size:14px;color:var(--text-muted);line-height:1.55;margin-top:3px;}
 .pg-rs-pick{margin-top:12px;padding-top:12px;border-top:1px solid var(--border);}
@@ -999,6 +1000,7 @@ const SLOTS = [
  ]},
  {id:'surface', name:'Surface', tone:'tl', must:'one face, owns notifications, the cockpit', what:'What you see and talk to. One face for the whole system: the avatar that sits on the screen, the panels it opens when it has something to show you, and the notifications it manages — it takes over the desktop\'s notification popups so it can decide what reaches you and when. This is also the cockpit where approvals, the queue and the morning briefing show up.', multi:false, options:[
   {id:'rive', name:'Tauri + layer-shell + Rive + AG-UI', tag:'default', proto:'AG-UI', plain:'An always-on-top window carrying an animated avatar in the top-right corner of the screen, panels streamed from the core as it works, and ownership of the desktop notification service so it decides what pops up. Built as hai-surface: a sidecar that translates the core\'s events into the interface protocol, a static cockpit page with eight panels on one socket, an avatar drawn in code as well as the Rive one, and a frame that is a plain GTK window holding a web view rather than the Tauri app the name suggests. It is X11 today, using the always-on-top window hint; the Wayland equivalent, layer-shell, is designed and not yet written. Taking over notifications works but asks something of you: the system claims the notification name outright, so the desktop\'s own popup daemon has to be stopped by hand first.', note:'hai-surface: AG-UI gateway :18700 + static cockpit (8 surfaces) + avatar + window/hai_window.py, a GTK3 window on a WebKit2 view (not Tauri); always_on_top on X11, gtk-layer-shell for Wayland is the port, not built; dbus_daemon owns org.freedesktop.Notifications, stopping dunst is a manual step; A2UI panels', gives:['always-on avatar, top-right','popups suppressed and re-decided','UI assembled from events (A2UI)','what it did and spent while you were away'], gap:['Wayland layer-shell designed, not built — X11 only today','stopping the desktop\'s own notification daemon is a manual step','GNOME Wayland needs a Shell extension']},
+  {id:'hais', name:'hai-surface: orb, avatar, cockpit', tag:'alt', proto:'GTK window + WS :18704', plain:'What this composition runs today: a WebKitGTK window carrying the orb and its avatar, a cockpit of panels with a ? page behind each one, the terminals in its tabs and the notifications beside the orb. Plain HTML and JavaScript over a socket to the gateway; no Tauri, no Rive file.', note:'hai-surface sidecar · cockpit :18704 · docs/surface.md', gives:['a ? page behind every panel','terminal tabs that outlive a restart'], gap:['the avatar is drawn on a canvas, not a Rive file']},
   {id:'puppet', name:'DesktopPuppet', tag:'alt', proto:'HTTP :42943', plain:'DesktopPuppet, an existing avatar app using Live2D. Gives you a body today, but it only works on Wayland (Hyprland first, no X11) and the Live2D engine is proprietary.', note:'GPL · Live2D · gtk4-layer-shell · Hyprland-first, no X11', gives:['a body today'], gap:['no X11','Live2D core is proprietary']},
   {id:'vtuber', name:'Open-LLM-VTuber (desktop pet)', tag:'alt', proto:'OpenAI-compatible URL', plain:'Open-LLM-VTuber, an existing voice companion with a Live2D face (MIT, about 13.5k stars). Its desktop-pet mode gives a transparent, always-on-top, click-through avatar, with its own listening, speaking and mid-sentence interruption built in, plus camera and screen vision. Its language model is any OpenAI-compatible URL, so pointed at the core\'s gateway it becomes a body for this system. What it lacks: it does not own the desktop\'s notifications, it is not the cockpit, core events do not reach it (no AG-UI), its long-term memory is switched off, and a full rewrite (v2) is being planned. Always-on-top on Wayland is unverified — the default option\'s layer-shell work would still apply.', note:'MIT (Live2D sample models under Live2D\'s own licence) · 13.5k★ · pet mode: transparent, top-most, click-through (Linux/macOS/Windows; Wayland top-most unverified) · own VAD/ASR/TTS + barge-in · camera/screen vision · Agent interface for tools (MCP advertised, not verified) · LLM = any OpenAI-compatible endpoint · long-term memory removed pending v2', gives:['a body with voice today'], gap:['no notification ownership, no cockpit','no AG-UI: core events do not reach it','Live2D core is proprietary','memory off until v2']},
   {id:'eww', name:'eww HUD', tag:'alt', proto:'eww update', plain:'eww, a lightweight status strip with no browser engine inside. A heads-up display rather than an avatar; works on both X11 and Wayland.', note:'webview-less strip, X11 + Wayland', gives:['a HUD without a browser']},
@@ -1010,6 +1012,7 @@ const SLOTS = [
  ]},
  {id:'voice', name:'Voice', tone:'tl', must:'listen, speak, be interrupted', what:'Speaking and listening: a wake word so it only listens when called, speech-to-text for what you say, text-to-speech for its answers, and being able to interrupt it mid-sentence the way you would a person. The options are different assemblies of the same open models, ranging from a full pipeline to a lighter one, plus a class of speech-to-speech models that sound better but cannot use the system\'s tools.', multi:false, options:[
   {id:'pipecat', name:'Pipecat pipeline', tag:'default', proto:'gateway URL', plain:'A Pipecat pipeline chaining open models: openWakeWord listens for the wake word, Silero detects when you speak, faster-whisper transcribes, Kokoro speaks the reply. You can interrupt it mid-sentence. Needs 8–12 GB of GPU memory.', note:'openWakeWord → Silero → faster-whisper → Kokoro; barge-in; 8–12 GB', gives:['wake word, streaming TTS, interruption']},
+  {id:'haivoice', name:'hai-voice: the same chain, no Pipecat', tag:'alt', proto:'--speak JSON lines', plain:'What this composition runs today: wake word, Silero, faster-whisper and Kokoro chained in the hai-voice sidecar itself, with a long-lived speaking process that a stop line interrupts mid-sentence. The same open models as the Pipecat pipeline, without the framework.', note:'hai-voice sidecar · openWakeWord → Silero → faster-whisper → Kokoro · hai-voice/CLAUDE.md', gives:['speaks and listens on this box'], gap:['no semantic turn-taking']},
   {id:'kyutai', name:'+ Kyutai STT (semantic VAD)', tag:'alt', proto:'moshi-server', plain:'Add Kyutai\'s speech recogniser, which understands when you have actually finished a sentence rather than merely paused — the upgrade that makes turn-taking feel natural. English and French, about 2.5 GB.', note:'en/fr, ~2.5 GB; the turn-taking upgrade', gives:['natural turn-taking, French']},
   {id:'realtime', name:'RealtimeSTT + RealtimeTTS', tag:'alt', proto:'python', plain:'RealtimeSTT and RealtimeTTS: the same recognition and synthesis pieces assembled with less pipeline around them. Fewer moving parts, same wake word, streaming and interruption.', note:'the lighter assembly — same STT/TTS pieces, less pipeline', gives:['wake word, streaming TTS, interruption with fewer moving parts']},
   {id:'vtuber', name:'Open-LLM-VTuber voice stack', tag:'alt', proto:'built-in', plain:'The listening and speaking that ship inside Open-LLM-VTuber: voice detection, a choice of speech recognisers (sherpa-onnx, FunASR, faster-whisper, whisper.cpp) and synthesisers (sherpa-onnx, MeloTTS, Coqui, GPT-SoVITS, CosyVoice, Fish Audio, Edge TTS and more), and interruption mid-sentence without headphones. Only makes sense together with its avatar: if that is the body, this is the voice and the Pipecat pipeline is not needed. No wake word is documented — it listens continuously or on push-to-talk.', note:'VAD + pluggable ASR/TTS + barge-in inside the companion; no wake word documented; comes with the vtuber body, not separately', gives:['voice with interruption and zero assembly, when the body is Open-LLM-VTuber'], gap:['no wake word documented']},
@@ -1094,13 +1097,21 @@ const FEED = [
  {who:'GitHub', src:'mail', score:.28, tier:'unknown', txt:'weekly digest'},
  {who:'the mentor', src:'chat', score:.8, tier:'trusted', txt:'investor call tomorrow — send the deck'},
 ];
+// what this composition runs (checked against SYSTEM.md and docs/ on 2026-10-24); the first preset and the default
+const HERE = {core:['oj'], router:['policy'], context:['inoj'], memory:['anneal','ojmem'], knowledge:['obsidian','loci'], senses:['matrix','dbus','aw'], connectors:['mcp'], hands:['omp','claude','conductor'], surface:['hais'], voice:['haivoice'], security:['gate','tiers','box'], alignment:['soul'], background:['dream'], knowhow:['skills','evals'], owner:['approve','budget'], machine:['boxes','serve','sync','remote','nemotron']};
+// the library pages (hai-surface library.py ids) that explain each part; the text stays in those pages, never here
+const DOCS = {core:['system','readme'], router:['models','claude-context'], context:['claude-context','local-model'], memory:['memory'], knowledge:['memory','prospects'], senses:['notifications','messaging','inbox'], connectors:['connect-apps','messaging'], hands:['coding-lane','terminal'], surface:['surface','terminal','morning','talk'], voice:['claude-voice','talk'], security:['trust','rules'], alignment:['soul','user','engineering'], background:['dreaming','run-ledger','prospects'], knowhow:['learning','coding-agent'], owner:['trust','backup'], machine:['first-box','tailscale','broken','system']};
+const DOC = { // id → [title, path from docs/]
+ system:['SYSTEM.md','../SYSTEM.md'], readme:['README.md','../README.md'], rules:['RULES.md','../RULES.md'], models:['Choosing the model','models.md'], 'claude-context':['hai-context','../hai-context/CLAUDE.md'], 'local-model':['Small questions, then one answer','local-model.md'], memory:['Memory','memory.md'], prospects:['Prospecting','prospects.md'], notifications:['Notifications','notifications.md'], messaging:['Messages','messaging.md'], inbox:['The Inbox','inbox.md'], 'connect-apps':['Connect your messaging apps','how-to/how-to-connect-your-messaging-apps.md'], 'coding-lane':['The coding lane','coding-lane.md'], terminal:['The terminal','terminal.md'], surface:['The surface','surface.md'], morning:['The Morning page','morning.md'], talk:['Talk','talk.md'], 'claude-voice':['hai-voice','../hai-voice/CLAUDE.md'], trust:['Trust, approvals and spending','trust.md'], soul:['SOUL.md','../machine/alignment/proposals/SOUL.md'], user:['USER.md','../machine/alignment/proposals/USER.md'], engineering:['ENGINEERING.md','../machine/alignment/ENGINEERING.md'], dreaming:['Dreaming','dreaming.md'], 'run-ledger':['The run ledger','run-ledger.md'], learning:['Learning a capability','learning.md'], 'coding-agent':['Work on it with a coding agent','how-to/work-on-hai-os-with-a-coding-agent.md'], backup:['Back up and restore','how-to/back-up-and-restore.md'], 'first-box':['Your first box','tutorials/first-box.md'], tailscale:['Share it over Tailscale','how-to/share-hai-os-over-tailscale.md'], broken:['Find out what is broken','how-to/find-out-what-is-broken.md'],
+};
 const PRESETS = { // slot → options to select
+ 'This box': s => s.options.filter(o=>(HERE[s.id]||[]).includes(o.id)),
  'Blueprint default': s => s.options.filter(o=>o.tag==='default'),
  'OpenJarvis as shipped': s => s.options.filter(o=>o.tag==='ships' || (s.id==='core'&&o.id==='oj') || (s.id==='alignment'&&o.id==='soul') || (s.id==='knowhow'&&o.id==='skills')),
  'Minimal local': s => s.options.filter(o=>['oj','policy','inoj','anneal','obsidian','dbus','aw','mcp','opencode','eww','pipecat','gate','taint','soul','dream','skills','why','snapshot','approve','queue','boxes','serve','onboard','sync'].includes(o.id)),
 };
 const sel = {}; // slot id → Set of option ids
-let openId = null, hotId = null, touched = false, presetName = 'Blueprint default';
+let openId = null, hotId = null, touched = false, presetName = 'This box';
 let view='figure'; try{ if(localStorage.getItem('hai-play-view')==='schematic') view='schematic'; }catch(e){}
 const $ = id => document.getElementById(id);
 const sheet = $('pg-svg'); if(!sheet) return;
@@ -1480,14 +1491,21 @@ function renderResearch(){
 }
 const TAG={default:'recommended pick',alt:'works too, not the pick',ships:'what OpenJarvis does out of the box',watch:'promising, not ready yet',no:'looked at and rejected'};
 const TAGLINE=Object.entries(TAG).map(([k,v])=>`<b>${k}</b> ${v}`).join(' · ');
+// the pages behind a part. In the cockpit this file sits in a sandboxed frame, so the link asks the cockpit to open the library entry; on its own, the link is the file.
+const framed = window.parent !== window;
+function docLinks(s){
+ const ids=(DOCS[s.id]||[]).filter(id=>DOC[id]); if(!ids.length) return '';
+ return `<div class="pg-i-docs"><span class="pg-i-lbl">Open the details</span>${ids.map(id=>`<a data-doc="${esc(id)}" href="${esc(DOC[id][1])}" title="${esc(DOC[id][0])}">${esc(DOC[id][0])}</a>`).join('')}</div>`;
+}
+document.addEventListener('click',e=>{ const a=e.target.closest&&e.target.closest('a[data-doc]'); if(!a||!framed) return; e.preventDefault(); window.parent.postMessage({hai:'doc', id:a.getAttribute('data-doc'), title:a.textContent}, '*'); });
 function renderInspector(){
  const box=$('pg-insp');
  if(!openId){
   const filled=SLOTS.filter(s=>chosen(s).length).length; box.classList.add('start');
-  box.innerHTML=`<div class="pg-i-lbl">Start here · this build · ${esc(presetName)}</div><div class="pg-i-title">What it gives you</div><div class="pg-i-must">${filled} of ${SLOTS.length} parts filled</div><ul class="pg-list">${build.gives}</ul><div class="pg-i-then"><b>Then</b> hover a part of the drawing for what it does today, click it to change what fills it. The presets top-left swap the whole build.</div>`; return; }
+  box.innerHTML=`<div class="pg-i-lbl">Start here · this build · ${esc(presetName)}</div><div class="pg-i-title">What it gives you</div><div class="pg-i-must">${filled} of ${SLOTS.length} parts filled</div><ul class="pg-list">${build.gives}</ul><div class="pg-i-then"><b>Then</b> hover a part of the drawing for what it does today, click it to change what fills it and to open the pages that explain it. <b>This box</b> is what this composition runs; the other presets top-left swap the whole build.</div>`; return; }
  box.classList.remove('start');
  const s=slot(openId);
- box.innerHTML=`<div class="pg-i-lbl">${view==='figure'?esc(BODY[s.id])+' · ':''}${s.multi?'pick any number':'pick one'}</div><div class="pg-i-title">${esc(s.name)}</div><div class="pg-i-what">${esc(s.what)}</div><div class="pg-i-must">must: ${esc(s.must)}</div><div class="pg-rows"></div><div class="pg-i-tags">${TAGLINE}</div><div class="pg-i-foot"><span>hover an option for its trade-off</span><button type="button" class="pg-i-close">close</button></div>`;
+ box.innerHTML=`<div class="pg-i-lbl">${view==='figure'?esc(BODY[s.id])+' · ':''}${s.multi?'pick any number':'pick one'}</div><div class="pg-i-title">${esc(s.name)}</div><div class="pg-i-what">${esc(s.what)}</div><div class="pg-i-must">must: ${esc(s.must)}</div><div class="pg-rows"></div><div class="pg-i-tags">${TAGLINE}</div>${docLinks(s)}<div class="pg-i-foot"><span>hover an option for its trade-off</span><button type="button" class="pg-i-close">close</button></div>`;
  const rows=box.querySelector('.pg-rows');
  s.options.forEach(o=>{
   const on=sel[s.id].has(o.id), b=document.createElement('button'); b.type='button';
@@ -1616,7 +1634,7 @@ fsx.addEventListener('click',()=>{ if(document.fullscreenElement===sheetEl) docu
 document.addEventListener('fullscreenchange',()=>{ (document.fullscreenElement===sheetEl?sheetEl:stage).appendChild(tip); });
 buildSheet();
 const hadHash=fromHash();
-if(!hadHash) applyPreset('Blueprint default');
+if(!hadHash) applyPreset('This box');
 render();
 if(hadHash && typeof go==='function') go('play');
 })();
