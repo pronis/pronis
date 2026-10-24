@@ -56,8 +56,15 @@ The second row picks the directory the next launcher starts in: the current
 path, a button to go up, and one button per folder below it. It cannot leave
 your home directory. A folder drawn in the accent colour is one your recent
 coding-agent sessions (the newest 200 Claude Code and oh-my-pi conversations)
-ran in or below; hovering it says how many. The counts refresh every five
-minutes.
+ran in or below; its border is tinted as well, and hovering it says how many
+sessions. The counts refresh every five minutes.
+
+The grey chip beside the panel's heading says what the terminal last did. It
+reads **idle** or "pick a launcher" before anything is chosen, "running" and
+the program's title when a launcher starts, "attached" when you return to a
+tab, and "exited" with the exit code when a program ends. A refusal or a
+connection problem (the gateway closing the terminal, or not being reachable)
+shows there as the error text.
 
 ## Tabs, and why they survive
 
@@ -75,7 +82,9 @@ detaches from the session. The program inside keeps running, and the tab
 reappears with its scrollback the next time the page opens.
 
 Ending a tab is always a deliberate act: the **stop** button at the end of the
-tab row ends the one on screen, and it is the only way to end one. A program
+tab row ends the one on screen, and it is the only way to end one. It takes
+two clicks: the first turns the button red and asks, the second ends the tab.
+It also turns red when you hover it. A program
 that exits on its own leaves its last screen in place, marked **done**, until
 you stop the tab.
 
@@ -83,6 +92,23 @@ A tab's label shows what the program inside says it is doing (Claude Code
 writes its current task there), and a marker for agents: **working**,
 **waiting** for you, or **done**. A notification about a waiting agent opens
 the cockpit straight on that tab.
+
+The marker is a small dot before the label, and it comes from the agent's own
+hooks. A tab with no state has no dot.
+
+- **Violet** is working.
+- **Amber with a glow** is waiting for you. It is the only dot that glows,
+  because it is the only state that wants you.
+- **Green** is done. Once you have looked at the tab, the green dims, so the
+  bright green dots left on the row are the finished agents you have not yet
+  read. The cockpit remembers which finish you saw in the browser, so a reload
+  does not light every tab again. A done agent that left a command running in
+  the background stays bright until that command ends.
+
+The tab you are on is drawn in the accent colour with a teal tint. A label
+longer than 28 characters is cut short; hovering the tab shows the whole of it
+as the tab's name, its title, the task, its state, and "command running" when
+a background command is still going, separated by dashes.
 
 ## After a restart or a reboot
 
@@ -117,7 +143,8 @@ The **+** at the end of the launcher row adds a launcher of your own. Give it a
 name (lowercase letters, digits, `-` and `_`, starting with a letter) and a
 command. The command is saved once to `hai-surface/user_terminals.toml` and
 never changes afterwards; to change it, remove the launcher with its **×** and
-add it again. Only launchers you added have a **×**; the shipped ones are
+add it again. The **×** turns red on hover, and the first click arms it (it then
+reads in capitals) so that a second click removes the launcher. Only launchers you added have a **×**; the shipped ones are
 edited by hand in `terminals.toml`.
 
 The command is split into words the way a shell would, quotes included, but it
@@ -168,18 +195,32 @@ lengths so it opens quickly. Claude Code
 itself deletes a session 30 days after it was last used, unless
 `cleanupPeriodDays` in `~/.claude/settings.json` says otherwise.
 
-The bin at the right of a session deletes it. The first click arms it and
+Each row shows the session's title (or "(untitled session)" when it has none),
+a chip naming the agent (**claude-code** or **omp**), the project's short name
+(the last two folders of its path), and when it was last used as a number of
+minutes, hours or days ago. An empty list reads "No coding-agent sessions
+found", with a note that Claude Code and oh-my-pi write one log per session.
+
+A Claude Code session that started subagents has a caret before its row,
+**▸ 3** when folded and **▾ 3** when open; hovering it says "3 subagents —
+show" or "hide". Opened, the subagents sit under their session as indented
+rows with a teal line on the left, each with a chip for its kind in place of
+the agent's name. Clicking one reads it like any other session.
+
+The bin at the right of a session deletes it. Its hover text is "Move this
+session to the Trash", and the bin turns red under the pointer. The first click arms it and
 the button reads "delete?"; a second click within three seconds moves the
 session's log, and the logs of any subagents it started, to the desktop
 Trash. Nothing is erased: the file manager's Trash can restore it. A Claude
 Code session open in a cockpit tab keeps writing to its log, so its bin is
-greyed out until that tab is closed.
+greyed out until that tab is closed (hover text "Open in a terminal tab; close it there to delete").
 
-The **▶** beside the bin opens a new terminal tab in the session's own
+The **▶** beside the bin turns teal under the pointer and (hover text "Resume
+this session in a terminal") opens a new terminal tab in the session's own
 directory and resumes that conversation (Claude Code by its id, oh-my-pi by its
 file). A session from a directory outside your home starts in your home
 instead, and Claude Code will not find it there. When the session is already
-open in a tab, the button reads **↗** instead and takes you to that tab rather
+open in a tab, the button reads **↗** instead (hover text "Go to the tab this session is open in") and takes you to that tab rather
 than resuming the conversation a second time. Only Claude Code tabs report
 which conversation they hold, so an oh-my-pi session open in a tab still shows
 **▶** and its bin.

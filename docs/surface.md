@@ -140,6 +140,15 @@ running now, the last thing the box said, and the only compose box on the
 page. That line narrates itself from the AG-UI run, step and tool events, so
 nothing has to report progress to it.
 
+Two panels belong to the engine's own authorship rather than to the grid's
+fixed tiles. **Panels** collects the small cards the engine sends while it
+works (the AG-UI protocol's a2ui messages), newest first, at most twenty, and
+reads "No panels yet." until one arrives. **Page** holds one whole page the
+engine writes for you: a tree of components from a closed catalogue, rewritten
+as a whole each time, with its live values read from the engine's state. It
+reads "No page yet." until the engine writes one. The format is in
+`hai-surface/cockpit/PAGE_FORMAT.md`.
+
 Reading is done in one overlay, the reader (`reader.js`), for past coding
 sessions, logged runs, vault notes and these documents. Every string in it
 arrives from a file on disk and is inserted as text, never as HTML.

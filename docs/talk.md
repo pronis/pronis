@@ -28,6 +28,26 @@ Switching is the box's, not one window's: a second cockpit follows the
 conversation you open. The orb does not yet: it hands the model its own list of
 what you said to it, which a switch leaves as it was.
 
+## The box you write in
+
+Under the conversation is the compose box: a text field ("Message hai…"), then
+three buttons.
+
+- **The mode switch**, which reads **agent** or **one completion**. In agent
+  mode the model has its tools and memory, and approval cards apply. In one
+  completion mode it gives a single answer with no tools. Clicking switches
+  between the two (hover text explains both). When the model picked in the
+  header can only complete, the switch is greyed and its hover text reads
+  "This model answers in one completion only for now".
+- **Talk** is the microphone: hold it to speak, release to send what was heard.
+- **Send** sends the text.
+
+Before anything has been said, the conversation reads "Nothing said yet." (the
+page shows that line first, and the box then adds that the box you type into is
+in the header, with the face), and the list of past talks reads "Looking for past talks…" until the box
+answers, then "No past talks yet. New talk keeps this one here." when there are
+none.
+
 ## Where talks are kept
 
 Each conversation is one file, `<id>.json`, rewritten after every exchange. The

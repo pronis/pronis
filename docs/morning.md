@@ -33,6 +33,17 @@ in your journal.
 | **Mail** | above the mail, **Waiting on you**: up to eight conversations in the [Inbox](inbox.md) you have not answered, oldest first, a click opening that card; then the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest (see below) | the mail accounts connected to the engine, read live; then Thunderbird's offline copy for every other account, read only (see below) |
 | **Agenda** | today's calendar events and the tasks dated today or earlier; under them, events found for you to accept or refuse, and the accepted ones still to come | Thunderbird's calendar cache and the iCal calendars added under the panel's **Calendars** line (the **+** takes a name and an address; **×** removes one in two clicks; [how](prospects.md#calendars-kept-in-hai-os-itself)), and the open `- [ ]` lines dated `@YYYY-MM-DD` in the file named by `HAI_TASKS_FILE`; the suggestions come from the `prospect-event` job ([prospecting](prospects.md)) |
 
+### The Today tile in the snapshot
+
+A second tile also titled **Today** sits in the cockpit's status grid, apart
+from the greeting above. It shows how much of the last day the machine saw you
+at work: a line such as "7 of the last 24 hours tracked", then the apps you
+spent the most minutes in, and a line when both of your machines contributed.
+The hours come from ActivityWatch, which the senses lane reads. When
+ActivityWatch has recorded nothing, the tile says so and names the unit that
+feeds it, `hai-senses-activitywatch.service`, to start. Movement in your vault
+is a separate tile, described under [Memory](memory.md).
+
 ### Where the mail comes from
 
 The panel reads two places, and shows every account it finds in either:

@@ -33,7 +33,7 @@ picker cannot run is still listed, greyed, with the reason on hover. An option's
   it to the plan.
 - **Background panel, one per job.** The tier a job's model calls run on. Shown only on a
   job that calls a model (`prospect-event`, `prospect-news`, `bridges-update`,
-  `work-summary`, `inbox-drafts`) once its `model` is in `background/jobs.toml`; every other
+  `work-summary`, `inbox-drafts`) once its `model` is set (the shipped default in `background/jobs.toml`, or this machine's own choice in `background/jobs.local.toml`, which the picker writes); every other
   job shows a muted `no model`. A job's script reads the tier from `HAI_JOB_MODEL`
   (`hai_surface/llm.py`); with none set, `brief.py` and `inbox.py` call hai-context's
   `hai-local` exactly as before.
@@ -73,3 +73,27 @@ route at its model or add a tier for a routed one.
   `dream.local.toml`, the owner's overlay, never in the tracked `dream.toml`. Only the
   cockpit may change it. The share is known only after a call, so the first turn past the
   limit is the last one allowed, not a prediction.
+
+## The Local model tile
+
+The **Local model** tile on the system page answers the first question about
+the local brain: is there a model on disk to answer with. It reads the
+llama-server unit to learn which GGUF file the unit is set to serve, and looks
+for that file.
+
+- **No model on disk.** The tile says so and names the model the unit is set to
+  serve, with the command that fetches it
+  (`machine/install/model-backend.sh --dry-run`). Under "Already in that
+  directory" it lists any other model files found beside the missing one, which
+  is what a swap would have to choose from.
+- **A model on disk.** The first line gives its name, its size in gigabytes and
+  its token window. Three rows follow. **backend** reads "installed" when the
+  llama-server program is present and "missing" when it is not (the row's
+  note names the program); a missing backend adds a hint to run
+  `machine/install/model-backend.sh`. **window** is the token window, which is
+  raised in `hai-llama-server.service`. **also here** lists the other model
+  files in the same directory, or "nothing else"; a swap is made by editing the
+  unit.
+
+The header's small menu (above) is the way to switch between GGUF files already
+on disk without editing the unit.

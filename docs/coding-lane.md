@@ -119,6 +119,29 @@ The panel lists the last ten runs from their `result.json` files, and the
 avatar announces each run's end with the branch it left and what it cost. A run
 still going after three hours is killed and reported as failed.
 
+What the panel shows, from top to bottom:
+
+- **The form.** A goal, a repository, an optional check, and two menus, "reasoning"
+  (the tier that plans) and "coding" (the one tier every task runs on); both
+  read "auto" to leave the choice to the lane. While any run is going the whole
+  form is locked, including a run that was started from another cockpit window,
+  because the lane runs one at a time.
+- **The status line under it.** "Planning…" from the moment you press start;
+  then `Running: "<goal>" in <repo>` followed by the tiers picked; when the run
+  ends, the same one-line result a list row carries. Other texts: "The gateway
+  is not connected." when the page has no connection, and "The connection
+  dropped during that run. Its result will be listed here." when the page lost
+  its connection mid-run (the run goes on in the gateway and its result joins
+  the list). A refusal such as the ones above shows its reason there.
+- **The list.** One row per run: the goal on top (or "(no goal)"), and a line
+  `kept 2/3 · $0.41 · hai-coder/<run>` (the tasks kept out of those planned, the
+  cost when known, the branch the work landed on), or `... · no change` when
+  nothing was kept, followed by ` · plan <tier>, code <tier>` when a tier was
+  chosen by hand. A run that did not succeed starts with `stopped` instead of
+  `kept` and its row is drawn in the stopped style; hovering any row shows the
+  reason it stopped, or else the repository it ran in. An empty list reads "No
+  coding runs yet.".
+
 ## 1. Plan — built
 
 `coder.orchestrate` sends the goal to the planner role (`[roles] planner` in

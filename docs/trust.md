@@ -53,6 +53,44 @@ own number for that position only; empty the box to go back to the preset. The
 bar underneath is today's spend against the daily cap, and the lines below it
 show today's local tokens and the cloud ledger.
 
+The lines of the panel, top to bottom, read as follows.
+
+- **The headline**, such as `$0.40/$2.00`, is the day's money spent against the
+  daily cap, with a mode word beside it: the usage mode (normal, `terse` once
+  the soft line is crossed, `blocked` at the cap), or `dial:` and a note when
+  the dial could not be read. A dial with no cap reads "no cap for this dial".
+  The bar under the caps fills with the same ratio. It turns amber at `terse`
+  and red at `blocked`. A thin marker on it is the soft line, the fraction of
+  the cap where dreaming starts giving short answers; it is hidden when there
+  is no cap.
+- **The token line** is `12,000 / 150,000 tokens`, with the mode, counting local
+  and cloud together. It reads "no daily limit" on Experimental and "no
+  allowance for this dial" when the dial is not one this build knows. It is a
+  count, not money.
+- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto
+  allowed" or "asks first" (whether a cloud call may go without a question),
+  or "no cloud route" when none is set up. It is what OpenRouter billed for
+  calls through `hai-context`, and the only figure the caps refuse on.
+- **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without
+  passing through `hai-context`, with the number of runs today. Together with the
+  cloud line it makes up the headline. It is empty when the gateway does not
+  send it.
+- **The agents line**, `agents $3.10 · $40.00 month · uncapped`, values your own
+  Claude Code sessions at list API prices. It is subscription work the box did
+  not decide to do, so no cap refuses it and the headline leaves it out. In
+  place of "uncapped" it says "N unpriced" when some models have no known price.
+- **The subscription line**, `subscription chat 4 turns today · 5h 12% · 7d 30%`,
+  counts cockpit chat turns answered by a Claude tier, with the share of
+  Claude's five-hour and seven-day usage windows as Claude last reported it
+  ("usage unknown" until a call). It is a flat subscription, so it spends no
+  money.
+- **The subscription limit** box under it takes a percent. Once a usage window
+  reaches it, further subscription chat turns are refused; empty is off.
+- **The money-cap boxes** (per task, day, month) show the lit position's caps.
+  A box you typed over is marked as set by you, and the note beneath reads "N of
+  3 set by you · empty a box for the preset" (or "the level's presets" when none
+  is, "no caps for this dial" when the dial is unknown).
+
 Your position and your caps are saved in `background/dream.local.toml`. That
 file is not tracked by git; Syncthing carries it to your other machine, so both
 share one dial. If both machines change it at the same moment, Syncthing keeps
@@ -103,12 +141,42 @@ appears in the **Approvals** panel, as a floating card on cockpit pages that do
 not show that panel, and beside the orb. A question from the coding terminal
 also raises a desktop notification.
 
+A card has four parts: the action in bold (for example the tool and what it
+does), a line `agent · risk: write` naming who asks and how dangerous the class
+is, a preview of the arguments, and the two buttons. Once you click one, both
+go grey until the answer is recorded; the number on the panel's heading counts
+the cards waiting, and the panel reads "Nothing waiting." when there are none.
+The answer then joins the question's line in Activity, which turns green.
+
+A floating card shows at most **three** at once, the newest first, because an
+older one is usually a question its agent has already given up waiting on. A
+line beneath them, "N more waiting", counts the rest. On a page that has the
+Approvals panel, no floating cards are drawn.
+
 The coding terminal waits **20 seconds** for your answer. After that its
 command is refused and the agent is told so, but the question stays open:
 answer it anyway, and your answer applies when the agent tries again, which it
 usually does. The wait is short on purpose. The coding agent's host gives the
-check 30 seconds and then runs the command regardless, so waiting longer would
-mean an unanswered question lets the command through.
+whole check 30 seconds and then runs the command regardless; the hook spends at
+most **25 seconds** on everything it does (asking, parking the question, the
+wait and the last look at the answer), so waiting longer would mean an
+unanswered question lets the command through.
+
+If you answer the question in the terminal itself before answering the card,
+the hook withdraws the card instead of approving it, so it disappears without
+an approval being recorded.
+
+A search of your private notes is a question only the cockpit may answer: the
+engine refuses that approval from any other connection, so an agent in a
+terminal cannot grant it to itself.
+
+**A held message from another session.** When Claude Code in a cockpit
+terminal holds a message that another Claude session sent it, a card titled
+"Held message from another session" asks "Deliver it to that session's
+Claude?". Approve delivers the message; Deny drops it. The cockpit answers by
+typing the choice into that terminal. If the question there is already gone
+(you answered it in the terminal, or a newer one replaced it), the cockpit
+opens that terminal and says so in Activity.
 
 ## What costs money
 
@@ -132,7 +200,10 @@ sees it.
 
 The **Budget** panel shows the same day from the system snapshot: tokens spent
 against the dial's daily limit, split into local calls and cloud calls with the
-cloud cost, and across both machines when both report.
+cloud cost, and across both machines when both report. Its **dial** row reads
+"as the gateway last set it" when the position came from the gateway, and "the
+default; the gateway has not set one" when the gateway has never published
+one.
 
 ## Settings
 
@@ -149,6 +220,6 @@ cloud cost, and across both machines when both report.
 - The **headless** context has a bar on every position, but no lane runs in it.
 - Two machines turning the dial at once leave a sync-conflict copy to resolve
   by hand.
-- Changes the Background panel makes to a job land in the tracked
-  `background/jobs.toml`, not in your untracked overlay, so they show up as
-  uncommitted changes in the repository.
+- Changes the Background panel makes to a job land in the untracked
+  `background/jobs.local.toml`, which belongs to this machine and is not
+  synced; the tracked `background/jobs.toml` holds only the shipped defaults.

@@ -24,7 +24,7 @@ check. The owner stays the one who decides what the machine believes.
 ## Two jobs
 
 Dreaming is two background jobs, listed with the others in the Background
-panel of the cockpit and in `background/jobs.toml`:
+panel of the cockpit and defined in `background/jobs.toml`, the shipped defaults:
 
 - **dream-tick** does the dreaming itself: the briefing, the reflection and
   the harvest described below.
@@ -40,25 +40,52 @@ directly above the first dream job and holds the numbers only dream-tick and
 dream-wrap use: **spec search every** and **wrap timeout (s)**.
 
 Each job's row is two lines. The first has the **up and down arrows**, the
-switch, the runner's last pass, **Run now** and, while it runs, its Stop. The
-second has the gates (hover one to read what it asks, click it to wait for it
+switch, the runner's last pass, **Run now** and, while it runs, its Stop. A
+switched-off job has its name dimmed and struck through. The second has the
+gates (hover one to read what it asks, click it to wait for it
 or to drop it), **from** (a
-local time of day, such as `17:00`; before it the job is skipped as `start`,
-empty means any time), **every** (the least time between two runs, such as
-`30m`, `12h` or `7d`), on a job that calls a model its **model**, and when it
-last ran. Pointing at a job's name shows what the job does.
+local time of day, such as `17:00`; before it the job is skipped as `start`;
+an empty box shows the placeholder "any time"), **every** (the least time
+between two runs, such as `30m`, `12h` or `7d`; empty shows "no floor"), and on
+a job that calls a model its **model**; a job that calls none says "no model".
+Pointing at a job's name shows what the job does.
+
+The runner's last pass is the grey text on the first line:
+
+- `ran · 3m ago` is a pass that ran the job, three minutes ago.
+- `<status> · checked 3m ago` is a pass that looked at the job and did not run
+  it, with the reason as the status (for example `skipped (afk)`). A disabled
+  job is still looked at on every pass, which is why the word is "checked".
+- A job whose last run failed reads `FAILED` in red.
+- `no pass recorded yet` is a job the runner has never visited.
+- After any status other than `ran`, the line adds when the job last really ran,
+  as ` · ran 2h ago`, or ` · never ran`.
+
+A job that has a configuration note of its own (the prospecting jobs, for
+instance) has a third line: **looks for**, the headings of that note that steer
+the job (or "nothing set"), and an **Edit focus** button that opens the note in
+the library editor.
 
 The order of the rows is the priority: the top job runs first when several
 come due on one pass. The arrows swap a job with its neighbour, and with Shift
 held they send it to the top or the bottom; behind them the
-panel rewrites every job's `priority` key in `background/jobs.toml` in one
+panel rewrites every job's `priority` key in `background/jobs.local.toml` in one
 write, so no number is shown. **Run now** starts that job at once through
 `runner.py --run <job>`: it skips the gates, the job's `enabled` switch and its
 interval, the run is recorded like a scheduled one and counts toward the
 interval, and only the cockpit itself can send it, not a coding agent. It is
-off while the job is already running. The run is its own user unit, `hai-job-<job>`, so restarting
+off while the job is already running (hover text "already running"). The run is its own user unit, `hai-job-<job>`, so restarting
 the cockpit does not stop it; `journalctl --user -u hai-job-<job>` shows its output. The other keys are `start` and
-`min_interval` of `background/jobs.toml`.
+`min_interval`.
+
+Nothing the panel changes touches `background/jobs.toml`. That file holds the
+composition's shipped defaults and is tracked by git. Every change made in the
+panel (the switch, the gates, `start`, `min_interval`, the order and the
+model) is written to `background/jobs.local.toml` beside it, which is not
+tracked, belongs to this machine alone and is not synced. The runner reads the
+two together, key by key, so a value in the local file wins and a key it does
+not hold falls back to the shipped one. When no job is defined, the panel says
+"No jobs in background/jobs.toml.".
 
 Other background jobs, such as `inbox-drafts` (which writes reply drafts for the
 waiting Inbox conversations, see `docs/inbox.md`), are listed in the same panel and
@@ -70,16 +97,23 @@ timer wakes every five minutes. Neither job has its own loop.
 ## When a tick is allowed to run
 
 Before any step runs, every gate must say yes. They are asked cheapest first,
-and a gate that cannot answer counts as a no, never as a guess:
+and a gate that cannot answer counts as a no, never as a guess. The first column
+is the name on the gate's chip in the Background panel:
 
-| Gate | Asks | A no means |
+| Gate (chip) | Asks | A no means |
 | --- | --- | --- |
-| change | has anything changed since the last tick? | nothing new to dream about |
-| battery | is the machine on mains power? | it is on battery, or the battery state is unknown |
-| signed in | is a session logged in? | nobody is signed in, or it cannot tell |
-| away | has the owner been idle for at least 10 minutes (ActivityWatch)? | he is at the machine, or ActivityWatch cannot answer |
-| budget | is today's spend under the daily cap? | the cap is reached, or the spend cannot be read |
-| coding sessions | are no more than 2 cockpit coding sessions at work (an agent mid-turn, or its subagents still running)? | more are at work and each holds gigabytes of memory, or tmux cannot answer |
+| `change` | has anything changed since the last tick? | nothing new to dream about |
+| `battery` | is the machine on mains power? | it is on battery, or the battery state is unknown |
+| `signed-in` | is a session logged in? | nobody is signed in, or it cannot tell |
+| `afk` | has the owner been idle for at least 10 minutes (ActivityWatch)? | he is at the machine, or ActivityWatch cannot answer |
+| `soft-budget` | is today's spend under the daily cap? | the cap is reached, or the spend cannot be read |
+| (no chip) coding sessions | are no more than 2 cockpit coding sessions at work (an agent mid-turn, or its subagents still running)? | more are at work and each holds gigabytes of memory, or tmux cannot answer |
+
+A chip that is lit green is a gate the job waits for; an unlit one is not
+waited for. Hovering a chip reads "Waits until ..." followed by what it asks,
+and "Click to stop waiting for it."; on an unlit chip the hover text offers to
+make the job wait. The coding-sessions check has no chip: it applies to every
+job that names at least one gate.
 
 The daily cap comes from the trust dial (the Trust panel). Each dial position
 carries a dollar cap per task, per day and per month, and a daily token limit;
@@ -160,6 +194,21 @@ HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
 `HAI_RUNNER_JOB=1` skips the presence gates, as the runner does after asking
 them itself; the budget still applies.
 
+## The operator panel
+
+The **Background jobs** panel on the system pages is a read-only view of the
+same scheduler. It starts with one line: "N jobs on the scheduler" when the
+runner has ever run, or "N jobs defined, none has ever run" when it has not. In
+the second case a hint beneath it explains that the background lane is what
+makes the box act on its own, and shows the command that starts the timer,
+`systemctl --user start hai-scheduler.timer`.
+
+Below that, each job has one row: its name, how long ago it last ran in
+minutes, hours or days (for example `12m`, or "never"), and a line that reads
+`off · ` when the job is switched off, then its last status (or its trigger
+when it has none) and `gates:` followed by the gates it names. Switches, order
+and the other settings are changed in the Background panel, not here.
+
 ## Seeing and stopping a run
 
 A job that is running now shows "running since 22:00" on its row in the
@@ -176,7 +225,7 @@ runner started.
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| On or off, per job | Background panel, or `enabled` in `background/jobs.toml` | both off |
+| On or off, per job | Background panel (written to `background/jobs.local.toml`); the shipped default is `enabled` in `background/jobs.toml` | both off |
 | Minutes away before a tick | Background panel, General block | 10 |
 | Seconds allowed for a wrap | Background panel, Dreaming block | 120 |
 | Coding sessions at work before gated jobs wait | Background panel, General block ("coding sessions at most"), or `max_coding_sessions` in `[operator.gates]` | 2 |

@@ -46,6 +46,17 @@ state, so it never fails the exit code — but it is still printed, because a
 piece that has not been built yet must stay visible rather than drop out of
 the picture.
 
+### The same board in the cockpit
+
+The **System** panel shows the doctor's last answer without a terminal. Its
+first line reads "N of M up, checked Xm ago", counting the parts that answered
+and the age of the doctor's last run. Below it is one row per part: the part's
+name and its status, `up`, `impaired` or `absent`, coloured to match. A part
+nothing in the composition calls yet has "(unwired)" after its status, for
+example `absent (unwired)`, which is its correct state. The part's raw probe
+output, the verbatim line described above, is not a column: hover the name or
+the status to read it.
+
 ## 3. Match the exact text
 
 Four failures worth recognising on sight.

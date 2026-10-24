@@ -45,7 +45,7 @@ notification is ever hidden from the Activity panel because of it.
 A **quiet** notification gets only its line in the Activity panel. It has no
 popup card, no sound cue, and no orange line, neither under the small orb nor
 under the dock at the top of the cockpit. It still counts for the orange dot on
-the Messages button, and it dims and clears like any other. Three things make a
+the Messages button, and it dims and clears like any other. Four things make a
 notification quiet:
 
 - **A message from a group chat.** A group chat can be busy, so it does not
@@ -60,6 +60,12 @@ notification quiet:
   of a web notification. The list can be replaced with the `HAI_MAIL_APPS`
   setting in `~/.config/hai/surface.env` (comma-separated names, lower case),
   the same way as `HAI_MESSAGING_APPS`.
+- **A finished background job.** A background job that wrote a report (the
+  `HAI_JOB_REPORT` file a job may leave; see [Dreaming](dreaming.md)) posts a
+  notification titled "<job id> finished", with the report's text cut at 500
+  characters. It is marked low priority and quiet: no popup, no orange line,
+  only a row in Activity. A job that wrote no report, or an empty one, posts
+  nothing.
 - **Do not disturb.** While it is on, every notification is quiet.
 
 **To make a group pop up again,** open Messages, open the room's menu, choose
@@ -151,7 +157,9 @@ icon for what it lets through. Each press moves to the next filter: **all**
 (three lines, every line shown), **messages** (a speech bubble, only messages
 from messaging applications), **notices** (a bell, every notification) and
 **agents** (a chip: the engine's runs, their steps, tool calls and replies,
-approvals, and notifications from a cockpit terminal). The count on the
+approvals, and notifications from a cockpit terminal). Hovering the button
+says which is showing ("Showing messages; click for all, messages, notices,
+agents"; "Showing every row" when it is on all). The count on the
 heading counts what the filter shows. Each page keeps its own filter, so the
 Activity panel on one page can show only messages while the one on another
 shows the agents' rows. The choice is remembered by the cockpit on this box; a
@@ -183,6 +191,14 @@ application that offers one, with no rule written per application.
 
 A notification that came from a coding agent in one of the cockpit's terminals
 opens that terminal instead.
+
+One notice from Claude Code is also turned into an approval. When Claude Code
+in a cockpit terminal holds a message from another session and says "A message
+from another session needs your approval", the cockpit adds a card to the
+approvals, "Held message from another session", asking "Deliver it to that
+session's Claude?". It appears only for a terminal the cockpit can trace, since
+the answer is typed into that terminal's pane. See
+[Trust, approvals and spending](trust.md).
 
 In the Activity panel a single click only opens the line onto its whole text and
 marks it read; a double-click opens where it came from, as a click on its popup
