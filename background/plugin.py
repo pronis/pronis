@@ -36,6 +36,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -314,14 +315,21 @@ def run_learn(need: str, *, notify: Callable[..., None] = send) -> None:
     path = TOKEN_FILE if TOKEN_FILE.exists() else LEGACY_TOKEN_FILE
     try:
         env = {**os.environ, "HAI_TOKEN": path.read_text().strip()}
-        done = subprocess.run(
+        # Its own session, so a timeout kills the research, sandbox and model calls it started.
+        proc = subprocess.Popen(
             [sys.executable, str(LEARN), "--need", need],
-            capture_output=True, text=True, timeout=LEARN_TIMEOUT_S, env=env, check=False,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True,
         )
-        lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
-        result = json.loads(lines[-1]) if lines else {"error": done.stderr.strip()[-300:]}
+        try:
+            stdout, stderr = proc.communicate(timeout=LEARN_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            raise
+        lines = [line for line in stdout.splitlines() if line.startswith("{")]
+        result = json.loads(lines[-1]) if lines else {"error": stderr.strip()[-300:]}
         title, body = _learned(need, result)
-    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
         logger.exception("learning chain failed")
         title, body = "Learning run failed", str(exc)
     try:

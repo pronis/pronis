@@ -7,7 +7,10 @@ touched only by importing the module, which is what the plugin loader does.
 
 from __future__ import annotations
 
+import os
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -254,3 +257,54 @@ def test_the_levels_run_in_a_worktree_and_the_checkout_is_untouched(tmp_path: Pa
     branch = next(b.strip() for b in coder.git(root, "branch", "--list", "hai-coder/*").splitlines())
     assert "new.txt" in coder.git(root, "ls-tree", "--name-only", branch)
     assert branch in told.calls[0][1], "the notice names the branch"
+
+
+# --- the learning run reports every way it can end -----------------------------
+
+
+def _fake_learn(tmp_path: Path, monkeypatch, body: str) -> None:
+    script = tmp_path / "learn.py"
+    script.write_text(body)
+    token = tmp_path / "token"
+    token.write_text("t")
+    monkeypatch.setattr(plugin, "LEARN", script)
+    monkeypatch.setattr(plugin, "TOKEN_FILE", token)
+
+
+def test_a_learn_answer_without_the_skill_name_still_notifies(tmp_path: Path, monkeypatch) -> None:
+    _fake_learn(tmp_path, monkeypatch, 'print(\'{"skill": {"stage": "staged"}, "repos": {}, "next": {}}\')\n')
+    told = Recorder()
+    plugin.run_learn("html to md", notify=told)
+    (title, body, _), = told.calls
+    assert title == "Learning run failed" and "skill" in body
+
+
+def test_a_learn_answer_that_is_not_an_object_still_notifies(tmp_path: Path, monkeypatch) -> None:
+    _fake_learn(tmp_path, monkeypatch, 'print(\'{"skill": ["staged"]}\')\n')
+    told = Recorder()
+    plugin.run_learn("x", notify=told)
+    assert told.calls[0][0] == "Learning run failed"
+
+
+def test_a_learn_run_past_its_timeout_is_killed_with_what_it_started(tmp_path: Path, monkeypatch) -> None:
+    pidfile = tmp_path / "pid"
+    _fake_learn(tmp_path, monkeypatch, (
+        "import subprocess, time\n"
+        f"open({str(pidfile)!r}, 'w').write(str(subprocess.Popen(['sleep', '60']).pid))\n"
+        "time.sleep(60)\n"
+    ))
+    monkeypatch.setattr(plugin, "LEARN_TIMEOUT_S", 1)
+    told = Recorder()
+    started = time.monotonic()
+    plugin.run_learn("x", notify=told)
+    assert time.monotonic() - started < 20, "the run waited for the child it never killed"
+    assert told.calls[0][0] == "Learning run failed"
+    pid = int(pidfile.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        threading.Event().wait(0.1)
+    os.kill(pid, 9)
+    pytest.fail("the learn run's child outlived the timeout")
