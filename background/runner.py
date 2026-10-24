@@ -22,6 +22,7 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import math
 import os
@@ -627,17 +628,28 @@ def _load_last_run(store_path: Path) -> dict[str, datetime]:
     return last_run
 
 
-def _write_last_run(store_path: Path, last_run: dict[str, datetime]) -> None:
-    """Temp file plus rename: the timer fires every 300s, so a write torn by
-    a kill or a crash must never leave the store itself half-written."""
-    payload = {job_id: when.isoformat() for job_id, when in last_run.items()}
-    _atomic_write(store_path, payload)
+def _stamp_last_run(store_path: Path, job_id: str, when: datetime) -> None:
+    """Record one job's run now, not at the end of the pass: a kill mid-pass keeps
+    the stamps already earned. Read-modify-write under a lock, so a `--run` from
+    the cockpit between two jobs of a pass is merged, never overwritten."""
+    with open(store_path.with_name(store_path.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        stamped = _load_last_run(store_path)
+        stamped[job_id] = when
+        _atomic_write(store_path, {j: w.isoformat() for j, w in stamped.items()})
 
 
 def _atomic_write(path: Path, payload: dict) -> None:
-    tmp_path = path.with_name(path.name + ".tmp")
-    tmp_path.write_text(json.dumps(payload, indent=2, sort_keys=True))
-    tmp_path.replace(path)
+    """Unique temp file in the same directory, then rename: a write torn by a
+    kill never leaves the store half-written, and two writers never share a temp."""
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as tmp:
+            tmp.write(json.dumps(payload, indent=2, sort_keys=True))
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
 
 
 #: What the last pass did with every job, beside the manifest. Unlike
@@ -708,7 +720,6 @@ def run_all(
     last_run = _load_last_run(store_path) if store_path is not None else {}
     results: dict[str, bool] = {}
     failures: dict[str, subprocess.CalledProcessError] = {}
-    ran_with_interval = False
     for job in jobs:
         now = clock()
         on_blocked = (
@@ -722,16 +733,12 @@ def run_all(
             results[job.id] = False
             failures[job.id] = failed
             # A failed run is a run: unstamped, a broken paid job would pay every tick.
-            if job.min_interval is not None:
-                last_run[job.id] = now
-                ran_with_interval = True
+            if job.min_interval is not None and store_path is not None:
+                _stamp_last_run(store_path, job.id, now)
             continue
         results[job.id] = ran
-        if ran and job.min_interval is not None:
-            last_run[job.id] = now
-            ran_with_interval = True
-    if store_path is not None and ran_with_interval:
-        _write_last_run(store_path, last_run)
+        if ran and job.min_interval is not None and store_path is not None:
+            _stamp_last_run(store_path, job.id, now)
     if failures:
         raise JobRunError(results, failures)
     return results
@@ -757,9 +764,7 @@ def run_now(manifest: Path, job_id: str) -> int:
         return 1
     finally:
         if job.min_interval is not None:
-            stamped = _load_last_run(store_path)
-            stamped[job.id] = _utcnow()
-            _write_last_run(store_path, stamped)
+            _stamp_last_run(store_path, job.id, _utcnow())
     print(f"{job_id}: ran")
     return 0
 

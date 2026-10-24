@@ -1234,3 +1234,44 @@ def test_a_hung_job_is_killed_with_its_children_and_recorded_failed(tmp_path):
     assert not _pid_alive(pid)
     rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
     assert [r["status"] for r in rows if r["job"] == "hung"] == ["running", "failed"]
+
+
+
+def _two_interval_jobs(tmp_path: Path) -> list[Job]:
+    return [
+        Job(id=name, repo=tmp_path, entrypoint="e.py", trigger="idle",
+            min_interval=timedelta(days=1))
+        for name in ("first", "second")
+    ]
+
+
+def test_a_job_is_stamped_the_moment_it_runs_so_a_killed_pass_keeps_it(tmp_path, monkeypatch):
+    store = tmp_path / "jobs_last_run.json"
+    now = datetime(2026, 9, 6, tzinfo=UTC)
+
+    def fake_run_job(job, ports, **kwargs):
+        if job.id == "second":
+            raise KeyboardInterrupt
+        return True
+
+    monkeypatch.setattr(runner, "run_job", fake_run_job)
+    with pytest.raises(KeyboardInterrupt):
+        run_all(_two_interval_jobs(tmp_path), GatePorts(), store_path=store, clock=lambda: now)
+    assert json.loads(store.read_text()) == {"first": now.isoformat()}
+
+
+def test_a_stamp_written_between_jobs_survives_the_pass(tmp_path, monkeypatch):
+    store = tmp_path / "jobs_last_run.json"
+    now = datetime(2026, 9, 6, tzinfo=UTC)
+    other = datetime(2026, 9, 5, tzinfo=UTC)
+
+    def fake_run_job(job, ports, **kwargs):
+        if job.id == "second":
+            runner._stamp_last_run(store, "run-now-job", other)
+        return True
+
+    monkeypatch.setattr(runner, "run_job", fake_run_job)
+    run_all(_two_interval_jobs(tmp_path), GatePorts(), store_path=store, clock=lambda: now)
+    assert json.loads(store.read_text()) == {
+        "first": now.isoformat(), "second": now.isoformat(), "run-now-job": other.isoformat(),
+    }
