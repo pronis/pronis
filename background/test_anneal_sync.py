@@ -28,6 +28,7 @@ def cli(db: Path, *args: str) -> str:
 
 def episode_ids(db: Path) -> list[str]:
     out = db.parent / "dump.json"
+    out.unlink(missing_ok=True)  # anneal-memory 1.0.1 export refuses to overwrite
     cli(db, "export", "-o", str(out))
     return sorted(e["id"] for e in json.loads(out.read_text())["episodes"])
 
