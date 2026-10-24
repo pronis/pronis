@@ -442,6 +442,30 @@ def test_every_activation_socket_is_stopped_and_never_probed():
                 assert not probed, f"{probed} would start {socket.name}'s backend"
 
 
+#: PartOf=hai.target units `down` is allowed to leave running; none today,
+#: and a name added here needs the reason beside it.
+LEFT_RUNNING: frozenset[str] = frozenset()
+
+
+def test_every_unit_partof_the_target_is_stopped_or_explicitly_left():
+    """`down` stops all of hai.target (owner, 2026-10-24). A unit that is
+    PartOf it but missing from STOP_ORDER keeps running after `down`."""
+    units = Path(__file__).parent / "units"
+    partof = sorted(
+        u.name for u in units.iterdir()
+        if u.is_file() and "PartOf=hai.target" in u.read_text().splitlines()
+    )
+    assert len(partof) >= 15, f"unit scan found only {partof}"
+    stopped = set(haictl.STOP_ORDER)
+    # a template unit is stopped by its glob: hai-bridge@.service -> hai-bridge@*.service
+    missing = [
+        u for u in partof
+        if u not in stopped and u.replace("@.", "@*.") not in stopped and u not in LEFT_RUNNING
+    ]
+    assert not missing, f"stay running after down: {missing}"
+    assert "hai-git-sync.timer" not in partof  # deliberately outside the target
+
+
 def test_star_import_resolves_every_name_in___all__():
     ns: dict = {}
     exec("from haictl import *", ns)
