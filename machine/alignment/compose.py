@@ -166,6 +166,9 @@ def select(text: str, kind: str | None = None, audience: str = "owner") -> str:
             out.append(line)
         elif not pending:
             out.append(line)
+    if fenced:
+        # An open fence hides every later heading, owner-tagged ones included.
+        raise ComposeError("a code fence is never closed; every later section would read as code")
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip("\n")
 
 

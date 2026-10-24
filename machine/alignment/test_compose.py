@@ -224,3 +224,18 @@ def test_an_editing_note_never_reaches_the_prompt():
     assert "do not ship me" not in preamble(text)
     assert "Real preamble." in preamble(text)
     assert "do not ship me" not in compose(text, "owner")
+
+
+STRAY_FENCE = "# T\n\n## Intro\nhi\n\n```\nstray fence\n\n## owner\nSECRET\n"
+
+
+def test_unclosed_fence_raises_instead_of_leaking_owner_section():
+    with pytest.raises(ComposeError, match="fence"):
+        compose(STRAY_FENCE, "unknown")
+
+
+def test_check_surfaces_an_unclosed_fence():
+    from compose import check
+
+    with pytest.raises(ComposeError, match="fence"):
+        check(STRAY_FENCE)
