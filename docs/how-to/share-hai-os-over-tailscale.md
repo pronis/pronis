@@ -453,15 +453,33 @@ ENABLE_FEDERATED_AVATAR = false
 MODE  = console
 LEVEL = Info
 LOGGER_ROUTER_MODE =
+LOGGER_ACCESS_MODE = access
+ACCESS_LOG_TEMPLATE = {{.Ctx.RemoteHost}} {{.Identity}} tailnet={{.Ctx.Req.Header.Get "Tailscale-User-Login"}} {{.Start.Format "[2006-01-02 15:04:05 -0700]"}} "{{.Ctx.Req.Method}} {{.Ctx.Req.URL.RequestURI}}" {{.ResponseWriter.Status}} {{.ResponseWriter.Size}} "{{.Ctx.Req.UserAgent}}"
+
+[log.access]
+MODE      = file
+FILE_NAME = access.log
+FLAGS     = none
+MAX_DAYS  = 90
 
 [metrics]
 ENABLED = false
 ```
 
-An empty `LOGGER_ROUTER_MODE` disables the per-request access log. (The key
-often quoted for this, `DISABLE_ROUTER_LOG`, does not exist in current Forgejo
-— it is a Gitea-era name.) Everything else goes to the journal:
-`journalctl -u forgejo`.
+An empty `LOGGER_ROUTER_MODE` silences the router logger, which writes every
+request to the journal with no user attached. (The key often quoted for this,
+`DISABLE_ROUTER_LOG`, does not exist in current Forgejo — it is a Gitea-era
+name.) The access logger replaces it with one line per request in
+`$WORK_PATH/log/access.log`, rotated daily and kept 90 days. Each line names
+the client's tailnet IP (`tailscale serve` sends `X-Forwarded-For` from
+loopback, which Forgejo trusts by default), the Forgejo user, and the
+tailnet login that `tailscale serve` attaches. Git traffic is recognisable by
+its path: `info/refs?service=git-upload-pack` followed by `POST
+.../git-upload-pack` is a clone or fetch, and `POST .../git-receive-pack` is a
+push. A `401` with user `-` right before a `200` is git's normal
+unauthenticated first try, not a failed login. To see who touched a repository:
+`grep -E 'git-(upload|receive)-pack' ~/.local/share/forgejo/log/access.log`.
+Everything else still goes to the journal: `journalctl --user -u forgejo`.
 
 ### 2.3 Switching off what is not used
 
