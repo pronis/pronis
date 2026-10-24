@@ -204,3 +204,5 @@ entrypoint = "scripts/meeting_inbox.py"
 trigger = "idle"
 gates = ["afk", "battery"]
 min_interval = "15m"
+# Whisper on a backlog of recordings outruns the 1h default the runner kills at.
+timeout = "3h"
