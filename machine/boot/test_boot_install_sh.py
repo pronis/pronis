@@ -84,7 +84,7 @@ def test_load_when_needed_is_on_by_default_where_the_build_knows_the_flag(tmp_pa
     home = _run(tmp_path)
     for unit in SLEEP_UNITS:
         conf = home / f".config/systemd/user/{unit}.d/sleep.conf"
-        assert '"LLAMA_SLEEP_ARGS=--sleep-idle-seconds 60"' in conf.read_text(), unit
+        assert '"LLAMA_SLEEP_ARGS=--sleep-idle-seconds 90"' in conf.read_text(), unit
     for name in PROXIES:
         proxy = home / f".config/systemd/user/{name}.d/sleep.conf"
         assert '"LLAMA_PROXY_ARGS=--exit-idle-time=60"' in proxy.read_text(), name

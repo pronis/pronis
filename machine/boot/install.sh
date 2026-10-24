@@ -29,12 +29,15 @@ done
 # Same setting as hai-surface/models.py SLEEP_IDLE_S. 60, not 300: the 5-minute tail
 # kept the NVIDIA card awake long after a few seconds of work (D.89).
 LLAMA_IDLE_S="${HAI_LLAMA_SLEEP_IDLE_S:-60}"
+# The server's own sleep fires 30 s after the proxy's exit (models.py SLEEP_AFTER_EXIT_S):
+# a stop landing while it unloads deadlocks llama-server until systemd's SIGKILL.
+LLAMA_SLEEP_S=$((LLAMA_IDLE_S + 30))
 LLAMA_BIN="$(sed -n "s|^ConditionPathExists=%h|$HOME|p" "$UNITS_DIR/hai-llama-server.service")"
 if [ ! -e "$DEST/hai-llama-server.service.d/sleep.conf" ] && [ -x "$LLAMA_BIN" ] \
     && "$LLAMA_BIN" --help 2>/dev/null | grep -q -- '--sleep-idle-seconds'; then
   for unit in hai-llama-server.service hai-llama-embed.service; do
     mkdir -p "$DEST/$unit.d"
-    printf '[Service]\n# Written by machine/boot/install.sh: "load when needed" on by default.\nEnvironment="LLAMA_SLEEP_ARGS=--sleep-idle-seconds %s"\n' "$LLAMA_IDLE_S" \
+    printf '[Service]\n# Written by machine/boot/install.sh: "load when needed" on by default.\nEnvironment="LLAMA_SLEEP_ARGS=--sleep-idle-seconds %s"\n' "$LLAMA_SLEEP_S" \
       > "$DEST/$unit.d/sleep.conf"
   done
   echo "load when needed: on (the cockpit's model menu turns it off)"
