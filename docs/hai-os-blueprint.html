@@ -1537,7 +1537,7 @@ function optionTip(s,o){
  return h;
 }
 let tipDock=null; // {el, edge?, prefer}: the card docks beside the element instead of covering what it describes
-function showTip(html,e,dock){ tipDock=dock||null; tip.classList.toggle('dock',!!tipDock); tip.classList.remove('wide'); tip.innerHTML=html; tip.classList.add('show'); moveTip(e); }
+function showTip(html,e,dock){ if(!matchMedia('(hover:hover)').matches) return; /* a touch has no hover: the tap opens the inspector, and a stuck tip would cover it */ tipDock=dock||null; tip.classList.toggle('dock',!!tipDock); tip.classList.remove('wide'); tip.innerHTML=html; tip.classList.add('show'); moveTip(e); }
 // docked: right or left of the element (prefer.el's edges, or edge's — the side column for option rows), top aligned with it;
 // a plate part prefers a spot inside the plate, then anywhere in the viewport; no room at all → beside the cursor as before
 function moveTip(e){

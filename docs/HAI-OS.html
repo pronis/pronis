@@ -441,6 +441,7 @@ pre code{background:none;color:inherit;padding:0;border:none;}
 .swatch:hover{transform:scale(1.14);}
 .swatch.is-active{box-shadow:0 0 0 2px var(--sw);}
 .sb-badges{display:flex;gap:8px;flex-wrap:wrap;}
+@media(max-width:768px){.sb-badges{display:none;}} /* the drawer's badges pushed the last sections below a phone's fold */
 /* let the AI core recolor smoothly with the accent */
 .avatar-svg,.mob-avatar{transition:color .35s ease,filter .35s ease;}
 .logo-dot,.mob-dot,.sdot,.ni,.pv-tab,.card,.cta,.badge{transition-duration:.2s;}
