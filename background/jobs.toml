@@ -132,7 +132,7 @@ enabled = true
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/anneal_sync.py"
 trigger = "idle"
-gates = ["afk", "change", "battery"]
+gates = ["afk", "battery"]
 min_interval = "15m"
 
 # B12 (hai-texting/docs/MESSAGING.md): the weekly check of the pinned Matrix bridges. A

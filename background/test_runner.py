@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import tempfile
 import sys
 import textwrap
@@ -1170,3 +1171,9 @@ def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch)
     assert run_job(busy, GatePorts()) is True and run_job(idle, GatePorts()) is True
     assert sent == [(("busy finished", "drafted 10-21-26 11h30", "low"), {"quiet": True})]
     assert not list(Path(tempfile.gettempdir()).glob("hai-job-busy-*"))
+
+
+
+def test_anneal_sync_is_not_gated_on_the_senses_queue():
+    jobs = {j.id: j for j in load_jobs(Path(runner.__file__).with_name("jobs.toml"))}
+    assert jobs["anneal-sync"].gates == ("afk", "battery")
