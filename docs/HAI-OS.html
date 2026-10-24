@@ -608,7 +608,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
       <span class="ni-ico">◎</span>The Pitch
     </button>
     <button class="ni" data-t="preview">
-      <span class="ni-ico">⬡</span>Interface Preview
+      <span class="ni-ico">⬡</span>Interface Draft
     </button>
     <button class="ni" data-t="arch">
       <span class="ni-ico">⬡</span>Setup &amp; Architecture
@@ -752,40 +752,38 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         <span class="pill">⚡ No cloud dependency</span>
       </div>
 
-      <p style="margin-bottom:10px;">
-        <i>HAI OS manages AI tasks with the same responsiveness and background processing you expect from your OS.</i>
-      </p>
       <p style="margin-bottom:28px;">
-        Today is the age of too many. Too many apps, too many websites, too much cognitive overhead — HAI OS is one place to help you manage and tie all of it together. It runs background research, learns from your context, surfaces what matters, and stays quiet when it doesn't need to speak. It aims to tell you your big errors before its too late.
+        Today is the age of too many. Too many apps, too many websites, too much cognitive overhead — HAI OS is one place that ties all of it together. It runs background research, learns from your context, surfaces what matters and stays quiet otherwise. Everything runs on your hardware; the cloud is a backup for extra power when you ask for it.
       </p>
-      <div class="g3" style="margin-bottom:30px;">
+      <div class="g2" style="margin-bottom:30px;">
         <div class="card tl">
-          <div class="c-lbl">Core Model</div>
-          <div class="c-title">Nemotron 3 Nano</div>
-          <div class="c-body">Decided 2026-09-04, replacing the Gemma 4 family named here before — neither Gemma build was ever installed. As of 2026-10-24 the install downloads the 4B model (Q4_K_XL, 2.9 GB) and <code>llama-server</code> serves it as <code>hai-local</code> (RULES.md, machine/install/README.md). Qwen3 0.6B is only the optional small plumbing model for the benchmark, and cannot run a coding agent. Small model + right context outperforms a large model without one, especially with memory and search tools.</div>
+          <div class="c-lbl">Brain</div>
+          <div class="c-title">OpenJarvis</div>
+          <div class="c-body">Stanford-built local-first agent framework: model orchestration, System 1 and System 2 routing, an inference gateway. The skeleton everything else in this system hangs on, wrapped rather than rewritten.</div>
         </div>
         <div class="card tl">
-          <div class="c-lbl">LLM Brain</div>
-          <div class="c-title">OpenJarvis</div>
-          <div class="c-body">Stanford-built local-first agent framework. Model orchestration, System 1/2 routing, inference gateway. The skeleton of this system.</div>
+          <div class="c-lbl">Model</div>
+          <div class="c-title">Nemotron 3 Nano</div>
+          <div class="c-body">A 4B model, served on your own hardware by llama.cpp as <code>hai-local</code>. A small model with the right context layer outperforms a large model without one, especially with memory and search tools.</div>
+        </div>
+        <div class="card tl">
+          <div class="c-lbl">Surface</div>
+          <div class="c-title">A cockpit and an avatar</div>
+          <div class="c-body">A browser cockpit of plain HTML and JavaScript, no framework, with an avatar that opens the library. Every panel carries a <code>?</code> page that says what it shows and what is happening behind it.</div>
         </div>
         <div class="card tl">
           <div class="c-lbl">Differentiator</div>
           <div class="c-title">Urgency without a model call</div>
-          <div class="c-body">Notifications are rated by plain code (<code>translate.py</code> in hai-surface) and senses events by a triage score table in hai-senses, so nothing waits on the model to decide what is urgent. The earlier idea of somatic markers (valence vectors with Hebbian learning) is a prototype idea only: nothing in this repository implements it.</div>
+          <div class="c-body">Notifications and incoming events are rated by plain code and a triage table, never by a model call, so nothing waits on the model to decide what is urgent and what can wait for the morning.</div>
         </div>
       </div>
-      <p style="margin-bottom:8px;">
-        Everything runs on your hardware, with cloud as backup for extra power if wanted. The AI backend is <strong>llama.cpp</strong>, wrapping <strong>OpenJarvis</strong> as the LLM brain with a context layer on top: memory, triage of what arrives, multi-channel messaging, voice I/O, and a browser cockpit of plain HTML and JavaScript — no framework, deliberately — carrying an avatar with an SVG face and a Rive body.
-      </p>
       <p style="margin-bottom:28px;">
-        A memory system, an alignment layer and security sound like a lot, and they are not all finished. Memory and the security gates are built and running; alignment so far means the owner's rulebook and persona files (<code>SOUL.md</code>, <code>USER.md</code>), composed into the agents' prompts and checked by evals, not a finished alignment system. The pages below mark what is built, what is armed and what is still a plan. Follow along to see if this makes sense to you.
+        Memory, triage, messaging, voice and the security gates are built and running. Alignment so far is the owner's rulebook and persona files composed into the agents' prompts and checked by evals, not a finished system. Each page marks what is built, what is armed and what is still a plan.
       </p>
 
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="cta" onclick="go('pitch')">The Pitch →</button>
-        <button class="cta ghost" onclick="go('preview')">Demo →</button>
-        <button class="cta ghost" onclick="go('arch')">Quick Start →</button>
+        <button class="cta ghost" onclick="go('preview')">Interface draft →</button>
         <button class="cta ghost" onclick="go('built')">What Runs Today →</button>
         <button class="cta ghost" onclick="go('phil')">Philosophy →</button>
       </div>
@@ -2443,11 +2441,11 @@ hai-doctor</pre>
     </section>
 
     <!-- ══════════════════════════════════════════
-         SECTION 7 · INTERFACE PREVIEW
+         SECTION 7 · INTERFACE DRAFT
     ══════════════════════════════════════════ -->
     <section id="preview" class="section">
       <div style="max-width:680px;margin-bottom:10px;">
-        <div class="sec-lbl">Interface Preview</div>
+        <div class="sec-lbl">Interface draft</div>
         <div class="sec-title">What HAI OS looks like</div>
         <p class="sec-sub">Three modes, assembled dynamically. No nav bar. No app switching. The interface builds itself around&nbsp;what you're doing.</p>
         <p class="sec-sub" style="margin-top:8px;"><strong>These four screens are drawings, not screenshots.</strong> Nothing here is a
