@@ -442,6 +442,13 @@ def test_every_activation_socket_is_stopped_and_never_probed():
                 assert not probed, f"{probed} would start {socket.name}'s backend"
 
 
+def test_star_import_resolves_every_name_in___all__():
+    ns: dict = {}
+    exec("from haictl import *", ns)
+    assert "STOP_ORDER" in ns
+    assert "surface_tmux_at_risk" not in haictl.__all__
+
+
 # ---------------------------------------------------------------------------
 # stop_commands
 

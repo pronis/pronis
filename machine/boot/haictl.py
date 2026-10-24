@@ -18,9 +18,8 @@ the composition up or down through `hai.target` and, for stop, an explicit
 reverse-of-start unit order (see STOP_ORDER) — never a raw `systemctl
 restart hai-surface.service`, which is what forked the tmux server into that
 unit's cgroup and killed six live terminals with it on 2026-09-17
-(memory: surface-restart-killed-the-terminals). `stop` checks that cgroup
-before touching hai-surface.service and leaves it running, loudly, rather
-than repeat that.
+(memory: surface-restart-killed-the-terminals). `stop` says how many terminal
+sessions it is about to close; it does not spare hai-surface.service.
 
 stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
 """
@@ -272,8 +271,8 @@ def cmd_start(
 # it here, and the three senses adapters `After=`/`Requires=` hai-senses.
 # Reversed so nothing's Restart=on-failure races the teardown by finding its
 # dependency already gone. Not a `systemctl stop hai.target`: every unit here
-# is `PartOf=hai.target`, so a target stop would propagate to hai-surface.service
-# too and there would be no way to skip just that one (see surface_tmux_at_risk).
+# is `PartOf=hai.target`, so a target stop would stop them all at once, with no
+# order and no per-unit report.
 # hai-git-sync.timer is deliberately absent: it is not PartOf=hai.target either
 # (its unit says why), so `down` takes the interface down and leaves the
 # checkouts' fifteen-minute sync with Forgejo running.
@@ -450,7 +449,6 @@ __all__ = [
     "scientist_suggestion",
     "start_commands",
     "stop_commands",
-    "surface_tmux_at_risk",
     "systemctl_state",
     "probe_health",
     "wait_healthy",
