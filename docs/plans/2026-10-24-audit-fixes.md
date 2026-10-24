@@ -102,3 +102,49 @@ and several background paths lose work or alerts. The owner asked on
 Each chunk's tests seen failing before and passing after; `./.conductor-check`
 passes once all chunks are in; `hai-gateway` restarted (chunk A runs in it)
 and the units reloaded (chunk C); a status section below lists the commits.
+
+## Status (2026-10-24)
+
+All six chunks landed on `main`, each chunk's tests seen failing before and
+passing after:
+
+- A: `9a5a09f`, `dcc57b5`, `d2bdf41`, `d6253ee`, `1293f09`; doc `3a55837`.
+- B: `ef8157b`, `03d5765`, `7926df5`, `20e9316`.
+- C: `99e9f46`, `2eb2d78`, `e6ecc21`, `7e67df5`, `f2c5399`; `103b839` gives
+  `meeting-inbox` a 3 h timeout (it ran 1226 s at most in `runs.jsonl`, and a
+  backlog runs longer) and the unit `TimeoutStartSec=6h` instead of 2 h.
+- D: `75d8e4e`, `cc71c48`, `56d1bc9`, `c904c79`, `019f455`, `41cb21a`.
+- E: `fb90a0b`, `e2ce743`, `2eb4249`, `1b002dc`, `eb6aadd`; `6511bcd` defangs
+  the event listing in `prospect_event_pick` too.
+- F: `3a7ea7a`.
+
+The first full gate after the chunks ran 1395 passed, 2 failed: both in
+`test_anneal_sync.py`, because anneal-memory 1.0.1 (installed the same day)
+refuses to overwrite an export file. `1a57458` fixes the test helper; the
+job itself exports into a fresh temp directory and was unaffected. Units
+reloaded (`hai-scheduler` shows `TimeoutStartUSec=6h`) and `hai-gateway`
+restarted with no plugin import error in its journal.
+
+## Open
+
+- **Bench of hai-os tasks cannot pass its own gate in the sandbox.**
+  `.conductor-check` names the engine interpreter by an absolute home path,
+  which the sandbox's throwaway HOME hides. Owner's call: bind that path
+  read-only, or grade hai-os another way. `bench-slice` is disabled meanwhile.
+- **Egress allowlist is nominal.** `sandbox.py` takes an allowlist but nothing
+  filters by host; a sandboxed grade has the open network. What holds is the
+  restricted mounts and a token-free environment. Files inside a mounted
+  sibling (other than `.env*`) stay readable.
+- **Git clean filters.** A candidate that writes `filter.<x>.clean` into its
+  copy's `.git/config` plus a `.gitattributes` still runs code on the host's
+  `git add` in bench grading. The coding lane avoids it while the agent cannot
+  write the main checkout's `.git`.
+- **Sidecars, same defects:** hai-context `memory/sections.py` leaks past an
+  unclosed fence; hai-research `_check_public` admits 100.64.0.0/10; hai-surface
+  `jobs.py` Stop signals only the pid.
+- **Smaller:** `notify.notice` holds its lock while sending (up to about 13 s);
+  `omp_hook.js`'s closing pane call is uncapped (worst case about 27 s, under
+  omp's 30 s); the non-watched `subprocess.run` fallback in `run_claude` and
+  `run_step` kills only the child; the `code` tool files no proposal;
+  `git_sync`'s clash pre-check still reports a peer's present edit as critical;
+  uv's Python download from GitHub fails inside the bench sandbox.
