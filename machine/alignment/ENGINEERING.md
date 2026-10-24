@@ -22,4 +22,5 @@ grades code, and both sections to the planner.
 - A defect the owner reported gets a test on the real path that fails before the fix.
 - Done is seen, not predicted: the gate passes, the unit serving the change is restarted, and what the owner sees is looked at on the running system.
 - A step a person must run is documented in the same change.
+- What a person sees is explained in the same change: the panel's `?` page (`docs/*.md`, named in `library.py`), and `docs/HAI-OS.html` for a new system. A change its page does not describe is not done.
 - The intent outlives the code: why goes in the commit or `DECISIONS.md`.

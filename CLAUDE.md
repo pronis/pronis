@@ -24,7 +24,8 @@ when you read a file there.
 - With the anneal MCP connected: `recall` before an architectural decision, `record` as you go, one wrap per session.
 - Agreed-but-unbuilt work goes in the plan doc of the area it serves (e.g. `hai-texting/docs/MESSAGING.md`), never in anneal or the scratchpad.
 - The composition's anneal store is written only through `HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`; never open either anneal store from a second process.
-- Every major system gets a clear document shown in the interface, as dreaming and coding already have.
+- Every major system gets a clear document shown in the interface, as dreaming and coding already have; a change to what a panel or page shows updates that document in the same change.
+- Before a context ends, re-read this section and act on each line for what the context learned; the `rules/anneal-end.md` nudge says so, and a silent ending gets no nudge.
 
 ## Git
 
