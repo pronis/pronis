@@ -50,7 +50,9 @@ full title.
   setup banner sends you here when the machine is not fully set up.
 - **shell** is a plain login shell. It appears only when the cockpit's server
   was started with `HAI_TERMINAL_SHELL=1`, because a shell runs every command
-  the moment it arrives, with nothing asking you first.
+  the moment it arrives, with nothing asking you first. The same rule applies
+  to a custom launcher: `bash` or `zsh` on its own is refused without that
+  variable, while `sh -c '...'` with a fixed command is fine.
 
 The second row picks the directory the next launcher starts in: the current
 path, a button to go up, and one button per folder below it. It cannot leave
