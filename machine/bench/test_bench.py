@@ -765,20 +765,28 @@ def test_a_leg_that_fails_alone_too_fails_the_grade_behind_a_baselined_test(tmp_
     assert "FAIL: cockpit" in out[-1]
 
 
+def _readable(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return b""
+
+
 def test_a_gate_that_hangs_is_killed_with_what_it_started_and_fails_the_grade(tmp_path, monkeypatch):
     """hai-surface's music check once deadlocked under the gate's load and held
     its gate for hours. The sleeper is a grandchild holding the gate's pipes."""
     monkeypatch.setattr(bench_run, "CHECK_TIMEOUT", 2)
-    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nsh -c 'echo $$ > ../sleeper; exec sleep 600' &\nwait\n")
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nsleep 601.37 &\nwait\n")
     copy = _solved(_copy(repo, start, tmp_path))
     out: list[str] = []
     began = time.monotonic()
     assert bench_run.score(copy, golden, repo, gate_output=out) == (False, "fail-to-pass", None)
     assert time.monotonic() - began < 30
     assert "killed: still running after 2 s" in out[-1]
-    sleeper = int((tmp_path / "sleeper").read_text())
     time.sleep(0.2)
-    assert not Path(f"/proc/{sleeper}").exists() or "Z" in Path(f"/proc/{sleeper}/stat").read_text().split()[2]
+    # The gate's pid namespace hides its pid from here, so the sleeper is found by its argv.
+    alive = [p for p in Path("/proc").glob("[0-9]*/cmdline") if _readable(p).startswith(b"sleep\x00601.37")]
+    assert not alive
 
 
 def test_the_gate_sees_the_sources_ignored_state_but_not_its_venv(tmp_path):
@@ -916,14 +924,14 @@ def test_a_candidate_failing_the_golden_tests_never_waits_for_the_gate(tmp_path)
 
 
 def test_golden_tests_run_first_leave_the_gate_a_clean_tree(tmp_path):
-    mark = tmp_path / "gate-ran"
+    mark = tmp_path / "copy" / ".git" / "gate-ran"  # inside the copy (the only writable mount), where status cannot see it
     repo, start, golden = _mini_repo(tmp_path, gate=_marking_gate(mark))
     assert bench_run.score(_solved(_copy(repo, start, tmp_path)), golden, repo) == (True, "fail-to-pass", [])
     assert mark.exists()
 
 
 def test_a_repo_whose_gate_builds_a_venv_runs_the_gate_first(tmp_path):
-    mark = tmp_path / "gate-ran"
+    mark = tmp_path / "copy" / ".git" / "gate-ran"
     repo, start, golden = _mini_repo(tmp_path, gate=_marking_gate(mark))
     copy = _copy(repo, start, tmp_path)
     (copy / "pyproject.toml").write_text("[project]\nname = 'mini'\n")

@@ -24,6 +24,27 @@ def home(tmp_path_factory, monkeypatch):
     return real
 
 
+def test_the_gate_sees_no_token_and_cannot_write_the_real_home(tmp_path, home):
+    gate = f"#!/bin/sh\necho token=[$HAI_TOKEN]\necho gate-ran\necho x > {home}/pwned\necho x > ../outside\necho gate-ran\nexit 1\n"
+    repo, start, golden = _mini_repo(tmp_path, gate=gate, golden_tests=False)
+    copy = _copy(repo, start, tmp_path)
+    out: list[str] = []
+    assert bench_run.score(copy, golden, repo, gate_output=out)[0] is False
+    assert "gate-ran" in out[-1], out
+    assert SECRET not in out[-1] and "HAI_TOKEN" not in out[-1]
+    assert not (home / "pwned").exists()
+    assert not (tmp_path / "outside").exists()
+
+
+def test_the_golden_tests_see_no_token(tmp_path, home):
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
+    copy = _copy(repo, start, tmp_path)
+    (copy / "calc.py").write_text(
+        "import os\n\n\ndef f():\n    return 0 if os.environ.get('HAI_TOKEN') else 1\n"
+    )
+    assert bench_run.score(copy, golden, repo)[:2] == (True, "fail-to-pass")
+
+
 def test_a_planted_fsmonitor_and_hook_never_run_on_the_host(tmp_path):
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
     copy = _solved(_copy(repo, start, tmp_path))

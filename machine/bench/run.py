@@ -27,7 +27,7 @@ from pathlib import Path
 
 from candidate import Candidate, StubCandidate
 from reconstruct import Reconstructed, is_golden_test, reconstruct_task, reconstruct_turn, safe_tracking_path, turns
-from sandbox import SandboxRefused, run_group
+from sandbox import SandboxRefused, bwrap_run, denied_root
 
 RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
@@ -41,6 +41,14 @@ CHECK_TIMEOUT = 3600
 GIT_ID = ["-c", "user.name=hai-bench", "-c", "user.email=bench@localhost"]
 # Host git runs over a `.git` the candidate wrote: its fsmonitor and hooks would run as him.
 GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+# What `uv sync` in a gate contacts: the index and its file host. sandbox.py hands this list to
+# the child but enforces nothing by host (its docstring): what holds is the mount set and an
+# environment with no token in it.
+EGRESS = ("pypi.org", "files.pythonhosted.org")
+# Where the sandbox finds `uv`, which lives under the owner's home on both boxes.
+SANDBOX_BIN = "/opt/hai-bin"
+# Gate inputs a copied-in link may name: a sibling is bound only if one of these mentions it.
+_MANIFESTS = (GATE, "uv.lock", "pyproject.toml")
 # v1 wrote {model, task_type, repo, turn_id, resolved, fidelity, cost_usd, turns, ts}.
 # v2 adds the observables that rank passing variants instead of just gating them.
 SCHEMA = 2
@@ -52,14 +60,69 @@ def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     )
 
 
-def _check(argv: list[str], cwd: Path, env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
-    """A gate or test run, killed with everything it started after `CHECK_TIMEOUT`;
-    a killed run fails, its output ending in why."""
+def _link_targets(copy: Path) -> list[Path]:
+    """The host paths the copy's links name that the gate may read: `_link_ignored`'s links
+    inside it, and the siblings `_link_siblings` put beside it that a manifest mentions (the
+    rest of the owner's checkouts stay unmounted). An `.env*` file is never one of them."""
+    manifests = "".join((copy / m).read_text(errors="replace") for m in _MANIFESTS if (copy / m).is_file())
+    links = [(e, True) for e in copy.parent.iterdir() if e.is_symlink()]
+    for root, dirs, files in os.walk(copy):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        links += [(Path(root, n), False) for n in (*dirs, *files) if Path(root, n).is_symlink()]
+    found = []
+    for link, sibling in links:
+        target = link.resolve()
+        if not target.exists() or target.name.startswith(".env") or copy in (target, *target.parents):
+            continue
+        if (sibling and link.name not in manifests) or denied_root(target):
+            continue
+        found.append(target)
+    return found
+
+
+def _interpreter_roots(exe: str) -> list[Path]:
+    """The trees outside `/usr` a program needs to start: a venv's own, and the
+    interpreter it points at (a uv-managed python lives under the owner's home)."""
+    path = Path(exe)
+    if not path.is_absolute():
+        return []
+    roots = [path.parent.parent, Path(os.path.realpath(path)).parent.parent]
+    if path.is_symlink():
+        # uv names its pythons through a symlinked directory (`cpython-3.12-…`): a link can
+        # not be mounted, so the directory holding it and its target is.
+        hop = Path(os.path.normpath(path.parent / os.readlink(path)))
+        roots += [a.parent for a in hop.parents if a.is_symlink()]
+    return [r for r in dict.fromkeys(roots) if not r.is_relative_to("/usr")]
+
+
+def _check(
+    argv: list[str],
+    cwd: Path,
+    env: Mapping[str, str] | None = None,
+    *,
+    egress: tuple[str, ...] = (),
+    timeout: int | None = None,
+) -> subprocess.CompletedProcess:
+    """A gate or test run over code the candidate wrote, in `sandbox.py`: the copy writable
+    at its own path (the gate finds itself by directory name), what it links to read-only,
+    and only `env` beside PATH and a tmpfs HOME — no token. Killed with everything it started
+    after `CHECK_TIMEOUT`; a killed run fails, its output ending in why."""
+    copy = Path(cwd).resolve()
+    timeout = timeout or CHECK_TIMEOUT
+    # Normalised, as only the venv's own tree is mounted: a `..` in it would not resolve.
+    argv = [os.path.normpath(argv[0]) if os.path.isabs(argv[0]) else argv[0], *argv[1:]]
+    binds = [copy.parent, *_link_targets(copy), *(r for a in argv[:1] for r in _interpreter_roots(a))]
+    ro = [(b, str(b)) for b in dict.fromkeys(b for b in binds if copy not in b.parents)]
+    uv = shutil.which("uv")
+    if uv:
+        ro.append((Path(uv).resolve(), f"{SANDBOX_BIN}/uv"))
+    sandbox_env = {"PATH": f"{SANDBOX_BIN}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "/tmp", **(env or {})}
+    inside = ["/bin/sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", str(copy), *argv]
     try:
-        return run_group(argv, CHECK_TIMEOUT, cwd=cwd, env=env)
+        return bwrap_run(inside, copy, egress, env=sandbox_env, ro_binds=ro, rw_binds=[(copy, str(copy))], timeout=timeout)
     except subprocess.TimeoutExpired as hung:
         return subprocess.CompletedProcess(
-            argv, -9, hung.stdout or "", f"{hung.stderr or ''}\nkilled: still running after {CHECK_TIMEOUT} s\n")
+            argv, -9, hung.stdout or "", f"{hung.stderr or ''}\nkilled: still running after {timeout} s\n")
 
 
 def checkout(
@@ -174,7 +237,7 @@ def score(
         if not passed:
             return False, grader, None
     if gate.is_file():
-        done = _check([str(gate)], repo_copy)
+        done = _check([str(gate)], repo_copy, egress=EGRESS)
         if done.returncode != 0:
             failing = _failed_tests(done.stdout + done.stderr)
             if gate_output is not None:
@@ -216,9 +279,9 @@ def _golden_tests_pass(
     venvs = [repo_copy / ".venv/bin/python"] + ([Path(source) / ".venv/bin/python"] if source else [])
     python = next((str(v) for v in venvs if v.exists()), sys.executable)
     # No bytecode or cache left behind for `tree_dirty` or a dirty-tree gate to see.
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env = {"PYTHONDONTWRITEBYTECODE": "1"}
     if (repo_copy / "src").is_dir():
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo_copy / "src"), env.get("PYTHONPATH")]))
+        env["PYTHONPATH"] = str(repo_copy / "src")
     deselect = [arg for nodeid in skip if nodeid.split("::")[0] in tests for arg in ("--deselect", nodeid)]
     done = _check([python, "-m", "pytest", "-q", "-p", "no:cacheprovider", *deselect, *tests], repo_copy, env)
     _git(repo_copy, "reset", "--quiet", "HEAD", "--", *tests, check=False)
@@ -275,7 +338,7 @@ def _legs_pass_alone(gate: Path, repo_copy: Path, legs: list[str], gate_output: 
     even where the python leg's named failures are all baselined. The gate's own
     dirty-tree check never ran (it stops at a failed leg), so it is checked here."""
     for leg in legs:
-        done = _check([str(gate), leg], repo_copy)
+        done = _check([str(gate), leg], repo_copy, egress=EGRESS)
         if done.returncode != 0:
             if gate_output is not None:
                 gate_output.append((done.stdout + done.stderr)[-GATE_TAIL:])
