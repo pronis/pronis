@@ -1737,3 +1737,18 @@ def test_host_git_refuses_a_worktree_whose_git_pointer_the_agent_rewrote(tmp_pat
     (wt.path / ".git").write_text(f"gitdir: {tmp_path}/elsewhere\n")
     with pytest.raises(coder.CoderError, match="pointer"):
         coder.git(wt.path, "status")
+
+
+def test_the_cli_says_no_judge_is_wired_only_when_no_judge_was_not_asked_for(tmp_path: Path, monkeypatch, capsys) -> None:
+    seen: list = []
+
+    def fake_levels(plan, **kw):
+        seen.append(kw["ask"])
+        return coder.LaneResult()
+
+    monkeypatch.setattr(coder, "run_levels", fake_levels)
+    coder.main(["one", "--cwd", str(tmp_path), "--session-dir", str(tmp_path)])
+    assert "no judge model is wired" in capsys.readouterr().err
+    coder.main(["one", "--no-judge", "--cwd", str(tmp_path), "--session-dir", str(tmp_path)])
+    assert capsys.readouterr().err == ""
+    assert seen == [None, None]

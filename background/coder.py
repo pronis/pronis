@@ -2628,18 +2628,15 @@ def main(argv: list[str] | None = None) -> int:
     if not args.level:
         parser.error("give levels to run, or --goal / --goal-file to orchestrate")
 
-    if args.no_judge:
-        ask = None
-    else:
+    if not args.no_judge:
         print("no judge model is wired into this CLI yet; running with --no-judge", file=sys.stderr)
-        ask = None
 
     try:
         result = run_levels(
             args.level,
             session_dir=args.session_dir,
             cwd=args.cwd,
-            ask=ask,
+            ask=None,
             max_time_s=args.max_time,
         )
     except CoderError as err:
