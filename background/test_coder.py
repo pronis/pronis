@@ -1704,3 +1704,36 @@ def test_a_check_that_hangs_is_killed_whole(tmp_path: Path, monkeypatch) -> None
     result = coder.run_check([sys.executable, "-c", "import time; time.sleep(60)"], root)
     assert (result.ok, result.exit_code) == (False, 124)
     assert time.monotonic() - started < 15
+
+
+# --- host git over a tree the agent wrote ---------------------------------------
+
+
+def test_host_git_does_not_run_an_fsmonitor_the_agent_planted(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    marker = tmp_path / "ran"
+    hook = tmp_path / "fsmon.sh"
+    hook.write_text(f"#!/bin/sh\ntouch {marker}\n")
+    hook.chmod(0o755)
+    subprocess.run(["git", "-C", str(root), "config", "core.fsmonitor", str(hook)], check=True)
+    coder.git(root, "status")
+    assert not marker.exists(), "host git ran the agent's core.fsmonitor"
+
+
+def test_host_git_does_not_run_a_hook_the_agent_planted(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    marker = tmp_path / "hooked"
+    hook = root / ".git" / "hooks" / "pre-commit"
+    hook.write_text(f"#!/bin/sh\ntouch {marker}\n")
+    hook.chmod(0o755)
+    coder.commit(root, "second")
+    assert not marker.exists(), "host git ran the agent's pre-commit hook"
+
+
+def test_host_git_refuses_a_worktree_whose_git_pointer_the_agent_rewrote(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    wt = coder.add_worktree(root, tmp_path / "run")
+    coder.git(wt.path, "status")
+    (wt.path / ".git").write_text(f"gitdir: {tmp_path}/elsewhere\n")
+    with pytest.raises(coder.CoderError, match="pointer"):
+        coder.git(wt.path, "status")

@@ -1534,9 +1534,23 @@ def step_dict(step: StepResult) -> dict:
 # --- the repository ----------------------------------------------------------------
 
 
+#: A run's worktree -> the `.git` pointer file it was created with. An agent can rewrite
+#: it to aim host git at a repository (and config) of its choosing.
+_POINTERS: dict[Path, str] = {}
+
+
+def _check_pointer(repo: Path) -> None:
+    key = Path(repo).resolve()
+    if key in _POINTERS and (key / ".git").read_text(encoding="utf-8", errors="replace") != _POINTERS[key]:
+        raise CoderError(f"the .git pointer of {repo} changed since the run's worktree was made; not running git over it")
+
+
 def git(repo: Path, *args: str) -> str:
+    _check_pointer(repo)
+    # Over a tree an agent wrote, host git must not run its fsmonitor or hooks.
     proc = subprocess.run(
-        ["git", "-C", str(repo), "-c", "user.name=hai-coder", "-c", "user.email=coder@hai.invalid",
+        ["git", "-C", str(repo), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+         "-c", "user.name=hai-coder", "-c", "user.email=coder@hai.invalid",
          "-c", "commit.gpgsign=false", *args],
         capture_output=True,
         text=True,
@@ -2424,6 +2438,39 @@ GOAL_RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs"
 BRANCH_PREFIX = "hai-coder/"
 
 
+@dataclass(frozen=True)
+class Worktree:
+    run_dir: Path
+    top: Path
+    base_branch: str
+    base: str
+    branch: str
+    path: Path
+
+
+def add_worktree(repo: Path, run_dir: Path) -> Worktree:
+    """A worktree of `repo`'s HEAD on `hai-coder/<run dir name>`, at `run_dir/repo`."""
+    run_dir.mkdir(parents=True)
+    top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
+    base_branch = git(top, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    base = git(top, "rev-parse", "HEAD").strip()
+    branch, work = BRANCH_PREFIX + run_dir.name, run_dir / "repo"
+    git(top, "worktree", "add", "-q", "-b", branch, str(work), base)
+    _POINTERS[work.resolve()] = (work / ".git").read_text(encoding="utf-8")
+    return Worktree(run_dir, top, base_branch, base, branch, work)
+
+
+def remove_worktree(wt: Worktree) -> str | None:
+    """Drop the worktree; the branch it made, or None when it changed no file (the lane
+    can leave an empty commit) and went too."""
+    _POINTERS.pop(wt.path.resolve(), None)
+    git(wt.top, "worktree", "remove", "--force", str(wt.path))
+    if not git(wt.top, "diff", "--name-only", wt.base, wt.branch).strip():
+        git(wt.top, "branch", "-q", "-D", wt.branch)
+        return None
+    return wt.branch
+
+
 def run_goal(
     goal: str,
     repo: Path,
@@ -2442,22 +2489,13 @@ def run_goal(
     uncommitted work in `repo` is neither taken along nor touched. The worktree is
     removed at the end and the branch kept for the owner to merge, unless it changes
     no file (the lane can leave an empty commit), in which case it goes too."""
-    stamp = f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
-    run_dir = (runs or GOAL_RUNS) / stamp
-    run_dir.mkdir(parents=True)
-    top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
-    base_branch = git(top, "rev-parse", "--abbrev-ref", "HEAD").strip()
-    base = git(top, "rev-parse", "HEAD").strip()
-    branch, work = BRANCH_PREFIX + stamp, run_dir / "repo"
-    git(top, "worktree", "add", "-q", "-b", branch, str(work), base)
+    wt = add_worktree(repo, (runs or GOAL_RUNS) / f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}")
+    run_dir, top, base_branch = wt.run_dir, wt.top, wt.base_branch
     try:
-        outcome = orchestrate(goal, cwd=work, session_dir=run_dir / "sessions", catalogue=catalogue,
+        outcome = orchestrate(goal, cwd=wt.path, session_dir=run_dir / "sessions", catalogue=catalogue,
                               check=check, max_time_s=max_time_s, runner=runner)
     finally:
-        git(top, "worktree", "remove", "--force", str(work))
-        if not git(top, "diff", "--name-only", base, branch).strip():
-            git(top, "branch", "-q", "-D", branch)
-            branch = None
+        branch = remove_worktree(wt)
     out = {**outcome.as_dict(), "goal": goal, "repo": str(top), "branch": branch, "run_dir": str(run_dir),
            "planner": catalogue.planner, "coder": catalogue.pinned}
     if branch:
