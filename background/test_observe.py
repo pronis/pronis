@@ -643,7 +643,12 @@ def test_the_memoryfield_count_includes_the_shared_checkout(tmp_path):
     (shared / ".git").mkdir(parents=True)
     (shared / "pages").mkdir()
     (shared / "pages" / "learned-00000002.md").write_text("---\n---\n")
+    # Generated pages sit in category folders (skills/, code/...); the index walks them all.
+    (root / "pages" / "skills" / "hai-dev").mkdir(parents=True)
+    (root / "pages" / "skills" / "hai-dev" / "skill-00000003.md").write_text("---\n---\n")
+    (shared / "pages" / "measurements").mkdir()
+    (shared / "pages" / "measurements" / "learned-00000004.md").write_text("---\n---\n")
 
     data, _ = run(tmp_path, HAI_MEMORYFIELD_ROOT=str(root), HAI_MEMORYFIELD_SHARED_ROOT=str(shared))
     tiers = {t["tier"]: t for t in data["memory"]["tiers"]}
-    assert tiers["memoryfield"]["count"] == 2
+    assert tiers["memoryfield"]["count"] == 4

@@ -297,7 +297,8 @@ def memory() -> dict:
             "holds": "pages the agent writes for itself, recalled semantically; the index is disposable",
             "store": field_root or "unset",
             "count": (
-                len({p.name for d in (pages, shared_pages) if d and d.is_dir() for p in d.glob("*.md")})
+                # rglob by stem, as hai-context's memoryfield.py walks its pages: they sit in category folders.
+                len({p.stem for d in (pages, shared_pages) if d and d.is_dir() for p in d.rglob("*.md")})
                 if pages and pages.is_dir() else None
             ),
             "unit": "pages",
