@@ -67,6 +67,25 @@ def test_installed_detection(home):
     assert next(r for r in companions.read() if r["id"] == "tailscale")["needs_sudo"] is True
 
 
+def test_activitywatch_detected_by_its_aw_sync(home):
+    # A box running the bundled awatcher has aw-sync but no aw-qt.
+    (home / "activitywatch/aw-server-rust").mkdir(parents=True)
+    (home / "activitywatch/aw-server-rust/aw-sync").write_text("")
+    assert next(r for r in companions.read() if r["id"] == "activitywatch")["installed"] is True
+
+
+def test_command_picks_the_package_manager_on_path(home, monkeypatch):
+    row = {"command": {"apt": "sudo apt install x", "pacman": "yay -S x"}}
+    monkeypatch.setattr(companions.shutil, "which", lambda c: "/usr/bin/pacman" if c == "pacman" else None)
+    assert companions.command(row) == "yay -S x"
+    monkeypatch.setattr(companions.shutil, "which", lambda c: None)
+    assert companions.command(row) == "sudo apt install x"
+    assert companions.command({"command": "plain"}) == "plain"
+    companions.choose("sunshine")
+    monkeypatch.setattr(companions.shutil, "which", lambda c: "/usr/bin/pacman" if c == "pacman" else None)
+    assert [l for l in companions.plan() if l.startswith("cmd")] == ["cmd\tsunshine\tyay -S sunshine"]
+
+
 def test_plan_lists_only_ticked(home):
     assert companions.plan() == []
     companions.choose("syncthing,tailscale")

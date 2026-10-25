@@ -13,6 +13,7 @@ The table below is the only place a pin or a sudo command is written; `companion
 reads it back through `plan`. Each row carries EITHER a `release` (what to download
 and where it unpacks under $HOME, no sudo) OR a `command` (printed for the owner to
 run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs).
+A `command` may be a {package manager: command} map; the first manager on the PATH wins.
 `HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
 table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
 
@@ -40,7 +41,8 @@ TABLE: list[dict] = [
         "label": "ActivityWatch",
         "why": "Window and away-from-keyboard history the engine reads; its aw-sync shares it between boxes (D.93).",
         "version": "0.14.1",
-        "detect": ["activitywatch/aw-qt"],
+        # aw-sync is what hai-aw-sync.service runs; a box serving :5600 from a bundled awatcher has it without aw-qt.
+        "detect": ["activitywatch/aw-qt", "activitywatch/aw-server-rust/aw-sync"],
         # One pin on every box, so aw-sync writes the same folder layout everywhere.
         "release": [
             {
@@ -96,9 +98,12 @@ TABLE: list[dict] = [
         "why": "Streams this desktop to another device.",
         "version": "2026.516.143833",
         "detect": ["which:sunshine"],
-        # Needs the uinput udev rule the .deb installs, so it stays a printed command.
-        "command": "# download the .deb for your distro from https://github.com/LizardByte/Sunshine/releases\n"
-        "sudo apt install ./sunshine-*.deb",
+        # Needs the uinput udev rule its package installs, so it stays a printed command.
+        "command": {
+            "apt": "# download the .deb for your distro from https://github.com/LizardByte/Sunshine/releases\n"
+            "sudo apt install ./sunshine-*.deb",
+            "pacman": "yay -S sunshine",
+        },
     },
     {
         "id": "tailscale",
@@ -170,6 +175,14 @@ def installed(row: dict) -> bool:
     return False
 
 
+def command(row: dict) -> str:
+    """The row's printed command; a {manager: command} row picks the first manager on the PATH."""
+    cmd = row.get("command", "")
+    if isinstance(cmd, str):
+        return cmd
+    return next((c for m, c in cmd.items() if shutil.which(m)), next(iter(cmd.values())))
+
+
 def read() -> list[dict]:
     ticked = chosen()
     return [
@@ -223,7 +236,7 @@ def plan() -> list[str]:
             url = mirror.rstrip("/") + a["url"][len(GITHUB):] if mirror and a["url"].startswith(GITHUB) else a["url"]
             out.append("\t".join(["asset", r["id"], url, a["sha256"], a["dest"], a["unpack"],
                                   str(a.get("strip", 0)), " ".join(a.get("members", [])) or "-"]))
-        for line in r.get("command", "").splitlines():
+        for line in command(r).splitlines():
             out.append("\t".join(["cmd", r["id"], line]))
     return out
 
