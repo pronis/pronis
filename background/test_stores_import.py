@@ -130,6 +130,21 @@ def test_a_continued_session_carries_its_newer_last_activity(tmp_path):
         ("s1", 50.0), ("s2", 9.0)]
 
 
+def test_a_tombstoned_chunk_crosses_and_a_live_one_never_revives_it(tmp_path):
+    """A deletion crosses as `deleted_at`, which the engine's search already skips;
+    a hard DELETE could not, since the other box's dump would bring the row back."""
+    a, stores = _box(tmp_path, "a")
+    b, _ = _box(tmp_path, "b")
+    schema = "create table knowledge_chunks (id text primary key, content text, deleted_at real);"
+    _sql(a / "knowledge.db", schema + "insert into knowledge_chunks values ('dup', 'x', 70.0), ('kept', 'y', null);")
+    _sql(b / "knowledge.db", schema + "insert into knowledge_chunks values ('dup', 'x', null), ('kept', 'y', 80.0);")
+    _publish(a, stores, "boxa")
+    proc = _run("stores_import.py", b, stores)
+    assert proc.returncode == 0, proc.stderr
+    assert _q(b / "knowledge.db", "select id, deleted_at from knowledge_chunks order by 1") == [
+        ("dup", 70.0), ("kept", 80.0)]
+
+
 def test_sessions_round_trip_reassigns_ids_and_is_idempotent(tmp_path):
     a, stores = _box(tmp_path, "a")
     b, _ = _box(tmp_path, "b")

@@ -18,8 +18,9 @@ The write goes beside the running engine: SQLite's own locking makes it safe
 and `busy_timeout` waits out the engine's write lock. A target db that does
 not exist yet is skipped, since the engine creates its stores on first use.
 Facts append under the engine's `memory_facts.jsonl.lock` flock, matched on
-`(text, created_at)`. A deletion does not cross: the other box's dump brings
-the row back.
+`(text, created_at)`. A hard deletion does not cross: the other box's dump
+brings the row back. A knowledge chunk is deleted by tombstoning it instead
+(`stores.py forget <doc_id>`), and the tombstone crosses.
 
 Run it: `background/stores_import.py`.
 """
@@ -46,8 +47,10 @@ MATCH = {
 }
 #: Rows that change after they first cross: (key, column) whose larger value wins,
 #: so a session continued on the other box does not keep its first-seen time
-#: (the engine picks and expires sessions by `last_activity`).
-NEWER = {"sessions": ("session_id", "last_activity")}
+#: (the engine picks and expires sessions by `last_activity`). A knowledge chunk's
+#: `deleted_at` is how a deletion crosses: the engine's search skips a tombstoned row,
+#: and a hard DELETE would come back with the other box's next dump.
+NEWER = {"sessions": ("session_id", "last_activity"), "knowledge_chunks": ("id", "deleted_at")}
 #: documents_fts is a standalone FTS5 table (no triggers), so rows are fed to it
 #: here; knowledge_fts has triggers and needs nothing. The engine joins it to
 #: `documents` on rowid, so each entry takes its document's rowid.

@@ -136,12 +136,12 @@ def doctor() -> dict:
 def knowledge() -> dict:
     """The KnowledgeStore: how much the system has read, and where it came from."""
     db = OPENJARVIS_HOME / "knowledge.db"
-    total = _rows(db, "select count(*) from knowledge_chunks")[0][0]
+    total = _rows(db, "select count(*) from knowledge_chunks where deleted_at is null")[0][0]
     by_source = [
         {"source": s, "chunks": n}
         for s, n in _rows(
             db,
-            "select source, count(*) from knowledge_chunks group by 1 order by 2 desc limit 12",
+            "select source, count(*) from knowledge_chunks where deleted_at is null group by 1 order by 2 desc limit 12",
         )
     ]
     recent = [
@@ -149,7 +149,7 @@ def knowledge() -> dict:
         for t, s, ts in _rows(
             db,
             "select title, source, timestamp from knowledge_chunks "
-            "order by created_at desc limit 8",
+            "where deleted_at is null order by created_at desc limit 8",
         )
     ]
     # The fact ledger is a second, much smaller store of the same kind — what
@@ -266,7 +266,8 @@ def memory() -> dict:
             "holds": "text somebody else wrote, kept with where it came from and never injected whole",
             "store": str(OPENJARVIS_HOME / "knowledge.db"),
             "count": _count(
-                OPENJARVIS_HOME / "knowledge.db", "select count(*) from knowledge_chunks"
+                OPENJARVIS_HOME / "knowledge.db",
+                "select count(*) from knowledge_chunks where deleted_at is null"
             ),
             "unit": "chunks",
             "wired": True,

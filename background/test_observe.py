@@ -652,3 +652,23 @@ def test_the_memoryfield_count_includes_the_shared_checkout(tmp_path):
     data, _ = run(tmp_path, HAI_MEMORYFIELD_ROOT=str(root), HAI_MEMORYFIELD_SHARED_ROOT=str(shared))
     tiers = {t["tier"]: t for t in data["memory"]["tiers"]}
     assert tiers["memoryfield"]["count"] == 4
+
+
+def test_a_tombstoned_chunk_is_not_counted(tmp_path):
+    """`stores.py forget` tombstones rather than deletes; the tiles count what search can still find."""
+    db = tmp_path / "home/.openjarvis/knowledge.db"
+    db.parent.mkdir(parents=True)
+    con = sqlite3.connect(db)
+    con.execute("create table knowledge_chunks (id text, source text, title text, timestamp text,"
+                " created_at real, deleted_at real)")
+    con.executemany("insert into knowledge_chunks values (?, ?, ?, '', 1.0, ?)",
+                    [("a", "upload", "kept", None), ("b", "upload", "gone", 9.0)])
+    con.commit()
+    con.close()
+
+    data, _ = run(tmp_path)
+    tiers = {t["tier"]: t for t in data["memory"]["tiers"]}
+    assert tiers["knowledge"]["count"] == 1
+    assert data["knowledge"]["chunks"] == 1
+    assert data["knowledge"]["by_source"] == [{"source": "upload", "chunks": 1}]
+    assert [r["title"] for r in data["knowledge"]["recent"]] == ["kept"]

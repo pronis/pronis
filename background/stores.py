@@ -29,7 +29,8 @@ bulk of the file.
 
 stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 
-Run it: `background/stores.py`.
+Run it: `background/stores.py`. Delete a knowledge document on both boxes:
+`background/stores.py forget <doc_id>` (a tombstone, which the import carries).
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from __future__ import annotations
 import fcntl
 import os
 import sqlite3
+import time
 import sys
 from pathlib import Path
 
@@ -117,7 +119,30 @@ def _write(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
+def forget(doc_id: str) -> int:
+    """Tombstone one knowledge document: the engine's search skips a row whose
+    `deleted_at` is set, and the dump carries it, so the other box's import
+    tombstones it too. A hard DELETE would come back with that box's next dump."""
+    con = sqlite3.connect(STORES["knowledge"][0], timeout=10)
+    try:
+        cur = con.execute(
+            "UPDATE knowledge_chunks SET deleted_at = ? WHERE doc_id = ? AND deleted_at IS NULL",
+            (time.time(), doc_id),
+        )
+        con.commit()
+        return cur.rowcount
+    finally:
+        con.close()
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["forget"]:
+        if len(argv) != 2:
+            print("usage: stores.py forget <doc_id>", file=sys.stderr)
+            return 2
+        n = forget(argv[1])
+        print(f"stores: tombstoned {n} chunks of {argv[1]}")
+        return 0 if n else 1
     host = os.uname().nodename
     wrote = []
     for name, (db, tables) in STORES.items():

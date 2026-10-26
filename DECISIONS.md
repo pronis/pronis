@@ -5033,3 +5033,31 @@ owner's own boxes no longer agree on job switches unless he sets them twice.
 
 **Who:** the owner, 2026-10-24: "can you handle the job switches per machine? it
 shouldn't conflict right lol it's def for different ppl".
+
+## D.96 — A knowledge deletion crosses boxes as a tombstone
+
+**Context.** D.36's import adds the other box's knowledge rows with `INSERT OR
+IGNORE` and never removes one, so a deleted chunk came back with the other
+box's next dump. That left no way to remove the duplicate `signal.txt` upload
+(two copies of the same 66 chunks, on both boxes).
+
+**Decision.** A knowledge document is deleted by setting `deleted_at` on its
+chunks (`background/stores.py forget <doc_id>`). The engine's search already
+skips a tombstoned row (`store.py`, `hybrid_search.py`). The dump carries the
+column. The import takes a newer `deleted_at` onto a row it already has
+(`NEWER`, the rule sessions use for `last_activity`), and a null one never
+revives it. The observe tiles count live rows only.
+
+**Rejected.** Making the engine's own `delete`/`delete_by_source` tombstone:
+that changes a fork-wide behaviour every connector's resync relies on (it
+deletes and rewrites changed documents) for one hai-os concern. Deleting on
+both boxes by hand: the other box is often offline, and the order of the two
+imports decides whether it sticks.
+
+**Tradeoff.** Tombstones are never purged, so a deleted document keeps its
+rows on disk. The engine's own hard deletes (connector disconnect, resync) do
+not cross: rows that one box re-derives from shared files and then
+re-imports from the other box come back as duplicates. That is why
+`system_map.py index` is not re-run here yet.
+
+**Who:** the owner, 2026-10-26: "sure use the deleted fonctionality like you're saying".

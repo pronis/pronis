@@ -13,10 +13,10 @@ from pathlib import Path
 STORES = Path(__file__).resolve().parent / "stores.py"
 
 
-def run(tmp: Path, **env: str) -> subprocess.CompletedProcess:
+def run(tmp: Path, *args: str, **env: str) -> subprocess.CompletedProcess:
     """One pass against a box described entirely by `env`, dumping into `tmp`."""
     return subprocess.run(
-        [sys.executable, str(STORES)],
+        [sys.executable, str(STORES), *args],
         env={
             **os.environ,
             "HAI_HOME_OVERRIDE": str(tmp / "home"),
@@ -149,3 +149,27 @@ def test_the_facts_file_is_copied_whole(tmp_path):
     facts.write_text(line)
     assert run(tmp_path).returncode == 0
     assert (tmp_path / "stores" / f"{os.uname().nodename}-facts.jsonl").read_text() == line
+
+
+def test_forget_tombstones_one_document_and_the_dump_carries_it(tmp_path):
+    db = tmp_path / "home/.openjarvis/knowledge.db"
+    db.parent.mkdir(parents=True)
+    con = sqlite3.connect(db)
+    con.execute("create table knowledge_chunks (id text primary key, doc_id text, deleted_at real)")
+    con.executemany("insert into knowledge_chunks values (?, ?, null)", [("c1", "dup"), ("c2", "dup"), ("c3", "kept")])
+    con.commit()
+    con.close()
+
+    proc = run(tmp_path, "forget", "dup")
+    assert proc.returncode == 0, proc.stderr
+    assert "tombstoned 2 chunks" in proc.stdout
+    con = sqlite3.connect(db)
+    rows = con.execute("select id, deleted_at is not null from knowledge_chunks order by 1").fetchall()
+    con.close()
+    assert rows == [("c1", 1), ("c2", 1), ("c3", 0)]
+    # Already tombstoned, or never there: nothing changed, and the exit says so.
+    assert run(tmp_path, "forget", "dup").returncode == 1
+
+    assert run(tmp_path).returncode == 0
+    dump = next((tmp_path / "stores").glob("*-knowledge.sql")).read_text()
+    assert '"deleted_at"' in dump and "'c1'" in dump
