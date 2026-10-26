@@ -5128,7 +5128,11 @@ already read the docs directly.
 
 **Tradeoff.** The model decides when to search. Asked plainly ("search your
 knowledge store: ..."), the local model once answered without calling the
-tool. Listing the indexed sources in the tool's description could make it
-search more often; not done.
+tool. Rewriting the tool's description (EvolveJarvis, same day) to say what
+the store holds and to use it "when the answer may be in that material" did
+not change that: two plain questions about HAI OS, no search, two invented
+answers; the calculator question in the same run did call its tool. What
+loads tools and where external ones come from is
+`docs/plans/2026-10-26-tool-loading.md`.
 
 **Who:** the owner, 2026-10-26: "yeah fix that up!"
