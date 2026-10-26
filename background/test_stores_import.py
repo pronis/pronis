@@ -237,3 +237,24 @@ def test_a_missing_target_db_is_skipped_not_created(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert "skipping documents" in proc.stdout
     assert not (b / "memory.db").exists()
+
+
+def test_rows_each_box_derives_itself_never_cross(tmp_path):
+    """Docs git already carries are indexed per box with fresh chunk ids; a crossed
+    copy lands beside the local one as a duplicate."""
+    a, stores = _box(tmp_path, "a")
+    b, _ = _box(tmp_path, "b")
+    schema = "create table knowledge_chunks (id text primary key, source text, deleted_at real);"
+    rows = "insert into knowledge_chunks values ('d', 'hai-os-docs', null), ('s', 'system:hai-os', null), ('u', 'upload', null);"
+    _sql(a / "knowledge.db", schema + rows)
+    _sql(b / "knowledge.db", schema)
+    _publish(a, stores, "boxa")
+    assert "'u'" in (stores / "boxa-knowledge.sql").read_text()
+    assert "'d'" not in (stores / "boxa-knowledge.sql").read_text(), "a derived row was dumped"
+    # A dump written before the filter still carries them: the import drops them too.
+    (stores / "boxa-knowledge.sql").write_text(
+        "\n".join(f'INSERT INTO "knowledge_chunks"("id","source","deleted_at") VALUES(\'{i}\',\'{s}\',NULL);'
+                  for i, s in (("d", "hai-os-docs"), ("s", "system:hai-os"), ("u", "upload"))))
+    proc = _run("stores_import.py", b, stores)
+    assert proc.returncode == 0, proc.stderr
+    assert _q(b / "knowledge.db", "select id from knowledge_chunks") == [("u",)]

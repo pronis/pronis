@@ -5061,3 +5061,39 @@ re-imports from the other box come back as duplicates. That is why
 `system_map.py index` is not re-run here yet.
 
 **Who:** the owner, 2026-10-26: "sure use the deleted fonctionality like you're saying".
+
+## D.97 — Every HAI OS doc is indexed on each box, never shipped between them
+
+**Context.** The KnowledgeStore held `SYSTEM.md` and the eight ARCHITECTURE
+pages from one manual run on 2026-09-08, out of about 260 markdown files. The
+other 250 (DECISIONS.md, the CLAUDE.md files, docs/, the sidecars' plans) were
+in no store the engine could search.
+
+**Decision.** `system_map.py index` (job `docs-index`, idle, hourly) ingests
+every `.md` under hai-os and its sidecars through the engine's own
+`IngestionPipeline`, under source `hai-os-docs`. The pipeline skips an
+unchanged file and rewrites a changed one, and the index removes the rows of a
+file that is gone along with the old `system:<repo>` sections. `EvolveJarvis`
+(the public fork's upstream docs), `hai-memoryfield` (its own tier) and hidden
+or installed trees are left out. Git already carries the files to every box, so
+each box indexes its own checkout and `stores.py` leaves these rows out of
+its dump (`LOCAL`); the import drops them from an older dump too.
+
+Measured on omarchy, 2026-10-26: 260 docs, 8734 chunks, 17 s for the first
+run; 0.8 s and nothing rewritten for the second.
+
+**Rejected.** Shipping the rows through the store dumps (D.36): every ingest
+mints fresh chunk ids, so the other box's copy lands beside the local one as a
+duplicate, and a re-index on either box doubles the rows. The engine's
+`obsidian` connector as the walker: it reads `.txt` too, cannot leave out a
+subtree before reading it, and tags its rows `obsidian`, which a real vault
+connected later would share and wipe on disconnect.
+
+**Tradeoff.** The rows carry no embeddings: the pipeline runs without an
+embedder, so search is BM25 only. The cockpit's agent cannot reach the store
+yet: `knowledge_search` is not in `[tools] enabled`, and the engine's resolver
+builds it with a store only for the `deep_research` agent, so enabling it
+alone would answer "No knowledge store configured".
+
+**Who:** the owner, 2026-10-26: "the docs don't need copying only automated
+referencing on any box right ... I think we ingest all of it".

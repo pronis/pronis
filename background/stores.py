@@ -58,6 +58,11 @@ STORES = {
     ),
 }
 FACTS = OPENJARVIS_HOME / "memory_facts.jsonl"
+#: Rows every box derives for itself from files git already carries
+#: (`machine/system/system_map.py index`): they never cross, since each ingest
+#: mints fresh chunk ids and the other box's copy would land as a duplicate.
+#: `stores_import.py` drops them from an older dump too.
+LOCAL = {"knowledge_chunks": "source = 'hai-os-docs' OR source LIKE 'system:%'"}
 
 
 def _dump_table(con: sqlite3.Connection, table: str, omit: tuple[str, ...]) -> list[str]:
@@ -69,9 +74,10 @@ def _dump_table(con: sqlite3.Connection, table: str, omit: tuple[str, ...]) -> l
         return []
     names = ",".join(f'"{c}"' for c in cols)
     values = "||','||".join(f'quote("{c}")' for c in cols)
+    where = f"WHERE NOT ({LOCAL[table]})" if table in LOCAL and "source" in cols else ""
     return [
         f'INSERT INTO "{table}"({names}) VALUES({v});'
-        for (v,) in con.execute(f'SELECT {values} FROM "{table}" ORDER BY rowid')
+        for (v,) in con.execute(f'SELECT {values} FROM "{table}" {where} ORDER BY rowid')
     ]
 
 

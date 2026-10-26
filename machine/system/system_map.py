@@ -10,11 +10,12 @@ because RULES.md limits this repo's python to stdlib + openjarvis + pytest.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import math
+import os
 import re
 import sys
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -148,10 +149,6 @@ def rules_ports(rules: Path = RULES_MD) -> dict[str, int]:
     return found
 
 
-def provenance(repo_root: str) -> str:
-    return f"system:{repo_root}"
-
-
 def architecture_docs() -> dict[str, Path]:
     """Every filled-in ARCHITECTURE.md, by the repo that owns it."""
     found: dict[str, Path] = {}
@@ -162,54 +159,65 @@ def architecture_docs() -> dict[str, Path]:
     return found
 
 
-def _sections(text: str) -> list[tuple[str, str]]:
-    """(title, body) per `##` section, with everything above the first one first."""
-    parts: list[tuple[str, str]] = []
-    title, buf = "", []
-    for line in text.splitlines():
-        if line.startswith("## "):
-            if buf:
-                parts.append((title, "\n".join(buf).strip()))
-            title, buf = line[3:].strip(), [line]
-        else:
-            buf.append(line)
-    if buf:
-        parts.append((title, "\n".join(buf).strip()))
-    return [(t, b) for t, b in parts if b]
+#: Every HAI OS markdown file is indexed under this one source. Git already carries
+#: the files to every box, so each box derives the rows itself and `stores.py`
+#: never ships them: crossing re-derivable rows duplicates them, since every
+#: ingest mints fresh chunk ids.
+DOCS_SOURCE = "hai-os-docs"
+#: Not HAI OS's own words: the public engine fork's upstream docs, the
+#: memoryfield's pages (their own tier), and installed or generated trees.
+DOCS_SKIP = frozenset({"EvolveJarvis", "hai-memoryfield", "node_modules", ".venv", "__pycache__"})
 
 
-def index(store: Any, *, docs: Iterable[tuple[str, Path]] | None = None) -> list[str]:
-    """Put SYSTEM.md and every ARCHITECTURE.md into the KnowledgeStore, one row per section.
+def doc_paths(root: Path = GITHUB) -> list[Path]:
+    """Every `.md` under hai-os and its sidecars, hidden directories pruned."""
+    found: list[Path] = []
+    for here, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in DOCS_SKIP and not d.startswith(".")]
+        found += [Path(here) / f for f in files if f.endswith(".md")]
+    return sorted(found)
 
-    Re-indexing replaces a source rather than appending to it: the page on disk
+
+def index(store: Any, *, paths: Iterable[Path] | None = None) -> int:
+    """Ingest every HAI OS doc into the KnowledgeStore through the engine's own pipeline.
+
+    The pipeline skips an unchanged file and rewrites a changed one, so a re-run
+    costs only what changed. A file that is gone loses its rows, and so do the
+    `system:<repo>` sections the earlier per-section index wrote: the page on disk
     is the truth, so a stale row is a wrong answer, not extra recall.
     """
-    pairs = list(docs) if docs is not None else [("hai-os", SYSTEM_MD), *architecture_docs().items()]
-    for source in dict.fromkeys(provenance(root) for root, _ in pairs):
-        store.delete_by_source(source)
-    ids: list[str] = []
-    for root, path in pairs:
-        text = path.read_text()
+    from openjarvis.connectors._stubs import Document
+    from openjarvis.connectors.pipeline import IngestionPipeline
+
+    docs = []
+    for path in doc_paths() if paths is None else paths:
         rel = path.relative_to(GITHUB.parent)
-        for i, (title, body) in enumerate(_sections(text)):
-            ids.append(
-                store.store(
-                    body,
-                    source=provenance(root),
-                    source_id=hashlib.sha1(f"{rel}\n{title}".encode()).hexdigest()[:16],
-                    doc_type="system",
-                    title=f"{rel}{' — ' + title if title else ''}",
-                    url=f"file://{path}",
-                    chunk_index=i,
-                    metadata={"repo": root, "doc": str(rel)},
-                )
-            )
-    return ids
+        top = path.relative_to(GITHUB).parts[0]
+        docs.append(Document(
+            doc_id=f"{DOCS_SOURCE}:{rel}",
+            source=DOCS_SOURCE,
+            doc_type="document",
+            content=path.read_text(encoding="utf-8", errors="replace"),
+            title=str(rel),
+            timestamp=datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc),
+            url=f"file://{path}",
+            metadata={"repo": top if (GITHUB / top / ".git").exists() else "hai-os"},
+        ))
+    written = IngestionPipeline(store).ingest(docs)
+    seen = {d.doc_id for d in docs}
+    # shortcut: the store has no "doc ids of a source" call, so this reads its connection.
+    stored = {r[0] for r in store._conn.execute(
+        "SELECT DISTINCT doc_id FROM knowledge_chunks WHERE source = ?", (DOCS_SOURCE,))}
+    for gone in stored - seen:
+        store.delete(gone)
+    store.delete_by_sources([s for s in store.distinct_sources() if s.startswith("system:")])
+    return written
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("check", "index"))
+    # No command is `index`: the scheduler runs an entrypoint without arguments (jobs.toml `docs-index`).
+    parser.add_argument("command", nargs="?", default="index", choices=("check", "index"))
     parser.add_argument("--db", default="", help="KnowledgeStore path (default: OpenJarvis's own)")
     args = parser.parse_args(argv)
 
@@ -226,10 +234,10 @@ def main(argv: list[str] | None = None) -> int:
 
     store = KnowledgeStore(args.db)
     try:
-        ids = index(store)
+        written = index(store)
     finally:
         store.close()
-    print(f"indexed {len(ids)} sections under system:<repo>")
+    print(f"indexed {len(doc_paths())} docs under {DOCS_SOURCE}: {written} chunks rewritten")
     return 0
 
 

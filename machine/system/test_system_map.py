@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import PurePath
+from pathlib import Path, PurePath
 
 import pytest
 from openjarvis.connectors.store import KnowledgeStore
@@ -179,43 +179,55 @@ def test_every_module_an_architecture_page_names_exists():
     assert not gone, "Modules rows naming what is no longer there: " + ", ".join(gone[:5])
 
 
-def test_index_writes_every_page_under_its_own_provenance(tmp_path):
+def test_doc_paths_cover_the_sidecars_and_skip_what_is_not_hai_os():
+    paths = sm.doc_paths()
+    assert len(paths) > 100, f"only {len(paths)} docs found — walk broken?"
+    rels = {p.relative_to(sm.GITHUB) for p in paths}
+    assert Path("SYSTEM.md") in rels and Path("DECISIONS.md") in rels
+    assert Path("hai-voice/docs/ARCHITECTURE.md") in rels
+    tops = {r.parts[0] for r in rels}
+    assert not tops & {"EvolveJarvis", "hai-memoryfield"}, "upstream or memoryfield pages indexed"
+    assert not any(part.startswith(".") for r in rels for part in r.parts), "a hidden tree was walked"
+
+
+def test_index_answers_from_the_docs_and_carries_the_repo(tmp_path):
     store = KnowledgeStore(str(tmp_path / "knowledge.db"))
+    page = sm.REPO / "hai-voice" / sm.ARCHITECTURE_REL
     try:
-        ids = sm.index(store)
-        assert ids
-        sources = set(store.distinct_sources())
-        assert sm.provenance("hai-os") in sources
-        for root in sm.architecture_docs():
-            assert sm.provenance(root) in sources
-        assert all(s.startswith("system:") for s in sources)
-
-        hits = store.retrieve("how it enters OpenJarvis", top_k=5, source=sm.provenance("hai-os"))
-        assert hits, "the map must answer a 'how do I change X' query about itself"
-
+        assert sm.index(store, paths=[sm.SYSTEM_MD, page]) > 1
+        assert store.distinct_sources() == [sm.DOCS_SOURCE]
+        hits = store.retrieve("how it enters OpenJarvis", top_k=5, source=sm.DOCS_SOURCE)
+        assert hits, "the docs must answer a 'how do I change X' query about the system"
+        repos = {r[0] for r in store._conn.execute(
+            "select json_extract(metadata, '$.repo') from knowledge_chunks")}
+        assert repos == {"hai-os", "hai-voice"}
     finally:
         store.close()
 
 
-def test_reindexing_replaces_a_source_rather_than_appending_to_it(tmp_path):
+def test_reindexing_rewrites_only_what_changed_and_drops_what_is_gone(tmp_path):
     """The page on disk is the truth, so a stale row is a wrong answer, not extra recall."""
-    page = sm.REPO / sm.ARCHITECTURE_REL
-    want = len(sm._sections(page.read_text()))
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    a, b = docs / "a.md", docs / "b.md"
+    a.write_text("# A\n\nalpha text")
+    b.write_text("# B\n\nbeta text")
     store = KnowledgeStore(str(tmp_path / "knowledge.db"))
+    old = sm.GITHUB
+    sm.GITHUB = tmp_path
     try:
-        sm.index(store, docs=[("hai-os", page)])
-        assert store.count() == want
-        sm.index(store, docs=[("hai-os", page)])
-        assert store.count() == want
+        # A row from the per-section index this replaced, and an upload that is not ours.
+        store.store("old section", source="system:hai-os")
+        store.store("a transcript", source="upload")
+        assert sm.index(store, paths=[a, b]) > 0
+        assert sm.index(store, paths=[a, b]) == 0, "an unchanged doc was rewritten"
+        a.write_text("# A\n\nalpha changed")
+        assert sm.index(store, paths=[a]) > 0
+        assert sorted(store.distinct_sources()) == [sm.DOCS_SOURCE, "upload"]
+        rows = store._conn.execute(
+            "select distinct title from knowledge_chunks where source = ?", (sm.DOCS_SOURCE,)).fetchall()
+        assert [tuple(r) for r in rows] == [(f"{tmp_path.name}/docs/a.md",)], "b.md is gone from disk but kept its rows"
+        assert store.retrieve("changed", source=sm.DOCS_SOURCE), "the edit did not land"
     finally:
-        store.close()
-
-
-def test_index_of_a_single_doc_carries_the_repo_that_owns_it(tmp_path):
-    store = KnowledgeStore(str(tmp_path / "knowledge.db"))
-    try:
-        sm.index(store, docs=[("hai-os", sm.REPO / sm.ARCHITECTURE_REL)])
-        assert set(store.distinct_sources()) == {sm.provenance("hai-os")}
-        assert store.count() > 1, "a multi-section page indexes section by section"
-    finally:
+        sm.GITHUB = old
         store.close()

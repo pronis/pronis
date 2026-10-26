@@ -37,7 +37,7 @@ v0.3 prototype — read-only, never extended.
 3. A contract change (Spec 1–5) is not a repo's to make — RULES.md, "Contracts".
 4. Land it with that repo's `.conductor-check`, then one `PROGRESS.md` line.
 
-`machine/system/system_map.py index` puts this page and every
-`docs/ARCHITECTURE.md` into OpenJarvis's `KnowledgeStore` under provenance
-`system:<repo>`, so the system can answer "how do I change X" about itself.
+`machine/system/system_map.py index` (job `docs-index`, hourly) puts every
+HAI OS markdown file into OpenJarvis's `KnowledgeStore` under source
+`hai-os-docs`, each box from its own checkout (D.97).
 Boot order, health URLs and live state: `machine/boot/units/`, `hai-doctor`.

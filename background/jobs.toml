@@ -66,6 +66,20 @@ entrypoint = "background/observe.py"
 trigger = "idle"
 gates = []
 
+# D.97: every HAI OS markdown file into the engine's KnowledgeStore, so the
+# cockpit's agent can search the docs. Each box indexes its own checkout (git
+# carries the files; stores.py never ships these rows), and the pipeline skips
+# an unchanged file, so a run where nothing changed reads the files and writes
+# nothing. No tokens, no model: no gates, like observe.
+[jobs.docs-index]
+description = "Indexes every HAI OS doc into the engine's knowledge store so the cockpit can search them; rewrites only what changed and costs no tokens."
+enabled = true
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "machine/system/system_map.py"
+trigger = "idle"
+gates = []
+min_interval = "1h"
+
 # D.36: SQL dumps of the two live stores (KnowledgeStore, the document store)
 # that can never sync as themselves — the same "no gates" reasoning as observe
 # above: it reads two files read-only, costs no tokens, touches no model, and

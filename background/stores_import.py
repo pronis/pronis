@@ -114,6 +114,8 @@ def _import_db(db: Path, parsed: dict[str, tuple[str, list[str]]], tables: list[
                         con.execute(f'INSERT INTO temp."{stage}"({cols}) {values}')
                 finally:
                     con.set_authorizer(None)
+                if table in stores.LOCAL and '"source"' in cols:
+                    con.execute(f'DELETE FROM temp."{stage}" WHERE {stores.LOCAL[table]}')
                 have = {r[1] for r in con.execute(f'PRAGMA main.table_info("{table}")')}
                 use = [c for c in re.findall(r'"(\w+)"', cols) if c in have]
                 names = ",".join(f'"{c}"' for c in use)

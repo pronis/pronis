@@ -13,6 +13,7 @@ The composition's own rules are in `../CLAUDE.md`.
 - `HAI_BOXES` moves that directory, and a test that runs `observe.py` must set it, or the suite publishes a phantom box into the synced directory.
 - `stores.py` (D.36) carries the same single-writer rule one step further: it dumps `knowledge_chunks`/`documents`/`sessions`/`session_messages` rows (named columns, never the live `.db`, never the FTS5 shadow tables) and a copy of the facts file to `.hai-shared/stores/<hostname>-*`. `stores_import.py` (job `stores-import`) merges the *other* host's files in through a TEMP staging table, accepting only the exact INSERT form `stores.py` writes; a hard delete does not cross.
 - A knowledge document is deleted with `stores.py forget <doc_id>` (a `deleted_at` tombstone the import carries, D.96), never a DELETE, which the other box's dump undoes.
+- Rows a box derives from files git carries (`stores.LOCAL`: `hai-os-docs`, `system:*`) never cross; the dump leaves them out and the import drops them (D.97).
 
 ## Driving omp
 
