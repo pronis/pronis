@@ -111,10 +111,19 @@ in the review until you approve it, and rejecting it drops it (D.83).
 ### Knowledge store
 
 This is where text other people wrote goes, each piece tagged with where it
-came from: `system:` for this system's own documentation, `texting:` for an
-imported message history, `vault:` for your notes once indexed, `research:`
-for research pages. Excerpts are retrieved when they match a question; nothing
-is loaded wholesale.
+came from: `hai-os-docs` for this system's own documentation, `texting:` for
+an imported message history, `vault:` for your notes once indexed, `research:`
+for research pages, `upload` for a file you dropped into a conversation.
+Excerpts are retrieved when they match a question; nothing is loaded
+wholesale. The avatar searches it with its `knowledge_search` tool, by
+keyword, not by meaning: it finds a page that uses your words, not one that
+says the same thing differently. It decides for itself when to search, and the
+local model does not always do so; asking it to "search your knowledge" makes
+it far more likely.
+
+The documentation is read in again every hour while the machine is idle, on
+each machine from its own copy, so it follows every change without being
+copied between machines (D.97).
 
 Your texting history and your vault notes are never sent to a cloud model,
 even as an excerpt: they are filtered out before any cloud request is built
@@ -139,6 +148,10 @@ what it concludes about itself comes back to you as a question.
   which page is wrong and why. It rewrites the page through the memoryfield's
   own tool, which also pushes it to your other machine. Deleting the page's
   file removes it from search the next time anyone searches.
+- **A document in the knowledge store you do not want.** Open a coding
+  session in `hai-os` and ask it to forget that document. It marks the
+  document deleted rather than removing it, so the deletion reaches your other
+  machine instead of coming back from it (D.96).
 - **Something wrong in continuity.** There is no way to correct it from the
   interface yet (below). Do not edit the continuity file by hand: the next
   hourly wrap rewrites it from the episodes.

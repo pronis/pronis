@@ -56,7 +56,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private"]
+           "research_private", "knowledge_search"]
 [plugins]
 modules = []
 [channel]

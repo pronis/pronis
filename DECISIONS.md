@@ -5091,9 +5091,44 @@ connected later would share and wipe on disconnect.
 
 **Tradeoff.** The rows carry no embeddings: the pipeline runs without an
 embedder, so search is BM25 only. The cockpit's agent cannot reach the store
-yet: `knowledge_search` is not in `[tools] enabled`, and the engine's resolver
+yet (fixed by D.98): `knowledge_search` is not in `[tools] enabled`, and the engine's resolver
 builds it with a store only for the `deep_research` agent, so enabling it
 alone would answer "No knowledge store configured".
 
 **Who:** the owner, 2026-10-26: "the docs don't need copying only automated
 referencing on any box right ... I think we ingest all of it".
+
+## D.98 — The cockpit's agent searches the knowledge store
+
+**Context.** D.97 filled the knowledge store with the system's docs, but no
+chat could read it. Listing `knowledge_search` in `[tools] enabled` was not
+enough on two counts: `openjarvis.tools` never imported the module, so the tool
+was never registered, and every serve path (`serve.py`'s agent and channel
+loops, the builder) constructs an enabled tool with no arguments, which left it
+answering "No knowledge store configured". Only `deep_research` was handed a
+store.
+
+**Decision.** In EvolveJarvis (`evolve`): `tools/__init__` imports
+`knowledge_search`; a tool built bare opens the default `knowledge.db` on its
+first call, never creating it; and a source filter naming no indexed source
+answers with the real source names. In hai-os, `knowledge_search` joins
+`ENABLED_TOOLS` (install.sh and `engine_config.py`), so the setup card offers
+it to a box that already has a config.
+
+Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model
+called the tool with `source="docs"`, got the source list back, retried with
+`hai-os-docs` and answered "D.96" from `DECISIONS.md`. Before the source list,
+the same question ended in an invented answer.
+
+**Rejected.** Handing each serve path a store (three call sites, each a place
+to forget it); the tool is the one place they all reach. Making `hai-memory`
+search the knowledge store instead: it would mix keyword hits on 8,700 doc
+chunks into the memoryfield's semantic search, and Claude Code sessions
+already read the docs directly.
+
+**Tradeoff.** The model decides when to search. Asked plainly ("search your
+knowledge store: ..."), the local model once answered without calling the
+tool. Listing the indexed sources in the tool's description could make it
+search more often; not done.
+
+**Who:** the owner, 2026-10-26: "yeah fix that up!"
