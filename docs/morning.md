@@ -310,7 +310,8 @@ closed window brings it back. If you changed the journal section in Obsidian
 after the page read it, the save refuses and says so, and nothing more is saved
 until you type in the box again; that next save replaces your Obsidian edit with
 the box. Emptying the box does not empty the note. If `HAI_JOURNAL_DIR` is not
-set, the page says the journal is off.
+set, the page says the journal is off; once it is set and hai-surface restarted,
+the page drops that line on its next read, without a reload.
 
 ### The memory review
 
