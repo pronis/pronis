@@ -95,15 +95,22 @@ What that would mean:
   Ingram Cloud balance, and the request text leaves the machine without passing
   through hai-context's fence, ledger and egress record. HAI OS would have to
   treat `ask` as an egress of its own: approval, budget and taint on the reply.
-- **Two approval systems.** Ingram Cloud pauses a run for approval on its side
-  (in-band over MCP); HAI OS gates the `ask` call on its own. The owner could
-  be asked twice, or once by the wrong one.
+- **Approvals can land with HAI OS.** A run that pauses on an approval-gated
+  tool answers the `ask` call with `input_required` and the approval reference
+  (`cloud.ingram.tech/docs/deployments`, "Approvals in-band"); the caller
+  accepts or declines it with a second call. So HAI OS could be the only
+  approver, if its gate shows that pending approval instead of approving the
+  `ask` call blind. Without that, the owner is asked twice.
 - **The tokens live with Ingram Cloud, in the EU** ("Agent state is hosted in
   the EU"). That is the same objection as Composio, softened by the region and
   by the owner's own access to the company that runs it.
 - **It cannot reach the machine's own tools.** Ingram Cloud refuses an MCP
   server on a private or loopback address, so the vault, ActivityWatch or the
   memoryfield cannot be added to the smith; they stay on HAI OS's side.
+- Its connectors are its own, not Composio's: Ingram Cloud brokers OAuth with
+  its own client (or the tenant's) and keeps the tokens in its own vault
+  (`cloud.ingram.tech/docs/tools`, "Auth"). The docs never mention Composio;
+  the backend was not checked.
 - It would make HAI OS a real user of an Ingram Cloud MCP deployment, which
   could be worth something as a showcase. That is the owner's call, not a
   technical one.
