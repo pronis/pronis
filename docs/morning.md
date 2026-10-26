@@ -395,9 +395,17 @@ shows only what the box stored for that date:
 - **The day**: the repositories you committed to that day, the desk time and
   applications, the browsing and the agent runs, each cut at that day's own
   midnights, so a commit made the next morning never appears.
-- **The journal**: that day's note in the Daily Journal, shown in the box
-  read-only. Write today's journal on today; the arrows never move your text,
-  and the draft you were typing is back when you return to today.
+- **The journal**: that day's note in the Daily Journal, in the box. You can
+  change it or add to it: it saves itself as today's does, into that day's note
+  and only its `## Journal` section, whose heading then carries the date and
+  time you wrote it (`## Journal · 26 Oct 09:05`). The rest of that note (the
+  day's summary, the reflection, the objective) is left as it was. A day with
+  no note says so, and what you type there starts one, with that day's summary
+  under your words and no reflection. If you changed that journal in Obsidian
+  after the page read it, the save refuses as today's does. The objective of an
+  earlier day cannot be changed from the page. An edit to an earlier day is kept
+  only in the box until it saves, never in the page's draft, and the arrows never
+  move today's text: the draft you were typing is back when you return to today.
 - **The calendar and the memory review**: the events (and the accepted
   suggestions) of that day, and the facts the engine learned that day, listed
   but not actionable: there is no archive button, and the machine's
