@@ -90,6 +90,14 @@ It also turns red when you hover it. A program
 that exits on its own leaves its last screen in place, marked **done**, until
 you stop the tab.
 
+Left of **stop**, the **save** button keeps the conversation in the tab on
+screen for later: it reads **saved** once pressed, and a second press unsaves
+it. Saving does not end the tab. A saved session carries a small star before
+its title in **Past sessions**, and the panel's **saved** view lists it however
+old it is. Only an agent's tab (Claude Code, oh-my-pi) has a conversation to
+save; on a plain shell the button is greyed out. Both buttons stay one line
+tall when the tab row wraps onto several lines.
+
 A tab's label shows what the program inside says it is doing (Claude Code
 writes its current task there), and a marker for agents: **working**,
 **waiting** for you, or **done**. A notification about a waiting agent opens
@@ -199,7 +207,10 @@ started in the other. Both times are read from the session's own records, not
 the file's modification time, which Claude Code keeps bumping on an open
 session hours after its last turn. The number in the heading is how many are
 shown: 50 by default. Click it to show the newest 100, and click again to go
-back to 50. Older sessions are still on disk; the list stops at those two
+back to 50. The **all** button beside them switches to **saved**, which lists
+only the sessions saved with a terminal tab's **save** button, in the same
+order and up to the same count; a star before a row's title marks a saved
+session in either view. Older sessions are still on disk; the list stops at those two
 lengths so it opens quickly. Claude Code
 itself deletes a session 30 days after it was last used, unless
 `cleanupPeriodDays` in `~/.claude/settings.json` says otherwise.
