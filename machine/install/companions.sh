@@ -143,6 +143,13 @@ post_polybar() {
     ln -s "$HERE/polybar/$f" "$dir/$f"
     note "linked $dir/$f"
   done
+  # The GPU module names who is using the model from hai-context's ledger; without
+  # sqlite3 it still names the holder, and callers only while their socket is open.
+  command -v sqlite3 >/dev/null 2>&1 || {
+    note "WARNING: sqlite3 is missing; the GPU label cannot read which task is using the model"
+    note "  sudo pacman -S sqlite"
+    note "  sudo apt install sqlite3"
+  }
   [ -f "$desk" ] && return 0
   mkdir -p "$(dirname "$desk")"
   cat >"$desk" <<'EOF'
