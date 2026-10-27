@@ -84,11 +84,21 @@ the setting, not the page, so it survives a reload of the page and a restart,
 and the small orb and the cockpit always agree. Only the cockpit can change it:
 a coding agent in a terminal is refused.
 
-**Favourite people** still pop up while do not disturb is on. The list is in
-the code for now (`hai-surface/src/hai_surface/favorites.py`), not in a setting
-or in Messages. Only Messages notifications count: one gets through when its
-sender is one of the bridged accounts listed there. A favourite's message in a
-group chat stays quiet, just as it would with do not disturb off.
+**Favourite people** still pop up while do not disturb is on. Who they are is
+kept on each box, never in the code: the file `~/.config/hai/favorites.json`
+lists the Messages accounts that count, by the sender's Matrix name without the
+`@` and the server (for example `whatsapp_lid-…`, `signal_…` or `slack_…`), each
+with a label for you to read:
+
+```json
+{"matrix": {"whatsapp_lid-123456789": "a collaborator (WhatsApp)"}}
+```
+
+The box reads the file on every message, so an edit takes effect at once. With
+no file, nobody gets through; a file the box cannot read is reported in the
+gateway's log and also lets nobody through. Only Messages notifications count,
+and a favourite's message in a group chat stays quiet, just as it would with do
+not disturb off. The file is not synced: a second box needs its own copy.
 
 ## Reading the Activity panel at a glance
 
