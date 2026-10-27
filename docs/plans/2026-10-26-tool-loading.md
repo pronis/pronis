@@ -104,6 +104,14 @@ What that would mean:
 - **The tokens live with Ingram Cloud, in the EU** ("Agent state is hosted in
   the EU"). That is the same objection as Composio, softened by the region and
   by the owner's own access to the company that runs it.
+- **Everything a run touches is kept, readable, with no end date.** Read in
+  its code on 2026-10-27: messages, reasoning, and every tool call's arguments
+  and output (an email fetched through a connector, say) are stored as
+  plaintext in its database; only credentials are encrypted. Nothing expires
+  until the whole project is deleted, plus 60 days. Ingram staff can read it
+  with an operator token or database access, and the tenant sees no trace of
+  that read. So anything HAI OS sends through it would leave HAI OS's own
+  fence for good.
 - **It cannot reach the machine's own tools.** Ingram Cloud refuses an MCP
   server on a private or loopback address, so the vault, ActivityWatch or the
   memoryfield cannot be added to the smith; they stay on HAI OS's side.
