@@ -135,6 +135,13 @@ Code tab, give it the task, and interrupt it with Escape if it should not run
 yet. The conversation is recorded, and the tab is still there the next day,
 restart or not, resumed where it stopped. Only **stop** throws it away.
 
+A tab can also redraw itself while everything keeps running. If the terminal
+drawing on the page stops taking in output for five seconds, the tab replaces
+it with a fresh one and attaches again: the screen blinks and the session's
+history is drawn back from tmux. Until that existed, one error in the drawing
+code froze a tab on its last frame, with keystrokes still reaching the session
+unseen.
+
 Both Claude Code's conversations (`~/.claude/projects`) and this folder are
 synced between machines, so a tab opened on one box can come back on the other
 with its history.
