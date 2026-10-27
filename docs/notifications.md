@@ -86,11 +86,9 @@ a coding agent in a terminal is refused.
 
 **Favourite people** still pop up while do not disturb is on. The list is in
 the code for now (`hai-surface/src/hai_surface/favorites.py`), not in a setting
-or in Messages. A Messages notification counts when its sender is one of the
-bridged accounts listed there; a desktop application's own notification (Discord,
-which has no bridge) counts when its title starts with one of the first names
-listed for that application. A favourite's message in a group chat stays quiet,
-just as it would with do not disturb off.
+or in Messages. Only Messages notifications count: one gets through when its
+sender is one of the bridged accounts listed there. A favourite's message in a
+group chat stays quiet, just as it would with do not disturb off.
 
 ## Reading the Activity panel at a glance
 
