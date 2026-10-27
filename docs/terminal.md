@@ -90,9 +90,9 @@ It also turns red when you hover it. A program
 that exits on its own leaves its last screen in place, marked **done**, until
 you stop the tab.
 
-Left of **stop**, the **save** button keeps the conversation in the tab on
-screen for later: it reads **saved** once pressed, and a second press unsaves
-it. Saving does not end the tab. A saved session carries a small star before
+Left of **stop**, the **save** button ends the tab the same way and keeps its
+conversation for later. It also takes two clicks: the first asks "save and
+stop?", the second marks the session saved and ends the tab. A saved session carries a small star before
 its title in **Past sessions**, and the panel's **saved** view lists it however
 old it is. Only an agent's tab (Claude Code, oh-my-pi) has a conversation to
 save; on a plain shell the button is greyed out. Both buttons stay one line
@@ -208,7 +208,8 @@ the file's modification time, which Claude Code keeps bumping on an open
 session hours after its last turn. The number in the heading is how many are
 shown: 50 by default. Click it to show the newest 100, and click again to go
 back to 50. The **all** button beside them switches to **saved**, which lists
-only the sessions saved with a terminal tab's **save** button, in the same
+only the sessions saved with a terminal tab's **save** button (resume one with
+its ▶), in the same
 order and up to the same count; a star before a row's title marks a saved
 session in either view. Older sessions are still on disk; the list stops at those two
 lengths so it opens quickly. Claude Code
