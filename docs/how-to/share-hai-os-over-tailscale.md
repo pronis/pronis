@@ -237,9 +237,11 @@ Admin console → **Access controls**. This replaces the file entirely.
 
 Tailscale denies by default, so there is no rule to write for everything that
 is not listed. Both collaborator grants are present because a tailnet user
-invite and a node-share link produce different sources: invited users become
-`group:collab` members, people who accept a share link become
-`autogroup:shared`. Whichever route was used, one grant applies and the other
+invite and a node-share link produce different sources: people who accept a
+share link become `autogroup:shared` and are admitted at once, while invited
+users land in `autogroup:member` and reach nothing of yours until their login
+is added to `group:collab` by hand. Accepting the invite does not add it.
+Whichever route was used, one grant applies and the other
 is inert.
 
 Two notes on what is deliberately absent:
@@ -570,6 +572,37 @@ password once. Write access, and the person's Tailscale login in
 `group:collab`, are still separate steps. The web interface does the same
 thing: Site administration, then User accounts, then Create user account,
 with "must change password" ticked, followed by adding the person to the team.
+
+#### Adding someone, start to finish
+
+The second collaborator, on 2026-10-23, hit five separate walls in one evening,
+none of which was a fault in the setup. In order:
+
+1. **Their Tailscale login is in `group:collab`.** They had joined as a full
+   tailnet member, so the site simply hung for them. Edit the access policy in
+   the admin console, then check the change is live on this box rather than
+   trusting the console: run `tailscale debug netmap` (outside the sandbox),
+   find the `PacketFilter` rule whose destination is `100.64.0.1/32` port
+   443, and look for their device's IP among its sources.
+2. **Their Forgejo account exists:** `forgejo_add_collaborator.py`, above. Give
+   write on `hai/hai-os` straight away if they will run a box: the sync pushes
+   that box's commits back, and a read-only account fails there.
+3. **This box stays awake while they work.** On battery it suspends after 30
+   minutes idle (PowerDevil, `[Battery] AutoSuspendIdleTimeoutSec=1800`), and to
+   them that is a timeout with no explanation. Keep it plugged in for an
+   onboarding session.
+4. **They sign in in a browser first** and change the password; until then
+   every clone is a 403.
+5. **They clone with a token, and on Windows tell Git Credential Manager not to
+   use OAuth.** `[oauth2] ENABLED = false` (Part 2.3) makes its sign-in page
+   answer a bare `Forbidden`. The client-side fix is in the tutorial; turning
+   OAuth on server-wide was considered and not done, since it makes Forgejo an
+   OAuth provider for the whole tailnet to fix one client.
+
+The newcomer's half of this, including a Linux machine that cannot resolve
+`*.ts.net` names and why they see machines they cannot reach, is in
+[the tutorial](../tutorials/first-box.md#if-the-repositories-are-hosted-on-someone-elses-machine).
+Point them there before the first attempt, not after it.
 
 As of 2026-10-23, `friend` also holds direct write access on `hai/hai-os`, on top
 of the team's read access to the other repositories. The owner wants it that

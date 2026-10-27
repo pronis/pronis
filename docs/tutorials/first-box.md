@@ -52,8 +52,33 @@ curl -sI https://hai.example.ts.net/ | head -1
 ```
 
 A `HTTP/2 200` or a redirect to a login page both mean the network is working.
-Anything else — a hang, `Could not resolve host`, or `Connection refused` —
-means the network is not, and no amount of retrying the clone will help.
+Anything else means the network is not, and no amount of retrying the clone
+will help. The three failures seen so far each have one cause:
+
+- **A hang, then a timeout.** Either the server is asleep (see the end of this
+  section), or the owner has not yet admitted your Tailscale login to the git
+  server. Joining the tailnet does not do that by itself; the owner adds your
+  login to the access policy by hand. Send them the login your Tailscale client
+  shows (`tailscale status --self`, or the account name in the tray menu).
+- **`Could not resolve host`.** Your machine is not using Tailscale's DNS, so
+  the `*.ts.net` name means nothing to it. Check with
+  `tailscale debug prefs | grep -i CorpDNS`; `false` is fixed with
+  `tailscale set --accept-dns=true`. If it already says `true`, your system's
+  resolver is not taking Tailscale's (a fixed `/etc/resolv.conf` with no
+  systemd-resolved, for instance), and `resolvectl status tailscale0` shows it.
+- **`Connection refused`.** The server's git service is down. Tell the owner.
+
+What `tailscale status` shows is not what you can reach. You may see several of
+the owner's machines listed, but the access policy lets you reach exactly one
+of them, on HTTPS only: ping, SSH and every other port are dropped on purpose.
+A `-` in the last column means online with no open connection, not missing; a
+machine that is down says `offline` in plain words.
+
+Before the first clone, sign in once in a browser at
+`https://hai.example.ts.net/`. A new account is created with a password you
+must change at first login, and until it is changed the account can do nothing
+at all: every clone fails with a 403 until then. While you are signed in, enable
+two-factor authentication and create the access token the next step needs.
 
 The repositories are private, so git asks for a username and password on each
 one, and the installer clones eight of them without stopping to let you type.
@@ -72,6 +97,17 @@ commits back, and a read-only token turns every one of those pushes into an
 authentication failure. Every later clone and fetch reuses the credential
 silently. The token is written in plain text to `~/.git-credentials`, so the
 file should be readable only by you (`chmod 600`).
+
+**On Windows, or anywhere Git Credential Manager is installed** (Git for
+Windows ships it, and most Git GUIs use it), the clone opens a browser page that
+says only `Forbidden`, even while you are signed in. Git Credential Manager is
+trying to sign in through Forgejo's OAuth, which this server switches off.
+Tell it to ask for a username and password instead, then clone again with your
+username and the token:
+
+```sh
+git config --global credential.https://hai.example.ts.net.provider generic
+```
 
 `--origin forgejo` names the remote. It is not cosmetic: the sync in step 5
 moves commits only through a remote called `forgejo`, and skips any repository

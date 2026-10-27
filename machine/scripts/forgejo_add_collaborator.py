@@ -71,6 +71,9 @@ def main() -> int:
         sys.exit(f"unexpected permission on {PROBE_REPO}: {perm.get('permission')}")
     print(f"user {name} created, team {TEAM}, {PROBE_REPO} permission: read")
     print(f"password (must be changed at first login): {pw}")
+    print("still to do: their Tailscale login in group:collab, write on hai-os if they run a box,"
+          " this box plugged in; send them docs/tutorials/first-box.md"
+          " (docs/how-to/share-hai-os-over-tailscale.md, 'Adding someone')")
     return 0
 
 
