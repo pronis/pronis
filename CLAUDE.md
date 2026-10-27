@@ -46,6 +46,7 @@ when you read a file there.
 
 ## Other boxes
 
-- Another person runs this engine on their own box: anything a change needs there (a config key, a rebuilt extension, a migration) ships as setup, never as a manual step for the owner.
+- Another person runs this engine on their own box: anything a change needs there (a config key, a rebuilt extension, a migration, a system package a tracked script now calls) ships as setup in the same change, never as a manual step for the owner.
+- A system package needs sudo, so setup names it: in the companion's install line, or as an `install.sh` warning with the pacman and apt commands, like xvfb and pasta.
 - A config key goes in the `keys()` table of `machine/install/engine_config.py`, which the cockpit's setup card offers; a build or sync step goes in `git_sync.restart_stale`.
 - A new dependency in a repo no unit runs (hai-texting) reaches the other box only through a git_sync step of its own (`texting_synced`); check that path exists before landing it.
