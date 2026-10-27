@@ -17,7 +17,10 @@ evaluator, the alignment evals, the background operator, and the map.
 
 - **[`docs/tutorials/first-box.md`](docs/tutorials/first-box.md)** — from a
   fresh account to a running box answering a question you typed. Start here if
-  you have not run it yet.
+  you have not run it yet. Joining someone's tailnet to clone from their
+  Forgejo? Its section [*If the repositories are hosted on someone else's
+  machine*](docs/tutorials/first-box.md#if-the-repositories-are-hosted-on-someone-elses-machine)
+  covers access, first sign-in, tokens, and the failures seen so far.
 - **[`docs/how-to/`](docs/how-to/README.md)** — the task-shaped guides: find out
   what is broken, back up and restore, build a box, import a corpus.
 
