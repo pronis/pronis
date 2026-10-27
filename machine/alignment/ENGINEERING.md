@@ -12,7 +12,7 @@ grades code, and both sections to the planner.
 - What can be plain code is plain code; a model may oversee a run, never be needed for it to work.
 - Keep the source: raw input is stored as it came, so it can be processed another way later.
 - A choice someone else could make differently is a setting with a safe default, never a constant.
-- Nothing personal in a tracked file: no hostname, username, home path, key or real name.
+- Nothing personal in a tracked file: no hostname, username, home path, key or real name. A list of people or their ids is the owner's config, read when needed; the code holds only the mechanism.
 - A change to the machine lands in `machine/install/install.sh`, idempotent, so another box gets it by re-running it.
 - Model calls and agent runs go through hai-context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
 - Never work around a rule, a gate or a check; blocked means report blocked.
