@@ -119,6 +119,7 @@ def ask_proxy(prompt: str) -> str:
             # prepends them (hai-context `identity.py`).
             AUDIENCE_HEADER: JUDGE_AUDIENCE,
             KIND_HEADER: JUDGE_KIND,
+            "x-hai-task": "coder-judge",
         },
     )
     with urllib.request.urlopen(request, timeout=JUDGE_TIMEOUT_S) as response:  # noqa: S310

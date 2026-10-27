@@ -147,6 +147,19 @@ def test_an_escalated_ask_names_its_purpose_and_its_own_session(monkeypatch):
     assert local[0].get_header("X-hai-escalate") is None
 
 
+def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch):
+    monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
+    monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
+    monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "work-summary")
+    urlopen, sent = _answer("ok\n")
+    ask_model("summarise", urlopen=urlopen)
+    assert sent[0].get_header("X-hai-task") == "work-summary"
+    monkeypatch.delenv(dream_ports.RUNNER_JOB_ENV)
+    urlopen, sent = _answer("ok\n")
+    ask_model("summarise", urlopen=urlopen)
+    assert sent[0].get_header("X-hai-task") is None
+
+
 def test_an_empty_answer_is_a_failure_not_an_empty_briefing(monkeypatch):
     monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
     monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")

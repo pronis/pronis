@@ -61,6 +61,18 @@ ends and the tasks begin, or what question each deserves. Only the code that
 gathers the sources knows that, so the stages live there. Each stage's call still
 passes through hai-context like any other.
 
+## Seeing who is using the model
+
+The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then
+names who asked, for example `GPU llama-server: morning`. A caller says what it is
+with the `x-hai-task` header, which hai-context records on each exchange beside the
+token that sent it: `llm.complete` sends its `parent` (`morning`, `inbox`), the
+research lane sends `research`, and a scheduler job sends its own id. A caller that
+sends no task is shown by its token's name (`surface`, `gateway`). `context` means
+hai-context's own work, such as counting a request's tokens before forwarding it;
+that count is often what wakes the model. A new caller should send a task, so the
+label never reads only `surface`.
+
 ## Where it lives
 
 `hai-surface/src/hai_surface/stages.py` holds the shape: a `Pipeline` is a list of

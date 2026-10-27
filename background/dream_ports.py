@@ -268,6 +268,10 @@ def _write_atomic(target: Path, text: str) -> None:
     os.replace(tmp, target)
 
 
+#: The job id `runner.py` exports to the job it launches (`runner.GATED_ENV`).
+RUNNER_JOB_ENV = "HAI_RUNNER_JOB"
+
+
 def ask_model(
     prompt: str,
     *,
@@ -287,6 +291,9 @@ def ask_model(
         headers["x-hai-escalate"] = escalate
         headers["x-hai-escalate-reason"] = f"dream tick: {escalate}"
         headers["x-hai-task"] = f"dream-{escalate}"
+    elif job := os.environ.get(RUNNER_JOB_ENV, "").strip():
+        # The scheduler job asking, so the bar's GPU label names it (hai-context records it).
+        headers["x-hai-task"] = job
     if session:
         headers["x-hai-session"] = session
     answer = context_call(

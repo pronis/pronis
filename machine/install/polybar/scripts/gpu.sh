@@ -9,10 +9,14 @@
 # nvidia-smi runs only while such a holder exists, at most every 20 s: with no holder the
 # card is only waking or suspending, and asking would hold it up for ~17 s (2026-10-16).
 # The holder is usually llama-server, which says nothing about why it is up, so the label
-# adds who is talking to the model endpoints (context proxy :18701, chat backend :18703,
-# embedder :18706): a scheduler job by its id, a HAI unit by its name, anything else by
-# its command. The backend idles out 90 s after its last request and most requests take
-# a second or two, so the last caller seen stays on the label until the holder leaves.
+# adds who asked it. Calls through hai-context (:18701) are read from its exchange ledger:
+# the `x-hai-task` a caller sent (morning, inbox, research, a scheduler job's id), else its
+# principal, for every local call in the last 100 s, so a call shorter than this loop's
+# 2 s tick is still named. Callers of the backend or the embedder (:18703, :18706) that
+# skip hai-context are named from their sockets: a scheduler job by its id, a HAI unit by
+# its name, anything else by its command. The backend idles out 90 s after its last
+# request, so the last caller seen stays on the label until the holder leaves.
+ledger=${HAI_CONTEXT_DB:-$HOME/.local/share/hai/context/transcripts.sqlite3}
 dev=$(ls -d /sys/bus/pci/drivers/nvidia/0000:* 2>/dev/null | head -1)
 [ -n "$dev" ] || { echo; exec sleep infinity; }
 
@@ -21,16 +25,26 @@ name() {
   [ -n "$job" ] && { echo "$job"; return; }
   unit=$(tail -1 "/proc/$1/cgroup" 2>/dev/null | sed 's|.*/||')
   case $unit in
-    hai-context.service) ;;  # the proxy relays; its own callers are counted on :18701
+    # Its own work: it counts a request's tokens on the backend before the exchange is
+    # recorded, and that count is what wakes a sleeping backend (~40 s of load, 2026-10-27).
+    hai-context.service) echo context ;;
     hai-*.service) unit=${unit#hai-}; echo "${unit%.service}" ;;
     *) cat "/proc/$1/comm" 2>/dev/null ;;
   esac
 }
 
 callers() {
-  ss -tnpH state established '( dport = :18701 or dport = :18703 or dport = :18706 )' |
-    grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u |
-    while read -r p; do name "$p"; done | sort -u | paste -sd, -
+  {
+    # The last 20 rows bound the scan: the ledger holds every exchange ever recorded.
+    sqlite3 -readonly "$ledger" "SELECT DISTINCT coalesce(json_extract(request_headers,
+      '\$.\"x-hai-task\"'), principal, '?') FROM exchanges
+      WHERE id > (SELECT max(id) - 20 FROM exchanges) AND upstream LIKE 'http://127.0.0.1:%'
+      AND coalesce(finished_at, started_at) > strftime('%Y-%m-%dT%H:%M:%S', 'now', '-100 seconds')" \
+      2>/dev/null
+    ss -tnpH state established '( dport = :18703 or dport = :18706 )' |
+      grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u |
+      while read -r p; do name "$p"; done
+  } | sort -u | paste -sd, -
 }
 
 last=0 t=0 asked=
