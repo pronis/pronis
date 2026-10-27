@@ -100,6 +100,13 @@ gateway's log and also lets nobody through. Only Messages notifications count,
 and a favourite's message in a group chat stays quiet, just as it would with do
 not disturb off. The file is not synced: a second box needs its own copy.
 
+**Your other Matrix account** (the second account in Messages) sends its
+notifications through the desktop's notification service like any other
+application, under the name "Other Matrix account", so do not disturb holds
+them too. They are ranked as an ordinary application, not a messenger: its
+Cinny says only the room and who wrote, never the text, and cannot tell a group
+from a one-to-one chat, so a busy room there pops up while do not disturb is off.
+
 ## Reading the Activity panel at a glance
 
 Each line starts with a small mark instead of a word, so the kind and the
