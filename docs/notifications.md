@@ -66,7 +66,8 @@ notification quiet:
   characters. It is marked low priority and quiet: no popup, no orange line,
   only a row in Activity. A job that wrote no report, or an empty one, posts
   nothing.
-- **Do not disturb.** While it is on, every notification is quiet.
+- **Do not disturb.** While it is on, every notification is quiet, except one
+  from a favourite person (below).
 
 **To make a group pop up again,** open Messages, open the room's menu, choose
 Notifications, then All Messages. The box reads that choice and stops silencing
@@ -82,6 +83,14 @@ Messages dot keep updating. It stays on until you click it again. The box keeps
 the setting, not the page, so it survives a reload of the page and a restart,
 and the small orb and the cockpit always agree. Only the cockpit can change it:
 a coding agent in a terminal is refused.
+
+**Favourite people** still pop up while do not disturb is on. The list is in
+the code for now (`hai-surface/src/hai_surface/favorites.py`), not in a setting
+or in Messages. A Messages notification counts when its sender is one of the
+bridged accounts listed there; a desktop application's own notification (Discord,
+which has no bridge) counts when its title starts with one of the first names
+listed for that application. A favourite's message in a group chat stays quiet,
+just as it would with do not disturb off.
 
 ## Reading the Activity panel at a glance
 
