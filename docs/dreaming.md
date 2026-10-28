@@ -50,6 +50,14 @@ between two runs, such as `30m`, `12h` or `7d`; empty shows "no floor"), and on
 a job that calls a model its **model**; a job that calls none says "no model".
 Pointing at a job's name shows what the job does.
 
+A job that works on a folder of yours (`meeting-inbox`, which takes the
+recordings dropped in a meetings folder) has a **folder** line: the full path of
+that folder on this machine, such as `~/Documents/meetings`. It is saved in this
+machine's `background/jobs.local.toml`, so another box sharing the folder through
+sync does not take the same files; an empty box means the job does nothing here.
+A path that is not a folder on this machine is refused, and the refusal shows
+under the panel's title.
+
 The runner's last pass is the grey text on the first line:
 
 - `ran · 3m ago` is a pass that ran the job, three minutes ago.

@@ -133,8 +133,9 @@ class Job:
     model: str = ""
     #: Variables added to the entrypoint's environment, set in this machine's
     #: `jobs.local.toml` (`[jobs.<id>.env]`) for a setting that differs per box,
-    #: such as the folder `meeting-inbox` reads. Not on the cockpit panel's list:
-    #: an environment can choose what the child loads, like `entrypoint`.
+    #: such as the folder `meeting-inbox` reads. The cockpit panel sets only the
+    #: one variable a job's `folder` key names, to an existing directory: the rest
+    #: of an environment can choose what the child loads, like `entrypoint`.
     env: tuple[tuple[str, str], ...] = ()
 
     @property

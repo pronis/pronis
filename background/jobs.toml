@@ -204,7 +204,8 @@ min_interval = "15m"
 # diarized) and drafted through hai-context; the draft and transcript are written beside
 # them and the audio is moved to the archive, .hai-shared/recordings/<this host>/<name>/
 # (docs/plans/2026-10-21-meeting-inbox.md). The folder is a per-machine setting,
-# `MEETINGS_INBOX` under `[jobs.meeting-inbox.env]` in jobs.local.toml: a box without it
+# `MEETINGS_INBOX` under `[jobs.meeting-inbox.env]` in jobs.local.toml, which the
+# Background panel's folder box writes (`folder` names that variable): a box without it
 # exits at once, so only the box chosen to do the hour of work takes a recording from a
 # folder every box sees. A box without the whisperX checkout fails this job alone
 # (the runner isolates it). Gates: `afk` and `battery`, because whisper takes the whole
@@ -215,6 +216,7 @@ description = "Transcribes the recordings dropped in this box's meetings folder 
 enabled = true
 repo = "~/Documents/GitHub/whisperX"
 entrypoint = "scripts/meeting_inbox.py"
+folder = "MEETINGS_INBOX"
 trigger = "idle"
 gates = ["afk", "battery"]
 min_interval = "15m"
