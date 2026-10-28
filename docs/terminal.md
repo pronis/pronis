@@ -187,6 +187,9 @@ when it does.
   program instead. Any key returns to the prompt.
 - **Copying.** Drag to select; releasing the button copies the selection to
   your clipboard.
+- **A new line without sending.** **Ctrl+Enter** starts a new line in what
+  you are typing instead of sending it. It types a line feed, the same as
+  Ctrl+J, which Claude Code reads as a new line.
 - **Pasting an image.** Pasting an image from the clipboard saves it and types
   its file path into the tab, which is how you hand a screenshot to an agent.
 - **Full screen.** The **⛶** button at the right end of the panel's heading,
