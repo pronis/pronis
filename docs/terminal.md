@@ -94,7 +94,12 @@ Left of **stop**, the **save** button ends the tab the same way and keeps its
 conversation for later. It also takes two clicks: the first asks "save and
 stop?", the second marks the session saved and ends the tab. A saved session carries a small star before
 its title in **Past sessions**, and the panel's **saved** order lists it however
-old it is. Only an agent's tab (Claude Code, oh-my-pi) has a conversation to
+old it is. Both boxes share one saved list (`.hai-shared/saved-sessions.json`,
+carried by Syncthing like the sessions themselves), so a session saved on one
+box shows its star on the other once the folder has synced; saving on both
+boxes in the same moment leaves a Syncthing conflict copy rather than a merge.
+A list a box kept on its own before that is merged in on its first read and
+renamed `.migrated`. Only an agent's tab (Claude Code, oh-my-pi) has a conversation to
 save; on a plain shell the button is greyed out. Both buttons stay one line
 tall when the tab row wraps onto several lines.
 
