@@ -140,6 +140,14 @@ running now, the last thing the box said, and the only compose box on the
 page. That line narrates itself from the AG-UI run, step and tool events, so
 nothing has to report progress to it.
 
+In a small window the row of page buttons gives way rather than running under
+the controls beside the face (`header.js` `fitHeader`). First every page loses
+its name except the open one, then that one too and the model menu narrows,
+then the row moves to a line of its own under the music, and last that line
+keeps only the page numbers. Hovering a button still says what its page holds.
+In edit mode the names stay and the row moves to its own line straight away,
+since a delete × beside a bare number would not say which page it deletes.
+
 Two panels belong to the engine's own authorship rather than to the grid's
 fixed tiles. **Panels** collects the small cards the engine sends while it
 works (the AG-UI protocol's a2ui messages), newest first, at most twenty, and
