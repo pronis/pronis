@@ -201,11 +201,13 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "hai-senses-watchdog": (("hai-senses", "adapters/"),),
     "hai-surface": (("hai-surface", "src/"), ("hai-surface", "uv.lock"),
                     ("hai-surface", "terminal.tmux.conf")),
-    # Only the files the window process loads: window/ also holds its checks.
+    # Only the files the window process loads: window/ also holds its checks
+    # (test_git_sync.py walks hai_window.py's imports against this list).
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
-    "hai-window": (("hai-surface", "window/hai_window.py"), ("hai-surface", "window/music.py"),
-                   ("hai-surface", "window/hypr.py"), ("hai-surface", "cockpit/snapshot.js")),
+    "hai-window": tuple(("hai-surface", f"window/{m}.py") for m in (
+        "hai_window", "cards", "hypr", "messages", "music", "pages", "placement", "shared",
+        "tray")) + (("hai-surface", "cockpit/snapshot.js"),),
     # The server process, not the files it serves: those are read per request.
     "hai-cockpit": ((".", "machine/boot/cockpit_server.py"),),
     # Their own unit file is always added below; these are the scripts it runs. A

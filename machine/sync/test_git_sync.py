@@ -995,3 +995,29 @@ def test_a_merge_refused_over_a_peers_edit_is_transient_not_a_conflict(pair, mon
     assert run(clone, "rev-parse", "HEAD") == before
     assert (clone / "file.txt").read_text() == "a peer's unsaved edit\n"
     assert not (clone / ".git" / "MERGE_HEAD").exists()
+
+
+def test_every_module_the_window_loads_restarts_it():
+    """A change to window/pages.py left hai-window on its old code: the list named
+    four of the nine modules hai_window.py imports, so neither the cockpit's
+    refresh nor git_sync saw the unit as stale."""
+    import ast
+
+    window = git_sync.ROOT / "hai-surface" / "window"
+    if not (window / "hai_window.py").exists():
+        pytest.skip("no hai-surface checkout")
+    local = {p.stem for p in window.glob("*.py")}
+    loaded, todo = set(), ["hai_window"]
+    while todo:
+        name = todo.pop()
+        if name in loaded:
+            continue
+        loaded.add(name)
+        for node in ast.walk(ast.parse((window / f"{name}.py").read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                todo += [a.name.split(".")[0] for a in node.names if a.name.split(".")[0] in local]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module in local:
+                todo.append(node.module)
+    assert {"hai_window", "pages", "shared"} <= loaded
+    listed = {prefix for repo, prefix in git_sync.RUNS["hai-window"] if repo == "hai-surface"}
+    assert {f"window/{m}.py" for m in loaded} - listed == set()
