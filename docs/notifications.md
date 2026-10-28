@@ -119,6 +119,12 @@ are the settings `HAI_REMIND_PLACE_MIN` (default 60) and
 `HAI_REMIND_ONLINE_MIN` (default 10), in minutes, in hai-surface's environment.
 The hour is fixed for now, not the travel time from where you are.
 
+A click on a reminder's popup card, or a double-click on its Activity line,
+opens where the event happens in your browser: the place on Google Maps for an
+event with a place, or the meeting link (Meet, Zoom, Teams and the like) for an
+online one. The link comes from the event's conference field, its location, or
+a meeting link in its description. An event with neither opens nothing.
+
 **Your other Matrix account** (the second account in Messages) sends its
 notifications through the desktop's notification service like any other
 application, under the name "Other Matrix account", so do not disturb holds
