@@ -64,7 +64,8 @@ passes through hai-context like any other.
 ## Seeing who is using the model
 
 The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then
-names who asked, for example `GPU llama-server: morning`. A caller says what it is
+names who asked, for example `GPU llama-server: morning`; hovering the cockpit's GPU dot
+shows the same names (`hai-surface/src/hai_surface/gpu.py` finds them for both). A caller says what it is
 with the `x-hai-task` header, which hai-context records on each exchange beside the
 token that sent it: `llm.complete` sends its `parent` (`morning`, `inbox`), the
 research lane sends `research`, and a scheduler job sends its own id. A caller that

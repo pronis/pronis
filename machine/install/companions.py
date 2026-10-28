@@ -137,8 +137,7 @@ TABLE: list[dict] = [
         "version": "3.7.2",
         # Installed = the bar's config is in place; companions.sh links the tracked one from polybar/.
         "detect": [".config/polybar/config.ini"],
-        # sqlite3: the GPU module reads hai-context's ledger to name who is using the model.
-        "command": "sudo apt install polybar sqlite3\n"
+        "command": "sudo apt install polybar\n"
         "# the power-draw module on mains reads Intel's platform energy counter, root-only by default:\n"
         "echo 'ACTION==\"add\", SUBSYSTEM==\"powercap\", KERNEL==\"intel-rapl:1\", RUN+=\"/bin/chmod 0444 /sys%p/energy_uj\"'"
         " | sudo tee /etc/udev/rules.d/70-rapl-psys-readable.rules\n"

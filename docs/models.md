@@ -43,6 +43,20 @@ picker cannot run is still listed, greyed, with the reason on hover. An option's
   only the gateway drive a cloud model, and the brief does not run as the gateway. Kept in
   `~/.local/state/hai/brief/settings.json`.
 
+## The GPU dot
+
+The dot right of the header's model picker is the NVIDIA card. Faint grey means the card
+is asleep and draws nothing. Green means it is awake for the local model, and green
+pulsing means the model is generating. Amber means some other program holds the card,
+which keeps it awake (about 6 W) for no model work. Hovering the dot says how long the
+card has been on, which programs hold it, and who asked the local model: the task a
+caller named (`morning`, `research`, a background job's id), the caller's own name when it
+named none (`surface`, `gateway`), and `context` for hai-context's own work, such as
+counting a request's words before forwarding it. The model unloads 90 seconds after its
+last request, so the last asker stays named until the card is released. The desktop bar's
+GPU label shows the same names; how a caller names its task is in
+[Small questions, then one answer](local-model.md#seeing-who-is-using-the-model).
+
 ## Chatting on another tier
 
 Picking a Claude tier in the header sends the chat through `coder.py --ask <tier>`: one
