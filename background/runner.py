@@ -131,6 +131,11 @@ class Job:
     #: Background panel and handed to the entrypoint as `HAI_JOB_MODEL`. Empty
     #: for a job that calls no model, or one that has not been taught to read it.
     model: str = ""
+    #: Variables added to the entrypoint's environment, set in this machine's
+    #: `jobs.local.toml` (`[jobs.<id>.env]`) for a setting that differs per box,
+    #: such as the folder `meeting-inbox` reads. Not on the cockpit panel's list:
+    #: an environment can choose what the child loads, like `entrypoint`.
+    env: tuple[tuple[str, str], ...] = ()
 
     @property
     def script(self) -> Path:
@@ -190,6 +195,11 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                 raise JobManifestError(
                     f"{job_id}: priority must be a whole number, got {priority!r}"
                 )
+            env = entry.get("env", {})
+            if not isinstance(env, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in env.items()
+            ):
+                raise JobManifestError(f"{job_id}: env must be a table of strings, got {env!r}")
             jobs.append(
                 Job(
                     id=job_id,
@@ -203,6 +213,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     enabled=enabled,
                     priority=priority,
                     model=str(entry.get("model") or ""),
+                    env=tuple(sorted(env.items())),
                 )
             )
         except KeyError as missing:
@@ -533,7 +544,7 @@ def _launch(job: Job) -> None:
     fd, report_name = tempfile.mkstemp(prefix=f"hai-job-{job.id}-", suffix=".txt")
     os.close(fd)
     report = Path(report_name)
-    env = {**os.environ, GATED_ENV: job.id, PARENT_ENV: run_id, REPORT_ENV: str(report)}
+    env = {**os.environ, **dict(job.env), GATED_ENV: job.id, PARENT_ENV: run_id, REPORT_ENV: str(report)}
     if job.model:
         env[MODEL_ENV] = job.model
     status = "failed"

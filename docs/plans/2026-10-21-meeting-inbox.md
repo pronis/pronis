@@ -15,6 +15,18 @@ draft on the home box without anyone starting it. The owner decided (2026-10-21)
 - **Code:** his whisperX fork (`~/Documents/GitHub/whisperX`, `scripts/meeting.sh` +
   `scripts/analyze_meeting.py`) does the work; hai-os only registers the job.
 
+**Revised 2026-10-28:** the inbox is a folder the owner names per machine
+(`MEETINGS_INBOX` under `[jobs.meeting-inbox.env]` in `jobs.local.toml`, the runner's new
+`env` table), on this box the team vault's `projects/meetings/`, which the Solid pod
+syncs. The draft and transcript are written into that folder beside the recording, and
+the audio moves to `recordings/<this host>/<name>/` with the whisperX files, which is
+the archive. The per-host drop folders and the `team/alexandre/meetings/` copy are gone.
+Unset on a box, the job does nothing, so two boxes sharing the folder never both take
+a recording. When the team's note for that day (`M-DD-YY.md`) already exists, the model
+merges the draft into it after reading it; plain code keeps the merge only when every
+line of the note survives in order and the note did not change meanwhile, and archives
+the note as it was. Otherwise the draft goes beside it.
+
 ## Chunks
 
 1. **whisperX: the inbox entrypoint.** `scripts/meeting_inbox.py`, run by the hai-os

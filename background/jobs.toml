@@ -200,18 +200,18 @@ trigger = "idle"
 gates = ["afk", "battery"]
 min_interval = "15m"
 
-# Meeting recordings the OTHER box dropped into .hai-shared/recordings/<host>/,
-# transcribed (whisperX, large-v3-turbo, diarized) and drafted by hai-context's local
-# model, results into recordings/<this host>/<name>/ and the office vault's
-# team/alexandre/meetings/ (docs/plans/2026-10-21-meeting-inbox.md). The script lists
-# every host folder except its own, so on the recording laptop it finds nothing and
-# exits at once; only the home box does the hour of work. Enabled for that reason: it
-# acts only when audio arrives. A box without the whisperX checkout fails this job alone
+# Meeting recordings dropped in a meetings folder, transcribed (whisperX, large-v3-turbo,
+# diarized) and drafted through hai-context; the draft and transcript are written beside
+# them and the audio is moved to the archive, .hai-shared/recordings/<this host>/<name>/
+# (docs/plans/2026-10-21-meeting-inbox.md). The folder is a per-machine setting,
+# `MEETINGS_INBOX` under `[jobs.meeting-inbox.env]` in jobs.local.toml: a box without it
+# exits at once, so only the box chosen to do the hour of work takes a recording from a
+# folder every box sees. A box without the whisperX checkout fails this job alone
 # (the runner isolates it). Gates: `afk` and `battery`, because whisper takes the whole
 # CPU or GPU for up to an hour. No `soft-budget`: the local model costs no cloud tokens.
 # No `model`: the script pins hai-context's `hai-local` itself.
 [jobs.meeting-inbox]
-description = "Transcribes meeting recordings that another box dropped in the shared recordings folder and drafts the notes with the local model, once each."
+description = "Transcribes the recordings dropped in this box's meetings folder (MEETINGS_INBOX), writes the draft and transcript beside them and moves the audio to the archive."
 enabled = true
 repo = "~/Documents/GitHub/whisperX"
 entrypoint = "scripts/meeting_inbox.py"

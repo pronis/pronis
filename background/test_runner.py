@@ -580,6 +580,33 @@ def test_meeting_inbox_is_registered_gated_and_cadenced():
     assert job.min_interval == timedelta(minutes=15)
 
 
+def test_a_machines_env_table_reaches_the_entrypoint(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    seen = tmp_path / "seen"
+    (repo / "entry.py").write_text(
+        f"import os\nopen({str(seen)!r}, 'w').write(os.environ.get('MEETINGS_INBOX', 'unset'))\n"
+    )
+    manifest = _write_manifest(
+        tmp_path,
+        f"""
+        [jobs.a]
+        repo = "{repo}"
+        entrypoint = "entry.py"
+        trigger = "idle"
+        """,
+    )
+    (tmp_path / "jobs.local.toml").write_text('[jobs.a.env]\nMEETINGS_INBOX = "/some/folder"\n')
+    [job] = load_jobs(manifest)
+    assert job.env == (("MEETINGS_INBOX", "/some/folder"),)
+    run_all([job], GatePorts(), store_path=tmp_path / "last.json")
+    assert seen.read_text() == "/some/folder"
+
+    (tmp_path / "jobs.local.toml").write_text('[jobs.a.env]\nMEETINGS_INBOX = 3\n')
+    with pytest.raises(JobManifestError, match="env must be a table of strings"):
+        load_jobs(manifest)
+
+
 def test_run_all_recovers_from_a_torn_last_run_store(tmp_path):
     job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
     job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})
