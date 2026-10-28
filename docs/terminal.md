@@ -26,6 +26,11 @@ which program starts, not on what you do inside it.
 The first row of buttons is the list of launchers. Hovering a button shows its
 full title.
 
+Each of the panel's three rows (the launchers, the directories and the tabs)
+stays on one line, so a small or up-close terminal keeps its height for the
+screen. A row with more buttons than fit scrolls sideways: swipe it, or turn
+the mouse wheel over it. Picking a tab scrolls it into view.
+
 - **claude** starts Claude Code as you run it everywhere else: your own
   install, account and settings. One addition: when it asks permission for
   something, the same question also appears in the cockpit's approvals, so you
@@ -95,8 +100,8 @@ conversation for later. It also takes two clicks: the first asks "save and
 stop?", the second marks the session saved and ends the tab. A saved session carries a small star before
 its title in **Past sessions**, and the panel's **saved** order lists it however
 old it is. Only an agent's tab (Claude Code, oh-my-pi) has a conversation to
-save; on a plain shell the button is greyed out. Both buttons stay one line
-tall when the tab row wraps onto several lines.
+save; on a plain shell the button is greyed out. Both stay at the row's right
+end while the tabs scroll beside them.
 
 A tab's label shows what the program inside says it is doing (Claude Code
 writes its current task there), and a marker for agents: **working**,
