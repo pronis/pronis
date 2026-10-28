@@ -131,6 +131,10 @@ application, under the name "Other Matrix account", so do not disturb holds
 them too. They are ranked as an ordinary application, not a messenger: its
 Cinny says only the room and who wrote, never the text, and cannot tell a group
 from a one-to-one chat, so a busy room there pops up while do not disturb is off.
+To keep such a room out entirely, set its notifications to mentions only in that
+account's Cinny (the room's menu, Notifications). One room's messages share one
+Activity line like any sender's: Cinny takes back its last notification each
+time it shows the next, and the box does not count that as you having read it.
 
 ## Reading the Activity panel at a glance
 
