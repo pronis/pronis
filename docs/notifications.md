@@ -125,6 +125,10 @@ event with a place, or the meeting link (Meet, Zoom, Teams and the like) for an
 online one. The link comes from the event's conference field, its location, or
 a meeting link in its description. An event with neither opens nothing.
 
+Once the event is over (at its end time, or its start when it has none), its
+reminder marks itself read: the Activity line dims as if you had clicked it,
+without opening anything. This holds across a restart of hai-surface.
+
 **Your other Matrix account** (the second account in Messages) sends its
 notifications through the desktop's notification service like any other
 application, under the name "Other Matrix account", so do not disturb holds
