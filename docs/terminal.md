@@ -85,7 +85,7 @@ reappears with its scrollback the next time the page opens.
 
 Ending a tab is always a deliberate act: the **stop** button at the end of the
 tab row ends the one on screen, and it is the only way to end one. It takes
-two clicks: the first turns the button red and asks, the second ends the tab.
+two clicks: the first turns the button red, the second ends the tab.
 It also turns red when you hover it. A program
 that exits on its own leaves its last screen in place, marked **done**, until
 you stop the tab.
