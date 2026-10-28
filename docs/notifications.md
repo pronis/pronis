@@ -14,6 +14,7 @@ show them, and `window/hai_window.py` draws the popup cards.
 | Where | What it shows | How long |
 | --- | --- | --- |
 | **A popup card** next to the orb or the cockpit | the application, the title and the text; one an application sends again with the same text replaces its card rather than adding a second. Never for a quiet notification (see below) | 12 seconds from the latest send, or until you click it; a right click puts it away without opening anything |
+| **A card under the cockpit's header**, at the top right, on a cockpit page without the Activity panel | the same card as the popup beside the orb: the application, the title and two lines of text, at most three at once, newest on top. Clicking it opens what double-clicking its Activity line would, and marks it seen. A page that has the Activity panel shows none, since the panel already lists it. Never for a quiet notification | 12 seconds, until you click it or its ×, or until you switch to a page with the Activity panel |
 | **The Activity panel** | every notification on one line, quiet ones included: the minute, a coloured icon for the kind of sender (hover over it for the application's name), then as much of the text as the panel's width allows (click a line for all of it, double-click it to open where it came from); a notification you have seen where it was sent turns dim; one an application sends again with the same text keeps a single line, moved to the newest time; several in a row from the same sender (the same person or room in a messenger, the same terminal) share one line, newest message first with the count beside the name, until a notification from anyone else arrives, and clicking that line reads all of them | the recent ones, kept across a reload of the page and a restart of hai-surface (`haictl restart`, or one after a code change), but not a reboot |
 | **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours that you have not seen, quiet ones left out | until you have seen it (its Activity line turns dim), a more important one arrives, or twelve hours pass; then the next one down takes its place |
 | **The orange line** under the small orb | the most important notification you have not seen yet, quiet ones left out | until you open the cockpit, or click it |
@@ -99,6 +100,24 @@ no file, nobody gets through; a file the box cannot read is reported in the
 gateway's log and also lets nobody through. Only Messages notifications count,
 and a favourite's message in a group chat stays quiet, just as it would with do
 not disturb off. The file is not synced: a second box needs its own copy.
+
+**Calendar reminders** also come through do not disturb. The box reads the
+same calendars as the Morning page's Today panel (Thunderbird's and the ones
+added in the Agenda panel) once a minute and announces each timed event once,
+as a notification from "Calendar":
+
+- an event with a physical place (its location is an address or a room, not a
+  meeting link) one hour before it starts, titled "Leave for …" with the place
+  in the text, so there is time to get there;
+- any other timed event, online or with no location, ten minutes before.
+
+When an event has both a room and a video link, the room wins: Google adds a
+Meet link to most invitations, including ones held in person. All-day events
+get no reminder. A box that wakes up inside the window still announces the
+event, and a restart of hai-surface does not announce it twice. The two leads
+are the settings `HAI_REMIND_PLACE_MIN` (default 60) and
+`HAI_REMIND_ONLINE_MIN` (default 10), in minutes, in hai-surface's environment.
+The hour is fixed for now, not the travel time from where you are.
 
 **Your other Matrix account** (the second account in Messages) sends its
 notifications through the desktop's notification service like any other
