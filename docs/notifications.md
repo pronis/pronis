@@ -277,8 +277,13 @@ orb, or double-click its line in the Activity panel. A reaction opens the messag
 ask the Messages server where the conversation is filed, Messages opens without
 choosing one.
 
-Whether the application's window then comes to the front depends on the
-desktop: KDE Plasma may only highlight it in the taskbar.
+When the click goes to an application that offers to open on a click (Thunderbird
+opening the mail), its window is also brought to the front. On Wayland an
+application may raise its own window only with a permission the notification
+service hands it, which the cockpit cannot give, so it asks the desktop to bring
+that window forward instead: KDE Plasma through a small KWin script, Hyprland
+directly. An application with several windows may come forward on a different
+one than the notification is about.
 
 ## What only the cockpit may do
 
