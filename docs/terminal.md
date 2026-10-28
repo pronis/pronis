@@ -31,6 +31,9 @@ stays on one line, so a small or up-close terminal keeps its height for the
 screen. A row with more buttons than fit scrolls sideways: swipe it, or turn
 the mouse wheel over it. Picking a tab scrolls it into view.
 
+In the directory row, the folders recent agent sessions ran in are blue and
+come first, the most used first.
+
 - **claude** starts Claude Code as you run it everywhere else: your own
   install, account and settings. One addition: when it asks permission for
   something, the same question also appears in the cockpit's approvals, so you
