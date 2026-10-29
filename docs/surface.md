@@ -145,8 +145,10 @@ the controls beside the face (`header.js` `fitHeader`). First every page loses
 its name except the open one, then that one too and the model menu narrows,
 then the row moves to a line of its own under the music, and last that line
 keeps only the page numbers. Hovering a button still says what its page holds.
-In edit mode the names stay and the row moves to its own line straight away,
-since a delete × beside a bare number would not say which page it deletes.
+Edit mode shows the same page numbers and gives way the same steps; with its
+pencils and × it needs more room, so the names go sooner. A page's delete ×
+names the page when hovered, and after the first click it reads "click again
+to delete" followed by that name.
 
 Two panels belong to the engine's own authorship rather than to the grid's
 fixed tiles. **Panels** collects the small cards the engine sends while it
