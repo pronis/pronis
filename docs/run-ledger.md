@@ -35,8 +35,11 @@ The newest run is at the top. The columns are:
   A long run name or agent is cut to one line; click the cell to read it whole,
   and click again to fold it.
 - **status** is `running` while the run is going, then `done`, `failed` or
-  `error`. A row that stays on `running` long after the work should have ended
-  means the program died before it could write down how it ended.
+  `error`. `lost` means the program was killed before it could write down how
+  it ended, for example by a restart of the cockpit's server in the middle of a
+  research question: the ledger checks that a running row's program is still
+  alive, and marks it `lost` within about five seconds once it is not. A
+  `lost` run did not finish; ask again if you still want the answer.
 - **dur** is how long the run took, in seconds.
 - **tokens** is how much text the model read and wrote, where the run reports
   it. Conversation turns do; research and background jobs do not, and show a
