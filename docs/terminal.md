@@ -203,8 +203,9 @@ when it does.
 - **Up close.** The **⛶** button at the right end of the panel's heading,
   beside the **?**, lifts the terminal out of the page into a large floating
   window over the cockpit. Drag its heading to move it, and drag the striped
-  corner at its bottom right to resize it; it stays inside the cockpit, and it
-  opens where you last left it. Press **⛶** again to put it back in its panel.
+  corner at its bottom right to resize it; it stays inside the cockpit. Each
+  time it opens, it fills the cockpit with a small margin, whatever size you
+  left it at before. Press **⛶** again to put it back in its panel.
 - **No tmux shortcuts.** Every tmux key, including Ctrl-b, is switched off on
   purpose: one of them opens a new window with a plain shell, which would get
   around the launcher list. Every key you press goes to the program.
