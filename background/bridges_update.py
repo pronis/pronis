@@ -9,9 +9,10 @@ fault in it), then, in order, and stopping at the first step that does not pass:
 2. audit: `scripts/matrix-bridges-audit.py` on a throwaway server, from a scratch copy of
    hai-texting carrying the new pin (the checkout is not touched);
 3. review: the release notes and the source diff (plus the whatsmeow and mautrix-go diffs
-   when go.mod moves them) go to a model with no tools; Sonnet first, Opus when Sonnet
-   holds or flags something, and Opus decides. A review that fails (usage limit, no
-   answer) holds the bump for the next run; it never skips the review;
+   when go.mod moves them) go to a model with no tools, in parts of whole files that each
+   must pass; Sonnet first, Opus when Sonnet holds or flags something, and Opus decides. A
+   review that fails (usage limit, no answer) holds the bump for the next run; it never
+   skips the review;
 4. land: the new pin is committed, the bridge re-enabled (the same `bridges enable` git_sync
    runs for a changed pin) and checked; one that is not running, not registered or lost
    its login is rolled back with a second commit.
@@ -37,7 +38,7 @@ import tempfile
 import time
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -233,13 +234,12 @@ def truncate(text: str, cap: int) -> str:
     return text if len(text) <= cap else f"{text[:cap]}\n[truncated: {len(text) - cap} more characters not shown]"
 
 
-def render_diff(compare: dict, cap: int) -> str:
-    """The files of a GitHub compare, go.mod first and go.sum left out (a hash list says nothing)."""
+def render_files(compare: dict) -> list[str]:
+    """The files of a GitHub compare, one block each, go.mod first and the NOISE left out."""
     files = [f for f in compare.get("files", []) if not NOISE.search(f["filename"])]
     files.sort(key=lambda f: (f["filename"] != "go.mod", f["filename"]))
-    body = "".join(f"--- {f['filename']} ({f.get('status', '?')})\n{f.get('patch') or '(no patch: binary or too large)'}\n"
-                   for f in files)
-    return truncate(body, cap)
+    return [f"--- {f['filename']} ({f.get('status', '?')})\n{f.get('patch') or '(no patch: binary or too large)'}\n"
+            for f in files]
 
 
 def _ref(ver: str) -> str:
@@ -257,19 +257,35 @@ def dep_moves(gomod_patch: str) -> dict[str, tuple[str, str]]:
     return {k: (old[k], new[k]) for k in old if k in new and old[k] != new[k]}
 
 
-def material(cfg: Cfg, get: Callable[[str], object], pin: dict, rel: dict) -> str:
-    """Everything the reviewer reads: notes, source diff, dependency diffs, each capped."""
+def parts(cfg: Cfg, get: Callable[[str], object], pin: dict, rel: dict) -> list[str]:
+    """Everything the reviewers read: the source diff and the dependency diffs, packed whole file by
+    whole file into parts of at most `diff_cap` characters, each led by the release notes. Only a
+    single file or notes past the cap are cut, with a note; a cut diff would be held unread."""
     repo, old, new = pin["repo"], pin["tag"], rel["tag_name"]
     compare = get(f"https://api.github.com/repos/{repo}/compare/{old}...{new}?per_page=1")
-    parts = [f"RELEASE NOTES ({repo} {new}):\n{truncate(rel.get('body') or '(none)', cfg.diff_cap)}",
-             f"SOURCE DIFF {old}...{new} ({compare.get('total_commits', '?')} commits, "
-             f"{len(compare.get('files', []))} files):\n{render_diff(compare, cfg.diff_cap)}"]
+    notes = f"RELEASE NOTES ({repo} {new}):\n{truncate(rel.get('body') or '(none)', cfg.diff_cap)}"
+    sections = [(f"SOURCE DIFF {old}...{new} ({compare.get('total_commits', '?')} commits, "
+                 f"{len(compare.get('files', []))} files):", render_files(compare))]
     gomod = next((f.get("patch", "") for f in compare.get("files", []) if f["filename"] == "go.mod"), "")
     for module, (a, b) in dep_moves(gomod).items():
         sub = get(f"https://api.github.com/repos/{DEPS[module]}/compare/{a}...{b}?per_page=1")
-        parts.append(f"DEPENDENCY DIFF {module} {a}...{b} ({sub.get('total_commits', '?')} commits):\n"
-                     f"{render_diff(sub, cfg.diff_cap)}")
-    return "\n\n".join(parts)
+        sections.append((f"DEPENDENCY DIFF {module} {a}...{b} ({sub.get('total_commits', '?')} commits):",
+                         render_files(sub)))
+    packed, cur, size = [], [], 0
+    for title, blocks in sections:
+        titled = False
+        for block in blocks or [""]:
+            block = truncate(block, cfg.diff_cap)
+            if cur and size + len(block) > cfg.diff_cap:
+                packed.append(cur)
+                cur, size, titled = [], 0, False
+            if not titled:
+                cur.append(f"\n{title}\n")
+                titled = True
+            cur.append(block)
+            size += len(block)
+    packed.append(cur)
+    return [f"{notes}\n\nPART {i} of {len(packed)}\n{''.join(p)}" for i, p in enumerate(packed, 1)]
 
 
 REVIEW_PROMPT = """You are reviewing an update of a bridge that runs on the owner's own machine
@@ -286,6 +302,10 @@ bridge, download or run code at run time, look obfuscated or unrelated to the re
 or change how the client presents itself to the network in a way that could get the account
 restricted. Ordinary fixes, protocol updates and dependency bumps are fine. A diff shown
 truncated that you cannot judge from the rest is a reason to hold.
+
+This is part {part} of {total}. A large update is split into parts, whole files each, and every
+part is reviewed on its own and must pass; the parts not shown here are not missing. Judge
+what this part shows, with the release notes for context.
 
 Answer with one JSON object and nothing after it:
 {{"verdict": "ok" or "hold", "flags": [short strings, anything you noticed even if you say ok],
@@ -311,13 +331,27 @@ def _parse(text: str) -> dict | None:
 
 def review(cfg: Cfg, get: Callable[[str], object], ask: Callable[[str, str], coder.StepResult],
            net: str, pin: dict, rel: dict) -> Verdict:
-    """Sonnet first; a hold or any flag goes to Opus, whose verdict decides. A run that fails
-    or answers without a verdict is `error`, never `ok`."""
+    """Each part on its own; the first part that holds or fails decides, and the update is `ok`
+    only when every part is. A run that fails or answers without a verdict is `error`."""
     try:
-        prompt = REVIEW_PROMPT.format(net=net, old=pin["tag"], new=rel["tag_name"],
-                                      material=material(cfg, get, pin, rel))
+        material = parts(cfg, get, pin, rel)
     except (OSError, ValueError, KeyError) as exc:  # network, bad JSON, a missing field
         return Verdict("error", reasons=(f"could not fetch what to review: {exc}",))
+    said = []
+    for i, part in enumerate(material, 1):
+        prompt = REVIEW_PROMPT.format(net=net, old=pin["tag"], new=rel["tag_name"], part=i,
+                                      total=len(material), material=part)
+        got = review_part(cfg, ask, prompt)
+        if got.status != "ok":
+            return got if len(material) == 1 else replace(got, reasons=(f"part {i} of {len(material)}",
+                                                                        *got.reasons)[:8])
+        said.append(got)
+    return Verdict("ok", "; ".join(dict.fromkeys(v.summary for v in said if v.summary))[:300],
+                   tuple(r for v in said for r in v.reasons)[:8], said[-1].tier)
+
+
+def review_part(cfg: Cfg, ask: Callable[[str, str], coder.StepResult], prompt: str) -> Verdict:
+    """Sonnet first; a hold or any flag goes to Opus, whose verdict decides."""
     said = None
     for tier in (cfg.first_tier, cfg.second_tier):
         step = ask(tier, prompt)
