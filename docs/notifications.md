@@ -209,18 +209,24 @@ important rather than the oldest.
 
 ## Filtering the Activity panel, and marking it read
 
-Left of the sort button, a second button filters the panel and shows only an
-icon for what it lets through. Each press moves to the next filter: **all**
-(three lines, every line shown), **messages** (a speech bubble, only messages
-from messaging applications), **notices** (a bell, every notification) and
-**agents** (a chip: the engine's runs, their steps, tool calls and replies,
-approvals, and notifications from a cockpit terminal). Hovering the button
-says which is showing ("Showing messages; click for all, messages, notices,
-agents"; "Showing every row" when it is on all). The count on the
-heading counts what the filter shows. Each page keeps its own filter, so the
-Activity panel on one page can show only messages while the one on another
-shows the agents' rows. The choice is remembered by the cockpit on this box; a
-page never set starts on the last filter chosen before filters were per page.
+Left of the sort button sit three toggles joined in one pill, each an icon for
+a kind of line: **messages** (a speech bubble, messages from messaging
+applications), **notices** (a bell, every other notification) and **agents** (a
+chip: the engine's runs, their steps, tool calls and replies, approvals, and
+notifications from a cockpit terminal). Each one switches its kind on or off
+on its own, so you can show messages and agents together and leave the rest
+out. A lit icon is shown, a faded one is hidden, and hovering one says which
+it is ("Showing messages; click to hide them"). No line belongs to two kinds.
+A line that belongs to none of them, such as an error, a security alert, a
+sense or a panel, always shows. The count on the heading counts what is
+shown. Each page keeps its own toggles, so the Activity panel on one page can
+show only messages while the one on another shows the agents' lines. The
+choice is remembered by the cockpit on this box; a page never set starts from
+the filter last chosen before the toggles replaced it.
+
+When the panel is too narrow for its heading on one line, the check mark, the
+toggles, the sort and the `?` move to a second line under the title, at its
+right end, rather than running past the panel's edge.
 
 The check mark left of it marks every notification read at once: each one
 dims as if its line had been clicked, the orange lines under the dock and under
