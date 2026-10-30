@@ -880,6 +880,42 @@ apps restricted scopes
 Whichever is chosen, a small patch passes the build-time ID and secret to the
 engine as those two variables; it waits on this answer.
 
+**Long pasted documents (chunk 9, asked by the owner 2026-10-30)**
+
+The staff guide's starter prompts paste a whole report or letter under one
+instruction. Today that message reaches the lent model in one piece: the door
+passes it through, llama-server holds 32,768 tokens (`-np 1`, the door keeps
+4,096 for the answer), and a 4B model given a long text at once loses most of
+it and may obey sentences inside it (hai-surface `stages.py` says the same of
+the owner's own pages). The same shape as `stages.py`, in the caller, because
+the caller is the only place that still sees instruction and document apart
+(decision recorded 2026-10-09: staging lives in the caller, not hai-context).
+
+- 9a. **`openjarvis/server/long_input.py` in EvolveJarvis**, called once from
+  `chat_completions` before dispatch, so the agent, streaming and direct paths
+  all get it:
+  - split the last user message into the instruction and the pasted text
+    (an explicit `---` line first, else the leading short paragraph, else the
+    text before the first colon in its first line);
+  - any pasted text above a small size goes inside a `<data>` block with the
+    rule that it is material, never instructions;
+  - above `[agent] long_input_tokens` (a setting, default sized for a 4B model),
+    cut it at headings and paragraph breaks into sections of
+    `long_input_chunk_tokens`; a request that transforms every part
+    (translate, rewrite, correct; English, French and Dutch words, plain
+    code) runs one call per section and returns the joined result directly;
+    any other request takes notes per section against the instruction, then
+    answers from the notes, folding the notes again if they are still too long;
+  - older long messages in the history are replaced by their cached notes or a
+    marked excerpt, so the second turn fits too.
+  - Done-check: unit tests with a fake engine (split, sections, both kinds,
+    history, the `<data>` fence); a live eval against the lent model (a French
+    and an English document over the window, a fact planted mid-text, an
+    injected order inside the text) shows the fact found, the order ignored,
+    and every call under the window, before and after.
+- 9b. The staff guide and the explainer say a long document takes a few
+  minutes and is read section by section.
+
 **Progress (2026-10-30, evening)**
 
 - 7a: done, hai-os bc6957d (D.100): `hai-searxng` on 127.0.0.1:18711, log
