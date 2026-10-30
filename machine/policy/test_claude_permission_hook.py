@@ -97,6 +97,7 @@ def start(url: str, token_file: Path, *, wait_s: float = 5.0, prompt: dict = PRO
         # Nothing listens here, so the notice falls back to the fake notify-send
         # rather than reaching a live surface's avatar.
         "HAI_SURFACE_URL": "ws://127.0.0.1:9",
+        "XDG_RUNTIME_DIR": str(token_file.parent),
         **(tmux or {}),
     }
     proc = subprocess.Popen(
@@ -221,6 +222,29 @@ def test_a_question_parks_nothing_and_points_at_the_terminal(
     assert "claude terminal" in sent
 
 
+def test_an_announced_question_marks_its_session_until_the_sweep(
+    token_file: Path, tmp_path: Path,
+) -> None:
+    """The desktop's Notification hook drops its generic popup while the mark is there."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "notify-send").write_text("#!/bin/sh\n")
+    (bin_dir / "notify-send").chmod(0o755)
+    mark = tmp_path / "claude-notified" / "s1"
+    engine = Engine([{"status": "pending"}])
+    try:
+        prompt = {"hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion",
+                  "session_id": "s1", "tool_use_id": "toolu_q",
+                  "tool_input": {"questions": [{"question": "Which?"}]}}
+        finish(start(engine.url, token_file, prompt=prompt, path=f"{bin_dir}:/usr/bin:/bin"))
+        assert mark.exists()
+        sweep(engine.url, token_file, tmp_path / "state",
+              {"hook_event_name": "PostToolUse", "session_id": "s1", "tool_use_id": "toolu_q"})
+        assert not mark.exists(), "an answered question must not hide the next permission popup"
+    finally:
+        engine.server.shutdown()
+
+
 def test_an_answer_in_the_terminal_withdraws_the_card(token_file: Path) -> None:
     engine = Engine([{"status": "pending"}])
     try:
@@ -245,7 +269,8 @@ def sweep(url: str, token_file: Path, state: Path, event: dict) -> Engine | None
         [sys.executable, str(HOOK), "--sweep"], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         env={"HAI_POLICY_URL": url, "HAI_CLAUDE_TOKEN_FILE": str(token_file),
-             "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin"},
+             "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin",
+             "XDG_RUNTIME_DIR": str(token_file.parent)},
     )
     proc.stdin.write(json.dumps(event))
     proc.stdin.close()

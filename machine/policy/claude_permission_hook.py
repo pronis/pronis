@@ -19,7 +19,9 @@ A question is not a permission. `AskUserQuestion` and `ExitPlanMode` reach
 this hook too, but their dialog takes a choice among options, free text or a
 plan read end to end, and Approve/Deny can carry none of that. Those park no
 row: the hook sends one desktop notification naming the question and pointing
-at the terminal, and leaves the dialog to him.
+at the terminal, and leaves the dialog to him. It marks the session under
+`ANNOUNCED_DIR` so the desktop's Notification hook drops Claude Code's generic
+"Claude needs your permission" popup for the same dialog; the sweep clears it.
 
 It only relays. Claude Code's own rules decided the call needs asking, so the
 engine never classifies it (`POST /v1/approvals`, not `/v1/policy/decide`).
@@ -78,6 +80,10 @@ STATE_DIR = Path(
     or (Path(os.environ.get("XDG_STATE_HOME", "~/.local/state")).expanduser()
         / "hai" / "claude-approvals")
 ).expanduser()
+#: A file per session whose question this hook has announced. The desktop's own
+#: Notification hook (`~/.claude/hooks/notify.sh`) reads it to drop Claude Code's
+#: generic "Claude needs your permission" popup for that same dialog.
+ANNOUNCED_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "claude-notified"
 
 
 def _safe(value: object) -> str:
@@ -138,7 +144,14 @@ def point_at_terminal(event: dict) -> None:
     try:
         notify.send(summary, body, "critical", app_name="Claude Code", token_files=(TOKEN_FILE,))
     except (OSError, subprocess.SubprocessError):
-        pass  # no notifier on this box: the dialog is still on screen
+        return  # no notifier on this box: the dialog is still on screen
+    session = _safe(event.get("session_id"))
+    try:
+        if session:
+            ANNOUNCED_DIR.mkdir(parents=True, exist_ok=True)
+            (ANNOUNCED_DIR / session).touch()
+    except OSError:
+        pass  # unmarked, the generic popup shows too: one extra notice, nothing lost
 
 
 def cockpit_tab() -> dict:
@@ -170,6 +183,10 @@ def sweep() -> int:
     session = _safe(event.get("session_id"))
     if not session:
         return 0
+    try:
+        (ANNOUNCED_DIR / session).unlink(missing_ok=True)  # the question is answered
+    except OSError:
+        pass
     folder = STATE_DIR / session
     ends_turn = str(event.get("hook_event_name") or "").startswith("Stop")
     one = _safe(event.get("tool_use_id"))
