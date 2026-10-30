@@ -56,6 +56,16 @@ Read in `cloud.ingram.tech` on 2026-10-30.
   (`docs/monetization-design.md`). A tenant's own `base_url` works for OpenAI
   keys, but model endpoints are not SSRF-guarded (open issue #385) and budgets
   are checked only when a run starts and never per key (open issue #380).
+- **The missing open-weight models are a catalog choice, not a limit.** It
+  already calls AWS Bedrock's OpenAI-compatible endpoint (Bedrock Mantle,
+  `api/src/models/bedrock.ts`), but only to host Claude and GPT. Bedrock also
+  serves open-weight models through the same endpoint (Qwen3, DeepSeek, Kimi,
+  GLM, gpt-oss and more; Qwen3 and gpt-oss in Frankfurt per AWS's October 2025
+  notice). The catalog's prefixes and the refresh skill cover only OpenAI,
+  Anthropic and Google. The catalog's own rule ("if a provider serves it to us it
+  belongs here") and the vision draft's EU-only mode and cheap open-weight
+  pricing both back adding them. Which ones Mantle serves in eu-west-1 is
+  unchecked.
 - What it has that OpenRouter lacks: data stored in the EU, per-smith budgets
   and a complete run record, and the owner runs the company.
 - The change that would make it fit is already in its direction doc: managed
