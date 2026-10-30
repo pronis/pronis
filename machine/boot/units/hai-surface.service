@@ -25,6 +25,9 @@ EnvironmentFile=-%h/.config/hai/surface.env
 # The Talk panel's past conversations, in the folder Syncthing carries, so both
 # boxes list the same talks; one file per talk, written whole (talks.py).
 Environment=HAI_TALKS_DIR=%h/Documents/GitHub/hai-os/.hai-shared/talks
+# The research tab's web search asks this box's SearXNG first (install.sh runs
+# it on loopback 18711); unreachable, hai-research falls back to ddgs.
+Environment=HAI_RESEARCH_SEARXNG_URL=http://127.0.0.1:18711
 # The engine refuses unauthenticated /v1/* calls since D.17, and this sidecar is
 # its only caller: the events socket, the pending list, the approve/deny write
 # and chat completions all send HAI_SURFACE_UPSTREAM_KEY when it is set and

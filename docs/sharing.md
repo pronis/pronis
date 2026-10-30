@@ -237,7 +237,7 @@ which rate-limit quickly. This box runs one SearXNG instead (D.100): the officia
 Docker image as the container `hai-searxng`, started and kept current by
 `machine/install/install.sh`, listening on `127.0.0.1:18711` and nowhere else.
 It is the search backend of your own agent and of hai-research, and the guest
-door will pass a friend's queries to the same instance.
+door passes a friend's queries to the same instance.
 
 A search query is as private as a prompt, so nothing records it: the container
 runs with Docker's `none` log driver, so `docker logs` and the journal never see
@@ -254,7 +254,8 @@ which package to install and carries on. The secret key SearXNG needs is made on
 the box the first time, in `~/.config/hai/searxng/env` (mode 600), and is never
 tracked.
 
-Friends reaching it through the door is not built yet (chunk 7d of the plan).
+Friends reach it through the door's `GET /v1/search`, under their own daily
+cap (see "What a friend can and cannot do").
 
 ## Not built yet
 
