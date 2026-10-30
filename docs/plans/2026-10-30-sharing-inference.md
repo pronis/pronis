@@ -1,0 +1,132 @@
+# Sharing the local model, then selling inference
+
+Status: proposed, not agreed. Nothing here is built. Written 2026-10-30 after
+the owner asked whether Google Cloud, Ingram Cloud or OpenRouter is the safest
+way to first share his local model with people he trusts, and later to sell
+inference, while every HAI OS box keeps doing what it likes with its own local
+AI and only the cloud part works differently.
+
+## What is true today
+
+- **hai-context cannot take a friend as one more principal.** Every read route
+  (`/search`, `/recall`, the session view, the juice stash, `/v1/cloud/ledger`,
+  the egress stream) checks only that some token was presented
+  (`hai-context/src/hai_context/app.py`, `principal(...) is None`), so any
+  token reads every stored transcript of every session. `resolve_audience`
+  (`identity.py`) lets any recognised principal claim any audience, so a guest
+  could ask for the owner's composed persona. And every proxied request is
+  recorded verbatim in the owner's scroll store.
+- **The model server serves one request at a time.** On the Galaxy Book,
+  2026-10-30: `llama-server -np 1`, Nemotron 3 Nano 4B on a 6 GB RTX 4050,
+  unloaded after 90 s idle. A guest's turn would queue behind the owner's, and
+  the reverse.
+- **The cloud lane is already provider-neutral.** `HAI_CLOUD_BASE_URL`
+  (`cloud.py`) points it at any OpenAI-compatible endpoint; OpenRouter is only
+  the default. Mistral, an EU open-weight host or a Vertex OpenAI-compatible
+  endpoint plug in with a base URL and a key.
+
+## The options, read in code and on the web
+
+### OpenRouter
+
+- Its terms forbid "reselling API access to Models" and transferring access
+  (openrouter.ai/terms). Friends on the owner's key, or resold credits, are a
+  terms risk and his liability.
+- It can mint capped sub-keys (`limit`, `limit_reset`) through its
+  provisioning API, but handing them to other people is the transfer the terms
+  name. Ask OpenRouter before relying on it.
+- Fees: 5.5 % on credit purchases; own-key use free up to $25k a month. EU
+  in-region routing is Business or Enterprise only.
+- Becoming a provider on OpenRouter needs a list-models endpoint, automatic
+  billing and 95 % uptime after 100 requests; one laptop does not meet that.
+
+### Ingram Cloud
+
+Read in `cloud.ingram.tech` on 2026-10-30.
+
+- **No raw inference route.** `/v1/chat/completions` always resolves a smith
+  (`api/src/routes/_openai.ts`, 400 `smith_unresolved`); auth is JWT only, a
+  smith token lives at most 24 h. HAI OS would have to mint smith tokens, so
+  switching the cloud lane to it adds code rather than removing any.
+- **No open-weight models** in the catalog (OpenAI, Anthropic, Gemini API,
+  Mistral own-key only), **no zero data retention**, conversations kept until
+  deleted, list price plus 20 %. On every axis the HAI OS cloud lane cares about
+  (cheap open models, ZDR, cost) it is behind OpenRouter today.
+- **It cannot sell a tenant's model to others**: marketplace is out of scope
+  (`docs/monetization-design.md`). A tenant's own `base_url` works for OpenAI
+  keys, but model endpoints are not SSRF-guarded (open issue #385) and budgets
+  are checked only when a run starts and never per key (open issue #380).
+- What it has that OpenRouter lacks: data stored in the EU, per-smith budgets
+  and a complete run record, and the owner runs the company.
+- The change that would make it fit is already in its direction doc: managed
+  EU open-weight providers (Mistral, Upgreat) and an EU-only mode. Until those
+  ship it is not the HAI OS cloud lane. Selling a tenant's own model is not in
+  that doc, so it is not proposed here.
+
+### Google Cloud
+
+- **Hosting the model, yes, when the owner's box is not enough.** Cloud Run
+  with GPUs scales to zero: L4 (24 GB) in europe-west1 (Belgium), L4 and RTX PRO
+  6000 (96 GB) in europe-west4, about $0.67 an hour for an L4 while it runs
+  (search summary; the pricing page did not render). Model cold-start time is
+  unmeasured. The prompts stay in a container the owner controls.
+- **Not for the selling layer.** Apigee starts around $365 a month; API Gateway
+  is cheap but its per-customer quotas were not verified.
+- **Not for reselling Google's models.** Vertex's managed open models include
+  Qwen3 235B and Coder, DeepSeek V3.x and V4.1-Flash, GLM and Gemma 4, but no
+  ~27B Qwen; EU residency is only an "EU multi-region" column, and Google's terms
+  never say resale is allowed.
+- **No credits within reach.** The $300 trial blocks GPUs until the account is
+  upgraded; the Startups AI tier needs venture funding.
+
+### Licences of what would be sold
+
+- Qwen3: Apache 2.0. Cleanest to serve to others.
+- DeepSeek: hosting for third parties allowed, use restrictions must be passed
+  on to users, governed by PRC law.
+- Gemma 3 and earlier: hosting counts as distribution, restrictions passed on.
+  Gemma 4 reported Apache 2.0 by secondary sources only.
+
+## The proposed shape (suggested by Claude)
+
+Two lanes, matching "local stays as it is, cloud is different":
+
+1. **Each box's own local AI stays untouched.** No change to how a person uses
+   their own engine, hai-context or model.
+2. **A guest lane on the box that serves.** A separate door, not a principal in
+   `~/.config/hai/tokens`: one route that forwards a guest's
+   `/v1/chat/completions` to llama-server with no recording beyond token counts,
+   no identity injection, none of the read routes, a per-guest key with a daily
+   token cap and one request in flight, and a Tailscale ACL that lets the
+   guest's device reach that port and nothing else. Whether it lives inside
+   hai-context (one proxy, one key mechanism) or beside it (LiteLLM: per-key
+   budgets for free, but a Postgres and a second proxy) is the first decision.
+3. **Cloud for other people is their own account.** Each person brings their
+   own OpenRouter (or other) key through the setup card, as today. The owner
+   does not pass his key on.
+4. **Selling, later, sells the owner's own served model.** An Apache-2.0 Qwen
+   on his box or on Cloud Run GPU in europe-west4, behind the same guest lane
+   with per-key budgets. Payment, terms of use and GDPR processor duties are
+   the work that starts with the first buyer, not before.
+
+## Decisions for the owner
+
+1. Which box serves guests, and which model. The Galaxy Book's 4B on one slot
+   is not shareable without slowing his own use.
+2. The guest lane inside hai-context, or LiteLLM beside it.
+3. Whether a guest's prompts may be kept at all (proposed: token counts only).
+4. Whether friends' cloud use is always their own key (proposed), or capped
+   OpenRouter sub-keys once OpenRouter confirms it allows that.
+
+## Chunks, once decided
+
+1. **Guest door.** A guest key kind that reaches only the chat route. Done when
+   a test shows a guest key refused on every read route and on the cloud lane,
+   served on chat, and nothing of its request stored but the token count.
+2. **Guest limits.** A daily token cap and one request in flight per guest.
+   Done when a test shows the cap refusing the next call with a 429.
+3. **Tailnet exposure.** `tailscale serve` for the guest port and an ACL entry
+   for the guest's device, as setup in `install.sh` and documented. Done when a
+   guest device reaches the chat route and no other port on the box.
+4. **Docs.** The guest lane in `docs/HAI-OS.html` and a how-to for adding a
+   guest.
