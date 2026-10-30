@@ -35,7 +35,8 @@ once even that does not fit.
 
 In the directory row, the folders recent agent sessions ran in are blue and
 come first, the most used first. In the hai-os folder itself the row opens
-with folders from anywhere in your home, named by their whole path: first
+with folders from anywhere in your home, named by their last part (hover
+one for its whole path): first
 your favourite places, then the six folders agents ran in most. Your places
 are the `"places"` list in `~/.config/hai/favorites.json`, on this computer
 only, for example `{"places": ["~/Documents/vault", "~"]}`; without it
