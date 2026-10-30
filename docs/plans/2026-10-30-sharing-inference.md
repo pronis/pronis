@@ -75,7 +75,8 @@ Read in `cloud.ingram.tech` on 2026-10-30.
   catalog's prefixes and the refresh skill cover only OpenAI, Anthropic and
   Google. The catalog's own rule ("if a provider serves it to us it belongs
   here") and the vision draft's EU-only mode and cheap open-weight pricing both
-  back adding them.
+  back adding them. The owner opened Ingram Cloud issue #390 for it on
+  2026-10-30.
 - What it has that OpenRouter lacks: data stored in the EU, per-smith budgets
   and a complete run record, and the owner runs the company.
 - The change that would make it fit is already in its direction doc: managed
