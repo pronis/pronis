@@ -247,7 +247,7 @@ show" or "hide". Opened, the subagents sit under their session as indented
 rows with a teal line on the left, each with a chip for its kind in place of
 the agent's name. Clicking one reads it like any other session.
 
-Each row ends with three buttons. The first, ☆, saves the session for later
+Each row ends with three buttons: ▶, ☆ and the bin. The ☆ saves the session for later
 (hover text "Save for later"); a saved session shows a filled ★ instead
 (hover text "Saved; click to unsave"), and clicking it unsaves the session. It
 is the same saved list as the terminal tab's **save** button.
@@ -260,7 +260,7 @@ Trash. Nothing is erased: the file manager's Trash can restore it. A Claude
 Code session open in a cockpit tab keeps writing to its log, so its bin is
 greyed out until that tab is closed (hover text "Open in a terminal tab; close it there to delete").
 
-The **▶** beside the bin turns teal under the pointer and (hover text "Resume
+The **▶**, first of the three, turns teal under the pointer and (hover text "Resume
 this session in a terminal") opens a new terminal tab in the session's own
 directory and resumes that conversation (Claude Code by its id, oh-my-pi by its
 file). A session from a directory outside your home starts in your home
