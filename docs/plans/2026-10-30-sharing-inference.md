@@ -451,6 +451,10 @@ Each is one commit set, verified before the next starts.
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the
    running system does.
+   **Done 2026-10-30:** `DECISIONS.md` D.99, `docs/HAI-OS.html` (a cockpit
+   paragraph and the door's row in the ports table); the how-to is
+   `docs/sharing.md` "Turning it on" with the tailnet grant in
+   `docs/how-to/share-hai-os-over-tailscale.md`.
 6. **Chat app for non-technical guests** (the OpenJarvis desktop app,
    `EvolveJarvis/desktop`, Tauri: the simplified Claude Desktop for local
    models, for NGO staff who use Claude Desktop and are not technical). The

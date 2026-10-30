@@ -151,7 +151,9 @@ so the game has less video memory than it would with sharing off.
 4. In the Tailscale admin console, share this machine with that friend. Sharing
    in HAI OS decides who may use the model; Tailscale decides who can reach the
    machine in the first place, and both are needed. The panel prints the
-   address a friend's box connects to.
+   address a friend's box connects to. A friend who is a member of your
+   tailnet instead also needs a rule opening port 18710 to them; the policy
+   block in `docs/how-to/share-hai-os-over-tailscale.md` has it.
 
 Beside each friend the panel shows whether your Tailscale network lets their
 devices reach the door. "Admitted" means a rule in your tailnet's access policy

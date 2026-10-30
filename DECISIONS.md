@@ -5136,3 +5136,62 @@ loads tools and where external ones come from is
 `docs/plans/2026-10-26-tool-loading.md`.
 
 **Who:** the owner, 2026-10-26: "yeah fix that up!"
+
+## D.99 — Friends borrow the local model through a guest door on the tailnet
+
+**Context.** The owner wants to lend his local model to trusted friends, and to
+use theirs, as safely as possible, and maybe to sell inference later. Each box
+already had one local lane (llama-server behind hai-context) and one cloud lane;
+nothing let a person on another box reach a model. The research and both rounds
+of the owner's answers are in `docs/plans/2026-10-30-sharing-inference.md`.
+
+**Decision.** Two halves, both in hai-context, with Tailscale as the access layer.
+
+- *Lending.* A second listener in the hai-context process, the guest door on
+  `127.0.0.1:18710`, published by `tailscale serve --https=18710`. It serves
+  `GET /v1/models` and `POST /v1/chat/completions` only, names the caller by the
+  `Tailscale-User-Login` header serve adds (trusted only because the listener is
+  loopback), reads `~/.config/hai/sharing.json` on every request (on, policy,
+  shared models, friends and their daily token caps, three per-request limits),
+  rebuilds the body from an allowlist, and stores token counts only. It shares one
+  `Gate` with the owner's app: guests wait while an owner request to the local
+  model runs, and under `policy: stop` an owner request cuts a running guest
+  answer. Another program on the NVIDIA card (a process other than llama-server
+  holding `/dev/nvidia<N>`, read from `/proc`) holds new guest answers back with
+  503 `owner_busy` and cuts a running one under `stop` (`gpu_yield`, on by
+  default). llama-server's own tools stay off by a contract test, so a shared
+  model can run nothing on the owner's box.
+- *Borrowing.* `~/.config/hai/remotes.json` names friends' doors; a model named
+  `shared/<name>/<model>` is forwarded there after the same redaction, egress
+  descriptor and ledger row as any call that leaves the box, with only
+  `content-type` and `X-HAI-Model-Strict: 1` crossing. The borrower's own engine
+  runs the agent, so its tools, connectors and memory stay on the borrower's box
+  and only model calls leave; the cockpit's mode switch offers agent and one
+  completion for a friend's model as for the local one.
+- The Sharing panel sits at the bottom of Setup; the model menu has a **Shared**
+  group, asked with `?shared=only` when the menu opens so listing never loads a
+  model or waits on an offline friend.
+
+**Rejected.** LiteLLM as the door: virtual keys and budgets for free, but a
+Postgres and a second proxy, and its scheduler never interrupts a running
+request, so owner priority would still be ours to build. Cloudflare Tunnel and
+Access: a US vendor ends TLS in the prompt path. Per-friend API keys: the
+tailnet login is an identity a friend cannot forge through serve, with nothing
+to mint or leak. Ingram Cloud as the access manager: it has no raw inference
+route to a tenant's own hardware yet; it is where selling goes once it does.
+Counting any holder of the NVIDIA card as the owner's use: Obsidian's Chromium
+GPU probe holds the card's control node all day.
+
+**Tradeoff.** The owner controls the hardware, so a friend's privacy is
+"nothing records it" (no transcript, no access log, no slot save), not a
+guarantee; llama-server keeps the prompt in memory while it runs. "Finish" means
+the one answer in flight, not a friend's whole agent turn, since the door sees
+single model calls. GPU yield works on NVIDIA only, and the model stays loaded
+in VRAM while a game runs. A friend needs a Tailscale account and the node
+shared to them.
+
+**Who:** the owner, 2026-10-30: share inference "in as safe of a way as
+possible"; "if a friend uses my inference it will be doing so using his memoryfields
+and everything"; "if you're currently doing something with your GPU (by example
+playing a game) this will not be running at the same time or it stops to give
+space for that".

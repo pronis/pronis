@@ -1072,6 +1072,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
             <tr><td><strong>Embedder</strong> <span class="badge bgn">added</span></td><td><code>18706</code> → <code>18716</code></td><td style="color:var(--text-muted)"><code>hai-llama-embed-proxy.socket</code> on 18706 starts <code>hai-llama-embed</code> (nomic-embed-text) on 18716, the memoryfield's embedder</td></tr>
             <tr><td><strong>Matrix (Tuwunel)</strong> <span class="badge bgn">added</span></td><td><code>18707</code></td><td style="color:var(--text-muted)">Opt-in chat server, one per box, client API on loopback; federation between boxes over the tailnet (D.76)</td></tr>
             <tr><td><strong>Cinny</strong> <span class="badge bgn">added</span></td><td><code>18708</code>, <code>18709</code></td><td style="color:var(--text-muted)">The Matrix client in the Messages panel, and a second instance</td></tr>
+            <tr><td><strong>Guest door</strong> <span class="badge bgn">added</span></td><td><code>18710</code></td><td style="color:var(--text-muted)">Inside <code>hai-context</code>: lends the local model to friends named in <code>sharing.json</code>, published on the tailnet by <code>tailscale serve --https=18710</code> (docs/sharing.md, D.99)</td></tr>
             <tr><td><strong>Bridge listeners</strong> <span class="badge bgn">added</span></td><td><code>18720</code>–<code>18739</code></td><td style="color:var(--text-muted)">One loopback appservice listener per bridged network, fixed in <code>hai-texting/src/hai_texting/bridges.toml</code></td></tr>
           </tbody>
         </table>
@@ -1390,6 +1391,12 @@ hai-doctor</pre>
       <p style="margin-bottom:10px;"><strong>aw-sync across boxes.</strong> Each box runs <code>aw-sync daemon</code> (<code>hai-aw-sync.service</code>), which copies its
         ActivityWatch buckets about every five minutes into a folder Syncthing carries and imports the other boxes&rsquo;
         buckets (DECISIONS.md D.93, 2026-10-22).</p>
+      <p style="margin-bottom:10px;"><strong>Sharing the local model.</strong> Friends on the tailnet can borrow this box&rsquo;s
+        model through a narrow guest door, and this box can borrow theirs. The door answers chat only, keeps token counts
+        and nothing of what was said, and lets the owner go first, his other use of the graphics card included. A
+        borrowed model runs your own agent, tools and memory on your box; only its model calls leave, redacted and
+        recorded in the egress record. The panel is at the bottom of Setup
+        (<a class="doc-link" data-doc="sharing" href="sharing.md">docs/sharing.md</a>, D.99, 2026-10-30).</p>
       <p style="margin-bottom:18px;"><strong>Memory tiers.</strong> Memory is split by who wrote it: what you decided can become an instruction, what an agent learned
         becomes a page it can look up and never an instruction, and what someone else wrote is kept with its source and only
         quoted (<a class="doc-link" data-doc="memory" href="memory.md">docs/memory.md</a>, D.9, D.25, D.35, D.52, D.58).</p>
