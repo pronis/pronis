@@ -721,6 +721,137 @@ Each is one commit set, verified before the next starts.
    and whether `/props`-style model naming exists (the door's model check
    reads llama-server's `/props` today).
 
+### Implementation chunks for 6e, 7 and 8 (suggested by Claude, 2026-10-30)
+
+Each chunk ships with its tests, its docs and the setup another box needs, and
+is verified before the next starts. EvolveJarvis chunks land on `evolve` with a
+`PATCHES.md` entry, then merge into `guest`. The explainer
+(`docs/borrowed-ai.html`, updated 4ca0edf to this plan) changes with any chunk
+that changes what a guest sees.
+
+Order: 7a, 7b and 7c first (the owner uses search the day they land), then 6e
+in the order below, 7d with 6e-2, and 8 when the unit arrives.
+
+**Search (chunk 7)**
+
+- 7a. **SearXNG on this box.** `machine/install/install.sh` starts it
+  idempotently on `127.0.0.1:18711` (new port, recorded in `RULES.md` and
+  `SYSTEM.md`), with a tracked `settings.yml` (JSON output on, the bot limiter
+  off for loopback, image proxy off) and its secret key generated on the box,
+  never tracked. No query logging: the server's access log off and the
+  container or unit writing no request lines. The outbound route (SearXNG to
+  the search engines) gets its `ROUTES` entry in
+  `machine/contracts/test_every_outbound_route_is_fenced.py`. Runtime: the
+  owner's decision below. Done when a loopback query returns JSON results, a
+  contract test sends a unique probe query and finds it in no log SearXNG
+  writes (journal, container log, files), and `install.sh` run twice changes
+  nothing the second time.
+- 7b. **One search client in the engine.** A `searxng` engine in
+  `EvolveJarvis/src/openjarvis/tools/web_search.py` (`ENGINES`, URL from a new
+  `OPENJARVIS_SEARXNG_URL`), offered in `machine/install/engine_config.py`
+  `keys()` and set as this box's engine. Tests against a fake SearXNG (results
+  parsed, an empty or failing answer falls back as `auto` does). Done when the
+  engine's `web_search`, called in-process as `evals`, returns live SearXNG
+  results.
+- 7c. **hai-research on SearXNG.** `hai-research/src/hai_research/search.py`
+  queries the same URL first and keeps `ddgs` as the fallback; `fence.py`
+  treats SearXNG as the upstream it fences today for ddgs. Two HTTP clients of
+  one service, since lanes never import each other; the service and its
+  settings exist once. Done when hai-research's tests pass and one live
+  research run cites pages that came through SearXNG.
+- 7d. **Guests reach the same SearXNG.** Shape set by the owner's decision
+  below. Either way: the door's `Tailscale-User-Login` check and the
+  `sharing.json` guest list, a per-guest daily search cap (`searches`, default
+  suggested 200), only the query, language and page passed on (never a URL,
+  never SearXNG's other parameters), nothing stored, no request line logged.
+  Served on the door's own listener (18710), so no new `tailscale serve` port
+  and no grant change for the owner. Tests: a guest gets results, a non-guest
+  403, a spent cap 429, an extra parameter dropped, the probe query in no log.
+  Done when, through `tailscale serve` with a guest login, the guest profile's
+  `web_search` returns cited results.
+  - (i) recommended by Claude: `GET /v1/search` on the door, and the guest
+    profile sets the guest's own `web_search` to the `searxng` engine at that
+    address. Staff configure nothing; no extra process on this box.
+  - (ii) as agreed earlier: `jarvis mcp serve` gains a tool allowlist and a
+    streamable HTTP transport (`src/openjarvis/cli/mcp_cmd.py`,
+    `src/openjarvis/mcp/server.py`, whose `MCPServer.handle` is already
+    transport-free), runs as a user unit on loopback with `web_search` only,
+    and the door proxies `/mcp/search` to it. Any MCP client can use it; staff
+    paste its address in the app's MCP screen.
+
+**Windows guests (chunk 6e)**
+
+- 6e-1. **Memory probe without `wmic`.** `frontend/src-tauri/src/lib.rs` line
+  62 calls `wmic`; replace it with `powershell -NoProfile -Command
+  (Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize`, the parsing
+  in a function with a unit test. Done when `cargo test` passes and the
+  Windows check (6e-6) shows the right memory.
+- 6e-2. **Guest profile on `guest`.** Build-time settings next to the token
+  (`option_env!`, nothing in the repo): the door URL and model name, written
+  into `~/.openjarvis/config.toml` on first start through the existing
+  `[engine.<key>] host` upsert (lib.rs around 2916); no local model download;
+  a short default tool list (web search, Gmail read and move, calculator);
+  upstream's "Share your savings" pop-up and the speech and gateway notices
+  hidden. Done when a first start with a fresh `HOME`, headless on this box,
+  writes that config and a chat through a local door answers.
+- 6e-3. **Prebuilt Windows wheel of `openjarvis_rust`.** `maturin build
+  --target x86_64-pc-windows-msvc` through `cargo-xwin` on this box, from the
+  `guest` branch's commit; a script committed in EvolveJarvis builds it. The
+  app's `uv sync` takes it through a `find-links` source: suggested, a
+  wheel bundled in the installer's resources (no network source to keep up).
+  Done when the wheel builds, lists its `.pyd`, and on Windows `uv sync`
+  installs it with no Rust and no Visual Studio present (6e-6).
+- 6e-4. **NSIS installer, cross-built.** `tauri build --runner cargo-xwin
+  --target x86_64-pc-windows-msvc` with the clone URL, branch, token, door and
+  model given at build time, and upstream's updater off. Unsigned. Done when
+  the `.exe` is produced here and installs and reaches a first chat on Windows
+  (6e-6).
+- 6e-5. **Setup script.** `scripts/windows/setup-guest.ps1` (EvolveJarvis):
+  `winget install` Tailscale, Git and uv (`--exact --id`, accepting the
+  agreements non-interactively), then the installer, then `tailscale login`;
+  each step skipped when already present, so it re-runs safely. Done when it
+  runs twice on Windows 11 without error (6e-6).
+- 6e-6. **The Windows handoff.** A folder in the private vault,
+  `Work/System Setup/Windows guest test/`, read by the owner's Claude Code on
+  his Windows 11: a checklist (each step with its expected result and what to
+  copy back), the script, and where the installer and wheel are. Obsidian
+  Sync caps file size by plan (5 MB on Standard, 200 MB on Plus, to confirm
+  on his account), so the binaries may need another path; the owner's answer
+  below decides. Done when that session reports every step back and the
+  results are written into this plan.
+- 6e-7. **The staff guide.** English and French, one page: the script, the
+  SmartScreen screen ("More info", "Run anyway"), signing in to Tailscale, the
+  first start, connecting Gmail, the starter prompts and what never to paste
+  (already in the explainer). Done when the Windows session follows it from a
+  clean user account to a first answer.
+
+**The Tiiny (chunk 8)**
+
+- 8a. **Probe the real unit** once it is on the network: whether its API
+  answers with the TiinyOS desktop app closed, whether keys can be one per
+  caller, how it names the loaded model (`/v1/models`, any `/props`), and
+  tokens per second measured here on the model to be shared. Findings go in a
+  memoryfield page. Needs the owner present for the unit's first setup.
+- 8b. **hai-context's upstream on the Tiiny.** `HAI_CONTEXT_UPSTREAM` pointed
+  at it, its key delivered by `LoadCredential` (never in a tracked file or the
+  environment of a unit file); the door's model check falls back to
+  `/v1/models` when there is no `/props`; the graphics-card watch that unloads
+  the model during games is off for an upstream that is not this box's card.
+  Owner priority, caps and the door stay as they are. Done when a guest login
+  gets an answer from the Tiiny through `tailscale serve`, and an owner request
+  in flight still makes the guest wait.
+
+**Decisions waiting on the owner (asked 2026-10-30)**
+
+- How SearXNG runs (7a): a Docker container, the official image pinned to a
+  date tag (recommended by Claude: the maintained path, isolated from the
+  box; Docker is installed here, and `install.sh` warns on a box without it),
+  or from source in its own venv as a user unit (no Docker, but SearXNG has no
+  releases to pin, so updates track its git).
+- How guests reach it (7d): (i) or (ii) above.
+- How the Windows session gets the installer and wheel (6e-6): Obsidian Sync
+  if the plan carries the size, or another path.
+
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared
 user to port 18710 are done by the owner in the Tailscale admin console.
