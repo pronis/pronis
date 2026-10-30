@@ -915,6 +915,22 @@ the caller is the only place that still sees instruction and document apart
     and every call under the window, before and after.
 - 9b. The staff guide and the explainer say a long document takes a few
   minutes and is read section by section.
+- 9c. (owner 2026-10-30) **Attach a document in the chat** (txt, md, pdf, docx),
+  encouraged over pasting: the app reads it to text on the laptop (the engine's
+  `server/upload_router.py` already extracts these formats) and the message
+  carries it as the document part, so 9a's split is exact rather than guessed.
+  The paste size the chat accepts directly follows the model's window (the
+  door's `/v1/models` or the setting), and above it the app says to attach.
+- 9d. (owner) **Writing a document**: a long output (a report, a grant draft)
+  is produced section by section from an outline the model writes first, the
+  same staged shape, so a small model can write past its 4,096-token answer.
+- 9e. (owner) **The same reading step on the owner's box**: the owner's engine
+  gets 9a by the same code (the gateway runs EvolveJarvis); hai-research,
+  when a search hit is a long document, reads it through the same
+  section-by-section step instead of truncating it. To check where
+  hai-research truncates today before building.
+- 9f. Order: 9a and its live eval first (the pilot is today), then 9c, 9b,
+  9e, 9d.
 
 **Progress (2026-10-30, evening)**
 
