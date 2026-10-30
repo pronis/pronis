@@ -1,0 +1,112 @@
+# Sharing your model with friends
+
+A computer with a good graphics card can answer questions for more than one
+person. HAI OS lets you lend the local model it has loaded to friends who are
+on your Tailscale network, and lets you use the models they lend you in the
+same way. This page explains what a friend can and cannot do on your box, who
+goes first when you both want the model, and how to add someone.
+
+The cockpit side is `hai-surface/src/hai_surface/handlers/sharing.py` and
+`hai-surface/cockpit/sharing.js`. The door a friend's request arrives at lives
+in `hai-context` (`guests.py`); the plan and its reasons are in
+`docs/plans/2026-10-30-sharing-inference.md`.
+
+## What sharing is
+
+A second, narrow door on `hai-context`, on port 18710 of your tailnet name.
+It answers two requests only: "which model do you have?" and "answer this
+conversation". Nothing else on your box can be reached through it: no files,
+no memory, no terminal, no other service.
+
+A friend's request is rebuilt from a short list of ordinary chat fields before
+it reaches the model, so settings that are specific to the model server cannot
+be slipped in.
+
+## What a friend can and cannot do
+
+- They can send a conversation to the one model you chose to share and read
+  the answer. That is all.
+- Nothing runs on your box for them. If their software uses tools, those tools
+  run on their own computer; your box only produces text.
+- Your box keeps no copy of what they asked or what the model answered. The
+  only thing it records is a count per person and per day: tokens in, tokens
+  out and number of requests. That count is what the Sharing panel shows.
+- Each friend has a daily limit of tokens, counted by UTC day. When it is
+  spent, their requests are refused until the next day.
+- Someone who is not on your list is refused, whatever their Tailscale access.
+
+## Who goes first
+
+You do. The panel's policy chooses what happens when you ask the model for
+something while a friend's answer is still being written:
+
+- **Finish** (the default): the friend's answer is allowed to end first, then
+  yours is served.
+- **Stop**: your request cuts the friend's answer short, so you never wait.
+
+The door sees single model requests, not a friend's whole task, so "finish"
+means the answer in flight at that moment.
+
+## Turning it on
+
+1. Open the **Sharing** panel, or use the **share with friends** switch in the
+   model menu in the header. Both change the same setting. A tick on the menu
+   entry means it is on.
+2. Tick the model you want to lend. Only the model loaded right now can be
+   ticked; a friend gets an answer only while that model is the loaded one.
+   Switching sharing on with no model ticked lends the loaded one, so the menu
+   switch alone is enough.
+3. Add a friend: type their Tailscale login (the address they sign in to
+   Tailscale with) and the most tokens they may use per day, then press Add.
+   Remove them with the button on their row.
+4. In the Tailscale admin console, share this machine with that friend. Sharing
+   in HAI OS decides who may use the model; Tailscale decides who can reach the
+   machine in the first place, and both are needed. The panel prints the
+   address a friend's box connects to.
+
+Switch sharing off and every request from a friend is refused at once; the
+list of friends is kept for the next time.
+
+## Using a friend's model
+
+First tell your box where the friend's box is. Your friend's Sharing panel
+shows its address (for example `https://their-box.example.ts.net:18710`). In
+your own Sharing panel, under **friends' models you use**, type a short name
+for that box and the address, then press **Add**. Only an `https` address on
+a Tailscale network is accepted; without a port, 18710 is used.
+
+The model menu in the header then has a **Shared** group directly below your
+local models. It is filled in when you open the menu, by asking each friend's
+box what it lends, and is not refreshed in the background, because asking can
+wake the friend's model.
+
+- A model that is available can be picked. Your next messages go to your
+  friend's box instead of your own. Only the conversation leaves your machine,
+  with secrets removed first: no tools and no memory tiers are used, so the
+  answer is one completion.
+- A friend's box that lends nothing right now is left out of the menu. The
+  Sharing panel's list of friends' boxes says why, as of the last time the
+  menu was opened; its **check** button asks again.
+- If your friend has since changed the model they share, the next message
+  fails with a message naming the model they share now. Open the menu and pick
+  again.
+- If they have switched sharing off, the message says so.
+
+Every call you make to a friend's box is written to the egress record, like
+any other call that leaves your machine.
+
+## What the Trust panel shows
+
+One line says what you are lending, for example "Sharing with 2 people;
+finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". The column is
+narrow, so the line ends in "..." when it does not fit and the model name comes
+last; hover it for the whole line. The hover also reminds you that calls to a
+friend's box are in the egress record.
+
+## Settings
+
+| What | Where | Default |
+| --- | --- | --- |
+| On or off, policy, shared models, friends and their daily limits | `~/.config/hai/sharing.json` (`HAI_SHARING_FILE`), written by the Sharing panel | off, finish, nobody |
+| The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
+| The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | none |

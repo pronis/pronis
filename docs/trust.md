@@ -205,6 +205,21 @@ cloud cost, and across both machines when both report. Its **dial** row reads
 default; the gateway has not set one" when the gateway has never published
 one.
 
+## Lending your model, and calls to a friend's box
+
+The Trust panel has one line saying how many friends you lend to, what happens
+when you need the model yourself, and which model, such as "Sharing with 2
+people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". It is a
+single line that ends in "..." when the column is narrow; hovering it shows the
+whole line. Who may use it and how much each person used
+is on the Sharing panel (see "Sharing your model with friends"). The dial does
+not limit what your friends use; their daily token limit does.
+
+When you pick a model a friend lends you, the request goes to their box through
+`hai-context` and is written to the egress record like any other call that
+leaves your machine, so the redaction and the record apply to it as they do to
+a cloud call. It costs you no money.
+
 ## Settings
 
 | What | Where | Default |
