@@ -131,7 +131,8 @@ the cockpit straight on that tab.
 The marker is a small dot before the label, and it comes from the agent's own
 hooks. A tab with no state has no dot.
 
-- **Violet** is working.
+- **Violet** is working. A turn that ends while a background subagent is
+  still running stays violet; the tab turns done when the last subagent stops.
 - **Amber with a glow** is waiting for you. It is the only dot that glows,
   because it is the only state that wants you.
 - **Green** is done. Once you have looked at the tab, the green dims, so the

@@ -136,6 +136,41 @@ def test_subagent_hooks_keep_one_file_per_running_agent(pane: Pane, tmp_path: Pa
     assert not mine.exists()
 
 
+def test_a_turn_that_ends_under_a_background_subagent_stays_working(pane: Pane, tmp_path: Path) -> None:
+    """The parent's Stop fires while a background subagent still works: the tab
+    stays violet until the last one stops, then turns done. A file past
+    `SUBAGENT_MAX_S` (a stop that never came) holds nothing."""
+    hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
+    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+
+    def run(event: str, payload: str = "{}") -> None:
+        [command] = [h["command"] for g in hooks[event] for h in g["hooks"] if "pane_state.sh" in h["command"]]
+        subprocess.run(["sh", "-c", command], input=payload, text=True, env=env, check=True, timeout=5)
+
+    run("SubagentStart", '{"agent_id":"agent-a1"}')
+    run("SubagentStart", '{"agent_id":"agent-b2"}')
+    run("Stop")
+    assert pane.state() == "working"
+    run("SubagentStop", '{"agent_id":"agent-a1"}')
+    assert pane.state() == "working"
+    run("SubagentStop", '{"agent_id":"agent-b2"}')
+    assert pane.state() == "done"
+
+    # Not held: a subagent stopping under a working turn leaves it working.
+    run("UserPromptSubmit")
+    run("SubagentStart", '{"agent_id":"agent-c3"}')
+    run("SubagentStop", '{"agent_id":"agent-c3"}')
+    assert pane.state() == "working"
+
+    stale = tmp_path / pane.id / "agent-d4"
+    stale.parent.mkdir(exist_ok=True)
+    stale.touch()
+    old = time.time() - 5 * 3600
+    os.utime(stale, (old, old))
+    run("Stop")
+    assert pane.state() == "done"
+
+
 def test_an_event_with_no_id_in_it_writes_nothing(pane: Pane) -> None:
     """A hook that exits non-zero interrupts the agent, so a payload this cannot
     read is silence, not a failure — and never an empty id in the record."""

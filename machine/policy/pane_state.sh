@@ -21,14 +21,26 @@ fi
 # fresh files; SessionStart empties the directory (a new process has none).
 bg="${HAI_SUBAGENT_DIR:-$HOME/.local/state/hai/subagents}/$TMUX_PANE"
 printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${HAI_PANE_STATE_LOG:-$HOME/.local/state/hai/pane_state.log}" 2>/dev/null
-case "$1" in
+# A subagent started and not stopped, within hai-surface's SUBAGENT_MAX_S (4 h),
+# so one whose stop never came cannot hold the tab for good.
+running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }
+state=$1
+# The turn ended while a background subagent still works: the tab stays
+# working, and `@hai_held` lets the last subagent's stop finish it.
+if [ "$state" = done ] && running; then
+  state=working
+  tmux set-option -p -t "$TMUX_PANE" @hai_held 1 2>/dev/null
+elif [ "$state" = working ] || [ "$state" = waiting ] || [ "$state" = done ]; then
+  tmux set-option -pu -t "$TMUX_PANE" @hai_held 2>/dev/null
+fi
+case "$state" in
   # `@hai_state_at` marks when the state last changed, not when it was last
   # written: `working` is re-sent on every tool call. The cockpit keys a
   # finished tab's "seen" to it, so one finish is read once, across reloads.
   working|waiting|done)
-    [ "$(tmux show-option -pqv -t "$TMUX_PANE" @hai_state 2>/dev/null)" = "$1" ] ||
+    [ "$(tmux show-option -pqv -t "$TMUX_PANE" @hai_state 2>/dev/null)" = "$state" ] ||
       tmux set-option -p -t "$TMUX_PANE" @hai_state_at "$(date +%s%N)" 2>/dev/null
-    tmux set-option -p -t "$TMUX_PANE" @hai_state "$1" 2>/dev/null
+    tmux set-option -p -t "$TMUX_PANE" @hai_state "$state" 2>/dev/null
     ;;
   # The conversation this pane is actually in, from the hook event on stdin.
   # Claude Code mints the id itself and a resume can come back under a new one
@@ -43,6 +55,10 @@ case "$1" in
       mkdir -p "$bg" 2>/dev/null && : > "$bg/$id"
     else
       rm -f "$bg/$id" 2>/dev/null
+      if [ "$(tmux show-option -pqv -t "$TMUX_PANE" @hai_held 2>/dev/null)" = 1 ] && ! running; then
+        tmux set-option -pu -t "$TMUX_PANE" @hai_held 2>/dev/null
+        exec sh "$0" done </dev/null
+      fi
     fi
     ;;
   session)
