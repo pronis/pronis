@@ -852,6 +852,16 @@ in the order below, 7d with 6e-2, and 8 when the unit arrives.
 - How the Windows session gets the installer and wheel (6e-6): Obsidian Sync
   if the plan carries the size, or another path.
 
+**Owner's answers, 2026-10-30:** SearXNG in Docker (7a, the recommended
+shape); guests reach it through the door route (7d option (i)), so (ii) is
+dropped; the Windows test runs from a USB stick on another user's laptop rather
+than the dual boot, so it can run while this box keeps working. 6e-6 therefore
+puts the checklist, the script, the installer and the wheel on the stick (the
+vault does not reach that laptop), with a copy of the checklist in
+`Work/System Setup/` for the record, and adds a last step that uninstalls the
+app, Tailscale, Git and uv and removes `~/.openjarvis`, so the laptop is left
+as it was.
+
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared
 user to port 18710 are done by the owner in the Tailscale admin console.

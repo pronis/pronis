@@ -302,8 +302,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <li><strong>Run one setup script</strong> from the guide, in PowerShell. It installs Tailscale, Git, uv and the chat app (OpenJarvis, an open-source desktop assistant, in this project's own version) with winget, the installer built into Windows 11, then opens the Tailscale sign-in. Running it again is safe: it skips what is already there.</li>
 <li><strong>Allow the app once.</strong> The app is not signed by a publisher Microsoft knows, so Windows shows "Windows protected your PC". Choose <em>More info</em>, then <em>Run anyway</em>. This happens only the first time.</li>
 <li><strong>Let the first start finish.</strong> The app sets up the assistant, which takes several minutes, once. Its heavy technical part comes ready-made, so nothing like Visual Studio needs installing.</li>
-<li><strong>Start chatting.</strong> The app is planned to come with the host's model already chosen, so there is no address or model name to type.</li>
-<li><strong>Connect Gmail and the search service</strong> from the app's settings: sign in to Google from your own laptop, and paste the search service's address from the guide.</li>
+<li><strong>Start chatting.</strong> The app is planned to come with the host's model and the host's web search already set up, so there is no address or model name to type.</li>
+<li><strong>Connect Gmail</strong> from the app's settings, signing in to Google from your own laptop.</li>
 </ol>
 <p><strong>Today, before that exists,</strong> setup needs a technical person: git and uv installed by hand, the host's address and the model's name typed into Settings, and on Windows also the Rust toolchain and Visual Studio Build Tools (several gigabytes), because the app builds part of itself on its first start.</p>
 
