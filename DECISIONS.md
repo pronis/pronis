@@ -5195,3 +5195,40 @@ possible"; "if a friend uses my inference it will be doing so using his memoryfi
 and everything"; "if you're currently doing something with your GPU (by example
 playing a game) this will not be running at the same time or it stops to give
 space for that".
+
+## D.100 — Web search is one SearXNG in Docker, on loopback, logging nothing
+
+**Context.** Web search was keyless You.com then DuckDuckGo, which rate-limit,
+and the owner shares the box with friends whose agents search too. The sharing
+plan (`docs/plans/2026-10-30-sharing-inference.md`, chunk 7) wants one search
+path for the owner's engine, hai-research and the guest door. The owner chose
+how it runs on 2026-10-30.
+
+**Decision.** `machine/install/install.sh` starts the official `searxng/searxng`
+image, pinned to an exact date tag (`SEARXNG_TAG`, the one place the version
+lives), as the container `hai-searxng` on `127.0.0.1:18711` only. Settings are
+tracked in `machine/install/searxng/settings.yml` (JSON on, bot limiter, image
+proxy, metrics and autocomplete off) and mounted read-only. The secret key is
+generated on the box once into `~/.config/hai/searxng/env` (mode 600) and read
+with `--env-file`, never a command line. The container is labelled with a hash of
+tag, port and settings: a re-run with the same hash does nothing, a changed one
+recreates it. Capabilities are dropped to the four the image's entrypoint needs.
+No query is logged: `--log-driver none`, so neither `docker logs` nor the journal
+holds a line, enforced by `machine/contracts/test_searxng_keeps_no_query_log.py`.
+A box without Docker gets a warning with the pacman and apt lines, never a failed
+install.
+
+**Rejected.** SearXNG from source in its own venv as a user unit: no Docker, but
+SearXNG publishes no releases to pin, so updates would track its git, and its
+Python dependencies would sit in the owner's user session. Compose with Valkey:
+the limiter is the only user and is off on loopback.
+
+**Tradeoff.** Docker's daemon runs as root and the user who may talk to it is
+effectively root; the box already ran Docker for other services. Every search
+leaves from the owner's IP to the public engines. The egress is the container's
+own, so it has no entry in `machine/contracts/test_every_outbound_route_is_fenced.py`,
+which classifies Python call sites in hai-context and hai-research (the clients
+that reach `:18711` are loopback routes and go there when they land).
+
+**Who:** the owner, 2026-10-30: "searxng sounds good and do make me use it too";
+Docker chosen over the venv in the same session.

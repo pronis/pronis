@@ -522,6 +522,10 @@ host = \"$PROXY\"
 [tools]
 enabled = $ENABLED_TOOLS
 
+[tools.web_search]
+engine = \"searxng\"
+searxng_url = \"http://127.0.0.1:18711\"
+
 [plugins]
 modules = $PLUGIN_MODULES
 
@@ -612,6 +616,41 @@ elif tailscale serve --bg --https="$GUEST_PORT" "http://127.0.0.1:$GUEST_PORT" >
 else
   note "WARNING: tailscale serve refused — sharing reaches nobody until it is published."
   note "  sudo tailscale set --operator=\$USER   then re-run this installer"
+fi
+
+# SearXNG, the one search backend of the owner's engine, hai-research and the
+# guest door (D.100): the official image in Docker, loopback only. The pin is
+# the one place the version lives; bump it here and a re-run recreates the
+# container. The container logs nothing (--log-driver none), so no query
+# reaches `docker logs` or the journal. The secret key is generated here, once,
+# in a 0600 env file read by --env-file, never on a command line. A box without
+# Docker warns and goes on: search then stays on the engine's keyless fallback.
+SEARXNG_TAG="${HAI_SEARXNG_TAG:-2026.10.16-0ce72dd2c}"
+SEARXNG_PORT="${HAI_SEARXNG_PORT:-18711}"
+SEARXNG_DIR="$HOME/.config/hai/searxng"
+SEARXNG_SETTINGS="$HERE/searxng/settings.yml"
+echo
+note "searxng — 127.0.0.1:$SEARXNG_PORT"
+if ! command -v docker >/dev/null 2>&1; then
+  note "WARNING: docker is missing; web search stays on the engine's keyless fallback"
+  note "  sudo pacman -S docker && sudo systemctl enable --now docker && sudo usermod -aG docker \$USER"
+  note "  sudo apt install docker.io && sudo usermod -aG docker \$USER   (then log in again)"
+elif [ "$DRY" = 1 ]; then
+  echo "   would: docker run searxng/searxng:$SEARXNG_TAG as hai-searxng on 127.0.0.1:$SEARXNG_PORT (when absent, or its tag or settings changed)"
+elif ! docker info >/dev/null 2>&1; then
+  note "WARNING: the docker daemon is not reachable by this user; searxng was not started"
+  note "  sudo systemctl enable --now docker && sudo usermod -aG docker \$USER   (then log in again)"
+else
+  [ -s "$SEARXNG_DIR/env" ] \
+    || run "umask 077 && mkdir -p $SEARXNG_DIR && python3 -c 'import secrets;print(\"SEARXNG_SECRET=\" + secrets.token_hex(32))' > $SEARXNG_DIR/env"
+  WANT="$({ cat "$SEARXNG_SETTINGS"; echo "$SEARXNG_TAG $SEARXNG_PORT"; } | sha256sum | cut -d' ' -f1)"
+  HAVE="$(docker inspect -f '{{index .Config.Labels "hai.searxng"}}' hai-searxng 2>/dev/null || true)"
+  if [ "$HAVE" = "$WANT" ]; then
+    note "hai-searxng $SEARXNG_TAG already runs from these settings — unchanged"
+  else
+    docker inspect hai-searxng >/dev/null 2>&1 && run "docker rm -f hai-searxng"
+    run "docker run -d --name hai-searxng --restart unless-stopped --label hai.searxng=$WANT --log-driver none --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID --cap-add DAC_OVERRIDE --security-opt no-new-privileges --env-file $SEARXNG_DIR/env -v $SEARXNG_SETTINGS:/etc/searxng/settings.yml:ro -p 127.0.0.1:$SEARXNG_PORT:8080 searxng/searxng:$SEARXNG_TAG"
+  fi
 fi
 
 # The constitution per reader and kind of work (D.84). Without it the judge and

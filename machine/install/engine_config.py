@@ -51,6 +51,9 @@ from trust import Dial, budget_for, load_dream  # noqa: E402
 #: install.sh's PROXY, ENABLED_TOOLS and PLUGIN_MODULES. Restated rather than
 #: parsed out of the shell; `test_engine_config.py` holds them together.
 PROXY = "http://127.0.0.1:18701"
+#: The SearXNG `install.sh` starts (RULES.md); the engine's `web_search` reads it
+#: from `[tools.web_search]`, since the gateway unit sets no tool environment.
+SEARXNG_URL = "http://127.0.0.1:18711"
 ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",'
     ' "research_private", "knowledge_search"]'
@@ -95,6 +98,10 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "some of research, research_private, notify, code, learn, remember and "
             "knowledge_search are registered but never offered to the agent",
             check="enabled", includes=tuple(json.loads(ENABLED_TOOLS))),
+        Key("web_search", "tools.web_search",
+            {"engine": '"searxng"', "searxng_url": f'"{SEARXNG_URL}"'},
+            "web_search goes to a vendor or DuckDuckGo instead of your own SearXNG",
+            check="searxng_url"),
         Key("plugins", "plugins", {"modules": PLUGIN_MODULES},
             "no sidecar registers with the engine"),
         Key("channel", "channel", {"enabled": "true", "default_channel": '"senses"'},

@@ -9,6 +9,7 @@ installer refused to do for fear of a hand-edited file, and those are the files.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 import tomllib
 from datetime import datetime
@@ -57,6 +58,9 @@ context = "autonomous"
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
            "research_private", "knowledge_search"]
+[tools.web_search]
+engine = "searxng"
+searxng_url = "http://127.0.0.1:18711"
 [plugins]
 modules = []
 [channel]
@@ -180,3 +184,34 @@ def test_a_tool_introduced_later_is_missing_and_merged_in(tmp_path):
 def test_memory_writes_are_limited_to_the_cockpit():
     text = BEFORE_SANDBOXED.replace('memory_write_principals = ["surface"]\n', "")
     assert "memory_write_principals" in [k.id for k in engine_config.missing(text, Dial.PARTNER)]
+
+
+def test_web_search_is_pointed_at_searxng_and_the_engine_reads_it(tmp_path):
+    before = BEFORE_SANDBOXED.replace(
+        '[tools.web_search]\nengine = "searxng"\nsearxng_url = "http://127.0.0.1:18711"\n', ""
+    )
+    assert before != BEFORE_SANDBOXED
+    assert "web_search" in [k.id for k in engine_config.missing(before, Dial.PARTNER)]
+    config = tmp_path / "config.toml"
+    config.write_text(before)
+    engine_config.apply(["web_search"], path=config, dial=Dial.PARTNER, now=NOW)
+
+    parsed = tomllib.loads(config.read_text())
+    assert parsed["tools"]["web_search"] == {
+        "engine": "searxng",
+        "searxng_url": engine_config.SEARXNG_URL,
+    }
+    assert parsed["tools"]["enabled"], "the [tools] list the owner had must survive"
+    assert "web_search" not in [k.id for k in engine_config.missing(config.read_text(), Dial.PARTNER)]
+    # What the engine's own loader makes of it: the seam the setting must cross.
+    engine = Path(__file__).resolve().parents[2] / "EvolveJarvis"
+    code = (
+        "from openjarvis.core.config import load_config;"
+        "c=load_config().tools.web_search;print(c.engine, c.searxng_url)"
+    )
+    out = subprocess.run(
+        [str(engine / ".venv/bin/python"), "-c", code],
+        env={"OPENJARVIS_CONFIG": str(config), "OPENJARVIS_HOME": str(tmp_path), "PATH": "/usr/bin"},
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert out == ["searxng", engine_config.SEARXNG_URL]

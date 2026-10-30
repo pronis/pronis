@@ -24,8 +24,7 @@ Ports are the ones RULES.md fixes; `127.0.0.1` only. Budget: 1500 tokens
 Not a repo: `llama.cpp` at `~/Documents/GitHub/llama.cpp` serves the local model
 on `:18703` and is `hai-context`'s upstream (`HAI_CONTEXT_UPSTREAM`) — never on a
 port OpenJarvis probes by default (`:8080` is `mlx`'s, and discovery there routes
-inference around the proxy). The default model is Nemotron 3 Nano (RULES.md). `~/Documents/GitHub/nexus` is the archived
-v0.3 prototype — read-only, never extended.
+inference around the proxy). The default model is Nemotron 3 Nano (RULES.md). Search: SearXNG in Docker, `:18711` (D.100). `~/Documents/GitHub/nexus`: archived v0.3, read-only.
 
 ## How to change one of them
 

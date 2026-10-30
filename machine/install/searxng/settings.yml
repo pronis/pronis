@@ -1,0 +1,23 @@
+# SearXNG for this box (install.sh runs it in Docker on 127.0.0.1:18711, RULES.md).
+# Layered over SearXNG's own defaults; the secret key is not here: install.sh
+# generates it on the box and passes it as SEARXNG_SECRET.
+use_default_settings: true
+
+general:
+  debug: false
+  # Engine statistics at /stats, off: nothing about what was searched is kept.
+  enable_metrics: false
+
+search:
+  # json is the API the engine and hai-research read; html stays for a person's browser.
+  formats:
+    - html
+    - json
+  # Autocomplete would send each typed prefix to a search engine.
+  autocomplete: ""
+
+server:
+  # Loopback only: the bot limiter needs a Valkey and has nobody to limit.
+  limiter: false
+  public_instance: false
+  image_proxy: false

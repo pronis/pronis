@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import stat
 import pty
 import subprocess
@@ -63,6 +64,19 @@ def box(tmp_path: Path) -> dict:
     # the real box; the stub answers `serve status` from serve.json when a test writes one.
     stub(bin_dir, "tailscale", f'echo "tailscale $*" >> {calls}\n'
                                f'[ "$1 $2" = "serve status" ] && cat {tmp_path}/serve.json 2>/dev/null\nexit 0')
+    # SearXNG runs in Docker (D.100). This stub is a daemon that is up and keeps one
+    # container's label in docker/label, so a test never starts a real container.
+    state = tmp_path / "docker"
+    state.mkdir()
+    stub(bin_dir, "docker", f"""echo "docker $*" >> {calls}
+case "$1" in
+  info) exit "${{FAKE_DOCKER_INFO:-0}}" ;;
+  inspect) [ -f {state}/label ] || exit 1
+           case "$*" in *Labels*) cat {state}/label ;; esac ;;
+  run) for a in "$@"; do case "$a" in hai.searxng=*) echo "${{a#hai.searxng=}}" > {state}/label ;; esac; done ;;
+  rm) rm -f {state}/label ;;
+esac
+exit 0""")
     env = dict(os.environ)
     env.update(
         HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", HAI_REPOS=str(tmp_path / "repos"),
@@ -146,6 +160,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert f"would: {ROOT}/machine/doctor/hai-doctor" in out
     assert "bin/hai-memory seed" in out
     assert "would: tailscale serve --bg --https=18710 http://127.0.0.1:18710" in out
+    assert "would: docker run searxng/searxng:" in out
     assert "nothing was written" in out
 
     # The whole point of the mode: an empty home is still empty afterwards.
@@ -658,3 +673,66 @@ def test_the_memoryfield_vault_opens_from_the_app_menu_and_reruns_unchanged(tmp_
 
     again = subprocess.run(run, env=env, check=True, capture_output=True, text=True).stdout
     assert again.count("unchanged") == 5, again
+
+
+def _docker_calls(box: dict, verb: str) -> list[str]:
+    return [c for c in box["calls"].read_text(encoding="utf-8").splitlines()
+            if c.startswith(f"docker {verb}")]
+
+
+def test_searxng_runs_on_loopback_without_logs_and_a_rerun_changes_nothing(box: dict):
+    make_checkouts(box)
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    (run,) = _docker_calls(box, "run")
+    assert "-p 127.0.0.1:18711:8080" in run
+    assert "--log-driver none" in run
+    assert "--restart unless-stopped" in run
+    assert ":/etc/searxng/settings.yml:ro" in run
+    assert "0.0.0.0" not in run
+    # The secret is generated on the box, 0600, and on no command line or in the output.
+    env_file = box["home"] / ".config" / "hai" / "searxng" / "env"
+    secret = env_file.read_text(encoding="utf-8").strip().removeprefix("SEARXNG_SECRET=")
+    assert len(secret) == 64
+    assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
+    assert secret not in first.stdout + first.stderr + box["calls"].read_text(encoding="utf-8")
+
+    box["calls"].write_text("", encoding="utf-8")
+    again = install(box)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "already runs from these settings — unchanged" in again.stdout
+    assert not _docker_calls(box, "run") and not _docker_calls(box, "rm")
+    assert env_file.read_text(encoding="utf-8").strip().endswith(secret)
+
+
+def test_a_new_searxng_tag_recreates_the_container(box: dict):
+    make_checkouts(box)
+    assert install(box).returncode == 0
+    box["calls"].write_text("", encoding="utf-8")
+    box["env"]["HAI_SEARXNG_TAG"] = "2099.01.01-abcdef123"
+    assert install(box).returncode == 0
+    assert _docker_calls(box, "rm") == ["docker rm -f hai-searxng"]
+    (run,) = _docker_calls(box, "run")
+    assert run.endswith("searxng/searxng:2099.01.01-abcdef123")
+
+
+def test_a_box_without_a_reachable_docker_warns_and_installs_on(box: dict):
+    make_checkouts(box)
+    box["env"]["FAKE_DOCKER_INFO"] = "1"
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "docker daemon is not reachable" in result.stdout
+    assert not _docker_calls(box, "run")
+
+    # No docker at all: the warning names both package managers.
+    bare = f"{box['env']['PATH'].split(':')[0]}:/usr/bin:/bin"
+    if shutil.which("docker", path=bare):
+        pytest.skip("docker lives in /usr/bin here, so it cannot be left off PATH")
+    box["env"]["PATH"] = bare
+    (box["home"] / ".config").rename(box["home"] / "cfg-old")
+    (box["calls"].parent / "docker" / "label").unlink(missing_ok=True)
+    (box["calls"].parent / "bin" / "docker").unlink()
+    missing = install(box)
+    assert missing.returncode == 0, missing.stdout + missing.stderr
+    assert "docker is missing" in missing.stdout
+    assert "pacman -S docker" in missing.stdout and "apt install docker.io" in missing.stdout
