@@ -312,7 +312,10 @@ Each is one commit set, verified before the next starts.
    tailnet name reaches the door with the owner's login in the header (proof
    that serve adds it on a loopback target), and the contract test fails when
    `--tools` is added to a temp copy of the unit.
-3. **Shared lane** (`hai-context`: `remotes.json` reader, the
+3. **Done 2026-10-30** (hai-context 332bfce, 40b5c2c; hai-os 0d6f80b; live:
+   this box used its own door through the tailnet as remote `self`, streamed
+   an answer, a switched model answered 404 naming the shared one, and each
+   call left an egress row). **Shared lane** (`hai-context`: `remotes.json` reader, the
    `shared/<name>/<model>` passthrough, the outbound-route contract test
    classifying it, and a `/v1/models` that lists each remote's shared models,
    asked of the remote when the menu opens). Edge cases, each with a test: the
