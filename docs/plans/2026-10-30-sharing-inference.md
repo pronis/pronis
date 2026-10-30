@@ -582,11 +582,129 @@ Each is one commit set, verified before the next starts.
      account once. Still open: which laptop OS the staff use.
    - 6d. Access for guests: **decided 2026-10-30, Tailscale logins** as
      today (owner: "yeah tailscale logins"); no keys.
-   - 6e. The guide for NGO staff, written once 6a to 6d exist.
+   - 6e. The guide for NGO staff, written once 6a to 6d exist. **Owner,
+     2026-10-30:** the staff will probably use Windows; a guide "or even a
+     script". Read in `frontend/src-tauri/src/lib.rs` the same day: on first
+     start the app needs git, uv, and the Rust toolchain with Visual Studio
+     Build Tools (C++ workload, several GB), because `uv sync` builds the
+     `openjarvis_rust` extension from source (it is not on PyPI, a
+     dependency group by design). Its memory probe calls `wmic`, which
+     Windows 11 24H2 and 25H2 no longer ship (Microsoft KB5067470, removal
+     completed in the August 2026 update), so the probe silently fails.
+     Shape (suggested by Claude, not decided):
+     - A prebuilt Windows wheel of `openjarvis_rust`, cross-built on Linux
+       (`maturin` with `cargo-xwin`, target `x86_64-pc-windows-msvc`) and
+       pinned to the `guest` branch, so no guest installs Rust or Visual
+       Studio. To establish: that maturin drives cargo-xwin for this crate,
+       and how the app's `uv sync` picks the wheel up (a `find-links`
+       source on Forgejo's package registry, or bundled with the app).
+     - The app's Windows installer cross-built on Linux as NSIS
+       (`tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc`;
+       MSI needs Windows). Tauri calls this possible "with caveats" and less
+       tested (v2.tauri.app/distribute/windows-installer). Unsigned, so
+       SmartScreen warns once; the guide shows that screen.
+     - One PowerShell script the guide tells staff to run, using `winget`
+       (built into Windows 11): Tailscale, Git, uv, then the app installer,
+       then it opens the Tailscale sign-in. Re-runnable.
+     - `wmic` replaced by `Get-CimInstance Win32_OperatingSystem` (PATCHES).
+     - Prepared for, from what NGO staff typically do (charity surveys
+       2025: about a third use AI for grant applications and donor
+       communication; most report weak AI skills): a starter prompt list in
+       the guide (grant draft, funder research, summarise a PDF, translate,
+       reply to a donor), French and English, and one page on what never to
+       paste (beneficiary records) even though the model is not a cloud.
+     Not verifiable from this box: there is no Windows machine here. A
+     Windows 11 VM (Microsoft's evaluation image under QEMU) would let the
+     script and installer run end to end before a staff laptop sees them.
+     **Owner, 2026-10-30 (second answer):** build the Rust part and the
+     installer here; this laptop dual-boots Windows 11, so he can reboot
+     into it to test; and maybe "a simplified branch of EvolveJarvis, much
+     simpler". Read the same day: the Rust extension cannot be left out,
+     `_rust_bridge.py` makes it mandatory ("there is no Python fallback")
+     and 23 call sites use it (file tools, sqlite and BM25 storage), so a
+     simpler branch still ships the prebuilt wheel. Suggested by Claude: the
+     simplification is a guest profile on the existing `guest` branch
+     (defaults: the door as the model, no local model download, a short
+     tool list), not code deleted on a branch that then has to absorb every
+     `evolve` merge.
    - 6f. Dropped 2026-10-30 (owner: "let's not do the minimal app thingy
      idea you had and instead keep with the previous thing we had"): no
      trimmed or signed build of our own. Guests use the OpenJarvis app as it
      is, with 6a's MCP screen and 6b's Gmail tool in it.
+
+7. **Services on the tailnet for guests** (owner, 2026-10-30: "make it call
+   an MCP we host for the research accessible through the tailnet, and some
+   other MCPs that make sense that way"). Not started. A guest's agent runs on
+   their laptop; today its web search is keyless You.com then DuckDuckGo,
+   which rate-limit, and its model is this box's small local one, which a
+   multi-page research turn fills quickly. Shape (suggested by Claude, not
+   decided):
+   - Services: SearXNG (self-hosted metasearch, no vendor key) with an MCP
+     server over it (Ihor-Sokoliuk/MCP-SearXNG, MIT); the reference `fetch`
+     server (MIT; blocks loopback, private and metadata addresses by
+     default, not rebinding-proof); Microsoft's `markitdown-mcp` (PDF, DOCX,
+     XLSX to text). Not hosted: anything holding a guest's own account
+     (Gmail stays on the laptop, 6b).
+   - One front, inside hai-context beside the guest door: `/mcp/<name>`
+     paths, the same `Tailscale-User-Login` check and `sharing.json` guest
+     list as the door (6d: logins, no keys), a per-guest daily call cap, and
+     nothing of a request stored. The stdio servers run behind it. Rejected:
+     supergateway's single `--apiKey` (a shared key, against 6d) and MetaMCP
+     (Postgres, 2-4 GB, per-key accounts we do not need).
+   - Containment, the part that matters: fetch and markitdown read whatever
+     URL a guest's model names, from this box. They run in `bwrap` with
+     their own network namespace (pasta, as the coding lane), no loopback,
+     no tailnet, no home directory; markitdown gets no `file:` access. A
+     test asks each for `http://127.0.0.1:18701/` and the tailnet address
+     and must see a refusal. Every search and page leaves from the owner's
+     IP: the guide says so.
+   - Conversations stay on the guest's laptop (owner, 2026-10-30: "kept on
+     their end, not on mine, I'm doing the runs of GPU only"), as the door
+     already does: this box keeps counts only. Search queries and fetched
+     URLs pass through it, so SearXNG runs with its query logging off and
+     the front and the containers write no request lines (the door's
+     access-log lesson: uvicorn logs per process, memory
+     uvicorn-access-log-is-per-process). A test greps every log the
+     services write after a probe query and must not find it.
+   - **Owner, 2026-10-30 (second answer):** should our own research tool
+     serve them, and should every tool our model has simply show up as MCP;
+     sandbox it, or run it on their machine and send results back. Read the
+     same day: the engine already has `jarvis mcp serve`
+     (`cli/mcp_cmd.py`, stdio, every built-in tool; `MCPServer(tools=...)`
+     takes a list), and `hai-research` stage 1 is search (`ddgs`, no key)
+     plus page reading (`trafilatura`), with SearXNG named there as the
+     upgrade. Its operator writes cited pages into the owner's knowledge
+     store, so a guest's research through it would land on this box,
+     against the line above. Suggested by Claude, not decided: not every
+     tool (shell, files, memory and the owner's mail would hand a guest this
+     box); search and page reading run on the guest's laptop, as their
+     `web_search` already does, so no fetch ever leaves from this box and the
+     SSRF risk disappears; this box hosts only what needs a server (SearXNG,
+     which takes a query, never a URL) through `jarvis mcp serve` with an
+     allowlist, one mechanism rather than three third-party servers.
+   - New outbound routes get `ROUTES` entries
+     (`machine/contracts/test_every_outbound_route_is_fenced.py`).
+   - The owner adds the port to the Tailscale grant for shared users.
+   - Done-check: a guest login's app adds `https://<box>/mcp/search`, a
+     research question returns cited pages; a non-guest login gets 403; the
+     loopback probe is refused.
+
+8. **The Tiiny as the served model** (owner, 2026-10-30: he is buying a
+   Tiiny AI Pocket Lab). Read the same day, mostly from third parties
+   (tiiny.ai answered 403 to a script): 80 GB memory, ARM, about 18-21
+   tokens/s on a 120B model (vendor figure and one hands-on video). Its
+   own software is a single-user desktop studio (model and agent store,
+   local chat) with an OpenAI-compatible API on the LAN behind a key; an
+   unofficial API write-up says every route answers 502 until the TiinyOS
+   desktop app has connected after boot. Nothing found on sharing to other
+   people, per-person caps or remote use. What it would add (suggested by
+   Claude): a much larger model behind the same door, which is what makes
+   chunk 7's research worth it; hai-context points its upstream at the
+   Tiiny's API instead of llama-server, so the door, caps and priority stay
+   as they are. To establish on the real unit: whether the API works
+   without the desktop app attached, whether its key can be one per caller,
+   and whether `/props`-style model naming exists (the door's model check
+   reads llama-server's `/props` today).
 
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared
