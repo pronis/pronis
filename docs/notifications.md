@@ -60,7 +60,16 @@ notification quiet:
   matched in the application's name or in the site a browser names at the top
   of a web notification. The list can be replaced with the `HAI_MAIL_APPS`
   setting in `~/.config/hai/surface.env` (comma-separated names, lower case),
-  the same way as `HAI_MESSAGING_APPS`.
+  the same way as `HAI_MESSAGING_APPS`. New mail in the mail accounts the
+  dashboard reads itself (the ones connected through the engine and shown on
+  the Morning page) gets a quiet line too, with no mail application involved:
+  when the Morning page refreshes and finds an unread message that was not
+  there at its previous refresh, Activity gets a line with the sender, the
+  subject and the address it came to, and double-clicking that line opens the
+  mail panel. The first refresh after a restart, and the first one after a
+  mailbox is connected, only learn what is already in the inbox, so they add
+  no lines. Because the check rides on the Morning page's own refresh, no line
+  appears while no cockpit window is open.
 - **A finished background job.** A background job that wrote a report (the
   `HAI_JOB_REPORT` file a job may leave; see [Dreaming](dreaming.md)) posts a
   notification titled "<job id> finished", with the report's text cut at 500
@@ -168,6 +177,8 @@ importance read before the text does. Hovering over a mark names it.
 | --- | --- |
 | briefcase | a work message (Slack, or the others in `HAI_WORK_APPS`) |
 | speech bubble | a message from a messaging application (Signal, WhatsApp, Discord, Messages and the others in `HAI_MESSAGING_APPS`) |
+| envelope | a notification from a mail application (Thunderbird, Gmail and the others in `HAI_MAIL_APPS`); hovering names the application |
+| inbox tray | new mail the dashboard found itself in one of its own accounts; hovering names the address it came to |
 | terminal | a notification from a cockpit terminal (a coding agent) |
 | bell | a notification from any other application |
 | ◆ amber | an approval waiting on you; once it is answered the same line turns green and starts with the answer, so a request and its outcome are one line |
@@ -229,10 +240,12 @@ important rather than the oldest.
 
 ## Filtering the Activity panel, and marking it read
 
-Left of the sort button sit four toggles joined in one pill, each an icon for
+Left of the sort button sit five toggles joined in one pill, each an icon for
 a kind of line: **work** (a briefcase, work messages: Slack's, see above),
 **messages** (a speech bubble, messages from every other messaging
-application), **notices** (a bell, every other notification) and **agents** (a
+application), **mail** (an envelope, both a mail application's notifications
+and the new mail the dashboard found itself), **notices** (a bell, every other
+notification) and **agents** (a
 chip: the engine's runs, their steps, tool calls and replies, approvals, and
 notifications from a cockpit terminal). Each one switches its kind on or off
 on its own, so you can show messages and agents together and leave the rest
