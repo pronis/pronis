@@ -20,9 +20,11 @@ class Recorder:
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, str]] = []
+        self.keys: list[str] = []
 
-    def __call__(self, title: str, body: str, urgency: str = "normal") -> None:
+    def __call__(self, title: str, body: str, urgency: str = "normal", key: str = "") -> None:
         self.calls.append((title, body, urgency))
+        self.keys.append(key)
 
 
 @pytest.fixture
@@ -35,6 +37,7 @@ def test_first_sighting_notifies(state_file):
     fired = notify.notice("k", "title", "body", state_file=state_file, send=fake, now=1000.0)
     assert fired is True
     assert fake.calls == [("title", "body", "normal")]
+    assert fake.keys == ["k"]
 
 
 def test_a_repeat_within_the_window_is_suppressed(state_file):
@@ -117,6 +120,33 @@ def test_clear_resolved_keeps_a_key_still_active(state_file):
     assert fired is False  # still the same, unresolved condition — still suppressed
 
 
+def test_the_surface_is_sent_the_notice_key(monkeypatch, tmp_path):
+    # The cockpit names the job from it to the Claude a target-less notice opens.
+    import websockets.sync.client
+
+    sent = []
+
+    class Socket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def recv(self, timeout=None):
+            return "{}"
+
+        def send(self, frame):
+            sent.append(json.loads(frame))
+
+    monkeypatch.setattr(websockets.sync.client, "connect", lambda *a, **k: Socket())
+    token = tmp_path / "token"
+    token.write_text("t")
+    notify.send("title", "body", key="bridges-update:signal:v2:held", token_files=(token,))
+    notify.send("title", "body", token_files=(token,))
+    assert sent[0]["key"] == "bridges-update:signal:v2:held" and "key" not in sent[1]
+
+
 def test_a_quiet_notice_is_dropped_when_the_surface_is_down(monkeypatch):
     """Quiet means an Activity row or nothing: never a desktop popup instead."""
     def down(*a, **k):
@@ -164,7 +194,7 @@ def test_concurrent_notices_from_two_processes_all_land(state_file):
         "from pathlib import Path\n"
         "for i in range(25):\n"
         "    notify.notice(f'{sys.argv[2]}:{i}', 't', 'b', state_file=Path(sys.argv[1]),\n"
-        "                  send=lambda *a: None, now=1.0)\n"
+        "                  send=lambda *a, **k: None, now=1.0)\n"
     )
     env = {**os.environ, "PYTHONPATH": str(Path(notify.__file__).parent)}
     procs = [
