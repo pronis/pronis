@@ -155,9 +155,11 @@ min_interval = "15m"
 # opinion) and committed to hai-texting; a bridge that does not come up healthy is rolled
 # back. Problems and a bump held 14 days show in Activity. Off until the owner turns it on:
 # a landed bump restarts a live bridge.
+# Off by default: one box lands a bump and git_sync carries the new pin to every other,
+# so the box that maintains the composition switches it on in its Background panel.
 [jobs.bridges-update]
 description = "Weekly, checks the pinned Matrix bridges for a new release, audits and has a model review it, then commits the bump to hai-texting and rolls back if the bridge is unhealthy."
-enabled = true
+enabled = false
 repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/bridges_update.py"
 trigger = "idle"

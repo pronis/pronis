@@ -26,6 +26,14 @@ which program starts, not on what you do inside it.
 The first row of buttons is the list of launchers. Hovering a button shows its
 full title.
 
+Each of the panel's three rows (the launchers, the directories and the tabs)
+stays on one line, so a small or up-close terminal keeps its height for the
+screen. A row with more buttons than fit scrolls sideways: swipe it, or turn
+the mouse wheel over it. Picking a tab scrolls it into view.
+
+In the directory row, the folders recent agent sessions ran in are blue and
+come first, the most used first.
+
 - **claude** starts Claude Code as you run it everywhere else: your own
   install, account and settings. One addition: when it asks permission for
   something, the same question also appears in the cockpit's approvals, so you
@@ -100,8 +108,8 @@ box shows its star on the other once the folder has synced; saving on both
 boxes in the same moment leaves a Syncthing conflict copy rather than a merge.
 A list a box kept on its own before that is merged in on its first read and
 renamed `.migrated`. Only an agent's tab (Claude Code, oh-my-pi) has a conversation to
-save; on a plain shell the button is greyed out. Both buttons stay one line
-tall when the tab row wraps onto several lines.
+save; on a plain shell the button is greyed out. Both stay at the row's right
+end while the tabs scroll beside them.
 
 A tab's label shows what the program inside says it is doing (Claude Code
 writes its current task there), and a marker for agents: **working**,
@@ -200,8 +208,9 @@ when it does.
 - **Up close.** The **⛶** button at the right end of the panel's heading,
   beside the **?**, lifts the terminal out of the page into a large floating
   window over the cockpit. Drag its heading to move it, and drag the striped
-  corner at its bottom right to resize it; it stays inside the cockpit, and it
-  opens where you last left it. Press **⛶** again to put it back in its panel.
+  corner at its bottom right to resize it; it stays inside the cockpit. Each
+  time it opens, it fills the cockpit with a small margin, whatever size you
+  left it at before. Press **⛶** again to put it back in its panel.
 - **No tmux shortcuts.** Every tmux key, including Ctrl-b, is switched off on
   purpose: one of them opens a new window with a plain shell, which would get
   around the launcher list. Every key you press goes to the program.

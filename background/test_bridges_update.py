@@ -232,13 +232,37 @@ def test_the_reviewer_reads_the_notes_the_diff_and_both_dependency_diffs(cfg):
     assert "DEPENDENCY DIFF maunium.net/go/mautrix v0.31.0...v0.32.0" in prompt and "+dep" in prompt
 
 
-def test_every_part_fed_to_the_model_is_capped_with_a_note(cfg):
-    w = World(OLD_ENOUGH, answers=[verdict("ok")])
+def test_the_notes_and_a_single_file_past_the_cap_are_cut_with_a_note(cfg):
+    w = World(OLD_ENOUGH, answers=[verdict("ok")] * 10)
     w.releases = [rel("v0.2610.0", 8, body="N" * 500), rel("v0.2609.0", 40)]
     bu.run(bu.Cfg(**{**cfg.__dict__, "diff_cap": 100}), w.deps(), NOW)
-    prompt = w.asked[0][1]
-    assert "N" * 100 in prompt and "N" * 101 not in prompt and "[truncated: 400 more characters" in prompt
-    assert "+x := 1" not in prompt and prompt.count("[truncated:") >= 2  # the source diff too
+    seen = "".join(p for _, p in w.asked)
+    assert "N" * 100 in seen and "N" * 101 not in seen and "[truncated: 400 more characters" in seen
+    assert "--- go.mod" in seen and seen.count("[truncated:") > len(w.asked)  # go.mod's patch is past 100 too
+
+
+def test_a_diff_past_the_cap_is_reviewed_whole_in_parts_and_any_part_holds_it(cfg):
+    # v0.2610.0 (2026-10-29) was held because its Signal and mautrix-go diffs ran past the cap
+    # and the cut part could not be judged; every file must reach a reviewer whole.
+    small = bu.Cfg(**{**cfg.__dict__, "diff_cap": 250})
+    w = World(OLD_ENOUGH)
+    n = len(bu.parts(small, w.get, {"repo": "mautrix/whatsapp", "tag": "v0.2609.0"}, OLD_ENOUGH[0]))
+    assert n >= 2
+    w.answers = [verdict("ok")] * n
+    bu.run(small, w.deps(), NOW)
+    prompts = [p for _, p in w.asked]
+    assert len(prompts) == n and commits(cfg) == 2
+    assert all("RELEASE NOTES (mautrix/whatsapp" in p and f"of {n}" in p for p in prompts)
+    seen = "".join(prompts)
+    assert "[truncated" not in seen and "+x := 1" in seen and seen.count("+dep") == 2
+
+    held = bu.Cfg(**{**small.__dict__, "state": cfg.state.with_name("s2.json")})
+    (cfg.repo / bu.TOML).write_text(TOML)
+    git(cfg.repo, "commit", "-q", "-m", "reset", "--", bu.TOML)
+    w2 = World(OLD_ENOUGH, answers=[verdict("ok")] * (n - 1) + [verdict("hold"), verdict("hold")])
+    out = bu.run(held, w2.deps(), NOW)
+    assert [t for t, _ in w2.asked] == ["sonnet"] * n + ["opus"] and "held" in out[0]
+    assert (cfg.repo / bu.TOML).read_text() == TOML
 
 
 def test_a_dependency_diff_that_cannot_be_fetched_holds_the_bump(cfg):

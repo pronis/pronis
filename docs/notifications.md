@@ -271,6 +271,17 @@ desktop through its own application (the Slack or WhatsApp desktop app) shows
 twice: the Messages line opens Messages, the application's line opens the
 application.
 
+A line that leads nowhere else, such as a background job's report that a bridge
+update was held, asks Claude about it instead. Its tooltip says "Double-click to
+ask Claude about it", and the double-click, or a click on its popup card, opens a
+new Claude Code tab in the Terminal panel, started in the HAI OS folder. Once
+Claude's input box is ready, the notice is typed into it as one line: a request
+to look into it, the background job that sent it, when it arrived, its title and
+its text. Only the first 700 characters are typed, because Claude Code folds a
+longer paste into "[Pasted text]", which you could not read before sending. It is
+only typed, never sent: read it, change it, and press Enter yourself. If the box
+does not appear within a minute, nothing is typed and the tab is left as it is.
+
 A notification about a message in Messages opens the cockpit's Messages on that
 message, scrolled to it, whether you click its popup card, the line under the
 orb, or double-click its line in the Activity panel. A reaction opens the message it reacts to. If the box could not
