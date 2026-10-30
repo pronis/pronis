@@ -124,6 +124,17 @@ something while a friend's answer is still being written:
 The door sees single model requests, not a friend's whole task, so "finish"
 means the answer in flight at that moment.
 
+Your other use of the graphics card comes first too, for example a game.
+While a program other than HAI OS's own model server is drawing or computing
+on the NVIDIA card, no new answer starts for a friend: their software is told
+you are using the graphics card and can retry later. The program is not named
+to them. A friend's answer already running is cut within a few seconds under
+**Stop**, and allowed to end under **Finish**. Programs that only check
+whether the card is there when they start do not count (Obsidian, an
+Electron app, does this). This works on NVIDIA cards only; on any other
+graphics card nothing holds friends back. The model stays loaded meanwhile,
+so the game has less video memory than it would with sharing off.
+
 ## Turning it on
 
 1. Open the **Sharing** panel at the bottom of the **Setup** page (scroll
@@ -222,5 +233,6 @@ friend's box are in the egress record.
 | The longest answer a friend gets, in tokens | **longest answer** in the panel (`max_tokens` in `sharing.json`) | 4096 |
 | The largest request a friend may send | **largest request**, in MB, in the panel (`max_body_bytes`, in bytes) | 4 MB |
 | How many requests one friend may have running or waiting | **requests at once** in the panel (`requests_per_login`) | 1 |
+| Whether another program on the graphics card holds friends back | `gpu_yield` in `sharing.json` (`false` turns it off) | on |
 | The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
 | The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | none |

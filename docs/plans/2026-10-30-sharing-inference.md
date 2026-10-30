@@ -434,6 +434,19 @@ Each is one commit set, verified before the next starts.
    Done when a test with a fake `/proc` shows a guest refused while another
    program holds the GPU, and live, a program holding the card makes the door
    answer `owner_busy` until it exits.
+   **Found 2026-10-30:** llama-server (the Vulkan build) holds `/dev/nvidia0`;
+   Obsidian holds only `nvidiactl` and the NVIDIA render node (Chromium's GPU
+   probe), so "any holder of the card" would have held guests back whenever
+   Obsidian was open. The NVIDIA driver writes no DRM fdinfo usage counters,
+   so there is no load figure to read; a scan of `/proc` takes about 16 ms.
+   **Done 2026-10-30** (hai-context 2ca9167, hai-os docs/sharing.md "Who goes
+   first"): a process other than llama-server holding `/dev/nvidia<N>` is the
+   owner's use; a new guest chat is 503 `owner_busy` before the model server is
+   asked, and under `stop` a running one is cut within 5 s. `gpu_yield: false`
+   in `sharing.json` turns it off. Seen live: a process holding `/dev/nvidia0`
+   made the door answer `owner_busy`, and 200 again once it exited. Left for
+   the owner: unloading the model during such use (the VRAM), a list of
+   programs that count instead of any, and a panel switch for `gpu_yield`.
 5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the
