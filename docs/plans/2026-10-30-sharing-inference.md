@@ -143,9 +143,51 @@ refuse those flags in code, and the guest door must allow
 `/v1/chat/completions` and `/v1/models` only (the server also answers
 `/slots`, `POST /lora-adapters`, `/infill`, `/v1/messages`, `/v1/responses`).
 
-Open: which existing tool manages the keys until Ingram Cloud can (research
-running), and how the owner's priority is enforced (llama-server has no
-request priority; a guest request can be cancelled by closing its connection).
+### Which existing tool, until Ingram Cloud can (researched 2026-10-30)
+
+No single tool does all of it. Owner priority is missing from every candidate.
+
+- **Tailscale does the access part.** Node sharing gives a guest only the
+  shared machine, a grant can narrow that to one port, the shared machine
+  cannot open connections back to the guest, and unsharing revokes it
+  (tailscale.com/kb/1084, kb/1324). `tailscale serve` adds
+  `Tailscale-User-Login` for shared-in users too, and strips any copy the
+  client sent (kb/1312), so each guest is identified with no key to mint or
+  leak. Limits: each guest needs a Tailscale account and must be owner or
+  admin of their tailnet; tagged devices get no identity header; Funnel gets
+  none either and stays off.
+- **LiteLLM does keys and budgets, not priority.** Virtual keys with budgets
+  and rate limits are free but need Postgres. Its scheduler is per request,
+  beta ("use for testing only"), only orders a waiting queue and never
+  interrupts a running request (docs.litellm.ai/docs/scheduler); per the
+  research agent's read of `scheduler.py`, it does not queue at all while the
+  one backend is healthy. Useful later for paid budgets, not now.
+- **Rejected:** Cloudflare Tunnel + Access (works, but a US vendor ends TLS in
+  the prompt path, 50 tokens per account); Cloudflare AI Gateway (stores
+  prompts by default); llama-swap's tailcat (one shared token, no per-friend
+  limits); Portkey OSS, Olla, GPUStack, paddler, LM Studio LM Link (none has
+  per-user limits and priority).
+- **llama-server stops a request when its client disconnects**
+  (`server-http.cpp`, `req.is_connection_closed` feeding `should_stop`, read in
+  e4b9af0), so priority can be enforced by closing a guest's upstream
+  connection. Upstream has no request priority (PR #22851 closed unmerged).
+
+Proposed (suggested by Claude): use Tailscale for access and identity, and
+build a small guest door for the rest. The door listens on its own port inside
+the hai-context process, because hai-context already sees every owner request
+and can therefore tell when the owner is busy. It serves
+`/v1/chat/completions` and `/v1/models` only, trusts the login header only
+from the local `tailscale serve`, reads a guest table (login, allowed models,
+daily token cap) from the owner's config, stores token counts only, holds new
+guest requests while an owner request runs and closes a running guest stream
+when one starts. LiteLLM or Ingram Cloud take over keys and budgets when access
+is sold.
+
+What Ingram Cloud would need to be the access manager: a raw inference route
+without a smith, per-key budgets (#380), routing to a tenant's tunnelled
+endpoint (after the base-URL SSRF fix, #385) and a no-retention mode. Its
+vision draft does not include managing access to a tenant's own hardware, so
+no issue is opened unless the owner decides it should.
 
 ## Chunks, once decided
 
