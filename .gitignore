@@ -13,7 +13,13 @@ machine/bench/report.md
 # Syncthing carries it; every file under it is written by exactly one box.
 .hai-shared/
 background/jobs_last_run.json
+background/jobs_last_run.json.lock
 background/jobs_status.json
+# Per-session leftovers: Claude Code handoff notes, Playwright MCP console logs,
+# and the memoryfield writer's lock.
+.claude/handoffs/
+.playwright-mcp/
+.hai-memoryfield.lock
 # The owner's dial, caps and dream knobs over the tracked dream.toml (D.59):
 # his, not the composition's. Syncthing carries it between his boxes.
 background/dream.local.toml
