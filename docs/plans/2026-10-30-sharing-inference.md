@@ -567,8 +567,19 @@ Each is one commit set, verified before the next starts.
      Forgejo account of its own with read access to this one repository, so
      a leaked token reads the fork and nothing else; a `guest` branch pinned
      to a tested commit keeps work in progress on `evolve` off the laptops.
-     Owner steps: create that account, enrol its two-factor once (Forgejo
-     refuses its token until then), give it read access, mint the token.
+     **Code done 2026-10-30** (EvolveJarvis 03c2a4df, cf5e0e19, merged
+     521dea75; PATCHES #28; branch `guest` at 521dea75). Checked: `cargo
+     check`, `cargo test` 53 passed, `cargo fmt --check`; the token test
+     broken twice (token in the clone URL, the credential-helper override
+     dropped) and caught. Git sends the header and Forgejo reads it (a fake
+     token gets "Credentials are incorrect", none gets "Unauthorized"); not
+     yet tried with a real token, nor an app built and installed. Owner
+     steps: create that account, give it read access, mint the token. The
+     server's `GLOBAL_TWO_FACTOR_REQUIREMENT = all` refuses the token until
+     the account enrols two-factor; the owner dislikes two-factor, so
+     suggested by Claude: set it to `admin` (only admins enrol; the value is
+     in Forgejo's source, to confirm for the running version) or enrol the
+     account once. Still open: which laptop OS the staff use.
    - 6d. Access for guests: **decided 2026-10-30, Tailscale logins** as
      today (owner: "yeah tailscale logins"); no keys.
    - 6e. The guide for NGO staff, written once 6a to 6d exist.
