@@ -915,8 +915,9 @@ the caller is the only place that still sees instruction and document apart
     and every call under the window, before and after.
 - 9b. The staff guide and the explainer say a long document takes a few
   minutes and is read section by section.
-- 9c. (owner 2026-10-30) **Attach a document in the chat** (txt, md, pdf, docx),
-  encouraged over pasting: the app reads it to text on the laptop (the engine's
+- 9c. (owner 2026-10-30) **Attach a document in the chat** (txt, md, pdf, docx)
+  by dragging it onto the chat, as in the usual chat apps, or with an attach
+  button; encouraged over pasting: the app reads it to text on the laptop (the engine's
   `server/upload_router.py` already extracts these formats) and the message
   carries it as the document part, so 9a's split is exact rather than guessed.
   The paste size the chat accepts directly follows the model's window (the
