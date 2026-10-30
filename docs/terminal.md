@@ -29,7 +29,9 @@ full title.
 Each of the panel's three rows (the launchers, the directories and the tabs)
 stays on one line, so a small or up-close terminal keeps its height for the
 screen. A row with more buttons than fit scrolls sideways: swipe it, or turn
-the mouse wheel over it. Picking a tab scrolls it into view.
+the mouse wheel over it. Picking a tab scrolls it into view. The tab row
+first shrinks its labels, down to about eight letters each, and scrolls only
+once even that does not fit.
 
 In the directory row, the folders recent agent sessions ran in are blue and
 come first, the most used first.
