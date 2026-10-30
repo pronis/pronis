@@ -131,6 +131,17 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             LOCAL,
             "KV-slot save/restore on the same local upstream — a filename, no content",
         ),
+        ("hai_context/guests.py", "create_guest_app.loaded"): (
+            LOCAL,
+            "the guest door's GET /v1/models and /props on the same local upstream —"
+            " reads which weights are loaded, sends no body",
+        ),
+        ("hai_context/guests.py", "create_guest_app.door"): (
+            LOCAL,
+            "a guest's chat forwarded to the same local upstream. The body is the"
+            " guest's own, rebuilt from an allowlist; nothing of the owner's is added"
+            " and nothing leaves the box — the guest reached it over tailscale serve",
+        ),
         ("hai_context/memory/anneal_backend.py", "build_backend_class.AnnealMemoryBackend._call"): (
             LOCAL,
             "the anneal MCP client, a stdio subprocess named by HAI_ANNEAL_MCP_COMMAND"
