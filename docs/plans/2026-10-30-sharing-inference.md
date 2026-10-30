@@ -59,13 +59,19 @@ Read in `cloud.ingram.tech` on 2026-10-30.
 - **The missing open-weight models are a catalog choice, not a limit.** It
   already calls AWS Bedrock's OpenAI-compatible endpoint (Bedrock Mantle,
   `api/src/models/bedrock.ts`), but only to host Claude and GPT. Bedrock also
-  serves open-weight models through the same endpoint (Qwen3, DeepSeek, Kimi,
-  GLM, gpt-oss and more; Qwen3 and gpt-oss in Frankfurt per AWS's October 2025
-  notice). The catalog's prefixes and the refresh skill cover only OpenAI,
-  Anthropic and Google. The catalog's own rule ("if a provider serves it to us it
-  belongs here") and the vision draft's EU-only mode and cheap open-weight
-  pricing both back adding them. Which ones Mantle serves in eu-west-1 is
-  unchecked.
+  serves open-weight models through the same endpoint, most of them In-Region
+  in an EU region (AWS "Regional availability by models", read 2026-10-30):
+  Qwen3 32B, Qwen3 Coder 30B, Qwen3 Next 80B, gpt-oss 20B and 120B, MiniMax M2.5,
+  Devstral 2 123B, Nemotron 3 Super 120B, GLM 4.7 Flash and Gemma 3 in Ireland
+  (eu-west-1, where Ingram Cloud's hosted Claude already runs); Qwen3 235B in
+  Frankfurt, Stockholm and Milan; DeepSeek V3.2, Kimi K2.5, GLM 5, GLM 4.7 and
+  Qwen3 Coder 480B in Stockholm only; Gemma 4 in Frankfurt only. Not EU-resident:
+  Qwen3 Coder Next (London only), Kimi K3 (global routing only), GLM 5.3,
+  DeepSeek R1, Mistral Large 3, Llama 3.1+ and Llama 4 (no EU region). The
+  catalog's prefixes and the refresh skill cover only OpenAI, Anthropic and
+  Google. The catalog's own rule ("if a provider serves it to us it belongs
+  here") and the vision draft's EU-only mode and cheap open-weight pricing both
+  back adding them.
 - What it has that OpenRouter lacks: data stored in the EU, per-smith budgets
   and a complete run record, and the owner runs the company.
 - The change that would make it fit is already in its direction doc: managed
