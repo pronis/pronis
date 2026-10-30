@@ -86,7 +86,10 @@ reads **idle** or "pick a launcher" before anything is chosen, "running" and
 the program's title when a launcher starts, "attached" when you return to a
 tab, and "exited" with the exit code when a program ends. A refusal or a
 connection problem (the gateway closing the terminal, or not being reachable)
-shows there as the error text.
+shows there as the error text. When the heading runs short of room, the
+folder path shrinks first, then this chip, which ends in "…" and shows the
+whole line when you hover it; self-compact, the **⛶** and the **?** always
+stay in view.
 
 ## Tabs, and why they survive
 
