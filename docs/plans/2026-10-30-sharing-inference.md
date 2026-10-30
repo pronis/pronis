@@ -375,8 +375,14 @@ Each is one commit set, verified before the next starts.
    egress rows (`purpose shared`). Found on the way: a remote that is offline
    kept the engine from starting, since hai-context's plain `/v1/models` waited
    on it past the engine's 2-second health probe (fixed, hai-context 64f70de).
-   Left: the cockpit's switch offering "agent" for a shared pick and sending
-   that turn to the engine instead of `shared_frames`.
+   **Done 2026-10-30** (hai-surface 4ab1598, merge 2a54374; hai-os bf4f09f): the
+   mode switch offers agent and one completion for a shared pick, and an agent
+   turn goes to the engine under the friend's model name (an explicit `agent`
+   argument to `chat_frames`, never a body field). Seen live with the deployed
+   `chat_frames` against the running engine as `evals`, not through the cockpit
+   socket, which would have written the test turn into the owner's conversation
+   and memory: the calculator ran on the borrowing side (`7006609.0` in the
+   scroll under `shared/self/…`) and two egress rows, purpose `shared`.
 4c. **What the lender can see of a guest's work.** The owner's ask: he should
    preferably be unable to see what a friend does with his model. Encrypted in
    transit already: Tailscale (WireGuard) end to end, TLS from `tailscale
