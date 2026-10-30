@@ -58,8 +58,18 @@ A friend without HAI OS has no simple way in yet; see "Not built yet".
 ## What a friend can and cannot do
 
 - They can send a conversation to the one model you chose to share and read
-  the answer, and search the web through your box's search service
-  (SearXNG). That is all.
+  the answer, search the web through your box's search service (SearXNG), and
+  read the pages you lend them (see the next point). That is all.
+- Their app can search and read some of your memoryfield pages, read-only: by
+  default your writing, thinking and research skills (the categories
+  `skills/hai-write`, `skills/hai-think` and `skills/hai-research`), so their
+  model writes minutes or a report the way your skills describe. A skill page
+  answers with the skill's whole `SKILL.md`; any other page with its title and
+  text, never the box or the person that wrote it. There is no way for them to
+  write a page, or to read one outside the categories you list: such a page
+  answers as if it did not exist. The door serves this at `POST /mcp`, the
+  standard MCP protocol, with two tools, `pages_search` and `pages_read`;
+  searching does not use the shared model, only your embedding model.
 - Nothing runs on your box for them. If their software uses tools, those tools
   run on their own computer; your box only produces text.
 - Your box keeps no copy of what they asked or what the model answered. The
@@ -283,6 +293,7 @@ friend's box are in the egress record.
 | The largest request a friend may send | **largest request**, in MB, in the panel (`max_body_bytes`, in bytes) | 4 MB |
 | How many requests one friend may have running or waiting | **requests at once** in the panel (`requests_per_login`) | 1 |
 | How many web searches one friend may run a day | `daily_searches` in `sharing.json` | 200 |
+| Which memoryfield pages friends may search and read | `pages` in `sharing.json`, a list of categories; `[]` lends none | `skills/hai-write`, `skills/hai-think`, `skills/hai-research` |
 | The search service friends search through, or none | `HAI_SEARXNG_URL` on `hai-context` (empty turns friends' search off) | `http://127.0.0.1:18711` |
 | Whether another program on the graphics card holds friends back | `gpu_yield` in `sharing.json` (`false` turns it off) | on |
 | Whether another program on the graphics card unloads the model | `gpu_unload` in `sharing.json` (`false` turns it off) | on |

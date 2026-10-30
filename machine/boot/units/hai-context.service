@@ -20,6 +20,10 @@ Environment=HAI_CONTEXT_UPSTREAM=http://127.0.0.1:18703
 # given, which loads fine and reads back as unconfigured — because systemd fails
 # a unit whose LoadCredential source is missing (exit 243, systemd 255).
 LoadCredential=openrouter:%h/.config/hai/credentials/openrouter
+# The guest door lends the pages `sharing.json` `pages` lists, read-only, at
+# POST /mcp (guest_pages.py): the same pages and checkout as hai-gateway's.
+Environment=HAI_MEMORYFIELD_ROOT=%h/Documents/GitHub/hai-os/.hai-shared/memoryfield
+Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/Documents/GitHub/hai-os/hai-memoryfield
 ExecStart=%h/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-context
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18701/healthz 20 strict
 # The guest door (RULES.md ports) has no health route a guest could probe; it
