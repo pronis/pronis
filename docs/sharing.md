@@ -58,12 +58,14 @@ A friend without HAI OS has no simple way in yet; see "Not built yet".
 ## What a friend can and cannot do
 
 - They can send a conversation to the one model you chose to share and read
-  the answer. That is all.
+  the answer, and search the web through your box's search service
+  (SearXNG). That is all.
 - Nothing runs on your box for them. If their software uses tools, those tools
   run on their own computer; your box only produces text.
 - Your box keeps no copy of what they asked or what the model answered. The
   only thing it records is a count per person and per day: tokens in, tokens
-  out and number of requests. That count is what the Sharing panel shows.
+  out, number of requests and number of web searches. That count is what the
+  Sharing panel shows.
 - Each friend has a daily limit of tokens, counted by UTC day. When it is
   spent, their requests are refused until the next day. An answer that stops
   early (cut short, or the friend left) still counts its question, estimated
@@ -77,6 +79,12 @@ A friend without HAI OS has no simple way in yet; see "Not built yet".
   not counted until it has been answered, so the last request of a day can
   still go a little past the limit.
 - A request larger than 4 MB is refused outright by default.
+- Each friend may run 200 web searches a UTC day by default. A search counts
+  when it is asked, even if the search service then fails, so a broken service
+  cannot be retried into a flood. Only the words searched, and the language and
+  page when the friend's app sends them, reach the search service; which
+  engines it asks and everything else about it stay yours. A search does not
+  use the model, so it never waits behind you.
 - These three limits are set under **limits for each friend** in the panel
   (see "Settings").
 - Someone who is not on your list is refused, whatever their Tailscale access.
@@ -94,7 +102,12 @@ which is which.
   listens only inside your machine.
 - The door keeps no copy of a friend's conversation, and it writes no log line
   per request (not even the time or the friend's address). The token counts
-  in the panel are all it stores.
+  in the panel are all it stores, and for searches only how many each friend
+  ran each day, never the words searched.
+- The search service runs with its own logging off, so it keeps no record of
+  the searches either. It does pass the words searched on to the public search
+  engines it asks (Google, DuckDuckGo and others), as it does yours; those
+  engines see your box's address, not your friend's.
 - The model server's log holds only timings and token counts at the level HAI
   OS runs it. Its monitoring page (`/slots`) gives counts, not the text, and it
   saves no conversation to disk. A check in HAI OS fails if a launcher turns
@@ -217,6 +230,32 @@ in its model menu), asking what it lends does not wake it: the box answers
 from its owner's list. Your first message loads the model, so that answer
 starts a few seconds later than the next ones.
 
+## Web search
+
+A friend's laptop searches the web with the keyless engines the app ships with,
+which rate-limit quickly. This box runs one SearXNG instead (D.100): the official
+Docker image as the container `hai-searxng`, started and kept current by
+`machine/install/install.sh`, listening on `127.0.0.1:18711` and nowhere else.
+It is the search backend of your own agent and of hai-research, and the guest
+door will pass a friend's queries to the same instance.
+
+A search query is as private as a prompt, so nothing records it: the container
+runs with Docker's `none` log driver, so `docker logs` and the journal never see
+a line; the settings file turns off statistics and autocomplete; and a contract
+test (`machine/contracts/test_searxng_keeps_no_query_log.py`) sends a unique
+query and looks for it in the container log, the journal and every file the
+service could write. Every search still leaves from your internet address, to
+the public search engines SearXNG asks.
+
+The version is pinned in one place, `SEARXNG_TAG` in `install.sh`. Re-running
+the installer changes nothing when the tag and the settings are the same, and
+replaces the container when either changed. Without Docker the installer says
+which package to install and carries on. The secret key SearXNG needs is made on
+the box the first time, in `~/.config/hai/searxng/env` (mode 600), and is never
+tracked.
+
+Friends reaching it through the door is not built yet (chunk 7d of the plan).
+
 ## Not built yet
 
 - **A chat for people who do not run HAI OS.** For friends who are not
@@ -242,6 +281,8 @@ friend's box are in the egress record.
 | The longest answer a friend gets, in tokens | **longest answer** in the panel (`max_tokens` in `sharing.json`) | 4096 |
 | The largest request a friend may send | **largest request**, in MB, in the panel (`max_body_bytes`, in bytes) | 4 MB |
 | How many requests one friend may have running or waiting | **requests at once** in the panel (`requests_per_login`) | 1 |
+| How many web searches one friend may run a day | `daily_searches` in `sharing.json` | 200 |
+| The search service friends search through, or none | `HAI_SEARXNG_URL` on `hai-context` (empty turns friends' search off) | `http://127.0.0.1:18711` |
 | Whether another program on the graphics card holds friends back | `gpu_yield` in `sharing.json` (`false` turns it off) | on |
 | Whether another program on the graphics card unloads the model | `gpu_unload` in `sharing.json` (`false` turns it off) | on |
 | Programs that never count as using the graphics card | `gpu_ignore` in `sharing.json`, a list of program names as `ps -o comm` shows them | none (HAI OS's own model server never counts) |

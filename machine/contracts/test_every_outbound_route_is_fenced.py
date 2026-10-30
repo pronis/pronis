@@ -166,6 +166,13 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             " guest's own, rebuilt from an allowlist; nothing of the owner's is added"
             " and nothing leaves the box — the guest reached it over tailscale serve",
         ),
+        ("hai_context/guests.py", "create_guest_app.search"): (
+            LOCAL,
+            "a guest's web search, POSTed as a form to the owner's SearXNG (HAI_SEARXNG_URL,"
+            " loopback on this box). Only the guest's own query, language and page go;"
+            " SearXNG then forwards that query to public engines as it does the owner's."
+            " Nothing of the owner's is in it, so there is nothing to redact",
+        ),
         ("hai_context/memory/anneal_backend.py", "build_backend_class.AnnealMemoryBackend._call"): (
             LOCAL,
             "the anneal MCP client, a stdio subprocess named by HAI_ANNEAL_MCP_COMMAND"
