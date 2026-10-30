@@ -140,15 +140,27 @@ running now, the last thing the box said, and the only compose box on the
 page. That line narrates itself from the AG-UI run, step and tool events, so
 nothing has to report progress to it.
 
-In a small window the row of page buttons gives way rather than running under
-the controls beside the face (`header.js` `fitHeader`). First every page loses
-its name except the open one, then that one too and the model menu narrows,
-then the row moves to a line of its own under the music, and last that line
-keeps only the page numbers. Hovering a button still says what its page holds.
-Edit mode shows the same page numbers and gives way the same steps; with its
-pencils and × it needs more room, so the names go sooner. A page's delete ×
-names the page when hovered, and after the first click it reads "click again
-to delete" followed by that name.
+In a small window the header gives way in steps rather than letting the page
+buttons run under the controls beside the face (`header.js` `fitHeader`).
+First every page loses its name except the open one, then that one too and the
+model menu narrows, then the row moves to a line of its own under the music,
+and then that line keeps only the page numbers. If the title still runs under
+the controls, the theme button, do not disturb, shut down after activity and
+the GPU dot fold behind one "…" button, which opens them in a small menu, and
+the model menu shows only the first word of each model's name. If the page
+numbers still do not fit on their line, the page buttons fold too: the ⌘K
+button then shows the open page's number, and pressing it opens the page list,
+the same one Ctrl+K opens. Hovering a button still says what its page holds.
+
+Edit mode shows the same page numbers and gives way the same steps, with two
+differences. It never puts the full names on a line of their own; where normal
+mode would, it goes straight to the numbers. And it stops before the pages
+fold, because renaming and deleting a page needs its button. Only the open
+page shows its rename pencil, and once the header is tight only the open page
+shows its delete × as well, so to delete a page in a small window you open it
+first. A page's delete × names the
+page when hovered, and after the first click it reads "click again to delete"
+followed by that name.
 
 Two panels belong to the engine's own authorship rather than to the grid's
 fixed tiles. **Panels** collects the small cards the engine sends while it
