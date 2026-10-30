@@ -207,6 +207,15 @@ when it does.
   Ctrl+J, which Claude Code reads as a new line.
 - **Pasting an image.** Pasting an image from the clipboard saves it and types
   its file path into the tab, which is how you hand a screenshot to an agent.
+- **When Claude Code compacts itself.** Left of the **⛶**, the heading reads
+  **compact** and a number in thousands of tokens, 170 to start with. Once a
+  Claude Code conversation grows past that many tokens, the end of its turn is
+  held until the agent has stored what it learned and queued its own
+  compaction. Type another number and press Enter to move the threshold. Click
+  the word **compact** to switch this off: the word is struck through and the
+  number greys out until you click the word again. The setting applies to every
+  Claude Code session on both boxes, including ones started outside the
+  cockpit, and is kept in `~/.claude/self-compact.json`.
 - **Up close.** The **⛶** button at the right end of the panel's heading,
   beside the **?**, lifts the terminal out of the page into a large floating
   window over the cockpit. Drag its heading to move it, and drag the striped
