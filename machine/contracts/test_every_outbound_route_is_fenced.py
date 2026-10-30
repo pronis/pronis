@@ -126,11 +126,6 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "GET /v1/models on a friend's door to list what it lends: no body, no"
             " header, no credential — only a timeout and auth=None",
         ),
-        ("hai_context/app.py", "create_app.models_route"): (
-            LOCAL,
-            "GET /v1/models on config.upstream, the local model server, merged with the"
-            " remotes' lists; the remotes themselves are asked in RemoteLane._ask",
-        ),
         ("hai_context/cloud.py", "CloudUpstream.passthrough_request"): (
             METERED,
             "builds that request and nothing else; it is opened by cloud_passthrough"
