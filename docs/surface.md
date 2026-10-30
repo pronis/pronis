@@ -146,8 +146,10 @@ First every page loses its name except the open one, then that one too and the
 model menu narrows. If the numbers still run under the controls, the theme
 button, do not disturb, shut down after activity and the GPU dot fold behind
 one "…" button, which opens them in a small menu, and the model menu shows
-only the first word of each model's name, so the numbers can stay beside the
-face. Only after that does the row move to a line of its own under the music,
+only the first word of each model's name. If that is still not enough, the
+window's own buttons (small orb, hide, restart what changed and shut down HAI
+OS) fold too, behind a second button with three lines, so the numbers can stay
+beside the face. Only after that does the row move to a line of its own under the music,
 and then that line keeps only the page numbers. If the page numbers still do
 not fit on their line, the page buttons fold too: the ⌘K
 button then shows the open page's number, and pressing it opens the page list,
