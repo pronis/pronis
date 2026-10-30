@@ -531,14 +531,10 @@ Each is one commit set, verified before the next starts.
    - 6d. Access for guests: **decided 2026-10-30, Tailscale logins** as
      today (owner: "yeah tailscale logins"); no keys.
    - 6e. The guide for NGO staff, written once 6a to 6d exist.
-   - 6f. Signed builds, later. The fork stays off GitHub (owner, 2026-10-30:
-     "no not on github I don't want that"), so upstream's `desktop.yml` on
-     GitHub's macOS and Windows runners is not available. To establish: a
-     Forgejo runner on a Mac (macOS signing and notarization need one), and
-     whether the Windows installer can be built and signed from Linux (Tauri's
-     cross-compile with cargo-xwin, NSIS only; signing with an external tool).
-     Costs to name to the owner before buying: Apple Developer, a Windows
-     code-signing certificate.
+   - 6f. Dropped 2026-10-30 (owner: "let's not do the minimal app thingy
+     idea you had and instead keep with the previous thing we had"): no
+     trimmed or signed build of our own. Guests use the OpenJarvis app as it
+     is, with 6a's MCP screen and 6b's Gmail tool in it.
 
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared
