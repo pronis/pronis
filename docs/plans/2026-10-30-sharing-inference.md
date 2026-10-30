@@ -325,7 +325,10 @@ Each is one commit set, verified before the next starts.
    clear error, never a hang). Done when a test against a fake remote streams
    an answer back, and a live call from this box to its own door through the
    tailnet answers.
-4. **Sharing panel and dropdown** (`hai-surface`: a handler module writing
+4. **Done 2026-10-30** (hai-context 582630f, 1c0f895; hai-surface a1742e1, 8b50a75,
+   807abe4, ee98834; hai-os 287ec17 and this commit; seen headless on the running
+   cockpit, the Shared group filled from this box's own door). **Sharing panel and
+   dropdown** (`hai-surface`: a handler module writing
    `sharing.json` and reading usage from a new hai-context read route
    `/v1/guests/usage` for the `surface` principal, `cockpit/sharing.js`,
    `index.html`, `layout-default.json`, the dropdown toggle beside "load when
@@ -335,14 +338,36 @@ Each is one commit set, verified before the next starts.
    `docs/sharing.md` and its `library.py` entry, and the trust panel's `?`
    page). Done when the hai-surface gate passes and the panel, the toggle, the
    trust line and a shared model in the dropdown are seen on the running
-   cockpit.
+   cockpit. Also built in this chunk: the panel adds and removes the friends'
+   boxes this box uses (`remotes.json`), and switching sharing on with no model
+   listed lends the loaded one. A box lending nothing is left out of the menu
+   (D.90 addendum); the panel shows why.
+   Found live: asking hai-context's full `/v1/models` loads an unloaded model, so
+   the menu asks `?shared=only`. Still open (the owner's call): the door's own
+   listing asks llama-server too, so a friend opening their menu loads the
+   lender's model, and sees "did not answer in time" until it is loaded.
+   Suggested by Claude: let the door's listing read which model will load from
+   the unit, as `hai-surface/models.loaded_model` does, so listing never wakes it.
+4b. **A friend's model in agent mode** (the owner's full configuration on a
+   friend's GPU: tools, memory tiers, persona). Chunk 4 answers a shared pick
+   with one hai-context completion as `surface`, like a cloud pick, because the
+   chat's agent path for a non-local pick does not exist yet
+   (`hai-surface/docs/plans/model-picker.md`, chunk 4). To find out first:
+   whether the engine (`EvolveJarvis` serve) forwards a request's `model` to
+   hai-context unchanged, so that `shared/<name>/<model>` reaches the shared
+   lane with the engine's tools on the owner's box. Done when an agent turn on
+   a shared model runs a tool locally and its model call leaves an egress row.
 5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the
    running system does.
 6. **Chat app for non-technical guests** (the OpenJarvis frontend on the
    guest's box, pointed at its own HAI OS). Planned after 1-5 are seen
-   working; scoped then.
+   working; scoped then. The owner's ask of 2026-10-30 to weigh then: people who are
+   not technical (NGO staff) and already use Claude Code must get in without
+   complexity. Claude Code speaks the Anthropic Messages format, which the door
+   does not; to establish whether the llama.cpp build serves `/v1/messages`, and
+   whether a 4B model can drive Claude Code's tool loop at all.
 
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared

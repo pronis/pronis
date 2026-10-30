@@ -22,6 +22,39 @@ A friend's request is rebuilt from a short list of ordinary chat fields before
 it reaches the model, so settings that are specific to the model server cannot
 be slipped in.
 
+## How the pieces fit
+
+Sharing runs directly between two boxes over Tailscale. No cloud service sits
+in the middle: not Ingram Cloud, not OpenRouter, nor anything else.
+
+- **Who may connect** is decided by Tailscale. You share your machine with a
+  friend's Tailscale account in the Tailscale admin console, and their box can
+  then reach yours on the tailnet.
+- **Who may use the model** is decided by your box. Tailscale tells the door
+  which account each request comes from, and the door checks it against the
+  list in your Sharing panel. There is no key or password to hand out, copy or
+  leak; removing a friend from the list, or switching sharing off, takes effect
+  on their next request.
+- **What runs where.** Your box only turns a conversation into an answer. A
+  friend's tools, connectors (MCP servers), files and memory stay on their own
+  machine and run there. The same holds the other way: when you use a friend's
+  model, your tools stay with you, and today only the conversation is sent,
+  with secrets removed first. Once your own agent can run on a friend's model
+  (see "Not built yet"), what it puts in front of the model, such as memory
+  and your persona, would be sent too.
+- **Ingram Cloud** could later be the place where inference is sold to people
+  outside the tailnet, with its own accounts and billing. That is not built
+  and is not needed for sharing with friends.
+
+## What a friend needs
+
+A friend who runs HAI OS needs three things: Tailscale installed and signed
+in, the machine share from you accepted, and your box added under **friends'
+models you use** in their own Sharing panel (see "Using a friend's model"
+below). Their Tailscale login goes on your list; nothing is sent to them.
+
+A friend without HAI OS has no simple way in yet; see "Not built yet".
+
 ## What a friend can and cannot do
 
 - They can send a conversation to the one model you chose to share and read
@@ -94,6 +127,24 @@ wake the friend's model.
 
 Every call you make to a friend's box is written to the egress record, like
 any other call that leaves your machine.
+
+If the box you ask has unloaded its model to save power ("load when needed"
+in its model menu), asking it what it lends loads the model again, which takes
+a few seconds. Until it is loaded, that box shows as "did not answer in time";
+open the menu again, or press **check**, a little later.
+
+## Not built yet
+
+- **Your full setup on a friend's model.** Picking a friend's model gives
+  plain answers, as a cloud model does in the chat today: no tools, no memory
+  tiers. Running your own agent, with its tools on your box, against a
+  friend's model is the next step of the plan.
+- **A chat for people who do not run HAI OS.** A simple chat window on the
+  friend's own computer, pointed at your box, is planned for friends who are
+  not technical.
+- **Other programs as clients.** The door speaks the OpenAI chat format only.
+  Programs that speak another format, such as Claude Code, cannot use it
+  directly.
 
 ## What the Trust panel shows
 
