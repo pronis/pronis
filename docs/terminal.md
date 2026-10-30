@@ -100,9 +100,9 @@ It also turns red when you hover it. A program
 that exits on its own leaves its last screen in place, marked **done**, until
 you stop the tab.
 
-Left of **stop**, the **save** button ends the tab the same way and keeps its
-conversation for later. It also takes two clicks: the first asks "save and
-stop?", the second marks the session saved and ends the tab. A saved session carries a small star before
+Left of **stop**, the **save** button keeps the tab's conversation for later.
+One click marks the session saved and the button reads **saved**, highlighted;
+another click unsaves it. Saving never stops the tab. A saved session carries a small star before
 its title in **Past sessions**, and the panel's **saved** order lists it however
 old it is. Both boxes share one saved list (`.hai-shared/saved-sessions.json`,
 carried by Syncthing like the sessions themselves), so a session saved on one
@@ -225,7 +225,7 @@ by when each was last used, the time shown on its row. The **by use** button
 in the heading cycles through three orders. **by start** orders them by when
 each began, so a session resumed days later sits at the top in one view and
 where it was started in the other. **saved** lists only the sessions saved with
-a terminal tab's **save** button (resume one with its ▶), by when each was last
+a terminal tab's **save** button or a row's ☆ (resume one with its ▶), by when each was last
 used and however old it is. A third click goes back to **by use**. Both times are read from the session's own records, not
 the file's modification time, which Claude Code keeps bumping on an open
 session hours after its last turn. The number in the heading is how many are
@@ -246,6 +246,11 @@ A Claude Code session that started subagents has a caret before its row,
 show" or "hide". Opened, the subagents sit under their session as indented
 rows with a teal line on the left, each with a chip for its kind in place of
 the agent's name. Clicking one reads it like any other session.
+
+Each row ends with three buttons. The first, ☆, saves the session for later
+(hover text "Save for later"); a saved session shows a filled ★ instead
+(hover text "Saved; click to unsave"), and clicking it unsaves the session. It
+is the same saved list as the terminal tab's **save** button.
 
 The bin at the right of a session deletes it. Its hover text is "Move this
 session to the Trash", and the bin turns red under the pointer. The first click arms it and
