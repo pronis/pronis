@@ -509,12 +509,20 @@ Each is one commit set, verified before the next starts.
    move it to another folder. For access, the owner considers a guide plus a
    key he hands out with its own limits, or a Forgejo account.
    Chunks (suggested by Claude, not started):
-   - 6a. MCP screen: an engine route listing, adding and removing remote
-     `[tools.mcp]` servers (URL, token through `security.secret_proxy`'s
-     vault, `include_tools` picked from the server's own tool list), and a
-     Settings page in `frontend/` using it. Done when a server added in the
-     app answers a tool call in the next chat, and a tool left unticked is not
-     offered to the model.
+   - 6a. **Done 2026-10-30** (EvolveJarvis 1cd7dc08, 62d2b8ed, merged
+     0f61b5cd; PATCHES #26). `/v1/mcp/servers` lists, checks, adds and
+     removes remote servers; a key goes to the `jarvis vault` file and only
+     its placeholder to `config.toml`; the next chat sees the change without a
+     restart. Settings has a "Connected services (MCP)" section: address,
+     optional key, Check, tools shown unticked, Connect, Remove. Checked: 29
+     route tests (a tool left unticked is never offered, the key reaches the
+     service as a Bearer header and never the file), each guard broken once
+     and caught; full suite 9767 passed, 1 failed (an Obsidian connector
+     test that fails on `evolve` before this too); the screen driven headless
+     against a throwaway engine and a fake mail service. Limits: a key only,
+     no OAuth sign-in (most hosted Gmail servers want OAuth); a per-agent
+     MCP grant (patch #3) goes stale when the server set changes; the
+     upstream "Share your savings" pop-up covers Settings on first open.
    - 6b. Gmail without send or delete: the engine's own `connectors/gmail.py`
      is read-only (`gmail.readonly`; tools `gmail_search_emails`,
      `gmail_get_thread`). Moving needs `gmail.modify`, which Google also lets
@@ -527,7 +535,16 @@ Each is one commit set, verified before the next starts.
    - 6c. The app installs the fork's engine, not upstream's: the clone URL in
      `lib.rs` points at upstream, so a route added in 6a would not exist on a
      guest's computer. Needs the fork reachable by guests (it is on the
-     owner's Forgejo, tailnet only).
+     owner's Forgejo, tailnet only). **Owner, 2026-10-30:** "it's fine if
+     they need forgejo for now". Found the same day: the fork is private
+     there (anonymous clone 401, API 403) and every account must enrol
+     two-factor, so a clone needs an account and a token; changing the clone
+     URL means building the app ourselves (unsigned), with the updater
+     (upstream's GitHub releases) turned off or it replaces our build. Open
+     for the owner (suggested by Claude): (a) one read-only Forgejo account
+     whose token is built into the app, staff never see Forgejo, but anyone
+     holding the app can read the fork; or (b) the engine bundled into the
+     build, no clone at all (about a week).
    - 6d. Access for guests: **decided 2026-10-30, Tailscale logins** as
      today (owner: "yeah tailscale logins"); no keys.
    - 6e. The guide for NGO staff, written once 6a to 6d exist.
