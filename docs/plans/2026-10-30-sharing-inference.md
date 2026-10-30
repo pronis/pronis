@@ -247,7 +247,9 @@ the owner's own requests to the local model.
   own box. No header (a tagged device, Funnel) is refused.
 - Owner settings in `~/.config/hai/sharing.json`, read on every request like
   `cloud-caps.json`: `on`, `policy` (`finish` or `stop`), `models` (the GGUF
-  names that may be shared) and `guests` (login to daily token cap). Off, an
+  files that may be shared, by file name or stem; llama-server answers to the
+  alias `hai-local` whatever is loaded, so the door reads the file from
+  `/props` and shows guests its stem) and `guests` (login to daily token cap). Off, an
   unknown login, a loaded model not on the list, or a spent cap is refused
   (503, 403, 403, 429).
 - The request body is rebuilt from an allowlist of OpenAI chat fields
@@ -278,7 +280,8 @@ models next to the local and cloud ones.
 
 Each is one commit set, verified before the next starts.
 
-1. **Guest door** (`hai-context`: new `guests.py`, `__main__.py` second server,
+1. **Done 2026-10-30** (hai-context 223526a, 8c77c6a, 7c1403c; live on this
+   box, refusals checked on `127.0.0.1:18710`). **Guest door** (`hai-context`: new `guests.py`, `__main__.py` second server,
    `app.py` owner-in-flight marks around the local send, `store.py` or a new
    table for `guest_usage`, tests). Constraints: never call `record()` or
    `store.begin` for a guest; the gate object is shared by both apps; config
@@ -289,7 +292,9 @@ Each is one commit set, verified before the next starts.
    running guest stream when an owner request starts; nothing but token counts
    lands in any table. Then the live unit is restarted and the door answers on
    `127.0.0.1:18710`.
-2. **Tailnet exposure and the llama guard** (`machine/install/install.sh`
+2. **Done 2026-10-30** (hai-os 8e8b880, d76cc84; published on this box's
+   tailnet, and a forged login sent through it arrived replaced by the
+   owner's). **Tailnet exposure and the llama guard** (`machine/install/install.sh`
    idempotent `tailscale serve --bg --https=18710`, `machine/contracts/` test on
    every llama-server launcher, the port in its own `RULES.md` bullet as the
    embedder's is, since `SYSTEM.md` has no room left in its 1500-token budget,
