@@ -104,7 +104,8 @@ not disturb off. The file is not synced: a second box needs its own copy.
 **Work** can come through do not disturb too. Every notification from Slack
 counts as work: the Slack application's own, Slack open in the browser, and a
 Slack message relayed into Messages by its bridge. Activity marks a work line
-with a briefcase instead of a speech bubble. To let work through, add a
+with a briefcase instead of a speech bubble. Lines that arrived before this existed get the
+briefcase too, the next time HAI OS restarts. To let work through, add a
 `classes` list naming it to the same file; either key can be left out:
 
 ```json
