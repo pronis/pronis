@@ -210,15 +210,106 @@ endpoint (after the base-URL SSRF fix, #385) and a no-retention mode. Its
 vision draft does not include managing access to a tenant's own hardware, so
 no issue is opened unless the owner decides it should.
 
-## Chunks, once decided
+## The owner's second answer, 2026-10-30
 
-1. **Guest door.** A guest key kind that reaches only the chat route. Done when
-   a test shows a guest key refused on every read route and on the cloud lane,
-   served on chat, and nothing of its request stored but the token count.
-2. **Guest limits.** A daily token cap and one request in flight per guest.
-   Done when a test shows the cap refusing the next call with a 429.
-3. **Tailnet exposure.** `tailscale serve` for the guest port and an ACL entry
-   for the guest's device, as setup in `install.sh` and documented. Done when a
-   guest device reaches the chat route and no other port on the box.
-4. **Docs.** The guest lane in `docs/HAI-OS.html` and a how-to for adding a
-   guest.
+- Guests reach the box by Tailscale node sharing.
+- A guest can be a full HAI OS user: the owner using a friend's shared GPU with
+  his whole configuration is the same mechanism. The OpenJarvis chat is only a
+  simpler view for people who are not technical; it may require installing the
+  whole interface and Tailscale, for now.
+- Guests are identified by Forgejo account or by Tailscale itself. Chosen
+  (suggested by Claude): the Tailscale login that `tailscale serve` adds, since
+  it needs no login flow and a guest cannot forge it through serve.
+- Sharing is turned on and off in a new Sharing panel, with a shortcut in the
+  model dropdown. The panel shows how much each person used.
+- Owner priority is a setting: let the guest's running answer finish (the
+  default), or stop it. The door sees single model requests, not a guest's
+  whole agent turn, so "finish" means the answer in flight.
+- The door is proven first; the chat app for non-technical guests comes after.
+- Pricing comes later, through Ingram Cloud once it has more models (#390).
+
+## Design (suggested by Claude)
+
+**The owner's box (sharing).** A second listener inside hai-context, the
+guest door, on `127.0.0.1:18710`, published to the tailnet by
+`tailscale serve --https=18710`. It shares hai-context's process so it can see
+the owner's own requests to the local model.
+
+- Routes: `GET /v1/models` and `POST /v1/chat/completions`; everything else 404.
+- Identity: the `Tailscale-User-Login` header. The listener binds loopback only,
+  so the header can come only from `tailscale serve` or a process on the owner's
+  own box. No header (a tagged device, Funnel) is refused.
+- Owner settings in `~/.config/hai/sharing.json`, read on every request like
+  `cloud-caps.json`: `on`, `policy` (`finish` or `stop`), `models` (the GGUF
+  names that may be shared) and `guests` (login to daily token cap). Off, an
+  unknown login, a loaded model not on the list, or a spent cap is refused
+  (503, 403, 403, 429).
+- The request body is rebuilt from an allowlist of OpenAI chat fields
+  (messages, tools, tool_choice, sampling, stream, max tokens, response format,
+  `chat_template_kwargs`). Everything llama-server-specific (`id_slot`, `lora`,
+  `cache_prompt`, grammar, ...) is dropped. `stream_options.include_usage` is
+  forced on so the door can count.
+- Nothing of a guest's request is stored: no transcript, no scroll, no identity
+  injection. A `guest_usage` table holds day, login, model, prompt and
+  completion tokens.
+- Priority: one guest request at a time reaches the model. Guests wait while
+  any owner request to the local model is in flight. With `stop`, an owner
+  request arriving closes the running guest stream (llama-server cancels on
+  disconnect) and ends it with an error event telling the guest to retry.
+- llama-server's own tools (`--tools`, `LLAMA_ARG_TOOLS`,
+  `--mcp-servers-config`, `--ui-mcp-proxy`) stay off: a contract test fails the
+  gate if `hai-llama-server.service` sets any of them.
+
+**A box using someone else's model.** A third lane in hai-context next to local
+and cloud: `~/.config/hai/remotes.json` names each shared box (a name and its
+tailnet URL), and a model id `shared/<name>/<model>` is forwarded there,
+streaming. Everything the owner's box does around a call (identity, memory,
+transcripts on his own box, the outbound-route contract) applies, so his full
+configuration works on a friend's GPU. The cockpit's model dropdown lists those
+models next to the local and cloud ones.
+
+## Chunks
+
+Each is one commit set, verified before the next starts.
+
+1. **Guest door** (`hai-context`: new `guests.py`, `__main__.py` second server,
+   `app.py` owner-in-flight marks around the local send, `store.py` or a new
+   table for `guest_usage`, tests). Constraints: never call `record()` or
+   `store.begin` for a guest; the gate object is shared by both apps; config
+   read per request; no new dependency. Done when tests show: every other
+   route 404; no header, unknown login, sharing off, unshared model and spent
+   cap each refused with its code; a guest body's non-allowlisted fields never
+   reach the upstream; a guest waits while an owner request runs; `stop` cuts a
+   running guest stream when an owner request starts; nothing but token counts
+   lands in any table. Then the live unit is restarted and the door answers on
+   `127.0.0.1:18710`.
+2. **Tailnet exposure and the llama guard** (`machine/install/install.sh`
+   idempotent `tailscale serve --bg --https=18710`, `machine/contracts/` test on
+   the llama unit, `SYSTEM.md` port). Done when a request through the box's own
+   tailnet name reaches the door with the owner's login in the header (proof
+   that serve adds it on a loopback target), and the contract test fails when
+   `--tools` is added to a temp copy of the unit.
+3. **Shared lane** (`hai-context`: `remotes.json` reader, the
+   `shared/<name>/<model>` passthrough, the outbound-route contract test
+   classifying it). Done when a test against a fake remote streams an answer
+   back, and a live call from this box to its own door through the tailnet
+   answers.
+4. **Sharing panel and dropdown** (`hai-surface`: a handler module writing
+   `sharing.json` and reading usage from a new hai-context read route
+   `/v1/guests/usage` for the `surface` principal, `cockpit/sharing.js`,
+   `index.html`, `layout-default.json`, the dropdown toggle beside "load when
+   needed", `remote:` entries in the menu routed through hai-context;
+   `docs/sharing.md` and its `library.py` entry). Done when the hai-surface gate
+   passes and the panel, the toggle and a shared model in the dropdown are
+   seen on the running cockpit.
+5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
+   box and adding a guest, including the Tailscale admin steps the owner does
+   by hand, and a `DECISIONS.md` entry). Done when the pages describe what the
+   running system does.
+6. **Chat app for non-technical guests** (the OpenJarvis frontend on the
+   guest's box, pointed at its own HAI OS). Planned after 1-5 are seen
+   working; scoped then.
+
+Needs a person: a real guest test needs a second Tailscale account (a friend
+the box is shared with). Node sharing and the policy grant limiting a shared
+user to port 18710 are done by the owner in the Tailscale admin console.
