@@ -33,7 +33,10 @@ the mouse wheel over it. Picking a tab scrolls it into view. The tab row
 first shrinks its labels, down to about eight letters each, and scrolls only
 once even that does not fit.
 
-In the directory row, the folders recent agent sessions ran in are blue and
+The folder the next launcher starts in is written in the panel's heading,
+left of self-compact; when the heading runs short of room it is cut from
+the left, so its last folder stays readable. In the directory row, the
+folders recent agent sessions ran in are blue and
 come first, the most used first. In the hai-os folder itself the row opens
 with folders from anywhere in your home, named by their last part (hover
 one for its whole path): first
