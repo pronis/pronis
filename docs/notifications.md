@@ -68,7 +68,7 @@ notification quiet:
   only a row in Activity. A job that wrote no report, or an empty one, posts
   nothing.
 - **Do not disturb.** While it is on, every notification is quiet, except one
-  from a favourite person (below).
+  from a favourite person, or work when you let work through (below).
 
 **To make a group pop up again,** open Messages, open the room's menu, choose
 Notifications, then All Messages. The box reads that choice and stops silencing
@@ -92,7 +92,7 @@ lists the Messages accounts that count, by the sender's Matrix name without the
 with a label for you to read:
 
 ```json
-{"matrix": {"whatsapp_lid-123456789": "a collaborator (WhatsApp)"}}
+{"matrix": {"whatsapp_lid-123456789": "A friend (WhatsApp)"}}
 ```
 
 The box reads the file on every message, so an edit takes effect at once. With
@@ -100,6 +100,24 @@ no file, nobody gets through; a file the box cannot read is reported in the
 gateway's log and also lets nobody through. Only Messages notifications count,
 and a favourite's message in a group chat stays quiet, just as it would with do
 not disturb off. The file is not synced: a second box needs its own copy.
+
+**Work** can come through do not disturb too. Every notification from Slack
+counts as work: the Slack application's own, Slack open in the browser, and a
+Slack message relayed into Messages by its bridge. Activity marks a work line
+with a briefcase instead of a speech bubble. To let work through, add a
+`classes` list naming it to the same file; either key can be left out:
+
+```json
+{"matrix": {"whatsapp_lid-123456789": "A friend (WhatsApp)"}, "classes": ["work"]}
+```
+
+Without `classes`, work stays quiet under do not disturb like everything else.
+As with a favourite, a Slack channel you have not set to All Messages stays
+quiet, and a `classes` list the box cannot read lets no work through and is
+reported in the gateway's log. Which applications count as work is the
+`HAI_WORK_APPS` setting in `~/.config/hai/surface.env` (comma-separated, `slack`
+by default); a bridged message counts when its sender's name starts with one of
+them and an underscore, as `slack_…` does.
 
 **Calendar reminders** also come through do not disturb. The box reads the
 same calendars as the Morning page's Today panel (Thunderbird's and the ones
@@ -147,6 +165,7 @@ importance read before the text does. Hovering over a mark names it.
 
 | Mark | Kind |
 | --- | --- |
+| briefcase | a work message (Slack, or the others in `HAI_WORK_APPS`) |
 | speech bubble | a message from a messaging application (Signal, WhatsApp, Discord, Messages and the others in `HAI_MESSAGING_APPS`) |
 | terminal | a notification from a cockpit terminal (a coding agent) |
 | bell | a notification from any other application |
@@ -209,9 +228,10 @@ important rather than the oldest.
 
 ## Filtering the Activity panel, and marking it read
 
-Left of the sort button sit three toggles joined in one pill, each an icon for
-a kind of line: **messages** (a speech bubble, messages from messaging
-applications), **notices** (a bell, every other notification) and **agents** (a
+Left of the sort button sit four toggles joined in one pill, each an icon for
+a kind of line: **work** (a briefcase, work messages: Slack's, see above),
+**messages** (a speech bubble, messages from every other messaging
+application), **notices** (a bell, every other notification) and **agents** (a
 chip: the engine's runs, their steps, tool calls and replies, approvals, and
 notifications from a cockpit terminal). Each one switches its kind on or off
 on its own, so you can show messages and agents together and leave the rest
