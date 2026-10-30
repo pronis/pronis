@@ -67,7 +67,11 @@ Read in `cloud.ingram.tech` on 2026-10-30.
   Frankfurt, Stockholm and Milan; DeepSeek V3.2, Kimi K2.5, GLM 5, GLM 4.7 and
   Qwen3 Coder 480B in Stockholm only; Gemma 4 in Frankfurt only. Not EU-resident:
   Qwen3 Coder Next (London only), Kimi K3 (global routing only), GLM 5.3,
-  DeepSeek R1, Mistral Large 3, Llama 3.1+ and Llama 4 (no EU region). The
+  DeepSeek R1, Mistral Large 3, Llama 3.1+ and Llama 4 (no EU region). Bedrock
+  has no DeepSeek V4 at all. Azure Foundry serves DeepSeek V4-Flash in its EU
+  Data Zone (France, Germany, Italy, Poland, Spain, Sweden, West Europe), V4-Pro
+  only in global or US zones, and V4.1 is announced, not listed (Microsoft
+  Learn region table, read 2026-10-30). The
   catalog's prefixes and the refresh skill cover only OpenAI, Anthropic and
   Google. The catalog's own rule ("if a provider serves it to us it belongs
   here") and the vision draft's EU-only mode and cheap open-weight pricing both
