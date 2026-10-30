@@ -213,6 +213,13 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             " refuse loopback, private and link-local addresses first. It sends the"
             " host name the fetch itself would send; no owner context is in it",
         ),
+        ("hai_research/search.py", "_searxng_text"): (
+            LOCAL,
+            "GET /search on the owner's SearXNG (HAI_RESEARCH_SEARXNG_URL, loopback on"
+            " this box). The socket stays on the box; SearXNG then forwards the query to"
+            " public engines, which is why web_search runs redact_outbound on it first,"
+            " exactly as for ddgs (tests/test_search_searxng.py pins that)",
+        ),
         ("hai_research/search.py", "_ddgs_text"): (
             UNFENCED_BY_DESIGN,
             "ingress: the search query string does leave the box, and is the one thing"

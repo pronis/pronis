@@ -94,8 +94,9 @@ to the local model only: the cloud critic ranks web results and nothing else.
    the question is first matched against the installed skill library. If a
    skill already covers it, the avatar answers from that and no search is paid
    for. The cockpit's Research button skips this check: pressing it always runs.
-2. **Searches.** The question goes to a web search engine through the `ddgs`
-   library. No API key and no account is involved. The run asks for about three
+2. **Searches.** The question goes to this box's own SearXNG when one is
+   configured (`HAI_RESEARCH_SEARXNG_URL`), and to the `ddgs` library when it is
+   not or when it fails or finds nothing. No API key and no account is involved. The run asks for about three
    times as many results as it will read (twenty at most), so there is
    something to choose from.
 3. **Ranks the results.** One call to a reasoning model, made through
