@@ -464,6 +464,31 @@ Each is one commit set, verified before the next starts.
    from install to a chat on a friend's box (Tailscale sign-in, accepting the
    share, the box's address); whether it can point at a door directly or needs
    a local HAI OS. Scoped once 4b to 4d are seen working.
+   **Scoped 2026-10-30** (read in `EvolveJarvis`, not run): the app as it is
+   does not meet the two asks.
+   - The desktop app is `EvolveJarvis/frontend/src-tauri` (Tauri 2, React);
+     `EvolveJarvis/desktop` is a stub. Installers exist only as upstream
+     releases, and its updater points at upstream.
+   - It always talks to a local `jarvis serve` on `127.0.0.1:8000`, which it
+     sets up on first start by cloning the upstream repository with git and
+     running `uv sync` (`lib.rs` around 1275 and 1466). That needs git, and a
+     long first start, on a non-technical person's computer.
+   - That local server can use a friend's door: Settings, Inference source,
+     Custom OpenAI-compatible, takes a URL, a model name and an optional key
+     (the door ignores the key). The URL must be given without `/v1`, though
+     the field's hint shows one, and the model name is typed by hand.
+   - There is no way to add an MCP server in the app: only `[tools.mcp]` in
+     `config.toml`, run by the local server (stdio or streamable HTTP). That
+     fails "they can add MCP servers themselves".
+   Options (suggested by Claude, for the owner): (a) an existing desktop chat
+   client that has an MCP settings screen and accepts a custom OpenAI base
+   URL, researched against the two asks before anything is built; or (b) a
+   trimmed fork build of this app: an MCP form writing `[tools.mcp]`, the
+   server bundled instead of cloned, the door's address and model prefilled,
+   and a signed build of our own. The owner's decisions: own and sign a build,
+   or adopt a third-party client; whether stdio MCP servers (which need node
+   or Python on the guest's computer) are in scope; and how a guest receives
+   the door's address and model name.
 
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared
