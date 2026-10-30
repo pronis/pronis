@@ -544,7 +544,17 @@ Each is one commit set, verified before the next starts.
      for the owner (suggested by Claude): (a) one read-only Forgejo account
      whose token is built into the app, staff never see Forgejo, but anyone
      holding the app can read the fork; or (b) the engine bundled into the
-     build, no clone at all (about a week).
+     build, no clone at all (about a week). **Decided 2026-10-30: (a)**
+     (owner: "read only with token built in the app when they get it").
+     Shape (suggested by Claude): the app reads the clone URL, a branch and
+     the token at build time (`option_env!`, nothing in the repo), passes the
+     token as a per-command git header, never on the command line or in
+     `.git/config`, and skips upstream's updater. The token belongs to a
+     Forgejo account of its own with read access to this one repository, so
+     a leaked token reads the fork and nothing else; a `guest` branch pinned
+     to a tested commit keeps work in progress on `evolve` off the laptops.
+     Owner steps: create that account, enrol its two-factor once (Forgejo
+     refuses its token until then), give it read access, mint the token.
    - 6d. Access for guests: **decided 2026-10-30, Tailscale logins** as
      today (owner: "yeah tailscale logins"); no keys.
    - 6e. The guide for NGO staff, written once 6a to 6d exist.
