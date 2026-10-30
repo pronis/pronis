@@ -38,10 +38,10 @@ in the middle: not Ingram Cloud, not OpenRouter, nor anything else.
 - **What runs where.** Your box only turns a conversation into an answer. A
   friend's tools, connectors (MCP servers), files and memory stay on their own
   machine and run there. The same holds the other way: when you use a friend's
-  model, your tools stay with you, and today only the conversation is sent,
-  with secrets removed first. Once your own agent can run on a friend's model
-  (see "Not built yet"), what it puts in front of the model, such as memory
-  and your persona, would be sent too.
+  model, your agent and its tools stay with you and run on your machine. What
+  your agent puts in front of the model is sent, with secrets removed first:
+  the conversation, and in agent mode also your persona, the memories recalled
+  for the question and the results of the tools it ran.
 - **Ingram Cloud** could later be the place where inference is sold to people
   outside the tailnet, with its own accounts and billing. That is not built
   and is not needed for sharing with friends.
@@ -170,9 +170,17 @@ box what it lends, and is not refreshed in the background, because asking can
 wake the friend's model.
 
 - A model that is available can be picked. Your next messages go to your
-  friend's box instead of your own. Only the conversation leaves your machine,
-  with secrets removed first: no tools and no memory tiers are used, so the
-  answer is one completion.
+  friend's box instead of your own. The mode switch under the conversation
+  works as it does for your own model:
+  - In **agent** mode, your own agent runs on your machine as usual, with your
+    tools, connectors and memory; only its calls to the model go to your
+    friend's box. Each call carries what the agent puts in front of the model:
+    your persona, the memories recalled for the question, the conversation and
+    the results of the tools it ran, with secrets removed first. A turn that
+    uses tools makes several calls, and each counts against the daily
+    limit your friend set for you.
+  - In **one completion** mode, only the conversation is sent, with secrets
+    removed first, and the answer is a single reply with no tools.
 - A friend's box that lends nothing right now is left out of the menu. The
   Sharing panel's list of friends' boxes says why, as of the last time the
   menu was opened; its **check** button asks again.
@@ -191,10 +199,6 @@ starts a few seconds later than the next ones.
 
 ## Not built yet
 
-- **Your full setup on a friend's model.** Picking a friend's model gives
-  plain answers, as a cloud model does in the chat today: no tools, no memory
-  tiers. Running your own agent, with its tools on your box, against a
-  friend's model is the next step of the plan.
 - **A chat for people who do not run HAI OS.** For friends who are not
   technical, the plan is the OpenJarvis desktop app on their own computer: a
   chat window much like Claude Desktop, made for local models, pointed at your
