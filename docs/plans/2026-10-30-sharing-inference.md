@@ -910,8 +910,25 @@ engine as those two variables; it waits on this answer.
   pinned installer, not winget, because the app never takes uv from PATH.
 - 6e-6: checklist in the private vault, `Work/System Setup/Windows guest
   test.md`; the stick waits on the installer.
-- 6e-7: staff guide being written (`docs/guest-guide.html`).
-- 6f: in progress (agent).
+- 6e-7: `docs/guest-guide.html`, English and French, published as an
+  artifact and copied to the private vault root by
+  `refresh-html-copies.sh`; theme check passes, French Windows dialog strings
+  are unchecked on a French install. The Gmail section says "ask the host
+  first" until the sign-in question is settled.
+- 6f: EvolveJarvis a699ddf0 (`gmail_draft`, `users.drafts.create`, no send
+  helper; 63 Gmail tests, ruff clean). Not tried on a real mailbox.
+- Gmail read tools: EvolveJarvis 1ea9427d registers `gmail_search_emails`,
+  `gmail_get_thread`, `gmail_list_unread` (GET only, 25 results, 4000
+  characters per body; `is_local = False`, so mail is stamped external and
+  fenced). 78 Gmail tests. Seen in the code, not run: mail text carries
+  addresses, which taint the lane as PII, and `web_search` refuses PII
+  (`SINK_POLICY`), so a search after reading mail in the same chat may be
+  refused. Two stale tests fixed in 81b61091.
+- Guest web search returns extracts only: the guest build offers no tool to
+  open a page (`http_request` reaches any address, so it is not offered).
+  A page-fetch tool limited to public addresses is not decided.
+- `docs/borrowed-ai.html` updated (drafts allowed, search built, the setup
+  script written, the staff guide); its artifact republished, not resent.
 - Gmail sign-in for staff: waits on the owner (above).
 
 **Decisions waiting on the owner (asked 2026-10-30)**

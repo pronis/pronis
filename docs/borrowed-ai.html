@@ -112,18 +112,18 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <main>
 <p class="eyebrow">HAI OS · for friends and the NGO staff who will use it · read once, before installing</p>
 <h1>Borrowed AI, explained</h1>
-<p class="lede">An AI assistant on your own laptop, whose thinking is done by a model running on a friend's computer instead of a big company's servers. This page explains how it is put together, what stays private and what does not, and how far along it is as of 30 October 2026, with what is planned next: an installer for Windows, web search run by the host, and a bigger model.</p>
+<p class="lede">An AI assistant on your own laptop, whose thinking is done by a model running on a friend's computer instead of a big company's servers. This page explains how it is put together, what stays private and what does not, and how far along it is as of 30 October 2026, with what is planned next: an installer for Windows and a bigger model.</p>
 
 
 <ol class="quick" aria-label="Quick links">
 <li><a href="#flow"><b>How does it work?</b><span>One question's trip, in five steps.</span></a></li>
 <li><a href="#see"><b>Who can see my conversations?</b><span>They stay on your laptop. What the host's computer sees.</span></a></li>
-<li><a href="#mail"><b>What can it do with my email?</b><span>Read and move: yes. Send or delete: never.</span></a></li>
-<li><a href="#research"><b>Can it search the web?</b><span>Today from your laptop; a search service is planned.</span></a></li>
+<li><a href="#mail"><b>What can it do with my email?</b><span>Read, move and write drafts: yes. Send or delete: never.</span></a></li>
+<li><a href="#research"><b>Can it search the web?</b><span>Yes, through a search service the host runs, which keeps no record.</span></a></li>
 <li><a href="#uses"><b>What can I use it for?</b><span>Starter prompts in English and French, and what never to paste.</span></a></li>
 <li><a href="#bigger"><b>Will it get better?</b><span>A bigger model is expected in November.</span></a></li>
 <li><a href="#ready"><b>Is it ready to use?</b><span>What works today, and what is missing.</span></a></li>
-<li><a href="#setup"><b>How do I install it?</b><span>On Windows, as planned: one script, one warning.</span></a></li>
+<li><a href="#setup"><b>How do I install it?</b><span>On Windows: one script, one warning. Not yet tried there.</span></a></li>
 </ol>
 
 <figure class="shot" aria-label="The OpenJarvis chat app">
@@ -142,7 +142,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <p>Everything below is this one trip, told in more detail. Steps 1 and 2 happen on your laptop, step 3 is the private connection, steps 4 and 5 happen on the computer that lends the model.</p>
 <ol class="flow">
 <li><p class="where">Your laptop</p><b>You ask</b><p>You type in a chat app, much like Claude Desktop or ChatGPT.</p><p class="go"><a href="#setup">the app</a></p></li>
-<li><p class="where">Your laptop</p><b>Your assistant works</b><p>It searches your mail, the web or other services from your laptop, and writes what it found into the question.</p><p class="go"><a href="#where">what runs where</a><a href="#mail">mail</a></p></li>
+<li><p class="where">Your laptop</p><b>Your assistant works</b><p>It searches your mail and other services from your laptop, and the web through the host's search service, then writes what it found into the question.</p><p class="go"><a href="#where">what runs where</a><a href="#mail">mail</a></p></li>
 <li class="tunnel"><p class="where">Private connection</p><b>Encrypted trip</b><p>Tailscale carries it, sealed, straight to one narrow door on the host's computer.</p><p class="go"><a href="#see">privacy</a></p></li>
 <li><p class="where">Host's computer</p><b>The door checks</b><p>Is it you, is your daily share left, is the host not using the card for something else.</p><p class="go"><a href="#fair">fair use</a></p></li>
 <li><p class="where">Host's computer</p><b>The model answers</b><p>The text goes back to your laptop. The host keeps a count of how much you used, nothing more.</p><p class="go"><a href="#see">what is kept</a></p></li>
@@ -164,7 +164,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <li>A door that answers two things only: "which model do you have?" and "answer this conversation".</li>
 <li>A list of who may use it, with a daily limit for each person.</li>
 <li>A count per person and per day of how much was used.</li>
-<li><span class="pill plan">planned</span> A web search service that takes search words, returns links and keeps no record of them.</li>
+<li>A web search service that takes search words, returns links and keeps no record of them.</li>
 </ul></div>
 </div>
 <p>Through that door nobody can reach the host's files, memory, terminal or other programs, and the model cannot run anything on your laptop by itself: it can only suggest a tool, which your own app then runs, limited to the tools you allowed.</p>
@@ -187,26 +187,27 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 </div>
 
 <h2 id="mail">What the assistant may do with your mail</h2>
-<p>The staff asked for Gmail. The rule set for it: the assistant may read and organise mail, and nothing else.</p>
+<p>The staff asked for Gmail. The rule set for it: the assistant may read and organise mail and prepare drafts, and nothing else. You send every mail yourself.</p>
 <ul>
 <li><span class="pill yes">allowed</span> Search your mail and read messages and conversations.</li>
 <li><span class="pill yes">allowed</span> Move a message to one of your existing folders (in Gmail, a label), or back to the inbox.</li>
 <li><span class="pill yes">allowed</span> Archive: take a message out of the inbox, without deleting it.</li>
-<li><span class="pill none">refused</span> Sending, replying, drafting to send. There is no tool for it at all.</li>
+<li><span class="pill yes">allowed</span> Write a draft, new or as a reply, into your Drafts folder. It stays there until you open it in Gmail, check it and send it yourself.</li>
+<li><span class="pill none">refused</span> Sending anything, a draft included. There is no tool for it at all.</li>
 <li><span class="pill none">refused</span> Deleting, moving to Trash or to Spam, creating folders, removing your own folders from a message.</li>
 </ul>
-<p>Why this is enforced inside the app: the permission Google gives for "move mail" also covers sending and deleting, so Google's screen cannot be the guard. The guard is that the assistant is only ever handed the read and move tools, and a test checks that no other mail tool exists. If Gmail was connected with read-only permission, the assistant says to reconnect it before it can move anything.</p>
+<p>Why this is enforced inside the app: the permission Google gives for "move mail" also covers sending and deleting, so Google's screen cannot be the guard. The guard is that the assistant is only ever handed the read, move and draft tools, and a test checks that no other mail tool exists. If Gmail was connected with read-only permission, the assistant says to reconnect it before it can move mail or write a draft.</p>
 <p>Other services connect through a screen in the app's settings: you paste the service's address and, if it asks, an access key, then tick which of its tools the assistant may use. Only services reached over the internet are supported, nothing that needs installing.</p>
 
 <h2 id="research">Web search and research</h2>
-<p>The assistant can look things up on the web to answer: a funder's deadline, a rule, a recent event. This is how it works today, and how it is planned to work.</p>
+<p>The assistant can look things up on the web to answer: a funder's deadline, a rule, a recent event. This is how it works.</p>
 <ul class="status">
-<li><span class="pill yes">today</span> Your assistant searches from your laptop, using free public search engines. They limit how many searches can come in quick succession, so a long research question can stall.</li>
-<li><span class="pill plan">planned</span> The host runs one search service (SearXNG, open source), the same one the host's own assistant is planned to use. Your assistant sends it search words and gets back a list of links.</li>
-<li><span class="pill plan">planned</span> Your assistant then opens and reads those pages itself, from your laptop. The host's computer never fetches a page for you; what the assistant takes from a page goes into your question like any other text.</li>
+<li><span class="pill yes">built</span> The host runs one search service (SearXNG, open source), the same one the host's own assistant uses. Your assistant sends it search words through the door and gets back a list of links, each with a short extract.</li>
+<li><span class="pill yes">built</span> Your assistant answers from those extracts. The host's computer never fetches a page for you.</li>
+<li><span class="pill plan">not settled</span> Opening and reading a whole page from your laptop. The staff version of the app does not offer that tool yet (see <a href="#open">not settled yet</a>).</li>
 </ul>
-<h3>What the search service would see</h3>
-<p>Your search words pass through the host's computer and go out to the search engines from the host's internet connection, so the search engines see the host's address, not yours. The service is planned to keep no record of searches: its logging switched off, and a check that fails if a test search shows up in any of its logs. Only people on the host's list could use it, with a daily number of searches each (proposed).</p>
+<h3>What the search service sees</h3>
+<p>Your search words pass through the host's computer and go out to the search engines from the host's internet connection, so the search engines see the host's address, not yours. The service keeps no record of searches: its logging is switched off, and a check fails if a test search shows up in any of its logs. The door counts how many searches each person makes, not what they were. Only people on the host's list can use it, with a daily number of searches each (200 unless the host sets another).</p>
 <h3>What is never shared</h3>
 <p>The host's own assistant has more tools: its files, its terminal, its memory, its mail. None of them is offered to guests, since any of them would open the host's computer to other people. Only search is shared.</p>
 <p>How well research works depends on the model. Today's small model loses track after a few pages; the <a href="#bigger">bigger model</a> expected next is what should make longer research worth doing.</p>
@@ -227,8 +228,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <p class="p"><span class="lang">EN</span><span class="t">Translate this letter into <span class="fill">English</span>, keeping a warm and formal tone. Point out any sentence you were unsure about: <span class="fill">paste the letter</span></span><button class="copy" type="button">Copy</button></p>
 <p class="p"><span class="lang">FR</span><span class="t">Traduis cette lettre en <span class="fill">anglais</span>, sur un ton chaleureux et formel. Signale les phrases dont tu n'es pas sûr : <span class="fill">collez la lettre</span></span><button class="copy" type="button">Copier</button></p></li>
 <li><p class="use">Thanking a donor</p>
-<p class="p"><span class="lang">EN</span><span class="t">Find the latest email from <span class="fill">the donor's name</span> and draft a short, warm thank-you reply that I will paste into Gmail and send myself. Mention what their gift paid for: <span class="fill">what it paid for</span>.</span><button class="copy" type="button">Copy</button></p>
-<p class="p"><span class="lang">FR</span><span class="t">Trouve le dernier e-mail de <span class="fill">nom du donateur</span> et rédige une réponse de remerciement courte et chaleureuse, que je copierai dans Gmail pour l'envoyer moi-même. Cite ce que son don a financé : <span class="fill">ce qu'il a financé</span>.</span><button class="copy" type="button">Copier</button></p></li>
+<p class="p"><span class="lang">EN</span><span class="t">Find the latest email from <span class="fill">the donor's name</span> and write a short, warm thank-you reply as a draft in my Gmail; I will check it and send it myself. Mention what their gift paid for: <span class="fill">what it paid for</span>.</span><button class="copy" type="button">Copy</button></p>
+<p class="p"><span class="lang">FR</span><span class="t">Trouve le dernier e-mail de <span class="fill">nom du donateur</span> et rédige une réponse de remerciement courte et chaleureuse, en brouillon dans mon Gmail ; je la relirai et l'enverrai moi-même. Cite ce que son don a financé : <span class="fill">ce qu'il a financé</span>.</span><button class="copy" type="button">Copier</button></p></li>
 <li><p class="use">Tidying the inbox</p>
 <p class="p"><span class="lang">EN</span><span class="t">Find this week's newsletters in my inbox and move them to my <span class="fill">Newsletters</span> folder. Tell me what you moved.</span><button class="copy" type="button">Copy</button></p>
 <p class="p"><span class="lang">FR</span><span class="t">Trouve les newsletters de cette semaine dans ma boîte de réception et range-les dans mon dossier <span class="fill">Newsletters</span>. Dis-moi ce que tu as déplacé.</span><button class="copy" type="button">Copier</button></p></li>
@@ -278,31 +279,33 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 </div>
 
 <h2 id="ready">How ready it is</h2>
-<p>Three states, from most to least finished. "Seen working" means it was run for real on the host's computer; "tested" means automated tests pass but no real guest has used it yet.</p>
+<p>Four states, from most to least finished. "Seen working" means it was run for real on the host's computer; "tested" means automated tests pass but no real guest has used it yet; "written" means it exists but has not been run where it is meant to run.</p>
 <ul class="status">
 <li><span class="pill yes">seen working</span> The door, the list of who may use it, daily limits, the host going first, the model unloading during games. Checked live on the host's computer, using its own door over the private network.</li>
 <li><span class="pill yes">seen working</span> An assistant using a lent model through the door while its tools and memory stay on its own side. Checked with the host's computer borrowing from itself, not yet between two computers.</li>
+<li><span class="pill yes">seen working</span> Web search through the host's own search service, which keeps no record. Checked on the host's computer: the host's assistant and its research use it, a person on the list gets results through the door, and someone not on it is refused. Not yet tried from a second computer.</li>
+<li><span class="pill set">tested</span> The staff version of the app: it starts already set up with the host's model and web search, downloads no model of its own, and hides the technical notices staff do not need. Automated tests pass; no app built and installed yet.</li>
 <li><span class="pill set">tested</span> The settings screen to connect services (address, key, tick the tools). Driven by an automated browser against a test service, not yet by a person.</li>
-<li><span class="pill set">tested</span> Gmail read and move, with sending and deleting removed. Not yet tried on a real mailbox.</li>
+<li><span class="pill set">tested</span> Gmail read, move and draft, with sending and deleting removed. Not yet tried on a real mailbox.</li>
 <li><span class="pill set">tested</span> The app installing this project's version of the assistant instead of the original one, using a read-only key built into the app. Code checked, no app built and installed yet.</li>
 <li><span class="pill none">not done</span> A real test with a second person over their own Tailscale account.</li>
-<li><span class="pill none">not done</span> The Windows installer and its one-step setup script (see <a href="#setup">installing it</a>). Planned to be built on the host's computer and tried on Windows 11 by the host before any staff laptop.</li>
-<li><span class="pill none">not done</span> The web search service on the host's computer.</li>
+<li><span class="pill set">written</span> The one-step setup script for Windows (see <a href="#setup">installing it</a>), with a removal mode that takes off only what it installed. Not yet run on Windows.</li>
+<li><span class="pill none">not done</span> The Windows installer. Planned to be built on the host's computer and tried on Windows 11 by the host before any staff laptop.</li>
 <li><span class="pill none">not done</span> The bigger model: expected, not yet arrived.</li>
-<li><span class="pill none">not done</span> A step-by-step guide for staff, carrying the starter prompts on this page.</li>
+<li><span class="pill set">written</span> A step-by-step guide for staff, in English and French, carrying the starter prompts on this page. Not yet followed by a real person.</li>
 </ul>
 <div class="card open-card">
 <p><strong>Where that leaves the NGOs.</strong> The pieces exist and most are tested, but nobody outside has used it end to end yet, and until the Windows installer exists, setup needs a technical person next to each user. A first pilot with one or two people is the realistic next step, not a roll-out.</p>
 </div>
 
 <h2 id="setup">Installing it on Windows</h2>
-<p>The staff are expected to use Windows laptops, so Windows comes first. This is how installing is planned to work; none of it is built yet. Each person does it once.</p>
+<p>The staff are expected to use Windows laptops, so Windows comes first. This is how installing is meant to work: the setup script is written, the installer is not built yet, and neither has been tried on Windows. Each person does it once.</p>
 <ol>
 <li><strong>Create a free Tailscale account.</strong> The host shares their computer with it and adds you to the list of people who may use the model, with a daily limit.</li>
-<li><strong>Run one setup script</strong> from the guide, in PowerShell. It installs Tailscale, Git, uv and the chat app (OpenJarvis, an open-source desktop assistant, in this project's own version) with winget, the installer built into Windows 11, then opens the Tailscale sign-in. Running it again is safe: it skips what is already there.</li>
+<li><strong>Run one setup script</strong> from the guide, in PowerShell. It installs Tailscale and Git with winget, the installer built into Windows 11; uv, the tool the app uses to set up the assistant, with its maker's own installer; and the chat app (OpenJarvis, an open-source desktop assistant, in this project's own version). Then it opens the Tailscale sign-in. Running it again is safe: it skips what is already there. Run with <code>-Uninstall</code>, it removes what it installed and the app's data.</li>
 <li><strong>Allow the app once.</strong> The app is not signed by a publisher Microsoft knows, so Windows shows "Windows protected your PC". Choose <em>More info</em>, then <em>Run anyway</em>. This happens only the first time.</li>
 <li><strong>Let the first start finish.</strong> The app sets up the assistant, which takes several minutes, once. Its heavy technical part comes ready-made, so nothing like Visual Studio needs installing.</li>
-<li><strong>Start chatting.</strong> The app is planned to come with the host's model and the host's web search already set up, so there is no address or model name to type.</li>
+<li><strong>Start chatting.</strong> The staff version of the app comes with the host's model and the host's web search already set up, so there is no address or model name to type.</li>
 <li><strong>Connect Gmail</strong> from the app's settings, signing in to Google from your own laptop.</li>
 </ol>
 <p><strong>Today, before that exists,</strong> setup needs a technical person: git and uv installed by hand, the host's address and the model's name typed into Settings, and on Windows also the Rust toolchain and Visual Studio Build Tools (several gigabytes), because the app builds part of itself on its first start.</p>
@@ -313,13 +316,13 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <tr><th>They ask</th><th>You say</th></tr>
 <tr><td>Does a big AI company see our data?</td><td>"No. The model runs on a friend's computer, and the connection to it is encrypted end to end. No cloud AI service is in the path."</td></tr>
 <tr><td>Can the person lending it read our conversations?</td><td>"Nothing on their computer records them, but their computer has to read them to answer. So treat it like a trusted friend's machine, not a vault."</td></tr>
-<tr><td>Can the AI send an email or delete something?</td><td>"No. It can read your mail and move it between folders or out of the inbox. Sending and deleting are not available to it at all."</td></tr>
+<tr><td>Can the AI send an email or delete something?</td><td>"No. It can read your mail, move it between folders or out of the inbox, and leave a draft in your Drafts folder, which you send yourself. Sending and deleting are not available to it at all."</td></tr>
 <tr><td>Does our mail go to the host?</td><td>"Only the messages the assistant reads to answer you, as part of that question. Your Google login stays on your laptop."</td></tr>
 <tr><td>What if the host's computer is off?</td><td>"Then the assistant cannot answer until it is back. There is no backup model yet."</td></tr>
 <tr><td>Where are my conversations kept?</td><td>"On your laptop, in the app. The host's computer keeps only a count of how much you used."</td></tr>
-<tr><td>Can it search the internet?</td><td>"Yes, from your laptop today. A search service run by the host is planned; your searches would then go out from the host's connection, and nothing would keep them."</td></tr>
+<tr><td>Can it search the internet?</td><td>"Yes, through a search service the host runs. Your searches go out from the host's connection, and nothing keeps them. It answers from the search results' short extracts; it does not open whole pages yet."</td></tr>
 <tr><td>Is it as good as ChatGPT?</td><td>"Not today: it is a smaller model. Good for sorting, summarising and drafting; weaker on hard reasoning. A much bigger one is expected soon, not tested yet."</td></tr>
-<tr><td>Does it work on Windows?</td><td>"That is the plan: one setup script and an installer. They are being built and have not been tried on a staff laptop yet."</td></tr>
+<tr><td>Does it work on Windows?</td><td>"That is the plan: one setup script and an installer. The script is written, the installer is not built yet, and neither has been tried on Windows."</td></tr>
 <tr><td>Can we use Claude Desktop with it?</td><td>"No. It works with the OpenJarvis app, which speaks the standard OpenAI chat format."</td></tr>
 <tr><td>What does it cost?</td><td>"Not decided yet; ask the host."</td></tr>
 <tr><td>Anything not above</td><td>"I'll check and get back to you." Write it down and ask the host.</td></tr>
@@ -329,10 +332,10 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <p>For anyone presenting this to an NGO: what the facts support today.</p>
 <div class="card">
 <p><strong>Safe to say.</strong> "Your conversations are not kept by anyone." "The connection is encrypted end to end." "The assistant cannot send or delete mail." "Your account logins stay on your laptop." "Your conversations stay on your laptop." "The host can remove access instantly."</p>
-<p><strong>Stretch at most to.</strong> "It is built for privacy, and nothing records what you ask, though the host's computer does process it." "A bigger model is expected soon, and web search through the host is planned."</p>
+<p><strong>Stretch at most to.</strong> "It is built for privacy, and nothing records what you ask, though the host's computer does process it." "A bigger model is expected soon." "Web search goes through the host's own search service, which keeps no record."</p>
 </div>
 <div class="card no-say">
-<p><strong>Do not say.</strong> "Nobody can ever see your data", because the host's computer holds it in memory while answering. "It is ready to roll out", because no outside person has used it end to end yet. "The AI cannot touch your mail", because it can move and archive. "It works with Claude Desktop", because it does not. "It installs in one click on Windows", because the installer is not built or tried yet. "Your searches are anonymous", because the host's computer passes them on and the search engines see the host's address. "The new model is as good as ChatGPT", because nobody has measured it here.</p>
+<p><strong>Do not say.</strong> "Nobody can ever see your data", because the host's computer holds it in memory while answering. "It is ready to roll out", because no outside person has used it end to end yet. "The AI cannot touch your mail", because it can move, archive and write drafts. "It works with Claude Desktop", because it does not. "It installs in one click on Windows", because the installer is not built or tried yet. "Your searches are anonymous", because the host's computer passes them on and the search engines see the host's address. "The new model is as good as ChatGPT", because nobody has measured it here.</p>
 </div>
 
 <h2 id="open">Not settled yet</h2>
@@ -342,10 +345,9 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <li><strong>Mac and Linux laptops</strong>: Windows comes first, as the staff are expected to use it. A Mac installer would need a Mac to build it, and is not planned yet.</li>
 <li><strong>Whether the Windows installer works when built on Linux</strong>: the app framework's makers call this way of building it possible but less tested. The host tries it on Windows 11 before anyone else gets it.</li>
 <li><strong>How the app gets its download key</strong>: the code is ready; the host still creates the read-only account and its key, and decides a server login setting.</li>
-<li><strong>Who creates the Google connection for Gmail</strong>: connecting Gmail in the app asks for a Google developer key that someone has to create once. Google also requires an app review once more than 100 people use it; to confirm before a wider roll-out.</li>
-<li><strong>The search service</strong>: how it runs on the host's computer, and how many searches each person gets per day. Not decided.</li>
+<li><strong>Who creates the Google connection for Gmail</strong>: connecting Gmail in the app needs a Google developer key that someone creates once. One made by the host is limited by Google to 100 named people, who would have to reconnect every 7 days until Google reviews it. One made by the NGO's own Google Workspace administrator has neither limit, for that organisation's accounts. Not decided.</li>
+<li><strong>Reading whole web pages</strong>: today the assistant answers from search extracts. Letting it open a page from the staff laptop needs a tool limited to public web pages; not decided.</li>
 <li><strong>The new model</strong>: whether it can serve other people with its own desktop app closed, and whether it fits behind the door as it is. Checked when it arrives.</li>
-<li><strong>The two technical notices at the top of the app</strong> (speech, gateway): meaningless to staff; the version for staff should hide them. Not done yet.</li>
 <li><strong>Cost</strong>: not decided by the host.</li>
 <li><strong>The first pilot</strong>: one real person, on their own laptop and Tailscale account, end to end.</li>
 </ul>
@@ -378,8 +380,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <li><a href="https://developers.google.com/workspace/gmail/api/auth/scopes">Gmail permission scopes</a> (Google) <span class="src">why the "modify" permission also covers sending, and why the app limits its own tools instead</span></li>
 <li><a href="https://github.com/open-jarvis/OpenJarvis">OpenJarvis</a> <span class="src">the open-source desktop assistant the chat app is based on</span></li>
 <li><a href="https://www.wireguard.com/">WireGuard</a> <span class="src">the encryption Tailscale uses</span></li>
-<li><a href="https://docs.searxng.org/">SearXNG documentation</a> <span class="src">the search service planned on the host's computer</span></li>
-<li><a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/">winget</a> (Microsoft) <span class="src">the Windows installer tool the setup script is planned to use</span></li>
+<li><a href="https://docs.searxng.org/">SearXNG documentation</a> <span class="src">the search service on the host's computer</span></li>
+<li><a href="https://learn.microsoft.com/en-us/windows/package-manager/winget/">winget</a> (Microsoft) <span class="src">the Windows installer tool the setup script uses for Tailscale and Git</span></li>
 <li><a href="https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/">Microsoft Defender SmartScreen</a> <span class="src">why Windows warns once about an unsigned app</span></li>
 <li><a href="https://v2.tauri.app/distribute/windows-installer/">Windows installer</a> (Tauri) <span class="src">how the app's Windows installer is built, and the caveats of building it on Linux</span></li>
 <li><a href="https://tiiny.ai">Tiiny AI</a> <span class="src">the maker of the Pocket Lab expected as the bigger model</span></li>

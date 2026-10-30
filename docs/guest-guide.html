@@ -1,0 +1,388 @@
+<title>Borrowed AI setup guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;600&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>
+// Language is set before first paint: saved choice, else the browser language (fr* gives French).
+(function(){
+  var r=document.documentElement,l=null;
+  try{l=localStorage.getItem('guide-lang')}catch(e){}
+  if(l!=='en'&&l!=='fr')l=String(navigator.language||'en').toLowerCase().indexOf('fr')===0?'fr':'en';
+  r.setAttribute('data-lang',l);r.setAttribute('lang',l);
+})();
+</script>
+<style>
+/* Layout: one 760px reading column, a one-line sticky nav with language and day/night switches,
+   a four-stage flow graphic, then the sections in the order a new user meets them.
+   Palette: cool paper and harbour blue, for a calm practical how-to. */
+:root{
+  --bg:#f2f5f8; --fg:#1a2330; --muted:#556170; --line:#d5dce5; --card:#ffffff;
+  --accent:#1d5c97; --accent-ink:#ffffff; --fill-bg:#dcebf9; --fill-fg:#144a7c; --code-bg:#e8eef5;
+  --warn:#7f4b00; --warn-bg:#fff1d6; --ok:#1c6a42; --ok-bg:#e1f2e8; --no:#8c2d2d; --no-bg:#f8e4e4;
+  --display:"Lexend",system-ui,sans-serif; --body:"Atkinson Hyperlegible",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#11161d; --fg:#e5eaf0; --muted:#9aa6b5; --line:#29323f; --card:#19202a;
+  --accent:#7db4ec; --accent-ink:#0b1928; --fill-bg:#1d3652; --fill-fg:#aad0f4; --code-bg:#0c1117;
+  --warn:#eab366; --warn-bg:#2d2313; --ok:#7fd3a0; --ok-bg:#142a1e; --no:#ee9d9d; --no-bg:#2e1a1a; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#11161d; --fg:#e5eaf0; --muted:#9aa6b5; --line:#29323f; --card:#19202a;
+  --accent:#7db4ec; --accent-ink:#0b1928; --fill-bg:#1d3652; --fill-fg:#aad0f4; --code-bg:#0c1117;
+  --warn:#eab366; --warn-bg:#2d2313; --ok:#7fd3a0; --ok-bg:#142a1e; --no:#ee9d9d; --no-bg:#2e1a1a; color-scheme:dark }
+/* Language: one shown at a time. */
+:root:not([data-lang]) [lang="fr"]{display:none !important}
+:root[data-lang="en"] [lang="fr"]{display:none !important}
+:root[data-lang="fr"] [lang="en"]{display:none !important}
+body{background:var(--bg);color:var(--fg);font:17px/1.55 var(--body);padding-block:0 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:760px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:2.1rem;margin-top:26px}
+h2{font-size:1.45rem;margin-top:52px;padding-top:18px;border-top:1px solid var(--line);scroll-margin-top:56px}
+h3{font-size:1.05rem;margin-top:22px}
+p{margin:10px 0;max-width:68ch}
+ul,ol{margin:8px 0;padding-left:1.3em;max-width:70ch}li{margin:6px 0}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+.lede{color:var(--muted);font-size:1.05rem}
+.eyebrow{font-family:var(--mono);font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:26px 0 0}
+.eyebrow+h1{margin-top:8px}
+/* Nav: one line at rest showing where the reader is; every section on hover, focus or tap. */
+nav{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);border-bottom:1px solid var(--line);margin:18px 0 0;padding:8px 11em 8px 0;display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;z-index:5;min-height:2.1em}
+nav .now{font-family:var(--mono);font-size:.8rem;color:var(--accent);cursor:pointer;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav a{font-family:var(--mono);font-size:.8rem;color:var(--muted);text-decoration:none;display:none}
+nav:hover a,nav:focus-within a,nav.open a{display:inline}
+nav a:hover,nav a:focus-visible{color:var(--accent);outline:none;text-decoration:underline}
+nav a[aria-current]{color:var(--accent)}
+#theme,#lang{font:600 .72rem/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer}
+#lang{display:flex;gap:5px}
+.ctl{position:absolute;top:5px;right:0;display:flex;gap:6px}
+#theme:hover,#theme:focus-visible,#lang:hover,#lang:focus-visible{color:var(--accent);outline:none}
+:root[data-lang="en"] #lang span:first-child,:root[data-lang="fr"] #lang span:last-child{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+#theme::before{content:"Day mode"}
+:root[data-theme="dark"] #theme::before{content:"Night mode"}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #theme::before{content:"Night mode"}}
+:root[data-lang="fr"] #theme::before{content:"Mode jour"}
+:root[data-lang="fr"][data-theme="dark"] #theme::before{content:"Mode nuit"}
+@media (prefers-color-scheme: dark){:root[data-lang="fr"]:not([data-theme="light"]) #theme::before{content:"Mode nuit"}}
+@media (max-width:480px){#theme,#lang{padding:7px 7px;letter-spacing:.02em}}
+/* Flow: the four stages in one graphic; they read left to right and stack on a phone. */
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0;margin:18px 0 0;padding:0;max-width:none;list-style:none;counter-reset:stage}
+.flow>li{position:relative;min-width:0;margin:0;background:var(--card);border:1px solid var(--line);padding:16px 16px 14px 18px}
+.flow>li+li{border-left:0}
+.flow>li::before{counter-increment:stage;content:counter(stage);position:absolute;left:-1px;top:-1px;font-family:var(--mono);font-size:.7rem;line-height:1;padding:4px 6px;background:var(--accent);color:var(--accent-ink)}
+.flow b{display:block;font-family:var(--display);font-size:1.02rem;margin:6px 0 4px}
+.flow ul{font-size:.95rem;margin:4px 0;padding-left:1.1em}
+.flow .go{font-family:var(--mono);font-size:.75rem;margin-top:10px}
+.flow .go a{text-decoration:none;margin-right:10px}
+@media (max-width:640px){.flow{grid-template-columns:1fr}.flow>li+li{border-left:1px solid var(--line);border-top:0}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px 20px;margin-top:16px}
+.card>:first-child{margin-top:0}.card>:last-child{margin-bottom:0}
+.now-card{border-left:4px solid var(--accent)}
+.no-say{border-left:4px solid var(--no)}
+.banner{background:var(--warn-bg);border:1px solid var(--warn);border-left-width:4px;color:var(--fg);margin-top:18px}
+.banner strong{color:var(--warn)}
+.pill{display:inline-block;font-family:var(--mono);font-size:.72rem;padding:1px 7px;border-radius:3px;vertical-align:middle;white-space:normal}
+.yes{background:var(--ok-bg);color:var(--ok)}.set{background:var(--warn-bg);color:var(--warn)}.none{background:var(--no-bg);color:var(--no)}
+ul.rules{list-style:none;padding-left:0}
+ul.rules li{display:flex;gap:10px;align-items:baseline}
+ul.rules .pill{flex:none;min-width:5.6em;text-align:center}
+ul.rules li>span:last-child{min-width:0}
+table{border-collapse:collapse;width:100%;font-size:.95rem;margin-top:10px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:.74rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+td:first-child{width:34%;font-weight:700}
+.wide{overflow-x:auto}
+.cmd{display:flex;gap:10px 12px;align-items:flex-start;flex-wrap:wrap;margin:12px 0}
+.cmd code{flex:1 1 18em;min-width:0;display:block;padding:12px 14px;font-size:.88rem;border:1px solid var(--line);border-radius:6px}
+.copy{flex:none;font:600 .74rem/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--accent-ink);background:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:9px 12px;cursor:pointer}
+.copy:hover,.copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.copy .ok,.copy .sl{display:none}
+.copy.done .no,.copy.sel .no{display:none}
+.copy.done .ok{display:inline}.copy.sel .sl{display:inline}
+.prompts{list-style:none;padding:0;max-width:none}
+.prompts>li{margin:0;padding:16px 0;border-top:1px solid var(--line)}
+.use{font-family:var(--display);font-weight:600;margin:0 0 6px}
+.p{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-start;max-width:none}
+.p .t{flex:1 1 18em;min-width:0;max-width:68ch}
+.fill{background:var(--fill-bg);color:var(--fill-fg);padding:0 5px;border-radius:3px;font-weight:700}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70ch}dt{font-family:var(--mono);font-size:.85rem;padding-top:.15em}dd{margin:0}
+@media (max-width:480px){dl{grid-template-columns:1fr}dd{margin-bottom:8px}}
+.src{font-size:.85rem;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){a,button{transition:color .15s,background .15s}}
+</style>
+<main>
+<p class="eyebrow" lang="en">Borrowed AI · NGO staff · set up once, then use every day</p>
+<p class="eyebrow" lang="fr">IA prêtée · équipes des ONG · installation unique, puis usage quotidien</p>
+<h1><span lang="en">Borrowed AI setup guide</span><span lang="fr">Guide d'installation de l'IA prêtée</span></h1>
+<p class="lede" lang="en">The host lends you the AI assistant that runs on their own computer. Your laptop reaches it over Tailscale, a private network, through a door that only lets in people on the host's list. Each person has a daily limit, and the host's own work always goes first.</p>
+<p class="lede" lang="fr">L'hôte vous prête l'assistant d'IA qui tourne sur son propre ordinateur. Votre portable l'atteint par Tailscale, un réseau privé, à travers une porte qui laisse entrer uniquement les personnes de la liste de l'hôte. Chaque personne a une limite quotidienne, et le travail de l'hôte passe toujours en premier.</p>
+
+<div class="card banner" role="note">
+<p lang="en"><strong>This is a pilot.</strong> The Windows installer has not yet been tried on a real laptop. Ask the host before you install anything.</p>
+<p lang="fr"><strong>Ceci est un projet pilote.</strong> L'installateur Windows n'a pas encore été essayé sur un vrai ordinateur portable. Demandez à l'hôte avant d'installer quoi que ce soit.</p>
+</div>
+
+<nav id="nav"><span class="now">At a glance</span>
+<a href="#flow" lang="en">At a glance</a><a href="#flow" lang="fr">En un coup d'œil</a>
+<a href="#before" lang="en">Before you start</a><a href="#before" lang="fr">Avant de commencer</a>
+<a href="#install" lang="en">Install</a><a href="#install" lang="fr">Installation</a>
+<a href="#start" lang="en">First start</a><a href="#start" lang="fr">Premier démarrage</a>
+<a href="#gmail" lang="en">Gmail</a><a href="#gmail" lang="fr">Gmail</a>
+<a href="#prompts" lang="en">Starter prompts</a><a href="#prompts" lang="fr">Premières demandes</a>
+<a href="#never" lang="en">What never to paste</a><a href="#never" lang="fr">Ce qu'il ne faut jamais coller</a>
+<a href="#trouble" lang="en">When something goes wrong</a><a href="#trouble" lang="fr">Quand ça ne marche pas</a>
+<a href="#remove" lang="en">Removing it</a><a href="#remove" lang="fr">Désinstaller</a>
+<a href="#words" lang="en">Words you will hear</a><a href="#words" lang="fr">Les mots que vous entendrez</a>
+<span class="ctl"><button id="lang" type="button" aria-label="Switch language / Changer de langue"><span>EN</span><span>FR</span></button>
+<button id="theme" type="button" aria-label="Switch between day and night mode / Basculer entre mode jour et mode nuit"></button></span>
+</nav>
+
+<h2 id="flow"><span lang="en">At a glance</span><span lang="fr">En un coup d'œil</span></h2>
+<p lang="en">Four stages, in this order. Each box links to its details.</p>
+<p lang="fr">Quatre étapes, dans cet ordre. Chaque case renvoie à ses détails.</p>
+<ol class="flow">
+<li><b lang="en">Before you start</b><b lang="fr">Avant de commencer</b>
+<ul lang="en"><li>Make a free Tailscale account.</li><li>Send your email address to the host.</li><li>Receive a folder with two files.</li></ul>
+<ul lang="fr"><li>Créez un compte Tailscale gratuit.</li><li>Envoyez votre adresse e-mail à l'hôte.</li><li>Recevez un dossier de deux fichiers.</li></ul>
+<p class="go"><a href="#before" lang="en">details</a><a href="#before" lang="fr">détails</a></p></li>
+<li><b lang="en">Install</b><b lang="fr">Installation</b>
+<ul lang="en"><li>Open PowerShell in the folder.</li><li>Paste one command.</li><li>Answer Yes, then sign in to Tailscale.</li></ul>
+<ul lang="fr"><li>Ouvrez PowerShell dans le dossier.</li><li>Collez une commande.</li><li>Répondez Oui, puis connectez-vous à Tailscale.</li></ul>
+<p class="go"><a href="#install" lang="en">details</a><a href="#install" lang="fr">détails</a></p></li>
+<li><b lang="en">First start</b><b lang="fr">Premier démarrage</b>
+<ul lang="en"><li>Open OpenJarvis from the Start menu.</li><li>Wait a few minutes, once.</li><li>Chat: nothing to set up.</li></ul>
+<ul lang="fr"><li>Ouvrez OpenJarvis depuis le menu Démarrer.</li><li>Patientez quelques minutes, une seule fois.</li><li>Discutez : rien à régler.</li></ul>
+<p class="go"><a href="#start" lang="en">details</a><a href="#start" lang="fr">détails</a></p></li>
+<li><b lang="en">Everyday use</b><b lang="fr">Usage quotidien</b>
+<ul lang="en"><li>Start from a ready-made prompt.</li><li>Gmail, once the host agrees.</li><li>Never paste private data. Read every draft.</li></ul>
+<ul lang="fr"><li>Partez d'une demande toute prête.</li><li>Gmail, quand l'hôte est d'accord.</li><li>Ne collez jamais de données privées. Relisez chaque brouillon.</li></ul>
+<p class="go"><a href="#prompts" lang="en">prompts</a><a href="#prompts" lang="fr">demandes</a><a href="#gmail">Gmail</a><a href="#never" lang="en">never paste</a><a href="#never" lang="fr">à ne pas coller</a></p></li>
+</ol>
+
+<h2 id="before"><span lang="en">Before you start</span><span lang="fr">Avant de commencer</span></h2>
+<p lang="en">Three things to sort out, once. The host does the last part for you.</p>
+<p lang="fr">Trois choses à régler, une seule fois. L'hôte s'occupe de la dernière.</p>
+<ol lang="en">
+<li><strong>Use a Windows 11 laptop.</strong></li>
+<li><strong>Make a free Tailscale account</strong> at <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a>. Use the email address you will keep using.</li>
+<li><strong>Send that email address to the host.</strong> The host adds you to the list and shares their computer with you.</li>
+<li><strong>Wait for a folder with two files:</strong> <code>setup-guest.ps1</code> and <code>OpenJarvis_&lt;version&gt;_x64-setup.exe</code>. Keep them together. The version number in the second name changes over time.</li>
+</ol>
+<ol lang="fr">
+<li><strong>Prenez un portable sous Windows 11.</strong></li>
+<li><strong>Créez un compte Tailscale gratuit</strong> sur <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a>. Utilisez une adresse e-mail que vous garderez.</li>
+<li><strong>Envoyez cette adresse e-mail à l'hôte.</strong> L'hôte vous ajoute à la liste et partage son ordinateur avec vous.</li>
+<li><strong>Attendez un dossier de deux fichiers&nbsp;:</strong> <code>setup-guest.ps1</code> et <code>OpenJarvis_&lt;version&gt;_x64-setup.exe</code>. Gardez-les ensemble. Le numéro de version du second nom change avec le temps.</li>
+</ol>
+
+<h2 id="install"><span lang="en">Install</span><span lang="fr">Installation</span></h2>
+<p lang="en">One command does the whole install. You do it once.</p>
+<p lang="fr">Une seule commande fait toute l'installation. Vous la lancez une fois.</p>
+<ol lang="en">
+<li>Open the folder in File Explorer.</li>
+<li>Click the address bar at the top of the window, type <code>powershell</code> and press Enter. A PowerShell window opens in that folder.</li>
+<li>Paste this command (Ctrl+V, or right-click) and press Enter:</li>
+</ol>
+<ol lang="fr">
+<li>Ouvrez le dossier dans l'Explorateur de fichiers.</li>
+<li>Cliquez dans la barre d'adresse en haut de la fenêtre, tapez <code>powershell</code> et appuyez sur Entrée. Une fenêtre PowerShell s'ouvre dans ce dossier.</li>
+<li>Collez cette commande (Ctrl+V, ou clic droit) et appuyez sur Entrée&nbsp;:</li>
+</ol>
+<div class="cmd"><code id="c-install">powershell -ExecutionPolicy Bypass -File .\setup-guest.ps1</code><button class="copy" type="button"></button></div>
+<h3 lang="en">What happens next</h3>
+<h3 lang="fr">Ce qui se passe ensuite</h3>
+<ul lang="en">
+<li>Windows asks <q>Do you want to allow this app to make changes to your device?</q> for Tailscale, then for Git. Choose <strong>Yes</strong> each time.</li>
+<li>Windows may show <q>Windows protected your PC</q>. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. The app is not signed by a publisher Microsoft knows. This happens once.</li>
+<li>A browser opens so you can sign in to Tailscale. If it does not, the window prints a link: open it. Sign in with the account you gave the host.</li>
+<li>The window ends with <strong>Ready.</strong> You are done.</li>
+</ul>
+<ul lang="fr">
+<li>Windows demande «&nbsp;Voulez-vous autoriser cette application à apporter des modifications à votre appareil&nbsp;?&nbsp;» pour Tailscale, puis pour Git. Choisissez <strong>Oui</strong> à chaque fois.</li>
+<li>Windows peut afficher «&nbsp;Windows a protégé votre PC&nbsp;». Choisissez <strong>Informations complémentaires</strong>, puis <strong>Exécuter quand même</strong>. L'application n'est pas signée par un éditeur que Microsoft connaît. Cela n'arrive qu'une fois.</li>
+<li>Un navigateur s'ouvre pour vous connecter à Tailscale. Sinon, la fenêtre affiche un lien&nbsp;: ouvrez-le. Connectez-vous avec le compte donné à l'hôte.</li>
+<li>La fenêtre se termine par <strong>Ready.</strong> C'est fini.</li>
+</ul>
+<p lang="en">Running the command again is safe. It skips what is already there.</p>
+<p lang="fr">Relancer la commande ne risque rien. Elle saute ce qui est déjà installé.</p>
+
+<h2 id="start"><span lang="en">First start</span><span lang="fr">Premier démarrage</span></h2>
+<p lang="en">Open the Start menu and choose <strong>OpenJarvis</strong>. The first start sets up the assistant. It takes several minutes, once. Leave it running.</p>
+<p lang="fr">Ouvrez le menu Démarrer et choisissez <strong>OpenJarvis</strong>. Le premier démarrage prépare l'assistant. Cela prend plusieurs minutes, une seule fois. Laissez l'application ouverte.</p>
+<p lang="en">Then the chat opens with the host's model and web search already set up. There is nothing to type in settings. Searches go through a search service on the host's computer. It keeps no record of searches. Each person has a daily number of searches.</p>
+<p lang="fr">Ensuite le chat s'ouvre avec le modèle de l'hôte et la recherche web déjà prêts. Il n'y a rien à saisir dans les réglages. Les recherches passent par un service de recherche sur l'ordinateur de l'hôte. Il ne garde aucune trace des recherches. Chaque personne a un nombre de recherches par jour.</p>
+
+<h2 id="gmail"><span lang="en">Connecting Gmail</span><span lang="fr">Connecter Gmail</span></h2>
+<p><span class="pill set" lang="en">being set up: ask the host first</span><span class="pill set" lang="fr">en cours de mise en place : demandez d'abord à l'hôte</span></p>
+<p lang="en">In the app, open <strong>Data Sources</strong> in the left menu, then the <strong>Gmail</strong> card. The host tells you which way to connect it. Either way, you sign in to Google in the browser on your own laptop. Your Google login stays on your laptop.</p>
+<p lang="fr">Dans l'application, ouvrez <strong>Data Sources</strong> dans le menu de gauche, puis la carte <strong>Gmail</strong>. L'hôte vous dit comment la connecter. Dans tous les cas, vous vous connectez à Google dans le navigateur de votre propre portable. Votre connexion Google reste sur votre portable.</p>
+<h3 lang="en">What the assistant may do</h3>
+<h3 lang="fr">Ce que l'assistant peut faire</h3>
+<ul class="rules" lang="en">
+<li><span class="pill yes">allowed</span><span>Search and read your mail.</span></li>
+<li><span class="pill yes">allowed</span><span>Move a message to one of your existing folders (Gmail labels), or back to the inbox.</span></li>
+<li><span class="pill yes">allowed</span><span>Archive a message: take it out of the inbox without deleting it.</span></li>
+<li><span class="pill yes">allowed</span><span>Write a draft, new or a reply, into your Gmail Drafts folder.</span></li>
+</ul>
+<ul class="rules" lang="fr">
+<li><span class="pill yes">permis</span><span>Chercher et lire vos e-mails.</span></li>
+<li><span class="pill yes">permis</span><span>Déplacer un message vers un de vos dossiers existants (les libellés Gmail), ou le remettre dans la boîte de réception.</span></li>
+<li><span class="pill yes">permis</span><span>Archiver un message : le sortir de la boîte de réception sans le supprimer.</span></li>
+<li><span class="pill yes">permis</span><span>Écrire un brouillon, nouveau ou en réponse, dans votre dossier Brouillons de Gmail.</span></li>
+</ul>
+<h3 lang="en">What it can never do</h3>
+<h3 lang="fr">Ce qu'il ne peut jamais faire</h3>
+<ul class="rules" lang="en">
+<li><span class="pill none">never</span><span>Send an email.</span></li>
+<li><span class="pill none">never</span><span>Delete a message, or move it to Trash or Spam.</span></li>
+<li><span class="pill none">never</span><span>Create folders.</span></li>
+</ul>
+<ul class="rules" lang="fr">
+<li><span class="pill none">jamais</span><span>Envoyer un e-mail.</span></li>
+<li><span class="pill none">jamais</span><span>Supprimer un message, ou le mettre dans la Corbeille ou les Spams.</span></li>
+<li><span class="pill none">jamais</span><span>Créer des dossiers.</span></li>
+</ul>
+<div class="card now-card">
+<p lang="en"><strong>You send every email yourself.</strong> Open each draft in Gmail, check it, and send it.</p>
+<p lang="fr"><strong>Vous envoyez chaque e-mail vous-même.</strong> Ouvrez chaque brouillon dans Gmail, relisez-le, puis envoyez-le.</p>
+</div>
+
+<h2 id="prompts"><span lang="en">Starter prompts</span><span lang="fr">Premières demandes</span></h2>
+<p lang="en">Copy one, replace the <span class="fill">coloured part</span> with your own words, paste it into the chat and press Enter.</p>
+<p lang="fr">Copiez-en une, remplacez la <span class="fill">partie en couleur</span> par vos propres mots, collez-la dans le chat et appuyez sur Entrée.</p>
+<ul class="prompts">
+<li><p class="use"><span lang="en">Grant application</span><span lang="fr">Demande de subvention</span></p>
+<div class="p" lang="en"><span class="t">Here are our project notes: <span class="fill">paste your notes</span>. Draft a one-page summary for a grant application to <span class="fill">the funder's name</span>: the problem, what we do, and the result we expect. Plain language, no jargon.</span><button class="copy" type="button"></button></div>
+<div class="p" lang="fr"><span class="t">Voici les notes de notre projet : <span class="fill">collez vos notes</span>. Rédige un résumé d'une page pour une demande de subvention auprès de <span class="fill">nom du bailleur</span> : le problème, ce que nous faisons, le résultat attendu. Langage simple, sans jargon.</span><button class="copy" type="button"></button></div></li>
+<li><p class="use"><span lang="en">Finding funders (uses web search)</span><span lang="fr">Trouver des bailleurs (utilise la recherche web)</span></p>
+<div class="p" lang="en"><span class="t">Search the web for foundations that fund <span class="fill">our field</span> in <span class="fill">Belgium</span>. List each with its next deadline and a link to the call. Mark anything you could not confirm.</span><button class="copy" type="button"></button></div>
+<div class="p" lang="fr"><span class="t">Cherche sur le web des fondations qui financent <span class="fill">notre domaine</span> <span class="fill">en Belgique</span>. Donne pour chacune la prochaine date limite et le lien vers l'appel. Signale ce que tu n'as pas pu vérifier.</span><button class="copy" type="button"></button></div></li>
+<li><p class="use"><span lang="en">Summarising a report</span><span lang="fr">Résumer un rapport</span></p>
+<div class="p" lang="en"><span class="t">Summarise this report in five points for our board, then give the three figures that matter most: <span class="fill">paste the text</span></span><button class="copy" type="button"></button></div>
+<div class="p" lang="fr"><span class="t">Résume ce rapport en cinq points pour notre conseil d'administration, puis donne les trois chiffres les plus importants : <span class="fill">collez le texte</span></span><button class="copy" type="button"></button></div></li>
+<li><p class="use"><span lang="en">Translating</span><span lang="fr">Traduire</span></p>
+<div class="p" lang="en"><span class="t">Translate this letter into <span class="fill">English</span>, keeping a warm and formal tone. Point out any sentence you were unsure about: <span class="fill">paste the letter</span></span><button class="copy" type="button"></button></div>
+<div class="p" lang="fr"><span class="t">Traduis cette lettre en <span class="fill">anglais</span>, sur un ton chaleureux et formel. Signale les phrases dont tu n'es pas sûr : <span class="fill">collez la lettre</span></span><button class="copy" type="button"></button></div></li>
+<li><p class="use"><span lang="en">Thanking a donor (needs Gmail)</span><span lang="fr">Remercier un donateur (demande Gmail)</span></p>
+<div class="p" lang="en"><span class="t">Find the latest email from <span class="fill">the donor's name</span> and write a short, warm thank-you reply. Save it as a draft in my Gmail; I will check it and send it myself. Mention what their gift paid for: <span class="fill">what it paid for</span>.</span><button class="copy" type="button"></button></div>
+<div class="p" lang="fr"><span class="t">Trouve le dernier e-mail de <span class="fill">nom du donateur</span> et rédige une réponse de remerciement courte et chaleureuse. Enregistre-la comme brouillon dans mon Gmail ; je la relirai et l'enverrai moi-même. Cite ce que son don a financé : <span class="fill">ce qu'il a financé</span>.</span><button class="copy" type="button"></button></div></li>
+<li><p class="use"><span lang="en">Tidying the inbox (needs Gmail)</span><span lang="fr">Ranger la boîte de réception (demande Gmail)</span></p>
+<div class="p" lang="en"><span class="t">Find this week's newsletters in my inbox and move them to my <span class="fill">Newsletters</span> folder. Tell me what you moved.</span><button class="copy" type="button"></button></div>
+<div class="p" lang="fr"><span class="t">Trouve les newsletters de cette semaine dans ma boîte de réception et range-les dans mon dossier <span class="fill">Newsletters</span>. Dis-moi ce que tu as déplacé.</span><button class="copy" type="button"></button></div></li>
+</ul>
+
+<h2 id="never"><span lang="en">What never to paste</span><span lang="fr">Ce qu'il ne faut jamais coller</span></h2>
+<div class="card no-say">
+<p lang="en">The model runs on the host's computer, not in a cloud, but that computer still reads everything you send. Keep these out of it:</p>
+<p lang="fr">Le modèle tourne sur l'ordinateur de l'hôte, pas dans un cloud, mais cet ordinateur lit quand même tout ce que vous envoyez. N'y mettez pas&nbsp;:</p>
+<ul lang="en">
+<li>Records about the people you help: names with case notes, addresses, files, identity documents.</li>
+<li>Anyone's health, religion, ethnic origin, sexual orientation or political opinions. European data-protection law (GDPR article 9) protects these most strictly.</li>
+<li>Passwords, access codes, bank details, and anything covered by a confidentiality agreement.</li>
+</ul>
+<ul lang="fr">
+<li>Les dossiers des personnes que vous aidez&nbsp;: noms avec notes de cas, adresses, fichiers, pièces d'identité.</li>
+<li>La santé, la religion, l'origine ethnique, l'orientation sexuelle ou les opinions politiques de quiconque. Le droit européen de la protection des données (RGPD, article 9) les protège le plus strictement.</li>
+<li>Les mots de passe, codes d'accès, coordonnées bancaires, et tout ce qui est couvert par un accord de confidentialité.</li>
+</ul>
+<p lang="en">If a task needs such a document, remove the names first, or do it without AI.</p>
+<p lang="fr">Si une tâche demande un tel document, retirez d'abord les noms, ou faites-la sans IA.</p>
+</div>
+<p lang="en"><strong>Read every draft</strong> before it leaves your hands. The model can state wrong facts, figures or names with confidence.</p>
+<p lang="fr"><strong>Relisez chaque brouillon</strong> avant qu'il parte. Le modèle peut affirmer avec aplomb des faits, des chiffres ou des noms faux.</p>
+
+<h2 id="trouble"><span lang="en">When something goes wrong</span><span lang="fr">Quand ça ne marche pas</span></h2>
+<p lang="en">Find what you see in the left column. Do what the right column says.</p>
+<p lang="fr">Cherchez ce que vous voyez dans la colonne de gauche. Faites ce que dit la colonne de droite.</p>
+<div class="wide"><table>
+<tr><th><span lang="en">You see</span><span lang="fr">Vous voyez</span></th><th><span lang="en">What to do</span><span lang="fr">Que faire</span></th></tr>
+<tr><td><span lang="en">No answer, or a long wait</span><span lang="fr">Pas de réponse, ou une longue attente</span></td>
+<td><span lang="en">The host's computer may be off, busy, or in use by the host. Their work goes first. Try again later.</span><span lang="fr">L'ordinateur de l'hôte est peut-être éteint, occupé, ou utilisé par l'hôte. Son travail passe en premier. Réessayez plus tard.</span></td></tr>
+<tr><td><span lang="en">A message about a daily limit</span><span lang="fr">Un message sur une limite quotidienne</span></td>
+<td><span lang="en">Your share for today is used. It resets the next day.</span><span lang="fr">Votre part du jour est utilisée. Elle revient le lendemain.</span></td></tr>
+<tr><td><span lang="en">Web search no longer works</span><span lang="fr">La recherche web ne marche plus</span></td>
+<td><span lang="en">You reached your daily number of searches, or the host's computer is off. Try again tomorrow, or ask the host.</span><span lang="fr">Vous avez atteint votre nombre de recherches du jour, ou l'ordinateur de l'hôte est éteint. Réessayez demain, ou demandez à l'hôte.</span></td></tr>
+<tr><td><span lang="en">Tailscale says you are logged out</span><span lang="fr">Tailscale indique que vous êtes déconnecté</span></td>
+<td><span lang="en">Click the Tailscale icon near the clock and log in.</span><span lang="fr">Cliquez sur l'icône Tailscale près de l'horloge et connectez-vous.</span></td></tr>
+<tr><td><span lang="en">“Windows protected your PC”</span><span lang="fr">«&nbsp;Windows a protégé votre PC&nbsp;»</span></td>
+<td><span lang="en">Choose More info, then Run anyway.</span><span lang="fr">Choisissez Informations complémentaires, puis Exécuter quand même.</span></td></tr>
+<tr><td><span lang="en">Anything else</span><span lang="fr">Tout autre cas</span></td>
+<td><span lang="en">Write down what you saw and the time. Send it to the host.</span><span lang="fr">Notez ce que vous avez vu et l'heure. Envoyez-le à l'hôte.</span></td></tr>
+</table></div>
+
+<h2 id="remove"><span lang="en">Removing it</span><span lang="fr">Désinstaller</span></h2>
+<p lang="en">Open PowerShell in the same folder, the same way as before. Paste this command and press Enter:</p>
+<p lang="fr">Ouvrez PowerShell dans le même dossier, de la même façon que pour l'installation. Collez cette commande et appuyez sur Entrée&nbsp;:</p>
+<div class="cmd"><code id="c-remove">powershell -ExecutionPolicy Bypass -File .\setup-guest.ps1 -Uninstall</code><button class="copy" type="button"></button></div>
+<p lang="en">It removes the app, its data, and what the script installed. Tailscale is signed out first. Programs that were on your laptop before are left alone.</p>
+<p lang="fr">Elle supprime l'application, ses données et ce que le script a installé. Tailscale est d'abord déconnecté. Les programmes qui étaient déjà sur votre portable ne sont pas touchés.</p>
+
+<h2 id="words"><span lang="en">Words you will hear</span><span lang="fr">Les mots que vous entendrez</span></h2>
+<dl>
+<dt>Tailscale</dt><dd lang="en">A free program that links your laptop to the host's computer over a private network. Nobody else on the internet can reach it.</dd><dd lang="fr">Un programme gratuit qui relie votre portable à l'ordinateur de l'hôte par un réseau privé. Personne d'autre sur internet ne peut l'atteindre.</dd>
+<dt>PowerShell</dt><dd lang="en">A Windows window where you type or paste a command. You only paste two in this guide.</dd><dd lang="fr">Une fenêtre Windows où l'on tape ou colle une commande. Vous n'en collez que deux dans ce guide.</dd>
+<dt lang="en">The host</dt><dt lang="fr">L'hôte</dt><dd lang="en">The person who lends you the AI on their own computer.</dd><dd lang="fr">La personne qui vous prête l'IA sur son propre ordinateur.</dd>
+<dt lang="en">The model</dt><dt lang="fr">Le modèle</dt><dd lang="en">The AI program that reads your question and writes the answer. It runs on the host's computer.</dd><dd lang="fr">Le programme d'IA qui lit votre question et écrit la réponse. Il tourne sur l'ordinateur de l'hôte.</dd>
+<dt lang="en">The door</dt><dt lang="fr">La porte</dt><dd lang="en">The check on the host's computer that lets in only people on the host's list.</dd><dd lang="fr">Le contrôle sur l'ordinateur de l'hôte qui laisse entrer uniquement les personnes de la liste.</dd>
+<dt lang="en">Daily limit</dt><dt lang="fr">Limite quotidienne</dt><dd lang="en">How much you can use the model each day. It resets the next day. Searches have their own daily number.</dd><dd lang="fr">La part du modèle que vous pouvez utiliser chaque jour. Elle revient le lendemain. Les recherches ont leur propre nombre par jour.</dd>
+<dt lang="en">Draft</dt><dt lang="fr">Brouillon</dt><dd lang="en">An email saved in your Gmail Drafts folder, not sent. You check it and send it yourself.</dd><dd lang="fr">Un e-mail enregistré dans votre dossier Brouillons de Gmail, pas envoyé. Vous le relisez et l'envoyez vous-même.</dd>
+</dl>
+
+<p class="src" lang="en">Based on the explainer page the host shared. Tailscale sign-up: <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a>. Google sign-in happens in your own browser.</p>
+<p class="src" lang="fr">D'après la page d'explication partagée par l'hôte. Inscription à Tailscale : <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a>. La connexion à Google se fait dans votre propre navigateur.</p>
+</main>
+<script>
+// The nav names the section in view, in the page's language; a tap opens it on touch screens.
+(function(){
+  var r=document.documentElement,nav=document.getElementById('nav'),now=nav.querySelector('.now'),links=[].slice.call(nav.querySelectorAll('a'));
+  var heads=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))}).filter(Boolean);
+  function pick(){
+    var y=window.scrollY+120,cur=heads[0];
+    heads.forEach(function(h){if(h.offsetTop<=y)cur=h});
+    if(!cur)return;
+    var s=cur.querySelector('[lang="'+r.getAttribute('data-lang')+'"]');
+    now.textContent=(s||cur).textContent;
+    links.forEach(function(a){if(a.getAttribute('href')==='#'+cur.id)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')});
+  }
+  window.addEventListener('scroll',pick,{passive:true});window.addEventListener('load',pick);window.addEventListener('langchange',pick);pick();
+  now.addEventListener('click',function(){nav.classList.toggle('open')});
+})();
+// Day and night switch; the choice is kept per viewer, the system theme otherwise.
+(function(){
+  var root=document.documentElement,key='briefing-theme';
+  try{var s=localStorage.getItem(key);if(s==='light'||s==='dark')root.setAttribute('data-theme',s)}catch(e){}
+  function dark(){var t=root.getAttribute('data-theme');return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
+  document.getElementById('theme').addEventListener('click',function(){
+    var n=dark()?'light':'dark';root.setAttribute('data-theme',n);
+    try{localStorage.setItem(key,n)}catch(e){}
+  });
+})();
+// Language switch; the choice is kept per viewer.
+(function(){
+  var root=document.documentElement;
+  document.getElementById('lang').addEventListener('click',function(){
+    var n=root.getAttribute('data-lang')==='fr'?'en':'fr';
+    root.setAttribute('data-lang',n);root.setAttribute('lang',n);
+    try{localStorage.setItem('guide-lang',n)}catch(e){}
+    window.dispatchEvent(new Event('langchange'));
+  });
+})();
+// Copy buttons: clipboard inside the click; if it refuses, select the text so Ctrl+C works.
+(function(){
+  [].forEach.call(document.querySelectorAll('.copy'),function(b){
+    b.innerHTML='<span class="no" lang="en">Copy</span><span class="no" lang="fr">Copier</span>'+
+      '<span class="ok" lang="en">Copied</span><span class="ok" lang="fr">Copié</span>'+
+      '<span class="sl" lang="en">Press Ctrl+C</span><span class="sl" lang="fr">Faites Ctrl+C</span>';
+    b.addEventListener('click',function(){
+      var el=b.parentNode.querySelector('.t,code'),txt=el.textContent.trim();
+      function state(c){b.className='copy '+c;setTimeout(function(){b.className='copy'},2500)}
+      function select(){
+        var rg=document.createRange();rg.selectNodeContents(el);
+        var sel=window.getSelection();sel.removeAllRanges();sel.addRange(rg);state('sel');
+      }
+      try{
+        navigator.clipboard.writeText(txt).then(function(){state('done')},select);
+      }catch(e){select()}
+    });
+  });
+})();
+</script>
