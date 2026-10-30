@@ -379,6 +379,12 @@ Each is one commit set, verified before the next starts.
    plainly in `docs/sharing.md` what remains: the owner controls the hardware,
    so this is "nothing records it", not a guarantee; a guarantee needs
    confidential computing, which this hardware does not offer.
+   **Done 2026-10-30:** audited as above; hai-context 5eb8e2a and 52203f4 (no
+   access log on the door, seen live; a guest gone mid-upload is 499), the
+   contract `test_llama_server_runs_no_tools.py` refuses a launcher that logs
+   or saves content, and `docs/sharing.md` "What you can see of a friend's
+   work". Not done: `cache_prompt: false` for guests (effect on the RAM cache
+   unverified, costs every guest a re-prefill).
 4d. **The tailnet grant, and the panel saying who can reach the door.** a friend is
    a tailnet member in `group:collab` (`docs/how-to/share-hai-os-over-tailscale.md`),
    and the live packet filter admits that group to this box on tcp:443 only.
@@ -388,6 +394,8 @@ Each is one commit set, verified before the next starts.
    per guest, whether the packet filter admits their devices on the door port
    (`tailscale debug netmap` `PacketFilter`, read by the surface), so a friend
    who cannot connect is explained before anyone debugs.
+   The grant was added by the owner on 2026-10-30; seen in this box's netmap
+   (`group:collab` on tcp 443 and 18710).
 5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the

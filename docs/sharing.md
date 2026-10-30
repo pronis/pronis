@@ -81,6 +81,36 @@ A friend without HAI OS has no simple way in yet; see "Not built yet".
   (see "Settings").
 - Someone who is not on your list is refused, whatever their Tailscale access.
 
+## What you can see of a friend's work
+
+Sharing is built so that nothing on your box records what a friend asks or
+what the model answers, but it cannot make that impossible. This section says
+which is which.
+
+**Nothing records it.**
+
+- Between the two boxes, everything is encrypted: Tailscale's tunnel end to
+  end, then TLS from Tailscale's own front door to the guest door, which
+  listens only inside your machine.
+- The door keeps no copy of a friend's conversation, and it writes no log line
+  per request (not even the time or the friend's address). The token counts
+  in the panel are all it stores.
+- The model server's log holds only timings and token counts at the level HAI
+  OS runs it. Its monitoring page (`/slots`) gives counts, not the text, and it
+  saves no conversation to disk. A check in HAI OS fails if a launcher turns
+  on any of the settings that would change this (a more detailed log level, a
+  log file, saved slots, or the slots debug switch).
+
+**What remains.** While a friend's answer is being written, and for a while
+after, their conversation is in your computer's memory: the model needs it to
+work, and it keeps the last ones in a memory cache (2 GB here) so a follow-up
+starts faster, until newer conversations replace it. Someone with full control
+of the machine could read that memory with debugging tools. So this is
+"nothing on the box records it", not a guarantee. A real guarantee that the
+person lending the hardware cannot look needs confidential computing (an
+encrypted, attested enclave), which this kind of laptop or desktop graphics
+card does not offer.
+
 ## Who goes first
 
 You do. The panel's policy chooses what happens when you ask the model for

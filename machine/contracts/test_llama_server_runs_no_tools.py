@@ -60,3 +60,23 @@ def test_no_launcher_turns_on_tools_or_mcp():
         if FORBIDDEN.search(line)
     ]
     assert not hits, "a llama-server launcher enables host tools or MCP:\n" + "\n".join(hits)
+
+
+#: What would make llama-server keep a guest's words where the owner can read them: a log
+#: level above info (the request body and tokens at trace and debug), a log file, slot files
+#: on disk, and `/slots` answering with the prompt and the generated text (it gives counts
+#: only unless LLAMA_SERVER_SLOTS_DEBUG is set; llama.cpp e4b9af0 server-context.cpp).
+RECORDS_CONTENT = re.compile(
+    r"--verbose\b|--log-verbose|\s-lv\s|--(?:log-)?verbosity|LLAMA_ARG_LOG_VERBOSITY"
+    r"|--log-file|LLAMA_ARG_LOG_FILE|--slot-save-path|LLAMA_SERVER_SLOTS_DEBUG"
+)
+
+
+def test_no_launcher_makes_the_server_record_what_it_is_asked():
+    hits = [
+        f"{p.relative_to(ROOT)}:{n}: {line.strip()}"
+        for p in _launchers()
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+        if RECORDS_CONTENT.search(line)
+    ]
+    assert not hits, "a llama-server launcher records prompts or answers:\n" + "\n".join(hits)
