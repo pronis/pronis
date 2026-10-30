@@ -276,6 +276,16 @@ transcripts on his own box, the outbound-route contract) applies, so his full
 configuration works on a friend's GPU. The cockpit's model dropdown lists those
 models next to the local and cloud ones.
 
+- A friend's box is off this machine, so a call to it is egress, though not
+  cloud: secrets are redacted from what is sent, and each call gets a
+  descriptor and a ledger row, so the owner's egress record shows it. There is
+  no money cap and no provenance filter, as on the pass-through lane (D.43).
+  Only `content-type` goes with it: never the owner's token or the llama key.
+  This is a default suggested by Claude, still to be confirmed by the owner.
+- A friend's door would otherwise serve whatever is loaded when the model
+  name is unknown to it. The shared lane sends `X-HAI-Model-Strict: 1`, so a
+  host that switched model answers 404 naming the new one.
+
 ## Chunks
 
 Each is one commit set, verified before the next starts.
