@@ -42,7 +42,7 @@ when you read a file there.
 - A fake in `tests/support/` is its author's guess until the real binary has answered once.
 - A check over a parsed table or list asserts it is non-empty before asserting anything about it.
 - Test file basenames are unique repo-wide: pytest collects from the root.
-- A live chat you send to the engine authenticates as `tokens/evals`, never `surface`: only `surface` (the cockpit) writes long-term memory.
+- A live chat you send to the engine authenticates as `tokens/evals`, never `surface`: only `surface` (the cockpit) writes long-term memory. A live check of a cockpit path calls the deployed function in-process as `evals`, never through the cockpit socket, which saves the owner's pick and mode.
 
 ## Other boxes
 
