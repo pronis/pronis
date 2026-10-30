@@ -242,8 +242,9 @@ A line that belongs to none of them, such as an error, a security alert, a
 sense or a panel, always shows. The count on the heading counts what is
 shown. Each page keeps its own toggles, so the Activity panel on one page can
 show only messages while the one on another shows the agents' lines. The
-choice is remembered by the cockpit on this box; a page never set starts from
-the filter last chosen before the toggles replaced it.
+choice is remembered by the cockpit on this box, through closing the window and
+restarts, until you change it again; a page never set starts from the filter
+last chosen before the toggles replaced it.
 
 When the panel is too narrow for its heading on one line, the check mark, the
 toggles, the sort and the `?` move to a second line under the title, at its
