@@ -127,8 +127,10 @@ hooks. A tab with no state has no dot.
 - **Green** is done. Once you have looked at the tab, the green dims, so the
   bright green dots left on the row are the finished agents you have not yet
   read. The cockpit remembers which finish you saw in the browser, so a reload
-  does not light every tab again. A done agent that left a command running in
-  the background stays bright until that command ends.
+  does not light every tab again.
+- **Pale green with a ring** is done, but a command the agent started is still
+  running in the background, such as a test suite. It never dims; once the
+  command ends, the dot turns into the plain green of a finished tab.
 
 The tab you are on is drawn in the accent colour with a teal tint. A label
 longer than 28 characters is cut short; hovering the tab shows the whole of it
