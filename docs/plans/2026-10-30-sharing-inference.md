@@ -118,6 +118,35 @@ Two lanes, matching "local stays as it is, cloud is different":
 4. Whether friends' cloud use is always their own key (proposed), or capped
    OpenRouter sub-keys once OpenRouter confirms it allows that.
 
+## The owner's answer, 2026-10-30
+
+- Nothing of a guest's runs on the owner's box but inference. The guest's
+  agent, chat interface and MCP servers run on the guest's own machine; the
+  model's tool calls go back to that client. The code must make it impossible
+  for a shared model to run anything on the owner's machine.
+- Guests get the OpenJarvis interface (`EvolveJarvis/frontend`, a React/Tauri
+  app) with the HAI OS backend behind it, so they see a chat and none of the
+  rest. A HAI OS user can use the same chat option themselves.
+- Access is a key that reaches the owner's model, managed by Ingram Cloud
+  (separate users, revocable keys), not OpenRouter keys. Ingram Cloud cannot do
+  that yet, so an existing tool stands in until it can.
+- The owner's own work has priority on a shared model.
+- Which models are shared is a setting.
+
+Found the same day in llama.cpp e4b9af0 (the build on the Galaxy Book):
+llama-server ships built-in agent tools behind `--tools` (including
+`exec_shell_command`, `write_file`, `edit_file`, run on the host unless
+`--tools-runtime` is set), `--mcp-servers-config` and `--ui-mcp-proxy`. All
+are off by default and the unit sets none, but `LLAMA_ARG_TOOLS` alone would
+turn shell access on for whoever reaches the port. A guest-facing server must
+refuse those flags in code, and the guest door must allow
+`/v1/chat/completions` and `/v1/models` only (the server also answers
+`/slots`, `POST /lora-adapters`, `/infill`, `/v1/messages`, `/v1/responses`).
+
+Open: which existing tool manages the keys until Ingram Cloud can (research
+running), and how the owner's priority is enforced (llama-server has no
+request priority; a guest request can be cancelled by closing its connection).
+
 ## Chunks, once decided
 
 1. **Guest door.** A guest key kind that reaches only the chat route. Done when
