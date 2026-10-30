@@ -59,6 +59,10 @@ def box(tmp_path: Path) -> dict:
     # extension); the fake box must not depend on the real one's toolchain, which
     # rustup leaves off PATH under ~/.cargo/bin, where the fake HOME cannot see it.
     stub(bin_dir, "cargo", 'echo "cargo 1.94.1-stub"\nexit 0')
+    # The guest door is published with `tailscale serve`, a live tailnet change on
+    # the real box; the stub answers `serve status` from serve.json when a test writes one.
+    stub(bin_dir, "tailscale", f'echo "tailscale $*" >> {calls}\n'
+                               f'[ "$1 $2" = "serve status" ] && cat {tmp_path}/serve.json 2>/dev/null\nexit 0')
     env = dict(os.environ)
     env.update(
         HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", HAI_REPOS=str(tmp_path / "repos"),
@@ -141,13 +145,15 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert 'host = "http://127.0.0.1:18701"' in out
     assert f"would: {ROOT}/machine/doctor/hai-doctor" in out
     assert "bin/hai-memory seed" in out
+    assert "would: tailscale serve --bg --https=18710 http://127.0.0.1:18710" in out
     assert "nothing was written" in out
 
     # The whole point of the mode: an empty home is still empty afterwards.
     assert list(box["home"].rglob("*")) == []
     assert not box["repos"].exists()
-    # uv was asked its version and nothing else — that probe is the only call.
-    assert box["calls"].read_text(encoding="utf-8").split() == ["uv", "--version"]
+    # Two read-only probes and nothing else: uv's version and the tailnet's serve config.
+    assert box["calls"].read_text(encoding="utf-8").splitlines() == [
+        "uv --version", "tailscale serve status --json"]
 
 
 def test_a_forgejo_origin_is_renamed_and_a_foreign_one_is_not(box: dict) -> None:
@@ -554,6 +560,26 @@ def test_every_dial_the_trust_table_knows_is_installable():
     assert accepted, "install.sh no longer parses --trust the way this test reads it"
     names = set(accepted.group(1).split("|"))
     assert names == {dial.value for dial in Dial}, f"--trust accepts {sorted(names)}"
+
+
+def test_the_guest_door_is_published_on_the_tailnet_once_and_never_funnelled(box: dict):
+    make_checkouts(box)
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    calls = box["calls"].read_text(encoding="utf-8").splitlines()
+    tailscale = [c for c in calls if c.startswith("tailscale ")]
+    assert "tailscale serve --bg --https=18710 http://127.0.0.1:18710" in tailscale
+    assert not [c for c in tailscale if "funnel" in c]
+
+    # Already published: a re-run leaves the serve config alone.
+    (box["calls"].parent / "serve.json").write_text(
+        '{"Web": {"x.ts.net:18710": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:18710"}}}}}',
+        encoding="utf-8")
+    box["calls"].write_text("", encoding="utf-8")
+    again = install(box)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert not [c for c in box["calls"].read_text(encoding="utf-8").splitlines()
+                if c.startswith("tailscale serve --bg")]
 
 
 def test_a_fresh_install_sets_the_dial_on_its_own_box(box: dict):

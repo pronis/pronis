@@ -22,6 +22,9 @@ Environment=HAI_CONTEXT_UPSTREAM=http://127.0.0.1:18703
 LoadCredential=openrouter:%h/.config/hai/credentials/openrouter
 ExecStart=%h/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-context
 ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18701/healthz 20 strict
+# The guest door (RULES.md ports) has no health route a guest could probe; it
+# answers 401 to a request with no Tailscale identity, which "any" accepts.
+ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18710/v1/models 20 any
 Restart=on-failure
 RestartSec=2
 

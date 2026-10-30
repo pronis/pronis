@@ -593,6 +593,27 @@ else
   run "mkdir -p $(dirname "$OMP_PROFILE") && cp $REPOS/hai-surface/omp-hai-models.yml $OMP_PROFILE"
 fi
 
+# The guest door (RULES.md) reaches the tailnet only through `tailscale serve`,
+# which adds the Tailscale-User-Login header the door names guests by and strips
+# a forged one. Never `funnel`: that puts it on the internet with no identity.
+# Published whether or not sharing is on: the door itself answers 503 while off.
+# Not through run(): a box without operator rights still installs, it just cannot share.
+GUEST_PORT="${HAI_GUEST_PORT:-18710}"
+echo
+note "guest door — tailnet https :$GUEST_PORT"
+if ! command -v tailscale >/dev/null 2>&1; then
+  note "tailscale is not installed — the guest door stays on this box and sharing reaches nobody"
+elif tailscale serve status --json 2>/dev/null | grep -q "\"Proxy\": \"http://127.0.0.1:$GUEST_PORT\""; then
+  note "already published — unchanged"
+elif [ "$DRY" = 1 ]; then
+  echo "   would: tailscale serve --bg --https=$GUEST_PORT http://127.0.0.1:$GUEST_PORT"
+elif tailscale serve --bg --https="$GUEST_PORT" "http://127.0.0.1:$GUEST_PORT" >/dev/null 2>&1; then
+  note "published"
+else
+  note "WARNING: tailscale serve refused — sharing reaches nobody until it is published."
+  note "  sudo tailscale set --operator=\$USER   then re-run this installer"
+fi
+
 # The constitution per reader and kind of work (D.84). Without it the judge and
 # the synthesiser call their model with none, and only a SOUL save in the
 # cockpit ever wrote it.
