@@ -202,6 +202,7 @@ def test_every_registered_unit_check_covers_all_real_services():
         "cockpit page",
         "senses: activitywatch",
         "senses: watchdog",
+        "senses: machine",
         "senses: dbus notify",
         "activitywatch sync",
         "scheduler",
@@ -417,10 +418,11 @@ def test_stop_order_is_reverse_of_the_units_after_chain():
     assert stops_before("hai-gateway.service", "hai-llama-server.service")
     # hai-context After=hai-llama-server
     assert stops_before("hai-context.service", "hai-llama-server.service")
-    # the three senses adapters After=hai-senses
+    # the four senses adapters After=hai-senses
     for adapter in (
         "hai-senses-activitywatch.service",
         "hai-senses-watchdog.service",
+        "hai-senses-machine.service",
         "hai-senses-dbus-notify.service",
     ):
         assert stops_before(adapter, "hai-senses.service")

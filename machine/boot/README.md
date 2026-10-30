@@ -113,6 +113,7 @@ auto-run or gated on here.
 | `hai-bridges-resume.service` | `gdbus monitor` on logind piped into `bridges-resume.sh`: on PrepareForSleep(false), a wake, it restarts every loaded `hai-bridge@*` (after a 37-minute suspend the Signal bridge stayed deaf until a restart, 2026-10-23); `git_sync` links and enables it on a box running a bridge | — | systemd state only |
 | `hai-senses-activitywatch.service` | `python -m adapters.activitywatch` | — | systemd state only |
 | `hai-senses-watchdog.service` | `python -m adapters.watchdog` | — | systemd state only |
+| `hai-senses-machine.service` | `python -m adapters.machine` | — | systemd state only |
 | `hai-senses-dbus-notify.service` | `python adapters/dbus_notify.py` | — | systemd state only |
 | `hai-aw-sync.service` | `aw-sync daemon` (ships with ActivityWatch): every 5 min, this box's window and afk buckets out to `.hai-shared/activitywatch/`, the other boxes' in (D.93) | — | systemd state only |
 | `hai-scheduler.service` + `.timer` | `background/runner.py` (BG3's job manifest) every 5 min | — | exit code of the last run |

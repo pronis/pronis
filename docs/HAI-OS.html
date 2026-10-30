@@ -1057,7 +1057,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
       </div>
 
       <h2>Services &amp; Ports</h2>
-      <p style="margin-bottom:12px;">Measured 2026-09-08 with <code>ss</code> and <code>systemctl --user</code>. Every one of them binds <code>127.0.0.1</code> and nothing else; <code>hai.target</code> is enabled and, as of 2026-10-24, wants thirteen units at login: the two llama sockets (<code>hai-llama-proxy.socket</code>, <code>hai-llama-embed-proxy.socket</code>), <code>hai-context</code>, <code>hai-gateway</code>, <code>hai-surface</code>, <code>hai-cockpit</code>, <code>hai-window</code>, the four senses units (<code>hai-senses</code>, <code>-activitywatch</code>, <code>-watchdog</code>, <code>-dbus-notify</code>), <code>hai-aw-sync</code> and <code>hai-scheduler.timer</code> (machine/boot/units/hai.target). The table keeps its 2026-09-08 measurement; rows added since are marked.</p>
+      <p style="margin-bottom:12px;">Measured 2026-09-08 with <code>ss</code> and <code>systemctl --user</code>. Every one of them binds <code>127.0.0.1</code> and nothing else; <code>hai.target</code> is enabled and, as of 2026-10-24, wants thirteen units at login: the two llama sockets (<code>hai-llama-proxy.socket</code>, <code>hai-llama-embed-proxy.socket</code>), <code>hai-context</code>, <code>hai-gateway</code>, <code>hai-surface</code>, <code>hai-cockpit</code>, <code>hai-window</code>, the five senses units (<code>hai-senses</code>, <code>-activitywatch</code>, <code>-watchdog</code>, <code>-machine</code> since 2026-10-30, <code>-dbus-notify</code>), <code>hai-aw-sync</code> and <code>hai-scheduler.timer</code> (machine/boot/units/hai.target). The table keeps its 2026-09-08 measurement; rows added since are marked.</p>
       <div class="tw">
         <table>
           <thead><tr><th>Service</th><th>Port</th><th>Description</th></tr></thead>
@@ -1309,8 +1309,8 @@ hai-doctor</pre>
       <h2>What stays running <span style="font-size:12px;color:var(--text-dim);font-weight:400">— five programs on 2026-09-07; thirteen units wanted by hai.target as of 2026-10-24</span></h2>
       <p style="margin-bottom:14px;">On 7 September five parts ran continuously, and they are listed here
         in the order a question travels through them. As of 2026-10-24 <code>hai.target</code> wants thirteen units:
-        the five below plus the two llama sockets, the cockpit, the avatar window, three more senses units
-        (ActivityWatch, watchdog, D-Bus notifications), <code>hai-aw-sync</code> and <code>hai-scheduler.timer</code>
+        the five below plus the two llama sockets, the cockpit, the avatar window, four more senses units
+        (ActivityWatch, watchdog, the machine's vitals since 2026-10-30, D-Bus notifications), <code>hai-aw-sync</code> and <code>hai-scheduler.timer</code>
         (machine/boot/units/hai.target; the full port table is under Setup &amp; Architecture).</p>
       <div class="tw">
         <table>

@@ -836,6 +836,25 @@ def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
     assert no_real_units == []
 
 
+def test_a_running_composition_gets_the_machine_senses_unit_once(
+        composition, no_real_units, monkeypatch, tmp_path):
+    """The other box starts reading its vitals on the pull that brings the unit."""
+    unit = composition / "machine/boot/units/hai-senses-machine.service"
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("[Unit]\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
+
+    assert git_sync.restart_stale(composition) == [
+        "hai-senses-machine: enabled — the box's vitals reach the senses"]
+    assert ("enable", "--now", "hai-senses-machine.service") in no_real_units
+    assert (tmp_path / "xdg/systemd/user/hai-senses-machine.service").resolve() == unit
+
+    no_real_units.clear()
+    assert git_sync.restart_stale(composition) == []
+    assert no_real_units == []
+
+
 def test_a_box_not_running_the_composition_gets_no_aw_sync(composition, no_real_units):
     (composition / ".stignore").write_text("old\n")
     git_sync.restart_stale(composition)

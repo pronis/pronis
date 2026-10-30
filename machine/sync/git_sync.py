@@ -199,6 +199,7 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "hai-senses-activitywatch": (("hai-senses", "adapters/"),),
     "hai-senses-dbus-notify": (("hai-senses", "adapters/"),),
     "hai-senses-watchdog": (("hai-senses", "adapters/"),),
+    "hai-senses-machine": (("hai-senses", "adapters/"), ("hai-senses", "src/")),
     "hai-surface": (("hai-surface", "src/"), ("hai-surface", "uv.lock"),
                     ("hai-surface", "terminal.tmux.conf")),
     # Only the files the window process loads: window/ also holds its checks
@@ -441,8 +442,8 @@ def _enable_new_unit(root: Path, name: str) -> bool:
 
 
 def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
-    """What a box running the composition needs to share ActivityWatch (D.93) and a
-    pull alone does not install: Syncthing's ignore list and the aw-sync unit."""
+    """What a box running the composition needs and a pull alone does not install:
+    Syncthing's ignore list and the aw-sync unit (D.93), and the machine senses unit."""
     if dry_run or unit_started("hai.target") is None:
         return []
     reports = []
@@ -453,9 +454,11 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         tmp.replace(live)
         reports.append("syncthing: installed machine/sync/hai-os.stignore")
     # Once linked it is hai.target's to start; a box without aw-sync is not asked again.
-    if (not (_user_units() / "hai-aw-sync.service").is_symlink()
-            and _enable_new_unit(root, "hai-aw-sync.service")):
-        reports.append("hai-aw-sync: enabled — ActivityWatch shared between boxes")
+    for unit, why in (("hai-aw-sync", "ActivityWatch shared between boxes"),
+                      ("hai-senses-machine", "the box's vitals reach the senses")):
+        if (not (_user_units() / f"{unit}.service").is_symlink()
+                and _enable_new_unit(root, f"{unit}.service")):
+            reports.append(f"{unit}: enabled — {why}")
     return reports
 
 
