@@ -523,7 +523,21 @@ Each is one commit set, verified before the next starts.
      no OAuth sign-in (most hosted Gmail servers want OAuth); a per-agent
      MCP grant (patch #3) goes stale when the server set changes; the
      upstream "Share your savings" pop-up covers Settings on first open.
-   - 6b. Gmail without send or delete: the engine's own `connectors/gmail.py`
+   - 6b. **Done 2026-10-30** (EvolveJarvis 35a3888c, merged 9dca984c;
+     PATCHES #27). A `gmail_move` tool adds one existing user label or
+     INBOX, and with `archive` removes INBOX; every other system label, any
+     user-label removal, an unknown label (never created) and a malformed id
+     are refused with text the model reads. The proactive agent's
+     `email_delete` now refuses and its trash helper is gone, so nothing in
+     the engine sends or deletes mail; a test enumerates the exact Gmail tool
+     set and API helpers. A token granted read-only (stored scope, or a 403
+     from Google) answers "Reconnect Gmail to allow moving mail". Checked:
+     42 Gmail tests, guards broken and caught (archive also removing the
+     label, TRASH accepted), full suite 9788 passed, 1 failed (the same
+     Obsidian test), ruff clean. Limits: not tried against a real mailbox;
+     `gmail_move` must be in an agent's `[tools] enabled` to be offered.
+     Original note:
+     Gmail without send or delete: the engine's own `connectors/gmail.py`
      is read-only (`gmail.readonly`; tools `gmail_search_emails`,
      `gmail_get_thread`). Moving needs `gmail.modify`, which Google also lets
      send and trash, so the scope cannot be the guard: a `gmail_move` tool
