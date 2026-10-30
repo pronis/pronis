@@ -63,13 +63,16 @@ notification quiet:
   the same way as `HAI_MESSAGING_APPS`. New mail in the mail accounts the
   dashboard reads itself (the ones connected through the engine and shown on
   the Morning page) gets a quiet line too, with no mail application involved:
-  when the Morning page refreshes and finds an unread message that was not
-  there at its previous refresh, Activity gets a line with the sender, the
-  subject and the address it came to, and double-clicking that line opens the
-  mail panel. The first refresh after a restart, and the first one after a
-  mailbox is connected, only learn what is already in the inbox, so they add
-  no lines. Because the check rides on the Morning page's own refresh, no line
-  appears while no cockpit window is open.
+  every five minutes, whether or not a cockpit window is open, HAI OS checks
+  those accounts, and each unread message that was not there at the previous
+  check gets a line with the sender, the subject and the address it came to.
+  Double-clicking that line opens the mail panel. The check interval is the
+  `HAI_MAIL_CHECK_MIN` setting in `~/.config/hai/surface.env` (whole minutes,
+  default 5). What each account held is remembered across restarts, so mail
+  that arrived while HAI OS restarted is still announced; the first check of a
+  newly connected mailbox only learns what is already in it and adds no lines.
+  Mail can therefore take up to the interval to appear, where a mail
+  application connected for instant updates shows it within seconds.
 - **A finished background job.** A background job that wrote a report (the
   `HAI_JOB_REPORT` file a job may leave; see [Dreaming](dreaming.md)) posts a
   notification titled "<job id> finished", with the report's text cut at 500
