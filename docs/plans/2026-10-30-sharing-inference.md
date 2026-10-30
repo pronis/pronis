@@ -932,6 +932,74 @@ the caller is the only place that still sees instruction and document apart
   hai-research truncates today before building.
 - 9f. Order: 9a and its live eval first (the pilot is today), then 9c, 9b,
   9e, 9d.
+- 9e also (owner 2026-10-30): hai-research loads as many sources as the
+  question needs, from the right place, rather than a fixed count from one
+  backend. To read in hai-research before building.
+
+Chunk 9 progress (2026-10-30, night):
+
+- 9a: EvolveJarvis 6ac8fef2 (`server/long_input.py`, the call in
+  `chat_completions`, `[agent] long_input_tokens = 6000`,
+  `long_input_chunk_tokens = 3000`) and 3d625706 (the translate task beside
+  the text; a request written after the paste; colon rule only after a head
+  that asks). `tests/server` 648 passed, the deselected DNS test failing as
+  always; `test_long_input.py` 56.
+- Live eval, hai-os 6785c0d (`machine/evals/long_input_eval.py`), on this box
+  (Nemotron 3 Nano 4B Q4_K_XL, Vulkan llama-server on :18703):
+
+  | case | baseline (one call) | staged |
+  |---|---|---|
+  | French question, 44,570 chars | answered BANANE, 12 s | pass, 7 calls, 14 s, peak prompt 2,410 |
+  | French question, 127,636 chars | answered BANANE, prompt 30,967 tokens, 27 s | pass, 15 calls, 36 s, peak 3,322 |
+  | English question, 66,767 chars | pass, 13 s | pass, 8 calls, 17 s, peak 2,366 |
+  | French summary (the guide's prompt) | answered BANANE, 10 s | pass, 7 calls, 38 s, five points and three figures |
+  | English to French, 24,000 chars | answered BANANA | first prompt: translated its own system prompt; after 3d625706: sections 2 and 3 in full, the planted fact carried, section 1 replaced by the bare word BANANA (93 s) |
+
+  Open: a section whose output is far shorter than its input (the obeyed
+  order) is retried in smaller pieces, and a piece that still fails is kept
+  as written with a visible mark. Prompt wording did not stop a 4B model
+  obeying an explicit order inside the text; a code check is the fix
+  (memoryfield: small models copy template examples, the same lesson).
+
+**Meeting notes and the host's pages for staff (chunk 10, asked by the owner
+2026-10-30)**
+
+The owner asked that staff also get meeting analysis with local AI (his
+whisperX rig) where it fits, and access to his memoryfield as an MCP server
+(his skills and the like) in a mode that cannot edit it. Defaults below are
+suggested by Claude, the owner being away.
+
+- 10a. **Host pages, read-only.** The guest door gets `POST /mcp` (MCP
+  streamable HTTP) offering only `memory_search` and `memory_read`, served
+  from hai-context's own memoryfield in-process; no write tool exists on the
+  route. Only categories listed in `sharing.json` `pages` are visible,
+  default `skills/hai-write`, `skills/hai-think` and `skills/hai-research`:
+  generic writing, thinking and research skills. Not `code/`, `scripts/`,
+  `measurements/`, `seams/` or agent notes, which name the owner's repos,
+  paths, people and box. Two hai-write skill files mention the owner or his
+  paths (`meeting-notes`, `writing-clearly-and-concisely`): read them before
+  that default ships, and drop or scrub them. Same identity check and guest
+  list as the other door routes. The guest build adds the door's `/mcp` to
+  its MCP servers, and `[tools] enabled` names the two tools. Done when a
+  guest login lists two tools and reads a skill page, a write call is
+  unknown, and a page outside the list is not found.
+- 10b. **Meeting notes.** The staff app attaches an audio recording like a
+  document (9c). Transcription runs on the laptop with the faster-whisper
+  backend the desktop build already ships (`/v1/speech/transcribe`), so the
+  audio never leaves it. Model size is a setting, default `small` (a 4-core
+  laptop takes roughly 20 to 30 minutes per hour of audio, to measure). The
+  transcript is the document part, under a default instruction for minutes
+  (summary, decisions, action items with owner and deadline, open questions,
+  only what was said), and 9a reads it section by section through the lent
+  model. Speaker separation (pyannote in whisperX) is left out: it needs a
+  Hugging Face token and torch on each laptop. Rejected for now: sending the
+  audio to the owner's GPU through the door (better transcripts, but staff
+  audio would leave the laptop, and the card is shared with the lent model).
+  The whisperX rig's code checks (quotes kept verbatim, loops and copied
+  placeholders dropped) would then be ported into the engine's meeting
+  instruction path as plain code, not prompts. Done when a French recording
+  attached in the app yields minutes whose decisions are things said in it.
+- 10c. Order: 9c first (10b's audio attachment rides on it), then 10a, 10b.
 
 **Progress (2026-10-30, evening)**
 
