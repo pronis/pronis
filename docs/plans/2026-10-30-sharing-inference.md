@@ -528,9 +528,17 @@ Each is one commit set, verified before the next starts.
      `lib.rs` points at upstream, so a route added in 6a would not exist on a
      guest's computer. Needs the fork reachable by guests (it is on the
      owner's Forgejo, tailnet only).
-   - 6d. Access for guests: decided by the owner (Tailscale login as today,
-     or a key).
+   - 6d. Access for guests: **decided 2026-10-30, Tailscale logins** as
+     today (owner: "yeah tailscale logins"); no keys.
    - 6e. The guide for NGO staff, written once 6a to 6d exist.
+   - 6f. Signed builds, later. The fork stays off GitHub (owner, 2026-10-30:
+     "no not on github I don't want that"), so upstream's `desktop.yml` on
+     GitHub's macOS and Windows runners is not available. To establish: a
+     Forgejo runner on a Mac (macOS signing and notarization need one), and
+     whether the Windows installer can be built and signed from Linux (Tauri's
+     cross-compile with cargo-xwin, NSIS only; signing with an external tool).
+     Costs to name to the owner before buying: Apple Developer, a Windows
+     code-signing certificate.
 
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared
