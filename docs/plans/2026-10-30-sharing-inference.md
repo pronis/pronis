@@ -364,10 +364,11 @@ Each is one commit set, verified before the next starts.
 6. **Chat app for non-technical guests** (the OpenJarvis frontend on the
    guest's box, pointed at its own HAI OS). Planned after 1-5 are seen
    working; scoped then. The owner's ask of 2026-10-30 to weigh then: people who are
-   not technical (NGO staff) and already use Claude Code must get in without
-   complexity. Claude Code speaks the Anthropic Messages format, which the door
-   does not; to establish whether the llama.cpp build serves `/v1/messages`, and
-   whether a 4B model can drive Claude Code's tool loop at all.
+   not technical (NGO staff who use Claude Desktop) must get in without
+   complexity. Their app is the OpenJarvis desktop app (`EvolveJarvis/desktop`,
+   Tauri, with a connectors UI), the simplified Claude Desktop for local models;
+   to establish then how few steps take it from install to a chat on a friend's
+   box (Tailscale sign-in, accepting the share, the box's address).
 
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared

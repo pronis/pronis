@@ -139,12 +139,12 @@ open the menu again, or press **check**, a little later.
   plain answers, as a cloud model does in the chat today: no tools, no memory
   tiers. Running your own agent, with its tools on your box, against a
   friend's model is the next step of the plan.
-- **A chat for people who do not run HAI OS.** A simple chat window on the
-  friend's own computer, pointed at your box, is planned for friends who are
-  not technical.
+- **A chat for people who do not run HAI OS.** For friends who are not
+  technical, the plan is the OpenJarvis desktop app on their own computer: a
+  chat window much like Claude Desktop, made for local models, pointed at your
+  box.
 - **Other programs as clients.** The door speaks the OpenAI chat format only.
-  Programs that speak another format, such as Claude Code, cannot use it
-  directly.
+  Claude Desktop and Claude Code cannot be pointed at it.
 
 ## What the Trust panel shows
 
