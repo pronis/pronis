@@ -34,7 +34,13 @@ first shrinks its labels, down to about eight letters each, and scrolls only
 once even that does not fit.
 
 In the directory row, the folders recent agent sessions ran in are blue and
-come first, the most used first.
+come first, the most used first. In the hai-os folder itself the row opens
+with folders from anywhere in your home, named by their whole path: first
+your favourite places, then the six folders agents ran in most. Your places
+are the `"places"` list in `~/.config/hai/favorites.json`, on this computer
+only, for example `{"places": ["~/Documents/vault", "~"]}`; without it
+the row shows only the most used. A folder already one click away is not
+repeated.
 
 - **claude** starts Claude Code as you run it everywhere else: your own
   install, account and settings. One addition: when it asks permission for
