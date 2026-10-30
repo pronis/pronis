@@ -447,6 +447,18 @@ Each is one commit set, verified before the next starts.
    made the door answer `owner_busy`, and 200 again once it exited. Left for
    the owner: unloading the model during such use (the VRAM), a list of
    programs that count instead of any, and a panel switch for `gpu_yield`.
+4f. **Unload the model while the owner plays** (owner, 2026-10-30: "yeah the
+   model should unload when you play. for now any program on the card except
+   those like obsidian etc that we know are fine").
+   **Done 2026-10-30** (hai-context 2c5e5b7): `Gate.watch_card`, started by
+   the door's lifespan whether sharing is on or not, stops `hai-llama-proxy`
+   and `hai-llama-server` once when another program appears on
+   `/dev/nvidia<N>`, after any answer in flight; the socket stays, so the next
+   request reloads it, and it is not unloaded again until the card is free.
+   `gpu_unload: false` turns it off; `gpu_ignore` lists program names that
+   never count. Seen live: model loaded, a process opened `/dev/nvidia0`, both
+   units stopped about 3 s later, and the next request loaded the model again
+   (200). Not built: a panel switch for `gpu_unload`/`gpu_ignore` (file only).
 5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the
@@ -489,6 +501,36 @@ Each is one commit set, verified before the next starts.
    or adopt a third-party client; whether stdio MCP servers (which need node
    or Python on the guest's computer) are in scope; and how a guest receives
    the door's address and model name.
+   **The owner's answer, 2026-10-30:** one app, this one; a signed, trimmed
+   build later, from the same code ("I don't want to have to maintain two
+   different things"), and for the first tests the app as it is. An MCP screen
+   in the app is wanted. Remote MCP servers only: the staff asked for Gmail
+   and the like. The assistant must never be able to send or delete mail, only
+   move it to another folder. For access, the owner considers a guide plus a
+   key he hands out with its own limits, or a Forgejo account.
+   Chunks (suggested by Claude, not started):
+   - 6a. MCP screen: an engine route listing, adding and removing remote
+     `[tools.mcp]` servers (URL, token through `security.secret_proxy`'s
+     vault, `include_tools` picked from the server's own tool list), and a
+     Settings page in `frontend/` using it. Done when a server added in the
+     app answers a tool call in the next chat, and a tool left unticked is not
+     offered to the model.
+   - 6b. Gmail without send or delete: the engine's own `connectors/gmail.py`
+     is read-only (`gmail.readonly`; tools `gmail_search_emails`,
+     `gmail_get_thread`). Moving needs `gmail.modify`, which Google also lets
+     send and trash, so the scope cannot be the guard: a `gmail_move` tool
+     that refuses the system labels `TRASH` and `SPAM` and any removal but
+     `INBOX`, and no send or delete tool at all. A remote Gmail MCP server
+     instead would hold the staff's Google token on someone else's server.
+     Gmail's scopes are "restricted": past 100 test users, Google requires a
+     verified app and a security assessment (to confirm before relying on it).
+   - 6c. The app installs the fork's engine, not upstream's: the clone URL in
+     `lib.rs` points at upstream, so a route added in 6a would not exist on a
+     guest's computer. Needs the fork reachable by guests (it is on the
+     owner's Forgejo, tailnet only).
+   - 6d. Access for guests: decided by the owner (Tailscale login as today,
+     or a key).
+   - 6e. The guide for NGO staff, written once 6a to 6d exist.
 
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared

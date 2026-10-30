@@ -132,8 +132,15 @@ to them. A friend's answer already running is cut within a few seconds under
 **Stop**, and allowed to end under **Finish**. Programs that only check
 whether the card is there when they start do not count (Obsidian, an
 Electron app, does this). This works on NVIDIA cards only; on any other
-graphics card nothing holds friends back. The model stays loaded meanwhile,
-so the game has less video memory than it would with sharing off.
+graphics card nothing holds friends back.
+
+When such a program starts, HAI OS also unloads its own model, so the game
+gets the video memory back. This happens whether sharing is on or off. If an
+answer is being written at that moment, the model is unloaded right after it
+ends. It happens once per game: if you ask HAI OS something while you play, the
+model loads again and stays loaded until you stop. A program you know is fine
+on the card can be listed under `gpu_ignore` (see "Settings") so that it never
+counts.
 
 ## Turning it on
 
@@ -236,5 +243,7 @@ friend's box are in the egress record.
 | The largest request a friend may send | **largest request**, in MB, in the panel (`max_body_bytes`, in bytes) | 4 MB |
 | How many requests one friend may have running or waiting | **requests at once** in the panel (`requests_per_login`) | 1 |
 | Whether another program on the graphics card holds friends back | `gpu_yield` in `sharing.json` (`false` turns it off) | on |
+| Whether another program on the graphics card unloads the model | `gpu_unload` in `sharing.json` (`false` turns it off) | on |
+| Programs that never count as using the graphics card | `gpu_ignore` in `sharing.json`, a list of program names as `ps -o comm` shows them | none (HAI OS's own model server never counts) |
 | The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
 | The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | none |
