@@ -343,32 +343,64 @@ Each is one commit set, verified before the next starts.
    listed lends the loaded one. A box lending nothing is left out of the menu
    (D.90 addendum); the panel shows why.
    Found live: asking hai-context's full `/v1/models` loads an unloaded model, so
-   the menu asks `?shared=only`. Still open (the owner's call): the door's own
-   listing asks llama-server too, so a friend opening their menu loads the
-   lender's model, and sees "did not answer in time" until it is loaded.
-   Suggested by Claude: let the door's listing read which model will load from
-   the unit, as `hai-surface/models.loaded_model` does, so listing never wakes it.
-4b. **A friend's model in agent mode** (the owner's full configuration on a
-   friend's GPU: tools, memory tiers, persona). Chunk 4 answers a shared pick
-   with one hai-context completion as `surface`, like a cloud pick, because the
-   chat's agent path for a non-local pick does not exist yet
-   (`hai-surface/docs/plans/model-picker.md`, chunk 4). To find out first:
-   whether the engine (`EvolveJarvis` serve) forwards a request's `model` to
-   hai-context unchanged, so that `shared/<name>/<model>` reaches the shared
-   lane with the engine's tools on the owner's box. Done when an agent turn on
-   a shared model runs a tool locally and its model call leaves an egress row.
+   the menu asks `?shared=only` (hai-context 1c0f895). The door's own listing
+   woke the lender's model the same way; the owner chose the fix on 2026-10-30:
+   while llama-server's own port refuses, the door lists the owner's shared
+   models without asking upstream (hai-context cc4d730; seen live: 0.02 s through
+   the tailnet, llama-server stayed stopped).
+   The owner's answers of 2026-10-30: the egress default stands (a call to a
+   friend's box is redacted and recorded in the egress record, not held to the
+   cloud provenance filter); the Sharing panel needs no page of its own and sits
+   at the bottom of Setup, reached by scrolling.
+4b. **A friend's model in agent mode** (go given 2026-10-30: "if a friend uses my
+   inference it will be doing so using his memoryfields and everything"). The
+   borrower's own engine runs the agent on the borrower's box, with the
+   borrower's tools, MCP servers and memory tiers, and only its model calls go
+   to the lender's door; the door already passes `tools` and `tool_choice`
+   (`guests.ALLOWED_FIELDS`). Chunk 4 answers a shared pick with one
+   completion because the chat's agent path for a non-local pick does not exist
+   (`hai-surface/docs/plans/model-picker.md`, chunk 4). To establish first: how
+   the engine (`EvolveJarvis` serve) chooses its model, and whether it can send
+   `shared/<name>/<model>` to hai-context per turn; then the cockpit's agent
+   mode for a shared pick. Test against this box's own door first (a remote
+   named for itself, removed after), then with a friend. Done when an agent turn on
+   a shared model runs a tool on the borrower's box, its memory tiers are in
+   the prompt the door received, and the call left an egress row.
+4c. **What the lender can see of a guest's work.** The owner's ask: he should
+   preferably be unable to see what a friend does with his model. Encrypted in
+   transit already: Tailscale (WireGuard) end to end, TLS from `tailscale
+   serve`, and the door listens on loopback only. To establish on the lender's
+   box, for one guest turn: that hai-context writes nothing but token counts
+   (no scroll, transcript, slot file or log line with content); what
+   llama-server writes to the journal at its verbosity; that its `/slots`
+   (on with `--slots`, readable with the llama key the owner holds) and its RAM
+   prompt cache (`LLAMA_ARG_CACHE_RAM`) hold the guest's prompt while it runs.
+   Implement what can be off for guest turns without costing the owner, and say
+   plainly in `docs/sharing.md` what remains: the owner controls the hardware,
+   so this is "nothing records it", not a guarantee; a guarantee needs
+   confidential computing, which this hardware does not offer.
+4d. **The tailnet grant, and the panel saying who can reach the door.** a friend is
+   a tailnet member in `group:collab` (`docs/how-to/share-hai-os-over-tailscale.md`),
+   and the live packet filter admits that group to this box on tcp:443 only.
+   The owner adds one grant in the admin console (no API key on the box):
+   `{ "src": ["group:collab"], "dst": ["forgejo"], "ip": ["tcp:18710"] }`, and
+   the how-to's policy block gets the same line. The Sharing panel can show,
+   per guest, whether the packet filter admits their devices on the door port
+   (`tailscale debug netmap` `PacketFilter`, read by the surface), so a friend
+   who cannot connect is explained before anyone debugs.
 5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the
    running system does.
-6. **Chat app for non-technical guests** (the OpenJarvis frontend on the
-   guest's box, pointed at its own HAI OS). Planned after 1-5 are seen
-   working; scoped then. The owner's ask of 2026-10-30 to weigh then: people who are
-   not technical (NGO staff who use Claude Desktop) must get in without
-   complexity. Their app is the OpenJarvis desktop app (`EvolveJarvis/desktop`,
-   Tauri, with a connectors UI), the simplified Claude Desktop for local models;
-   to establish then how few steps take it from install to a chat on a friend's
-   box (Tailscale sign-in, accepting the share, the box's address).
+6. **Chat app for non-technical guests** (the OpenJarvis desktop app,
+   `EvolveJarvis/desktop`, Tauri: the simplified Claude Desktop for local
+   models, for NGO staff who use Claude Desktop and are not technical). The
+   owner's asks of 2026-10-30: it must not be complicated, and they must be
+   able to add MCP servers and the like themselves. To establish: whether its
+   connectors UI adds an MCP server without a terminal; how few steps take it
+   from install to a chat on a friend's box (Tailscale sign-in, accepting the
+   share, the box's address); whether it can point at a door directly or needs
+   a local HAI OS. Scoped once 4b to 4d are seen working.
 
 Needs a person: a real guest test needs a second Tailscale account (a friend
 the box is shared with). Node sharing and the policy grant limiting a shared

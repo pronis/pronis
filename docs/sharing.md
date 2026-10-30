@@ -129,9 +129,9 @@ Every call you make to a friend's box is written to the egress record, like
 any other call that leaves your machine.
 
 If the box you ask has unloaded its model to save power ("load when needed"
-in its model menu), asking it what it lends loads the model again, which takes
-a few seconds. Until it is loaded, that box shows as "did not answer in time";
-open the menu again, or press **check**, a little later.
+in its model menu), asking what it lends does not wake it: the box answers
+from its owner's list. Your first message loads the model, so that answer
+starts a few seconds later than the next ones.
 
 ## Not built yet
 
