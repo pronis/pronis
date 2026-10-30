@@ -841,6 +841,33 @@ in the order below, 7d with 6e-2, and 8 when the unit arrives.
   gets an answer from the Tiiny through `tailscale serve`, and an owner request
   in flight still makes the guest wait.
 
+**Gmail drafts (chunk 6f, asked by the owner 2026-10-30)**
+
+- 6f. **A `gmail_draft` tool.** The assistant writes a new mail or a reply into
+  the user's Gmail Drafts folder and never sends it; the person reviews and
+  sends from Gmail. `gmail.modify`, the scope `gmail_move` already asks, covers
+  `users.drafts.create`, so nobody reconnects. Header values are checked for
+  line breaks and addresses parsed before any call; a reply keeps its thread
+  (`threadId`, `In-Reply-To`, `References`). Offered wherever `gmail_move` is.
+  Done when its tests pass, a test asserts no send endpoint is ever called,
+  and a draft made by the engine in-process appears in a real Drafts folder.
+
+**Progress (2026-10-30, evening)**
+
+- 7a: in progress (agent); SearXNG answers on 127.0.0.1:18711.
+- 7b: EvolveJarvis 59663574 (`searxng` engine, `[tools.web_search]` table);
+  the hai-os `keys()` half waits on 7a's `install.sh` commit.
+- 7c: hai-research a12a9a1, hai-os 7ecd946; the live run citing SearXNG pages
+  and `HAI_RESEARCH_SEARXNG_URL` on `hai-surface.service` still to do.
+- 7d: hai-context 3337404 (`GET /v1/search`, `daily_searches` 200), hai-os
+  9e443f0; the live check through `tailscale serve` waits on 6e-2.
+- 6e-1: EvolveJarvis 213b1350; the Windows compile and the real probe wait on
+  6e-3/6e-6.
+- 6e-3 and 6e-4 need `clang`, `lld`, `llvm` and `nsis` on this box: system
+  packages, so the owner runs `sudo apt install clang lld llvm nsis` once.
+  The Rust target, `cargo-xwin` and `maturin` are user-level and installed.
+- 6f: in progress (agent).
+
 **Decisions waiting on the owner (asked 2026-10-30)**
 
 - How SearXNG runs (7a): a Docker container, the official image pinned to a
