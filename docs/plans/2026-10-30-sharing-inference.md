@@ -627,6 +627,13 @@ Each is one commit set, verified before the next starts.
      (defaults: the door as the model, no local model download, a short
      tool list), not code deleted on a branch that then has to absorb every
      `evolve` merge.
+     **Decided 2026-10-30** (owner: "probably makes sense yes"): the guest
+     profile on `guest`; the Rust part and the NSIS installer are built on
+     this box. Windows testing: the owner runs Claude Code on his own
+     Windows 11 (dual boot on this laptop); everything that session needs
+     (the installer, the wheel, the script, a checklist with the done-check)
+     goes in the private vault's `Work/System Setup/` folder, which reaches
+     Windows through Obsidian Sync.
    - 6f. Dropped 2026-10-30 (owner: "let's not do the minimal app thingy
      idea you had and instead keep with the previous thing we had"): no
      trimmed or signed build of our own. Guests use the OpenJarvis app as it
@@ -682,6 +689,14 @@ Each is one commit set, verified before the next starts.
      SSRF risk disappears; this box hosts only what needs a server (SearXNG,
      which takes a query, never a URL) through `jarvis mcp serve` with an
      allowlist, one mechanism rather than three third-party servers.
+   - **Decided 2026-10-30** (owner: "for mcp sounds good", "searxng sounds
+     good and do make me use it too", "don't make two separate solutions,
+     make it smartly use the tools I'm using locally for them safely, avoiding
+     repetition"): SearXNG becomes the search backend of the owner's own
+     research too (`hai-research` search, today `ddgs`, and the engine's
+     `web_search`), and guests reach the same SearXNG through the same
+     engine tool served by `jarvis mcp serve` with an allowlist. One search
+     path, two callers; nothing guest-only that duplicates an owner tool.
    - New outbound routes get `ROUTES` entries
      (`machine/contracts/test_every_outbound_route_is_fenced.py`).
    - The owner adds the port to the Tailscale grant for shared users.
