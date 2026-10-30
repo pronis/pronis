@@ -56,6 +56,8 @@ evaluator, the alignment evals, the background operator, and the map.
   [`docs/hai-os-blueprint.html`](docs/hai-os-blueprint.html) — the long-form
   pages: what it is for, and the slot-by-slot blueprint with the alternatives
   weighed for each slot.
+- [`docs/borrowed-ai.html`](docs/borrowed-ai.html) — lending the model to
+  friends and NGO staff, written for readers who are not technical.
 - [`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md) — read against the
   composition as it actually runs, with a measured on/off table rather than an
   intended one.
