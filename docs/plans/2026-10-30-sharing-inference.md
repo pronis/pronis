@@ -227,6 +227,12 @@ no issue is opened unless the owner decides it should.
   whole agent turn, so "finish" means the answer in flight.
 - The door is proven first; the chat app for non-technical guests comes after.
 - Pricing comes later, through Ingram Cloud once it has more models (#390).
+- Added later the same day: the trust panel also shows what the owner shares
+  and with whom, and the model picker lists the models other people share
+  with the owner as a "Shared" group directly below the local models. People
+  will rarely change the model they share, so only the edge cases need
+  handling (the host switched model, the host is offline, sharing turned off),
+  not live synchronisation.
 
 ## Design (suggested by Claude)
 
@@ -285,23 +291,33 @@ Each is one commit set, verified before the next starts.
    `127.0.0.1:18710`.
 2. **Tailnet exposure and the llama guard** (`machine/install/install.sh`
    idempotent `tailscale serve --bg --https=18710`, `machine/contracts/` test on
-   the llama unit, `SYSTEM.md` port). Done when a request through the box's own
+   every llama-server launcher, the port in its own `RULES.md` bullet as the
+   embedder's is, since `SYSTEM.md` has no room left in its 1500-token budget,
+   and a start check for the door in `hai-context.service`). Done when a request through the box's own
    tailnet name reaches the door with the owner's login in the header (proof
    that serve adds it on a loopback target), and the contract test fails when
    `--tools` is added to a temp copy of the unit.
 3. **Shared lane** (`hai-context`: `remotes.json` reader, the
    `shared/<name>/<model>` passthrough, the outbound-route contract test
-   classifying it). Done when a test against a fake remote streams an answer
-   back, and a live call from this box to its own door through the tailnet
-   answers.
+   classifying it, and a `/v1/models` that lists each remote's shared models,
+   asked of the remote when the menu opens). Edge cases, each with a test: the
+   host switched its shared model (the old id answers 404 with the host's
+   current model named, and the menu shows the new one), the host is offline
+   or not sharing (the entry is shown unavailable, a call fails fast with a
+   clear error, never a hang). Done when a test against a fake remote streams
+   an answer back, and a live call from this box to its own door through the
+   tailnet answers.
 4. **Sharing panel and dropdown** (`hai-surface`: a handler module writing
    `sharing.json` and reading usage from a new hai-context read route
    `/v1/guests/usage` for the `surface` principal, `cockpit/sharing.js`,
    `index.html`, `layout-default.json`, the dropdown toggle beside "load when
-   needed", `remote:` entries in the menu routed through hai-context;
-   `docs/sharing.md` and its `library.py` entry). Done when the hai-surface gate
-   passes and the panel, the toggle and a shared model in the dropdown are
-   seen on the running cockpit.
+   needed", a "Shared" group in the menu directly below the local models,
+   holding every remote's shared models and routed through hai-context; the
+   trust panel's new line saying what the owner shares and with whom;
+   `docs/sharing.md` and its `library.py` entry, and the trust panel's `?`
+   page). Done when the hai-surface gate passes and the panel, the toggle, the
+   trust line and a shared model in the dropdown are seen on the running
+   cockpit.
 5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the
