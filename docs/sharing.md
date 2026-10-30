@@ -65,7 +65,16 @@ A friend without HAI OS has no simple way in yet; see "Not built yet".
   only thing it records is a count per person and per day: tokens in, tokens
   out and number of requests. That count is what the Sharing panel shows.
 - Each friend has a daily limit of tokens, counted by UTC day. When it is
-  spent, their requests are refused until the next day.
+  spent, their requests are refused until the next day. An answer that stops
+  early (cut short, or the friend left) still counts its question, estimated
+  from its length, since your box did that work.
+- A friend sends one request at a time; a second one while the first is still
+  running or waiting is refused, so a burst of requests cannot slip past the
+  daily limit.
+- One answer is at most 4,096 tokens long by default (see "Settings"),
+  whatever the friend asks for, so a
+  single request cannot hold the model for long. A request larger than 4 MB is
+  refused outright.
 - Someone who is not on your list is refused, whatever their Tailscale access.
 
 ## Who goes first
@@ -76,6 +85,7 @@ something while a friend's answer is still being written:
 - **Finish** (the default): the friend's answer is allowed to end first, then
   yours is served.
 - **Stop**: your request cuts the friend's answer short, so you never wait.
+  Their software is told the owner needed the model and can retry.
 
 The door sees single model requests, not a friend's whole task, so "finish"
 means the answer in flight at that moment.
@@ -159,5 +169,6 @@ friend's box are in the egress record.
 | What | Where | Default |
 | --- | --- | --- |
 | On or off, policy, shared models, friends and their daily limits | `~/.config/hai/sharing.json` (`HAI_SHARING_FILE`), written by the Sharing panel | off, finish, nobody |
+| The longest answer a friend gets, in tokens | `max_tokens` in `sharing.json`, edited by hand (the panel keeps it) | 4096 |
 | The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
 | The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | none |
