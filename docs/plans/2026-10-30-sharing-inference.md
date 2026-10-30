@@ -394,8 +394,10 @@ Each is one commit set, verified before the next starts.
    per guest, whether the packet filter admits their devices on the door port
    (`tailscale debug netmap` `PacketFilter`, read by the surface), so a friend
    who cannot connect is explained before anyone debugs.
-   The grant was added by the owner on 2026-10-30; seen in this box's netmap
-   (`group:collab` on tcp 443 and 18710).
+   **Done 2026-10-30:** the grant was added by the owner and seen in this box's
+   netmap (`group:collab` on tcp 443 and 18710); hai-surface 809b80f, 8645aea
+   (merge 013110a) show "tailnet: admitted / not admitted / no device seen" per
+   friend, seen live as admitted for the one friend listed.
 5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the

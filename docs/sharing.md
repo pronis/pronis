@@ -142,6 +142,17 @@ means the answer in flight at that moment.
    machine in the first place, and both are needed. The panel prints the
    address a friend's box connects to.
 
+Beside each friend the panel shows whether your Tailscale network lets their
+devices reach the door. "Admitted" means a rule in your tailnet's access policy
+lets one of their devices connect to this box on the door's port. "Not
+admitted" means their devices are on your tailnet but no rule opens that port to
+them, so they cannot connect even though they are on the list: add a grant for
+them on that port in the Tailscale admin console. "No device of this login seen"
+means none of their devices is on your tailnet right now, usually because the
+machine is not shared with them yet. If the panel says the tailnet could not be
+read, Tailscale was not answering on this box; the list and the limits still
+work, and only this line is missing.
+
 Switch sharing off and every request from a friend is refused at once; the
 list of friends is kept for the next time.
 

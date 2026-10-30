@@ -226,7 +226,11 @@ Admin console → **Access controls**. This replaces the file entirely.
 
     // Collaborators: the git server over HTTPS. Nothing else, nowhere else.
     { "src": ["group:collab"],     "dst": ["forgejo"], "ip": ["tcp:443"] },
-    { "src": ["autogroup:shared"], "dst": ["forgejo"], "ip": ["tcp:443"] }
+    { "src": ["autogroup:shared"], "dst": ["forgejo"], "ip": ["tcp:443"] },
+
+    // Collaborators: the model-sharing door (docs/sharing.md). Only friends
+    // listed in the Sharing panel get an answer; everyone else gets 403.
+    { "src": ["group:collab"],     "dst": ["forgejo"], "ip": ["tcp:18710"] }
   ],
 
   // An empty ssh block denies Tailscale SSH everywhere. Stated rather than
@@ -255,7 +259,8 @@ Syncthing needs that return path. Tags are correct for single-purpose servers;
 Tailscale IP is the right tool. The alias must be updated if the node is ever
 deleted and re-added to the tailnet, since that reassigns the IP.
 
-**Port 3000 is not granted.** Collaborators reach 443 only. Forgejo's own port
+**Port 3000 is not granted.** Collaborators reach 443, and 18710 for the
+model-sharing door, which answers only friends listed in its Sharing panel. Forgejo's own port
 is never exposed to the tailnet at all — see 2.2.
 
 ### 1.3 HTTPS and the proxy, on box1
@@ -371,7 +376,7 @@ means the policy is not the only thing standing in the way. The proxy runs on
 the same machine, so localhost is all it needs.
 
 `DISABLE_SSH = true` is a consequence of the access policy, not an independent
-preference. The policy grants collaborators `tcp:443` and nothing else, so port
+preference. The policy grants collaborators `tcp:443` and the model door's `tcp:18710`, so port
 22 is unreachable for them regardless of what Forgejo offers. Leaving SSH
 clone URLs advertised would hand people a protocol that cannot work. Everyone
 authenticates over HTTPS with a personal access token as the password.
