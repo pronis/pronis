@@ -366,6 +366,17 @@ Each is one commit set, verified before the next starts.
    named for itself, removed after), then with a friend. Done when an agent turn on
    a shared model runs a tool on the borrower's box, its memory tiers are in
    the prompt the door received, and the call left an egress row.
+   **Engine side seen live 2026-10-30** against this box's own door (remote
+   `self`, owner's login as a temporary guest, both removed after): the engine
+   overrides its agent's model per request (`routes._handle_agent`), so a turn
+   naming `shared/self/<model>` ran the agent loop through the door; the scroll
+   shows the calculator's tool call and its result `7006652.0`, a recalled
+   memory block (`[Source: …]`) and SOUL/USER in the system turn, and two
+   egress rows (`purpose shared`). Found on the way: a remote that is offline
+   kept the engine from starting, since hai-context's plain `/v1/models` waited
+   on it past the engine's 2-second health probe (fixed, hai-context 64f70de).
+   Left: the cockpit's switch offering "agent" for a shared pick and sending
+   that turn to the engine instead of `shared_frames`.
 4c. **What the lender can see of a guest's work.** The owner's ask: he should
    preferably be unable to see what a friend does with his model. Encrypted in
    transit already: Tailscale (WireGuard) end to end, TLS from `tailscale
@@ -398,6 +409,25 @@ Each is one commit set, verified before the next starts.
    netmap (`group:collab` on tcp 443 and 18710); hai-surface 809b80f, 8645aea
    (merge 013110a) show "tailnet: admitted / not admitted / no device seen" per
    friend, seen live as admitted for the one friend listed.
+4e. **The owner's own GPU use comes first** (asked 2026-10-30: "if you're
+   currently doing something with your GPU, by example playing a game, this
+   will not be running at the same time or it stops to give space for that").
+   Today only the owner's requests through hai-context hold guests back; a game
+   or any other program on the card does not. To establish: how to tell that
+   something other than llama-server is using the GPU without waking the card
+   (`hai-surface/src/hai_surface/gpu.py` reads only sysfs and `/proc` for that
+   reason): which processes hold `/dev/nvidia*` or the DRM render node, read
+   from `/proc/*/fd`, compared with llama-server's own pid; whether the
+   Vulkan build holds the render node the same way. Then the door treats that
+   like an owner request: no new guest answer starts while it lasts (503
+   `owner_busy`, the panel and the friend told why), and a running one is
+   cut under `policy: stop`. Suggested by Claude, to confirm with the owner:
+   also unload the model after a few minutes of such use, so the game gets the
+   VRAM back, which `StopWhenUnneeded` already allows. Which programs count
+   (any process, or a list the owner keeps in `sharing.json`) is a setting.
+   Done when a test with a fake `/proc` shows a guest refused while another
+   program holds the GPU, and live, a program holding the card makes the door
+   answer `owner_busy` until it exits.
 5. **Docs and decision** (`docs/HAI-OS.html` section, a how-to for sharing a
    box and adding a guest, including the Tailscale admin steps the owner does
    by hand, and a `DECISIONS.md` entry). Done when the pages describe what the
