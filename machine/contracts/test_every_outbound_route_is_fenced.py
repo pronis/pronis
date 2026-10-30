@@ -76,6 +76,10 @@ NOT_A_REQUEST = CLIENT_CTORS | CHAIN_BREAKERS
 # sidecars' own boundaries"). A function that does all of them is a fence lane.
 FENCE_CALLS = frozenset({"redact_secrets", "over_cap", "describe", "record_egress"})
 FENCE_NAME = "CLOUD_EXCLUDED_PROVENANCE"
+# Steps that live in a helper two lanes share (`hai_context/egress.py`) rather than in each
+# lane's own body. A lane that calls one is credited with the steps the helper's own
+# definition calls, read from the source here, never from a table that could drift from it.
+FENCE_HELPERS = frozenset({"announce_egress", "redact_messages"})
 
 FENCED = "fenced"  # cloud-bound; must resolve through a fence lane
 # Cloud-bound, metered, redacted and announced, but carrying a body this proxy did not
@@ -84,6 +88,14 @@ FENCED = "fenced"  # cloud-bound; must resolve through a fence lane
 # FENCED; what keeps a private file out of such a body is the sandbox the agent runs in
 # (`background/coder.py`), not this fence (D.43).
 METERED = "metered-no-provenance"
+# A friend's box on the tailnet, reached through its guest door (`remotes.py`). The body is the
+# owner's own agent's, so there is no provenance filter and no money to cap; the other three
+# steps (redaction, descriptor, ledger row) are asserted below, and the credential never
+# crossing is asserted by hai-context's own tests, since a header list is not visible here.
+PEER = "tailnet-peer"
+# The same peers' model list: a GET with no body, no header and no credential of ours, so
+# there is nothing to redact or describe. Asserted below to stay exactly that.
+PEER_LISTING = "tailnet-peer-listing"
 LOCAL = "local"  # loopback only; never leaves the box
 UNFENCED_BY_DESIGN = "unfenced-by-design"  # leaves the box, fence deliberately not applied
 
@@ -101,6 +113,23 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             " tools and its stream, under the caps, the redaction pass, the descriptor"
             " and the ledger — but not the provenance filter, which needs a body this"
             " proxy assembled (D.43)",
+        ),
+        ("hai_context/remotes.py", "RemoteLane.chat"): (
+            PEER,
+            "a chat on `shared/<name>/<model>` sent to a friend's guest door over the"
+            " tailnet: the owner's agent body, redacted, described and ledgered before it"
+            " leaves, carrying no credential of this box. No cap, no provenance filter"
+            " (D.43). The URL comes only from remotes.json, https on *.ts.net",
+        ),
+        ("hai_context/remotes.py", "RemoteLane._ask"): (
+            PEER_LISTING,
+            "GET /v1/models on a friend's door to list what it lends: no body, no"
+            " header, no credential — only a timeout and auth=None",
+        ),
+        ("hai_context/app.py", "create_app.models_route"): (
+            LOCAL,
+            "GET /v1/models on config.upstream, the local model server, merged with the"
+            " remotes' lists; the remotes themselves are asked in RemoteLane._ask",
         ),
         ("hai_context/cloud.py", "CloudUpstream.passthrough_request"): (
             METERED,
@@ -299,7 +328,29 @@ def _own_body(func: ast.AST):
             stack.extend(ast.iter_child_nodes(node))
 
 
-def _fence_lanes(src_root: Path, require_provenance: bool = True) -> dict[str, set[str]]:
+def _helper_steps(src_root: Path) -> dict[str, set[str]]:
+    """For each shared fence helper, the fence steps its own definition calls."""
+    steps: dict[str, set[str]] = {}
+    for path in sorted(src_root.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        for func in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+            if isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef) and (
+                func.name in FENCE_HELPERS
+            ):
+                callees = {
+                    node.func.attr if isinstance(node.func, ast.Attribute) else node.func.id
+                    for node in _own_body(func)
+                    if isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute | ast.Name)
+                }
+                steps.setdefault(func.name, set()).update(callees & FENCE_CALLS)
+    return steps
+
+
+def _fence_lanes(
+    src_root: Path, require_provenance: bool = True, calls: frozenset[str] = FENCE_CALLS
+) -> dict[str, set[str]]:
     """Functions applying all four fence steps, mapped to the method names they reach.
 
     A method is "reached" when the lane calls it or hands it to something that will
@@ -310,6 +361,7 @@ def _fence_lanes(src_root: Path, require_provenance: bool = True) -> dict[str, s
     socket called straight from `proxy` — the 2026-09-06 bug exactly — read as fenced.
     """
     lanes: dict[str, set[str]] = {}
+    helpers = _helper_steps(src_root)
     for path in sorted(src_root.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue
@@ -330,7 +382,8 @@ def _fence_lanes(src_root: Path, require_provenance: bool = True) -> dict[str, s
                         called.add(callee.attr)
                     elif isinstance(callee, ast.Name):
                         called.add(callee.id)
-            if FENCE_CALLS <= called and (FENCE_NAME in names or not require_provenance):
+            called |= set().union(*(helpers.get(name, set()) for name in called))
+            if calls <= called and (FENCE_NAME in names or not require_provenance):
                 lanes[where[id(func)]] = called
     return lanes
 
@@ -395,6 +448,68 @@ def test_metered_sockets_apply_every_fence_step_a_foreign_body_allows() -> None:
             f" {sorted(FENCE_CALLS)}: it runs around the spend cap, the redaction pass,"
             f" the egress descriptor and the ledger. Lanes today: {sorted(lanes)}"
         )
+
+
+def test_the_shared_fence_helpers_still_hold_the_steps_lanes_are_credited_for() -> None:
+    """A lane is credited with a helper's steps, so the helper must still take them."""
+    steps = _helper_steps(CONTEXT_SRC)
+    assert set(steps) == FENCE_HELPERS, f"a fence helper moved or was renamed: {sorted(steps)}"
+    assert steps["announce_egress"] == {"describe", "record_egress"}
+    assert steps["redact_messages"] == {"redact_secrets"}
+
+
+def test_tailnet_peer_sockets_redact_describe_and_ledger_their_body() -> None:
+    """A `PEER` route leaves for a machine this box does not run, so its lane applies every
+    step a body with no cap and no provenance allows: drop the redaction, the descriptor or
+    the ledger row from `RemoteLane.chat` and this goes red."""
+    steps = FENCE_CALLS - {"over_cap"}
+    lanes = _fence_lanes(CONTEXT_SRC, require_provenance=False, calls=steps)
+    assert lanes, "no function applies the peer fence steps — the fence moved or was renamed"
+    peers = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == PEER]
+    assert peers, "no tailnet peer route recorded — the shared lane lost its record"
+    reached = set().union(*lanes.values())
+    for path, qualname in peers:
+        method = qualname.rsplit(".", 1)[-1]
+        assert qualname in lanes or method in reached, (
+            f"{path} ({qualname}) sends a body to a tailnet peer with no lane applying"
+            f" {sorted(steps)}: it runs around the redaction pass, the egress descriptor"
+            f" and the ledger. Lanes today: {sorted(lanes)}"
+        )
+
+
+def test_the_peer_model_list_sends_nothing_but_a_timeout() -> None:
+    """The listing is the one peer call with no fence: it may not grow a body, a header or a
+    credential. Every request call in its function takes a URL, `timeout` and `auth`."""
+    listings = [
+        key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == PEER_LISTING
+    ]
+    assert listings, "no peer listing route recorded"
+    for path, qualname in listings:
+        tree = ast.parse((CONTEXT_SRC / path).read_text())
+        where = _qualnames(tree)
+        funcs = [
+            f
+            for f in ast.walk(tree)
+            if isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef) and where[id(f)] == qualname
+        ]
+        assert len(funcs) == 1, f"{path}: {qualname} is gone or ambiguous"
+        requests = [
+            node
+            for node in _own_body(funcs[0])
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and (node.func.attr in VERBS or node.func.attr == "get")
+            and "client" in ast.unparse(node.func.value).lower()
+        ]
+        assert requests, f"{qualname} makes no request — the record is stale"
+        for call in requests:
+            assert call.func.attr == "get" and len(call.args) == 1, (
+                f"{qualname} line {call.lineno}: the listing is a GET of one URL"
+            )
+            assert {kw.arg for kw in call.keywords} == {"timeout", "auth"}, (
+                f"{qualname} line {call.lineno}: the listing may carry only timeout and"
+                " auth=None, never a body, a header or a credential"
+            )
 
 
 def test_cloud_bound_retrieval_cannot_default_its_provenance_filter() -> None:
