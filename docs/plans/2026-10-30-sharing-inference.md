@@ -852,21 +852,67 @@ in the order below, 7d with 6e-2, and 8 when the unit arrives.
   Done when its tests pass, a test asserts no send endpoint is ever called,
   and a draft made by the engine in-process appears in a real Drafts folder.
 
+**Gmail sign-in for staff (found 2026-10-30, a decision for the owner)**
+
+Connecting Gmail with Google sign-in (what `gmail_move` and `gmail_draft`
+need) asks for an OAuth client ID and secret
+(`connectors/oauth.py` `get_client_credentials`: stored, else
+`OPENJARVIS_GOOGLE_CLIENT_ID`/`_SECRET`). Upstream expects each user to make
+one in Google Cloud Console, which staff will not do. Google's rules, read
+2026-10-30: `gmail.modify` is a restricted scope; an "External" client in
+"Testing" status takes at most 100 named test users and its refresh tokens
+expire after 7 days
+([OAuth 2.0 expiration](https://developers.google.com/identity/protocols/oauth2));
+an "Internal" client limits sign-in to one Google Workspace organization and
+needs no verification, though the Workspace admin may have to allow internal
+apps restricted scopes
+([user type](https://support.google.com/cloud/answer/15549945)). Options:
+
+- (a) suggested by Claude, if the NGO runs Google Workspace: its admin makes
+  an Internal desktop client in the NGO's Cloud organization, and the guest
+  build carries its ID and secret as build-time settings (an installed app's
+  client secret is not confidential by Google's design). No weekly reconnect.
+- (b) the owner's own External client in Testing: each staff address added as
+  a test user, and Gmail reconnected every 7 days.
+- (c) the app-password connection: no Cloud client, but read-only (no move,
+  no drafts).
+
+Whichever is chosen, a small patch passes the build-time ID and secret to the
+engine as those two variables; it waits on this answer.
+
 **Progress (2026-10-30, evening)**
 
-- 7a: in progress (agent); SearXNG answers on 127.0.0.1:18711.
-- 7b: EvolveJarvis 59663574 (`searxng` engine, `[tools.web_search]` table);
-  the hai-os `keys()` half waits on 7a's `install.sh` commit.
-- 7c: hai-research a12a9a1, hai-os 7ecd946; the live run citing SearXNG pages
-  and `HAI_RESEARCH_SEARXNG_URL` on `hai-surface.service` still to do.
-- 7d: hai-context 3337404 (`GET /v1/search`, `daily_searches` 200), hai-os
-  9e443f0; the live check through `tailscale serve` waits on 6e-2.
-- 6e-1: EvolveJarvis 213b1350; the Windows compile and the real probe wait on
-  6e-3/6e-6.
-- 6e-3 and 6e-4 need `clang`, `lld`, `llvm` and `nsis` on this box: system
-  packages, so the owner runs `sudo apt install clang lld llvm nsis` once.
-  The Rust target, `cargo-xwin` and `maturin` are user-level and installed.
+- 7a: done, hai-os bc6957d (D.100): `hai-searxng` on 127.0.0.1:18711, log
+  driver none, image pinned; hai-os gate OK (1424 passed, 13 skipped).
+- 7b: done, EvolveJarvis 59663574 + hai-os bc6957d (`keys()`); this box's
+  engine has `[tools.web_search] engine = "searxng"`, and the engine's
+  `web_search` called in-process returned SearXNG results.
+- 7c: done, hai-research a12a9a1, hai-os 7ecd946 and 79163a1
+  (`HAI_RESEARCH_SEARXNG_URL` on `hai-surface.service`). Live run with ddgs
+  disabled: 3 sources cited, all 3 from SearXNG answers.
+- 7d: hai-context 3337404, hai-os 9e443f0, cockpit hai-surface f92e435
+  (searches per friend). Live on the local door: a guest login 200 with
+  title/url/content only, no identity 401, a stranger 403, the query in no
+  journal line. Through `tailscale serve` from a second account: not yet.
+- 6e-1: EvolveJarvis 213b1350; Windows compile and real probe wait on 6e-6.
+- 6e-2: EvolveJarvis 57f37c20 (`OPENJARVIS_GUEST_DOOR`, `_GUEST_MODEL`;
+  engine `lmstudio` with the bare door host, `searxng_url = <door>/v1`; opt-in
+  pop-up and speech/gateway notices hidden). cargo 63 passed, vitest 208.
+  Gap: the Gmail read tools (`gmail_search_emails`, `gmail_get_thread`,
+  `gmail_list_unread`) are connector tools, not in `ToolRegistry`, so
+  `[tools] enabled` drops them silently: a guest can move and draft but not
+  read until a registered wrapper exists (after 6f). The live chat through a
+  door from a built app is not run.
+- 6e-3, 6e-4: wait on `sudo apt install clang lld llvm nsis` (owner). The
+  Rust target, `cargo-xwin` and `maturin` are installed.
+- 6e-5: EvolveJarvis f5216a44 (`scripts/windows/setup-guest.ps1`): parses
+  under PowerShell 7.6.7, `-Uninstall` exercised on Linux; uv from Astral's
+  pinned installer, not winget, because the app never takes uv from PATH.
+- 6e-6: checklist in the private vault, `Work/System Setup/Windows guest
+  test.md`; the stick waits on the installer.
+- 6e-7: staff guide being written (`docs/guest-guide.html`).
 - 6f: in progress (agent).
+- Gmail sign-in for staff: waits on the owner (above).
 
 **Decisions waiting on the owner (asked 2026-10-30)**
 
