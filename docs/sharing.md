@@ -68,13 +68,17 @@ A friend without HAI OS has no simple way in yet; see "Not built yet".
   spent, their requests are refused until the next day. An answer that stops
   early (cut short, or the friend left) still counts its question, estimated
   from its length, since your box did that work.
-- A friend sends one request at a time; a second one while the first is still
-  running or waiting is refused, so a burst of requests cannot slip past the
-  daily limit.
-- One answer is at most 4,096 tokens long by default (see "Settings"),
-  whatever the friend asks for, so a
-  single request cannot hold the model for long. A request larger than 4 MB is
-  refused outright.
+- A friend sends one request at a time by default; a second one while the
+  first is still running or waiting is refused, so a burst of requests cannot
+  slip past the daily limit.
+- One answer is at most 4,096 tokens long by default, whatever the friend asks
+  for, so a single request cannot hold the model for long. It is also never
+  longer than what is left of the friend's daily limit. The question itself is
+  not counted until it has been answered, so the last request of a day can
+  still go a little past the limit.
+- A request larger than 4 MB is refused outright by default.
+- These three limits are set under **limits for each friend** in the panel
+  (see "Settings").
 - Someone who is not on your list is refused, whatever their Tailscale access.
 
 ## Who goes first
@@ -92,8 +96,9 @@ means the answer in flight at that moment.
 
 ## Turning it on
 
-1. Open the **Sharing** panel, or use the **share with friends** switch in the
-   model menu in the header. Both change the same setting. A tick on the menu
+1. Open the **Sharing** panel at the bottom of the **Setup** page (scroll
+   down), or use the **share with friends** switch in the model menu in the
+   header. Both change the same setting. A tick on the menu
    entry means it is on.
 2. Tick the model you want to lend. Only the model loaded right now can be
    ticked; a friend gets an answer only while that model is the loaded one.
@@ -169,6 +174,8 @@ friend's box are in the egress record.
 | What | Where | Default |
 | --- | --- | --- |
 | On or off, policy, shared models, friends and their daily limits | `~/.config/hai/sharing.json` (`HAI_SHARING_FILE`), written by the Sharing panel | off, finish, nobody |
-| The longest answer a friend gets, in tokens | `max_tokens` in `sharing.json`, edited by hand (the panel keeps it) | 4096 |
+| The longest answer a friend gets, in tokens | **longest answer** in the panel (`max_tokens` in `sharing.json`) | 4096 |
+| The largest request a friend may send | **largest request**, in MB, in the panel (`max_body_bytes`, in bytes) | 4 MB |
+| How many requests one friend may have running or waiting | **requests at once** in the panel (`requests_per_login`) | 1 |
 | The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
 | The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | none |
