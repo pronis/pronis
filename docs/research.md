@@ -73,10 +73,12 @@ the page's summary can only come from it, a run whose presenter does not answer
 fails without saving anything, and it can reorder claims but never add or
 change one.
 
-When the avatar starts a run, its model picks the places (`where`, any of
-`web`, `code`, `docs`; all three if it does not say). The cockpit's Research
-page and the terminal default to the web. It may also send `selection`
-(`fixed` or `evidence`); a `where` it names is always read in full.
+When no place is named (the cockpit's Research page, the terminal without
+`--where`, or the avatar's model leaving `where` out), the selection decides:
+`evidence` weighs `web`, `code` and `docs` and reads only those the question
+matches, while `fixed` reads the web (the avatar: all three). The avatar may
+also send `selection` (`fixed` or `evidence`). A `where` that is named is
+always read in full.
 
 **The vault asks you first, every time.** The avatar searches it only through
 a separate tool, `research_private`. Each call puts an approval card in the
