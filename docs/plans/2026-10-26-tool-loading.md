@@ -216,7 +216,12 @@ Chunks (9j in the sharing plan), each verified before the next:
    gives an executor every staff tool under a Gmail-only token and its OpenAI
    list holds the Gmail tools and none of Drive, Calendar or Contacts, the
    same executor offers Drive after the token gains the Drive scope, and a
-   mutation (`available` always true) fails it.
+   mutation (`available` always true) fails it. Done in EvolveJarvis 9c9f27b5
+   (6 tests; `available` forced true fails 5, the executor filter removed fails
+   4; gate 10056 passed with the known failure). Gmail's three tool modules
+   share `_GmailAccountTool`. Left out: `agents/deep_research.py` and the
+   learning teacher agent build their own OpenAI lists outside the executor;
+   neither is a staff chat path.
 2. **Recompute per turn**, as chunk 1 above: `agents/orchestrator.py:361`,
    `operative.py:119`, `monitor_operative.py:244`, `native_openhands.py:308`
    read the list on each model call. Done in EvolveJarvis 302690bb (4 tests,
