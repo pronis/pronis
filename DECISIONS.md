@@ -5232,3 +5232,44 @@ that reach `:18711` are loopback routes and go there when they land).
 
 **Who:** the owner, 2026-10-30: "searxng sounds good and do make me use it too";
 Docker chosen over the venv in the same session.
+
+## D.101 — Every tool a chat may use goes to the model in full; no deferral
+
+**Context.** Staff Google tools (sharing plan, 9i and 9k) took a staff chat to
+23 tools for Nemotron 3 Nano 4B, and the owner asked that the model not drown in
+them while still knowing what it can do, built in the engine for this box and
+staff alike. `docs/plans/2026-10-26-tool-loading.md` built three things: a tool
+is offered only while its account is connected, the list is recomputed on each
+model call, and tools outside a `[tools] core` list are deferred behind
+`tool_search`, with a BM25 pre-load of the best matches for the user's message.
+Its chunk 4 rule: if deferral picks worse than connected-only, it ships off.
+
+**Decision.** Deferral ships off. Connected-only and per-call recompute stay on.
+EvolveJarvis 76162241 removes the staff app's `core` and `preload` (its test
+asserts the key is absent) and hai-os a9153a0 removes the install's
+`tool_loading` key, so no engine sets `core` and every enabled, connected tool
+goes in full. The deferral code stays in the engine, off while `core` is empty.
+
+**Evidence.** `machine/evals/tool_choice_eval.py`, 37 staff requests through
+hai-context on this box, 2026-10-31 rerun: all Google tools in full 29/37 at
+3495 prompt tokens; deferred with five core tools and preload 4, 22/37 at about
+1551. The deferred set lost most on implicit requests (2/9 against 5/9). The
+model never called `tool_search` in any case of two runs, and never searched a
+second time in the multi-step cases; hai-context's schema compaction also strips
+`tool_search`'s list after its first call.
+
+**Rejected.** Deferral on with a larger preload: the misses were requests the
+scorer could not match, which only `tool_search` could recover and the model
+never used. Exempting `tool_search` from compaction: moot while it is never
+called once. Merging tools into fewer, wider ones: left until picks degrade with
+everything in full.
+
+**Tradeoff.** Each call carries about 1900 more prompt tokens for a staff
+member with every Google account connected. A Gmail-only staff member sends
+about 1670. If a later model uses `tool_search`, setting `core` turns deferral
+back on with no code change; rerun the eval first.
+
+**Who:** the owner, 2026-10-31, asked that tool choice be measured, that the
+model pre-load from what the user says and that it "needs to be aware of some
+stuff too"; the ship-off rule was written in the plan before the run (suggested
+by Claude), and the eval decided it.

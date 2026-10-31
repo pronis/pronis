@@ -218,8 +218,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <p lang="fr">Dans l'application, ouvrez <strong>Data Sources</strong> dans le menu de gauche, puis la carte <strong>Gmail</strong>. L'hôte vous dit comment la connecter. Vous vous connectez à Google dans le navigateur de votre propre portable, et votre connexion Google y reste. Une seule connexion couvre Gmail, Drive, Agenda et Contacts&nbsp;: Google affiche une case par service, alors <strong>cochez seulement les services que l'assistant peut utiliser</strong>. Il ne peut pas atteindre les autres.</p>
 <p lang="en">During the pilot, Google asks you to sign in again every 7 days.</p>
 <p lang="fr">Pendant le projet pilote, Google vous demande de vous reconnecter tous les 7 jours.</p>
-<p lang="en">The rule for all four: the assistant may read, organise and add new things. It never sends, never deletes and never changes what is already there.</p>
-<p lang="fr">La règle pour les quatre&nbsp;: l'assistant peut lire, ranger et ajouter du neuf. Il n'envoie jamais rien, ne supprime jamais rien et ne modifie jamais ce qui existe déjà.</p>
+<p lang="en">The rule for all four: the assistant may read, organise and add new things. It never sends and never deletes. The one thing it may change is the text of a Google Doc you can edit, and every such change can be undone.</p>
+<p lang="fr">La règle pour les quatre&nbsp;: l'assistant peut lire, ranger et ajouter du neuf. Il n'envoie jamais rien et ne supprime jamais rien. La seule chose qu'il peut modifier est le texte d'un Google Doc que vous pouvez modifier, et chaque modification peut être annulée.</p>
 <h3 lang="en">Mail</h3>
 <h3 lang="fr">E-mails</h3>
 <ul class="rules" lang="en">
@@ -245,17 +245,19 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <ul class="rules" lang="en">
 <li><span class="pill yes">allowed</span><span>Search your files, list the latest ones, and read a Google Doc, Sheet or Slides file.</span></li>
 <li><span class="pill yes">allowed</span><span>Save text as a brand-new Google Doc, at the top of your Drive or in a folder that already exists.</span></li>
+<li><span class="pill yes">allowed</span><span>Add text at the end of a Google Doc you can edit, or change one exact passage in it. The passage must appear only once in the Doc, so nothing else changes. Every change can be undone from the Doc's version history (File &gt; Version history).</span></li>
 <li><span class="pill yes">allowed</span><span>Move one of your own files into a folder called <strong>Assistant bin</strong>. Nothing is deleted: you can move it back, or delete it yourself later.</span></li>
 <li><span class="pill none">never</span><span>Delete a file, or use Google's Trash.</span></li>
-<li><span class="pill none">never</span><span>Edit, rename or share a file.</span></li>
+<li><span class="pill none">never</span><span>Rename or share a file, or edit a Sheet, a Slides file or any other file that is not a Google Doc.</span></li>
 <li><span class="pill none">never</span><span>Move a file someone else owns, or a folder.</span></li>
 </ul>
 <ul class="rules" lang="fr">
 <li><span class="pill yes">permis</span><span>Chercher vos fichiers, voir les plus récents, et lire un Google Doc, Sheet ou Slides.</span></li>
 <li><span class="pill yes">permis</span><span>Enregistrer un texte comme nouveau Google Doc, à la racine de votre Drive ou dans un dossier qui existe déjà.</span></li>
+<li><span class="pill yes">permis</span><span>Ajouter du texte à la fin d'un Google Doc que vous pouvez modifier, ou y changer un passage précis. Ce passage doit n'apparaître qu'une fois dans le Doc, pour que rien d'autre ne change. Chaque modification peut être annulée depuis l'historique des versions du Doc (Fichier &gt; Historique des versions).</span></li>
 <li><span class="pill yes">permis</span><span>Déplacer un de vos propres fichiers dans un dossier nommé <strong>Assistant bin</strong>. Rien n'est supprimé&nbsp;: vous pouvez le remettre en place, ou le supprimer vous-même plus tard.</span></li>
 <li><span class="pill none">jamais</span><span>Supprimer un fichier, ou utiliser la Corbeille de Google.</span></li>
-<li><span class="pill none">jamais</span><span>Modifier, renommer ou partager un fichier.</span></li>
+<li><span class="pill none">jamais</span><span>Renommer ou partager un fichier, ou modifier un Sheet, un Slides ou tout autre fichier qui n'est pas un Google Doc.</span></li>
 <li><span class="pill none">jamais</span><span>Déplacer un fichier qui appartient à quelqu'un d'autre, ou un dossier.</span></li>
 </ul>
 <h3 lang="en">Calendar and contacts</h3>

@@ -286,6 +286,38 @@ Chunks (9j in the sharing plan), each verified before the next:
    Done when the table is in this plan with the prompt size of each set. If
    deferred with pre-load picks worse than connected only, it ships off
    (an empty `core`, no deferral) and the table says why.
+   **Done 2026-10-31: deferral ships off.** hai-os `machine/evals/tool_choice_eval.py`,
+   37 single-turn cases (16 naming their service, 9 implicit, 6 French, 6
+   needing no tool) and 3 multi-step ones for a second `tool_search`, run as
+   `evals` through hai-context on this box (Nemotron 3 Nano 4B Q4_K_XL,
+   Vulkan llama-server :18703). Every non-search tool is stubbed, so no call
+   reaches Google. The first run found `web_search` missing from every chat
+   (the registry bug fixed in EvolveJarvis cb756f47); the rerun has it.
+
+   | Set | Tools in full | Correct, first run | Correct, rerun | First-call prompt tokens (rerun) | Wall (rerun) |
+   |---|---|---|---|---|---|
+   | a. all 22 staff tools | 22 | 29/37 | not rerun (same list as c) | 3390 (first run) | |
+   | b. Gmail connected only | 10 | 17/37 | 20/37 | 1669 | 71 s |
+   | c. all Google connected | 23 | 29/37 | 29/37 | 3495 | 64 s |
+   | d. c deferred, core 5, preload 4 | 5 to 9 | 20/37 | 22/37 | 1551 (1271 to 1965) | 95 s |
+
+   By kind in the rerun, c against d: named 15/16 against 12/16, implicit
+   5/9 against 2/9, French 3/6 against 2/6, no tool 6/6 for both. The 4B
+   model never called `tool_search`, in any case of either run: a request
+   the pre-load missed went to a wrong tool or none, and the one-line list
+   in `tool_search`'s description did not bring it back. It never searched
+   twice either (3 of 3 multi-step requests), and hai-context's B2 schema
+   compaction strips `tool_search` to one line with no parameters from the
+   second call on (exchanges 7100 to 7103, 7107 to 7109, 7113 to 7115:
+   1662 to 183 characters), so a second search would have been blind. The
+   prompt saving (about 1900 tokens a call) does not pay for 7 lost picks.
+   Reverted in EvolveJarvis 76162241 (the staff app sets no `core`; its
+   test asserts the key is absent) and hai-os a9153a0 (no `tool_loading`
+   key). The mechanism stays in the engine, off by default; connected-only
+   (chunk 1) and per-call recompute (chunk 2) stay on. DECISIONS.md D.101.
+   Follow-up idea, not built: in set b the model rarely tells the user an
+   account is not connected; it reaches for a Gmail tool or answers without
+   one.
 
 Not in scope: merging tools into fewer, wider ones. Weighed on 2026-10-31
 and left until the eval shows picks degrade with the shape above.

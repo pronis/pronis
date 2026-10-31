@@ -1081,7 +1081,8 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   2026-10-31": connected-only tools, the tool list recomputed per call,
   `tool_search` with a one-line list of deferred tools and a BM25 pre-load
   reusing `tools/storage/bm25.py`, then a tool-choice eval on hai-local. Done
-  there, not here.
+  there, not here. Done 2026-10-31: chunks 1 and 2 on, deferral off after
+  the eval (D.101).
 - 9k. **Staff edit an existing Google Doc** (owner, 2026-10-31: staff may need
   to edit existing Docs, but a 4B model gets only simple tools; chosen: append
   and replace, on any Doc the user can edit, no prompt, as for 9i). The Docs
@@ -1205,6 +1206,42 @@ Chunk 9 progress (2026-10-30, night):
   knowledge, not a live run); the consent screen and the 4B model facing these
   tools are seen first in 6e-6. Staff who connected before must reconnect once
   for full Drive.
+- 9i and 9k live (2026-10-31, 09:50): the owner added his own account as a test
+  user of his Google client and signed in once through `connect.py` into a
+  throwaway engine home. Each tool ran through a real `ToolExecutor` against
+  Google. Reads passed: today's events, an event search, a contact search,
+  recent Drive files, a Drive search, unread mail. Writes passed: `gdrive_save`
+  made a Doc, `gdrive_get_document` read it, `gdrive_bin` moved it to the
+  "Assistant bin" folder, `calendar_add_event` made an event,
+  `gmail_draft` saved a draft (not sent). Docs: `gdocs_append` and
+  `gdocs_replace` both changed a fresh Doc, a second replace of a word that
+  occurs twice was refused with nothing changed, and reading it back showed the
+  appended line, the new passage and the old one gone. The owner deletes the two
+  test Docs, the event and the draft by hand. The consent screen as a staff
+  member sees it and the 4B model choosing among these tools on Windows are
+  still 6e-6.
+- 9k (2026-10-31): EvolveJarvis 4948a820 (a Sonnet agent, checked here:
+  `gdocs_append` and `gdocs_replace` in `connectors/gdrive.py` and
+  `tools/gdrive_tools.py`, both in `GUEST_TOOLS`; replace counts the passage
+  across body, headers, footers, footnotes and every tab, refuses 0 or 2+
+  matches and checks `occurrencesChanged == 1` after). 134 Python tests and
+  `cargo test --lib` 76 pass; staff guide EN and FR updated. Left for the owner
+  to decide: an empty `replace` removes the passage (allowed today); any 403
+  from Google reads as "you can view this Doc but not edit it"; `gdrive.py` is
+  past 800 lines and wants splitting by service.
+- 9j (2026-10-31): chunks 1 and 2 on (connected-only tools, the list
+  recomputed per call); chunk 3's deferral ships off after the chunk 4 eval
+  (deferred 22/37 against 29/37 in full; the 4B model never called
+  `tool_search`), reverted in EvolveJarvis 76162241 and hai-os a9153a0. Table
+  in `docs/plans/2026-10-26-tool-loading.md`, decision D.101.
+- `web_search` fix (2026-10-31): EvolveJarvis ddeb0c75 (9h) had put the
+  `web_search` registration on the page-text parser class instead of
+  `WebSearchTool`, so `serve` dropped it and no chat, on this box or for staff,
+  was offered web search from 08:18 until cb756f47. The gate's long-"known"
+  failure `test_web_search_available_without_tavily_key` was this bug; the
+  registry test now reloads the module and fails without the fix. Gate 10088
+  passed, 0 failed. The staff installer on the USB stick predates the fix, 9j
+  and 9k; `guest` stays at fa85edaf until the Windows test.
 - 9a: EvolveJarvis 6ac8fef2 (`server/long_input.py`, the call in
   `chat_completions`, `[agent] long_input_tokens = 6000`,
   `long_input_chunk_tokens = 3000`) and 3d625706 (the translate task beside
