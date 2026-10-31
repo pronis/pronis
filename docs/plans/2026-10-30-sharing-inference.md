@@ -1102,6 +1102,10 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
     canvas drawing, no new dependency; the 20 frames a second cap at rest from
     hai-surface carries over. Done when its tests pass and screenshots at the
     small (24px) and large (64px) sizes show the face in idle and thinking.
+    **Done 2026-10-31**, EvolveJarvis 8c1906c3: idle, thinking, listening and
+    speaking shot headless at both sizes, 1x and 3x. The installer rebuilt the
+    same day bundles engine 8c1906c3 (9m-1, 9m-2, 9m-3); not yet on the stick,
+    which was not mounted.
   - 9m-3. **Staff get research in chat** (owner: "staff are meant to get the
     research tools, access them through the general chat when they ask for it,
     and a deep research option in it the same way current chat interfaces do,
