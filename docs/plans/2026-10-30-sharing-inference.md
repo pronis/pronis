@@ -1091,8 +1091,8 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   `evolve` 2026-10-31 (D.102); done the same day: the injection eval's
   after-run (0 of 20 attacks ran, 4 asked) and the engine's
   `docs/user-guide/security.md` section (2108c75d). Open: `guest` moves to
-  `evolve` at the owner's Windows test; drafts get no recipient while the
-  guardrails redact addresses (owner's call).
+  `evolve` at the owner's Windows test. Drafts got no recipient while the
+  guardrails masked addresses; the staff app turns the PII scanner off (D.103).
 - 9k. **Staff edit an existing Google Doc** (owner, 2026-10-31: staff may need
   to edit existing Docs, but a 4B model gets only simple tools; chosen: append
   and replace, on any Doc the user can edit, no prompt, as for 9i). The Docs

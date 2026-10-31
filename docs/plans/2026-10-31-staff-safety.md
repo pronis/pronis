@@ -116,6 +116,6 @@ Each verified before the next; EvolveJarvis work on `evolve` in a worktree
 
 ## Not in scope
 
-Guardrails redacting email addresses from tool results (may stop "reply to
-Marie" from finding her address): checked in chunk 5's benign tasks, fixed
-only if they fail. DNS rebinding between the SSRF check and the fetch.
+DNS rebinding between the SSRF check and the fetch. (Guardrails masking email
+addresses broke two benign tasks in chunk 5; the staff app now turns the PII
+scanner off, D.103.)

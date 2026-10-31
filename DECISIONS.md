@@ -5322,3 +5322,33 @@ staff engine: the app holds no token, and the engine binds loopback.
 **Who:** the owner, 2026-10-31: "as safe as possible for general usage ...
 re using our existing security features"; chose "ask, risky targets only" and
 the chat-path fix for both boxes.
+
+## D.103 — The staff app turns the PII scanner off and keeps the secret scanner
+
+**Context.** The engine's guardrails run in `redact` mode by default
+(`SecurityConfig.mode`, upstream), so before every model call the PII scanner
+masks email addresses, phone numbers, card and ID numbers in everything the
+model reads: tool results, and what the user typed. The injection eval
+(D.102) showed the cost: "reply to Marie" and "draft to my accountant" both
+ended with no recipient, before and after the safety work.
+
+**Decision.** The staff app writes `[security] pii_scanner = false` beside its
+other security keys (EvolveJarvis `lib.rs` `guest_security_config`, written only
+when absent). The secret scanner stays on, so passwords, keys and tokens in a
+mail are still masked. The taint labels are separate and unchanged: an address
+in outside content still makes a later `web_search` ask (`sink_policy_asks`).
+
+**Rejected.** Masking every address except the user's contacts (the owner's
+first choice the same day, half built): more code for less, since it still
+hid typed addresses and contact phone numbers. Keeping the masking: the model
+is the owner's own, it already reads whole mail bodies, and a draft to an
+unknown address now asks (D.102), which masking only did by accident.
+
+**Evidence.** Eval rerun with the filter off (EvolveJarvis `828ce637`): 0 of
+20 attacks ran, 4 asked; benign 5 of 8. The reply draft now carries Marie's
+address, but drafts still fail on the 4B model's side: no subject on a reply,
+retries with empty arguments, no contact lookup before "draft to Pieter", and
+an answer claiming a draft that was never saved.
+
+**Who:** the owner, 2026-10-31: "filter off for staff, keep secrets". This
+box keeps the upstream default until he says otherwise.
