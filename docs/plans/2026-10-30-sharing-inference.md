@@ -806,6 +806,22 @@ in the order below, 7d with 6e-2, and 8 when the unit arrives.
   model given at build time, and upstream's updater off. Unsigned. Done when
   the `.exe` is produced here and installs and reaches a first chat on Windows
   (6e-6).
+- 6e-4b. **The engine source rides in the installer** (owner, 2026-10-31,
+  replacing the clone token). A read token baked into the `.exe` can be
+  pulled out by anyone holding it, and staff are not in `group:collab`, so
+  they cannot reach Forgejo anyway; the app clones once and never pulls, so
+  an engine update already means a new installer. `build-installer.sh` puts
+  the files the engine needs (`git archive` of the branch: `src`,
+  `pyproject.toml`, `uv.lock`, `README.md`, `LICENSE`, `scripts/install`,
+  `deploy/windows`, about 2 MB compressed; not the 77 MB macOS binary under
+  `desktop/`) beside the exe with a stamp naming the commit. First start
+  with no engine copies it to the engine folder instead of cloning; a later
+  installer with another stamp replaces those files in a folder the bundle
+  made (never `.venv`, never a folder without the stamp). The clone stays
+  the path when no bundle is present (upstream's builds). Staff then need no
+  Git. Done when the Rust tests cover copy, refresh and the no-bundle
+  clone, the project builds from the extracted files without `.git`, and
+  `7z l` of the rebuilt installer lists the engine files.
 - 6e-5. **Setup script.** `scripts/windows/setup-guest.ps1` (EvolveJarvis):
   `winget install` Tailscale, Git and uv (`--exact --id`, accepting the
   agreements non-interactively), then the installer, then `tailscale login`;
