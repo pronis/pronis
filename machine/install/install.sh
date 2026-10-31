@@ -628,6 +628,17 @@ else
   note "  sudo tailscale set --operator=\$USER   then re-run this installer"
 fi
 
+# The services start at boot with nobody logged in (linger), but logind suspends a
+# laptop whose lid is closed about 25 s after boot, plugged in or not, and a
+# suspended box drops off the tailnet. Ignore the lid only on mains power, so a
+# closed laptop on battery in a bag still sleeps instead of running hot.
+if [ -e /proc/acpi/button/lid ] \
+   && ! systemd-analyze cat-config systemd/logind.conf 2>/dev/null \
+        | grep -q '^HandleLidSwitchExternalPower=ignore'; then
+  note "WARNING: a closed lid suspends this laptop even when plugged in; the box then serves nobody."
+  note "  { echo '[Login]'; echo HandleLidSwitchExternalPower=ignore; } | sudo install -D -m644 /dev/stdin /etc/systemd/logind.conf.d/90-hai-lid.conf && sudo systemctl reload systemd-logind"
+fi
+
 # SearXNG, the one search backend of the owner's engine, hai-research and the
 # guest door (D.100): the official image in Docker, loopback only. The pin is
 # the one place the version lives; bump it here and a re-run recreates the

@@ -199,6 +199,16 @@ work, and only this line is missing.
 Switch sharing off and every request from a friend is refused at once; the
 list of friends is kept for the next time.
 
+Friends are served only while your box is awake. HAI OS starts at boot, so the
+box serves from the login screen with nobody signed in; but a laptop whose lid
+is closed goes to sleep about 25 seconds after booting, even when it is plugged
+in, and a sleeping box is off the tailnet. To keep serving with the lid closed,
+tell the system to ignore the lid while on mains power (on battery it still
+sleeps, so a closed laptop in a bag does not run hot). The installer prints
+this command when the setting is missing; it needs an administrator:
+
+    { echo '[Login]'; echo HandleLidSwitchExternalPower=ignore; } | sudo install -D -m644 /dev/stdin /etc/systemd/logind.conf.d/90-hai-lid.conf && sudo systemctl reload systemd-logind
+
 ## Using a friend's model
 
 First tell your box where the friend's box is. Your friend's Sharing panel
