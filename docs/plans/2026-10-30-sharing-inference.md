@@ -1003,6 +1003,14 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
 
 Chunk 9 progress (2026-10-30, night):
 
+- 9g (2026-10-31): hai-research e8a78f4. `synth.SELECTIONS` (`fixed`, `evidence`;
+  `Selection(places, stop)`), env `HAI_RESEARCH_SELECTION`, `ask --selection`, tool
+  param `selection`; floor 2.0 and strong bar 18.0 calibrated offline on 22 questions
+  (0 false web skips among 15 general ones). 400 tests pass, mutation caught. Not
+  done: hai-surface forwards neither `selection` nor "where was not named" (the tool
+  always sends `where`), so through the avatar `evidence` only stops early; the live
+  model-call count per selection is still to run; `./.conductor-check` fails on a
+  stale `uv.lock` before this change.
 - 9a: EvolveJarvis 6ac8fef2 (`server/long_input.py`, the call in
   `chat_completions`, `[agent] long_input_tokens = 6000`,
   `long_input_chunk_tokens = 3000`) and 3d625706 (the translate task beside
