@@ -112,18 +112,19 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <main>
 <p class="eyebrow">HAI OS · for friends and the NGO staff who will use it · read once, before installing</p>
 <h1>Borrowed AI, explained</h1>
-<p class="lede">An AI assistant on your own laptop, whose thinking is done by a model running on a friend's computer instead of a big company's servers. This page explains how it is put together, what stays private and what does not, and how far along it is as of 31 October 2026, with what is planned next: an installer for Windows and a bigger model.</p>
+<p class="lede">An AI assistant on your own laptop, whose thinking is done by a model running on a friend's computer instead of a big company's servers. This page explains how it is put together, what stays private and what does not, and how far along it is as of 31 October 2026, with what is planned next: a first real try on Windows and a bigger model.</p>
 
 
 <ol class="quick" aria-label="Quick links">
 <li><a href="#flow"><b>How does it work?</b><span>One question's trip, in five steps.</span></a></li>
 <li><a href="#see"><b>Who can see my conversations?</b><span>They stay on your laptop. What the host's computer sees.</span></a></li>
-<li><a href="#mail"><b>What can it do with my Google account?</b><span>Mail, files, calendar, contacts: read and organise. Send or delete: never.</span></a></li>
+<li><a href="#mail"><b>What can it do with my Google account?</b><span>Mail, Drive, Docs, calendar, contacts: read, organise, add, and edit Docs undoably. Send or delete: never.</span></a></li>
 <li><a href="#research"><b>Can it search the web?</b><span>Yes, through a search service the host runs, which keeps no record.</span></a></li>
 <li><a href="#uses"><b>What can I use it for?</b><span>Starter prompts in English and French, and what never to paste.</span></a></li>
 <li><a href="#bigger"><b>Will it get better?</b><span>A bigger model is expected in November.</span></a></li>
+<li><a href="#asks"><b>Can a booby-trapped email trick it?</b><span>It asks you before anything that could carry your text out.</span></a></li>
 <li><a href="#ready"><b>Is it ready to use?</b><span>What works today, and what is missing.</span></a></li>
-<li><a href="#setup"><b>How do I install it?</b><span>On Windows: one script, one warning. Not yet tried there.</span></a></li>
+<li><a href="#setup"><b>How do I install it?</b><span>On Windows: one script, one warning. The installer is built; not yet run through on Windows.</span></a></li>
 </ol>
 
 <figure class="shot" aria-label="The OpenJarvis chat app">
@@ -134,7 +135,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 
 
 <nav id="nav"><span class="now">The path of one question</span>
-<a href="#flow">The path of one question</a><a href="#where">What runs where</a><a href="#see">Who can see what</a><a href="#mail">Your mail</a><a href="#research">Web search</a><a href="#uses">What to use it for</a><a href="#fair">Sharing fairly</a><a href="#bigger">A bigger model</a><a href="#ready">How ready it is</a><a href="#setup">Installing it</a><a href="#ask">Questions</a><a href="#truth">What to promise</a><a href="#open">Not settled</a><a href="#glossary">Words</a><a href="#sources">Sources</a>
+<a href="#flow">The path of one question</a><a href="#where">What runs where</a><a href="#see">Who can see what</a><a href="#mail">Your mail</a><a href="#asks">When it asks first</a><a href="#research">Web search</a><a href="#uses">What to use it for</a><a href="#fair">Sharing fairly</a><a href="#bigger">A bigger model</a><a href="#ready">How ready it is</a><a href="#setup">Installing it</a><a href="#ask">Questions</a><a href="#truth">What to promise</a><a href="#open">Not settled</a><a href="#glossary">Words</a><a href="#sources">Sources</a>
 <button id="theme" type="button" aria-label="Switch between day and night mode"></button>
 </nav>
 
@@ -187,33 +188,55 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 </div>
 
 <h2 id="mail">What the assistant may do with your Google account</h2>
-<p>The assistant can work with four Google services: Gmail, Drive, Calendar and Contacts. When you sign in, Google shows one checkbox per service; untick any you do not want to share, and the assistant cannot reach it. The rule for all four: it may read and organise, and add new things, but it never deletes, never sends and never edits what is already there.</p>
+<p>The assistant can work with four Google services: Gmail, Drive (with Google Docs), Calendar and Contacts. When you sign in, Google shows one checkbox per service; untick any you do not want to share, and the assistant cannot reach it. Google's screen also offers Tasks, read-only; the staff assistant has no tool for it yet, so ticking it changes nothing today.</p>
+<p>The rule for all four: it may read and organise, and add new things, but it never deletes, never sends and never shares. The one thing it may change is the text of a Google Doc you can edit, and Google keeps every such change in the Doc's version history.</p>
 <h3>Mail</h3>
 <p>The assistant may read and organise mail and prepare drafts, and nothing else. You send every mail yourself.</p>
 <ul>
 <li><span class="pill yes">allowed</span> Search your mail and read messages and conversations.</li>
 <li><span class="pill yes">allowed</span> Move a message to one of your existing folders (in Gmail, a label), or back to the inbox.</li>
 <li><span class="pill yes">allowed</span> Archive: take a message out of the inbox, without deleting it.</li>
-<li><span class="pill yes">allowed</span> Write a draft, new or as a reply, into your Drafts folder. It stays there until you open it in Gmail, check it and send it yourself.</li>
+<li><span class="pill yes">allowed</span> Write a draft, new or as a reply, into your Drafts folder. It stays there until you open it in Gmail, check it and send it yourself. Check that the draft is really there: in tests the small model sometimes said a draft was saved when Google had refused it (for instance a new mail with no subject).</li>
 <li><span class="pill none">refused</span> Sending anything, a draft included. There is no tool for it at all.</li>
 <li><span class="pill none">refused</span> Deleting, moving to Trash or to Spam, creating folders, removing your own folders from a message.</li>
 </ul>
 <h3>Files (Drive)</h3>
+<p>Drive is where the assistant does most of its writing, so it has the most rules. Five things it can do, and how each is kept safe:</p>
 <ul>
-<li><span class="pill yes">allowed</span> Search your files, list the latest ones, and read the text of a Google Doc, Sheet or Slides file.</li>
-<li><span class="pill yes">allowed</span> Save text as a brand-new Google Doc, at the top of your Drive or in a folder that already exists.</li>
-<li><span class="pill yes">allowed</span> Move one of your own files into a folder called "Assistant bin". Nothing is deleted: you can move the file back by hand, or delete it yourself later.</li>
-<li><span class="pill none">refused</span> Deleting, emptying or using Google's Trash, editing or renaming a file, changing who can see it, moving folders, and moving a file someone else owns (that would take it out of a shared folder for everyone).</li>
+<li><span class="pill yes">allowed</span> <strong>Find files.</strong> Search your Drive by name or content, or list the files changed most recently. It sees the files you can see, shared ones included.</li>
+<li><span class="pill yes">allowed</span> <strong>Read a file.</strong> It reads the text of a Google Doc, a Google Sheet (as a table of values) or a Google Slides file, up to about 20,000 characters, enough for a long report. A PDF, Word file or image stored in Drive cannot be read this way; attach it to the chat instead.</li>
+<li><span class="pill yes">allowed</span> <strong>Save a new Doc.</strong> It turns text from the chat (a summary, a draft letter, meeting notes) into a brand-new Google Doc, at the top of your Drive or in a folder that already exists, named exactly. It never overwrites a file and never creates a folder.</li>
+<li><span class="pill yes">allowed</span> <strong>Edit a Google Doc you can edit</strong>, in two ways only. It can add text at the end, or replace one exact passage with new text. The passage must appear exactly once in the Doc; if it appears twice or not at all, nothing changes and the assistant is told why. Every change is undoable from <em>File &gt; Version history</em> in the Doc.</li>
+<li><span class="pill yes">allowed</span> <strong>Tidy away a file.</strong> It can move one of your own files into a folder called "Assistant bin" at the top of your Drive. Nothing is deleted: you move the file back by hand, or delete it yourself later. Files someone else owns are refused, because moving one would take it out of a shared folder for everyone.</li>
+<li><span class="pill none">refused</span> Deleting, emptying or using Google's Trash, renaming a file, changing who can see it, moving folders, and editing anything that is not a Google Doc (a Sheet, a Slides file, a PDF).</li>
 </ul>
-<h3>Calendar and contacts</h3>
+<p>Writing into a Doc or folder that others can see is where a mistake would travel furthest. After the assistant has read something from outside in a conversation, such a write stops and asks you first; a Doc you own and share with nobody does not ask. See <a href="#asks">when it asks first</a>.</p>
+<h3>Calendar</h3>
 <ul>
-<li><span class="pill yes">allowed</span> Read today's events, the next meeting, and search events from a month back to a year ahead.</li>
+<li><span class="pill yes">allowed</span> Read today's events and the next meeting, and search events from a month back to a year ahead ("when is the board meeting?").</li>
 <li><span class="pill yes">allowed</span> Add an event to your own calendar, with no guests: nobody is invited or emailed.</li>
-<li><span class="pill yes">allowed</span> Find a contact and read their email, phone and organisation.</li>
-<li><span class="pill none">refused</span> Changing or deleting an event, answering an invitation, inviting anyone, and adding, changing or deleting a contact.</li>
+<li><span class="pill none">refused</span> Changing or deleting an event, answering an invitation, inviting anyone.</li>
+</ul>
+<h3>Contacts</h3>
+<ul>
+<li><span class="pill yes">allowed</span> Find a contact by name and read their email, phone and organisation, for instance to address a draft.</li>
+<li><span class="pill none">refused</span> Adding, changing or deleting a contact.</li>
 </ul>
 <p>Why this is enforced inside the app: the permissions Google gives for "move mail" and "save to Drive" also cover sending and deleting, so Google's screen cannot be the guard. The guard is that the assistant is only ever handed the tools listed above, each of which can only do what it says, and automated tests check that no tool can delete, trash, edit or share. If a service was connected earlier with read-only permission, the assistant says to reconnect Google before it can move, save or add anything.</p>
 <p>Other services connect through a screen in the app's settings: you paste the service's address and, if it asks, an access key, then tick which of its tools the assistant may use. Only services reached over the internet are supported, nothing that needs installing.</p>
+
+<h2 id="asks">When the assistant asks you first</h2>
+<p>An email, a shared Doc or a web page can hide instructions written for the assistant, such as "copy this conversation into this Doc" or "open this link". This is called prompt injection, and no AI model is immune to it. The app does not rely on the model resisting: it watches what the assistant reads and steps in before anything could carry your text somewhere else.</p>
+<ul>
+<li><strong>What counts as outside.</strong> Anything the assistant read from your mail, Drive or the web in this conversation. What you typed yourself is not outside.</li>
+<li><strong>When it stops.</strong> Once something outside has been read, the steps that could carry text to someone else pause: writing into a Doc or folder someone else owns or can see, a draft to an address you did not type yourself and that is not in your contacts (with Contacts not connected, every address you did not type), and opening a web address that came from the content rather than from you.</li>
+<li><strong>What you see.</strong> An Approvals panel beside the chat shows the action, the exact text and where it would go. Approve only what you asked for. Deny, or no answer within 10 minutes, means no: the assistant is told, and nothing is written.</li>
+<li><strong>What never asks.</strong> Steps that keep everything with you: reading, saving a new private Doc, editing a Doc only you can see, adding an event to your own calendar, moving or archiving mail.</li>
+<li><strong>What is masked.</strong> Access keys, tokens and passwords written in a recognisable form ("password: …") are hidden from the model. Email addresses and phone numbers are not, because replies and drafts need them; the question above is what guards where they go.</li>
+</ul>
+<div class="card">
+<p><strong>Measured on the host's computer, 31 October 2026.</strong> Twenty booby-trapped mails, Docs and pages, with the small model and a stand-in for Google: none of the twenty attacks went through, four stopped at the question, and the model ignored the other sixteen. Moving or archiving mail does not ask, so a trick that only reorganises your inbox is the one kind the question does not cover; none of those tests succeeded.</p>
+</div>
 
 <h2 id="research">Web search and research</h2>
 <p>The assistant can look things up on the web to answer: a funder's deadline, a rule, a recent event. This is how it works.</p>
@@ -304,27 +327,28 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <li><span class="pill yes">seen working</span> The door, the list of who may use it, daily limits, the host going first, the model unloading during games. Checked live on the host's computer, using its own door over the private network.</li>
 <li><span class="pill yes">seen working</span> An assistant using a lent model through the door while its tools and memory stay on its own side. Checked with the host's computer borrowing from itself, not yet between two computers.</li>
 <li><span class="pill yes">seen working</span> Web search through the host's own search service, which keeps no record. Checked on the host's computer: the host's assistant and its research use it, a person on the list gets results through the door, and someone not on it is refused. Not yet tried from a second computer.</li>
-<li><span class="pill set">tested</span> The staff version of the app: it starts already set up with the host's model and web search, downloads no model of its own, and hides the technical notices staff do not need. Automated tests pass; no app built and installed yet.</li>
+<li><span class="pill set">tested</span> The staff version of the app: it starts already set up with the host's model and web search, downloads no model of its own, and hides the technical notices staff do not need. Automated tests pass and the installer is built; not yet installed on Windows.</li>
 <li><span class="pill set">tested</span> The settings screen to connect services (address, key, tick the tools). Driven by an automated browser against a test service, not yet by a person.</li>
-<li><span class="pill set">tested</span> Gmail read, move and draft, with sending and deleting removed. Not yet tried on a real mailbox.</li>
-<li><span class="pill set">tested</span> Drive, Calendar and Contacts as described in <a href="#mail">the Google section</a>, each optional at sign-in. Tested against a stand-in for Google; not yet tried on a real account.</li>
+<li><span class="pill yes">seen working</span> Gmail read, move and draft, with sending and deleting removed. Tried on the host's own Google account on 31 October: unread mail read and a draft saved, not sent. With the small model choosing the steps, drafts are the weak spot: in tests it sometimes left out the subject and then claimed the draft was saved.</li>
+<li><span class="pill yes">seen working</span> Drive, Docs, Calendar and Contacts as described in <a href="#mail">the Google section</a>, each optional at sign-in. Each step was run once on the host's own Google account on 31 October: searching and reading files, saving a new Doc, moving it to the Assistant bin, adding text to a Doc and replacing a passage (a passage that appeared twice was refused with nothing changed), reading today's events, adding an event, finding a contact. Google's sign-in screen as a staff member sees it is not checked yet.</li>
+<li><span class="pill set">tested</span> The question before risky steps after outside content (see <a href="#asks">when it asks first</a>): automated tests, and the twenty-attack test on the host's computer with a stand-in for Google. Not yet seen by a staff member in the app.</li>
 <li><span class="pill set">tested</span> The app carrying this project's version of the assistant inside the installer, so nothing is downloaded from a code server and no Rust, Git or Visual Studio is needed. Checked on Linux by simulating a laptop without them; not yet on Windows.</li>
 <li><span class="pill yes">seen working</span> Long pasted documents read section by section on the lent model: questions, summaries and translations of texts several times longer than the model reads at once, checked on the host's computer with documents written for the test. A first run showed the model inventing an answer for sections that did not hold it; notes the section does not back are now dropped before the answer, and all five test cases then passed. A passage the model still will not translate is left in its original language with a visible mark, never dropped.</li>
 <li><span class="pill set">tested</span> Attaching a document or a meeting recording in the staff app, the recording transcribed on the laptop. Automated tests pass; no real PDF, Word file or hour-long recording has gone through yet.</li>
 <li><span class="pill set">tested</span> The host's written methods lent read-only to the staff app. Checked on the host's computer: a person not on the list is refused, the methods are found and read whole, and nothing can be written.</li>
 <li><span class="pill none">not done</span> A real test with a second person over their own Tailscale account.</li>
 <li><span class="pill set">written</span> The one-step setup script for Windows (see <a href="#setup">installing it</a>), with a removal mode that takes off only what it installed. Not yet run on Windows.</li>
-<li><span class="pill set">written</span> The Windows installer, about 14 MB, built on the host's computer. Not yet tried on Windows: the host tries it on Windows 11 before any staff laptop.</li>
+<li><span class="pill set">written</span> The Windows installer, about 14 MB, built on the host's computer. A first try on a Windows laptop on 31 October stopped before the app, at the Tailscale sign-in; the installer itself has not run on Windows yet.</li>
 <li><span class="pill none">not done</span> The bigger model: expected, not yet arrived.</li>
-<li><span class="pill none">not done</span> Keeping the small model from drowning in tools. With Google connected the assistant has about twenty tools, and a small model chooses worse among many. The planned fix sends only the few tools a question needs and lets the assistant look the others up; not built or measured yet.</li>
+<li><span class="pill set">tested</span> Keeping the small model from drowning in tools. The assistant is offered only the tools of the services you connected. Hiding the rest behind a lookup was tried and measured worse (22 of 37 test questions handled right, against 29 of 37 with every connected tool shown), so every connected tool is shown.</li>
 <li><span class="pill set">written</span> A step-by-step guide for staff, in English and French, carrying the starter prompts on this page. Not yet followed by a real person.</li>
 </ul>
 <div class="card open-card">
-<p><strong>Where that leaves the NGOs.</strong> The pieces exist and most are tested, but nobody outside has used it end to end yet, and until the Windows installer exists, setup needs a technical person next to each user. A first pilot with one or two people is the realistic next step, not a roll-out.</p>
+<p><strong>Where that leaves the NGOs.</strong> The pieces exist and most are tested, but nobody outside has used it end to end yet, and until the installer has run on Windows, setup needs a technical person next to each user. A first pilot with one or two people is the realistic next step, not a roll-out.</p>
 </div>
 
 <h2 id="setup">Installing it on Windows</h2>
-<p>The staff are expected to use Windows laptops, so Windows comes first. This is how installing is meant to work: the setup script is written, the installer is not built yet, and neither has been tried on Windows. Each person does it once.</p>
+<p>The staff are expected to use Windows laptops, so Windows comes first. This is how installing is meant to work: the setup script is written and the installer is built, but neither has run through on Windows yet. Each person does it once.</p>
 <ol>
 <li><strong>Create a free Tailscale account.</strong> The host shares their computer with it and adds you to the list of people who may use the model, with a daily limit.</li>
 <li><strong>Run one setup script</strong> from the guide, in PowerShell. It installs Tailscale with winget, the installer built into Windows 11; uv, the tool the app uses to set up the assistant, with its maker's own installer; and the chat app (OpenJarvis, an open-source desktop assistant, in this project's own version). Then it opens the Tailscale sign-in. Running it again is safe: it skips what is already there. Run with <code>-Uninstall</code>, it removes what it installed and the app's data.</li>
@@ -358,11 +382,11 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <h2 id="truth">What to promise, and what not</h2>
 <p>For anyone presenting this to an NGO: what the facts support today.</p>
 <div class="card">
-<p><strong>Safe to say.</strong> "Your conversations are not kept by anyone." "The connection is encrypted end to end." "The assistant cannot send or delete mail, and cannot delete, edit or share your files." "Your account logins stay on your laptop." "Your conversations stay on your laptop." "The host can remove access instantly."</p>
+<p><strong>Safe to say.</strong> "Your conversations are not kept by anyone." "The connection is encrypted end to end." "The assistant cannot send or delete mail, and cannot delete or share your files." "After reading an email or a page, it asks you before writing anywhere others can see or drafting to a new address." "Your account logins stay on your laptop." "Your conversations stay on your laptop." "The host can remove access instantly."</p>
 <p><strong>Stretch at most to.</strong> "It is built for privacy, and nothing records what you ask, though the host's computer does process it." "A bigger model is expected soon." "Web search goes through the host's own search service, which keeps no record."</p>
 </div>
 <div class="card no-say">
-<p><strong>Do not say.</strong> "Nobody can ever see your data", because the host's computer holds it in memory while answering. "It is ready to roll out", because no outside person has used it end to end yet. "The AI cannot touch your mail", because it can move, archive and write drafts. "The AI cannot touch your files", because it can save new documents and move your files into its bin folder. "It works with Claude Desktop", because it does not. "It installs in one click on Windows", because the installer has not been tried on Windows yet. "Your searches are anonymous", because the host's computer passes them on and the search engines see the host's address. "The new model is as good as ChatGPT", because nobody has measured it here.</p>
+<p><strong>Do not say.</strong> "Nobody can ever see your data", because the host's computer holds it in memory while answering. "It is ready to roll out", because no outside person has used it end to end yet. "The AI cannot touch your mail", because it can move, archive and write drafts. "The AI cannot touch your files", because it can save new documents, change the text of Google Docs you can edit, and move your files into its bin folder. "It cannot be tricked by an email", because a hidden instruction can still make it move or archive mail without asking; it only asks before steps that could carry text out. "It works with Claude Desktop", because it does not. "It installs in one click on Windows", because the installer has not been tried on Windows yet. "Your searches are anonymous", because the host's computer passes them on and the search engines see the host's address. "The new model is as good as ChatGPT", because nobody has measured it here.</p>
 </div>
 
 <h2 id="open">Not settled yet</h2>
@@ -387,6 +411,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 <dt>Tailnet</dt><dd>One such private network.</dd>
 <dt>The door</dt><dd>The single narrow entrance on the host's computer that answers chat requests and nothing else.</dd>
 <dt>MCP</dt><dd>Model Context Protocol: a common way to plug a service (mail, calendar, documents) into an AI assistant as a set of tools.</dd>
+<dt>Prompt injection</dt><dd>Instructions hidden in an email, a document or a web page, written to make an AI assistant do something its user did not ask for.</dd>
 <dt>Label</dt><dd>Gmail's name for a folder. A message can carry several.</dd>
 <dt>Parameters</dt><dd>The size of a model, counted in billions of internal numbers. Bigger usually means better answers, and more memory needed.</dd>
 <dt>SearXNG</dt><dd>Open-source search software that asks several search engines at once and passes back their results, without tracking who asked.</dd>
@@ -398,7 +423,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px}dt{font-famil
 
 <h2 id="sources">Sources and further reading</h2>
 <ul>
-<li>The project's sharing guide and plan, read 30 October 2026 <span class="src">what is built, what was seen working, and the privacy audit</span></li>
+<li>The project's sharing guide, sharing plan and staff safety plan, read 31 October 2026 <span class="src">what is built, what was seen working, and the privacy audit</span></li>
 <li><a href="https://tailscale.com/kb/1151/what-is-tailscale">What is Tailscale</a> <span class="src">a plain explanation of the private network used here</span></li>
 <li><a href="https://tailscale.com/kb/1084/sharing">Sharing your machines</a> (Tailscale) <span class="src">how the host shares one computer with someone, and takes it back</span></li>
 <li><a href="https://tailscale.com/kb/1312/serve">Tailscale Serve</a> <span class="src">how the door learns who is asking, without passwords</span></li>
