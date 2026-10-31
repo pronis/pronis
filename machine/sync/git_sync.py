@@ -45,6 +45,7 @@ Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -68,6 +69,11 @@ from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 #: skipped rather than guessed at — a checkout with only a GitHub `origin` is
 #: somebody else's repository that happens to live here.
 REMOTE = "forgejo"
+
+#: Held under the root's `.git` for a whole pass, and by install.sh for its
+#: repositories step: two fetches into one checkout at once fail with
+#: `cannot lock ref` (2026-10-31, an install run during a timer pass).
+LOCK = "hai-git-sync.lock"
 
 
 def pushes(repo: Path) -> bool:
@@ -718,6 +724,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--restart-only", action="store_true",
                         help="only restart the units whose code changed (install.sh's last step)")
     args = parser.parse_args(argv)
+
+    if not args.dry_run and not args.restart_only:
+        # Kept open for the whole pass; the kernel drops the lock when the process ends.
+        held = open(args.root / ".git" / LOCK, "w")
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("an install is updating the checkouts; this tick is skipped", flush=True)
+            return 0
 
     reports: list[str] = []
     synced = False

@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -381,6 +382,37 @@ def test_dry_run_never_calls_notify_even_when_dirty_and_behind(pair, monkeypatch
 
     assert git_sync.main(["--root", str(clone), "--dry-run"]) == 0
     assert calls == []
+
+
+def test_a_pass_waits_out_an_install_holding_the_checkouts(pair, monkeypatch):
+    """install.sh fetches the same checkouts; two fetches at once fail with
+    `cannot lock ref`, so whoever holds the lock goes alone and the timer
+    simply catches up on its next tick."""
+    server, clone = pair
+    other = server.parent / "other"
+    run(server.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "config", "user.email", "t@example.invalid")
+    run(other, "config", "user.name", "Test")
+    commit(other, "two\n", "two")
+    run(other, "push", "--quiet", "origin", "main")
+    before = run(clone, "rev-parse", "HEAD")
+    monkeypatch.setattr(git_sync.notify, "notice", lambda *a, **kw: None)
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+
+    holder = subprocess.Popen(["flock", "-o", str(clone / ".git" / git_sync.LOCK), "sleep", "30"])
+    try:
+        for _ in range(50):  # flock(1) creates the file only once it runs
+            if (clone / ".git" / git_sync.LOCK).exists():
+                break
+            time.sleep(0.1)
+        time.sleep(0.2)
+        assert git_sync.main(["--root", str(clone)]) == 0
+        assert run(clone, "rev-parse", "HEAD") == before
+    finally:
+        holder.kill()
+        holder.wait()
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert run(clone, "rev-parse", "HEAD") != before
 
 
 def test_the_real_composition_is_discovered(tmp_path):
