@@ -1035,6 +1035,44 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   rule fails them, the Rust test of the guest config sees the key, the
   web-search doc names the setting, and one live query on this box (not
   through the guest door) shows pages read and kept.
+- 9i. **Staff Google tools, safe by design** (owner, 2026-10-31: Calendar,
+  Contacts and Drive work for staff like Gmail, no approval prompt, the tools
+  themselves unable to do harm; Drive saves and moves to a bin folder, never
+  deletes; full Drive permission with deletion blocked in code; Calendar reads
+  and adds events, Contacts reads). EvolveJarvis, branch `evolve`:
+  - `connectors/oauth.py`: `GOOGLE_DRIVE_SCOPE` becomes
+    `https://www.googleapis.com/auth/drive`. `GDriveConnector.is_connected`
+    accepts `drive` or `drive.readonly` (as Gmail accepts `gmail.readonly`); a
+    write on a `drive.readonly` token answers "Reconnect Google Drive to allow
+    saving" without calling Google.
+  - Read tools: the specs `connectors/gdrive.py`, `gcalendar.py` and
+    `gcontacts.py` already declare in `mcp_tools()` (`gdrive_search_files`,
+    `gdrive_get_document`, `gdrive_list_recent`, `calendar_get_events_today`,
+    `calendar_search_events`, `calendar_next_meeting`, `contacts_find`,
+    `contacts_get_info`) get executors under `tools/`, the way
+    `tools/gmail_read.py` gives Gmail's specs one, reusing the connectors' API
+    helpers; output is cut so a 4B model can take it in (a document at 20,000
+    characters, a list at 25 items).
+  - Writes, each a connector method that refuses in code what it must not do,
+    with a tool like `tools/gmail_move.py`: `gdrive_save` creates a new Google
+    Doc from plain text (name, text, optional existing folder by name) and never
+    edits or overwrites a file; `gdrive_bin` moves one file into the bin folder
+    (`[tools.gdrive] bin_folder`, default "Assistant bin", at the Drive root,
+    created when absent and the only folder the tools create), removing its
+    other parents, refusing folders, never calling `files.delete` or setting
+    `trashed`; `calendar_add_event` adds an event to the primary calendar
+    (title, start, end, optional description and location) with no attendees,
+    since attendees would send invitations, and never changes or deletes one.
+  - `frontend/src-tauri/src/lib.rs` `GUEST_TOOLS` gains the eleven tools, with
+    its Rust test.
+  - `docs/user-guide/channels-and-connectors.md` says per service what the
+    assistant can and cannot do, as the Gmail section does.
+  Done when unit tests with a fake Google API cover each tool, one test runs
+  every write and asserts no request deletes or trashes anything (a mutation
+  that deletes fails it), the full gate is not below 9968 passed, ruff and
+  `cargo test --lib` are clean, and the installer is rebuilt. Not live-checked
+  here (no staff Google account on this box): the Windows test (6e-6) is the
+  first real call. Risk to watch there: eighteen tools may crowd a 4B model.
 
 Chunk 9 progress (2026-10-30, night):
 
