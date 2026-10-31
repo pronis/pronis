@@ -1,9 +1,10 @@
 # Loading tools on demand, and where external connectors come from
 
-Status: proposed, not agreed. Nothing here is built. Written 2026-10-26 after
-D.98, when the owner asked whether the agent sees a short tool list with
-details on demand, and how Composio or Ingram Cloud would fit once MCP
-servers are added.
+Status: chunks 1 and 2 agreed on 2026-10-31, reshaped below under "Agreed
+2026-10-31"; the connector choice (chunks 3 and 4) is still open. Nothing here is
+built. Written 2026-10-26 after D.98, when the owner asked whether the agent
+sees a short tool list with details on demand, and how Composio or Ingram
+Cloud would fit once MCP servers are added.
 
 ## The problem
 
@@ -161,3 +162,75 @@ pair like Composio's.
 4. **The gate sees through wrappers** (only if the connector is Composio or
    Ingram Cloud). Done when a test shows an `ask` or `MULTI_EXECUTE` call that
    carries a sending action raises the same card as a direct send.
+
+## Agreed 2026-10-31: chunks 1 and 2, before any connector
+
+Why now: chunk 9i of `2026-10-30-sharing-inference.md` gave NGO staff eleven
+Google tools, so a staff chat offers about 22 tools to Nemotron 3 Nano 4B,
+and this box's own engine grows the same way. The owner asked that the
+model not drown in tools, agreed to offering a tool only while its account
+is connected and to measuring tool choice, and added two conditions: the
+model must still know what else it can do (a keyword list alone is not
+enough), and the work stays in the engine, shared by this box and the staff
+app, not custom code for one of them.
+
+What changes from the shape above:
+
+- **Connected only.** A tool whose account is not connected is not built at
+  all, so it is neither sent nor listed. The tools already know: each Google
+  tool holds its connector, and `is_connected()` reads the granted scopes
+  (EvolveJarvis e278dba4). Seam: `BaseTool` gains `available() -> bool`,
+  default `True`; `system/orchestrator.py` `_build_tools` drops a tool that
+  answers `False`. Checked per run, so connecting an account mid-session
+  takes effect on the next message.
+- **Pre-loading by plain code, with the same scorer as `tool_search`.**
+  Before each run the engine scores every deferred tool's name and
+  description against the user's message and the last few turns, and sends
+  the best matches in full from the first call. A message saying "calendar
+  today" gets the calendar tools with no round trip, as the owner asked, but
+  from the tools' own descriptions rather than a hand-kept keyword list, so
+  a new tool needs no new keywords. The scorer is the engine's existing BM25
+  (`tools/storage/bm25.py`, in memory, Rust), not a new one.
+- **Awareness.** Every deferred tool not pre-loaded is still listed by name
+  and one line, built by `tools/_stubs.py` `build_tool_descriptions` (the
+  engine's one place that describes tools in text), and `tool_search` loads
+  any of them. A phrasing the scorer misses ("am I free Thursday?") still
+  reaches the calendar through the list.
+- **Settings, not constants.** `[tools] core` (sent in full every turn;
+  default: the tools the guest app enables that are not account-bound) and
+  `[tools] preload` (how many tools the scorer may pre-load; 0 turns it off,
+  default 4). Both go in `machine/install/engine_config.py` `keys()` so the
+  other box gets them, and the staff app's guest config sets them in
+  `frontend/src-tauri/src/lib.rs` beside `GUEST_TOOLS`.
+
+Chunks (9j in the sharing plan), each verified before the next:
+
+1. **Connected only.** `tools/_stubs.py` (`available`), `system/orchestrator.py`
+   (`_build_tools`), `tools/_google.py` and the Gmail tools (`available`
+   returns the connector's `is_connected()`). Done when a test builds the
+   staff tool list from a Gmail-only token and gets the Gmail tools and none
+   of Drive, Calendar or Contacts, and a mutation (`available` always true)
+   fails it.
+2. **Recompute per turn**, as chunk 1 above: `agents/orchestrator.py:361`,
+   `operative.py:119`, `monitor_operative.py:244`, `native_openhands.py:308`
+   read the list on each model call. Done as written above.
+3. **`tool_search`, the deferred list and the pre-load.** A new
+   `tools/tool_search.py`, the scorer wrapper reusing `BM25Memory`, the two
+   settings in `core/config.py`, `engine_config.py` and `lib.rs`. Done when
+   unit tests cover a pre-loaded match, a miss found through `tool_search`,
+   and `preload = 0` sending today's list unchanged, and a live chat on this
+   box shows in hai-context's recorded request a deferred tool's schema absent
+   on the first call and present after `tool_search`.
+4. **Eval on hai-local** (`machine/evals/tool_choice_eval.py`, beside
+   `long_input_eval.py`): about 30 staff requests, half naming their service
+   ("what's on my calendar today") and half implicit ("am I free Thursday
+   afternoon?", "what's the accountant's number?"), plus requests that need no tool.
+   Scored by plain code: the first tool called, or none, against the
+   expected one. Run under three tool sets: all 22, connected only (Gmail
+   alone, then all Google), and connected plus deferred with pre-load.
+   Done when the table is in this plan with the prompt size of each set. If
+   deferred with pre-load picks worse than connected only, it ships off
+   (`preload = 0`, no deferral) and the table says why.
+
+Not in scope: merging tools into fewer, wider ones. Weighed on 2026-10-31
+and left until the eval shows picks degrade with the shape above.

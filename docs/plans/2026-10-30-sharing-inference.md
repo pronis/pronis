@@ -1073,6 +1073,15 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   `cargo test --lib` are clean, and the installer is rebuilt. Not live-checked
   here (no staff Google account on this box): the Windows test (6e-6) is the
   first real call. Risk to watch there: eighteen tools may crowd a 4B model.
+- 9j. **Keep the small model from drowning in tools** (owner, 2026-10-31: offer
+  a tool only while its account is connected, measure tool choice, pre-load
+  matching tools from what the user says, keep the model aware of the rest,
+  and build it in the engine for this box and staff alike). The plan and its
+  four chunks live in `docs/plans/2026-10-26-tool-loading.md`, "Agreed
+  2026-10-31": connected-only tools, the tool list recomputed per call,
+  `tool_search` with a one-line list of deferred tools and a BM25 pre-load
+  reusing `tools/storage/bm25.py`, then a tool-choice eval on hai-local. Done
+  there, not here.
 
 Chunk 9 progress (2026-10-30, night):
 
@@ -1152,6 +1161,23 @@ Chunk 9 progress (2026-10-30, night):
   passed with one failure that predates today's work
   (`test_web_search_available_without_tavily_key`, red on 01d593f8~1 too).
   Not seen on a real consent screen yet (6e-6).
+- 9i (2026-10-31): EvolveJarvis 8e9424aa (eight read tools, full `drive`
+  scope, `tools/_google.py` with `GoogleRefused`), 7ec68880 (`gdrive_save`,
+  `gdrive_bin`, `calendar_add_event`, `[tools.gdrive] bin_folder`), bc412fdc
+  (`GUEST_TOOLS` gains the eleven, docs per service) and fa85edaf, a defect
+  found in review: `gdrive_bin` could move a colleague's file out of a shared
+  folder, hiding it from its owner; it now refuses a file whose `ownedByMe` is
+  not true (test failed first). 65 tests against a fake Google API; mutations
+  caught (`_gdrive_api_move` turned into a delete fails the no-delete test, the
+  ownership guard disabled fails its test). Full gate 10046 passed, 1 failure
+  that predates the chunk (`test_web_search_available_without_tavily_key`),
+  ruff clean, `cargo test --lib` 76. Installer rebuilt at fa85edaf, 14,308,611
+  bytes, stamp fa85edaf, `ownedByMe` in the bundled `gdrive.py`; `evolve` and
+  `guest` pushed to Forgejo. Not verified: no call reached Google (the Doc
+  upload, the parent move and `sendUpdates=none` follow Google's API from
+  knowledge, not a live run); the consent screen and the 4B model facing these
+  tools are seen first in 6e-6. Staff who connected before must reconnect once
+  for full Drive.
 - 9a: EvolveJarvis 6ac8fef2 (`server/long_input.py`, the call in
   `chat_completions`, `[agent] long_input_tokens = 6000`,
   `long_input_chunk_tokens = 3000`) and 3d625706 (the translate task beside
