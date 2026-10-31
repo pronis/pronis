@@ -35,7 +35,10 @@ the model hoped they said.
   background and the page arrives on the Research page like any other.
 - **A terminal.** From the `hai-os` directory:
   `hai-research/.venv/bin/hai-research ask "your question" --max-sources 5`.
-  Add `--where code,docs` to look somewhere other than the web.
+  Add `--where code,docs` to look somewhere other than the web. `--selection fixed`
+  reads every place to the full count; the default, `evidence`, drops places the
+  question does not match (only when you gave no `--where`) and stops a place after
+  two sources with nothing new. The JSON says which ran and what it skipped and why.
   It prints one JSON object when it is done, including each source's link,
   authority and the reason it was ranked there.
 
@@ -72,7 +75,8 @@ change one.
 
 When the avatar starts a run, its model picks the places (`where`, any of
 `web`, `code`, `docs`; all three if it does not say). The cockpit's Research
-page and the terminal default to the web.
+page and the terminal default to the web. It may also send `selection`
+(`fixed` or `evidence`); a `where` it names is always read in full.
 
 **The vault asks you first, every time.** The avatar searches it only through
 a separate tool, `research_private`. Each call puts an approval card in the
@@ -215,6 +219,8 @@ model unless `--escalate none` keeps it on the local one.
 | What | Where | Default |
 | --- | --- | --- |
 | Pages read per run | the terminal's `--max-sources`, or the avatar's choice | 3, at most 12 |
+| How places and sources are chosen | `HAI_RESEARCH_SELECTION`, `--selection`, the avatar's `selection` | `evidence` |
+| Local score under which a place is skipped / over which the web is skipped | `HAI_RESEARCH_LOCAL_FLOOR`, `HAI_RESEARCH_LOCAL_STRONG` | 2.0 / 18.0 |
 | Longest question | fixed | 500 characters |
 | Where the cockpit finds the CLI | `HAI_RESEARCH_CLI` environment variable | `hai-research/.venv/bin/hai-research` |
 
