@@ -176,13 +176,17 @@ app, not custom code for one of them.
 
 What changes from the shape above:
 
-- **Connected only.** A tool whose account is not connected is not built at
-  all, so it is neither sent nor listed. The tools already know: each Google
-  tool holds its connector, and `is_connected()` reads the granted scopes
-  (EvolveJarvis e278dba4). Seam: `BaseTool` gains `available() -> bool`,
-  default `True`; `system/orchestrator.py` `_build_tools` drops a tool that
-  answers `False`. Checked per run, so connecting an account mid-session
-  takes effect on the next message.
+- **Connected only.** A tool whose account is not connected is neither sent
+  nor listed. The tools already know: each Google tool holds its connector,
+  and `is_connected()` reads the granted scopes (EvolveJarvis e278dba4).
+  Seam: `BaseTool` gains `available() -> bool`, default `True`, and
+  `ToolExecutor.get_openai_tools` (with the executor's tool listing and
+  `build_tool_descriptions`) leaves out a tool that answers `False`. Not at
+  build time: `jarvis serve` and `SystemBuilder` build the tool list once at
+  startup, so a tool dropped there would never come back after the user
+  connects the account (found building chunk 2, 2026-10-31). In the executor
+  it is checked on every model call, so connecting an account takes effect on
+  the next one.
 - **Pre-loading by plain code, with the same scorer as `tool_search`.**
   Before each run the engine scores every deferred tool's name and
   description against the user's message and the last few turns, and sends
@@ -205,15 +209,18 @@ What changes from the shape above:
 
 Chunks (9j in the sharing plan), each verified before the next:
 
-1. **Connected only.** `tools/_stubs.py` (`available`), `system/orchestrator.py`
-   (`_build_tools`), `tools/_google.py` and the Gmail tools (`available`
-   returns the connector's `is_connected()`). Done when a test builds the
-   staff tool list from a Gmail-only token and gets the Gmail tools and none
-   of Drive, Calendar or Contacts, and a mutation (`available` always true)
-   fails it.
+1. **Connected only.** `tools/_stubs.py` (`available`, the filter in
+   `ToolExecutor` and `build_tool_descriptions`), `tools/_google.py` and the
+   Gmail tools (`gmail_read.py`, `gmail_move.py`, `gmail_draft.py`;
+   `available` returns the connector's `is_connected()`). Done when a test
+   gives an executor every staff tool under a Gmail-only token and its OpenAI
+   list holds the Gmail tools and none of Drive, Calendar or Contacts, the
+   same executor offers Drive after the token gains the Drive scope, and a
+   mutation (`available` always true) fails it.
 2. **Recompute per turn**, as chunk 1 above: `agents/orchestrator.py:361`,
    `operative.py:119`, `monitor_operative.py:244`, `native_openhands.py:308`
-   read the list on each model call. Done as written above.
+   read the list on each model call. Done in EvolveJarvis 302690bb (4 tests,
+   mutation caught, gate 10050 passed with the known failure).
 3. **`tool_search`, the deferred list and the pre-load.** A new
    `tools/tool_search.py`, the scorer wrapper reusing `BM25Memory`, the two
    settings in `core/config.py`, `engine_config.py` and `lib.rs`. Done when
