@@ -1212,7 +1212,10 @@ def _pid_alive(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+    except FileNotFoundError:  # reaped between the signal and the read
+        return False
 
 
 def test_manifest_timeout_defaults_to_an_hour_and_is_parsed(tmp_path):
