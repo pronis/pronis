@@ -1000,6 +1000,25 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   skipped and why. Done when the tests cover both selections (the `fixed` path
   pinned to today's calls), `pytest` is green, and one live question per
   selection shows the model-call count.
+- 9h. **Staff `web_search` reads the right number of pages** (asked by the
+  owner 2026-10-31, "for testing first"). Today the tool returns search
+  snippets only. A setting `[tools.web_search] reading` chooses between
+  `snippets` (today's behaviour, kept exactly, the default) and `pages`; the
+  guest build writes `pages`, only when the key is absent, so a staff install
+  tests it and one config edit goes back. Under `pages`, after the search, the
+  result pages are opened in search order on the staff machine with the
+  existing `_fetch_url` (SSRF check per redirect), each cut to
+  `page_chars` (default 3000); a page is kept when it names a word of the
+  query and adds enough words not already read; reading stops after
+  `quiet_pages` (default 2) pages in a row that add nothing, at `max_results`
+  pages, or at a total budget, so the count is a ceiling, as in 9g. Plain
+  code, no model call. The result keeps the snippets list and appends the
+  kept pages' text, each under its URL, and the metadata says which pages
+  were read, kept, skipped and why. Done when unit tests (fake fetch) cover
+  both modes with `snippets` pinned to today's output, a mutation of the stop
+  rule fails them, the Rust test of the guest config sees the key, the
+  web-search doc names the setting, and one live query on this box (not
+  through the guest door) shows pages read and kept.
 
 Chunk 9 progress (2026-10-30, night):
 
