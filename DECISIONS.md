@@ -5273,3 +5273,42 @@ back on with no code change; rerun the eval first.
 model pre-load from what the user says and that it "needs to be aware of some
 stuff too"; the ship-off rule was written in the plan before the run (suggested
 by Claude), and the eval decided it.
+
+## D.102 — After outside content, a chat asks before a risky target; staff answer on a card
+
+**Context.** NGO staff connect a real Gmail, Drive, Calendar and Contacts to the
+lent 4B model, and any mail, shared Doc or page can carry instructions. An
+inventory of the engine's security features against the code (2026-10-31,
+`docs/plans/2026-10-31-staff-safety.md`) found the chat path never stamped tool
+results EXTERNAL (its executor ignored `security.taint_tracking`, on this box
+too), the injection fence was skipped under tracking, the staff write tools were
+in no sink list, `web_search` fetched any URL in its query, `check_ssrf` let the
+tailnet through, and a gated call in a staff chat was refused with no card.
+
+**Decision.** One mechanism, the engine's own: taint stamped at ingest, then the
+executor's EXTERNAL gate asking through the approval card. EvolveJarvis `evolve`:
+- d5aefd56: `check_ssrf` (Python and Rust) blocks `100.64.0.0/10`.
+- 540ef2c4: the chat executor reads `taint_tracking`; taint is kept per
+  conversation (`server/chat_taint.py`, keyed by the first user message, since
+  the request carries no conversation id); a HIGH injection hit is fenced
+  whoever scanned it.
+- 84eab123: `BaseTool.sink_target(params, context)` names a risky target per
+  call, and the EXTERNAL gate asks for it with ` [target: ...]`; failure to
+  decide asks. Risky: a Doc not owned by the user or shared; a new Doc in a
+  shared folder; a draft to an address the user neither typed nor keeps as a
+  contact; a `web_search` URL the user did not type.
+- 92bb6687, 15296b13, c064c939: the chat callback puts taint asks on a card
+  (`taint_asks`), never answered by a stored rule or the bar (D.14's `#taint`
+  key); the staff app writes `[security] taint_tracking` and
+  `sink_policy_asks` on every launch; a pending ask opens the Approvals tab
+  while the chat waits.
+
+**Rejected.** Gating the write tools by name (every append to the user's own
+Doc would ask, and a 4B model's benign tasks would drown in cards). Upstream's
+capability RBAC and `BoundaryGuard`: the staff tool list already does the first,
+and the `web_search` sink policy covers the second's case. `require_auth` on the
+staff engine: the app holds no token, and the engine binds loopback.
+
+**Who:** the owner, 2026-10-31: "as safe as possible for general usage ...
+re using our existing security features"; chose "ask, risky targets only" and
+the chat-path fix for both boxes.

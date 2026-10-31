@@ -1087,7 +1087,9 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   safe as possible for general use, reusing the engine's security features;
   after outside content, ask only for risky targets; chat-path taint fixed for
   this box and staff alike). Plan and chunks in
-  `docs/plans/2026-10-31-staff-safety.md`.
+  `docs/plans/2026-10-31-staff-safety.md`. Chunks 1-4 on EvolveJarvis
+  `evolve` 2026-10-31 (D.102); the injection eval's after-run and the
+  user-guide page are still open.
 - 9k. **Staff edit an existing Google Doc** (owner, 2026-10-31: staff may need
   to edit existing Docs, but a 4B model gets only simple tools; chosen: append
   and replace, on any Doc the user can edit, no prompt, as for 9i). The Docs
