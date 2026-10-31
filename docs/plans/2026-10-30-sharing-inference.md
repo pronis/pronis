@@ -1082,6 +1082,33 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   `tool_search` with a one-line list of deferred tools and a BM25 pre-load
   reusing `tools/storage/bm25.py`, then a tool-choice eval on hai-local. Done
   there, not here.
+- 9k. **Staff edit an existing Google Doc** (owner, 2026-10-31: staff may need
+  to edit existing Docs, but a 4B model gets only simple tools; chosen: append
+  and replace, on any Doc the user can edit, no prompt, as for 9i). The Docs
+  API is enabled in the owner's Cloud project, and `documents.batchUpdate`
+  accepts the full `drive` scope 9i already asks for (Google's reference page,
+  read 2026-10-31), so no new consent. EvolveJarvis, branch `evolve`:
+  - Two writes in the 9i pattern, a connector method that refuses in code what
+    it must not do plus a tool beside `tools/gdrive_write.py` (or wherever 9i
+    put `gdrive_save`): `gdocs_append` adds text at the end of a Google Doc
+    (`insertText` at the body's end segment); `gdocs_replace` replaces one
+    exact passage (`replaceAllText`, matching case) and refuses unless the
+    passage occurs exactly once in the Doc's current text, so a short or
+    repeated `find` cannot rewrite several places. Both find the Doc the way
+    `gdrive_get_document` does, refuse anything that is not a Google Doc, an
+    empty `find`, and text over 20,000 characters, and answer Google's 403 as
+    "you can view this Doc but not edit it". Neither ever sends
+    `deleteContentRange`, `files.delete` or `trashed`; Google's version history
+    keeps every edit undoable, and the reply says so.
+  - `GUEST_TOOLS` gains both (deferred, not core), with the Rust test.
+  - `docs/user-guide/channels-and-connectors.md` Drive section and the staff
+    guide (`hai-os/docs/guest-guide.html`, EN and FR, and its artifact) say
+    what editing can and cannot do.
+  Done when fake-API tests cover append, replace, the exactly-once refusal (0
+  and 2 matches), a non-Doc, the 403, and the 9i no-delete test runs both
+  writes (a mutation sending `deleteContentRange` fails it); gate not below
+  the chunk-before count; ruff and `cargo test --lib` clean; then one live
+  append and one replace on a test Doc during the owner's live Google test.
 
 Chunk 9 progress (2026-10-30, night):
 
