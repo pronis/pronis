@@ -959,6 +959,48 @@ the caller is the only place that still sees instruction and document apart
     source read section by section (the 9a step) instead of one window waits
     on a run that shows the window missing an answer.
 
+Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
+
+- 9d. **`openjarvis/server/long_output.py` in EvolveJarvis**, beside
+  `long_input.py` and called from the same place in `chat_completions`, after
+  `long_input.prepare` (so a draft written from a long pasted document writes
+  from its notes). Trigger in plain code: the request asks for a written piece
+  whose stated length (pages, words, "mots", "pages") is above
+  `[agent] long_output_tokens` (default 3000, under the door's 4,096-token
+  answer cap); a request with no stated length is answered as today. Steps:
+  one call writes a numbered outline (headings plus one line each); each
+  section is written in its own call with the outline, the request, the source
+  and a short running summary of the sections before it; the sections are
+  joined in order and the outline's headings kept. No smoothing pass (a 4B
+  model rewriting the whole joined text would hit the same cap). Streaming:
+  `status` frames name the step ("Writing section 2 of 6"), then the text is
+  streamed section by section, the same frames as 9a. Settings in
+  `[agent]`: `long_output_tokens`, `long_output_section_tokens` (default
+  1200), `long_output_max_sections` (default 8). Done when the unit tests pass
+  (fake model), a mutation of the trigger fails them, `tests/server` stays
+  green, and one live run on this box writes a grant draft of about eight
+  pages (French) whose sections follow the outline, measured in
+  `machine/evals/`.
+- 9g. **hai-research picks places and count from evidence, switchable.** One
+  setting, `selection`, with two values: `fixed` (today's behaviour, kept
+  exactly: every place in `where`, `sources` read in each) and `evidence`.
+  The two are functions behind one small interface in `synth.py` (which places
+  to run; whether to stop reading a place), chosen by name, so a third can be
+  added without touching `research()`. `evidence`: the local places are
+  ranked by BM25 first (`local._bm25`, no model call); when `where` was not
+  given by the caller, a place whose best score is under a floor is skipped,
+  and the web is skipped when a local place scores above a strong bar and the
+  question carries no word asking for the outside world (news, latest, price,
+  release, compare, online and their French forms); inside a place, reading
+  stops once two sources in a row add no new verified claim, so `sources` is a
+  ceiling. Floors are settings, calibrated offline on real questions. The
+  setting is read when called (env `HAI_RESEARCH_SELECTION`, the CLI flag
+  `--selection`, and the engine tool's optional `selection`), default
+  `evidence`. The run record and page say which selection ran and what it
+  skipped and why. Done when the tests cover both selections (the `fixed` path
+  pinned to today's calls), `pytest` is green, and one live question per
+  selection shows the model-call count.
+
 Chunk 9 progress (2026-10-30, night):
 
 - 9a: EvolveJarvis 6ac8fef2 (`server/long_input.py`, the call in
