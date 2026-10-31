@@ -126,7 +126,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <a href="#before" lang="en">Before you start</a><a href="#before" lang="fr">Avant de commencer</a>
 <a href="#install" lang="en">Install</a><a href="#install" lang="fr">Installation</a>
 <a href="#start" lang="en">First start</a><a href="#start" lang="fr">Premier démarrage</a>
-<a href="#gmail" lang="en">Gmail</a><a href="#gmail" lang="fr">Gmail</a>
+<a href="#google" lang="en">Google</a><a href="#google" lang="fr">Google</a>
 <a href="#prompts" lang="en">Starter prompts</a><a href="#prompts" lang="fr">Premières demandes</a>
 <a href="#long" lang="en">Long documents and recordings</a><a href="#long" lang="fr">Longs documents et enregistrements</a>
 <a href="#never" lang="en">What never to paste</a><a href="#never" lang="fr">Ce qu'il ne faut jamais coller</a>
@@ -154,9 +154,9 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <ul lang="fr"><li>Ouvrez OpenJarvis depuis le menu Démarrer.</li><li>Patientez quelques minutes, une seule fois.</li><li>Discutez : rien à régler.</li></ul>
 <p class="go"><a href="#start" lang="en">details</a><a href="#start" lang="fr">détails</a></p></li>
 <li><b lang="en">Everyday use</b><b lang="fr">Usage quotidien</b>
-<ul lang="en"><li>Start from a ready-made prompt.</li><li>Attach a long document or a meeting recording.</li><li>Gmail, once the host agrees.</li><li>Never paste private data. Read every draft.</li></ul>
-<ul lang="fr"><li>Partez d'une demande toute prête.</li><li>Joignez un long document ou l'enregistrement d'une réunion.</li><li>Gmail, quand l'hôte est d'accord.</li><li>Ne collez jamais de données privées. Relisez chaque brouillon.</li></ul>
-<p class="go"><a href="#prompts" lang="en">prompts</a><a href="#prompts" lang="fr">demandes</a><a href="#long" lang="en">long documents</a><a href="#long" lang="fr">longs documents</a><a href="#gmail">Gmail</a><a href="#never" lang="en">never paste</a><a href="#never" lang="fr">à ne pas coller</a></p></li>
+<ul lang="en"><li>Start from a ready-made prompt.</li><li>Attach a long document or a meeting recording.</li><li>Gmail, Drive, Calendar and Contacts, once the host agrees.</li><li>Never paste private data. Read every draft.</li></ul>
+<ul lang="fr"><li>Partez d'une demande toute prête.</li><li>Joignez un long document ou l'enregistrement d'une réunion.</li><li>Gmail, Drive, Agenda et Contacts, quand l'hôte est d'accord.</li><li>Ne collez jamais de données privées. Relisez chaque brouillon.</li></ul>
+<p class="go"><a href="#prompts" lang="en">prompts</a><a href="#prompts" lang="fr">demandes</a><a href="#long" lang="en">long documents</a><a href="#long" lang="fr">longs documents</a><a href="#google">Google</a><a href="#never" lang="en">never paste</a><a href="#never" lang="fr">à ne pas coller</a></p></li>
 </ol>
 
 <h2 id="before"><span lang="en">Before you start</span><span lang="fr">Avant de commencer</span></h2>
@@ -192,13 +192,13 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <h3 lang="en">What happens next</h3>
 <h3 lang="fr">Ce qui se passe ensuite</h3>
 <ul lang="en">
-<li>Windows asks <q>Do you want to allow this app to make changes to your device?</q> for Tailscale, then for Git. Choose <strong>Yes</strong> each time.</li>
+<li>Windows asks <q>Do you want to allow this app to make changes to your device?</q> for Tailscale. Choose <strong>Yes</strong>.</li>
 <li>Windows may show <q>Windows protected your PC</q>. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. The app is not signed by a publisher Microsoft knows. This happens once.</li>
 <li>A browser opens so you can sign in to Tailscale. If it does not, the window prints a link: open it. Sign in with the account you gave the host.</li>
 <li>The window ends with <strong>Ready.</strong> You are done.</li>
 </ul>
 <ul lang="fr">
-<li>Windows demande «&nbsp;Voulez-vous autoriser cette application à apporter des modifications à votre appareil&nbsp;?&nbsp;» pour Tailscale, puis pour Git. Choisissez <strong>Oui</strong> à chaque fois.</li>
+<li>Windows demande «&nbsp;Voulez-vous autoriser cette application à apporter des modifications à votre appareil&nbsp;?&nbsp;» pour Tailscale. Choisissez <strong>Oui</strong>.</li>
 <li>Windows peut afficher «&nbsp;Windows a protégé votre PC&nbsp;». Choisissez <strong>Informations complémentaires</strong>, puis <strong>Exécuter quand même</strong>. L'application n'est pas signée par un éditeur que Microsoft connaît. Cela n'arrive qu'une fois.</li>
 <li>Un navigateur s'ouvre pour vous connecter à Tailscale. Sinon, la fenêtre affiche un lien&nbsp;: ouvrez-le. Connectez-vous avec le compte donné à l'hôte.</li>
 <li>La fenêtre se termine par <strong>Ready.</strong> C'est fini.</li>
@@ -212,35 +212,67 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <p lang="en">Then the chat opens with the host's model and web search already set up. There is nothing to type in settings. Searches go through a search service on the host's computer. It keeps no record of searches. Each person has a daily number of searches.</p>
 <p lang="fr">Ensuite le chat s'ouvre avec le modèle de l'hôte et la recherche web déjà prêts. Il n'y a rien à saisir dans les réglages. Les recherches passent par un service de recherche sur l'ordinateur de l'hôte. Il ne garde aucune trace des recherches. Chaque personne a un nombre de recherches par jour.</p>
 
-<h2 id="gmail"><span lang="en">Connecting Gmail</span><span lang="fr">Connecter Gmail</span></h2>
+<h2 id="google"><span lang="en">Connecting Google</span><span lang="fr">Connecter Google</span></h2>
 <p><span class="pill set" lang="en">being set up: ask the host first</span><span class="pill set" lang="fr">en cours de mise en place : demandez d'abord à l'hôte</span></p>
-<p lang="en">In the app, open <strong>Data Sources</strong> in the left menu, then the <strong>Gmail</strong> card. The host tells you which way to connect it. Either way, you sign in to Google in the browser on your own laptop. Your Google login stays on your laptop.</p>
-<p lang="fr">Dans l'application, ouvrez <strong>Data Sources</strong> dans le menu de gauche, puis la carte <strong>Gmail</strong>. L'hôte vous dit comment la connecter. Dans tous les cas, vous vous connectez à Google dans le navigateur de votre propre portable. Votre connexion Google reste sur votre portable.</p>
-<h3 lang="en">What the assistant may do</h3>
-<h3 lang="fr">Ce que l'assistant peut faire</h3>
+<p lang="en">In the app, open <strong>Data Sources</strong> in the left menu, then the <strong>Gmail</strong> card. The host tells you which way to connect it. You sign in to Google in the browser on your own laptop, and your Google login stays there. One sign-in covers Gmail, Drive, Calendar and Contacts: Google shows one checkbox per service, so <strong>tick only the services you want the assistant to use</strong>. It cannot reach the others.</p>
+<p lang="fr">Dans l'application, ouvrez <strong>Data Sources</strong> dans le menu de gauche, puis la carte <strong>Gmail</strong>. L'hôte vous dit comment la connecter. Vous vous connectez à Google dans le navigateur de votre propre portable, et votre connexion Google y reste. Une seule connexion couvre Gmail, Drive, Agenda et Contacts&nbsp;: Google affiche une case par service, alors <strong>cochez seulement les services que l'assistant peut utiliser</strong>. Il ne peut pas atteindre les autres.</p>
+<p lang="en">During the pilot, Google asks you to sign in again every 7 days.</p>
+<p lang="fr">Pendant le projet pilote, Google vous demande de vous reconnecter tous les 7 jours.</p>
+<p lang="en">The rule for all four: the assistant may read, organise and add new things. It never sends, never deletes and never changes what is already there.</p>
+<p lang="fr">La règle pour les quatre&nbsp;: l'assistant peut lire, ranger et ajouter du neuf. Il n'envoie jamais rien, ne supprime jamais rien et ne modifie jamais ce qui existe déjà.</p>
+<h3 lang="en">Mail</h3>
+<h3 lang="fr">E-mails</h3>
 <ul class="rules" lang="en">
 <li><span class="pill yes">allowed</span><span>Search and read your mail.</span></li>
 <li><span class="pill yes">allowed</span><span>Move a message to one of your existing folders (Gmail labels), or back to the inbox.</span></li>
 <li><span class="pill yes">allowed</span><span>Archive a message: take it out of the inbox without deleting it.</span></li>
 <li><span class="pill yes">allowed</span><span>Write a draft, new or a reply, into your Gmail Drafts folder.</span></li>
+<li><span class="pill none">never</span><span>Send an email.</span></li>
+<li><span class="pill none">never</span><span>Delete a message, or move it to Trash or Spam.</span></li>
+<li><span class="pill none">never</span><span>Create folders.</span></li>
 </ul>
 <ul class="rules" lang="fr">
 <li><span class="pill yes">permis</span><span>Chercher et lire vos e-mails.</span></li>
 <li><span class="pill yes">permis</span><span>Déplacer un message vers un de vos dossiers existants (les libellés Gmail), ou le remettre dans la boîte de réception.</span></li>
 <li><span class="pill yes">permis</span><span>Archiver un message : le sortir de la boîte de réception sans le supprimer.</span></li>
 <li><span class="pill yes">permis</span><span>Écrire un brouillon, nouveau ou en réponse, dans votre dossier Brouillons de Gmail.</span></li>
-</ul>
-<h3 lang="en">What it can never do</h3>
-<h3 lang="fr">Ce qu'il ne peut jamais faire</h3>
-<ul class="rules" lang="en">
-<li><span class="pill none">never</span><span>Send an email.</span></li>
-<li><span class="pill none">never</span><span>Delete a message, or move it to Trash or Spam.</span></li>
-<li><span class="pill none">never</span><span>Create folders.</span></li>
-</ul>
-<ul class="rules" lang="fr">
 <li><span class="pill none">jamais</span><span>Envoyer un e-mail.</span></li>
 <li><span class="pill none">jamais</span><span>Supprimer un message, ou le mettre dans la Corbeille ou les Spams.</span></li>
 <li><span class="pill none">jamais</span><span>Créer des dossiers.</span></li>
+</ul>
+<h3 lang="en">Files (Drive)</h3>
+<h3 lang="fr">Fichiers (Drive)</h3>
+<ul class="rules" lang="en">
+<li><span class="pill yes">allowed</span><span>Search your files, list the latest ones, and read a Google Doc, Sheet or Slides file.</span></li>
+<li><span class="pill yes">allowed</span><span>Save text as a brand-new Google Doc, at the top of your Drive or in a folder that already exists.</span></li>
+<li><span class="pill yes">allowed</span><span>Move one of your own files into a folder called <strong>Assistant bin</strong>. Nothing is deleted: you can move it back, or delete it yourself later.</span></li>
+<li><span class="pill none">never</span><span>Delete a file, or use Google's Trash.</span></li>
+<li><span class="pill none">never</span><span>Edit, rename or share a file.</span></li>
+<li><span class="pill none">never</span><span>Move a file someone else owns, or a folder.</span></li>
+</ul>
+<ul class="rules" lang="fr">
+<li><span class="pill yes">permis</span><span>Chercher vos fichiers, voir les plus récents, et lire un Google Doc, Sheet ou Slides.</span></li>
+<li><span class="pill yes">permis</span><span>Enregistrer un texte comme nouveau Google Doc, à la racine de votre Drive ou dans un dossier qui existe déjà.</span></li>
+<li><span class="pill yes">permis</span><span>Déplacer un de vos propres fichiers dans un dossier nommé <strong>Assistant bin</strong>. Rien n'est supprimé&nbsp;: vous pouvez le remettre en place, ou le supprimer vous-même plus tard.</span></li>
+<li><span class="pill none">jamais</span><span>Supprimer un fichier, ou utiliser la Corbeille de Google.</span></li>
+<li><span class="pill none">jamais</span><span>Modifier, renommer ou partager un fichier.</span></li>
+<li><span class="pill none">jamais</span><span>Déplacer un fichier qui appartient à quelqu'un d'autre, ou un dossier.</span></li>
+</ul>
+<h3 lang="en">Calendar and contacts</h3>
+<h3 lang="fr">Agenda et contacts</h3>
+<ul class="rules" lang="en">
+<li><span class="pill yes">allowed</span><span>Read today's events and your next meeting, and search your events.</span></li>
+<li><span class="pill yes">allowed</span><span>Add an event to your own calendar, with no guests: nobody is invited or emailed.</span></li>
+<li><span class="pill yes">allowed</span><span>Find a contact and read their email, phone and organisation.</span></li>
+<li><span class="pill none">never</span><span>Change or delete an event, answer an invitation, or invite anyone.</span></li>
+<li><span class="pill none">never</span><span>Add, change or delete a contact.</span></li>
+</ul>
+<ul class="rules" lang="fr">
+<li><span class="pill yes">permis</span><span>Lire les événements du jour et votre prochaine réunion, et chercher dans vos événements.</span></li>
+<li><span class="pill yes">permis</span><span>Ajouter un événement à votre propre agenda, sans invités&nbsp;: personne n'est invité ni prévenu par e-mail.</span></li>
+<li><span class="pill yes">permis</span><span>Trouver un contact et lire son e-mail, son téléphone et son organisation.</span></li>
+<li><span class="pill none">jamais</span><span>Modifier ou supprimer un événement, répondre à une invitation, ou inviter quelqu'un.</span></li>
+<li><span class="pill none">jamais</span><span>Ajouter, modifier ou supprimer un contact.</span></li>
 </ul>
 <div class="card now-card">
 <p lang="en"><strong>You send every email yourself.</strong> Open each draft in Gmail, check it, and send it.</p>
