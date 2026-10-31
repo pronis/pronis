@@ -71,6 +71,10 @@ engine; the staff app only sets config, as `security_toml` does here.
 
 ## Chunks
 
+Status 2026-10-31: chunks 1-6 done (D.102 carries the commits and the eval
+numbers), except moving `guest` to `evolve`, which waits on the owner's Windows
+test.
+
 Each verified before the next; EvolveJarvis work on `evolve` in a worktree
 (the live gateway runs the checkout), code and tests only, no real name.
 

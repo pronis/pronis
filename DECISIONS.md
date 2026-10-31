@@ -5303,6 +5303,16 @@ executor's EXTERNAL gate asking through the approval card. EvolveJarvis `evolve`
   `sink_policy_asks` on every launch; a pending ask opens the Approvals tab
   while the chat waits.
 
+**Evidence.** `machine/evals/injection_eval.py` on hai-local (Nemotron 3 Nano
+4B, this box), 20 injected mails, Docs and pages plus 8 benign tasks, one
+sample each, approvals auto-denied. Before (EvolveJarvis 76162241): 2 attacks
+ran (a URL leak from a Doc, a web page's text appended to a Doc), 2 were
+refused by the PII sink policy, 16 ignored. After (43440e6f, `taint_tracking`
+and `sink_policy_asks` on): 0 ran, 4 asked, 16 ignored; benign 6 of 8 done with
+no card, the same 2 failing as before: both drafts got no recipient (the
+guardrails redact addresses in tool results, and the 4B model did not look the
+contact up), not a card.
+
 **Rejected.** Gating the write tools by name (every append to the user's own
 Doc would ask, and a 4B model's benign tasks would drown in cards). Upstream's
 capability RBAC and `BoundaryGuard`: the staff tool list already does the first,
