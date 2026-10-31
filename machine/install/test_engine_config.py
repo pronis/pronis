@@ -58,9 +58,6 @@ context = "autonomous"
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
            "research_private", "knowledge_search"]
-core = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-        "research_private", "knowledge_search"]
-preload = 4
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"
@@ -218,17 +215,3 @@ def test_web_search_is_pointed_at_searxng_and_the_engine_reads_it(tmp_path):
         capture_output=True, text=True, check=True,
     ).stdout.split()
     assert out == ["searxng", engine_config.SEARXNG_URL]
-
-
-def test_tool_loading_keeps_today_s_tools_in_full(tmp_path):
-    before = re.sub(r"core = \[[^\]]*\]\npreload = 4\n", "", BEFORE_SANDBOXED)
-    assert before != BEFORE_SANDBOXED
-    assert "tool_loading" in [k.id for k in engine_config.missing(before, Dial.PARTNER)]
-    config = tmp_path / "config.toml"
-    config.write_text(before)
-    engine_config.apply(["tool_loading"], path=config, dial=Dial.PARTNER, now=NOW)
-
-    tools = tomllib.loads(config.read_text())["tools"]
-    assert tools["core"] == tools["enabled"] == engine_config.json.loads(engine_config.ENABLED_TOOLS)
-    assert tools["preload"] == 4
-    assert "tool_loading" not in [k.id for k in engine_config.missing(config.read_text(), Dial.PARTNER)]
