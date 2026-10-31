@@ -98,6 +98,11 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "some of research, research_private, notify, code, learn, remember and "
             "knowledge_search are registered but never offered to the agent",
             check="enabled", includes=tuple(json.loads(ENABLED_TOOLS))),
+        # Today's tools stay sent in full; a tool enabled later (a Google tool, an
+        # MCP server's) is listed by name and loaded through `tool_search` instead.
+        Key("tool_loading", "tools", {"core": ENABLED_TOOLS, "preload": "4"},
+            "every tool enabled later is sent to the model in full on every turn",
+            check="core"),
         Key("web_search", "tools.web_search",
             {"engine": '"searxng"', "searxng_url": f'"{SEARXNG_URL}"'},
             "web_search goes to a vendor or DuckDuckGo instead of your own SearXNG",

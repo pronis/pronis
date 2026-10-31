@@ -255,6 +255,27 @@ Chunks (9j in the sharing plan), each verified before the next:
    pre-loading nothing, and a live chat on this
    box shows in hai-context's recorded request a deferred tool's schema absent
    on the first call and present after `tool_search`.
+   Done in EvolveJarvis 054f3fb4 (engine: `tools/tool_search.py`, executor
+   `core`/`preload`, `build_tool_descriptions(brief=)`, 14 tests, nine
+   mutations each caught, gate 10071 passed with the known failure) and
+   0393f040 (guest config `core` and `preload`, `cargo test --lib` 76, the
+   core upsert removed fails it); hai-os `tool_loading` key in
+   `engine_config.py` and `install.sh` (a fresh install missing `core` fails
+   `test_install.py`). The scorer is the Rust `BM25Memory` used directly: the
+   Python wrapper's MEMORY_RETRIEVE event is recorded by the trace collector
+   as a memory retrieval of the run. Live, 2026-10-31, as `evals` through
+   hai-context with core = think, Calculator deferred and preload 0:
+   exchange 6918 offered `think, tool_search` (Calculator listed in its
+   description), the model called `tool_search` then `calculator`, and
+   6919 offered `think, calculator, tool_search`; answer 47104101, correct.
+   Found live: from the second call, hai-context's schema compaction (B2,
+   `hai_context/toolschemas.py`) cuts an already-called tool to its first
+   description line with no parameters, so `tool_search`'s list of loadable
+   tools is gone after its first use. Chunk 4 measures whether a second
+   search suffers; the fix, if needed, is exempting `tool_search` there.
+   Offline probe with the real staff tools: "what's on my calendar today"
+   pre-loads the four calendar tools, "any new emails?" ranks Gmail search
+   first, "am I free Thursday afternoon?" pre-loads nothing (the list carries it).
 4. **Eval on hai-local** (`machine/evals/tool_choice_eval.py`, beside
    `long_input_eval.py`): about 30 staff requests, half naming their service
    ("what's on my calendar today") and half implicit ("am I free Thursday

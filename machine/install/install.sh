@@ -521,6 +521,8 @@ host = \"$PROXY\"
 # or _resolve_channel returns None and the senses queue never drains.
 [tools]
 enabled = $ENABLED_TOOLS
+core = $ENABLED_TOOLS
+preload = 4
 
 [tools.web_search]
 engine = \"searxng\"
