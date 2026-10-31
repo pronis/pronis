@@ -18,6 +18,7 @@ import pty
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -387,6 +388,28 @@ def test_a_missing_checkout_stops_the_sync_instead_of_resolving_fresh(box: dict)
     (box["repos"] / "hai-senses" / "pyproject.toml").unlink()
     result = install(box)
     assert result.returncode == 1
+    assert "has no pyproject.toml" in result.stderr
+
+
+def test_the_repositories_step_waits_for_a_git_sync_pass(box: dict) -> None:
+    """A timer pass fetching while the installer fetches failed it with
+    `cannot lock ref` (2026-10-31); it now waits on git_sync's lock instead."""
+    make_checkouts(box)
+    (box["repos"] / "hai-senses" / "pyproject.toml").unlink()  # stop fast, past step 2
+    subprocess.run(["git", "init", "--quiet", str(box["repos"])], check=True)
+    lock = box["repos"] / ".git" / "hai-git-sync.lock"
+    holder = subprocess.Popen(["flock", "-o", str(lock), "sleep", "2"])
+    try:
+        for _ in range(50):
+            if lock.exists():
+                break
+            time.sleep(0.1)
+        time.sleep(0.2)
+        result = install(box)
+    finally:
+        holder.kill()
+        holder.wait()
+    assert "git sync is mid-pass" in result.stdout
     assert "has no pyproject.toml" in result.stderr
 
 

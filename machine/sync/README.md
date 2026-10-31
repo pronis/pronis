@@ -46,6 +46,13 @@ that. And it probes the server once before the loop and exits when nothing
 answers: the server is a laptop that sleeps, and without the probe nine fetches
 each wait out their own timeout while the next tick queues up behind them.
 
+A pass and `machine/install/install.sh` never fetch at the same time. Two
+fetches into one checkout fail with `cannot lock ref`, so both take
+`.git/hai-git-sync.lock` in the composition root. A pass that finds the lock
+held skips its tick and catches up on the next one. The installer waits up
+to five minutes for a running pass, then holds the lock for its repositories
+step only.
+
 ## Restarting what changed
 
 A pull only changes files. A running service keeps executing the code it

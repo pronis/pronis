@@ -208,6 +208,14 @@ fi
 
 # --------------------------------------------------------------------------
 step "2/6  repositories"
+# git_sync's timer fetches these same checkouts, and two fetches into one repo at
+# once fail with `cannot lock ref`; wait out a running pass under its own lock
+# (machine/sync/git_sync.py LOCK). Only a composition root has a timer pass to wait on.
+if [ "$DRY" != 1 ] && [ -d "$REPOS/.git" ]; then
+  exec 9>"$REPOS/.git/hai-git-sync.lock"
+  flock -n 9 || { note "git sync is mid-pass — waiting for it (up to 5 minutes)"; flock -w 300 9; } \
+    || fail "git sync still holds $REPOS/.git/hai-git-sync.lock after 5 minutes"
+fi
 # The remote is named `forgejo`, not `origin`: machine/sync/git_sync.py syncs a
 # repository only when it has a remote by that name, and reports "no forgejo
 # remote, skipped" for anything else — so a box cloned as `origin` looks healthy
@@ -239,6 +247,8 @@ for entry in $REPO_LIST; do
     run "git -C $dir fetch --quiet $remote $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet $remote/$branch"
   fi
 done
+
+exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 
 # The composition root is cloned by hand before this script exists on the box
 # (docs/tutorials/first-box.md), so it is the one checkout the loop never sees —
