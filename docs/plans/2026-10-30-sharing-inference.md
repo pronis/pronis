@@ -1083,6 +1083,11 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   reusing `tools/storage/bm25.py`, then a tool-choice eval on hai-local. Done
   there, not here. Done 2026-10-31: chunks 1 and 2 on, deferral off after
   the eval (D.101).
+- 9l. **Staff assistant safe against prompt injection** (owner, 2026-10-31: as
+  safe as possible for general use, reusing the engine's security features;
+  after outside content, ask only for risky targets; chat-path taint fixed for
+  this box and staff alike). Plan and chunks in
+  `docs/plans/2026-10-31-staff-safety.md`.
 - 9k. **Staff edit an existing Google Doc** (owner, 2026-10-31: staff may need
   to edit existing Docs, but a 4B model gets only simple tools; chosen: append
   and replace, on any Doc the user can edit, no prompt, as for 9i). The Docs
