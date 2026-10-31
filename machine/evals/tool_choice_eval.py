@@ -399,9 +399,22 @@ def now_iso() -> str:
 
 
 def make_agent(
-    engine, tools, *, core, preload, stop_at_first: bool, sink: dict, max_turns: int
+    engine,
+    tools,
+    *,
+    core=None,
+    preload=0,
+    stop_at_first: bool = False,
+    sink: dict,
+    max_turns: int,
+    probe: bool = True,
+    **agent_kw,
 ):
-    """An OrchestratorAgent whose executor records instead of executing."""
+    """An OrchestratorAgent whose executor records instead of executing.
+
+    `probe=False` keeps the agent's own executor and hands `agent_kw` (confirm
+    callback, security wiring) to the agent: the injection eval runs the real gate.
+    """
     from openjarvis.agents.orchestrator import OrchestratorAgent
     from openjarvis.core.types import ToolResult
     from openjarvis.tools._stubs import ToolExecutor
@@ -438,8 +451,10 @@ def make_agent(
         temperature=0.0,
         max_tokens=1024,
         max_turns=max_turns,
+        **agent_kw,
     )
-    agent._executor = Probe(tools, core=core, preload=preload)
+    if probe:
+        agent._executor = Probe(tools, core=core, preload=preload)
     sink["agent"] = agent
     return agent
 
