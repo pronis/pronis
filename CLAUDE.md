@@ -37,6 +37,7 @@ when you read a file there.
 ## Checks
 
 - `./.conductor-check` is each repo's gate: quote its closing line. It fails any uncommitted change, so run the suite first, commit, then run the gate once.
+- Run the gate only while no sandboxed agent works in the checkout: its stub dotfiles show up untracked and fail the gate as a dirty tree.
 - Its hai-os install tests need `~/.cargo/bin` on PATH; without it 17 fail on "cargo is not installed".
 - A plugin module is proven only by importing it with EvolveJarvis's interpreter; `load_plugins` logs an ImportError and carries on, so the tool silently never registers.
 - A fake in `tests/support/` is its author's guess until the real binary has answered once.
