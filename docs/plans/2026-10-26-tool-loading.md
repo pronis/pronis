@@ -200,12 +200,33 @@ What changes from the shape above:
   engine's one place that describes tools in text), and `tool_search` loads
   any of them. A phrasing the scorer misses ("am I free Thursday?") still
   reaches the calendar through the list.
-- **Settings, not constants.** `[tools] core` (sent in full every turn;
-  default: the tools the guest app enables that are not account-bound) and
-  `[tools] preload` (how many tools the scorer may pre-load; 0 turns it off,
-  default 4). Both go in `machine/install/engine_config.py` `keys()` so the
-  other box gets them, and the staff app's guest config sets them in
-  `frontend/src-tauri/src/lib.rs` beside `GUEST_TOOLS`.
+- **Settings, not constants.** `[tools] core` (sent in full every turn) and
+  `[tools] preload` (how many deferred tools the scorer may pre-load, default
+  4). Reshaped 2026-10-31 against the code, so each setting has one meaning:
+  an empty `core`, the engine default, means no deferral and today's full
+  list; `preload = 0` keeps deferral but pre-loads nothing, so only
+  `tool_search` loads. The off switch for chunk 4 is an empty `core`.
+  `machine/install/engine_config.py` `keys()` sets this box's `core` to its
+  enabled tools, so nothing here is deferred today and a tool enabled later
+  (a Google tool, an MCP server's) is deferred by default. The staff app's
+  guest config in `frontend/src-tauri/src/lib.rs`, beside `GUEST_TOOLS`, sets
+  `core` to the tools that need no account (think, calculator, web_search,
+  pages_search, pages_read).
+- **Where it sits (read 2026-10-31).** Both the staff app and this box serve
+  chats through the orchestrator agent (`server.agent` default), whose
+  executor is built in `agents/_stubs.py` and is shared by every request,
+  one run at a time under the agent's lock. So the executor holds the
+  deferral: it builds `tool_search` itself when `core` is set and puts it
+  among its tools, so a `tool_search` call and a loaded tool go through the
+  same `execute` and approval gate as a core tool. `tool_search` is offered
+  only while some deferred tool is available, and its description carries
+  the one-line list. The four loops pass their messages to
+  `get_openai_tools`, which pre-loads from the last few user messages; the
+  set `tool_search` loaded is dropped when that query changes, that is at
+  the next request. A deferred tool the model calls by name without loading
+  it still runs, through the same gate. The orchestrator's structured
+  (text) mode and the agents that build no OpenAI list keep today's
+  behaviour.
 
 Chunks (9j in the sharing plan), each verified before the next:
 
@@ -230,7 +251,8 @@ Chunks (9j in the sharing plan), each verified before the next:
    `tools/tool_search.py`, the scorer wrapper reusing `BM25Memory`, the two
    settings in `core/config.py`, `engine_config.py` and `lib.rs`. Done when
    unit tests cover a pre-loaded match, a miss found through `tool_search`,
-   and `preload = 0` sending today's list unchanged, and a live chat on this
+   an empty `core` sending today's list unchanged, and `preload = 0`
+   pre-loading nothing, and a live chat on this
    box shows in hai-context's recorded request a deferred tool's schema absent
    on the first call and present after `tool_search`.
 4. **Eval on hai-local** (`machine/evals/tool_choice_eval.py`, beside
@@ -242,7 +264,7 @@ Chunks (9j in the sharing plan), each verified before the next:
    alone, then all Google), and connected plus deferred with pre-load.
    Done when the table is in this plan with the prompt size of each set. If
    deferred with pre-load picks worse than connected only, it ships off
-   (`preload = 0`, no deferral) and the table says why.
+   (an empty `core`, no deferral) and the table says why.
 
 Not in scope: merging tools into fewer, wider ones. Weighed on 2026-10-31
 and left until the eval shows picks degrade with the shape above.
