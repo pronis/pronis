@@ -1143,6 +1143,17 @@ suggested by Claude, the owner being away.
   Rust target, `cargo-xwin` and `maturin` are installed. The `guest` branch is
   17 commits behind `evolve` (all of chunks 9 and 10) and is its ancestor, so
   it fast-forwards before the build.
+- 6e-3, 6e-4 built 2026-10-31: EvolveJarvis a4f2e55e (`guest` fast-forwarded to
+  `evolve` first, now equal). `scripts/windows/build-wheel.sh` makes the
+  cp312 win_amd64 wheel (5.9 MB, lists `openjarvis_rust.cp312-win_amd64.pyd`);
+  `scripts/windows/build-installer.sh` makes the unsigned NSIS `.exe` (12.7 MB)
+  with the wheel in `wheels/` beside the exe; the app's `uv sync` then adds
+  `--no-sources --find-links`. The Google client is embedded by `build.rs` from
+  `~/.config/hai/google-client.json` when present (not yet made). Open: the
+  engine repo on Forgejo is private and its `guest` branch is behind (not
+  pushed), and the clone needs `OPENJARVIS_ENGINE_TOKEN`, a read token the owner
+  must supply from his own environment; this build has none, so a first start
+  on Windows cannot clone yet. Not run on Windows.
 - 6e-5: EvolveJarvis f5216a44 (`scripts/windows/setup-guest.ps1`): parses
   under PowerShell 7.6.7, `-Uninstall` exercised on Linux; uv from Astral's
   pinned installer, not winget, because the app never takes uv from PATH.
