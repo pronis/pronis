@@ -211,7 +211,9 @@ Admin console → **Access controls**. This replaces the file entirely.
 
   "groups": {
     "group:owner":  ["owner@github"],
-    "group:collab": ["friend-login@github"]
+    "group:collab": ["friend-login@github"],
+    // Staff who borrow the model through the desktop app: the door only.
+    "group:staff":  ["staff-login@example.com"]
   },
 
   "grants": [
@@ -230,7 +232,8 @@ Admin console → **Access controls**. This replaces the file entirely.
 
     // Collaborators: the model-sharing door (docs/sharing.md). Only friends
     // listed in the Sharing panel get an answer; everyone else gets 403.
-    { "src": ["group:collab"],     "dst": ["forgejo"], "ip": ["tcp:18710"] }
+    { "src": ["group:collab"],     "dst": ["forgejo"], "ip": ["tcp:18710"] },
+    { "src": ["group:staff"],      "dst": ["forgejo"], "ip": ["tcp:18710"] }
   ],
 
   // An empty ssh block denies Tailscale SSH everywhere. Stated rather than
@@ -246,7 +249,10 @@ share link become `autogroup:shared` and are admitted at once, while invited
 users land in `autogroup:member` and reach nothing of yours until their login
 is added to `group:collab` by hand. Accepting the invite does not add it.
 Whichever route was used, one grant applies and the other
-is inert.
+is inert. Staff are invited, never sent a share link: a share link lands them in
+`autogroup:shared`, which the Forgejo grant admits on 443. Their login goes in
+`group:staff`, which reaches the door on 18710 and nothing else, and in the
+Sharing panel's guest list.
 
 Two notes on what is deliberately absent:
 
