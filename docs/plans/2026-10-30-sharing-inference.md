@@ -1096,8 +1096,11 @@ suggested by Claude, the owner being away.
   `[tools] enabled` drops them silently: a guest can move and draft but not
   read until a registered wrapper exists (after 6f). The live chat through a
   door from a built app is not run.
-- 6e-3, 6e-4: wait on `sudo apt install clang lld llvm nsis` (owner). The
-  Rust target, `cargo-xwin` and `maturin` are installed.
+- 6e-3, 6e-4: unblocked 2026-10-31 (the owner installed clang, lld, llvm
+  and nsis; `clang`, `lld`, `makensis` and `llvm-config` are on PATH). The
+  Rust target, `cargo-xwin` and `maturin` are installed. The `guest` branch is
+  17 commits behind `evolve` (all of chunks 9 and 10) and is its ancestor, so
+  it fast-forwards before the build.
 - 6e-5: EvolveJarvis f5216a44 (`scripts/windows/setup-guest.ps1`): parses
   under PowerShell 7.6.7, `-Uninstall` exercised on Linux; uv from Astral's
   pinned installer, not winget, because the app never takes uv from PATH.
@@ -1122,7 +1125,15 @@ suggested by Claude, the owner being away.
   A page-fetch tool limited to public addresses is not decided.
 - `docs/borrowed-ai.html` updated (drafts allowed, search built, the setup
   script written, the staff guide); its artifact republished, not resent.
-- Gmail sign-in for staff: waits on the owner (above).
+- Gmail sign-in for staff: the owner chose (b) for now, 2026-10-31: his own
+  External client in Testing, each staff address a test user, Gmail
+  reconnected every 7 days. Left for him: make the Desktop client and add the
+  test users in Google Cloud Console. Left to build: the build-time ID and
+  secret patch (above), read by the build script from the client file in his
+  config, never put on a command line.
+- Chunk 10 defaults confirmed by the owner, 2026-10-31: the three lent skill
+  categories (their first-name mentions are fine) and speech on the laptop
+  with `small`/int8, no speaker separation.
 
 **Decisions waiting on the owner (asked 2026-10-30)**
 
