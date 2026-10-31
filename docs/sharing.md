@@ -58,8 +58,9 @@ A friend without HAI OS has no simple way in yet; see "Not built yet".
 ## What a friend can and cannot do
 
 - They can send a conversation to the one model you chose to share and read
-  the answer, search the web through your box's search service (SearXNG), and
-  read the pages you lend them (see the next point). That is all.
+  the answer, search the web through your box's search service (SearXNG),
+  read the pages you lend them (see the next point), and run your research
+  method on a question (the point after). That is all.
 - Their app can search and read some of your memoryfield pages, read-only: by
   default your writing, thinking and research skills (the categories
   `skills/hai-write`, `skills/hai-think` and `skills/hai-research`), so their
@@ -70,8 +71,25 @@ A friend without HAI OS has no simple way in yet; see "Not built yet".
   answers as if it did not exist. The door serves this at `POST /mcp`, the
   standard MCP protocol, with two tools, `pages_search` and `pages_read`;
   searching does not use the shared model, only your embedding model.
-- Nothing runs on your box for them. If their software uses tools, those tools
-  run on their own computer; your box only produces text.
+- Their app can also run your research method (hai-research) on a question,
+  as a third tool at the same address, `research`. Your box searches the web,
+  reads a few pages and asks the model to keep only what a page says, then
+  hands back a short summary and each finding with its link and, when it found
+  one, the quote it rests on. A small model can still misread a page, so a
+  finding without a quote is worth checking at its link. Asked for depth `extended`
+  (the app's Deep Research switch), it first splits the question into a few
+  angles and researches each one, so it reads more pages and takes longer.
+  A lent run reads the web only, never your code, documents or vault; it
+  saves nothing on your box; it never asks the cloud model your own research
+  uses to rank results, so their question does not leave your box or spend
+  your budget. Its model calls go back through the door as that person, so
+  they count against their daily limit and wait or are refused like their
+  chats (below). One run at a time for everyone: a second person asking
+  meanwhile is told to try again in a few minutes. Set `"research": false` in
+  `sharing.json` to stop lending it.
+- Apart from that research, nothing runs on your box for them. If their
+  software uses tools, those tools run on their own computer; your box only
+  produces text.
 - Your box keeps no copy of what they asked or what the model answered. The
   only thing it records is a count per person and per day: tokens in, tokens
   out, number of requests and number of web searches. That count is what the
