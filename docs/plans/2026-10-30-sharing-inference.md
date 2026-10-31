@@ -1006,11 +1006,43 @@ Chunk 9 progress (2026-10-30, night):
 - 9g (2026-10-31): hai-research e8a78f4. `synth.SELECTIONS` (`fixed`, `evidence`;
   `Selection(places, stop)`), env `HAI_RESEARCH_SELECTION`, `ask --selection`, tool
   param `selection`; floor 2.0 and strong bar 18.0 calibrated offline on 22 questions
-  (0 false web skips among 15 general ones). 400 tests pass, mutation caught. Not
-  done: hai-surface forwards neither `selection` nor "where was not named" (the tool
-  always sends `where`), so through the avatar `evidence` only stops early; the live
-  model-call count per selection is still to run; `./.conductor-check` fails on a
-  stale `uv.lock` before this change.
+  (0 false web skips among 15 general ones). 400 tests pass, mutation caught.
+- 9g fixes (2026-10-31): the first live pair read the web only under both
+  selections (5 hotel check-in pages for "how does the guest door check
+  identity"): `research()` filled an omitted `where` with web before the selection
+  saw it, the engine tool always sent its places, and hai-surface always passed
+  `--where`; the tests had monkeypatched the default they were about. Fixed in
+  hai-research bf38623 (`Selection.default_where`; `evidence` weighs web, code and
+  docs; the tool sends no `where` under `evidence`), a07f887 (relocked `uv.lock`,
+  gate green), hai-surface 1c9f019 (`where` may be null, `selection` forwarded),
+  hai-os d4785d1 (`docs/research.md`). Live on this box (Nemotron 3 Nano 4B,
+  Vulkan :18703), same question, `--max-sources 5`:
+
+  | selection | places read | sources | seconds | answer about |
+  |---|---|---|---|---|
+  | fixed (before the fix) | web | 5 | 127 | hotel check-in |
+  | evidence (before the fix) | web | 5 | 101 | hotel check-in |
+  | evidence (after) | code, docs; web skipped at BM25 19.9 ≥ 18 | 9 (code stopped after 4) | 102 | the Tailscale login header on loopback |
+
+  The model-call count per selection was not instrumented. Re-asking a question
+  extends its review page, so the earlier misrouted claims were removed from that
+  draft and from the seen log by hand.
+- 9d (2026-10-31): EvolveJarvis 02723acc (`server/long_output.py`, `[agent]
+  long_output_tokens = 3000`, `long_output_section_tokens = 1200`,
+  `long_output_max_sections = 8`) and 170e6a78 (an outline item written "1. -
+  Heading" kept its dash). 97 long-input/long-output tests pass. Live eval, hai-os
+  8aaff10 (`machine/evals/long_output_eval.py`), this box, Nemotron 3 Nano 4B
+  Vulkan :18703: an 8-page French grant draft in 121 s, 6 calls, 5 sections,
+  3,319 words (about 6.6 pages of 500 words), sections 590/812/640/639/638 words,
+  all 4 checks pass.
+- 6e Windows (2026-10-31): EvolveJarvis a4f2e55e (`scripts/windows/build-wheel.sh`,
+  `build-installer.sh`, the Google client embedded from
+  `~/.config/hai/google-client.json`) and e395df2d (the engine read token from
+  `~/.config/hai/engine-read-token`, read by `build.rs`); `evolve` and `guest`
+  pushed to Forgejo at e395df2d. The NSIS installer builds (12.7 MB, wheel
+  bundled) but was built without the token and the Google client, so it cannot
+  clone the private engine yet. Waiting on the owner for both files, then rebuild
+  and the USB test (6e-6).
 - 9a: EvolveJarvis 6ac8fef2 (`server/long_input.py`, the call in
   `chat_completions`, `[agent] long_input_tokens = 6000`,
   `long_input_chunk_tokens = 3000`) and 3d625706 (the translate task beside
