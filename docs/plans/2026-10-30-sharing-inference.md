@@ -1083,6 +1083,36 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
   reusing `tools/storage/bm25.py`, then a tool-choice eval on hai-local. Done
   there, not here. Done 2026-10-31: chunks 1 and 2 on, deferral off after
   the eval (D.101).
+- 9m. **A simpler staff app** (owner, 2026-10-31, after another user's first
+  install: "make the interface simpler for the average user"; answers given the
+  same day). Three chunks, each its own commit on EvolveJarvis `evolve`:
+  - 9m-1. **Guest mode hides the pages staff have no use for.** Agents,
+    Cockpit and Get Started leave the sidebar in guest mode
+    (`frontend/src/lib/guest.ts` grows the list; `Sidebar/Sidebar.tsx` reads
+    it), and a setting brings them back ("bring them back up in the setup"):
+    one switch in Settings, stored like the app's other preferences, off by
+    default for a guest, ignored outside guest mode. Data Sources and the
+    Approvals tab stay. Done when vitest covers hidden-by-default and
+    shown-after-the-switch, `tsc` is clean, and a headless screenshot of the
+    sidebar in guest mode shows the shorter list.
+  - 9m-2. **The orb is the HAI OS face.** `frontend/src/components/Avatar/
+    AvatarOrb.tsx` draws hai-surface's look (`hai-surface/avatar/body.js`,
+    `BODY-PLAN.md`): dark sphere, state-coloured glowing ring, two eyes and a
+    mouth, for every user, same states and colours as today. Ported as
+    canvas drawing, no new dependency; the 20 frames a second cap at rest from
+    hai-surface carries over. Done when its tests pass and screenshots at the
+    small (24px) and large (64px) sizes show the face in idle and thinking.
+  - 9m-3. **Staff get research in chat** (owner: "staff are meant to get the
+    research tools, access them through the general chat when they ask for it,
+    and a deep research option in it the same way current chat interfaces do,
+    default to normal search"). This reverses the earlier line that staff never
+    get the `research` tool. Read first: what the app's existing Deep Research
+    toggle (`Chat/InputArea.tsx`, `/api/research`) does on a guest install,
+    whose model and search come through the door; then the smallest path that
+    makes it answer with cited web pages there, plus a research tool the plain
+    chat can call when asked. Done when a live guest-shaped engine on this box
+    (as `evals`) answers one question with the toggle off (search) and one with
+    it on (cited research).
 - 9l. **Staff assistant safe against prompt injection** (owner, 2026-10-31: as
   safe as possible for general use, reusing the engine's security features;
   after outside content, ask only for risky targets; chat-path taint fixed for
