@@ -1078,6 +1078,42 @@ Chunk 9 progress (2026-10-30, night):
   bundled) but was built without the token and the Google client, so it cannot
   clone the private engine yet. Waiting on the owner for both files, then rebuild
   and the USB test (6e-6).
+- 9h (2026-10-31): EvolveJarvis 01d593f8 (`[tools.web_search] reading =
+  "snippets" | "pages"`, `page_chars = 3000`, `quiet_pages = 2`; the guest build
+  writes `reading = "pages"` when the key is absent) and ddeb0c75 (a fetched page
+  keeps its `<main>` or `<article>` text through the stdlib `HTMLParser`, not the
+  site menu; the first live check had kept Wikipedia's menus). 104 web_search
+  tests pass. Live, keyless You.com on this box: "what is the population of
+  Brussels" read 5 pages and kept 5, each opening on the figure; a French question
+  on applying for a Brussels Region grant read 5 and kept 3. An answer can carry up
+  to about 20k characters of page text; the model's answer quality with that much
+  is not tested yet.
+- 6e-4b (2026-10-31): EvolveJarvis 9735756b (a Sonnet agent, checked here: the
+  installer carries `engine/` with a `.engine-bundle` stamp; first start copies
+  it to `OpenJarvis` in the home folder, a later stamp replaces the files but
+  keeps `.venv`, a folder without the stamp is never touched; `cargo test --lib`
+  75). The review found two blockers a staff laptop would have hit, fixed in
+  659e9a98: the app refused to start without `cargo` even with the wheel
+  bundled, and every `uv run` re-locked without the wheel source and failed
+  with "Distribution not found at .../rust/crates/openjarvis-python", the
+  bundle carrying no Rust crate (reproduced on Linux with the guest archive, a
+  stand-in wheel and no cargo on PATH; the same `uv run` with `--no-sources
+  --find-links` imports it and runs `jarvis --help`). `setup-guest.ps1` stops
+  installing Git. `cargo test --lib` 76. No token is needed any more.
+  Installer rebuilt at e278dba4 (`evolve` and `guest` pushed to Forgejo there):
+  `OpenJarvis_1.0.1_x64-setup.exe`, 14,303,566 bytes (was 12,692,330); `7z l`
+  lists `engine/.engine-bundle` (stamp e278dba4), `engine/pyproject.toml`,
+  `engine/src/openjarvis/connectors/oauth.py` (with `google_connected`) and
+  `wheels/openjarvis_rust-0.1.0-cp312-cp312-win_amd64.whl`; the Google client
+  is embedded (one match for its domain in the exe). Not run on Windows.
+- Google permissions optional (owner, 2026-10-31: ask for Drive, Calendar,
+  Contacts and Tasks, each optional): Google's consent screen already shows a
+  checkbox per scope; EvolveJarvis e278dba4 makes each connector connected only
+  when its own scope was granted (`oauth.google_connected`), so a Gmail-only
+  grant shows the other four not connected. 12 new tests, full gate 9968
+  passed with one failure that predates today's work
+  (`test_web_search_available_without_tavily_key`, red on 01d593f8~1 too).
+  Not seen on a real consent screen yet (6e-6).
 - 9a: EvolveJarvis 6ac8fef2 (`server/long_input.py`, the call in
   `chat_completions`, `[agent] long_input_tokens = 6000`,
   `long_input_chunk_tokens = 3000`) and 3d625706 (the translate task beside
