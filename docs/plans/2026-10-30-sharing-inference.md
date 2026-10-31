@@ -1106,13 +1106,51 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
     research tools, access them through the general chat when they ask for it,
     and a deep research option in it the same way current chat interfaces do,
     default to normal search"). This reverses the earlier line that staff never
-    get the `research` tool. Read first: what the app's existing Deep Research
-    toggle (`Chat/InputArea.tsx`, `/api/research`) does on a guest install,
-    whose model and search come through the door; then the smallest path that
-    makes it answer with cited web pages there, plus a research tool the plain
-    chat can call when asked. Done when a live guest-shaped engine on this box
-    (as `evals`) answers one question with the toggle off (search) and one with
-    it on (cited research).
+    get the `research` tool. Read 2026-10-31: the app's Deep Research toggle
+    posts to `/api/research`, which runs upstream's `ResearchAgent` over the
+    laptop's own knowledge store (BM25 only without Ollama), never the web, so
+    on a staff laptop it finds next to nothing. Owner's choice the same day:
+    lend his own hai-research through the door, and give hai-research an
+    extended mode that looks wider ("different sub researches following our
+    typical pattern") for him and for staff alike. This reverses item 7 above ("search
+    and page reading run on the guest's laptop") for research only: the owner's box
+    fetches the pages of a lent research run. Three chunks:
+    - 9m-3a. **hai-research extended mode** (`hai-research/src/hai_research/
+      synth.py`, `cli.py`, `plugin.py`, tests). `research(..., depth=)`:
+      `normal` is today's run, unchanged; `extended` first asks the model for
+      2-4 sub-questions (angles) of the question, the research skill's pattern,
+      then runs the web place once per sub-question (each up to `max_sources`,
+      a URL already read under another angle skipped), local places once on
+      the question, and the presenter over every report, each labelled with
+      its angle. A reply with no usable angles falls back to the question
+      alone. Setting `HAI_RESEARCH_DEPTH` (default normal), CLI `--depth`,
+      the owner's engine tool gains a `depth` parameter. Also `ask --no-save`:
+      `wiki=None`, nothing written or committed, the run record keeps no
+      question text. Done when tests cover angles parsed, fallback, URL dedup
+      across angles, presenter labels, no-save writes nothing; ruff clean; one
+      live extended run on this box's model.
+    - 9m-3b. **The door lends research** (`hai-context/src/hai_context/
+      guest_pages.py`, `guests.py`). A third MCP tool `research` (`question`,
+      `depth`), run as hai-research's CLI in a subprocess (the hai-surface
+      pattern): `ask --no-save --no-critic --where web --depth <d>`. Web only
+      (never the owner's code, docs or vault), no critic (it calls a cloud
+      model, and a guest's question must not leave the box or spend his
+      budget), one run at a time across all guests (a second gets "busy, try
+      again in a minute"), a timeout, and the answer is the digest, the cited
+      claims and their source URLs. `sharing.json` `research` (default on)
+      turns it off. Done when tests cover the argv, busy, timeout and the off
+      switch, and a live call through the door as a test guest returns cited
+      claims.
+    - 9m-3c. **The staff app uses it** (EvolveJarvis `frontend/src-tauri/src/
+      lib.rs`, `server/research_router.py`). `research` joins `GUEST_TOOLS`
+      and the owner-pages `include_tools`; every launch adds guest tool names
+      an older config lacks (installs made before this would never get it).
+      In guest mode `/api/research` calls the lent tool with `depth=extended`
+      instead of `ResearchAgent` and streams its report with sources; the
+      plain chat can call `research` (normal) when asked. Done when a live
+      guest-shaped engine on this box (as `evals`) answers one question with
+      the toggle off (search, or research when asked) and one with it on
+      (extended, cited research).
 - 9l. **Staff assistant safe against prompt injection** (owner, 2026-10-31: as
   safe as possible for general use, reusing the engine's security features;
   after outside content, ask only for risky targets; chat-path taint fixed for
