@@ -1128,7 +1128,11 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
       `wiki=None`, nothing written or committed, the run record keeps no
       question text. Done when tests cover angles parsed, fallback, URL dedup
       across angles, presenter labels, no-save writes nothing; ruff clean; one
-      live extended run on this box's model.
+      live extended run on this box's model. **Done 2026-10-31**, hai-research
+      f5b4be0. Open: the angles often come back as near-duplicates of each
+      other (`ANGLES_PROMPT` needs tuning); hai-surface's gateway does not
+      forward `depth` yet; `synth.py` is about 1100 lines and could split into
+      `depth.py` and `select.py`.
     - 9m-3b. **The door lends research** (`hai-context/src/hai_context/
       guest_pages.py`, `guests.py`). A third MCP tool `research` (`question`,
       `depth`), run as hai-research's CLI in a subprocess (the hai-surface
@@ -1140,7 +1144,10 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
       claims and their source URLs. `sharing.json` `research` (default on)
       turns it off. Done when tests cover the argv, busy, timeout and the off
       switch, and a live call through the door as a test guest returns cited
-      claims.
+      claims. **Done 2026-10-31**, hai-context 382b161: a normal run through
+      the door answered in 28 s with 3 pages read. Same day, 6b1db57: the door
+      hides the usage frame it forces (`"choices": []`), which crashed the
+      staff app's stream parser with "list index out of range".
     - 9m-3c. **The staff app uses it** (EvolveJarvis `frontend/src-tauri/src/
       lib.rs`, `server/research_router.py`). `research` joins `GUEST_TOOLS`
       and the owner-pages `include_tools`; every launch adds guest tool names
@@ -1150,7 +1157,16 @@ Chunks 9d and 9g (asked by the owner 2026-10-31; shape suggested by Claude)
       plain chat can call `research` (normal) when asked. Done when a live
       guest-shaped engine on this box (as `evals`) answers one question with
       the toggle off (search, or research when asked) and one with it on
-      (extended, cited research).
+      (extended, cited research). **Done 2026-10-31**, EvolveJarvis eb8b6eeb
+      (an MCP server's `timeout` reaches the HTTP read timeout), 76051966
+      (`research` in the guest tools, one-time migration), c3b72c68
+      (`[deep_research] tool`: the toggle calls the lent tool, extended, and
+      marks the conversation EXTERNAL), 8b0dab46 (the engine reads an
+      empty-choices usage frame). Live, in-process through the door: an
+      extended run took 129 s and returned cited findings, conversation taint
+      EXTERNAL. Open: the 4B model sometimes states a finding the page does
+      not support, without a quote; marking unquoted findings in the answer
+      is a candidate follow-up.
 - 9l. **Staff assistant safe against prompt injection** (owner, 2026-10-31: as
   safe as possible for general use, reusing the engine's security features;
   after outside content, ask only for risky targets; chat-path taint fixed for

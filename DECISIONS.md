@@ -5352,3 +5352,35 @@ an answer claiming a draft that was never saved.
 
 **Who:** the owner, 2026-10-31: "filter off for staff, keep secrets". This
 box keeps the upstream default until he says otherwise.
+
+## D.104 — A guest's research runs on the owner's box, through the door
+
+**Context.** The staff app's Deep Research toggle posts to `/api/research`,
+which runs upstream's `ResearchAgent` over the laptop's own knowledge store,
+never the web, so on a staff laptop it finds next to nothing. Item 7 of
+`docs/plans/2026-10-30-sharing-inference.md` had search and page reading run on
+the guest's laptop, and staff never got the `research` tool.
+
+**Decision.** The guest door lends the owner's hai-research as a third MCP
+tool, `research(question, depth)` (hai-context `guest_research.py`): run as the
+CLI in a subprocess, `ask --no-save --no-critic --where web`, its model calls
+proxied back through the door as the guest, one run at a time, a timeout per
+depth, off with `sharing.json` `research: false`. The staff app sets
+`[deep_research] tool = "research"`, so the toggle calls it with
+`depth=extended` and marks the conversation EXTERNAL (EvolveJarvis
+`c3b72c68`); the plain chat may call it at `normal`. Item 7 still holds for
+`web_search` and page reading in chat.
+
+**Rejected.** Upgrading `ResearchAgent` on the laptop: a second research
+mechanism beside hai-research, and a staff laptop has no SearXNG. Letting the
+critic run: it calls a cloud model, so a guest's question would leave the box
+and spend the owner's budget.
+
+**Evidence.** 2026-10-31: a normal run through the door answered in 28 s with
+3 pages read; an extended run in-process through the door took 129 s, returned
+cited findings and left the conversation tainted EXTERNAL. The 4B model
+sometimes states a finding its page does not support, without a quote.
+
+**Who:** the owner, 2026-10-31: "lend my research and make it look for more
+sources", "make my own research thing have this extended mode too … and make
+it use that for them too".
