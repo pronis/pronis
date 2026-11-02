@@ -5428,3 +5428,48 @@ field; seven mutations each turned a test red).
 "last picked". His later word the same day: the Tiiny will sit on his other
 box, which this decision serves unchanged there; reaching it from here over
 the tailnet is plan chunk 8e.
+
+## D.106 — A calendar is copied into the owner's mail provider by a job, never with its guests
+
+**Context.** The owner wants his Ingram Google calendar inside his personal
+GMX calendar, as a calendar of its own, including the invitations he has not
+answered yet (2026-11-02). GMX's "integrate external calendar" refused the
+Google secret iCal address with `https://`, `webcal://` and `@` for `%40`, and
+a subscription could not mark pending invitations anyway. Plan:
+`docs/plans/2026-11-02-calendar-mirror.md`.
+
+**Decision.** The `calendar-mirror` job (hai-surface `calendar_mirror.py`,
+`caldav.py`) copies a calendar already added on Home into a CalDAV calendar of
+a connected mail account, every 15 minutes, on the box holding the pairing file:
+
+- The source stays the secret iCal address, fetched by `calendars.fetch`: the
+  feed carries the owner's `PARTSTAT`, so no Google sign-in is needed.
+- The login is the engine's IMAP connector file: one password for mail and
+  calendar.
+- `ORGANIZER` and `ATTENDEE` never reach the target. GMX does RFC 6638
+  scheduling (it has an Inbox and an Outbox), so a copied meeting could email
+  every guest, Ingram's clients included, from the owner's personal address.
+- An unanswered invitation is titled `(?) ` and `STATUS:TENTATIVE`; declined
+  or cancelled ones are left out.
+- The job writes and deletes only `hai-mirror-<sha1(uid)>.ics` resources its
+  own state lists.
+- The change check ignores `DTSTAMP` and the order of a series' overrides:
+  Google moves both on every fetch, which made each run rewrite every event.
+
+**Rejected.**
+- GMX's own subscription: refused, and blind to pending invitations.
+- Apps Script in the Ingram account, a paid sync service: code or credentials
+  outside the repo, GMX support unverified.
+- Google sign-in for the forward copy: an OAuth client for nothing the feed
+  lacks. It comes with the reverse "Busy" blocks (plan chunk 2b), which need
+  write access to the Ingram calendar.
+
+**Evidence.** Live on this laptop, 2026-11-02: 32 events written to the GMX
+calendar "Ingram", a PROPFIND lists those 32 and nothing else, a REPORT shows
+the two 9 November bookings as `(?) ` + tentative and no guest line in any
+event; then `put 0, unchanged 32` on each later run, through
+`background/runner.py --run calendar-mirror` too. hai-surface f18fdfd, 9637eb8.
+
+**Who:** the owner, 2026-11-02: "marked tentative", lowest maintenance, "a job
+or smth" that survives the move to the server box. Copying Ingram's client
+names into a personal account is his call, possibly the mentor's.

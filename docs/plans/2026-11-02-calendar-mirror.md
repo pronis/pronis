@@ -120,6 +120,11 @@ Done: unit tests on a real Google `.ics` shape (fixture scrubbed of names) and a
 fake CalDAV server that fails on any `ATTENDEE` line; then one live run against
 GMX showing the 9 November bookings with `(?)`, and a second run writing nothing.
 
+Status: done 2026-11-02 (hai-surface f18fdfd, 9637eb8; D.106). Live on this
+laptop, the job switched on in `jobs.local.toml`. The first live second run
+rewrote all 32 events: Google moves `DTSTAMP` and the order of a series'
+overrides on every fetch; both are now ignored by the change check.
+
 ### 2b. Busy blocks on the Ingram calendar (Sonnet subagent, worktree; after 2)
 
 Precondition: the Internal OAuth client exists and the owner signed in to the
