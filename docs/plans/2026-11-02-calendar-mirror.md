@@ -175,6 +175,9 @@ Done: pytest on a Google-shaped VEVENT (HTML description, own `ATTENDEE` with
 `NEEDS-ACTION`); a cockpit selftest leg that clicks an agenda row and reads the
 reader; `docs/morning.md` Agenda row; the hai-surface gate's closing line.
 
+Status: merged 2026-11-02 (hai-surface 8283fd4, docs 26d9b19). Thunderbird
+events carry no organizer or answer (`cal_properties` lacks them).
+
 ### 4. Server readiness and record (Opus)
 
 `docs/morning.md` (the `?` page) gains "Copying a calendar into another";
