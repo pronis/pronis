@@ -5429,6 +5429,24 @@ field; seven mutations each turned a test red).
 box, which this decision serves unchanged there; reaching it from here over
 the tailnet is plan chunk 8e.
 
+**Amended 2026-11-02 (plan 8e): the owner's other boxes on the tailnet.**
+Asked whether his own boxes on the tailnet count as local, the owner answered
+"it's considered as the same box for privacy". So every box of his uses
+every other one's card model and USB box through the other's guest door,
+counted local: stored, not redacted, no egress row, allowed in privacy mode,
+no cap, the owner's priority over guests there (hai-context `own.py`). Who
+the owner is comes from Tailscale alone: the user that owns this node
+(`tailscale status --json`); a node is his when the same user owns it, it is
+online and untagged. Rejected: an `own: true` flag in `remotes.json` (the
+plan's first shape), since a flag set by hand could mark a friend's box local
+and send it unredacted bodies, while the node's owner is Tailscale's word;
+forwarding to the other box's main proxy, which would run the scroll and the
+identity a second time over a body already assembled. Evidence: hai-context
+cc1fb23 (13 tests over a real door on both sides; four guards each broken
+once turned them red), hai-os cf99572 (the route verdict
+`own-tailnet-peer` and its structural check). Not yet seen between two real
+boxes.
+
 ## D.106 — A calendar is copied into the owner's mail provider by a job, never with its guests
 
 **Context.** The owner wants his Ingram Google calendar inside his personal

@@ -101,6 +101,28 @@ is left out of the menu; the Sharing panel's tick for it says why. The address, 
 answer and the box's API are taken from how other programs talk to a Tiiny, not yet from a
 real unit; if the card never offers the field, the box did not answer on its discovery port.
 
+## Your other boxes on the tailnet
+
+Every computer of yours that runs HAI OS can use the models of every other one: its own
+model, and the models of a box such as a Tiiny plugged into it. Nothing needs setting up.
+Each time you open the model menu, HAI OS asks Tailscale which other computers on your
+tailnet belong to you (the same login as this one, switched on, and not a tagged server) and
+asks each of them, through its sharing door, what it runs. A computer that does not answer,
+like your phone, is left out.
+
+Each such computer is a group of its own in the menu, named after it, directly below
+**local**: first its own model (by its file name when it is loaded), then the models of any
+box plugged into it, the one running there marked ✓. Picking a box model that is not running
+loads it there first, which can take a minute or two. Chat then answers there; this laptop's
+own model stays loaded, and picking it again in **local** points chat back.
+
+The other computer knows it is you from the login Tailscale puts on the request, so it serves
+you whether its sharing is on or off, with no daily limit, and your requests go before any
+friend's there, as they do on this computer. It counts as local: nothing is redacted or
+written to the egress ledger, and privacy mode allows it, because the link is Tailscale's
+encrypted tunnel between two of your own machines. If an entry in your list of friends' boxes
+has the same name as one of your computers, your computer is used.
+
 ## The Trust panel's subscription lines
 
 - **`subscription chat N turns today · 5h x% · 7d y%`.** Turns answered on the subscription

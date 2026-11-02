@@ -46,8 +46,9 @@ the prompts and the key would cross a shared network in clear, so
 link takes, and refuses anything else.
 
 The owner plans to plug the Tiiny into his other box. Everything above runs
-there unchanged. Reaching it from this laptop over the tailnet is plan
-chunk 8e, not built yet.
+there unchanged, and every other box of his reaches it over the tailnet
+through that box's guest door, also counted local, with nothing to configure
+(D.105 amended; `docs/models.md`, "Your other boxes on the tailnet").
 
 ## 3. On arrival: the probe
 

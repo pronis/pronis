@@ -915,7 +915,7 @@ gate of its own, so guests wait for the owner on the Tiiny as on this card.
   when a guest login gets an answer from the Tiiny through `tailscale serve`
   while the laptop's model also answers, and an owner request in flight on the
   Tiiny makes the guest wait.
-- 8e. **The owner's own boxes across the tailnet** (asked 2026-11-02). The
+- 8e. **The owner's own boxes across the tailnet** (asked 2026-11-02; built 2026-11-02: hai-context cc1fb23, hai-surface merge 9cc2e01, docs; not yet seen between two real boxes). The
   Tiiny will be plugged into the owner's other box, not this laptop: every box
   of the owner's must use every other one's local models (its GGUF and any USB
   box) "as much as you want". Proposed shape, its last point the owner's call:
