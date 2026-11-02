@@ -875,7 +875,7 @@ box is the owner's own hardware on a private link, so it counts as local: no
 egress row, no redaction, privacy mode allows it; owner requests to it hold a
 gate of its own, so guests wait for the owner on the Tiiny as on this card.
 
-- 8a. **The box lane in hai-context** (`hai-context/src/hai_context/boxes.py`,
+- 8a. **The box lane in hai-context** (built 2026-11-02, hai-context 6921a3e) (`hai-context/src/hai_context/boxes.py`,
   `app.py`, `guests.py`). `~/.config/hai/boxes.json` names each box (`url`
   must be `http://` and an IPv4 address in 172.16.0.0/12, the USB link;
   optional `host` header; `serial`); its key is
@@ -893,7 +893,7 @@ gate of its own, so guests wait for the owner on the Tiiny as on this card.
   box's gate; the graphics-card watch stays this card's only. Done when the
   suite passes against a fake Tiiny shaped from the clients above (labelled
   a guess) and every refusal path has a test.
-- 8b. **The cockpit** (hai-surface `handlers/models.py`, `handlers/sharing.py`,
+- 8b. **The cockpit** (built 2026-11-02, hai-surface `box-lane` 8df18bd, docs 5ac06f4) (hai-surface `handlers/models.py`, `handlers/sharing.py`,
   `handlers/setup.py`, `choices.py`, `sources.py`, `gateway.py`,
   `cockpit/model-select.js`). Setup finds a Tiiny on a USB link (this box's
   /30 addresses in 172.16.0.0/12, the peer's `device.json`) and asks once for
@@ -915,6 +915,20 @@ gate of its own, so guests wait for the owner on the Tiiny as on this card.
   when a guest login gets an answer from the Tiiny through `tailscale serve`
   while the laptop's model also answers, and an owner request in flight on the
   Tiiny makes the guest wait.
+- 8e. **The owner's own boxes across the tailnet** (asked 2026-11-02). The
+  Tiiny will be plugged into the owner's other box, not this laptop: every box
+  of the owner's must use every other one's local models (its GGUF and any USB
+  box) "as much as you want". Proposed shape, its last point the owner's call:
+  (1) the serving box's door knows the owner's own Tailscale login (the login
+  that owns that node, read from `tailscale status --json`) and serves it as the
+  owner: no daily cap, no guest count, and owner priority over friends;
+  (2) the using box's `remotes.json` entry for that box is marked `own`, so the
+  menu groups it under the box's name like a USB box, and (3) hai-context counts
+  an `own` remote as local: no redaction, no egress row, privacy mode allows it,
+  since the link is WireGuard between the owner's own two machines. Picking a
+  not-running model on the other box's Tiiny loads it there, which needs an
+  owner-only load route on the door. Done when this laptop picks a model on the
+  other box's Tiiny, it loads and answers, with no daily cap counted.
 
 **Gmail drafts (chunk 6f, asked by the owner 2026-10-30)**
 
