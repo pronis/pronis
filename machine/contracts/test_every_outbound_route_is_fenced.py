@@ -101,6 +101,10 @@ LOCAL = "local"  # loopback only; never leaves the box
 # local, so no fence step, which holds only while `boxes.json` takes nothing but an address on
 # the USB range. Asserted below that every such route is in boxes.py and the URL is that one.
 OWN_BOX = "own-usb-box"
+# The owner's own other box on the tailnet (`own.py`, D.105 amended 2026-11-02): counted local
+# like the USB box, so no fence step. That holds only while its URL is a node Tailscale says
+# the same user owns; asserted below that every such route is in own.py and takes it from there.
+OWN_PEER = "own-tailnet-peer"
 UNFENCED_BY_DESIGN = "unfenced-by-design"  # leaves the box, fence deliberately not applied
 
 # Every outbound route, keyed by (path relative to the repo's src/, enclosing qualname).
@@ -146,6 +150,28 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("hai_context/boxes.py", "BoxLane.load"): (
             OWN_BOX,
             "the one-token chat that proves a model started on the box",
+        ),
+        ("hai_context/own.py", "OwnLane.chat"): (
+            OWN_PEER,
+            "a chat on `shared/<node>/<model>` sent to one of the owner's own nodes' door:"
+            " local, so not redacted, described or ledgered, carrying no credential",
+        ),
+        ("hai_context/own.py", "OwnLane.load"): (
+            OWN_PEER,
+            "POST /v1/load on the owner's own node's door: start a model on a box there",
+        ),
+        ("hai_context/own.py", "OwnLane._listing"): (
+            PEER_LISTING,
+            "GET /v1/models on the owner's own node's door: no body, no header, no"
+            " credential — only a timeout and auth=None",
+        ),
+        ("hai_context/own.py", "OwnerDoor.chat"): (
+            LOCAL,
+            "the owner's chat from another of his nodes, to this box's own llama-server",
+        ),
+        ("hai_context/own.py", "OwnerDoor.models"): (
+            LOCAL,
+            "GET /props on this box's own llama-server, to name the loaded model",
         ),
         ("hai_context/remotes.py", "RemoteLane._ask"): (
             PEER_LISTING,
@@ -567,6 +593,30 @@ def test_own_box_routes_stay_on_the_usb_link() -> None:
     assert "usb_url" in calls, "read_boxes no longer takes its URL through usb_url"
     names = {n.id for n in ast.walk(funcs["usb_url"]) if isinstance(n, ast.Name)}
     assert "USB_NET" in names, "usb_url no longer checks the address against USB_NET"
+
+
+def test_own_peer_routes_reach_only_nodes_tailscale_says_the_owner_owns() -> None:
+    """An `OWN_PEER` route skips the fence because its far end is one of the owner's own
+    machines. That is true only while every such route lives in own.py, takes its URL from
+    `OwnLane.nodes`, and `nodes` takes its hosts from `Tailnet.own_nodes`, which keeps a peer
+    only when its owner (`_owner`: the UserID, never a tagged node's) is this node's."""
+    owned = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == OWN_PEER]
+    assert owned, "no own-peer route recorded — the own lane lost its record"
+    assert {path for path, _ in owned} == {"hai_context/own.py"}
+    tree = ast.parse((CONTEXT_SRC / "hai_context" / "own.py").read_text())
+    funcs = {
+        f.name: f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+
+    def attributes(func: str) -> set[str]:
+        return {n.attr for n in ast.walk(funcs[func]) if isinstance(n, ast.Attribute)}
+
+    for _, qualname in owned:
+        assert "nodes" in attributes(qualname.split(".")[-1]), f"{qualname} no longer asks nodes"
+    assert "own_nodes" in attributes("nodes"), "OwnLane.nodes no longer asks Tailnet.own_nodes"
+    assert "_owner" in attributes("own_nodes"), "own_nodes no longer compares each peer's owner"
+    owner_names = {n.value for n in ast.walk(funcs["_owner"]) if isinstance(n, ast.Constant)}
+    assert {"Tags", "UserID"} <= owner_names, "_owner no longer reads the UserID and the tags"
 
 
 def test_cloud_bound_retrieval_cannot_default_its_provenance_filter() -> None:

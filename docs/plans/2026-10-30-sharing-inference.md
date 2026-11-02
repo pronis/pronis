@@ -930,6 +930,35 @@ gate of its own, so guests wait for the owner on the Tiiny as on this card.
   owner-only load route on the door. Done when this laptop picks a model on the
   other box's Tiiny, it loads and answers, with no daily cap counted.
 
+  The owner's answer (2026-11-02): his own boxes count as the same box for
+  privacy, so (3) stands. Built shape (suggested by Claude): no config on either
+  side. Who is the owner is Tailscale's word: `tailscale status --json`, the login
+  of this node's own user (`Self.UserID`). New module
+  `hai-context/src/hai_context/own.py`:
+  - 8e1. **Serving side, `OwnerDoor`.** The guest door asks it first: a request
+    whose `Tailscale-User-Login` is this node's own user is the owner's, whatever
+    `sharing.json` says (sharing off included). Routes: `GET /v1/models` (`local`,
+    this card's model, plus every `box/<name>/<model>` the box lane lists, with
+    `hai_box`), `POST /v1/chat/completions` (`box/...` through `BoxLane.chat`, which
+    holds that box's owner gate; anything else to this card's llama-server under
+    `Gate.owner_start`, so guests wait for the owner here too), `POST /v1/load`
+    (`box/...` only, through `BoxLane.load`). No daily cap, no guest count, no body
+    rewrite: it is the owner's own agent body.
+  - 8e2. **Using side, `OwnLane`.** The own peers are the tailnet nodes owned by
+    the same user and online, named by their first DNS label, at
+    `https://<node>:<guest_port>`. `GET /v1/models?shared=only` lists each one's
+    models as `shared/<node>/<model>` with `hai_shared: {remote, own: true,
+    available, loaded}`; a node whose door does not answer is left out (a phone, a
+    box without HAI OS). A chat on `shared/<node>/...` to an own node goes through
+    `OwnLane.chat`: stored, not redacted, no egress row, privacy mode allows it.
+    `POST /v1/remotes/<node>/load` (`surface` only) forwards to the node's
+    `/v1/load`. A `remotes.json` entry with an own node's name is shadowed by it.
+    `machine/contracts` classifies its routes `own-tailnet-peer`.
+  - 8e3. **The cockpit.** An own node is a group of its own in the header like a
+    USB box (`choices.shared_options`), its loaded models marked ✓; picking one not
+    loaded calls the load route first (`gateway`, `sources.remote_load`).
+  - 8e4. **Docs.** D.105 amended, `machine/TIINY.md` §2, `docs/models.md`.
+
 **Gmail drafts (chunk 6f, asked by the owner 2026-10-30)**
 
 - 6f. **A `gmail_draft` tool.** The assistant writes a new mail or a reply into
