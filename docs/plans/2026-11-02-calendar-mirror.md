@@ -1,0 +1,116 @@
+# Calendar mirror and one connect for mail and calendar (2026-11-02)
+
+## Why
+
+The owner wants the Ingram Google calendar visible inside his personal GMX
+calendar, as a calendar of its own named "Ingram", including the invitations he
+has not answered yet. GMX's own "integrate external calendar" refused the
+Google secret iCal address (tried with `https://`, `webcal://` and `@` for
+`%40`, 2026-11-02), and a plain subscription could not mark pending invitations
+anyway. So HAI OS copies the events itself, as a background job that runs on
+whichever box serves HAI OS (today this laptop, later the server box).
+
+He also asked that connecting an account on Home connect its mailbox and its
+calendar together when the provider has both, instead of the two separate `+`
+forms (mail panel: IMAP; Calendars line: iCal address).
+
+## Decided (2026-11-02, with the owner)
+
+- Source: the Ingram calendar's secret iCal address, added through Home's
+  Calendars `+` (`hai_surface.calendars`). No Google sign-in, no OAuth app.
+- Target: a calendar named "Ingram" (a setting) on the GMX account, written over
+  CalDAV with the GMX credentials already stored when the mailbox is connected
+  through Home's mail `+` (the engine's `imap` connector). One password for both.
+- Unanswered invitations (the owner's `PARTSTAT=NEEDS-ACTION`): title prefixed
+  `(?) ` and `STATUS:TENTATIVE`. Declined ones are left out.
+- Runs as a `jobs.toml` job, off by default; the box that serves turns it on in
+  its Background panel (`jobs.local.toml`, per box), like `bridges-update`.
+- Lowest maintenance wins: no new dependency (httpx is in hai-surface's venv).
+
+## Facts checked
+
+- The Ingram primary calendar holds unanswered invitations as `needsAction`
+  (Calendar API, 2026-11-02: 2 of 3 events in the next three weeks). Whether the
+  secret iCal feed carries them is **unverified**; chunk 1 checks.
+- GMX CalDAV: base `https://caldav.gmx.net` (or `.com`), user = full address,
+  password = the GMX password or an app password with 2FA (DAVx⁵ "tested with
+  GMX"). Calendar home `/begenda/dav/<address>/calendar/` (GMX help, Thunderbird
+  setup). Whether GMX accepts `MKCALENDAR` is **unverified**; chunk 1 checks.
+- A job runs in its repo's own venv (`background/runner.py`, `venv_python`), so a
+  job with `repo` = hai-surface imports `hai_surface` and httpx.
+
+## Hard constraints (every chunk)
+
+- **Never copy `ORGANIZER` or `ATTENDEE` lines into GMX.** A CalDAV server with
+  scheduling (RFC 6638) may email an invitation to every attendee of an event
+  it receives: Ingram's clients would get mail from a GMX address. The copy
+  keeps time, title, location, description, recurrence and conference link only.
+- The job writes and deletes only resources it created (a fixed href prefix and
+  its own state file); the owner's own GMX events are never touched.
+- The secret iCal address and the GMX password never reach a log, a page, an
+  error text or a command line (`calendars.py`'s existing rule).
+- One copy of each mechanism: the iCal fetch and parse stay in
+  `hai_surface/calendars.py`; the credential store stays the engine's `imap`
+  connector file; one CalDAV module serves both the mirror's write and Home's read.
+
+## Chunks
+
+### 1. Probe (Opus, with the owner's accounts connected on Home)
+
+Precondition: GMX mailbox connected through the mail `+` (GMX settings may need
+"POP3/IMAP access" switched on first), Ingram added through the Calendars `+`.
+
+A read-only check, then one write the owner approved:
+- count the stored Ingram `.ics` VEVENTs whose owner `ATTENDEE` has
+  `PARTSTAT=NEEDS-ACTION`; compare with the API's `needsAction` count;
+- `PROPFIND` the GMX calendar home with the stored credentials: list calendars;
+- `MKCALENDAR` "Ingram" if absent; if refused, the owner creates it in GMX web
+  and the job looks it up by display name.
+
+Done: the three answers written into this file's "Facts checked".
+
+### 2. CalDAV module and the mirror job (Sonnet subagent, worktree)
+
+Files: `hai-surface/src/hai_surface/caldav.py` (new: PROPFIND, MKCALENDAR, PUT
+with `If-Match`/`If-None-Match`, DELETE, calendar-query REPORT),
+`hai-surface/src/hai_surface/calendar_mirror.py` (new: the job's entrypoint),
+tests beside the existing calendar tests, `background/jobs.toml` (entry
+`calendar-mirror`, `repo` = hai-surface, `enabled = false`, `min_interval = "15m"`,
+no gates: it costs no tokens and no CPU worth waiting for).
+
+Behaviour: fetch through `calendars.fetch`, group VEVENTs by UID (master and its
+overrides together, plus the VTIMEZONEs they name), drop declined, mark pending,
+strip the scheduling properties, PUT each group as `hai-mirror-<sha1(uid)>.ics`,
+DELETE the job's own resources whose UID left the source. State
+(`$XDG_STATE_HOME/hai/calendar-mirror.json`: href, etag, content hash) written
+atomically; a PUT is skipped when the hash is unchanged.
+
+Done: unit tests on a real Google `.ics` shape (fixture scrubbed of names) and a
+fake CalDAV server that fails on any `ATTENDEE` line; then one live run against
+GMX showing the 9 November bookings with `(?)`, and a second run writing nothing.
+
+### 3. One connect on Home (Sonnet subagent, worktree; after 2)
+
+Files: `hai-surface/cockpit/morning.js`, `hai-surface/cockpit/calendars.js`,
+`hai-surface/src/hai_surface/handlers/pages.py`, the `sources.connect_mail`
+path, `hai-surface/src/hai_surface/calendars.py` (a CalDAV-backed calendar kind
+read through `caldav.py`), `docs/morning.md`, `docs/prospects.md` (Calendars).
+
+Behaviour: the mail `+` for a provider with a known CalDAV home (a table: GMX
+now) offers "also show this account's calendar"; the Calendars `+` given an
+address whose mailbox is connected offers the mailbox too. A calendar added
+there can be marked "copy into …" another connected CalDAV calendar, which is
+what the mirror job reads as its pairing. Google stays an iCal address.
+
+Done: the cockpit gate passes, including a leg that presses the new option;
+a screenshot of both forms; the GMX calendar's events on Home's agenda.
+
+### 4. Server readiness and record (Opus)
+
+`docs/morning.md` (the `?` page) gains "Copying a calendar into another";
+`DECISIONS.md` D.104 records the GMX refusal and the attendee rule; a
+`scripts/hai-surface` memoryfield page for the job. Setup on the server box is
+the owner connecting the two accounts on that box's Home and switching the job
+on there; nothing else ships, since the runner and timer already install.
+
+Done: `./.conductor-check` closing line quoted for hai-surface and hai-os.
