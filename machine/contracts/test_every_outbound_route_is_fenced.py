@@ -97,7 +97,7 @@ PEER = "tailnet-peer"
 # there is nothing to redact or describe. Asserted below to stay exactly that.
 PEER_LISTING = "tailnet-peer-listing"
 LOCAL = "local"  # loopback only; never leaves the box
-# The owner's own inference box on its point-to-point USB link (`boxes.py`, D.104): counted
+# The owner's own inference box on its point-to-point USB link (`boxes.py`, D.105): counted
 # local, so no fence step, which holds only while `boxes.json` takes nothing but an address on
 # the USB range. Asserted below that every such route is in boxes.py and the URL is that one.
 OWN_BOX = "own-usb-box"
