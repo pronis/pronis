@@ -8,9 +8,12 @@ in `-wal`, or pairs a `.db` from one instant with a `-wal` from another. A SQL
 dump of just the rows is an ordinary text file, so it travels under the same
 rule as everything else in `.hai-shared/`.
 
-Writes `.hai-shared/stores/<hostname>-{knowledge,documents,sessions}.sql` and
+Writes `.hai-shared/stores/<hostname>-{knowledge,documents,sessions}.sql`,
 `<hostname>-facts.jsonl` (a copy of `memory_facts.jsonl`, read under the
-engine's own flock so a half-written line never crosses). `HAI_STORES_DIR`
+engine's own flock so a half-written line never crosses) and
+`<hostname>-facts-decisions.json` (the owner's review calls on those facts:
+which were reviewed, archived or restored and when, from hai-surface's
+`facts.decisions`, which owns that state). `HAI_STORES_DIR`
 overrides the directory. One file per box, named by that box's own hostname
 -- the same single-writer invariant `observe.py` documents for
 `.hai-shared/boxes/`: two boxes never touch the same file, so there is nothing
@@ -36,6 +39,7 @@ Run it: `background/stores.py`. Delete a knowledge document on both boxes:
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import sqlite3
 import time
@@ -57,7 +61,12 @@ STORES = {
         [("sessions", ()), ("session_messages", ("id",))],
     ),
 }
-FACTS = OPENJARVIS_HOME / "memory_facts.jsonl"
+FACTS = Path(os.environ.get("HAI_FACTS_PATH") or OPENJARVIS_HOME / "memory_facts.jsonl")
+# hai-surface's facts module keeps the review state beside the store: point it at the
+# same file, and import it from the composition rather than restate its rules here.
+os.environ["HAI_FACTS_PATH"] = str(FACTS)
+sys.path.append(str(REPO / "hai-surface" / "src"))  # an explicit PYTHONPATH wins
+from hai_surface import facts as review  # noqa: E402
 #: Rows every box derives for itself from files git already carries
 #: (`machine/system/system_map.py index`): they never cross, since each ingest
 #: mints fresh chunk ids and the other box's copy would land as a duplicate.
@@ -168,6 +177,9 @@ def main(argv: list[str]) -> int:
         out = OUT / f"{host}-facts.jsonl"
         _write(out, facts)
         wrote.append(f"facts ({len(facts.splitlines())} lines) -> {out}")
+        out = OUT / f"{host}-facts-decisions.json"
+        _write(out, json.dumps(review.decisions()))
+        wrote.append(f"fact decisions -> {out}")
     if not wrote:
         print(f"stores: nothing to dump on {host}")
         return 0

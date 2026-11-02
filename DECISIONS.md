@@ -5352,3 +5352,79 @@ an answer claiming a draft that was never saved.
 
 **Who:** the owner, 2026-10-31: "filter off for staff, keep secrets". This
 box keeps the upstream default until he says otherwise.
+
+## D.104 — The owner's fact review crosses beside the facts, and the later call wins
+
+**Context.** D.36's `stores` jobs carry each box's `memory_facts.jsonl` to the
+other, but the review state beside it (`memory_facts.reviewed.json`, the
+archive) never crossed. A fact reviewed and archived on the server stayed
+"not reviewed yet" on the laptop, and the laptop's dump, still holding the
+fact, would have appended it back into the server's store on its next import.
+
+**Decision.** `stores.py` also writes `<host>-facts-decisions.json`
+(hai-surface `facts.decisions`: reviewed keys, and the latest archive and
+restore time per fact, restores now kept in `memory_facts.restored.json`).
+`stores_import.py` merges the other box's file through `facts.merge` before
+appending facts, and never appends a fact this box has archived. Per fact, the
+later of an archive and a restore wins on both boxes, repeated at its original
+time so the two settle. The background scripts import `hai_surface.facts` from
+the composition rather than restating its rules: one copy of the review state.
+
+**Rejected.** Syncing `~/.openjarvis` or the fact file itself: two engines
+appending to one file through Syncthing makes conflict copies. Archive always
+wins: the other box's stale archive would undo every restore within one cycle.
+
+**Who:** the owner, 2026-11-02: "we already have jobs for this exact use case
+of sharing dbs, just extend it".
+
+## D.105 — The owner's own inference box is a lane of its own, counted local, on USB only
+
+**Context.** The Tiiny AI Pocket Lab arrives in November 2026: a box that runs
+open models behind an OpenAI-compatible API, with a key, over plain HTTP. The
+owner's ask (2026-11-02): it works plug and play, its models are picked in the
+header beside this box's GGUF, both can be loaded at once, and "share with
+friends" lends it like the local model (plan
+`docs/plans/2026-10-30-sharing-inference.md`, chunk 8).
+
+**Decision.** A model named `box/<name>/<model>` goes through hai-context's box
+lane (`hai-context/src/hai_context/boxes.py`), beside the friends' lane:
+
+- A box is the owner's own hardware on a point-to-point USB link, so it counts
+  as local: no redaction, no egress row, privacy mode lets it through.
+- That holds only for an address on the link: `boxes.json` takes a plain
+  `http://` IPv4 URL in 172.16.0.0/12 and nothing else.
+- Each box has its own `Gate`: owner requests to it hold guests back, as on
+  this box's card.
+- Its key is a file per box, `~/.config/hai/credentials/box-<name>`, read per
+  call and sent to that box alone. The cockpit's setup card writes it (0600).
+- The cockpit finds a box itself (this box's /30 addresses in the range, the
+  peer's `device.json` serial) and writes `boxes.json`.
+- The header lists every chat model installed on a box, a group per box below
+  the local models; picking one loads it there (`POST /v1/boxes/<name>/load`,
+  proved by a one-token answer) and points chat at it. Picking this box's GGUF
+  again points chat back without reloading anything.
+- Switching sharing on also lends each configured box's running model
+  (`sharing.json` `boxes`), through the box's own gate.
+
+**Rejected.**
+- Pointing the one local upstream at the Tiiny (the earlier
+  `machine/TIINY.md` plan): this box's GGUF and the Tiiny's model could not
+  be loaded and used at once.
+- The friends' lane as it is: it redacts and writes egress rows, wrong for
+  the owner's own hardware.
+- A LAN or Wi-Fi link: the API is plain HTTP, so prompts and the key would
+  cross a shared network in clear.
+- A greyed "needs a key" or "unplugged" row in the menu: D.90 leaves out what
+  cannot run. The setup card asks for the key, and the Sharing panel says why
+  a box offers nothing.
+
+**Evidence.** The contract is read from four third-party clients' source,
+not yet from a real unit; every point marked `tiiny:` in `boxes.py` waits on
+`machine/scripts/tiiny_probe.py`. hai-context 6921a3e (39 box-lane tests),
+hai-surface `box-lane` 8df18bd (menu, load, point-back, sharing tick, key
+field; seven mutations each turned a test red).
+
+**Who:** the owner, 2026-11-02: "USB to laptop", "installed, pick loads",
+"last picked". His later word the same day: the Tiiny will sit on his other
+box, which this decision serves unchanged there; reaching it from here over
+the tailnet is plan chunk 8e.

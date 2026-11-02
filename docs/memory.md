@@ -69,6 +69,14 @@ archive. Archived facts move to `memory_facts.archive.jsonl` beside the store,
 which the engine never reads; which facts were reviewed is kept in
 `memory_facts.reviewed.json`, as hashes of their text.
 
+Each computer keeps its own store, and the `stores` and `stores-import`
+background jobs carry facts between them through `.hai-shared/stores/`. Your
+review crosses with them: a fact you reviewed, archived or put back on one
+computer is reviewed, archived or put back on the other the next time its
+`stores-import` runs, which happens when that computer is idle. If you archived
+a fact on one and put it back on the other, the later of the two wins on both.
+An archived fact is never brought back by the other computer's copy of it.
+
 ### Continuity
 
 This is the machine's sense of what has been going on. The engine records

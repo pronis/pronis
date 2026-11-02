@@ -4,6 +4,7 @@ only the exact dump form is ever executed, and a second pass adds nothing.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
@@ -186,6 +187,38 @@ def test_facts_merge_without_duplicates(tmp_path):
     got = [json.loads(ln) for ln in (b / "memory_facts.jsonl").read_text().splitlines()]
     assert got == [mine, theirs]
     assert "facts +0" in _run("stores_import.py", b, stores).stdout
+
+
+def test_an_archive_on_the_other_box_crosses_and_this_boxs_copy_never_revives_it(tmp_path):
+    server, stores = _box(tmp_path, "server")
+    laptop, _ = _box(tmp_path, "laptop")
+    noise = {"text": "caveman mode noise", "source": "auto", "created_at": 1.0, "trust": "auto"}
+    keep = {"text": "Lives in Brussels", "source": "auto", "created_at": 2.0, "trust": "auto"}
+    for home in (server, laptop):
+        (home / "memory_facts.jsonl").write_text(json.dumps(noise) + "\n" + json.dumps(keep) + "\n")
+    # The server's review as hai-surface's facts.archive leaves it on disk.
+    (server / "memory_facts.jsonl").write_text(json.dumps(keep) + "\n")
+    (server / "memory_facts.archive.jsonl").write_text(json.dumps({**noise, "archived_at": 50.0}) + "\n")
+    key = lambda t: hashlib.sha256(t.encode()).hexdigest()[:16]  # noqa: E731
+    (server / "memory_facts.reviewed.json").write_text(json.dumps([key(noise["text"]), key(keep["text"])]))
+    _publish(server, stores, "server")
+    assert (stores / "server-facts-decisions.json").read_text(), "fixture empty"
+    _publish(laptop, stores, "laptop")  # still holds the noise: the dump the server must not take back
+
+    proc = _run("stores_import.py", laptop, stores)
+    assert proc.returncode == 0, proc.stderr
+    assert "fact decisions reviewed +2, archived +1, restored +0" in proc.stdout
+    assert [json.loads(ln)["text"] for ln in (laptop / "memory_facts.jsonl").read_text().splitlines()] == [
+        "Lives in Brussels"]
+    assert json.loads((laptop / "memory_facts.archive.jsonl").read_text())["archived_at"] == 50.0
+
+    # The server reads the laptop's dump, made before the laptop had heard of the archive.
+    for p in stores.glob("server-*"):
+        p.rename(stores / p.name.replace("server", HOST, 1))
+    proc = _run("stores_import.py", server, stores)
+    assert proc.returncode == 0, proc.stderr
+    assert "facts +0" in proc.stdout
+    assert "caveman" not in (server / "memory_facts.jsonl").read_text()
 
 
 def test_this_boxes_own_files_are_skipped(tmp_path):

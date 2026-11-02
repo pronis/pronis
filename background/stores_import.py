@@ -18,9 +18,13 @@ The write goes beside the running engine: SQLite's own locking makes it safe
 and `busy_timeout` waits out the engine's write lock. A target db that does
 not exist yet is skipped, since the engine creates its stores on first use.
 Facts append under the engine's `memory_facts.jsonl.lock` flock, matched on
-`(text, created_at)`. A hard deletion does not cross: the other box's dump
-brings the row back. A knowledge chunk is deleted by tombstoning it instead
-(`stores.py forget <doc_id>`), and the tombstone crosses.
+`(text, created_at)`. The other box's `<host>-facts-decisions.json` is merged
+first (hai-surface's `facts.merge`: its reviewed marks, and each archive or
+restore later than this box's own call on that fact), and a fact in this box's
+archive is never appended back: only a later restore returns it. A hard
+deletion does not cross: the other box's dump brings the row back. A knowledge
+chunk is deleted by tombstoning it instead (`stores.py forget <doc_id>`), and
+the tombstone crosses.
 
 Run it: `background/stores_import.py`.
 """
@@ -168,6 +172,7 @@ def _facts_key(line: str) -> tuple:
 def _import_facts(src: Path, dest: Path) -> int:
     lines = [ln for ln in src.read_text(encoding="utf-8").splitlines() if ln.strip()]
     keyed = [(_facts_key(ln), ln) for ln in lines]  # parse all first: a bad line rejects the file
+    archived = stores.review.archived_texts()
     with open(dest.with_name(dest.name + ".lock"), "a+b") as held:
         fcntl.flock(held.fileno(), fcntl.LOCK_EX)
         try:
@@ -175,7 +180,7 @@ def _import_facts(src: Path, dest: Path) -> int:
             seen = {_facts_key(ln) for ln in have_text.splitlines() if ln.strip()}
             new = []
             for key, ln in keyed:
-                if key not in seen:
+                if key not in seen and key[0] not in archived:
                     seen.add(key)
                     new.append(ln + "\n")
             if new:
@@ -208,6 +213,17 @@ def main(argv: list[str]) -> int:
                 print(f"stores-import: {path.name}: {exc}", file=sys.stderr)
                 failed = True
         print(f"stores-import: {name} " + ", ".join(f"{t} +{n}" for t, n in added.items()))
+    decided = {"reviewed": 0, "archived": 0, "restored": 0}
+    for path in sorted(stores.OUT.glob("*-facts-decisions.json")):
+        if path.name == f"{host}-facts-decisions.json":
+            continue
+        try:
+            for k, v in stores.review.merge(json.loads(path.read_text(encoding="utf-8"))).items():
+                decided[k] += v
+        except (ValueError, OSError) as exc:
+            print(f"stores-import: {path.name}: {exc}", file=sys.stderr)
+            failed = True
+    print("stores-import: fact decisions " + ", ".join(f"{k} +{v}" for k, v in decided.items()))
     n = 0
     for path in sorted(stores.OUT.glob("*-facts.jsonl")):
         if path.name == f"{host}-facts.jsonl":

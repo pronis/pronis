@@ -64,7 +64,7 @@ The panel reads two places, and shows every account it finds in either:
    Synchronization & Storage), and the mail is as fresh as Thunderbird's last
    fetch.
 
-The **+** in the heading opens a form that takes an address, an app password and, if your provider is not
+The **+** in the heading stays there in the evening too, as does the agenda's calendar **+**: an account can be added at any hour. It opens a form that takes an address, an app password and, if your provider is not
 a well-known one, its IMAP server. Gmail, Outlook, iCloud, Yahoo, Fastmail, GMX
 and a few others are recognised from the address; otherwise the server is guessed
 as `imap.` followed by the address's domain. Most providers ask for an app
@@ -325,7 +325,8 @@ rather than about you, a test message, a fragment) is pre-ticked with
 "likely junk:" and its reason. It only ever suggests: nothing leaves without
 your press. Untick what you want to keep and press **Archive ticked, keep the rest**. The
 ticked facts move to an archive the engine never reads; every fact that was
-listed counts as reviewed and stops coming back. Up to 50 older facts are listed
+listed counts as reviewed and stops coming back, on your other computer too once
+its idle-time `stores-import` job has run (see [Memory](memory.md)). Up to 50 older facts are listed
 at a time, so a long backlog takes a few evenings. The **⛶** at the right of
 the panel's heading spreads it over the whole cockpit, so long facts can be read
 in full; press it again to put the panel back.
