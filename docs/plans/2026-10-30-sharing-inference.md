@@ -893,7 +893,7 @@ gate of its own, so guests wait for the owner on the Tiiny as on this card.
   box's gate; the graphics-card watch stays this card's only. Done when the
   suite passes against a fake Tiiny shaped from the clients above (labelled
   a guess) and every refusal path has a test.
-- 8b. **The cockpit** (built 2026-11-02, hai-surface `box-lane` 8df18bd, docs 5ac06f4) (hai-surface `handlers/models.py`, `handlers/sharing.py`,
+- 8b. **The cockpit** (built 2026-11-02, hai-surface merge 2b6d0ea, docs 5ac06f4) (hai-surface `handlers/models.py`, `handlers/sharing.py`,
   `handlers/setup.py`, `choices.py`, `sources.py`, `gateway.py`,
   `cockpit/model-select.js`). Setup finds a Tiiny on a USB link (this box's
   /30 addresses in 172.16.0.0/12, the peer's `device.json`) and asks once for
@@ -905,10 +905,10 @@ gate of its own, so guests wait for the owner on the Tiiny as on this card.
   an agent or one completion, as a `shared/` pick does. Switching sharing on
   also names every configured box in `sharing.json` `boxes`. Done when the
   suite and the cockpit gate pass and the menu is seen with a fake box.
-- 8c. **Docs and the decision.** DECISIONS entry; the models and sharing `?`
+- 8c. **Docs and the decision.** (done 2026-11-02: D.105, `machine/TIINY.md`, memoryfield "Tiiny HTTP contract") DECISIONS entry; the models and sharing `?`
   pages; `docs/borrowed-ai.html`; `machine/TIINY.md` rewritten to "plug it in,
   paste the key"; a memoryfield page with the contract above.
-- 8d. **Arrival probe** (`machine/scripts/tiiny_probe.py`): run once the unit
+- 8d. **Arrival probe** (`machine/scripts/tiiny_probe.py`, written 2026-11-02, c8d579b; the run waits on the unit): run once the unit
   is plugged in and unlocked, settles each unsettled point above against the
   real device, measures tokens per second, and writes the findings into the
   memoryfield page. Needs the owner present for the unit's first setup. Done

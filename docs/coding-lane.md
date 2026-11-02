@@ -298,9 +298,9 @@ has, so it runs in two places:
 
 - OpenRouter, as tier `openrouter-selfhost`. Same weights, metered by
   hai-context (D.43).
-- The owner's Tiiny Pocket Lab (80 GB unified memory), once it serves the model
-  on the network (`machine/TIINY.md`). Moving the tier there is a change of
-  address, not of design.
+- The owner's Tiiny Pocket Lab (80 GB unified memory), once the model is
+  installed on it (`machine/TIINY.md`). The tier could then name the model's
+  `box/<box>/<model>` id: a change of model name, not of design.
 
 Qwen3.8 reasons at its highest effort by default and keeps its reasoning across
 turns, which can cost ten times the tokens of Qwen3.6 on the same task. An

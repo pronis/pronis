@@ -17,8 +17,8 @@ shows up the same as a stopped one.
   The units still condition on `~/.config/hai/token`, which the installer always
   leaves in place as the gateway's own secret.
   `machine/install/install.sh` mints them, along with everything else below.
-- `~/Documents/GitHub/llama.cpp/build/bin/llama-server` must be built (B5's
-  recipe, `machine/TIINY.md`) — its unit's `ConditionPathExists` skips it
+- `~/Documents/GitHub/llama.cpp/build/bin/llama-server` must be built
+  (`machine/install/model-backend.sh`) — its unit's `ConditionPathExists` skips it
   cleanly, not as a failure, until then.
 - Each sidecar (`hai-context`, `hai-surface`, `hai-senses`) needs its own
   `uv sync`'d `.venv/` already built — the units call the venv's own console
