@@ -59,7 +59,14 @@ him as taken, without anything from the GMX "Ingram" copy coming back.
 - GMX CalDAV: base `https://caldav.gmx.net` (or `.com`), user = full address,
   password = the GMX password or an app password with 2FA (DAVx⁵ "tested with
   GMX"). Calendar home `/begenda/dav/<address>/calendar/` (GMX help, Thunderbird
-  setup). Whether GMX accepts `MKCALENDAR` is **unverified**; chunk 1 checks.
+  setup). Checked live 2026-11-02 with the stored IMAP login: `caldav.gmx.com`
+  answers 207, `caldav.gmx.net` 401. The principal's home is
+  `/begenda/dav/<principal uuid>/` (found by PROPFIND on
+  `/begenda/dav/<address>/`), holding `calendar/` (My Calendar), `birthday/`,
+  and scheduling `Inbox/`/`Outbox/` collections: GMX does RFC 6638 scheduling,
+  so the attendee rule below is needed. `MKCALENDAR` is not in `Allow` but
+  works: `hai-ingram/` ("Ingram") was created, 201. A PROPFIND without
+  `Content-Type: application/xml` gets 400.
 - A job runs in its repo's own venv (`background/runner.py`, `venv_python`), so a
   job with `repo` = hai-surface imports `hai_surface` and httpx.
 
