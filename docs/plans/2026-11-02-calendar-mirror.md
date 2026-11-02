@@ -132,6 +132,11 @@ Files: `hai-surface/cockpit/morning.js`, `hai-surface/cockpit/calendars.js`,
 path, `hai-surface/src/hai_surface/calendars.py` (a CalDAV-backed calendar kind
 read through `caldav.py`), `docs/morning.md`, `docs/prospects.md` (Calendars).
 
+Reachable at any hour: from 17:00 the Morning page hides the mail `+`
+(`morning.js`, `mail-plus` hidden at dusk), so on 2026-11-02 the owner could not
+connect GMX in the evening. The account connect moves where no phase hides it
+(the Setup page, or a `+` the evening keeps), and the Mail panel links to it.
+
 Behaviour: the mail `+` for a provider with a known CalDAV home (a table: GMX
 now) offers "also show this account's calendar"; the Calendars `+` given an
 address whose mailbox is connected offers the mailbox too. A calendar added
