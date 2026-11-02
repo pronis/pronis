@@ -97,6 +97,10 @@ PEER = "tailnet-peer"
 # there is nothing to redact or describe. Asserted below to stay exactly that.
 PEER_LISTING = "tailnet-peer-listing"
 LOCAL = "local"  # loopback only; never leaves the box
+# The owner's own inference box on its point-to-point USB link (`boxes.py`, D.104): counted
+# local, so no fence step, which holds only while `boxes.json` takes nothing but an address on
+# the USB range. Asserted below that every such route is in boxes.py and the URL is that one.
+OWN_BOX = "own-usb-box"
 UNFENCED_BY_DESIGN = "unfenced-by-design"  # leaves the box, fence deliberately not applied
 
 # Every outbound route, keyed by (path relative to the repo's src/, enclosing qualname).
@@ -120,6 +124,28 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             " tailnet: the owner's agent body, redacted, described and ledgered before it"
             " leaves, carrying no credential of this box. No cap, no provenance filter"
             " (D.43). The URL comes only from remotes.json, https on *.ts.net",
+        ),
+        ("hai_context/boxes.py", "BoxLane.request"): (
+            OWN_BOX,
+            "builds the chat POST to the owner's box at its boxes.json URL, with that"
+            " box's own key; sent by BoxLane.chat and the guest door",
+        ),
+        ("hai_context/boxes.py", "BoxLane.chat"): (
+            OWN_BOX,
+            "sends the owner's chat on `box/<name>/<model>` to the box: local, so not"
+            " redacted, described or ledgered",
+        ),
+        ("hai_context/boxes.py", "BoxLane._get"): (
+            OWN_BOX,
+            "GET of the box's model lists (loaded, installed, running) with its key",
+        ),
+        ("hai_context/boxes.py", "BoxLane._post"): (
+            OWN_BOX,
+            "POST that stops or starts a model on the box, with its key",
+        ),
+        ("hai_context/boxes.py", "BoxLane.load"): (
+            OWN_BOX,
+            "the one-token chat that proves a model started on the box",
         ),
         ("hai_context/remotes.py", "RemoteLane._ask"): (
             PEER_LISTING,
@@ -519,6 +545,28 @@ def test_the_peer_model_list_sends_nothing_but_a_timeout() -> None:
                 f"{qualname} line {call.lineno}: the listing may carry only timeout and"
                 " auth=None, never a body, a header or a credential"
             )
+
+
+def test_own_box_routes_stay_on_the_usb_link() -> None:
+    """An `OWN_BOX` route skips the fence because its far end is the owner's own box on a USB
+    link. That is true only while every such route lives in boxes.py and `read_boxes` takes its
+    URL through `usb_url`, which checks `USB_NET`: move a route out, or let a URL past
+    the check, and this goes red."""
+    boxed = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == OWN_BOX]
+    assert boxed, "no own-box route recorded — the box lane lost its record"
+    assert {path for path, _ in boxed} == {"hai_context/boxes.py"}
+    tree = ast.parse((CONTEXT_SRC / "hai_context" / "boxes.py").read_text())
+    funcs = {
+        f.name: f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    calls = {
+        node.func.id
+        for node in ast.walk(funcs["read_boxes"])
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    assert "usb_url" in calls, "read_boxes no longer takes its URL through usb_url"
+    names = {n.id for n in ast.walk(funcs["usb_url"]) if isinstance(n, ast.Name)}
+    assert "USB_NET" in names, "usb_url no longer checks the address against USB_NET"
 
 
 def test_cloud_bound_retrieval_cannot_default_its_provenance_filter() -> None:
