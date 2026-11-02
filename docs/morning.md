@@ -35,6 +35,8 @@ in your journal.
 
 A section that could not be read (the calendar, the mail) shows why in its place, as a short dim line, instead of staying blank; the other sections still draw.
 
+Click an event in the Agenda, or focus it and press Enter, to open its details: the time and calendar, the place or meeting link, who organizes it, your answer ("Not answered yet", "Accepted", "Tentative" or "Declined") and the description as plain text. A (?) after a title means you have not answered that invitation yet. Events read from Thunderbird show the place, link and description but not the organizer or your answer.
+
 ### The Today tile in the snapshot
 
 A second tile also titled **Today** sits in the cockpit's status grid, apart
