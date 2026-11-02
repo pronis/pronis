@@ -72,6 +72,35 @@ coding lane cannot carry it: it calls hai-context as `scheduler`, which may not 
 cloud model. A cloud tier whose model no route serves stays greyed; to chat on it, point a
 route at its model or add a tier for a routed one.
 
+## Your own box on the USB link
+
+A small inference box, a Tiiny Pocket Lab for example, joins your laptop over a USB-C cable
+and shows up as a network link of its own. Each time you open the model menu (and when the
+cockpit's setup card is read), HAI OS looks for such a box on that link and writes the one it
+finds into `~/.config/hai/boxes.json` under the name `tiiny` (a second box becomes `tiiny-2`).
+If the box gets another address the next time it is plugged in, the same entry is updated.
+
+The one thing the box cannot tell the laptop is its API key. Until you give it, the setup
+card says "A Tiiny is plugged in by USB" and offers a field: open TiinyOS on the box, copy the
+key from Settings, API Key, paste it there and press Save key. The key is stored in
+`~/.config/hai/credentials/box-<name>`, readable by you alone, and is never shown again by
+the card.
+
+With the key saved, the menu shows a group named after the box, directly below **local**:
+every chat model installed on the box, the one running there marked ✓. Picking one that is
+not running loads it on the box, in place of the chat model it ran, which can take a minute or
+two; chat then answers there. The laptop's own model stays loaded meanwhile, so picking it
+again in **local** points chat back at once, without reloading it. A model on your box chats
+the way a friend's does: as the agent, with your tools and memory on this laptop and only
+the model calls going to the box, or as one completion. It counts as local: nothing is
+redacted or written to the egress ledger, and privacy mode allows it, because the link is a
+cable between your own two machines.
+
+A box that is unplugged, locked (open the TiinyOS app once after it restarts) or has no key
+is left out of the menu; the Sharing panel's tick for it says why. The address, the discovery
+answer and the box's API are taken from how other programs talk to a Tiiny, not yet from a
+real unit; if the card never offers the field, the box did not answer on its discovery port.
+
 ## The Trust panel's subscription lines
 
 - **`subscription chat N turns today · 5h x% · 7d y%`.** Turns answered on the subscription

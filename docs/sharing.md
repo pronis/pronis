@@ -147,6 +147,11 @@ something while a friend's answer is still being written:
 The door sees single model requests, not a friend's whole task, so "finish"
 means the answer in flight at that moment.
 
+The same holds on a box of your own: it answers one request at a time, and your
+request to it goes before a friend's, by the same policy. A game on the laptop's
+graphics card does not hold back a friend using the box, since the box has its
+own chip.
+
 Your other use of the graphics card comes first too, for example a game.
 While a program other than HAI OS's own model server is drawing or computing
 on the NVIDIA card, no new answer starts for a friend: their software is told
@@ -175,6 +180,13 @@ counts.
    ticked; a friend gets an answer only while that model is the loaded one.
    Switching sharing on with no model ticked lends the loaded one, so the menu
    switch alone is enough.
+   A box of your own plugged in by USB (a Tiiny, see the model menu's page) has
+   a tick of its own below: "share the model running on your tiiny". It lends
+   whichever chat model is running on that box, as one more local model, beside
+   the laptop's. Switching sharing on with no box ticked ticks every box you
+   have, as it does the loaded model. A friend sees that model under its own
+   name in their menu. If the box offers nothing right now (unplugged, locked,
+   no key yet), the reason is shown after the tick.
 3. Add a friend: type their Tailscale login (the address they sign in to
    Tailscale with) and the most tokens they may use per day, then press Add.
    Remove them with the button on their row.
@@ -310,3 +322,4 @@ friend's box are in the egress record.
 | Programs that never count as using the graphics card | `gpu_ignore` in `sharing.json`, a list of program names as `ps -o comm` shows them | none (HAI OS's own model server never counts) |
 | The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
 | The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | none |
+| Which of your own boxes are lent | `boxes` in `sharing.json`, a list of the names in `~/.config/hai/boxes.json`; written by the panel's tick | none until sharing is switched on |
