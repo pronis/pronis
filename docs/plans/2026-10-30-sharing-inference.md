@@ -841,21 +841,80 @@ in the order below, 7d with 6e-2, and 8 when the unit arrives.
   (already in the explainer). Done when the Windows session follows it from a
   clean user account to a first answer.
 
-**The Tiiny (chunk 8)**
+**The Tiiny (chunk 8), rewritten 2026-11-02**
 
-- 8a. **Probe the real unit** once it is on the network: whether its API
-  answers with the TiinyOS desktop app closed, whether keys can be one per
-  caller, how it names the loaded model (`/v1/models`, any `/props`), and
-  tokens per second measured here on the model to be shared. Findings go in a
-  memoryfield page. Needs the owner present for the unit's first setup.
-- 8b. **hai-context's upstream on the Tiiny.** `HAI_CONTEXT_UPSTREAM` pointed
-  at it, its key delivered by `LoadCredential` (never in a tracked file or the
-  environment of a unit file); the door's model check falls back to
-  `/v1/models` when there is no `/props`; the graphics-card watch that unloads
-  the model during games is off for an upstream that is not this box's card.
-  Owner priority, caps and the door stay as they are. Done when a guest login
-  gets an answer from the Tiiny through `tailscale serve`, and an owner request
-  in flight still makes the guest wait.
+The owner's ask of 2026-11-02: the Tiiny works plug and play, its models are
+picked in the header under the local models as a separate selection (one model
+loaded on the Tiiny and one on this computer at once), and "share with friends"
+lends the Tiiny's model as another local model. His answers the same day: the
+Tiiny is plugged into this laptop by USB (its API is plain HTTP, so Wi-Fi would
+carry prompts and its key in clear on the LAN); the menu lists every chat model
+installed on it and picking one loads it; chat answers on whichever model was
+picked last. This replaces the earlier 8b, which pointed the one local upstream
+at the Tiiny and so could not keep both models loaded.
+
+What the Tiiny speaks, read 2026-11-02 in the source of four third-party clients
+(tiiny-bench, tiiny-studio, tiiny-web, ainode-pocket; no official docs, nothing
+yet seen on a real unit): discovery is `GET http://<ip>:39218/device.json` (no
+key, carries `serial_number`); the USB link is a point-to-point /30 in
+172.16.0.0/12; chat is OpenAI-compatible plain HTTP on port 80 with
+`Authorization: Bearer <key>` (TiinyOS, Settings, API Key); `/v1/models` lists
+loaded models only, `/api/v1/models/` the installed ones, `/api/v1/models/running`
+what runs; loading is `POST /api/v1/models/{id}/launch` or `/start` (the clients
+disagree); it runs one request at a time and answers a busy call with HTTP 200
+`{"code":150004}`; it answers 502 after a reboot until the TiinyOS app has
+unlocked it. Unsettled until the unit answers: whether chat needs a
+`Host: openai.api.tiiny` header, which load verb works, the not-loaded and
+locked bodies, whether a stream carries `usage`.
+
+The shape (suggested by Claude, agreed by the owner's answers): a **box lane**
+in hai-context beside the friends' lane. A model named `box/<name>/<model>` goes
+to that box, the way `shared/<name>/<model>` goes to a friend, so the header,
+the engine's agent mode and the one-completion path all carry it unchanged. A
+box is the owner's own hardware on a private link, so it counts as local: no
+egress row, no redaction, privacy mode allows it; owner requests to it hold a
+gate of its own, so guests wait for the owner on the Tiiny as on this card.
+
+- 8a. **The box lane in hai-context** (`hai-context/src/hai_context/boxes.py`,
+  `app.py`, `guests.py`). `~/.config/hai/boxes.json` names each box (`url`
+  must be `http://` and an IPv4 address in 172.16.0.0/12, the USB link;
+  optional `host` header; `serial`); its key is
+  `~/.config/hai/credentials/box-<name>`, read per call like the llama key.
+  Chat to `box/<name>/<model>`: forwarded with the key, the owner's gate for
+  that box, the exchange stored as any local one; 150004 becomes 503
+  `box_busy`, a 502 whose catalogue also answers 502 becomes 503 `box_locked`
+  ("unlock it in the TiinyOS app"). `GET /v1/models?shared=only` also lists
+  each box's installed chat models as `box/<name>/<id>` with
+  `hai_box: {box, loaded, available, reason}`. `POST /v1/boxes/<name>/load`
+  (the `surface` principal only) stops the chat model HAI loaded there before,
+  launches the one asked (`launch`, else `start`), waits for it in `running`
+  and proves it with a one-token answer. The guest door lists a box's loaded
+  model when `sharing.json` `boxes` names the box, and serves it through that
+  box's gate; the graphics-card watch stays this card's only. Done when the
+  suite passes against a fake Tiiny shaped from the clients above (labelled
+  a guess) and every refusal path has a test.
+- 8b. **The cockpit** (hai-surface `handlers/models.py`, `handlers/sharing.py`,
+  `handlers/setup.py`, `choices.py`, `sources.py`, `gateway.py`,
+  `cockpit/model-select.js`). Setup finds a Tiiny on a USB link (this box's
+  /30 addresses in 172.16.0.0/12, the peer's `device.json`) and asks once for
+  its key, written 0600; boxes.json is written for it. The header menu shows a
+  group per box below the local models, asked when the menu opens as the
+  friends' models are; the loaded one carries a check. Picking one loads it
+  through hai-context and points chat at it; the laptop's GGUF stays loaded and
+  picking it again points chat back without reloading. A `box/` pick chats as
+  an agent or one completion, as a `shared/` pick does. Switching sharing on
+  also names every configured box in `sharing.json` `boxes`. Done when the
+  suite and the cockpit gate pass and the menu is seen with a fake box.
+- 8c. **Docs and the decision.** DECISIONS entry; the models and sharing `?`
+  pages; `docs/borrowed-ai.html`; `machine/TIINY.md` rewritten to "plug it in,
+  paste the key"; a memoryfield page with the contract above.
+- 8d. **Arrival probe** (`machine/scripts/tiiny_probe.py`): run once the unit
+  is plugged in and unlocked, settles each unsettled point above against the
+  real device, measures tokens per second, and writes the findings into the
+  memoryfield page. Needs the owner present for the unit's first setup. Done
+  when a guest login gets an answer from the Tiiny through `tailscale serve`
+  while the laptop's model also answers, and an owner request in flight on the
+  Tiiny makes the guest wait.
 
 **Gmail drafts (chunk 6f, asked by the owner 2026-10-30)**
 
