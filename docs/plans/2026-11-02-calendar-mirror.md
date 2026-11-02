@@ -50,8 +50,12 @@ him as taken, without anything from the GMX "Ingram" copy coming back.
 ## Facts checked
 
 - The Ingram primary calendar holds unanswered invitations as `needsAction`
-  (Calendar API, 2026-11-02: 2 of 3 events in the next three weeks). Whether the
-  secret iCal feed carries them is **unverified**; chunk 1 checks.
+  (Calendar API, 2026-11-02: 2 of 3 events in the next three weeks). The secret
+  iCal feed carries them too (checked on the stored feed, 2026-11-02: 276
+  VEVENTs, the owner's `PARTSTAT` 59 `NEEDS-ACTION` and 57 `ACCEPTED`, both
+  9 November bookings present as `NEEDS-ACTION`; 396 `ATTENDEE` lines). So the
+  forward copy stays on the iCal address; the Google sign-in serves only the
+  busy blocks.
 - GMX CalDAV: base `https://caldav.gmx.net` (or `.com`), user = full address,
   password = the GMX password or an app password with 2FA (DAVx⁵ "tested with
   GMX"). Calendar home `/begenda/dav/<address>/calendar/` (GMX help, Thunderbird
@@ -145,6 +149,19 @@ what the mirror job reads as its pairing. Google stays an iCal address.
 
 Done: the cockpit gate passes, including a leg that presses the new option;
 a screenshot of both forms; the GMX calendar's events on Home's agenda.
+
+### 3b. An agenda event opens its details (Sonnet subagent, worktree; independent)
+
+Asked 2026-11-02: an event on Home's agenda cannot be clicked. A click (or Enter)
+opens the existing reader (`cockpit/reader.js` `openReader`) with the time, the
+place or meeting link, the owner's answer (pending, accepted, tentative), the
+organizer and the description as plain text. Both sources carry the fields:
+`calendars.parse` (iCal) and `agenda._thunderbird` (its `cal_properties`).
+Description is untrusted: `textContent` only, links only `http(s)`.
+
+Done: pytest on a Google-shaped VEVENT (HTML description, own `ATTENDEE` with
+`NEEDS-ACTION`); a cockpit selftest leg that clicks an agenda row and reads the
+reader; `docs/morning.md` Agenda row; the hai-surface gate's closing line.
 
 ### 4. Server readiness and record (Opus)
 
