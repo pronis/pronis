@@ -14,6 +14,10 @@ He also asked that connecting an account on Home connect its mailbox and its
 calendar together when the provider has both, instead of the two separate `+`
 forms (mail panel: IMAP; Calendars line: iCal address).
 
+He then asked for the reverse too: his own GMX events shown on the Ingram
+calendar as blocks that say only "Busy", so colleagues and booking pages see
+him as taken, without anything from the GMX "Ingram" copy coming back.
+
 ## Decided (2026-11-02, with the owner)
 
 - Source: the Ingram calendar's secret iCal address, added through Home's
@@ -26,6 +30,22 @@ forms (mail panel: IMAP; Calendars line: iCal address).
 - Runs as a `jobs.toml` job, off by default; the box that serves turns it on in
   its Background panel (`jobs.local.toml`, per box), like `bridges-update`.
 - Lowest maintenance wins: no new dependency (httpx is in hai-surface's venv).
+- Reverse direction (busy blocks) writes through the engine's existing Google
+  Calendar connector (`gcalendar.py`, full `calendar` scope, already has an
+  insert). Its OAuth client is an **Internal** app in Ingram's Google Cloud org:
+  no verification, and no 7-day refresh-token expiry (which an External app in
+  Testing has). Once signed in, the API also replaces the secret iCal address as
+  the forward source, so one Google credential serves both directions.
+  Rejected: a personal Cloud project (weekly re-login, may be blocked by the
+  Workspace); Apps Script in the Ingram account (code outside the repo, needs a
+  GMX `.ics` export address, unverified); Google subscribing to GMX by URL (shows
+  only in his own view; no source says it counts as busy); paid busy-sync
+  services (GMX support unverified, a third party holding both credentials).
+- Busy blocks (Claude's defaults, the owner may change): every GMX calendar but
+  the mirror's own; title "Busy", `visibility: private`, `transparency: opaque`,
+  nothing else copied; all-day and free (`TRANSP:TRANSPARENT`) events skipped.
+  Each carries `extendedProperties.private.hai = "busy"`: the forward copy skips
+  it and the job edits or deletes only its own.
 
 ## Facts checked
 
@@ -88,6 +108,22 @@ atomically; a PUT is skipped when the hash is unchanged.
 Done: unit tests on a real Google `.ics` shape (fixture scrubbed of names) and a
 fake CalDAV server that fails on any `ATTENDEE` line; then one live run against
 GMX showing the 9 November bookings with `(?)`, and a second run writing nothing.
+
+### 2b. Busy blocks on the Ingram calendar (Sonnet subagent, worktree; after 2)
+
+Precondition: the Internal OAuth client exists and the owner signed in to the
+engine's Google Calendar connector with the Ingram account.
+
+Files: `hai-surface/src/hai_surface/calendar_mirror.py` (a second pass in the
+same job), the engine's `gcalendar.py` only if it lacks update/delete by the
+job's marker (extend it there, no second Google client). Reads GMX through
+`caldav.py` (calendar-query REPORT over every calendar but the mirror's),
+writes the blocks, deletes the ones whose GMX event is gone. The forward pass
+switches its source to the API and skips events with the marker.
+
+Done: a GMX test event appears as a private "Busy" on the Ingram calendar
+within one run, a colleague's view shows no title, deleting it on GMX removes
+the block, and the forward copy on GMX holds no "Busy" duplicate.
 
 ### 3. One connect on Home (Sonnet subagent, worktree; after 2)
 
