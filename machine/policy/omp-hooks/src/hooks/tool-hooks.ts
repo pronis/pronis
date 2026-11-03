@@ -1,0 +1,368 @@
+import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { getHookGroups, toClaudeToolName } from "../config";
+import { extractErrorFromContent } from "../helpers";
+import type { HookModuleContext } from "../hook-context";
+import type {
+  HookExecutionContext,
+  NotifyFn,
+  PostToolUseResult,
+  PreToolUseResult,
+  SettingsFile,
+} from "../types";
+import {
+  appendAdditionalContext,
+  collectMatchingHooks,
+  type HookExecResult,
+  extractToolResultPatch,
+  getStringField,
+  runHooksParallel,
+} from "./shared";
+
+export async function triggerPreToolUseHooks(
+  toolName: string,
+  context: HookExecutionContext,
+  settings: SettingsFile | undefined,
+  notify?: NotifyFn,
+): Promise<PreToolUseResult> {
+  const groups = getHookGroups(settings, "PreToolUse");
+  const claudeToolName = toClaudeToolName(toolName);
+
+  const collected = collectMatchingHooks(groups, context, claudeToolName, [
+    toolName,
+  ]);
+  const results = await runHooksParallel(collected, context, "PreToolUse");
+
+  const result: PreToolUseResult = { blocked: false };
+  const denyReasons: string[] = [];
+  let deny = false;
+  let stop = false;
+
+  // First pass: stopProcessing wins over everything (even deny)
+  for (const exec of results) {
+    if (exec.error) {
+      notify?.(`PreToolUse 执行错误: ${String(exec.error)}`, "error");
+      continue;
+    }
+    if (exec.commonOutput?.stopProcessing) {
+      stop = true;
+      result.stopProcessing = true;
+      result.stopReason = exec.commonOutput.stopReason;
+      notify?.(`PreToolUse 停止处理: ${result.stopReason ?? ""}`, "warning");
+      break;
+    }
+  }
+
+  // If not stopped, second pass: collect deny (deny-wins), updatedInput (merge in order), context
+  for (const { hookResult, plainStdout, jsonOutput, commonOutput, error } of results) {
+    if (error) continue;
+
+    if (hookResult.exitCode === 2) {
+      deny = true;
+      denyReasons.push(hookResult.stderr || "Blocked by hook");
+      continue;
+    }
+
+    if (hookResult.exitCode === 0 && jsonOutput) {
+      const hookSpecific = commonOutput?.hookSpecificOutput;
+
+      const decision = (hookSpecific?.permissionDecision ??
+        jsonOutput.permissionDecision) as
+        | "allow"
+        | "deny"
+        | "ask"
+        | undefined;
+
+      if (decision === "deny") {
+        deny = true;
+        denyReasons.push(
+          (hookSpecific?.permissionDecisionReason ??
+            jsonOutput.permissionDecisionReason) as string | undefined ??
+            "Blocked by hook",
+        );
+        continue;
+      }
+
+      if (
+        (hookSpecific?.updatedInput ?? jsonOutput.updatedInput) &&
+        typeof (hookSpecific?.updatedInput ?? jsonOutput.updatedInput) === "object"
+      ) {
+        result.updatedInput = {
+          ...(result.updatedInput ?? {}),
+          ...((hookSpecific?.updatedInput ?? jsonOutput.updatedInput) as Record<
+            string,
+            unknown
+          >),
+        };
+      }
+
+      const additionalContext = getStringField(
+        hookSpecific?.additionalContext,
+        jsonOutput.additionalContext,
+      );
+      result.additionalContext = appendAdditionalContext(
+        result.additionalContext,
+        additionalContext,
+      );
+    } else if (hookResult.exitCode === 0 && plainStdout) {
+      notify?.(`PreToolUse 输出 (非JSON): ${plainStdout}`, "info");
+    }
+
+    if (hookResult.exitCode !== 0 && hookResult.exitCode !== 2) {
+      notify?.(
+        `PreToolUse 失败 (exit ${hookResult.exitCode}): ${hookResult.stderr}`,
+        "error",
+      );
+    }
+  }
+
+  if (deny) {
+    result.blocked = true;
+    result.reason = denyReasons[0];
+    notify?.(`PreToolUse 拒绝: ${result.reason}`, "warning");
+  }
+
+  return result;
+}
+
+/**
+ * Merge logic for PostToolUse / PostToolUseFailure:
+ * - stopProcessing wins over everything (collected first)
+ * - first non-undefined content/details/isError wins (earlier-defined hook)
+ * - additionalContext concatenated in config order
+ */
+function mergePostToolUseResults(
+  results: HookExecResult[],
+  result: PostToolUseResult,
+  notify?: NotifyFn,
+): void {
+  // First pass: stopProcessing wins
+  for (const exec of results) {
+    if (exec.error) {
+      notify?.(`PostToolUse 执行错误: ${String(exec.error)}`, "error");
+      continue;
+    }
+    if (exec.commonOutput?.stopProcessing) {
+      result.stopProcessing = true;
+      result.stopReason = exec.commonOutput.stopReason;
+      break;
+    }
+  }
+
+  // Second pass: patch + context in order
+  for (const { hookResult, plainStdout, jsonOutput, commonOutput, error } of results) {
+    if (error) continue;
+
+    if (hookResult.exitCode === 2) {
+      notify?.(`PostToolUse 反馈: ${hookResult.stderr}`, "warning");
+      continue;
+    }
+
+    if (hookResult.exitCode === 0 && jsonOutput) {
+      const hookSpecific = commonOutput?.hookSpecificOutput;
+
+      const additionalContext = getStringField(
+        hookSpecific?.additionalContext,
+        jsonOutput.additionalContext,
+        jsonOutput.decision === "block" ? jsonOutput.reason : undefined,
+      );
+
+      result.additionalContext = appendAdditionalContext(
+        result.additionalContext,
+        additionalContext,
+      );
+
+      const patch = extractToolResultPatch("PostToolUse", jsonOutput);
+      if (result.content === undefined && patch.content !== undefined) {
+        result.content = patch.content;
+      }
+      if (result.details === undefined && patch.details !== undefined) {
+        result.details = patch.details;
+      }
+      if (result.isError === undefined && patch.isError !== undefined) {
+        result.isError = patch.isError;
+      }
+    } else if (hookResult.exitCode === 0 && plainStdout) {
+      notify?.(`PostToolUse 输出: ${plainStdout}`, "info");
+    }
+
+    if (hookResult.exitCode !== 0 && hookResult.exitCode !== 2) {
+      notify?.(
+        `PostToolUse 失败 (exit ${hookResult.exitCode}): ${hookResult.stderr}`,
+        "error",
+      );
+    }
+  }
+}
+
+export async function triggerPostToolUseHooks(
+  toolName: string,
+  context: HookExecutionContext,
+  settings: SettingsFile | undefined,
+  notify?: NotifyFn,
+): Promise<PostToolUseResult> {
+  const groups = getHookGroups(settings, "PostToolUse");
+  const claudeToolName = toClaudeToolName(toolName);
+
+  const collected = collectMatchingHooks(groups, context, claudeToolName, [
+    toolName,
+  ]);
+  const results = await runHooksParallel(collected, context, "PostToolUse");
+
+  const result: PostToolUseResult = {};
+  mergePostToolUseResults(results, result, notify);
+  return result;
+}
+
+export async function triggerPostToolUseFailureHooks(
+  toolName: string,
+  context: HookExecutionContext,
+  settings: SettingsFile | undefined,
+  notify?: NotifyFn,
+): Promise<PostToolUseResult> {
+  const groups = getHookGroups(settings, "PostToolUseFailure");
+  const claudeToolName = toClaudeToolName(toolName);
+
+  const collected = collectMatchingHooks(groups, context, claudeToolName, [
+    toolName,
+  ]);
+  const results = await runHooksParallel(collected, context, "PostToolUseFailure");
+
+  const result: PostToolUseResult = {};
+  mergePostToolUseResults(results, result, notify);
+  return result;
+}
+
+/**
+ * hai-os fork: a PostToolUse context rides in the tool result, where Claude
+ * Code puts it. Upstream queued it as a hidden `nextTurn` message, which omp
+ * delivers only with the next user prompt, a whole turn after the call.
+ */
+function withContext(content: unknown, context: string | undefined): unknown {
+  if (!context) return content;
+  const parts = Array.isArray(content)
+    ? content
+    : typeof content === "string"
+      ? [{ type: "text", text: content }]
+      : [];
+  return [...parts, { type: "text", text: context }];
+}
+
+export function registerToolHooks(pi: ExtensionAPI, shared: HookModuleContext) {
+  pi.on("tool_call", async (event, ctx) => {
+    const result = await triggerPreToolUseHooks(
+      event.toolName,
+      {
+        sessionId: shared.getSessionId(ctx),
+        cwd: ctx.cwd,
+        hookEventName: "PreToolUse",
+        transcriptPath: ctx.sessionManager.getSessionFile(),
+        toolName: event.toolName,
+        toolInput: event.input as Record<string, unknown>,
+        toolUseId: event.toolCallId,
+        asyncContextSink: (content, details, triggerTurn) =>
+          shared.injectHiddenContext(content, details, triggerTurn),
+      },
+      shared.currentSettings,
+      (msg, type) => shared.notify(ctx, msg, type),
+    );
+
+    if (result.updatedInput) {
+      Object.assign(event.input, result.updatedInput);
+    }
+
+    if (result.stopProcessing) {
+      const stopReason = result.stopReason ?? "Stopped by hook";
+      ctx.abort?.();
+      return { block: true, reason: stopReason };
+    }
+
+    if (result.blocked) {
+      return { block: true, reason: result.reason };
+    }
+
+    if (result.additionalContext) {
+      shared.injectHiddenContext(result.additionalContext, {
+        hookEventName: "PreToolUse",
+        toolName: event.toolName,
+        toolUseId: event.toolCallId,
+      });
+    }
+  });
+
+  pi.on("tool_result", async (event, ctx): Promise<any> => {
+    if (event.isError) {
+      const result = await triggerPostToolUseFailureHooks(
+        event.toolName,
+        {
+          sessionId: shared.getSessionId(ctx),
+          cwd: ctx.cwd,
+          hookEventName: "PostToolUseFailure",
+          transcriptPath: ctx.sessionManager.getSessionFile(),
+          toolName: event.toolName,
+          toolInput: event.input as Record<string, unknown>,
+          toolUseId: event.toolCallId,
+          error: extractErrorFromContent(event.content),
+          isInterrupt: false,
+          asyncContextSink: (content, details, triggerTurn) =>
+            shared.injectHiddenContext(content, details, triggerTurn),
+        },
+        shared.currentSettings,
+        (msg, type) => shared.notify(ctx, msg, type),
+      );
+
+      if (result.stopProcessing) {
+        ctx.abort?.();
+      }
+
+      if (
+        result.additionalContext ||
+        result.content !== undefined ||
+        result.details !== undefined ||
+        result.isError !== undefined
+      ) {
+        return {
+          content: withContext(result.content ?? event.content, result.additionalContext),
+          details: result.details ?? event.details,
+          isError: result.isError ?? event.isError,
+        } as any;
+      }
+
+      return;
+    }
+
+    const result = await triggerPostToolUseHooks(
+      event.toolName,
+      {
+        sessionId: shared.getSessionId(ctx),
+        cwd: ctx.cwd,
+        hookEventName: "PostToolUse",
+        transcriptPath: ctx.sessionManager.getSessionFile(),
+        toolName: event.toolName,
+        toolInput: event.input as Record<string, unknown>,
+        toolUseId: event.toolCallId,
+        toolResponse: shared.buildToolResponse(event),
+        asyncContextSink: (content, details, triggerTurn) =>
+          shared.injectHiddenContext(content, details, triggerTurn),
+      },
+      shared.currentSettings,
+      (msg, type) => shared.notify(ctx, msg, type),
+    );
+
+    if (result.stopProcessing) {
+      ctx.abort?.();
+    }
+
+    if (
+      result.additionalContext ||
+      result.content !== undefined ||
+      result.details !== undefined ||
+      result.isError !== undefined
+    ) {
+      return {
+        content: withContext(result.content ?? event.content, result.additionalContext),
+        details: result.details ?? event.details,
+        isError: result.isError ?? event.isError,
+      } as any;
+    }
+  });
+}
