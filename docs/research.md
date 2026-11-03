@@ -10,9 +10,11 @@ A local model that summarises the web will happily invent a source, and the more
 
 ## Three ways to start a run
 
-- **The Research page in the cockpit.** Type a question (500 characters at most) and press Research. The finished page appears on the right; earlier pages are listed on the left.
-- **Ask the avatar.** In conversation, by voice or text, the avatar can call its `research` tool when a question needs the web. The run happens in the background and the page arrives on the Research page like any other.
+- **The Research page in the cockpit.** Type a question (500 characters at most) and press Research. Tick **Deep research** beside it first for a deep run (below). Tick **Think** to let the local model think before it writes each page: slower, and it stays on for every run, including the ones the avatar starts, until you untick it; an empty answer is asked again without thinking. The finished page appears on the right; earlier pages are listed on the left. While a run is going, the line under the box reads "Researching: …", or "Deep research: …" for a deep one, whoever started it.
+- **Ask the avatar.** In conversation (the Talk panel or the orb, by voice or text), the avatar can call its `research` tool when a question needs the web. Ask it for deep or thorough research and it asks for the deep run itself. The run happens in the background and the page arrives on the Research page like any other.
 - **A terminal.** From the `hai-os` directory: `hai-research/.venv/bin/hai-research ask "your question" --max-sources 5`. Add `--where code,docs` to look somewhere other than the web. `--selection fixed` reads every place to the full count; the default, `evidence`, drops places the question does not match (only when you gave no `--where`) and stops a place after two sources with nothing new. The JSON says which ran and what it skipped and why. It prints one JSON object when it is done, including each source's link, authority and the reason it was ranked there.
+
+**Deep research** is the same run, read wider. The model first splits the question into up to four angles, and the web is read once for each angle, so the page rests on more sources and the run takes several times longer (each angle reads the usual number of pages). Only the web is split: code, docs and the vault are read once as usual, and a deep run that reads no web is an ordinary run. It is the same option your guests' and staff's app calls Deep Research. From a terminal it is `--depth extended`.
 
 Only one run happens at a time. A second request while one is going is refused, not queued. While a run is going the orb shows the research mode.
 
