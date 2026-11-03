@@ -75,16 +75,19 @@ def test_a_titleless_notification_is_refused() -> None:
 # --- system_status ----------------------------------------------------------
 
 
-def test_system_status_takes_nothing_asks_nothing_and_returns_the_summary(monkeypatch) -> None:
+def test_system_status_asks_nothing_and_returns_the_summary(monkeypatch) -> None:
     from machine.system import status
 
     tool = plugin.SystemStatusTool()
-    # No parameter for a 4B model to get wrong, and no approval card for a read.
-    assert tool.spec.parameters["properties"] == {}
+    # One optional parameter, nothing required, and no approval card for a read.
+    assert set(tool.spec.parameters["properties"]) == {"part"}
+    assert not tool.spec.parameters.get("required")
     assert not tool.spec.requires_confirmation
     monkeypatch.setattr(status, "summary", lambda: "Nothing is wrong.")
-    result = tool.execute()
-    assert result.success and result.content == "Nothing is wrong."
+    monkeypatch.setattr(status, "part_detail", lambda name: f"detail of {name}")
+    assert tool.execute().content == "Nothing is wrong."
+    assert tool.execute(part="  ").content == "Nothing is wrong."
+    assert tool.execute(part="embed").content == "detail of embed"
 
 
 def test_a_status_that_could_not_be_read_is_reported_as_a_failure(monkeypatch) -> None:

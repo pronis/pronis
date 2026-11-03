@@ -229,7 +229,8 @@ class SystemStatusTool(BaseTool):
     """Whether this box is up to date, healthy and set up, read from what is on disk.
 
     Report only (owner, 2026-11-03): applying an update stays the header's restart
-    button. No parameters, so a small model cannot call it wrong.
+    button. Its one parameter is optional and cannot be wrong: a name that matches
+    no part still gets the summary, with the names to pick from.
     """
 
     tool_id = "system_status"
@@ -241,9 +242,11 @@ class SystemStatusTool(BaseTool):
             description=(
                 "The state of this machine now: updates waiting or not pushed, parts"
                 " running old code, broken parts, setup steps not done, and when the"
-                " owner's other box last reported. Read only; takes no arguments."
+                " owner's other box last reported. Read only. Call it with no arguments;"
+                " add `part` only to ask why one part it named is down."
             ),
-            parameters={"type": "object", "properties": {}},
+            parameters={"type": "object", "properties": {"part": {
+                "type": "string", "description": "Optional: the name of one part from its answer."}}},
             category="system",
         )
 
@@ -252,7 +255,8 @@ class SystemStatusTool(BaseTool):
         from machine.system import status
 
         try:
-            text = status.summary()
+            part = str(params.get("part") or "").strip()
+            text = status.part_detail(part) if part else status.summary()
         except Exception as exc:  # noqa: BLE001 - the model must know it did not read
             return _fail(self.tool_id, f"the state could not be read: {exc}")
         return ToolResult(tool_name=self.tool_id, content=text, success=True)

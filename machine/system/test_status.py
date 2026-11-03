@@ -167,6 +167,26 @@ def test_a_doctor_that_fails_leaves_the_last_report_and_its_age(box, monkeypatch
     assert "all 2 parts up, 3 hours ago" in status.summary()
 
 
+def test_the_detail_is_one_call_away_and_named_only_when_a_part_is_down(box):
+    write_doctor(box, ["up", "up"])
+    assert "`part`" not in status.summary()
+    write_doctor(box, ["up", "absent"])
+    assert "`part` set to its name" in status.summary()
+
+
+def test_part_detail_gives_the_doctors_own_line(box):
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+    (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
+        {"name": "embed endpoint", "status": "absent", "output": "GET :18716 -> refused", "note": "idles off"},
+        {"name": "context :18701", "status": "up", "output": "200 ok", "note": ""}]}))
+    out = status.part_detail("Embed")
+    assert out == "embed endpoint: absent. GET :18716 -> refused Note: idles off"
+    guess = status.part_detail("the gpu")
+    assert "No part is named 'the gpu'" in guess and "embed endpoint, context :18701" in guess
+    assert guess.startswith("1 thing to look at.")
+    assert len(guess) <= status.LIMIT
+
+
 def test_setup_step_with_fix(box, monkeypatch):
     steps = [{"id": "t", "label": "tokens", "ok": False, "fix": "run install.sh"},
              {"id": "u", "label": "units", "ok": True, "fix": None}]

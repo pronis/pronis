@@ -193,7 +193,10 @@ def _health() -> tuple[list[str], list[str]]:
     bad = [r for r in rows if r.get("status") in (doctor.IMPAIRED, doctor.ABSENT)]
     lines = [f"{r.get('name', '?')} is {r['status']}." for r in bad]
     if lines:
-        return _more(lines) + [f"The doctor checked {age}."], []
+        # Only the names here: the detail is one more call away, so it is never
+        # in the model's prompt unless asked for.
+        return _more(lines), [(f"The doctor checked {age}. For why a part is down, call "
+                               "system_status again with `part` set to its name.")]
     return [], [f"The doctor found all {len(rows)} parts up, {age}."]
 
 
@@ -248,5 +251,24 @@ def summary() -> str:
     return text
 
 
+def part_detail(name: str) -> str:
+    """The doctor's own line for one part, after a fresh run. A name that matches
+    no part (a small model's guess) gets the summary and the names to pick from."""
+    path = Path(doctor.DEFAULT_JSON)
+    _run_doctor(path)
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))["parts"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return "The doctor's report could not be read."
+    wanted = name.strip().lower()
+    hits = [r for r in rows if wanted and wanted in str(r.get("name", "")).lower()]
+    if not hits:
+        names = ", ".join(str(r.get("name")) for r in rows)
+        return f"{summary()}\nNo part is named '{name}'. The parts are: {names}."[:LIMIT]
+    text = "\n".join(f"{r.get('name')}: {r.get('status')}. {r.get('output', '')}"
+                     + (f" Note: {r['note']}" if r.get("note") else "") for r in hits[:MAX_ITEMS])
+    return text[:LIMIT]
+
+
 if __name__ == "__main__":
-    print(summary())
+    print(part_detail(sys.argv[1]) if len(sys.argv) > 1 else summary())
