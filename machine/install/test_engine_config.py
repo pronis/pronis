@@ -75,6 +75,8 @@ trusted = []
 persona_name = "owner"
 [system_prompt]
 soul_max_chars = 12000
+[memory]
+context_in_turn = true
 """
 
 
@@ -256,3 +258,23 @@ def test_the_prompt_budgets_are_the_alignment_example_s():
     budgets = tomllib.loads(example.read_text())["system_prompt"]
     assert budgets, "config.example.toml has no [system_prompt]"
     assert {k: tomllib.loads(f"v = {v}")["v"] for k, v in engine_config.PROMPT_CAPS.items()} == budgets
+
+
+def test_memory_in_the_turn_lands_in_the_owner_s_memory_table(tmp_path):
+    before = BEFORE_SANDBOXED.replace("[memory]\ncontext_in_turn = true\n", "[memory]\nenabled = true\n")
+    assert before != BEFORE_SANDBOXED
+    assert "context_in_turn" in [k.id for k in engine_config.missing(before, Dial.PARTNER)]
+    config = tmp_path / "config.toml"
+    config.write_text(before)
+    engine_config.apply(["context_in_turn"], path=config, dial=Dial.PARTNER, now=NOW)
+
+    assert tomllib.loads(config.read_text())["memory"] == {"enabled": True, "context_in_turn": True}
+    # The engine's own loader: [memory] is an alias it maps onto its storage config.
+    engine = Path(__file__).resolve().parents[2] / "EvolveJarvis"
+    code = "from openjarvis.core.config import load_config;print(load_config().memory.context_in_turn)"
+    out = subprocess.run(
+        [str(engine / ".venv/bin/python"), "-c", code],
+        env={"OPENJARVIS_CONFIG": str(config), "OPENJARVIS_HOME": str(tmp_path), "PATH": "/usr/bin"},
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert out == ["True"]

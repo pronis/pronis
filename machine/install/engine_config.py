@@ -166,6 +166,10 @@ def keys(dial: Dial) -> tuple[Key, ...]:
         Key("prompt_caps", "system_prompt", PROMPT_CAPS,
             "upstream's 4000-character cap cuts the middle out of the constitution",
             check="soul_max_chars"),
+        Key("context_in_turn", "memory", {"context_in_turn": "true"},
+            "every turn whose retrieved memory differs re-reads the whole system prompt "
+            "and tool list, because the local model caches nothing before the first "
+            "user message (D.112)", check="context_in_turn"),
     )
 
 

@@ -572,6 +572,11 @@ soul_max_chars = 12000
 memory_max_chars = 2500
 user_max_chars = 3000
 truncation_strategy = \"head_tail\"
+
+# Retrieved memory goes in a message before the newest turn, not the system
+# prompt, so the local model's prompt cache survives it changing (D.112).
+[memory]
+context_in_turn = true
 TOML"
   # The file is ours, just created — append is completing it, not editing a
   # hand-maintained one, so this is the one case that writes unconditionally.
