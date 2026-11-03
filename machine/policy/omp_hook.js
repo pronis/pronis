@@ -41,6 +41,8 @@
  *   HAI_POLICY_URL  base URL of the engine exposing /v1/policy and /v1/approvals
  *   HAI_TOKEN       the agents' own bearer token (principal `omp`), handed to
  *                   the child by `terminals.toml`'s `token_env`
+ *   HAI_POLICY_AGENT  optional; the launcher named on the approval card.
+ *                   Unset is `omp-hai`; omp-cloud carries the same gate.
  *   HAI_POLICY_CONTEXT  optional; the engine context the call is judged in.
  *                   Unset is `autonomous`. The coder lane sets `sandboxed` for a
  *                   run it confined under bwrap, which meets its own bar.
@@ -50,7 +52,7 @@ import { spawn } from "node:child_process";
 import { markPane, paneName } from "./pane_state.js";
 
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
-const AGENT = "omp-hai";
+const agentName = (env) => env.HAI_POLICY_AGENT || "omp-hai";
 
 /** One HTTP call to the gate. Past this the gate counts as unreachable. */
 export const GATE_TIMEOUT_MS = 5_000;
@@ -287,7 +289,7 @@ export async function decide(event, opts = {}) {
     verdict = await call(`${base}/v1/policy/decide`, {
       method: "POST",
       body: JSON.stringify({
-        tool: event.toolName, input: event.input ?? {}, agent: AGENT,
+        tool: event.toolName, input: event.input ?? {}, agent: agentName(env),
         context: env.HAI_POLICY_CONTEXT || undefined, terminal: paneName(env) || undefined,
       }),
     });
@@ -316,14 +318,14 @@ export async function decide(event, opts = {}) {
   // Remembered before the wait, not after it: omp may abandon this handler
   // mid-wait, and the row it left open is exactly what the retry has to find.
   pendingApprovals.set(key, { id, pollUrl, reason });
-  const answered = await race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, end);
+  const answered = await race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, end, agentName(env));
   markPane("working", env);
   if (answered === true || answered === false) pendingApprovals.delete(key);
   return answered === true ? undefined : block(answered === false ? `the approval for this call was denied (${reason}).` : answered);
 }
 
 /** true / false / a string reason to block with. */
-async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, end) {
+async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, end, by) {
   const started = Date.now();
   const deadline = Math.min(Date.now() + waitMs, end);
   let settled = false;
@@ -359,7 +361,7 @@ async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, 
         // the cockpit answered first keeps the cockpit's answer.
         const row = await call(`${base}/v1/approvals/${encodeURIComponent(id)}/withdraw`, {
           method: "POST",
-          body: JSON.stringify({ by: AGENT }),
+          body: JSON.stringify({ by }),
         });
         const state = row.status === "expired" ? null : readState(row);
         return state === null ? ok : state;

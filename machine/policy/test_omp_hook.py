@@ -74,6 +74,12 @@ def test_the_engine_context_is_autonomous_unless_the_runner_names_one() -> None:
     assert _out("sandboxed_context")["contexts"] == ["sandboxed"]
 
 
+def test_the_approval_names_the_launcher_that_raised_it() -> None:
+    # omp-cloud carries the same gate; its card must not read as omp-hai's.
+    assert _out("allow")["agents"] == ["omp-hai"]
+    assert _out("named_agent")["agents"] == ["omp-cloud"]
+
+
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is read from tmux")
 def test_a_call_from_a_cockpit_tab_names_it() -> None:
     # The cockpit dims the approval once this tab is on screen; outside the
