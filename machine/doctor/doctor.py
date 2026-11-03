@@ -120,7 +120,9 @@ PARTS: tuple[Part, ...] = (
     # the public :18703 through hai-llama-proxy.socket — which starts the model,
     # so a doctor run loads it (the price of asking it for a real answer).
     Part("model endpoint", "http", "http://127.0.0.1:18703/health"),
-    Part("embed endpoint", "http", "http://127.0.0.1:18706/health", unit="hai-llama-embed.service"),
+    # No unit either, since the embedder became socket-activated (D.67): its unit's
+    # health URL is the backend port, closed whenever the embedder idles off.
+    Part("embed endpoint", "http", "http://127.0.0.1:18706/health"),
     Part("surface :18700", "http", "http://127.0.0.1:18700/", unit="hai-surface.service",
          strict=False, auth=True,
          note="WebSocket-only, no health path: any HTTP answer proves the process is alive"),
