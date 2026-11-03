@@ -150,12 +150,13 @@ gates = ["afk", "battery"]
 min_interval = "15m"
 
 # Copies a calendar added on Home into a calendar of a connected mail account over
-# CalDAV (docs/prospects.md "Copying a calendar into another", D.106). Off here: the box
-# holding the pairing file turns it on in its Background panel (jobs.local.toml).
+# CalDAV (docs/prospects.md "Copying a calendar into another", D.106). Off here, and a
+# box without its three HAI_CALENDAR_MIRROR_* variables (`[jobs.calendar-mirror.env]`
+# in jobs.local.toml) exits at once: it copies nothing nobody set up, on one box only.
 # No gates: an unchanged run is one fetch and no write, and a copy that waits for the
 # owner to step away is a stale calendar.
 [jobs.calendar-mirror]
-description = "Every 15 minutes, copies a Home calendar into a calendar of a connected mail account, marking unanswered invitations and never copying the guest list."
+description = "For a Google calendar that is not your main one (a work account): every 15 minutes, copies it from Home into a calendar of your main mail account, so it shows in that provider's calendar app and on your phone. Unanswered invitations show (?) and tentative, declined ones and guest lists are left out. Does nothing until set up in jobs.local.toml: HAI_CALENDAR_MIRROR_SOURCE (the calendar's name on Home), HAI_CALENDAR_MIRROR_ACCOUNT (the mail address connected on Home), HAI_CALENDAR_MIRROR_SERVER (its CalDAV server, e.g. https://caldav.gmx.com), optional HAI_CALENDAR_MIRROR_CALENDAR (target calendar name, made if missing). Any CalDAV provider that takes the mail login should work; tested with GMX only."
 enabled = false
 repo = "~/Documents/GitHub/hai-os/hai-surface"
 entrypoint = "scripts/calendar_mirror.py"

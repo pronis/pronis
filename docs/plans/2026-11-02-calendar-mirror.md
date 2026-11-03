@@ -137,6 +137,18 @@ job's marker (extend it there, no second Google client). Reads GMX through
 writes the blocks, deletes the ones whose GMX event is gone. The forward pass
 switches its source to the API and skips events with the marker.
 
+Prior art (read 2026-11-03): this is the usual "busy block" sync. The common
+Apps Script (gist AndrewSouthpaw/5ef5798d) runs in the work account, inserts
+each personal event as "Busy" through the Calendar API with
+`reminders.useDefault = false` (no pings for blocks), copies only start and end,
+skips all-day, free (transparent), declined and unanswered events, and deletes
+blocks whose source is gone. OneCal, Reclaim and CalendarBridge sell the same;
+OneCal reads any CalDAV server (GMX unlisted). Apps Script does not fit here: it
+would need the GMX password stored in the work account. Google's appointment
+schedules can check subscribed calendars for booking pages (eligible Workspace
+plan), but that needs a public feed GMX does not offer, and colleagues' free/busy
+would still not see it.
+
 Done: a GMX test event appears as a private "Busy" on the Ingram calendar
 within one run, a colleague's view shows no title, deleting it on GMX removes
 the block, and the forward copy on GMX holds no "Busy" duplicate.

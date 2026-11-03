@@ -5458,7 +5458,9 @@ a subscription could not mark pending invitations anyway. Plan:
 
 **Decision.** The `calendar-mirror` job (hai-surface `calendar_mirror.py`,
 `caldav.py`) copies a calendar already added on Home into a CalDAV calendar of
-a connected mail account, every 15 minutes, on the box holding the pairing file:
+a connected mail account, every 15 minutes, on the one box whose `jobs.local.toml`
+sets its `HAI_CALENDAR_MIRROR_*` variables (a hand-written pairing file at first;
+2026-11-03 replaced by names a person knows, the target found by `.well-known/caldav`):
 
 - The source stays the secret iCal address, fetched by `calendars.fetch`: the
   feed carries the owner's `PARTSTAT`, so no Google sign-in is needed.
