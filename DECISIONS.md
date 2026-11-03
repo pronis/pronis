@@ -1970,3 +1970,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Evidence.** Live on this laptop, 2026-11-02: 32 events written to the GMX calendar "Ingram", a PROPFIND lists those 32 and nothing else, a REPORT shows the two 9 November bookings as `(?) ` + tentative and no guest line in any event; then `put 0, unchanged 32` on each later run, through `background/runner.py --run calendar-mirror` too. hai-surface f18fdfd, 9637eb8.
 
 **Who:** the owner, 2026-11-02: "marked tentative", lowest maintenance, "a job or smth" that survives the move to the server box. Copying Ingram's client names into a personal account is his call, possibly the mentor's.
+
+## D.107 — A guest's research runs on the owner's box, through the door
+
+**Context.** The staff app's Deep Research toggle posts to `/api/research`, which runs upstream's `ResearchAgent` over the laptop's own knowledge store, never the web, so on a staff laptop it finds next to nothing. Item 7 of `docs/plans/2026-10-30-sharing-inference.md` had search and page reading run on the guest's laptop, and staff never got the `research` tool.
+
+**Decision.** The guest door lends the owner's hai-research as a third MCP tool, `research(question, depth)` (hai-context `guest_research.py`): run as the CLI in a subprocess, `ask --no-save --no-critic --where web`, its model calls proxied back through the door as the guest, one run at a time, a timeout per depth, off with `sharing.json` `research: false`. The staff app sets `[deep_research] tool = "research"`, so the toggle calls it with `depth=extended` and marks the conversation EXTERNAL (EvolveJarvis `c3b72c68`); the plain chat may call it at `normal`. Item 7 still holds for `web_search` and page reading in chat.
+
+**Rejected.** Upgrading `ResearchAgent` on the laptop: a second research mechanism beside hai-research, and a staff laptop has no SearXNG. Letting the critic run: it calls a cloud model, so a guest's question would leave the box and spend the owner's budget.
+
+**Evidence.** 2026-10-31: a normal run through the door answered in 28 s with 3 pages read; an extended run in-process through the door took 129 s, returned cited findings and left the conversation tainted EXTERNAL. The 4B model sometimes states a finding its page does not support, without a quote.
+
+**Who:** the owner, 2026-10-31: "lend my research and make it look for more sources", "make my own research thing have this extended mode too … and make it use that for them too".
