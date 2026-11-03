@@ -2001,7 +2001,7 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 
 **Context.** D.40 had the installer copy `hai-surface/omp-hai-models.yml` into `~/.omp/profiles/hai/agent/models.yml` when absent and never overwrite it. On omarchy the copy dated from 2026-09-22 and missed the Qwen `maxTokens` raise (8192 to 32768) committed in the template on 2026-10-22, so the cockpit's omp-hai tab ran with the old cap while the coding lane, which copies the template fresh, had the new one. Plan `docs/plans/2026-11-03-omp-cloud.md`, chunk 3.
 
-**Decision.** `install.sh`'s `link_profile_file` makes each composition-owned profile file a symlink to its template in `hai-surface/`. A file or a foreign link found in its place is moved to `<name>.bak` (numbered if one exists) and named in the output; a link already pointing at the template is left alone. The `cloud` profile's config (chunk 5) goes through the same function.
+**Decision.** `install.sh`'s `link_profile_file` makes each composition-owned profile file a symlink to its template in `hai-surface/`. A file or a foreign link found in its place is moved to `<name>.bak` (numbered if one exists) and named in the output; a link already pointing at the template is left alone. The `cloud` profile's settings are not linked: omp rewrites a profile's `config.yml` atomically whenever `/model` saves a pick, which would replace a link with a plain file, so the composition's part rides as a `--config=` overlay (`hai-surface/omp-cloud-config.yml`, passed by path in `terminals.toml`), a layer omp loads after `config.yml` and lets win.
 
 **Rejected.** Copying again when the template is newer: it overwrites a provider the owner added, the case D.40 protected. A merge of the two files: a second YAML mechanism for one file.
 
@@ -2022,3 +2022,17 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** D.22's option (b) as written, turning the backend on and having hai-context add `false` for everyone else: it changes every caller's body to get what the server default already gives. A per-request `thinking_budget_tokens` as the protection: it cut the thinking short but left its tail and a literal `</think>` in `content`. Reading `reasoning_content` when `content` is empty (D.22 option d): it trusts text the model did not mark as final.
 
 **Who:** the owner, 2026-11-03: "build (b), would be good to have an option of thinking for the cockpit when the AI talks or starts researches", with tests and protections.
+
+## D.111 — omp-cloud runs GPT only; Claude stays in Claude Code
+
+`hai-surface/terminals.toml` (`[terminals.omp-cloud]`), `hai-surface/omp-cloud-config.yml`, `docs/plans/2026-11-03-omp-cloud.md` chunk 5.
+
+**Decision.** The omp-cloud launcher reaches GPT through omp's ChatGPT (Codex) login, direct to OpenAI, and offers no Claude models. Claude is used through the `claude` launcher, Claude Code itself.
+
+**Why.** Anthropic's terms allow a Claude subscription in the unmodified Claude Code binary and bar a third party from routing requests through plan credentials (code.claude.com/docs/en/legal-and-compliance, read 2026-11-03). omp's own Anthropic login impersonates Claude Code, so it was out from the start. The plan's way in was a bridge driving the real binary, `earendil-works/pi-claude-code` (commit 70abb65). Its audit found that it never reads credentials and lets Claude Code run no tools, but it points the binary's `ANTHROPIC_BASE_URL` at a local relay that rewrites each request body (messages, system prompt, tools, thinking) and forwards Claude Code's own login headers to api.anthropic.com. omp, not Claude Code, then decides what is sent under the plan, which is the routing the terms bar. It also did not load in omp 18.16.0 without a port, and as written would have sent no system prompt and no tools.
+
+**Rejected.** Porting the bridge with a visible warning, the plan's original choice: the audit showed it goes further than the plan assumed, and the owner chose to wait. A thin bridge of our own handing the prompt to `claude -p` with Claude Code's own tools: omp would only display the turn, so it is the `claude` launcher in another interface. `pi-claude-bridge` (Agent SDK): it runs its own bundled copy of Claude Code, not the owner's install.
+
+**Reopen when** Anthropic answers the owner's email on whether a harness driving the binary is allowed.
+
+**Who:** the owner, 2026-11-03, after the audit: "GPT only for now".
