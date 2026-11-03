@@ -2036,3 +2036,17 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Reopen when** Anthropic answers the owner's email on whether a harness driving the binary is allowed.
 
 **Who:** the owner, 2026-11-03, after the audit: "GPT only for now".
+
+## D.112 — Tool schemas compact only past half the window, so the local model's prompt cache holds
+
+**2026-11-03.** Every step of a cockpit Talk turn on Nemotron-3-Nano-4B re-read its whole prompt: hai-context's exchanges show `cache_n` 0 on all ten tool-bearing Talk steps sampled, 5,008 to 7,482 tokens each, and llama-server's log shows 70 to 123 seconds of prompt evaluation per step, with steps running back to back and the server never asleep. Evals bursts on the same server reused 4,880 to 5,233 tokens of the same 5.2k prompt, so the cache itself worked.
+
+**Why it missed.** Nemotron 3 Nano is a hybrid model with recurrent layers, which llama-server cannot truncate to an arbitrary position; it keeps context checkpoints instead, and at the running build (`f3f1a8f27`, `server-context.cpp`) those are taken only at the start of a user message and just before the end of a prompt. Talk's system prompt and tool schemas come before the first user message, so any change inside them leaves no checkpoint to roll back to and the server reprocesses from zero (`f_keep = 0.610` in the log: the first ~60% matched and was thrown away anyway). Of eleven consecutive-step changes in that block, eight were the tools: `compact_tools` (B2, D.37) strips a tool's `parameters` once it has been called, so the step after a call, and the next turn whose history carries no call, each send a different tools block. The rest were the engine's retrieved knowledge-base context, which it appends to the end of the system prompt on some turns and not others.
+
+**The rule now:** `compact_tools` runs only when the request is past `HAI_TOOL_COMPACT_SHARE` (default 0.5) of the probed window, estimated as the scroll's count of its messages plus a quarter of the tools' JSON length. This is the "budgeted middle" D.37 left unbuilt for want of a measurement. A Talk turn at 5 to 7k tokens of a 32k window now crosses with its tools whole and identical from step to step; omp's coding lane, whose first turn is already 21.6k tokens, compacts as before.
+
+**Rejected.** Lowering llama-server's `--checkpoint-min-step`: it only spaces the user-message checkpoints, so it adds none inside the system and tools block where the change happens. Keeping compaction and accepting the miss: compaction saved the parameters of the tools already called, a few hundred tokens, against a full reprocess of 5 to 7k tokens per step.
+
+**Not fixed here.** The retrieved knowledge-base context still moves the end of the system prompt between turns, which costs one full reprocess on the turn it appears or disappears. Moving it after the first user message is an EvolveJarvis change. hai-context also runs without `HAI_CONTEXT_WINDOW`, so its configured window is the 8,192 default; the live probe of llama-server's `/props` is what supplies the real 32,768.
+
+**Who:** the owner asked for the tool-order cache miss to be fixed; the cause turned out to be compaction rather than order, which stayed stable.
