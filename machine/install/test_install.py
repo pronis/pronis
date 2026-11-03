@@ -620,6 +620,30 @@ def test_the_guest_door_is_published_on_the_tailnet_once_and_never_funnelled(box
                 if c.startswith("tailscale serve --bg")]
 
 
+def test_the_omp_profile_is_a_link_to_the_template_and_a_stale_copy_is_kept(box: dict):
+    """A copy went stale on the author's box (2026-09-22: no Qwen maxTokens fix)."""
+    make_checkouts(box)
+    template = box["repos"] / "hai-surface" / "omp-hai-models.yml"
+    template.write_text("providers: {}\n", encoding="utf-8")
+    profile = box["home"] / ".omp" / "profiles" / "hai" / "agent" / "models.yml"
+
+    fresh = install(box)
+    assert fresh.returncode == 0, fresh.stdout + fresh.stderr
+    assert profile.is_symlink() and profile.resolve() == template.resolve()
+
+    profile.unlink()
+    profile.write_text("providers: {mine: {}}\n", encoding="utf-8")
+    stale = install(box)
+    assert stale.returncode == 0, stale.stdout + stale.stderr
+    assert profile.is_symlink() and profile.resolve() == template.resolve()
+    assert profile.with_name("models.yml.bak").read_text(encoding="utf-8") == "providers: {mine: {}}\n"
+
+    again = install(box)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "links to the template — unchanged" in again.stdout
+    assert sorted(p.name for p in profile.parent.iterdir()) == ["models.yml", "models.yml.bak"]
+
+
 def test_a_fresh_install_sets_the_dial_on_its_own_box(box: dict):
     make_checkouts(box)
     result = install(box, "--trust", "experimental")

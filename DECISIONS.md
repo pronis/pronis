@@ -1996,3 +1996,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Open.** Interface questions are still mostly answered from memory; retrieving `hai-os-docs` passages in plain code, as memoryfield pages are injected, is the suggested next step.
 
 **Who:** the owner, 2026-11-03: "check for sync updates and explain the interface rather well", "make sure it's not overloaded", "the htmls should be indexed too", report only, other-box section only when Syncthing is set up.
+
+## D.109 — An omp profile's composition-owned files are links to their templates
+
+**Context.** D.40 had the installer copy `hai-surface/omp-hai-models.yml` into `~/.omp/profiles/hai/agent/models.yml` when absent and never overwrite it. On omarchy the copy dated from 2026-09-22 and missed the Qwen `maxTokens` raise (8192 to 32768) committed in the template on 2026-10-22, so the cockpit's omp-hai tab ran with the old cap while the coding lane, which copies the template fresh, had the new one. Plan `docs/plans/2026-11-03-omp-cloud.md`, chunk 3.
+
+**Decision.** `install.sh`'s `link_profile_file` makes each composition-owned profile file a symlink to its template in `hai-surface/`. A file or a foreign link found in its place is moved to `<name>.bak` (numbered if one exists) and named in the output; a link already pointing at the template is left alone. The `cloud` profile's config (chunk 5) goes through the same function.
+
+**Rejected.** Copying again when the template is newer: it overwrites a provider the owner added, the case D.40 protected. A merge of the two files: a second YAML mechanism for one file.
+
+**Cost.** An owner who wants a provider of his own in a composition profile now edits the tracked template, which every box gets.
+
+**Who:** the owner agreed the plan, 2026-11-03.
