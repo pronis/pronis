@@ -224,6 +224,40 @@ class NotifyTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=f"Notified: {title}", success=True)
 
 
+@ToolRegistry.register("system_status")
+class SystemStatusTool(BaseTool):
+    """Whether this box is up to date, healthy and set up, read from what is on disk.
+
+    Report only (owner, 2026-11-03): applying an update stays the header's restart
+    button. No parameters, so a small model cannot call it wrong.
+    """
+
+    tool_id = "system_status"
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="system_status",
+            description=(
+                "The state of this machine now: updates waiting or not pushed, parts"
+                " running old code, broken parts, setup steps not done, and when the"
+                " owner's other box last reported. Read only; takes no arguments."
+            ),
+            parameters={"type": "object", "properties": {}},
+            category="system",
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        # Imported on call: status puts the sync, doctor and setup readers on sys.path.
+        from machine.system import status
+
+        try:
+            text = status.summary()
+        except Exception as exc:  # noqa: BLE001 - the model must know it did not read
+            return _fail(self.tool_id, f"the state could not be read: {exc}")
+        return ToolResult(tool_name=self.tool_id, content=text, success=True)
+
+
 @ToolRegistry.register("code")
 class CodeTool(BaseTool):
     """Start a coding run: one omp process per level, graded as each lands."""

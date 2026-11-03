@@ -72,6 +72,29 @@ def test_a_titleless_notification_is_refused() -> None:
     assert not plugin.NotifyTool(notify=Recorder()).execute(title="  ", body="y").success
 
 
+# --- system_status ----------------------------------------------------------
+
+
+def test_system_status_takes_nothing_asks_nothing_and_returns_the_summary(monkeypatch) -> None:
+    from machine.system import status
+
+    tool = plugin.SystemStatusTool()
+    # No parameter for a 4B model to get wrong, and no approval card for a read.
+    assert tool.spec.parameters["properties"] == {}
+    assert not tool.spec.requires_confirmation
+    monkeypatch.setattr(status, "summary", lambda: "Nothing is wrong.")
+    result = tool.execute()
+    assert result.success and result.content == "Nothing is wrong."
+
+
+def test_a_status_that_could_not_be_read_is_reported_as_a_failure(monkeypatch) -> None:
+    from machine.system import status
+
+    monkeypatch.setattr(status, "summary", lambda: (_ for _ in ()).throw(OSError("gone")))
+    result = plugin.SystemStatusTool().execute()
+    assert not result.success and "could not be read" in result.content
+
+
 # --- code -----------------------------------------------------------------
 
 

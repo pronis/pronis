@@ -25,6 +25,17 @@ Under the conversation is the compose box: a text field ("Message hai…"), then
 
 Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds that the box you type into is in the header, with the face), and the list of past talks reads "Looking for past talks…" until the box answers, then "No past talks yet. New talk keeps this one here." when there are none.
 
+## What the model knows about the box
+
+In agent mode the model can answer two kinds of question about HAI OS itself, each with one lookup.
+
+- **How something works** ("what is the Trust panel for?", "how do I change the model?"): it searches the HAI OS documentation, the same `?` pages and handbook you can open, and names the page its answer came from.
+- **How the box is doing** ("are there updates?", "is anything broken?", "did my other computer's changes arrive?"): it calls `system_status`, which reads what is on disk now: commits waiting to arrive or not yet pushed, parts still running old code, parts the doctor found broken, setup steps not done, and, only when another box shares its state with this one, when that box last reported. The answer is a few lines, problems first.
+
+The model only reports. It never restarts or updates anything itself: for parts running old code it points you to the circular-arrow button in the header ("Restart what changed and reload"), and for a missing step to the setup card.
+
+The rulebook it reads is the composed one in `~/.openjarvis/personas/owner/`, which a fresh install points the engine at. A box installed earlier is offered the switch on the setup card, as "persona".
+
 ## Where talks are kept
 
 Each conversation is one file, `<id>.json`, rewritten after every exchange. The folder is `.hai-shared/talks/` in the composition root, which Syncthing carries, so each box lists the other box's talks too; the surface unit sets it through `HAI_TALKS_DIR`. Without that setting the folder is `~/.local/state/hai/talks/` and nothing leaves the box. Talks saved there before the setting was added move into the shared folder the first time the surface reads it. A conversation with nothing said in it is never written. Deleting a file removes that talk from the list, on both boxes.

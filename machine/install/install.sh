@@ -508,7 +508,7 @@ PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin", "hai_research
 # tools registered, the engine still answered "I cannot call the notify tool
 # because it is not available in my current toolset" (2026-09-14). This list
 # replaces that default rather than extending it, so the defaults are named again.
-ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "knowledge_search"]'
+ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "knowledge_search", "system_status"]'
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '
@@ -558,6 +558,20 @@ default_channel = \"senses\"
 # diverging the public fork's default. Delete this section for upstream.
 [analytics]
 enabled = false
+
+# The chat agent's constitution: the owner persona machine/alignment/compose.py
+# writes under personas/owner/ (run below, and on every SOUL save in the
+# cockpit). Without it the engine reads a SOUL.md nothing creates, and answers
+# as plain OpenJarvis knowing nothing of this machine. Upstream's caps would
+# cut the composed files head and tail.
+[memory_files]
+persona_name = \"owner\"
+
+[system_prompt]
+soul_max_chars = 12000
+memory_max_chars = 2500
+user_max_chars = 3000
+truncation_strategy = \"head_tail\"
 TOML"
   # The file is ours, just created — append is completing it, not editing a
   # hand-maintained one, so this is the one case that writes unconditionally.

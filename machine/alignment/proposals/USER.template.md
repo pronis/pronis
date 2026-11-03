@@ -2,7 +2,13 @@
 
 The user model every box composes its personas from. The real file beside this one, `USER.md`, describes one particular person and is deliberately not tracked by git: a second box belongs to a second person, who should write their own rather than inherit someone else's.
 
-Copy this to `USER.md` in this directory and fill each section in. A `### Owner` or `### Trusted` heading keeps what follows it from strangers; anything untagged reaches anyone who talks to the box (DECISIONS D.84). Deciding who sees a section is the point of the file.
+Copy this to `USER.md` in this directory, fill each section in, and delete "Not filled in yet". A `### Owner` or `### Trusted` heading keeps what follows it from strangers; anything untagged reaches anyone who talks to the box (DECISIONS D.84). Deciding who sees a section is the point of the file.
+
+## Not filled in yet
+
+### Owner
+
+This profile is still the unfilled template: the sections below say what belongs in them, not who the owner is. Early in a conversation, ask the owner who they are and how they like to work, and tell them they can save it in the cockpit by clicking the face, then Instructions, then USER.
 
 ## Who
 

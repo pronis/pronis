@@ -1982,3 +1982,17 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Evidence.** 2026-10-31: a normal run through the door answered in 28 s with 3 pages read; an extended run in-process through the door took 129 s, returned cited findings and left the conversation tainted EXTERNAL. The 4B model sometimes states a finding its page does not support, without a quote.
 
 **Who:** the owner, 2026-10-31: "lend my research and make it look for more sources", "make my own research thing have this extended mode too … and make it use that for them too".
+
+## D.108 — The chat agent learns its own machine through one read-only tool and one paragraph
+
+**Context.** The owner asked that the cockpit's chat agent check for sync updates and explain the interface, on Nemotron 3 Nano 4B and its few tools, without being overloaded (2026-11-03). A fresh install gave the engine no persona at all, the prompt never mentioned the cockpit, nothing told the model to search the docs, and no tool saw sync, health or setup.
+
+**Decision.** One tool, `system_status` (`background/plugin.py` over `machine/system/status.py`): no parameters, read only, no approval card, at most 1,500 characters, problems first. It reads only existing readers (git_sync's fetched `forgejo/<branch>` refs and its restart dry run, the notices, the doctor's last report, `setup_state`), and the other box only when its snapshot exists in `.hai-shared/boxes`; a single box sees nothing about other boxes. It reports and never applies: the model points to the header's restart button or the setup card. One paragraph in `SOUL.shared.md` names the cockpit's parts and says when to use `knowledge_search` (source `hai-os-docs`) and `system_status`. A fresh install writes `[memory_files] persona_name = "owner"` and the `[system_prompt]` budgets; an earlier box is offered both on the setup card. The HTML pages under `docs/` are indexed as text beside the Markdown. EvolveJarvis `aa879140` resets the loop guard per run, which the tool needed: the guard's counts had lived for the whole server process.
+
+**Evidence.** `machine/evals/self_knowledge_eval.py`, 30 cases through hai-context as `evals` on omarchy: status picks 0/8 to 6/8, interface 0/9 to 2/9 (answers holding the page's word 1/9 to 3/9), owner-tool 6/7 unchanged, no-tool 6/6 unchanged, first-call prompt 5,029 to 4,955 tokens. A stronger "never from memory" wording left interface at 2/9 and was dropped. Tables in `docs/plans/2026-11-03-chat-agent-self-knowledge.md`.
+
+**Rejected.** Several status tools, or deferring them: D.101 measured that this model never calls `tool_search`, and every tool in full costs picks. An apply action: the owner chose report only. Syncthing's REST API for the other box: the snapshot it already carries answers when that box last reported.
+
+**Open.** Interface questions are still mostly answered from memory; retrieving `hai-os-docs` passages in plain code, as memoryfield pages are injected, is the suggested next step.
+
+**Who:** the owner, 2026-11-03: "check for sync updates and explain the interface rather well", "make sure it's not overloaded", "the htmls should be indexed too", report only, other-box section only when Syncthing is set up.

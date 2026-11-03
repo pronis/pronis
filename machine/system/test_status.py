@@ -1,0 +1,197 @@
+"""`status.summary()` against real git repos and fake readers' files.
+
+Every path the module reads is redirected: HOME, the repo root, the notice
+state, the doctor's report, the boxes directory; systemctl-backed readers are
+replaced, so nothing here touches the real box.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import status  # noqa: E402
+
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t"}
+
+
+def git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
+
+
+def commit(repo: Path, name: str) -> None:
+    (repo / name).write_text(name)
+    git(repo, "add", name)
+    git(repo, "commit", "-m", name)
+
+
+def make_clone(root: Path, name: str) -> tuple[Path, Path]:
+    """A sidecar `root/name` cloned from a bare upstream; also returns a second clone to push from."""
+    bare = root.parent / f"{name}.git"
+    git(root.parent, "init", "--bare", "-b", "main", str(bare))
+    seed = root.parent / f"{name}-seed"
+    git(root.parent, "clone", str(bare), str(seed))
+    commit(seed, "first")
+    git(seed, "push", "origin", "HEAD:main")
+    git(root.parent, "clone", "-o", "forgejo", str(bare), str(root / name))
+    return root / name, seed
+
+
+@pytest.fixture
+def box(tmp_path, monkeypatch):
+    for k, v in GIT_ENV.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    root = tmp_path / "root"
+    root.mkdir()
+    boxes = tmp_path / "boxes"
+    boxes.mkdir()
+    monkeypatch.setattr(status, "ROOT", root)
+    monkeypatch.setattr(status.notify, "STATE_FILE", tmp_path / "notices.json")
+    monkeypatch.setattr(status.doctor, "DEFAULT_JSON", tmp_path / "last.json")
+    monkeypatch.setattr(status.observe, "BOXES", boxes)
+    monkeypatch.setattr(status, "_last_sync", lambda: "The last git sync run ended just now.")
+    monkeypatch.setattr(status, "_stale_lines", lambda: [])
+    monkeypatch.setattr(status.setup_state, "read", lambda: {"steps": [
+        {"id": "x", "label": "checkouts", "ok": True, "fix": None}]})
+    return tmp_path
+
+
+def write_doctor(box: Path, statuses: list[str]) -> None:
+    stamp = (datetime.now(timezone.utc) - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S%z")
+    (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
+        {"name": f"part{i}", "status": s} for i, s in enumerate(statuses)]}))
+
+
+def test_repo_waiting_unpushed_and_level(box):
+    root = box / "root"
+    a, seed = make_clone(root, "a")
+    b, _ = make_clone(root, "b")
+    make_clone(root, "c")
+    commit(seed, "two")
+    commit(seed, "three")
+    git(seed, "push", "origin", "HEAD:main")
+    git(a, "fetch", "forgejo")
+    commit(b, "local")
+    out = status.summary()
+    assert "a has 2 new commits waiting to arrive." in out
+    assert "b has 1 commit not pushed yet." in out
+    assert "The other 1 repositories are level with the server." in out
+
+
+def test_all_level_collapses_to_one_line(box):
+    root = box / "root"
+    for n in "abc":
+        make_clone(root, n)
+    write_doctor(box, ["up"])
+    out = status.summary()
+    assert out.startswith("Nothing is wrong.")
+    assert "All 3 repositories are level with the server." in out
+
+
+def test_no_upstream_and_detached(box):
+    root = box / "root"
+    a, _ = make_clone(root, "a")
+    git(a, "checkout", "-b", "lonely")
+    b, _ = make_clone(root, "b")
+    git(b, "checkout", "--detach")
+    out = status.summary()
+    assert "a has no copy of its branch on the server" in out
+    assert "b is on a detached HEAD" in out
+
+
+def test_stale_units_and_never_ran(box, monkeypatch):
+    monkeypatch.setattr(status, "_stale_lines", lambda: [
+        "hai-gateway: would restart — hai-os changed since it started"])
+    monkeypatch.setattr(status, "_last_sync", lambda: "The git sync has never run.")
+    out = status.summary()
+    assert "hai-gateway" in out and "Restart what changed" in out
+    assert "never run" in out
+
+
+def test_notices_as_sentences(box):
+    (box / "notices.json").write_text(json.dumps({
+        "git_sync:hai-os:conflict": {}, "git_sync:_server:asleep": {}, "other:key": {}}))
+    out = status.summary()
+    assert "hai-os has a conflict that needs a person." in out
+    assert "The server is not answering" in out
+    assert "other:key" not in out
+
+
+def test_doctor_impaired_named_and_missing_file(box):
+    assert "The doctor has not run" in status.summary()
+    write_doctor(box, ["up", "impaired", "absent"])
+    out = status.summary()
+    assert "part1 is impaired." in out and "part2 is absent." in out
+    assert "3 hours ago" in out
+    write_doctor(box, ["up", "up"])
+    assert "all 2 parts up" in status.summary()
+
+
+def test_setup_step_with_fix(box, monkeypatch):
+    steps = [{"id": "t", "label": "tokens", "ok": False, "fix": "run install.sh"},
+             {"id": "u", "label": "units", "ok": True, "fix": None}]
+    assert steps
+    monkeypatch.setattr(status.setup_state, "read", lambda: {"steps": steps})
+    assert "Setup step 'tokens' is not done. To fix: run install.sh." in status.summary()
+
+
+def snapshot(boxes: Path, host: str, age_h: float) -> None:
+    when = datetime.now(timezone.utc) - timedelta(hours=age_h)
+    (boxes / f"{host}.json").write_text(json.dumps({
+        "host": host, "generated": when.isoformat(timespec="seconds"), "context": {}, "activity": {}}))
+
+
+def test_other_boxes_only_when_another_exists(box):
+    boxes = box / "boxes"
+    me = os.uname().nodename
+    snapshot(boxes, me, 0.1)
+    assert len(list(boxes.glob("*.json"))) == 1
+    out = status.summary().lower()
+    assert "box" not in out and me.lower() not in out
+    snapshot(boxes, "laptop2", 5)
+    out = status.summary()
+    assert "The box laptop2 last reported 5 hours ago." in out
+
+
+def test_everything_failing_stays_under_limit(box, monkeypatch):
+    root = box / "root"
+    for i in range(12):
+        r, seed = make_clone(root, f"repo-with-a-long-name-{i}")
+        for j in range(2):
+            commit(seed, f"c{j}")
+        git(seed, "push", "origin", "HEAD:main")
+        git(r, "fetch", "forgejo")
+    monkeypatch.setattr(status, "_stale_lines", lambda: [
+        f"hai-unit-{i}: would restart — hai-os changed" for i in range(30)])
+    (box / "notices.json").write_text(json.dumps(
+        {f"git_sync:repo-{i}:conflict": {} for i in range(30)}))
+    write_doctor(box, ["impaired"] * 40)
+    steps = [{"id": str(i), "label": f"step number {i}", "ok": False, "fix": "x" * 300}
+             for i in range(20)]
+    monkeypatch.setattr(status.setup_state, "read", lambda: {"steps": steps})
+    for i in range(10):
+        snapshot(box / "boxes", f"other{i}", i)
+    out = status.summary()
+    assert 0 < len(out) <= status.LIMIT
+    assert "and " in out and " more." in out
+
+
+def test_reader_failures_become_sentences(box, monkeypatch):
+    def boom():
+        raise OSError("gone")
+    monkeypatch.setattr(status.setup_state, "read", boom)
+    (box / "notices.json").write_text("{not json")
+    (box / "last.json").write_text("{not json")
+    out = status.summary()
+    assert "Setup progress could not be read" in out
+    assert "recorded sync problems could not be read" in out
+    assert "doctor's report could not be read" in out
