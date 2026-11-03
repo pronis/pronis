@@ -272,6 +272,40 @@ def test_the_omp_state_hook_records_the_tab_s_own_session(pane: Pane, tmp_path: 
     assert pane.session() == stems[2]
 
 
+@pytest.mark.skipif(not HAVE_BUN, reason="bun is the runtime omp runs its hooks on")
+def test_the_omp_state_hook_prefills_a_fresh_main_session_only(pane: Pane, tmp_path: Path) -> None:
+    """A cockpit ask opens an omp tab with `HAI_PREFILL`: the text lands in the
+    input box once, for a fresh main session, never a resumed one (its file is
+    already on disk), a subagent's, or with no ui or no text to place."""
+    driver = tmp_path / "drive.mjs"
+    driver.write_text(
+        f"import hook from {json.dumps(str(HERE / 'omp_state_hook.js'))};\n"
+        "const handlers = {};\n"
+        "hook({ on: (name, fn) => { (handlers[name] ??= []).push(fn); } });\n"
+        "const [kind, onDisk, ui] = process.argv.slice(2);\n"
+        "const set = [];\n"
+        "const ctx = { agent: { kind }, sessionManager: { isSessionOnDisk: () => onDisk === 'disk' } };\n"
+        "if (ui === 'ui') ctx.ui = { setEditorText: (t) => set.push(t) };\n"
+        "for (const fn of handlers.session_start) fn({ type: 'session_start' }, ctx);\n"
+        "console.log(JSON.stringify(set));\n"
+    )
+
+    def placed(kind: str, disk: str, ui: str, text: str | None) -> list[str]:
+        env = bun_runtime.env({k: v for k, v in pane.env.items() if k != "HAI_PREFILL"})
+        if text is not None:
+            env["HAI_PREFILL"] = text
+        out = subprocess.run(bun_runtime.argv(str(driver), kind, disk, ui), env=env,
+                             check=True, capture_output=True, text=True, timeout=30)
+        return json.loads(out.stdout.splitlines()[-1])
+
+    assert placed("main", "fresh", "ui", "why did sync fail?") == ["why did sync fail?"]
+    assert placed("main", "disk", "ui", "why did sync fail?") == []
+    assert placed("sub", "fresh", "ui", "why did sync fail?") == []
+    assert placed("main", "fresh", "ui", None) == []
+    assert placed("main", "fresh", "ui", "") == []
+    assert placed("main", "fresh", "none", "why did sync fail?") == []
+
+
 def test_an_omp_session_stem_is_an_id_and_a_path_is_not(pane: Pane) -> None:
     for payload, want in [
         ('{"session_id":"2026-11-03T08-12-33-123Z_01a0e2d3-f67d"}', "2026-11-03T08-12-33-123Z_01a0e2d3-f67d"),
