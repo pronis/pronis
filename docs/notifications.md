@@ -1,13 +1,8 @@
 # Notifications
 
-When an application on the desktop sends a notification (a message in
-WhatsApp Web, a build that finished, a coding agent waiting for an answer), the
-cockpit shows it instead of the desktop's own popup. This page explains where
-it appears, which one stays on screen, which ones stay quiet, and what a click does.
+When an application on the desktop sends a notification (a message in WhatsApp Web, a build that finished, a coding agent waiting for an answer), the cockpit shows it instead of the desktop's own popup. This page explains where it appears, which one stays on screen, which ones stay quiet, and what a click does.
 
-The code lives in `hai-surface`: `src/hai_surface/dbus_daemon.py` receives the
-notifications, `translate.py` rates them, `cockpit/app.js` and `avatar/link.js`
-show them, and `window/hai_window.py` draws the popup cards.
+The code lives in `hai-surface`: `src/hai_surface/dbus_daemon.py` receives the notifications, `translate.py` rates them, `cockpit/app.js` and `avatar/link.js` show them, and `window/hai_window.py` draws the popup cards.
 
 ## Where a notification appears
 
@@ -21,160 +16,63 @@ show them, and `window/hai_window.py` draws the popup cards.
 
 ## Which one stays on the orange line
 
-The line keeps the most important notification rather than the newest, so a
-message from a person is still there after a dozen automatic ones arrived on
-top of it. Importance is a simple rule, with no model involved:
+The line keeps the most important notification rather than the newest, so a message from a person is still there after a dozen automatic ones arrived on top of it. Importance is a simple rule, with no model involved:
 
-1. **Most important:** a message from a messaging application that names no
-   sender before its text, which is how a one-to-one chat usually looks; and
-   anything the application itself marks as urgent.
-2. **Next:** a messaging application's text that starts with a name and a
-   colon ("Ana: see you at 8"), which is how a group chat shows who spoke.
+1. **Most important:** a message from a messaging application that names no sender before its text, which is how a one-to-one chat usually looks; and anything the application itself marks as urgent.
+2. **Next:** a messaging application's text that starts with a name and a colon ("Ana: see you at 8"), which is how a group chat shows who spoke.
 3. **Then:** every other application (a build, a download, a calendar).
 4. **Last:** anything the application marks as low priority.
 
-Within the same level, the newer one wins. The messaging applications are
-Signal, WhatsApp, Telegram, ZapZap, Element, Discord, Messenger, Messages, Slack
-and Teams, matched in the application's name or in the site a browser names
-at the top of a web notification. The list can be replaced with the
-`HAI_MESSAGING_APPS` setting in `~/.config/hai/surface.env` (comma-separated
-names, lower case). Importance only decides what stays on the line: no
-notification is ever hidden from the Activity panel because of it.
+Within the same level, the newer one wins. The messaging applications are Signal, WhatsApp, Telegram, ZapZap, Element, Discord, Messenger, Messages, Slack and Teams, matched in the application's name or in the site a browser names at the top of a web notification. The list can be replaced with the `HAI_MESSAGING_APPS` setting in `~/.config/hai/surface.env` (comma-separated names, lower case). Importance only decides what stays on the line: no notification is ever hidden from the Activity panel because of it.
 
 ## Quiet notifications and do not disturb
 
-A **quiet** notification gets only its line in the Activity panel. It has no
-popup card, no sound cue, and no orange line, neither under the small orb nor
-under the dock at the top of the cockpit. It still counts for the orange dot on
-the Messages button, and it dims and clears like any other. Four things make a
-notification quiet:
+A **quiet** notification gets only its line in the Activity panel. It has no popup card, no sound cue, and no orange line, neither under the small orb nor under the dock at the top of the cockpit. It still counts for the orange dot on the Messages button, and it dims and clears like any other. Four things make a notification quiet:
 
-- **A message from a group chat.** A group chat can be busy, so it does not
-  interrupt you; a one-to-one chat still does. The box treats a Messages room
-  as a group when it is not one of your direct chats and you have not asked for
-  all of its messages. If the box cannot ask the Messages server which it is,
-  the message is not made quiet.
-- **Mail.** A notification from a mail application is quiet, because seeing it
-  in Activity is enough. The mail applications are Thunderbird, Gmail
-  (`mail.google.com` in a browser), Outlook, Evolution, KMail, Geary and Proton,
-  matched in the application's name or in the site a browser names at the top
-  of a web notification. The list can be replaced with the `HAI_MAIL_APPS`
-  setting in `~/.config/hai/surface.env` (comma-separated names, lower case),
-  the same way as `HAI_MESSAGING_APPS`. New mail in the mail accounts the
-  dashboard reads itself (the ones connected through the engine and shown on
-  the Morning page) gets a quiet line too, with no mail application involved:
-  every five minutes, whether or not a cockpit window is open, HAI OS checks
-  those accounts, and each unread message that was not there at the previous
-  check gets a line with the sender, the subject and the address it came to.
-  Double-clicking that line opens the mail panel. The check interval is the
-  `HAI_MAIL_CHECK_MIN` setting in `~/.config/hai/surface.env` (whole minutes,
-  default 5). What each account held is remembered across restarts, so mail
-  that arrived while HAI OS restarted is still announced; the first check of a
-  newly connected mailbox only learns what is already in it and adds no lines.
-  Mail can therefore take up to the interval to appear, where a mail
-  application connected for instant updates shows it within seconds.
-- **A finished background job.** A background job that wrote a report (the
-  `HAI_JOB_REPORT` file a job may leave; see [Dreaming](dreaming.md)) posts a
-  notification titled "<job id> finished", with the report's text cut at 500
-  characters. It is marked low priority and quiet: no popup, no orange line,
-  only a row in Activity. A job that wrote no report, or an empty one, posts
-  nothing.
-- **Do not disturb.** While it is on, every notification is quiet, except one
-  from a favourite person, or work when you let work through (below).
+- **A message from a group chat.** A group chat can be busy, so it does not interrupt you; a one-to-one chat still does. The box treats a Messages room as a group when it is not one of your direct chats and you have not asked for all of its messages. If the box cannot ask the Messages server which it is, the message is not made quiet.
+- **Mail.** A notification from a mail application is quiet, because seeing it in Activity is enough. The mail applications are Thunderbird, Gmail (`mail.google.com` in a browser), Outlook, Evolution, KMail, Geary and Proton, matched in the application's name or in the site a browser names at the top of a web notification. The list can be replaced with the `HAI_MAIL_APPS` setting in `~/.config/hai/surface.env` (comma-separated names, lower case), the same way as `HAI_MESSAGING_APPS`. New mail in the mail accounts the dashboard reads itself (the ones connected through the engine and shown on the Morning page) gets a quiet line too, with no mail application involved: every five minutes, whether or not a cockpit window is open, HAI OS checks those accounts, and each unread message that was not there at the previous check gets a line with the sender, the subject and the address it came to. Double-clicking that line opens the mail panel. The check interval is the `HAI_MAIL_CHECK_MIN` setting in `~/.config/hai/surface.env` (whole minutes, default 5). What each account held is remembered across restarts, so mail that arrived while HAI OS restarted is still announced; the first check of a newly connected mailbox only learns what is already in it and adds no lines. Mail can therefore take up to the interval to appear, where a mail application connected for instant updates shows it within seconds.
+- **A finished background job.** A background job that wrote a report (the `HAI_JOB_REPORT` file a job may leave; see [Dreaming](dreaming.md)) posts a notification titled "<job id> finished", with the report's text cut at 500 characters. It is marked low priority and quiet: no popup, no orange line, only a row in Activity. A job that wrote no report, or an empty one, posts nothing.
+- **Do not disturb.** While it is on, every notification is quiet, except one from a favourite person, or work when you let work through (below).
 
-**To make a group pop up again,** open Messages, open the room's menu, choose
-Notifications, then All Messages. The box reads that choice and stops silencing
-that group. Muting the room there silences it altogether. WhatsApp's own
-Favorites list cannot be used for this: the bridge that connects WhatsApp
-ignores it, so a favourite chat there changes nothing here.
+**To make a group pop up again,** open Messages, open the room's menu, choose Notifications, then All Messages. The box reads that choice and stops silencing that group. Muting the room there silences it altogether. WhatsApp's own Favorites list cannot be used for this: the bridge that connects WhatsApp ignores it, so a favourite chat there changes nothing here.
 
-**Do not disturb** is the bell button in the cockpit's header, next to the
-music button, and on the small orb, in the ring's bottom-left corner: there it
-shows while the pointer is over the orb, and stays shown while it is on. Click it and it lights amber with a line through the bell:
-nothing pops up and nothing takes the orange line, while Activity and the
-Messages dot keep updating. It stays on until you click it again. The box keeps
-the setting, not the page, so it survives a reload of the page and a restart,
-and the small orb and the cockpit always agree. Only the cockpit can change it:
-a coding agent in a terminal is refused.
+**Do not disturb** is the bell button in the cockpit's header, next to the music button, and on the small orb, in the ring's bottom-left corner: there it shows while the pointer is over the orb, and stays shown while it is on. Click it and it lights amber with a line through the bell: nothing pops up and nothing takes the orange line, while Activity and the Messages dot keep updating. It stays on until you click it again. The box keeps the setting, not the page, so it survives a reload of the page and a restart, and the small orb and the cockpit always agree. Only the cockpit can change it: a coding agent in a terminal is refused.
 
-**Favourite people** still pop up while do not disturb is on. Who they are is
-kept on each box, never in the code: the file `~/.config/hai/favorites.json`
-lists the Messages accounts that count, by the sender's Matrix name without the
-`@` and the server (for example `whatsapp_lid-…`, `signal_…` or `slack_…`), each
-with a label for you to read:
+**Favourite people** still pop up while do not disturb is on. Who they are is kept on each box, never in the code: the file `~/.config/hai/favorites.json` lists the Messages accounts that count, by the sender's Matrix name without the `@` and the server (for example `whatsapp_lid-…`, `signal_…` or `slack_…`), each with a label for you to read:
 
 ```json
-{"matrix": {"whatsapp_lid-123456789": "A friend (WhatsApp)"}}
+{ "matrix": { "whatsapp_lid-123456789": "A friend (WhatsApp)" } }
 ```
 
-The box reads the file on every message, so an edit takes effect at once. With
-no file, nobody gets through; a file the box cannot read is reported in the
-gateway's log and also lets nobody through. Only Messages notifications count,
-and a favourite's message in a group chat stays quiet, just as it would with do
-not disturb off. The file is not synced: a second box needs its own copy.
+The box reads the file on every message, so an edit takes effect at once. With no file, nobody gets through; a file the box cannot read is reported in the gateway's log and also lets nobody through. Only Messages notifications count, and a favourite's message in a group chat stays quiet, just as it would with do not disturb off. The file is not synced: a second box needs its own copy.
 
-**Work** can come through do not disturb too. Every notification from Slack
-counts as work: the Slack application's own, Slack open in the browser, and a
-Slack message relayed into Messages by its bridge. Activity marks a work line
-with a briefcase instead of a speech bubble. Lines that arrived before this existed get the
-briefcase too, the next time HAI OS restarts. To let work through, add a
-`classes` list naming it to the same file; either key can be left out:
+**Work** can come through do not disturb too. Every notification from Slack counts as work: the Slack application's own, Slack open in the browser, and a Slack message relayed into Messages by its bridge. Activity marks a work line with a briefcase instead of a speech bubble. Lines that arrived before this existed get the briefcase too, the next time HAI OS restarts. To let work through, add a `classes` list naming it to the same file; either key can be left out:
 
 ```json
-{"matrix": {"whatsapp_lid-123456789": "A friend (WhatsApp)"}, "classes": ["work"]}
+{
+  "matrix": { "whatsapp_lid-123456789": "A friend (WhatsApp)" },
+  "classes": ["work"]
+}
 ```
 
-Without `classes`, work stays quiet under do not disturb like everything else.
-As with a favourite, a Slack channel you have not set to All Messages stays
-quiet, and a `classes` list the box cannot read lets no work through and is
-reported in the gateway's log. Which applications count as work is the
-`HAI_WORK_APPS` setting in `~/.config/hai/surface.env` (comma-separated, `slack`
-by default); a bridged message counts when its sender's name starts with one of
-them and an underscore, as `slack_…` does.
+Without `classes`, work stays quiet under do not disturb like everything else. As with a favourite, a Slack channel you have not set to All Messages stays quiet, and a `classes` list the box cannot read lets no work through and is reported in the gateway's log. Which applications count as work is the `HAI_WORK_APPS` setting in `~/.config/hai/surface.env` (comma-separated, `slack` by default); a bridged message counts when its sender's name starts with one of them and an underscore, as `slack_…` does.
 
-**Calendar reminders** also come through do not disturb. The box reads the
-same calendars as the Morning page's Today panel (Thunderbird's and the ones
-added in the Agenda panel) once a minute and announces each timed event once,
-as a notification from "Calendar":
+**Calendar reminders** also come through do not disturb. The box reads the same calendars as the Morning page's Today panel (Thunderbird's and the ones added in the Agenda panel) once a minute and announces each timed event once, as a notification from "Calendar":
 
-- an event with a physical place (its location is an address or a room, not a
-  meeting link) one hour before it starts, titled "Leave for …" with the place
-  in the text, so there is time to get there;
+- an event with a physical place (its location is an address or a room, not a meeting link) one hour before it starts, titled "Leave for …" with the place in the text, so there is time to get there;
 - any other timed event, online or with no location, ten minutes before.
 
-When an event has both a room and a video link, the room wins: Google adds a
-Meet link to most invitations, including ones held in person. All-day events
-get no reminder. A box that wakes up inside the window still announces the
-event, and a restart of hai-surface does not announce it twice. The two leads
-are the settings `HAI_REMIND_PLACE_MIN` (default 60) and
-`HAI_REMIND_ONLINE_MIN` (default 10), in minutes, in hai-surface's environment.
-The hour is fixed for now, not the travel time from where you are.
+When an event has both a room and a video link, the room wins: Google adds a Meet link to most invitations, including ones held in person. All-day events get no reminder. A box that wakes up inside the window still announces the event, and a restart of hai-surface does not announce it twice. The two leads are the settings `HAI_REMIND_PLACE_MIN` (default 60) and `HAI_REMIND_ONLINE_MIN` (default 10), in minutes, in hai-surface's environment. The hour is fixed for now, not the travel time from where you are.
 
-A click on a reminder's popup card, or a double-click on its Activity line,
-opens where the event happens in your browser: the place on Google Maps for an
-event with a place, or the meeting link (Meet, Zoom, Teams and the like) for an
-online one. The link comes from the event's conference field, its location, or
-a meeting link in its description. An event with neither opens nothing.
+A click on a reminder's popup card, or a double-click on its Activity line, opens where the event happens in your browser: the place on Google Maps for an event with a place, or the meeting link (Meet, Zoom, Teams and the like) for an online one. The link comes from the event's conference field, its location, or a meeting link in its description. An event with neither opens nothing.
 
-Once the event is over (at its end time, or its start when it has none), its
-reminder marks itself read: the Activity line dims as if you had clicked it,
-without opening anything. This holds across a restart of hai-surface.
+Once the event is over (at its end time, or its start when it has none), its reminder marks itself read: the Activity line dims as if you had clicked it, without opening anything. This holds across a restart of hai-surface.
 
-**Your other Matrix account** (the second account in Messages) sends its
-notifications through the desktop's notification service like any other
-application, under the name "Other Matrix account", so do not disturb holds
-them too. They are ranked as an ordinary application, not a messenger: its
-Cinny says only the room and who wrote, never the text, and cannot tell a group
-from a one-to-one chat, so a busy room there pops up while do not disturb is off.
-To keep such a room out entirely, set its notifications to mentions only in that
-account's Cinny (the room's menu, Notifications). One room's messages share one
-Activity line like any sender's: Cinny takes back its last notification each
-time it shows the next, and the box does not count that as you having read it.
+**Your other Matrix account** (the second account in Messages) sends its notifications through the desktop's notification service like any other application, under the name "Other Matrix account", so do not disturb holds them too. They are ranked as an ordinary application, not a messenger: its Cinny says only the room and who wrote, never the text, and cannot tell a group from a one-to-one chat, so a busy room there pops up while do not disturb is off. To keep such a room out entirely, set its notifications to mentions only in that account's Cinny (the room's menu, Notifications). One room's messages share one Activity line like any sender's: Cinny takes back its last notification each time it shows the next, and the box does not count that as you having read it.
 
 ## Reading the Activity panel at a glance
 
-Each line starts with a small mark instead of a word, so the kind and the
-importance read before the text does. Hovering over a mark names it.
+Each line starts with a small mark instead of a word, so the kind and the importance read before the text does. Hovering over a mark names it.
 
 | Mark | Kind |
 | --- | --- |
@@ -193,168 +91,56 @@ importance read before the text does. Hovering over a mark names it.
 | ◉ | a message from one of the senses (a desktop toast the system noticed) |
 | ▣, ▤ | a panel or a page an agent sent to the cockpit, such as a finished research answer, named by its first heading |
 
-A notification's icon takes the colour of its importance: red for the most
-important (a message to you alone, or anything urgent, also in bold), amber for
-a group chat, teal for every other one, faint grey for one marked low priority.
-The icon stands in for the application's name, which shows when you hover over it.
+A notification's icon takes the colour of its importance: red for the most important (a message to you alone, or anything urgent, also in bold), amber for a group chat, teal for every other one, faint grey for one marked low priority. The icon stands in for the application's name, which shows when you hover over it.
 
-A notification turns dim, keeping its colour, once you have seen it where it
-came from:
+A notification turns dim, keeping its colour, once you have seen it where it came from:
 
-- **From a cockpit terminal** (a coding agent waiting for an answer, or a
-  Claude Code or omp approval asked from that terminal, along with the line
-  its answer adds, and Claude Code asking you a question): once that
-  terminal is on screen, on the page shown and with the cockpit in view. Selecting its tab while another page is showing
-  does not count. The cockpit stays loaded while the window is closed to the
-  orb, but it is hidden then and the page knows it (the browser reports the page
-  as hidden), so nothing sent from a terminal dims while the window is closed;
-  it dims when you open the cockpit on that terminal. A line dimmed this way
-  stays dim when the cockpit is closed and reopened.
-- **From an application:** once the application takes its own popup back,
-  which messaging applications such as Signal do when you open the
-  conversation there; or once you click its popup card or the line under the
-  orb. This needs the default `takeover` route (the cockpit itself receiving
-  the notifications), since only the receiver hears an application take one
-  back.
-- **Any notification:** once you click its line in the Activity panel. It
-  stays dim when the cockpit is closed and reopened, and the application that
-  sent it is not clicked in your name (a double-click does that, below).
+- **From a cockpit terminal** (a coding agent waiting for an answer, or a Claude Code or omp approval asked from that terminal, along with the line its answer adds, and Claude Code asking you a question): once that terminal is on screen, on the page shown and with the cockpit in view. Selecting its tab while another page is showing does not count. The cockpit stays loaded while the window is closed to the orb, but it is hidden then and the page knows it (the browser reports the page as hidden), so nothing sent from a terminal dims while the window is closed; it dims when you open the cockpit on that terminal. A line dimmed this way stays dim when the cockpit is closed and reopened.
+- **From an application:** once the application takes its own popup back, which messaging applications such as Signal do when you open the conversation there; or once you click its popup card or the line under the orb. This needs the default `takeover` route (the cockpit itself receiving the notifications), since only the receiver hears an application take one back.
+- **Any notification:** once you click its line in the Activity panel. It stays dim when the cockpit is closed and reopened, and the application that sent it is not clicked in your name (a double-click does that, below).
 
-Opening the cockpit does not dim anything: seeing the panel is not reading
-the application or the terminal it points to. The engine's own lines (its
-runs, their steps and tool calls, its errors) are a log of what it did rather
-than something addressed to you, so they never dim.
+Opening the cockpit does not dim anything: seeing the panel is not reading the application or the terminal it points to. The engine's own lines (its runs, their steps and tool calls, its errors) are a log of what it did rather than something addressed to you, so they never dim.
 
 ## Sorting the Activity panel
 
-The panel lists the newest line first. The **newest** button on its heading
-switches it to **priority**: the lines are then ordered by the same importance
-rule, most important first and newest first within a level. Approvals, errors
-and security events count as most important, since they wait on you; every
-other line (a tool call, a run) counts as an ordinary notification. Pressing
-it again switches to **unread**: the lines that can dim and have not yet
-(notifications, and approvals from a cockpit terminal) come first, newest
-first, and every other line follows newest first. A line you see while the
-panel is sorted this way moves down among the seen ones.
-Pressing the button once more returns to newest first. The choice is
-remembered by the cockpit on this box. The panel keeps the last 300 lines;
-while it is sorted by priority, the ones it lets go first are the least
-important rather than the oldest.
+The panel lists the newest line first. The **newest** button on its heading switches it to **priority**: the lines are then ordered by the same importance rule, most important first and newest first within a level. Approvals, errors and security events count as most important, since they wait on you; every other line (a tool call, a run) counts as an ordinary notification. Pressing it again switches to **unread**: the lines that can dim and have not yet (notifications, and approvals from a cockpit terminal) come first, newest first, and every other line follows newest first. A line you see while the panel is sorted this way moves down among the seen ones. Pressing the button once more returns to newest first. The choice is remembered by the cockpit on this box. The panel keeps the last 300 lines; while it is sorted by priority, the ones it lets go first are the least important rather than the oldest.
 
 ## Filtering the Activity panel, and marking it read
 
-Left of the sort button sit five toggles joined in one pill, each an icon for
-a kind of line: **work** (a briefcase, work messages: Slack's, see above),
-**messages** (a speech bubble, messages from every other messaging
-application), **mail** (an envelope, both a mail application's notifications
-and the new mail the dashboard found itself), **notices** (a bell, every other
-notification) and **agents** (a
-chip: the engine's runs, their steps, tool calls and replies, approvals, and
-notifications from a cockpit terminal). Each one switches its kind on or off
-on its own, so you can show messages and agents together and leave the rest
-out. A lit icon is shown, a faded one is hidden, and hovering one says which
-it is ("Showing messages; click to hide them"). No line belongs to two kinds.
-A line that belongs to none of them, such as an error, a security alert, a
-sense or a panel, always shows. The count on the heading counts what is
-shown. Each page keeps its own toggles, so the Activity panel on one page can
-show only messages while the one on another shows the agents' lines. The
-choice is remembered by the cockpit on this box, through closing the window and
-restarts, until you change it again; a page never set starts from the filter
-last chosen before the toggles replaced it.
+Left of the sort button sit five toggles joined in one pill, each an icon for a kind of line: **work** (a briefcase, work messages: Slack's, see above), **messages** (a speech bubble, messages from every other messaging application), **mail** (an envelope, both a mail application's notifications and the new mail the dashboard found itself), **notices** (a bell, every other notification) and **agents** (a chip: the engine's runs, their steps, tool calls and replies, approvals, and notifications from a cockpit terminal). Each one switches its kind on or off on its own, so you can show messages and agents together and leave the rest out. A lit icon is shown, a faded one is hidden, and hovering one says which it is ("Showing messages; click to hide them"). No line belongs to two kinds. A line that belongs to none of them, such as an error, a security alert, a sense or a panel, always shows. The count on the heading counts what is shown. Each page keeps its own toggles, so the Activity panel on one page can show only messages while the one on another shows the agents' lines. The choice is remembered by the cockpit on this box, through closing the window and restarts, until you change it again; a page never set starts from the filter last chosen before the toggles replaced it.
 
-When the panel is too narrow for its heading on one line, the check mark, the
-toggles, the sort and the `?` move to a second line under the title, at its
-right end, rather than running past the panel's edge.
+When the panel is too narrow for its heading on one line, the check mark, the toggles, the sort and the `?` move to a second line under the title, at its right end, rather than running past the panel's edge.
 
-The check mark left of it marks every notification read at once: each one
-dims as if its line had been clicked, the orange lines under the dock and under
-the orb let go of them, and no application is clicked in your name.
+The check mark left of it marks every notification read at once: each one dims as if its line had been clicked, the orange lines under the dock and under the orb let go of them, and no application is clicked in your name.
 
 ## When the orb forgets one
 
-The line under the small orb is a reminder of something you may have missed.
-It clears in two ways:
+The line under the small orb is a reminder of something you may have missed. It clears in two ways:
 
-- **You open the cockpit.** Everything that arrived before that moment counts
-  as seen.
-- **You click it**, on the line or on its popup card. That notification
-  counts as seen, and the next most important one takes its place.
-- **Its application takes it back**, as a messaging application does once you
-  read the conversation there. The next most important one takes its place.
+- **You open the cockpit.** Everything that arrived before that moment counts as seen.
+- **You click it**, on the line or on its popup card. That notification counts as seen, and the next most important one takes its place.
+- **Its application takes it back**, as a messaging application does once you read the conversation there. The next most important one takes its place.
 
 ## Clicking a notification
 
-Clicking a popup card, or the line under the orb, asks the application that
-sent it to show itself: Brave opens the tab that sent the message, a messaging
-application opens the conversation. This is the notification's "default
-action" in the desktop's own notification standard, so it works for any
-application that offers one, with no rule written per application.
+Clicking a popup card, or the line under the orb, asks the application that sent it to show itself: Brave opens the tab that sent the message, a messaging application opens the conversation. This is the notification's "default action" in the desktop's own notification standard, so it works for any application that offers one, with no rule written per application.
 
-A notification that came from a coding agent in one of the cockpit's terminals
-opens that terminal instead.
+A notification that came from a coding agent in one of the cockpit's terminals opens that terminal instead.
 
-One notice from Claude Code is also turned into an approval. When Claude Code
-in a cockpit terminal holds a message from another session and says "A message
-from another session needs your approval", the cockpit adds a card to the
-approvals, "Held message from another session", asking "Deliver it to that
-session's Claude?". It appears only for a terminal the cockpit can trace, since
-the answer is typed into that terminal's pane. See
-[Trust, approvals and spending](trust.md).
+One notice from Claude Code is also turned into an approval. When Claude Code in a cockpit terminal holds a message from another session and says "A message from another session needs your approval", the cockpit adds a card to the approvals, "Held message from another session", asking "Deliver it to that session's Claude?". It appears only for a terminal the cockpit can trace, since the answer is typed into that terminal's pane. See [Trust, approvals and spending](trust.md).
 
-In the Activity panel a single click only opens the line onto its whole text and
-marks it read; a double-click opens where it came from, as a click on its popup
-card does: the terminal it was sent from, Messages on that message, or else the
-application itself, when it offers to open on a click. A line about something
-inside the cockpit opens the page holding it: "Research finished" opens that
-research page in the Research panel, a finished or failed coding run the Coder
-panel, a reply the chat scrolled to it, a panel or a page where it was drawn,
-an approval the Approvals list, and a run the run ledger. A Messages line from
-before notices named their conversation opens Messages without choosing one. A
-message that also reaches the
-desktop through its own application (the Slack or WhatsApp desktop app) shows
-twice: the Messages line opens Messages, the application's line opens the
-application.
+In the Activity panel a single click only opens the line onto its whole text and marks it read; a double-click opens where it came from, as a click on its popup card does: the terminal it was sent from, Messages on that message, or else the application itself, when it offers to open on a click. A line about something inside the cockpit opens the page holding it: "Research finished" opens that research page in the Research panel, a finished or failed coding run the Coder panel, a reply the chat scrolled to it, a panel or a page where it was drawn, an approval the Approvals list, and a run the run ledger. A Messages line from before notices named their conversation opens Messages without choosing one. A message that also reaches the desktop through its own application (the Slack or WhatsApp desktop app) shows twice: the Messages line opens Messages, the application's line opens the application.
 
-A line from HAI OS itself that leads nowhere else, such as a background job's
-report that a bridge update was held, asks Claude about it instead. Its tooltip says "Double-click to
-ask Claude about it", and the double-click, or a click on its popup card, opens a
-new Claude Code tab in the Terminal panel, started in the HAI OS folder. Once
-Claude's input box is ready, the notice is typed into it as one line: a request
-to look into it, the background job that sent it, when it arrived, its title and
-its text. Only the first 700 characters are typed, because Claude Code folds a
-longer paste into "[Pasted text]", which you could not read before sending. It is
-only typed, never sent: read it, change it, and press Enter yourself. If the box
-does not appear within a minute, nothing is typed and the tab is left as it is.
-Any other line that leads nowhere does nothing when double-clicked: another
-application's notice, a quiet report of finished work, and a low-importance
-notice such as a finished merge. Its popup card only puts itself away and marks
-the line seen.
+A line from HAI OS itself that leads nowhere else, such as a background job's report that a bridge update was held, asks Claude about it instead. Its tooltip says "Double-click to ask Claude about it", and the double-click, or a click on its popup card, opens a new Claude Code tab in the Terminal panel, started in the HAI OS folder. Once Claude's input box is ready, the notice is typed into it as one line: a request to look into it, the background job that sent it, when it arrived, its title and its text. Only the first 700 characters are typed, because Claude Code folds a longer paste into "[Pasted text]", which you could not read before sending. It is only typed, never sent: read it, change it, and press Enter yourself. If the box does not appear within a minute, nothing is typed and the tab is left as it is. Any other line that leads nowhere does nothing when double-clicked: another application's notice, a quiet report of finished work, and a low-importance notice such as a finished merge. Its popup card only puts itself away and marks the line seen.
 
-A notification about a message in Messages opens the cockpit's Messages on that
-message, scrolled to it, whether you click its popup card, the line under the
-orb, or double-click its line in the Activity panel. A reaction opens the message it reacts to. If the box could not
-ask the Messages server where the conversation is filed, Messages opens without
-choosing one.
+A notification about a message in Messages opens the cockpit's Messages on that message, scrolled to it, whether you click its popup card, the line under the orb, or double-click its line in the Activity panel. A reaction opens the message it reacts to. If the box could not ask the Messages server where the conversation is filed, Messages opens without choosing one.
 
-When the click goes to an application that offers to open on a click (Thunderbird
-opening the mail), its window is also brought to the front. On Wayland an
-application may raise its own window only with a permission the notification
-service hands it, which the cockpit cannot give, so it asks the desktop to bring
-that window forward instead: KDE Plasma through a small KWin script, Hyprland
-directly. An application with several windows may come forward on a different
-one than the notification is about.
+When the click goes to an application that offers to open on a click (Thunderbird opening the mail), its window is also brought to the front. On Wayland an application may raise its own window only with a permission the notification service hands it, which the cockpit cannot give, so it asks the desktop to bring that window forward instead: KDE Plasma through a small KWin script, Hyprland directly. An application with several windows may come forward on a different one than the notification is about.
 
 ## What only the cockpit may do
 
-Marking notifications as seen and clicking them are allowed only from the
-cockpit's own connection. A coding agent working in a terminal holds a
-different key and is refused, so it cannot clear a notification you have not
-seen or act on one in your name. The cockpit shows the application's name and
-text and nothing else; a notification's content is never sent to a model.
+Marking notifications as seen and clicking them are allowed only from the cockpit's own connection. A coding agent working in a terminal holds a different key and is refused, so it cannot clear a notification you have not seen or act on one in your name. The cockpit shows the application's name and text and nothing else; a notification's content is never sent to a model.
 
 ## When nothing appears
 
-The cockpit only receives notifications while it holds the desktop's
-notification service. On KDE Plasma it takes it over at start; if another
-notification program holds it, the desktop shows its own popups and the
-cockpit sees nothing. The README of `hai-surface` describes the takeover.
+The cockpit only receives notifications while it holds the desktop's notification service. On KDE Plasma it takes it over at start; if another notification program holds it, the desktop shows its own popups and the cockpit sees nothing. The README of `hai-surface` describes the takeover.

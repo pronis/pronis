@@ -1,0 +1,8 @@
+# Sidecars are their own repos with their own .prettierrc.json; EvolveJarvis is an upstream fork.
+hai-*/
+EvolveJarvis/
+.claude/worktrees/
+# Matched section by section against the owner's live SOUL.md (compose.py): reflowing here alone reads as drift.
+machine/alignment/proposals/
+machine/evals/fixtures/
+.pytest_cache/

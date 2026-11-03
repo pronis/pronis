@@ -1,7 +1,6 @@
 # RULES.md — fixed values and hard stops
 
-What is fixed across HAI OS: repos, contracts, ports, gates, and where work stops
-to ask. The reasoning behind each is in `DECISIONS.md` and the commit that set it.
+What is fixed across HAI OS: repos, contracts, ports, gates, and where work stops to ask. The reasoning behind each is in `DECISIONS.md` and the commit that set it.
 
 ## Repos
 
@@ -14,9 +13,7 @@ to ask. The reasoning behind each is in `DECISIONS.md` and the commit that set i
 ## Contracts
 
 - The specs are frozen: `~/Documents/vault/Work/Plans/HAI OS Fabric Specs.md` (Spec 1 surface, 2 senses, 3 connectors) and the Fabric section of `HAI OS Blueprint.md` beside it. A change you think one needs: stop and report blocked with the reason. Lanes integrate over the contracts at runtime, never over imports across lane directories.
-- Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses
-  ingest `:18702`, cockpit static root `:18704`, the Matrix server `:18707` (opt-in, D.76; loopback client API, federation via `tailscale serve --https=8448`; its Cinny web client sits on 18708, static and loopback, and a second copy for the owner's other Matrix account on 18709; each mautrix bridge's appservice listener takes one port of 18720 to 18739 on loopback, fixed per network in `hai-texting/src/hai_texting/bridges.toml`). The v0.3 prototype's `18789/3001/3002`
-  stay untouched.
+- Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses ingest `:18702`, cockpit static root `:18704`, the Matrix server `:18707` (opt-in, D.76; loopback client API, federation via `tailscale serve --https=8448`; its Cinny web client sits on 18708, static and loopback, and a second copy for the owner's other Matrix account on 18709; each mautrix bridge's appservice listener takes one port of 18720 to 18739 on loopback, fixed per network in `hai-texting/src/hai_texting/bridges.toml`). The v0.3 prototype's `18789/3001/3002` stay untouched.
 - The guest door, for the people the owner shares the local model with, is a second loopback listener of `hai-context` on `18710` (`HAI_GUEST_PORT`): `/v1/models`, `/v1/chat/completions` and `/v1/search` (the host's SearXNG, query passed on and never kept) only, settings in `~/.config/hai/sharing.json`. It reaches the tailnet only through `tailscale serve --https=18710` (`machine/install/install.sh`), never funnel, and no `llama-server` behind it runs tools or MCP (`machine/contracts/test_llama_server_runs_no_tools.py`).
 - Web search is SearXNG in Docker (`hai-searxng`, D.100), bound to `127.0.0.1:18711` and nowhere else, started by `machine/install/install.sh` from the tracked `machine/install/searxng/settings.yml`. It runs `--log-driver none` and no process logs a query (`machine/contracts/test_searxng_keeps_no_query_log.py`); its key is generated on the box, never tracked.
 - The memoryfield's embedder is a second `llama-server` behind `18706` (socket-activated, D.67; it listens on `18716`), `--embeddings` only, serving its own GGUF (`hai-llama-embed.service`, D.42); the chat model never carries `--embeddings`.

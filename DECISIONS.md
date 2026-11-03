@@ -1,41 +1,26 @@
 # Decisions — what is still open, and what is a knob
 
-This file is for whoever owns this system next. It is not a changelog and not a
-roadmap. It collects the choices that were deliberately left open, the ones that
-were made provisionally and can be reversed, and the ones nobody but the person
-sitting at the machine can make at all.
+This file is for whoever owns this system next. It is not a changelog and not a roadmap. It collects the choices that were deliberately left open, the ones that were made provisionally and can be reversed, and the ones nobody but the person sitting at the machine can make at all.
 
-Read it if you are about to change behaviour and want to know whether you are
-resolving an open question or overruling a decision someone already took.
+Read it if you are about to change behaviour and want to know whether you are resolving an open question or overruling a decision someone already took.
 
-Every entry names the file that would change. If an entry and the code disagree,
-the code is right and the entry is stale — fix the entry.
+Every entry names the file that would change. If an entry and the code disagree, the code is right and the entry is stale — fix the entry.
 
 ## How to read an entry
 
-Each one says three things: **what happens today**, **what the alternative would
-cost**, and **who can decide**. That last field is the important one. Some of
-these are ordinary engineering calls that any competent owner can settle in an
-afternoon. Others cannot be settled by anyone without physical access to the
-machine, a credential, or a licence opinion — those are marked *owner only*, and
-an agent working unattended must not resolve them by guessing.
+Each one says three things: **what happens today**, **what the alternative would cost**, and **who can decide**. That last field is the important one. Some of these are ordinary engineering calls that any competent owner can settle in an afternoon. Others cannot be settled by anyone without physical access to the machine, a credential, or a licence opinion — those are marked _owner only_, and an agent working unattended must not resolve them by guessing.
 
 There are three kinds of entry:
 
-- **Knob** — already configurable. The default is a choice, not a law. Change it
-  in config and nothing breaks.
-- **Open** — genuinely undecided. Somebody has to pick, and the code currently
-  does the safest available thing while waiting.
-- **Owner only** — needs credentials, hardware, a real corpus, or a legal
-  opinion. No amount of engineering effort substitutes.
+- **Knob** — already configurable. The default is a choice, not a law. Change it in config and nothing breaks.
+- **Open** — genuinely undecided. Somebody has to pick, and the code currently does the safest available thing while waiting.
+- **Owner only** — needs credentials, hardware, a real corpus, or a legal opinion. No amount of engineering effort substitutes.
 
 ## A. Knobs — configurable today
 
-The system is configured in three places, and a new owner should learn them in
-this order.
+The system is configured in three places, and a new owner should learn them in this order.
 
-**Environment variables** are the primary surface. Roughly thirty are read
-across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
+**Environment variables** are the primary surface. Roughly thirty are read across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
 
 | Variable | What it controls | Default |
 | --- | --- | --- |
@@ -51,104 +36,47 @@ across the sidecars, all prefixed `HAI_`. The ones that change behaviour most:
 | `HAI_MEMORYFIELD_ROOT` | Where the agent's own pages live — synced across both boxes since D.35 | unset; the tier does not register without it |
 | `HAI_MEMORYFIELD_INDEX_ROOT` | Where the disposable index that searches those pages lives — per-box, never synced (D.35) | `~/.local/state/hai/memoryfield` |
 
-`HAI_ANNEAL_MCP_COMMAND` has no default, and that is the decision rather than
-an omission (2026-09-08, closing D.9). Anneal keeps one SQLite store per
-`--db`, and a bare `anneal-memory serve` opens the one anneal picks for
-itself — on this box the store the owner's editor already has a server holding.
-Two servers on one store unlink each other's write-ahead log, and both keep
-reporting success while everything written after that goes into a deleted
-inode. So HAI OS runs a store of its own, created and named by
-`machine/boot/units/hai-gateway.service` under `~/.local/state/hai/anneal/`,
-which is outside the Syncthing set and therefore per-box. Sharing one store
-across the two machines is not a matter of pointing both at a synced path; it
-needs export/import between two stores, which nothing here does yet.
+`HAI_ANNEAL_MCP_COMMAND` has no default, and that is the decision rather than an omission (2026-09-08, closing D.9). Anneal keeps one SQLite store per `--db`, and a bare `anneal-memory serve` opens the one anneal picks for itself — on this box the store the owner's editor already has a server holding. Two servers on one store unlink each other's write-ahead log, and both keep reporting success while everything written after that goes into a deleted inode. So HAI OS runs a store of its own, created and named by `machine/boot/units/hai-gateway.service` under `~/.local/state/hai/anneal/`, which is outside the Syncthing set and therefore per-box. Sharing one store across the two machines is not a matter of pointing both at a synced path; it needs export/import between two stores, which nothing here does yet.
 
-**Config files** carry the structured settings: `hai-os/background/jobs.toml`
-and `dream.toml` for background work, `hai-os/machine/alignment/config.example.toml`
-for the identity and habit machinery, `hai-context/examples/config.toml` and
-`memory.toml` for the proxy and its memory backends, and
-`hai-research/config/prospect.toml` for research scanning. The gateway's own
-`~/.openjarvis/config.toml` keeps upstream's defaults — including usage
-analytics ON, posting metadata to the OpenJarvis team's PostHog server — so a
-new install opts out there: `[analytics] enabled = false` (this box does;
-decided 2026-09-07 to leave the fork's default alone rather than diverge from
-upstream in a public repo).
+**Config files** carry the structured settings: `hai-os/background/jobs.toml` and `dream.toml` for background work, `hai-os/machine/alignment/config.example.toml` for the identity and habit machinery, `hai-context/examples/config.toml` and `memory.toml` for the proxy and its memory backends, and `hai-research/config/prospect.toml` for research scanning. The gateway's own `~/.openjarvis/config.toml` keeps upstream's defaults — including usage analytics ON, posting metadata to the OpenJarvis team's PostHog server — so a new install opts out there: `[analytics] enabled = false` (this box does; decided 2026-09-07 to leave the fork's default alone rather than diverge from upstream in a public repo).
 
-**Compiled-in constants** are the third tier, and they are compiled in on
-purpose. The clearest example is the window-class blocklist in
-`hai-hands/src/hai_hands/blocklist.py`, which has no owner-facing knob by
-design: an allow/deny file is a thing the owner would have to learn and
-maintain, so it waits for a real need rather than being added on suspicion.
-If you find yourself wanting to edit one of these, that wanting is the signal
-that it should become a knob — see the open entry below.
+**Compiled-in constants** are the third tier, and they are compiled in on purpose. The clearest example is the window-class blocklist in `hai-hands/src/hai_hands/blocklist.py`, which has no owner-facing knob by design: an allow/deny file is a thing the owner would have to learn and maintain, so it waits for a real need rather than being added on suspicion. If you find yourself wanting to edit one of these, that wanting is the signal that it should become a knob — see the open entry below.
 
 ### A.1 The cloud spend caps are placeholders
 
-**Today:** `hai-context/src/hai_context/cloud.py` sets `DEFAULT_PER_DAY_USD = 5.0`
-and `DEFAULT_PER_TASK_USD = 1.0`, and `DEFAULT_ROUTES` pins a small model table.
-Those numbers were chosen by an agent building the lane, not by anyone deciding
-what they were willing to spend.
+**Today:** `hai-context/src/hai_context/cloud.py` sets `DEFAULT_PER_DAY_USD = 5.0` and `DEFAULT_PER_TASK_USD = 1.0`, and `DEFAULT_ROUTES` pins a small model table. Those numbers were chosen by an agent building the lane, not by anyone deciding what they were willing to spend.
 
-**Alternative:** any other numbers. They are already env-overridable, so this
-costs nothing to change.
+**Alternative:** any other numbers. They are already env-overridable, so this costs nothing to change.
 
-**Why it is not merely cosmetic:** an API key can carry its own spending limit
-at the provider, and the one in use on 2026-09-06 did not — it reported no
-limit at all, meaning it could spend the account's whole balance. When that is
-true, these two constants are the only thing standing between a loop and the
-balance. Setting a per-key limit at the provider is the independent second
-guard, and it is worth having precisely because it does not depend on this code
-being correct.
+**Why it is not merely cosmetic:** an API key can carry its own spending limit at the provider, and the one in use on 2026-09-06 did not — it reported no limit at all, meaning it could spend the account's whole balance. When that is true, these two constants are the only thing standing between a loop and the balance. Setting a per-key limit at the provider is the independent second guard, and it is worth having precisely because it does not depend on this code being correct.
 
-**Who:** owner only. What a person is willing to spend, and on which models, is
-not an engineering question.
+**Who:** owner only. What a person is willing to spend, and on which models, is not an engineering question.
 
 ## B. Open decisions
 
 ### B.1 The ledger detects tampering but nothing refuses on it
 
-**Today:** `hai-context/src/hai_context/ledger.py` hash-chains the `cloud_calls`
-rows, so a deleted or edited row is detectable through `Ledger.verify()`. The
-chain is real — a clean three-row chain reports no tampering, and deleting the
-middle row makes `verify()` name the row after it. But the ledger is also the
-budget's own enforcement input: `spent_today()` and `over_cap()` read the same
-rows. So deleting a row does not merely hide a call, it grants budget.
+**Today:** `hai-context/src/hai_context/ledger.py` hash-chains the `cloud_calls` rows, so a deleted or edited row is detectable through `Ledger.verify()`. The chain is real — a clean three-row chain reports no tampering, and deleting the middle row makes `verify()` name the row after it. But the ledger is also the budget's own enforcement input: `spent_today()` and `over_cap()` read the same rows. So deleting a row does not merely hide a call, it grants budget.
 
-**The decision that was taken, and why:** detection reports, it does not refuse.
-A verifier wired to hard-fail `over_cap()` would turn a single false positive
-into a system that cannot escalate to a cloud model at all — worse than the
-tampering it guards against.
+**The decision that was taken, and why:** detection reports, it does not refuse. A verifier wired to hard-fail `over_cap()` would turn a single false positive into a system that cannot escalate to a cloud model at all — worse than the tampering it guards against.
 
-**The decision that is still open:** whether refusing should become a knob for
-an owner who wants it. Some deployments would rather fail closed. That would be
-a config flag with a documented default of report, not a change of default.
+**The decision that is still open:** whether refusing should become a knob for an owner who wants it. Some deployments would rather fail closed. That would be a config flag with a documented default of report, not a change of default.
 
-**Who:** any owner, but read the "tamper-evidence, not tamper-proofing" note in
-that module's docstring first. Anything that can write the SQLite file can also
-recompute the whole chain. What the chain buys is that a *targeted* edit stops
-being invisible, which addresses the realistic failure here — a component
-quietly trimming its own spend — and not a determined attacker with disk access.
+**Who:** any owner, but read the "tamper-evidence, not tamper-proofing" note in that module's docstring first. Anything that can write the SQLite file can also recompute the whole chain. What the chain buys is that a _targeted_ edit stops being invisible, which addresses the realistic failure here — a component quietly trimming its own spend — and not a determined attacker with disk access.
 
 ### B.2 Whether the context proxy enforces its own budget
 
-**Today:** an over-budget assembly is forwarded, and the model server is left to
-refuse it. `policy.over_budget()` reports but does not block.
+**Today:** an over-budget assembly is forwarded, and the model server is left to refuse it. `policy.over_budget()` reports but does not block.
 
-**Alternative:** enforce locally. That makes `over_budget()` load-bearing on the
-chat path and starts rejecting requests that currently succeed against a server
-whose real window is larger than `HAI_CONTEXT_WINDOW` says.
+**Alternative:** enforce locally. That makes `over_budget()` load-bearing on the chat path and starts rejecting requests that currently succeed against a server whose real window is larger than `HAI_CONTEXT_WINDOW` says.
 
-**Who:** any owner. This is a real behaviour change and should be a knob if it
-lands.
+**Who:** any owner. This is a real behaviour change and should be a knob if it lands.
 
 ### B.3 Whether eviction trims the outgoing prompt
 
-**Today:** eviction governs what the scroll tracks, not what crosses the wire.
-The two are deliberately different things.
+**Today:** eviction governs what the scroll tracks, not what crosses the wire. The two are deliberately different things.
 
-**Alternative:** make them the same, so the proxy edits the caller's own request
-body. That is visible behaviour change for any client, and it is the kind of
-surprise a transparent proxy is supposed to avoid.
+**Alternative:** make them the same, so the proxy edits the caller's own request body. That is visible behaviour change for any client, and it is the kind of surprise a transparent proxy is supposed to avoid.
 
 **Who:** any owner. Default should stay off if it is built.
 
@@ -156,31 +84,17 @@ surprise a transparent proxy is supposed to avoid.
 
 **Today:** compiled in, no knob (`hai-hands/src/hai_hands/blocklist.py`).
 
-**Alternative:** a user-editable allow/deny file. The cost is not the code, it
-is that the owner now has a file they must understand and keep correct, and a
-wrong entry silently widens what the desktop-control hand may type into.
+**Alternative:** a user-editable allow/deny file. The cost is not the code, it is that the owner now has a file they must understand and keep correct, and a wrong entry silently widens what the desktop-control hand may type into.
 
 **Who:** any owner, when a real need appears rather than on suspicion.
 
 ### B.5 Whether ambient senses may ever escalate
 
-**Today:** `hai-senses` sets `escalate: 1.01` for the ActivityWatch and file
-watchdog adapters, meaning never.
+**Today:** `hai-senses` sets `escalate: 1.01` for the ActivityWatch and file watchdog adapters, meaning never.
 
-**Alternative:** let ambient signals raise attention on their own. This is a
-policy call about what the system is allowed to interrupt you for, not a
-threshold to tune.
+**Alternative:** let ambient signals raise attention on their own. This is a policy call about what the system is allowed to interrupt you for, not a threshold to tune.
 
-**Measured 2026-09-07, the first time the channel was live:** the bands were
-not in the path at all. Upstream's bridge registers its chat handler on any
-connected channel, so every drained watchdog event — urgency 0.1, a drop by
-the table above — reached the agent as a user message (the raw JSON payload),
-cost a ~30 s local model turn, and had its reply discarded; the scorer
-(`attach_triage`) had no caller on the served gateway. The channel is held off
-(`[channel] enabled = false` in the live config) until the queued hai-senses
-task makes `_deliver` score first and hand the agent only `react`/`escalate`
-decisions, as one sentence. That restores the bands as the gate this entry
-assumes; the entry itself stays his.
+**Measured 2026-09-07, the first time the channel was live:** the bands were not in the path at all. Upstream's bridge registers its chat handler on any connected channel, so every drained watchdog event — urgency 0.1, a drop by the table above — reached the agent as a user message (the raw JSON payload), cost a ~30 s local model turn, and had its reply discarded; the scorer (`attach_triage`) had no caller on the served gateway. The channel is held off (`[channel] enabled = false` in the live config) until the queued hai-senses task makes `_deliver` score first and hand the agent only `react`/`escalate` decisions, as one sentence. That restores the bands as the gate this entry assumes; the entry itself stays his.
 
 **Who:** owner only.
 
@@ -188,1989 +102,683 @@ assumes; the entry itself stays his.
 
 **Today:** the triage band is chosen from the urgency the adapter stamped.
 
-**Alternative:** a real scorer using content, sender trust and time of day. That
-is a separate component, and its shape depends on what the owner wants
-prioritised.
+**Alternative:** a real scorer using content, sender trust and time of day. That is a separate component, and its shape depends on what the owner wants prioritised.
 
 **Who:** owner only, for the shape; any owner for the implementation.
 
 ### B.7 Two speech-to-text engines in one sidecar
 
-**Today:** `hai-voice` runs faster-whisper for one capability and Parakeet for
-the other, because faster-whisper wants CUDA/cuDNN on its loader path even when
-running CPU-only.
+**Today:** `hai-voice` runs faster-whisper for one capability and Parakeet for the other, because faster-whisper wants CUDA/cuDNN on its loader path even when running CPU-only.
 
-**Alternative:** consolidate on Parakeet, removing a dependency and a concept,
-and accept its 25 languages instead of Whisper's 99.
+**Alternative:** consolidate on Parakeet, removing a dependency and a concept, and accept its 25 languages instead of Whisper's 99.
 
-**Who:** any owner. This is exactly the sort of call the "simplicity at the
-owner's surface" rule wants made deliberately rather than left to accrete.
+**Who:** any owner. This is exactly the sort of call the "simplicity at the owner's surface" rule wants made deliberately rather than left to accrete.
 
 ### B.8 Whether the voice turn needs a real-time transport
 
 **Today:** file-at-both-ends, deliberately not Pipecat or RealtimeSTT.
 
-**Alternative:** a live microphone turn, which means adopting one of those
-behind the same seams. It is a dependency decision, not a feature toggle.
+**Alternative:** a live microphone turn, which means adopting one of those behind the same seams. It is a dependency decision, not a feature toggle.
 
 **Who:** any owner.
 
 ### B.9 One note per conversation, or one per person
 
-**Today:** `hai-texting` writes one note per conversation, so the same person's
-messages on three platforms land in three separate notes.
+**Today:** `hai-texting` writes one note per conversation, so the same person's messages on three platforms land in three separate notes.
 
-**Alternative:** merge per person across platforms. That is a format change to
-already-written notes, not a setting.
+**Alternative:** merge per person across platforms. That is a format change to already-written notes, not a setting.
 
 **Who:** owner only — it depends on how they actually read them.
 
 ### B.10 Whether the surface ships on X11 only
 
-**Today:** the GTK window targets X11. The Wayland path needs `gtk-layer-shell`
-and a different anchoring story, and nobody has recorded which session type the
-owner actually runs.
+**Today:** the GTK window targets X11. The Wayland path needs `gtk-layer-shell` and a different anchoring story, and nobody has recorded which session type the owner actually runs.
 
-**Alternative:** build the Wayland path. See also D.1 — the hand has the same
-split for a harder reason.
+**Alternative:** build the Wayland path. See also D.1 — the hand has the same split for a harder reason.
 
 **Who:** owner only, since it depends on their desktop.
 
 ### B.11 Whether a sandbox that cannot start an X server should be handed GUI work
 
-**Today:** the only real-display assertion in `hai-hands` is observable to the
-unsandboxed gate and to nobody else. An agent working in a sandbox cannot see
-whether the thing it built actually draws.
+**Today:** the only real-display assertion in `hai-hands` is observable to the unsandboxed gate and to nobody else. An agent working in a sandbox cannot see whether the thing it built actually draws.
 
-**Alternative:** stop routing GUI verification to sandboxed workers, or give
-them a display. This is a workflow decision about how work is handed out, and
-it affects every future task in that repo.
+**Alternative:** stop routing GUI verification to sandboxed workers, or give them a display. This is a workflow decision about how work is handed out, and it affects every future task in that repo.
 
 **Who:** any owner.
 
 ### B.14 What to do about the shell tool's environment inheritance
 
-**Today:** OpenJarvis's shell tool runs commands through its compiled Rust
-backend, which passes its own environment straight to the child — proven
-2026-09-07 with a marker variable, not read off the code. The repo *has* a test
-asserting the parent's variables are invisible to the child, marked skip with
-the reason `Rust backend inherits parent env — no env isolation`
-(`tests/tools/test_shell_exec.py`, around lines 154 and 168); three neighbours
-are skipped the same way, recording that the backend also has no timeout and
-does not truncate output. Known gaps written down as skipped tests rather than
-open bugs, so a green suite never mentions them. Why it matters: the gateway
-service starts with a token in its environment, so a command the model runs in
-that process can read it. Today that is only the local token the llama server
-uses, and the gateway listens on this machine only — but anything secret that
-ever enters that process is readable the same way, and a model talked into
-running a command is exactly the threat hai-context's taint and egress rules
-assume. One limit: not confirmed that the running agent offers the tool to a
-model, only that it registers whenever the tools package loads.
+**Today:** OpenJarvis's shell tool runs commands through its compiled Rust backend, which passes its own environment straight to the child — proven 2026-09-07 with a marker variable, not read off the code. The repo _has_ a test asserting the parent's variables are invisible to the child, marked skip with the reason `Rust backend inherits parent env — no env isolation` (`tests/tools/test_shell_exec.py`, around lines 154 and 168); three neighbours are skipped the same way, recording that the backend also has no timeout and does not truncate output. Known gaps written down as skipped tests rather than open bugs, so a green suite never mentions them. Why it matters: the gateway service starts with a token in its environment, so a command the model runs in that process can read it. Today that is only the local token the llama server uses, and the gateway listens on this machine only — but anything secret that ever enters that process is readable the same way, and a model talked into running a command is exactly the threat hai-context's taint and egress rules assume. One limit: not confirmed that the running agent offers the tool to a model, only that it registers whenever the tools package loads.
 
-**Alternative:** filter the environment before handing it over (the Rust call
-takes no environment argument today, so its signature changes), stop preferring
-the Rust backend for shell commands, or accept it and keep secrets out of that
-process. Every fix is an upstream divergence in the public repo.
+**Alternative:** filter the environment before handing it over (the Rust call takes no environment argument today, so its signature changes), stop preferring the Rust backend for shell commands, or accept it and keep secrets out of that process. Every fix is an upstream divergence in the public repo.
 
-**Deferred 2026-09-07 by the owner:** accepted for now — keep secrets out of
-that process. Reopen the day something secret has to enter the gateway's
-environment.
+**Deferred 2026-09-07 by the owner:** accepted for now — keep secrets out of that process. Reopen the day something secret has to enter the gateway's environment.
 
 **Who:** any owner.
 
 ### B.15 When the eight old sidecar directories get deleted
 
-**Today:** the 2026-09-08 relocation copied the sidecar repos into `hai-os/`
-rather than moving them, so a second copy of each still sits at its old path
-under `~/Documents/GitHub/`. Those eight copies were removed from Syncthing on
-2026-09-08 by `scripts/unshare-old-sidecar-folders.sh`, which leaves the
-directories untouched on disk and writes the removed folder blocks to
-`~/.local/state/syncthing/removed-folders-<date>.xml` so re-sharing is a paste.
-They are a rollback copy and nothing else: no service, unit, config or venv
-points at them any more, five of the eight are one commit behind the copy inside
-`hai-os/`, and none of them holds work the new copy lacks. Keeping them costs
-872 MB, most of it EvolveJarvis, and neither copy holds an ignored config
-file (`local.env`, `.env`, `config.toml`) the other lacks.
+**Today:** the 2026-09-08 relocation copied the sidecar repos into `hai-os/` rather than moving them, so a second copy of each still sits at its old path under `~/Documents/GitHub/`. Those eight copies were removed from Syncthing on 2026-09-08 by `scripts/unshare-old-sidecar-folders.sh`, which leaves the directories untouched on disk and writes the removed folder blocks to `~/.local/state/syncthing/removed-folders-<date>.xml` so re-sharing is a paste. They are a rollback copy and nothing else: no service, unit, config or venv points at them any more, five of the eight are one commit behind the copy inside `hai-os/`, and none of them holds work the new copy lacks. Keeping them costs 872 MB, most of it EvolveJarvis, and neither copy holds an ignored config file (`local.env`, `.env`, `config.toml`) the other lacks.
 
-**Alternative:** delete them once the composition has run a while from its new
-home and the other box has been migrated too — at which point the git remotes,
-not the directories, are the rollback.
+**Alternative:** delete them once the composition has run a while from its new home and the other box has been migrated too — at which point the git remotes, not the directories, are the rollback.
 
-**Deferred 2026-09-08 by the owner:** keep them as a rollback copy. Revisit once
-the other box is migrated and `hai.target` has come up clean from the new
-layout for a few days.
+**Deferred 2026-09-08 by the owner:** keep them as a rollback copy. Revisit once the other box is migrated and `hai.target` has come up clean from the new layout for a few days.
 
 **Who:** any owner.
 
 ### B.18 The local model is too small for a coding agent, resolved 2026-09-08
 
-**Today:** the cockpit's coding mode has a terminal, and its `omp-hai` launcher
-routes omp through hai-context so a coding turn is metered, redacted and logged
-like every other model call. The path is proven end to end (2026-09-08): the
-request reaches the proxy and is recorded in `transcripts.sqlite3`. It then
-fails at the backend. omp's smallest possible prompt — `--no-tools --no-lsp`,
-a one-line system prompt — is about 10,500 tokens, and `llama-server` is serving
-the 2 GB plumbing GGUF (`Qwen3-0.6B-Q8_0`) with `n_ctx` 8,192. The error is
-llama-server's own: `request (10500 tokens) exceeds the available context size
-(8192 tokens)`.
+**Today:** the cockpit's coding mode has a terminal, and its `omp-hai` launcher routes omp through hai-context so a coding turn is metered, redacted and logged like every other model call. The path is proven end to end (2026-09-08): the request reaches the proxy and is recorded in `transcripts.sqlite3`. It then fails at the backend. omp's smallest possible prompt — `--no-tools --no-lsp`, a one-line system prompt — is about 10,500 tokens, and `llama-server` is serving the 2 GB plumbing GGUF (`Qwen3-0.6B-Q8_0`) with `n_ctx` 8,192. The error is llama-server's own: `request (10500 tokens) exceeds the available context size (8192 tokens)`.
 
-So the metered launcher is wired and unusable, and the unmetered one — omp as
-the owner already configures it — is the one that actually codes. Both are in
-`hai-surface/terminals.toml`, side by side, which is honest but is not an answer.
+So the metered launcher is wired and unusable, and the unmetered one — omp as the owner already configures it — is the one that actually codes. Both are in `hai-surface/terminals.toml`, side by side, which is honest but is not an answer.
 
-**Alternatives:** (a) raise `llama-server`'s `-c` in `machine/install/model-backend.sh`
-— cheapest, but 0.6B cannot code whatever context it is given; (b) install the
-decided default local model (Nemotron 3 Nano, RULES.md 2026-09-04) and size the
-context to it — this is the real fix and costs a download and RAM; (c) let
-`omp-hai` reach a cloud upstream *through* hai-context, which is what the
-proxy's cloud path and the trust dial exist for — metered coding with a capable
-model, at a cost per turn; (d) accept that coding stays outside the composition
-and delete the `omp-hai` launcher.
+**Alternatives:** (a) raise `llama-server`'s `-c` in `machine/install/model-backend.sh` — cheapest, but 0.6B cannot code whatever context it is given; (b) install the decided default local model (Nemotron 3 Nano, RULES.md 2026-09-04) and size the context to it — this is the real fix and costs a download and RAM; (c) let `omp-hai` reach a cloud upstream _through_ hai-context, which is what the proxy's cloud path and the trust dial exist for — metered coding with a capable model, at a cost per turn; (d) accept that coding stays outside the composition and delete the `omp-hai` launcher.
 
 **Who:** the owner — (b) spends disk and memory on his box, (c) spends money.
 
-**Answered the same day: (b).** `~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`,
-2.92 GB, arch `nemotron_h` — which the pinned llama.cpp build already carries,
-so no rebuild — served by `hai-llama-server.service` at `n_ctx` 32768. Nothing
-else needed telling: hai-context measures the window off llama-server's
-`/props`, and the unit is the only place the path is written.
+**Answered the same day: (b).** `~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`, 2.92 GB, arch `nemotron_h` — which the pinned llama.cpp build already carries, so no rebuild — served by `hai-llama-server.service` at `n_ctx` 32768. Nothing else needed telling: hai-context measures the window off llama-server's `/props`, and the unit is the only place the path is written.
 
-Measured end to end, not predicted. One `omp --profile hai` turn through the
-proxy: a 24,235-token prompt, `truncated = 0`, HTTP 200, recorded as exchange
-324 in `transcripts.sqlite3` (13:57:09 → 14:07:44 UTC). The window was the
-whole blocker and it is gone.
+Measured end to end, not predicted. One `omp --profile hai` turn through the proxy: a 24,235-token prompt, `truncated = 0`, HTTP 200, recorded as exchange 324 in `transcripts.sqlite3` (13:57:09 → 14:07:44 UTC). The window was the whole blocker and it is gone.
 
-**A throughput problem replaced it, and the same day it went too.** On CPU that
-turn cost ten and a half minutes: 634 s of prompt evaluation at 38.2 tokens per
-second, then generation at 3.47. the owner's answer was that `RULES.md`'s rule
-forbids *depending* on the GPU, not using it — which is right, and was a
-misreading on my part.
+**A throughput problem replaced it, and the same day it went too.** On CPU that turn cost ten and a half minutes: 634 s of prompt evaluation at 38.2 tokens per second, then generation at 3.47. the owner's answer was that `RULES.md`'s rule forbids _depending_ on the GPU, not using it — which is right, and was a misreading on my part.
 
-There is no Linux CUDA build to install: upstream ships CUDA assets for Windows
-only, and a source build needs `nvcc`, which needs an administrator. The
-prebuilt **Vulkan** asset of the same pinned build is the path, and it does not
-create a dependency — it carries the same per-microarch CPU backends,
-`llama-server` does not link `libvulkan` (only `libggml-vulkan.so` does, and
-ggml loads backends at runtime), so the one binary offloads where there is a
-Vulkan device and serves from the CPU where there is not. Verified both ways on
-this box: 3469 MiB of VRAM in use when it runs normally, and `--device none`
-still answering `{"status":"ok"}`.
+There is no Linux CUDA build to install: upstream ships CUDA assets for Windows only, and a source build needs `nvcc`, which needs an administrator. The prebuilt **Vulkan** asset of the same pinned build is the path, and it does not create a dependency — it carries the same per-microarch CPU backends, `llama-server` does not link `libvulkan` (only `libggml-vulkan.so` does, and ggml loads backends at runtime), so the one binary offloads where there is a Vulkan device and serves from the CPU where there is not. Verified both ways on this box: 3469 MiB of VRAM in use when it runs normally, and `--device none` still answering `{"status":"ok"}`.
 
 The same prompt, 24,235 tokens, `truncated = 0`, on the same model:
 
-| | prompt eval | generation | omp turn, end to end |
-|---|---|---|---|
+|  | prompt eval | generation | omp turn, end to end |
+| --- | --- | --- | --- |
 | CPU build | 38.19 tok/s (634 s) | 3.47 tok/s | 637 s |
 | Vulkan, RTX 4050 | 1068.56 tok/s (22.7 s) | 29.11 tok/s | 24.6 s |
 
-Recorded as exchange 331 in `transcripts.sqlite3`, 14:37:34 → 14:37:57 UTC. So
-the metered coding lane is usable, and the cloud escalation is no longer needed
-to make it so — it stays what it always was, the lane for work this model is
-too small for, spent against the dial rather than against latency.
+Recorded as exchange 331 in `transcripts.sqlite3`, 14:37:34 → 14:37:57 UTC. So the metered coding lane is usable, and the cloud escalation is no longer needed to make it so — it stays what it always was, the lane for work this model is too small for, spent against the dial rather than against latency.
 
 ### B.19 Whether memoryfield replaces Claude Code's own memory notes — answered 2026-09-16, D.25
 
-**Today:** Claude Code keeps what happened in per-project memory notes under
-`~/.claude/projects/*/memory/` (about 200 notes across ten projects), each project's
-`MEMORY.md` index loaded into every session, and it keeps continuity in the owner's
-anneal store. Since 2026-09-15 it also has `hai-memory` over MCP: the memoryfield
-the engine reads, seeded with a page per skill, repo, installed tool and script (158
-on this box), searched by meaning.
+**Today:** Claude Code keeps what happened in per-project memory notes under `~/.claude/projects/*/memory/` (about 200 notes across ten projects), each project's `MEMORY.md` index loaded into every session, and it keeps continuity in the owner's anneal store. Since 2026-09-15 it also has `hai-memory` over MCP: the memoryfield the engine reads, seeded with a page per skill, repo, installed tool and script (158 on this box), searched by meaning.
 
 **What replacing the notes would cost:**
 
-- Recall becomes a tool call the model has to decide to make; the index is in
-  context today without one.
-- The notes cross both boxes inside `~/.claude`. The pages did not, at the time
-  this was answered: they lived in `~/.local/state/hai/memoryfield`, which is
-  per-box, and the server runs from `hai-context/.venv`, which Syncthing
-  ignores. The shape named here as the way out — a synced pages directory with
-  the disposable index kept per-box — is what D.35 went on to build.
+- Recall becomes a tool call the model has to decide to make; the index is in context today without one.
+- The notes cross both boxes inside `~/.claude`. The pages did not, at the time this was answered: they lived in `~/.local/state/hai/memoryfield`, which is per-box, and the server runs from `hai-context/.venv`, which Syncthing ignores. The shape named here as the way out — a synced pages directory with the disposable index kept per-box — is what D.35 went on to build.
 - Search needs Ollama running; the notes need nothing.
 
-**What it would buy:** one store across every project instead of one per working
-directory, found by meaning rather than by the words an index line happens to use,
-and the same store HAI OS's engine reads.
+**What it would buy:** one store across every project instead of one per working directory, found by meaning rather than by the words an index line happens to use, and the same store HAI OS's engine reads.
 
-**Not in question either way:** anneal keeps continuity, and CLAUDE.md keeps
-instructions.
+**Not in question either way:** anneal keeps continuity, and CLAUDE.md keeps instructions.
 
-**Who:** the owner. The files that would change are the Memory section of
-`~/.claude/CLAUDE.md`, and the notes themselves, migrated into pages.
+**Who:** the owner. The files that would change are the Memory section of `~/.claude/CLAUDE.md`, and the notes themselves, migrated into pages.
 
 ### B.20 Agents running as the owner can read the engine's connector credentials
 
-**Today:** the engine keeps each connector's secrets (IMAP app passwords, Gmail
-OAuth tokens) in plain JSON under `~/.openjarvis/connectors/`, mode 600. That
-stops other users, not other processes of the same user: a coding agent in a
-cockpit terminal runs as the owner and can read the files directly, whatever
-the engine's HTTP routes allow. The unattended coder cannot, because its sandbox
-puts HOME on a tmpfs (`background/coder.py`). The HTTP side is closed since
-2026-10-09: `/v1/mail/recent` answers `mail_read_principals` only, and
-connect/disconnect/sync answer `connectors_write_principals` only (D.77).
+**Today:** the engine keeps each connector's secrets (IMAP app passwords, Gmail OAuth tokens) in plain JSON under `~/.openjarvis/connectors/`, mode 600. That stops other users, not other processes of the same user: a coding agent in a cockpit terminal runs as the owner and can read the files directly, whatever the engine's HTTP routes allow. The unattended coder cannot, because its sandbox puts HOME on a tmpfs (`background/coder.py`). The HTTP side is closed since 2026-10-09: `/v1/mail/recent` answers `mail_read_principals` only, and connect/disconnect/sync answer `connectors_write_principals` only (D.77).
 
-**The decision that is still open:** how to keep the secrets out of an agent's
-reach. Options seen, none weighed yet: hide `~/.openjarvis` from the terminal
-agents' sandboxes (Claude Code's `denyRead`, omp's equivalent), which covers the
-agents HAI OS launches and nothing else; or keep the secrets where only the
-engine process can open them (systemd `LoadCredential`, as the cloud key
-already does, or the kernel keyring), which changes how the engine's connectors
-store and load tokens. Also unchecked: whether an agent can have the engine's
-chat search indexed mail through the knowledge tools, which would read the
-same mail without any credential.
+**The decision that is still open:** how to keep the secrets out of an agent's reach. Options seen, none weighed yet: hide `~/.openjarvis` from the terminal agents' sandboxes (Claude Code's `denyRead`, omp's equivalent), which covers the agents HAI OS launches and nothing else; or keep the secrets where only the engine process can open them (systemd `LoadCredential`, as the cloud key already does, or the kernel keyring), which changes how the engine's connectors store and load tokens. Also unchecked: whether an agent can have the engine's chat search indexed mail through the knowledge tools, which would read the same mail without any credential.
 
-**Who:** the owner; deferred by him on 2026-10-09 ("something to take care of
-later").
+**Who:** the owner; deferred by him on 2026-10-09 ("something to take care of later").
 
 ## C. Contract questions still unanswered
 
-These came out of building against the specs and change the specs themselves,
-so they are contract changes rather than implementation choices.
+These came out of building against the specs and change the specs themselves, so they are contract changes rather than implementation choices.
 
-- **The ledger event carrier.** Using `ACTIVITY_SNAPSHOT` / `ACTIVITY_DELTA`
-  instead of `CUSTOM` is recommended with reasons in the batch report, but it
-  changes the spec's mapping table.
-- **Two mapping-table corrections that follow from the engine as built.**
-  `toolCallId` and `toolCallName` are not on the bus, and `INFERENCE_START`
-  cannot be attributed to a thread. Either the table is amended or the engine
-  changes.
-- **Whether the second chat surface is in scope.** `POST /v1/agents/{agent_id}/messages`
-  is a differently-shaped chat source that the surface does not consume.
-- **Whether the security invariant suite is extended** to the approval-policy
-  and credential-audit layers, and to the ACP permission policy, or whether
-  their own patch-local tests are treated as sufficient.
+- **The ledger event carrier.** Using `ACTIVITY_SNAPSHOT` / `ACTIVITY_DELTA` instead of `CUSTOM` is recommended with reasons in the batch report, but it changes the spec's mapping table.
+- **Two mapping-table corrections that follow from the engine as built.** `toolCallId` and `toolCallName` are not on the bus, and `INFERENCE_START` cannot be attributed to a thread. Either the table is amended or the engine changes.
+- **Whether the second chat surface is in scope.** `POST /v1/agents/{agent_id}/messages` is a differently-shaped chat source that the surface does not consume.
+- **Whether the security invariant suite is extended** to the approval-policy and credential-audit layers, and to the ACP permission policy, or whether their own patch-local tests are treated as sufficient.
 
 ## D. Owner only — no engineering path around these
 
 ### D.1 The Wayland hand needs root once
 
-`ydotool` writes to a uinput device. The repos record this as needing a udev
-rule or group membership, and therefore sudo — but **that half is already
-satisfied on this machine, measured 2026-09-06**: `/dev/uinput` exists as
-`crw-rw---- root input`, the account is already in the `input` group, and
-opening the device for writing succeeds right now. So the permission is not the
-blocker anyone thought it was.
+`ydotool` writes to a uinput device. The repos record this as needing a udev rule or group membership, and therefore sudo — but **that half is already satisfied on this machine, measured 2026-09-06**: `/dev/uinput` exists as `crw-rw---- root input`, the account is already in the `input` group, and opening the device for writing succeeds right now. So the permission is not the blocker anyone thought it was.
 
-What is still missing is the `ydotool` package itself, which is not installed
-and does need an administrator to install once. Note also that this box runs an
-X11 session (`XDG_SESSION_TYPE=x11`), so nothing needs the Wayland hand today —
-it matters only if the desktop session changes.
+What is still missing is the `ydotool` package itself, which is not installed and does need an administrator to install once. Note also that this box runs an X11 session (`XDG_SESSION_TYPE=x11`), so nothing needs the Wayland hand today — it matters only if the desktop session changes.
 
-**Resolved 2026-09-30, without root.** The session did change: the box runs KDE
-Plasma on Wayland since the 26.04 upgrade. `hai-hands` now carries a
-`WaylandBackend` beside `X11Backend`, chosen from `XDG_SESSION_TYPE`. It writes
-to `/dev/uinput` from the standard library, so `ydotool` is not needed and
-nothing is installed; `ydotool` would also have typed US key positions on a
-Belgian layout. On another box the one owner step left is the `input` group.
-Not yet seen on a live session: a click, a keystroke and a window activation as
-KWin receives them (`hai-hands/docs/wayland.md`).
+**Resolved 2026-09-30, without root.** The session did change: the box runs KDE Plasma on Wayland since the 26.04 upgrade. `hai-hands` now carries a `WaylandBackend` beside `X11Backend`, chosen from `XDG_SESSION_TYPE`. It writes to `/dev/uinput` from the standard library, so `ydotool` is not needed and nothing is installed; `ydotool` would also have typed US key positions on a Belgian layout. On another box the one owner step left is the `input` group. Not yet seen on a live session: a click, a keystroke and a window activation as KWin receives them (`hai-hands/docs/wayland.md`).
 
 ### D.1b The accessibility dependency, resolved 2026-09-06
 
-This was an owner-only entry for a few hours and no longer is, so the
-resolution is recorded here rather than deleted — the pin below is not
-guessable and someone will otherwise widen it.
+This was an owner-only entry for a few hours and no longer is, so the resolution is recorded here rather than deleted — the pin below is not guessable and someone will otherwise widen it.
 
-The desktop-control hand can read the accessibility tree only if PyGObject is
-importable inside its virtual environment, and building PyGObject needs
-development headers that an administrator installs. Those are now installed
-(`libgirepository1.0-dev`, `libcairo2-dev`), and the outcome was then measured
-rather than assumed:
+The desktop-control hand can read the accessibility tree only if PyGObject is importable inside its virtual environment, and building PyGObject needs development headers that an administrator installs. Those are now installed (`libgirepository1.0-dev`, `libcairo2-dev`), and the outcome was then measured rather than assumed:
 
-- `pygobject==3.50.2` builds cleanly and `Atspi` version 2.52.0 imports
-  through it.
-- `pygobject==3.52.4` fails with `Dependency 'girepository-2.0' is required but
-  not found`. The 3.52 series moved to girepository-2.0, which Ubuntu 24.04
-  does not ship.
-- So the usable constraint is `pygobject>=3.50,<3.52`, and it will stay that
-  way until the distribution moves.
+- `pygobject==3.50.2` builds cleanly and `Atspi` version 2.52.0 imports through it.
+- `pygobject==3.52.4` fails with `Dependency 'girepository-2.0' is required but not found`. The 3.52 series moved to girepository-2.0, which Ubuntu 24.04 does not ship.
+- So the usable constraint is `pygobject>=3.50,<3.52`, and it will stay that way until the distribution moves.
 
-One trap worth writing down: `libgirepository1.0-dev` provides
-`gobject-introspection-1.0.pc`, and there is no `girepository-1.0.pc` or
-`girepository-2.0.pc` on the system at all. A `pkg-config --exists
-girepository-1.0` check therefore reports the headers missing when they are
-present. Probe by building, not by pkg-config name.
+One trap worth writing down: `libgirepository1.0-dev` provides `gobject-introspection-1.0.pc`, and there is no `girepository-1.0.pc` or `girepository-2.0.pc` on the system at all. A `pkg-config --exists girepository-1.0` check therefore reports the headers missing when they are present. Probe by building, not by pkg-config name.
 
-`hai-hands/docs/wayland.md` records the full path in detail so that whoever
-picks this up is not designing from scratch; nothing in it is implemented, on
-purpose.
+`hai-hands/docs/wayland.md` records the full path in detail so that whoever picks this up is not designing from scratch; nothing in it is implemented, on purpose.
 
 ### D.2 Every first live run
 
-Several components have never been run against the real thing, only against
-fixtures, because a task or an agent may not hold a credential or open a
-private corpus:
+Several components have never been run against the real thing, only against fixtures, because a task or an agent may not hold a credential or open a private corpus:
 
-- the first real-corpus run of the texting importer, whose runbook has only
-  ever been exercised against fixtures;
-- the first real-vault run of the research connector, which needs the vault
-  path and an API token.
+- the first real-corpus run of the texting importer, whose runbook has only ever been exercised against fixtures;
+- the first real-vault run of the research connector, which needs the vault path and an API token.
 
-Two entries that stood here were closed on 2026-09-06 and are recorded rather
-than deleted, because the next reader will otherwise wonder whether they were
-ever done.
+Two entries that stood here were closed on 2026-09-06 and are recorded rather than deleted, because the next reader will otherwise wonder whether they were ever done.
 
-**The first run against a live engine.** The shared local token now exists at
-`~/.config/hai/token`, and `machine/doctor/hai-smoke` brings the whole
-composition up green — the engine on port 8000, the model server on 18703, and
-the three sidecars on 18700 to 18702 — with a completion proven to cross the
-context proxy rather than reaching the model directly.
+**The first run against a live engine.** The shared local token now exists at `~/.config/hai/token`, and `machine/doctor/hai-smoke` brings the whole composition up green — the engine on port 8000, the model server on 18703, and the three sidecars on 18700 to 18702 — with a completion proven to cross the context proxy rather than reaching the model directly.
 
-**The first real cloud call.** Run against OpenRouter with a real key. The
-whole contract held on the first attempt: the egress descriptor was written
-before the request left, the answer came back from the pinned model, the ledger
-recorded one row priced from the cost the provider itself reported rather than
-from local arithmetic, the hash chain verified clean, and the descriptor
-resolved to `model_match: match`, meaning the model that answered was the one
-promised in advance. It cost fractions of a cent.
-`hai-context/scripts/cloud_live_check.py` is the repeatable version of that
-run; it is a standalone script rather than a test, because it needs a real
-credential and real network, and neither belongs in a suite that runs
-unattended.
+**The first real cloud call.** Run against OpenRouter with a real key. The whole contract held on the first attempt: the egress descriptor was written before the request left, the answer came back from the pinned model, the ledger recorded one row priced from the cost the provider itself reported rather than from local arithmetic, the hash chain verified clean, and the descriptor resolved to `model_match: match`, meaning the model that answered was the one promised in advance. It cost fractions of a cent. `hai-context/scripts/cloud_live_check.py` is the repeatable version of that run; it is a standalone script rather than a test, because it needs a real credential and real network, and neither belongs in a suite that runs unattended.
 
 ### D.3 The wake word is a licence question
 
-Ship openWakeWord's CC-BY-NC-SA weights, train a model from scratch, or stay
-always-awake behind push-to-talk. Nothing depends on the answer yet, so it is
-cheap to defer — but it is a licensing call, not a technical one.
+Ship openWakeWord's CC-BY-NC-SA weights, train a model from scratch, or stay always-awake behind push-to-talk. Nothing depends on the answer yet, so it is cheap to defer — but it is a licensing call, not a technical one.
 
 ### D.4 The Matrix stack
 
-`hai-texting/docs/compose.yaml` is a reference with placeholder credentials.
-Standing it up means bridge registration files and pairing real messaging
-accounts from the owner's own devices.
+`hai-texting/docs/compose.yaml` is a reference with placeholder credentials. Standing it up means bridge registration files and pairing real messaging accounts from the owner's own devices.
 
 ### D.6 What the file watchdog actually watches
 
-The default roots are a guess about one person's habits. A new owner's
-directories are different, and the guess is in config for exactly that reason.
-Decided for this box 2026-09-07: a tree under version control needs no mtime
-sweep, so `~/Documents/GitHub` left `DEFAULT_PATHS` (hai-senses `4963376`) and
-the live unit's `paths.conf` drop-in names the vault and Downloads only. The
-same day showed both senses feeds replayed history on a cold start (the window
-feed back to February, the watcher treating every file as new — 335,950 events
-in an hour, ~97/s, nothing reading them, 134 MB); both are fixed and measured
-live (a fresh watcher start: 36 genuine events in a minute, against 242,279
-before). The 134 MB was deleted on his decision, after checking nothing
-predated that morning: window and AFK rows were copies of ActivityWatch's own
-records, still intact for February, May and September; watcher rows were paths
-and timestamps only. The watcher has run since 12:38 on 2026-09-07 (unit
-start time); the queue it feeds drained for the first time that evening, once
-the pair reached the live config (see B.5 for what that showed).
+The default roots are a guess about one person's habits. A new owner's directories are different, and the guess is in config for exactly that reason. Decided for this box 2026-09-07: a tree under version control needs no mtime sweep, so `~/Documents/GitHub` left `DEFAULT_PATHS` (hai-senses `4963376`) and the live unit's `paths.conf` drop-in names the vault and Downloads only. The same day showed both senses feeds replayed history on a cold start (the window feed back to February, the watcher treating every file as new — 335,950 events in an hour, ~97/s, nothing reading them, 134 MB); both are fixed and measured live (a fresh watcher start: 36 genuine events in a minute, against 242,279 before). The 134 MB was deleted on his decision, after checking nothing predated that morning: window and AFK rows were copies of ActivityWatch's own records, still intact for February, May and September; watcher rows were paths and timestamps only. The watcher has run since 12:38 on 2026-09-07 (unit start time); the queue it feeds drained for the first time that evening, once the pair reached the live config (see B.5 for what that showed).
 
 ### D.7 Publishing gates stay manual
 
-The research connector never filters on the `publish:` field, and that is
-deliberate: making it do so would create a second, quieter path to publishing
-something. Publication stays a single explicit human action.
+The research connector never filters on the `publish:` field, and that is deliberate: making it do so would create a second, quieter path to publishing something. Publication stays a single explicit human action.
 
 ### D.9 Which plugin modules the engine loads
 
-`[plugins] modules` alone did nothing for the senses channel — `serve` also
-needs `[channel] enabled = true` and `default_channel = "senses"`, or
-`_resolve_channel` returns `None`; both `install.sh` and `SYSTEM.md` now carry
-the pair. `matrix.plugin` stays out of `modules` until it moves under
-`hai-senses/src/`, where the gateway unit's `PYTHONPATH` can reach it —
-decided over installing the sidecar into that venv, which has silently lost
-packages before.
+`[plugins] modules` alone did nothing for the senses channel — `serve` also needs `[channel] enabled = true` and `default_channel = "senses"`, or `_resolve_channel` returns `None`; both `install.sh` and `SYSTEM.md` now carry the pair. `matrix.plugin` stays out of `modules` until it moves under `hai-senses/src/`, where the gateway unit's `PYTHONPATH` can reach it — decided over installing the sidecar into that venv, which has silently lost packages before.
 
-`hai_context.memory.plugin` is in as of 2026-09-08, with a store of its own:
-see the knob **HAI_ANNEAL_MCP_COMMAND** in section A for why the alternative —
-a second view onto the owner's store — is not a configuration choice but a
-corruption.
+`hai_context.memory.plugin` is in as of 2026-09-08, with a store of its own: see the knob **HAI_ANNEAL_MCP_COMMAND** in section A for why the alternative — a second view onto the owner's store — is not a configuration choice but a corruption.
 
 ### D.10 Nothing writes to the memory store the composition now owns
 
-Registered is not written. `hai_context.memory.plugin` puts anneal under
-`MemoryRegistry` key `anneal` and the engine's own default backend stays
-`sqlite` — correct, and it means nothing writes an episode unless a caller asks
-for the key by name. The caller that should is `background/dream_tick.py`,
-whose tick takes an anneal port and whose CLI passes `_UnwiredPort("anneal")`.
+Registered is not written. `hai_context.memory.plugin` puts anneal under `MemoryRegistry` key `anneal` and the engine's own default backend stays `sqlite` — correct, and it means nothing writes an episode unless a caller asks for the key by name. The caller that should is `background/dream_tick.py`, whose tick takes an anneal port and whose CLI passes `_UnwiredPort("anneal")`.
 
-What that port is for is worth being exact about, because "the memory store is
-unwired" invites the wrong fix. The tick touches anneal in exactly two places:
-`land_wrap` (`prepare_wrap` → `compress` → `save_continuity`, one wrap at the
-end of a run) and `episodes_from_failures`, which turns a failed trace into an
-episode a later session can be asked about. Both are deliberate, few, and
-shaped like something a mind would later query by intent. Anneal is not a
-monitoring sink, and nothing metered belongs in it — a per-tick record of what
-the box spent would bury the handful of episodes that carry meaning under
-thousands that carry none, and make `recall` a log search.
+What that port is for is worth being exact about, because "the memory store is unwired" invites the wrong fix. The tick touches anneal in exactly two places: `land_wrap` (`prepare_wrap` → `compress` → `save_continuity`, one wrap at the end of a run) and `episodes_from_failures`, which turns a failed trace into an episode a later session can be asked about. Both are deliberate, few, and shaped like something a mind would later query by intent. Anneal is not a monitoring sink, and nothing metered belongs in it — a per-tick record of what the box spent would bury the handful of episodes that carry meaning under thousands that carry none, and make `recall` a log search.
 
-Accounting has its own path and always did. The tick's `cost_so_far` port is
-the money ledger and the soft-budget gate reads the token meter; neither goes
-near anneal, and the tiles on the cockpit read those numbers from their own
-sources. The other unwired ports — `briefing`, `obsidian`, `traces`,
-`approvals` — are likewise their own seams, listed here only because the same
-CLI stubs them.
+Accounting has its own path and always did. The tick's `cost_so_far` port is the money ledger and the soft-budget gate reads the token meter; neither goes near anneal, and the tiles on the cockpit read those numbers from their own sources. The other unwired ports — `briefing`, `obsidian`, `traces`, `approvals` — are likewise their own seams, listed here only because the same CLI stubs them.
 
-The token meter is no longer one of them. BG3's `runner.read_daily_tokens_spent`
-has read hai-context's `/v1/tokens/spent` since `1d9d99d`, and the dream tick's
-own CLI now uses the same reader — until 2026-09-08 it passed
-`lambda: float("inf")`, which `daily_budget_mode` reads as "spent everything",
-so the tick refused itself on every run it ever made. Live after the fix:
-52,959 tokens of a 150,000 ceiling, mode `normal`.
+The token meter is no longer one of them. BG3's `runner.read_daily_tokens_spent` has read hai-context's `/v1/tokens/spent` since `1d9d99d`, and the dream tick's own CLI now uses the same reader — until 2026-09-08 it passed `lambda: float("inf")`, which `daily_budget_mode` reads as "spent everything", so the tick refused itself on every run it ever made. Live after the fix: 52,959 tokens of a 150,000 ceiling, mode `normal`.
 
-**Closed 2026-09-15.** Every port is wired (`background/dream_ports.py`), and
-`_UnwiredPort` is gone. The anneal writer is the engine: `POST
-/v1/memory/wrap/{prepare,save,cancel}` in EvolveJarvis's `api_routes.py` calls
-the anneal server the gateway already holds, for a principal named in
-`[security] memory_wrap_principals`, because a second process opening that
-store unlinks its WAL. The local model did the compressing at first (see below). anneal refuses a
-continuity file without its four sections, so a wrap the tick cannot compress
-is cancelled rather than saved empty. The briefing is written straight into the
-private vault (`Briefings/dream-briefing.md`), not through an Obsidian plugin,
-so it lands whether or not Obsidian is open.
+**Closed 2026-09-15.** Every port is wired (`background/dream_ports.py`), and `_UnwiredPort` is gone. The anneal writer is the engine: `POST /v1/memory/wrap/{prepare,save,cancel}` in EvolveJarvis's `api_routes.py` calls the anneal server the gateway already holds, for a principal named in `[security] memory_wrap_principals`, because a second process opening that store unlinks its WAL. The local model did the compressing at first (see below). anneal refuses a continuity file without its four sections, so a wrap the tick cannot compress is cancelled rather than saved empty. The briefing is written straight into the private vault (`Briefings/dream-briefing.md`), not through an Obsidian plugin, so it lands whether or not Obsidian is open.
 
-The first live tick (2026-09-15, 14:25) ran the whole path: briefing note
-written, wrap opened, compressed, saved with a 200. The mechanism holds, but
-the content does not. The continuity file the local model wrote passes anneal's
-section check and invents most of what it says (pattern names like
-`connection_pooling_bottleneck` that look lifted from anneal's own instructions;
-its "zebrafish" was not invented, it came from a smoke-test episode that used the
-word as a marker). A continuity file is what
-every later session reads as settled fact, so whether the tick keeps compressing
-with the local model, builds the four sections mechanically from the episodes,
-or stops wrapping until a stronger compressor exists is open, and it is the
-owner's call (the file that would change is `background/dream_ports.py`,
-`EngineAnneal.compress`).
+The first live tick (2026-09-15, 14:25) ran the whole path: briefing note written, wrap opened, compressed, saved with a 200. The mechanism holds, but the content does not. The continuity file the local model wrote passes anneal's section check and invents most of what it says (pattern names like `connection_pooling_bottleneck` that look lifted from anneal's own instructions; its "zebrafish" was not invented, it came from a smoke-test episode that used the word as a marker). A continuity file is what every later session reads as settled fact, so whether the tick keeps compressing with the local model, builds the four sections mechanically from the episodes, or stops wrapping until a stronger compressor exists is open, and it is the owner's call (the file that would change is `background/dream_ports.py`, `EngineAnneal.compress`).
 
-**Decided the same day:** compression goes to the cloud on a free model, through
-hai-context's new `wrap` purpose, the one purpose the scheduler may escalate for
-(D.13). The wrap also left the tick. `background/dream_wrap.py` runs it as its
-own job (`jobs.toml` `dream-wrap`, `min_interval = "1h"`), because the engine
-records episodes whether or not the owner is away, and an hourly wrap is often
-enough for a continuity file.
+**Decided the same day:** compression goes to the cloud on a free model, through hai-context's new `wrap` purpose, the one purpose the scheduler may escalate for (D.13). The wrap also left the tick. `background/dream_wrap.py` runs it as its own job (`jobs.toml` `dream-wrap`, `min_interval = "1h"`), because the engine records episodes whether or not the owner is away, and an hourly wrap is often enough for a continuity file.
 
-The invented file did not wait for the next wrap: `background/rebuild_continuity.py`
-records the decision to rebuild as an episode, opens a wrap through the engine and
-saves the four sections built by rule from the episodes, nothing graduated. Run
-2026-09-15 19:49, it landed (episode `f95444b5`, 792 chars, three episodes).
+The invented file did not wait for the next wrap: `background/rebuild_continuity.py` records the decision to rebuild as an episode, opens a wrap through the engine and saves the four sections built by rule from the episodes, nothing graduated. Run 2026-09-15 19:49, it landed (episode `f95444b5`, 792 chars, three episodes).
 
-*Who can decide:* any owner. These are engineering, not judgement.
+_Who can decide:_ any owner. These are engineering, not judgement.
 
 ### D.13 One token per caller, and the one rule that reads the name
 
-**What happens today.** Every sidecar port authenticated with one shared secret
-read from `~/.config/hai/token`, so a service could establish that its caller
-knew the token and nothing else: the gateway, hai-surface, the scheduler, the
-doctor, the evals harness and a shell one-liner were indistinguishable. Since
-2026-09-08 the installer mints one file per caller under
-`~/.config/hai/tokens/` — `gateway`, `surface`, `senses`, `scheduler`,
-`doctor`, `evals`, `cockpit` — and `auth.principal()` returns the caller's
-*name* instead of a boolean. `is_authorized` is gone from both sidecars that
-had it; there is one way to authenticate, not two.
+**What happens today.** Every sidecar port authenticated with one shared secret read from `~/.config/hai/token`, so a service could establish that its caller knew the token and nothing else: the gateway, hai-surface, the scheduler, the doctor, the evals harness and a shell one-liner were indistinguishable. Since 2026-09-08 the installer mints one file per caller under `~/.config/hai/tokens/` — `gateway`, `surface`, `senses`, `scheduler`, `doctor`, `evals`, `cockpit` — and `auth.principal()` returns the caller's _name_ instead of a boolean. `is_authorized` is gone from both sidecars that had it; there is one way to authenticate, not two.
 
-Per-caller tokens with no rule reading the caller would be a rename with extra
-files, so one rule landed with them: **only `gateway` may drive hai-context's
-cloud escalation lane.** The refusal is a 403 at the top of `escalate()`
-(`hai-context/src/hai_context/app.py`), the one door into the lane, rather than
-scattered across the call sites that reach it. Every known principal keeps the
-plain proxy path, the metering routes and the ledger; only the engine can spend
-the owner's cloud budget, so a leaked surface or scheduler token cannot.
+Per-caller tokens with no rule reading the caller would be a rename with extra files, so one rule landed with them: **only `gateway` may drive hai-context's cloud escalation lane.** The refusal is a 403 at the top of `escalate()` (`hai-context/src/hai_context/app.py`), the one door into the lane, rather than scattered across the call sites that reach it. Every known principal keeps the plain proxy path, the metering routes and the ledger; only the engine can spend the owner's cloud budget, so a leaked surface or scheduler token cannot.
 
-**Narrowed 2026-09-15.** The scheduler may now escalate for one purpose, `wrap`,
-pinned to `google/gemma-4-31b-it`, because the local model's anneal continuity
-came out invented (D.10). The first pin, the free variant, was refused by
-OpenRouter: the owner's account requires zero data retention and no provider
-serves the free model under it. The owner chose the paid model over a different
-free one (ZDR endpoints from $0.10 in and $0.34 out per million tokens, well
-under a dollar a month at one wrap an hour). `PRINCIPAL_PURPOSES` in
-`hai-context/src/hai_context/cloud.py` is the whole list of such exceptions:
-every other principal and every other purpose still meets the 403, and the day,
-task and month caps apply unchanged. A leaked scheduler token can therefore buy
-wrap compressions on a free model and nothing else. What that call sends leaves
-the box: the wrap package carries the composition store's episodes to
-OpenRouter and to whichever provider serves the free model.
+**Narrowed 2026-09-15.** The scheduler may now escalate for one purpose, `wrap`, pinned to `google/gemma-4-31b-it`, because the local model's anneal continuity came out invented (D.10). The first pin, the free variant, was refused by OpenRouter: the owner's account requires zero data retention and no provider serves the free model under it. The owner chose the paid model over a different free one (ZDR endpoints from $0.10 in and $0.34 out per million tokens, well under a dollar a month at one wrap an hour). `PRINCIPAL_PURPOSES` in `hai-context/src/hai_context/cloud.py` is the whole list of such exceptions: every other principal and every other purpose still meets the 403, and the day, task and month caps apply unchanged. A leaked scheduler token can therefore buy wrap compressions on a free model and nothing else. What that call sends leaves the box: the wrap package carries the composition store's episodes to OpenRouter and to whichever provider serves the free model.
 
-**Why one file per principal rather than one map file.** The installer already
-mints exactly this shape — mint-if-absent, `umask 077`, `chmod 600`, "unchanged"
-on a re-run — so a `for` loop over the principal list reuses that idiom verbatim
-and stays idempotent per principal: adding a caller later mints only the missing
-file. A single `principal=secret` map would need read-modify-write to add one,
-and could never be narrowed further; per-file is also the only shape a future
-`LoadCredential=` can hand to exactly one unit.
+**Why one file per principal rather than one map file.** The installer already mints exactly this shape — mint-if-absent, `umask 077`, `chmod 600`, "unchanged" on a re-run — so a `for` loop over the principal list reuses that idiom verbatim and stays idempotent per principal: adding a caller later mints only the missing file. A single `principal=secret` map would need read-modify-write to add one, and could never be narrowed further; per-file is also the only shape a future `LoadCredential=` can hand to exactly one unit.
 
-**An already-installed box.** `~/.config/hai/token` stays, and its secret
-*becomes* `tokens/gateway` byte for byte — the installer copies rather than
-mints when it finds one. So the engine's exported `LLAMACPP_API_KEY`,
-hai-research (which reads that path and is not in this change), the cockpit URL
-in the docs and every `cat ~/.config/hai/token` one-liner keep authenticating
-exactly as they did, as the gateway. A box that has not re-run `install.sh` has
-no `tokens/` directory at all: `read_tokens` then loads the single file as
-`gateway`, which is the authority every holder of that file already had, so
-nothing 401s on the next restart and nothing silently loses escalation.
+**An already-installed box.** `~/.config/hai/token` stays, and its secret _becomes_ `tokens/gateway` byte for byte — the installer copies rather than mints when it finds one. So the engine's exported `LLAMACPP_API_KEY`, hai-research (which reads that path and is not in this change), the cockpit URL in the docs and every `cat ~/.config/hai/token` one-liner keep authenticating exactly as they did, as the gateway. A box that has not re-run `install.sh` has no `tokens/` directory at all: `read_tokens` then loads the single file as `gateway`, which is the authority every holder of that file already had, so nothing 401s on the next restart and nothing silently loses escalation.
 
-**What it costs.** Attribution and lane restriction, not isolation: anything
-running as the owner's Unix user can read every file in `tokens/`, exactly as it
-could read the single one. Narrowing that further is D.11's question, not this
-one. The cockpit's page still receives a token a human pastes from a file, so
-whoever can read `tokens/cockpit` can open the cockpit.
+**What it costs.** Attribution and lane restriction, not isolation: anything running as the owner's Unix user can read every file in `tokens/`, exactly as it could read the single one. Narrowing that further is D.11's question, not this one. The cockpit's page still receives a token a human pastes from a file, so whoever can read `tokens/cockpit` can open the cockpit.
 
-*Who can decide:* any owner. Engineering, already done.
+_Who can decide:_ any owner. Engineering, already done.
 
 ## E. Closing an entry
 
 When a decision is actually made:
 
-1. Change the code or the config, and say in the commit message which entry
-   this closes.
-2. Delete the entry from this file, or rewrite it as a **Knob** entry in
-   section A if the outcome was "make it configurable".
-3. If the decision was recorded in a repo's own `BATCH.md` under "Decisions
-   only the owner can take", strike it there too, or the two lists drift.
+1. Change the code or the config, and say in the commit message which entry this closes.
+2. Delete the entry from this file, or rewrite it as a **Knob** entry in section A if the outcome was "make it configurable".
+3. If the decision was recorded in a repo's own `BATCH.md` under "Decisions only the owner can take", strike it there too, or the two lists drift.
 
-A decision that is made but left written here as open is worse than one that
-was never recorded, because the next reader will spend time re-deriving an
-answer that already exists.
+A decision that is made but left written here as open is worse than one that was never recorded, because the next reader will spend time re-deriving an answer that already exists.
 
 ### D.11 Safe by default, and the owner tier has a clock
 
-Two questions settled on 2026-09-08, after the threat analysis rated an
-unstamped ingest path and a collapsed trust tier as the two highest risks it
-found.
+Two questions settled on 2026-09-08, after the threat analysis rated an unstamped ingest path and a collapsed trust tier as the two highest risks it found.
 
-**Safe by default.** `security.taint_tracking` and `channel.identity.enabled`
-both default to `false` upstream, and were absent from this box's config, which
-is the same thing: a control that is switched off is not a control. Neither
-varies with the trust dial — the dial is about how much autonomy the owner
-grants, and these are about telling the owner apart from everyone else — so
-`security_toml` in `background/trust.py` now emits them for every dial, and
-`machine/install/install.sh` writes them into any config it creates. An install
-that predates the change keeps its file: the installer refuses to rewrite a
-config it did not create, and prints the two blocks to add instead.
+**Safe by default.** `security.taint_tracking` and `channel.identity.enabled` both default to `false` upstream, and were absent from this box's config, which is the same thing: a control that is switched off is not a control. Neither varies with the trust dial — the dial is about how much autonomy the owner grants, and these are about telling the owner apart from everyone else — so `security_toml` in `background/trust.py` now emits them for every dial, and `machine/install/install.sh` writes them into any config it creates. An install that predates the change keeps its file: the installer refuses to rewrite a config it did not create, and prints the two blocks to add instead.
 
-Both identity lists ship empty. With no entry every sender resolves to
-`unknown`, which is the honest reading of a box whose owner has not yet said
-which addresses are his, and it widens the gated sink set rather than narrowing
-it. Filling `owner` is a separate decision and belongs with the one below.
+Both identity lists ship empty. With no entry every sender resolves to `unknown`, which is the honest reading of a box whose owner has not yet said which addresses are his, and it widens the gated sink set rather than narrowing it. Filling `owner` is a separate decision and belongs with the one below.
 
-**The owner tier has a clock.** `owner` may mean "a human is present", not "this
-address is his" — an unlock with a time to live, in the shape gpg-agent and
-polkit already use. The cost is not code. It is that the background operator
-stops carrying the owner's authority between unlocks, which is simultaneously
-the point of the control and a real cut to what an always-on system can do; the
-owner accepted that trade rather than have a message from a stolen phone arrive
-as him. Nothing implements this yet. `docs/identity.md` carries the survey it
-came from, including why a face may shorten an owner session and never start or
-extend one: NIST 800-63B is explicit that a biometric is not a secret, and the
-camera hai-senses would use is exactly the external one Windows Hello stopped
-trusting after CVE-2021-34466.
+**The owner tier has a clock.** `owner` may mean "a human is present", not "this address is his" — an unlock with a time to live, in the shape gpg-agent and polkit already use. The cost is not code. It is that the background operator stops carrying the owner's authority between unlocks, which is simultaneously the point of the control and a real cut to what an always-on system can do; the owner accepted that trade rather than have a message from a stolen phone arrive as him. Nothing implements this yet. `docs/identity.md` carries the survey it came from, including why a face may shorten an owner session and never start or extend one: NIST 800-63B is explicit that a biometric is not a secret, and the camera hai-senses would use is exactly the external one Windows Hello stopped trusting after CVE-2021-34466.
 
-The file that would change first is each sidecar's `auth.py`, which today
-answers "was this token right" and would have to answer "who is calling" before
-a tier can mean anything at a socket.
+The file that would change first is each sidecar's `auth.py`, which today answers "was this token right" and would have to answer "who is calling" before a tier can mean anything at a socket.
 
 ### D.12 Two mechanisms recorded, deliberately not built
 
-Both came out of the 2026-09-08 threat work. Neither is implemented, and this
-entry exists so the next reader does not re-derive them from scratch or, worse,
-build them because they sound obvious.
+Both came out of the 2026-09-08 threat work. Neither is implemented, and this entry exists so the next reader does not re-derive them from scratch or, worse, build them because they sound obvious.
 
-**A request judged from outside the lane that emitted it.** Every content
-judgement in the system today is made by the lane holding the content:
-`auto_detect_taint` scans a tool result inside the executor that just received
-it, and the approval prompt is written by the same turn that wants the
-approval. That is the structural weakness a prompt injection exploits — text
-that can steer the turn can also steer the turn's account of itself. The
-alternative is a second model, given the request and its provenance but not the
-lane's goal, asked only whether this action is what the owner would sanction.
-It is a real cost (a second inference per gated call, a second thing to keep
-aligned) and a real gain (the judge cannot be talked out of its verdict by the
-content it is judging, because it is not trying to complete the task). Deferred
-until the configurable taint work lands and shows where the false refusals
-actually are — building the judge first would mean tuning it against guesses.
+**A request judged from outside the lane that emitted it.** Every content judgement in the system today is made by the lane holding the content: `auto_detect_taint` scans a tool result inside the executor that just received it, and the approval prompt is written by the same turn that wants the approval. That is the structural weakness a prompt injection exploits — text that can steer the turn can also steer the turn's account of itself. The alternative is a second model, given the request and its provenance but not the lane's goal, asked only whether this action is what the owner would sanction. It is a real cost (a second inference per gated call, a second thing to keep aligned) and a real gain (the judge cannot be talked out of its verdict by the content it is judging, because it is not trying to complete the task). Deferred until the configurable taint work lands and shows where the false refusals actually are — building the judge first would mean tuning it against guesses.
 
-**Declaring what is always safe, at setup.** The taint and approval machinery
-has one default and no owner-supplied exceptions, so every reduction in noise
-today is a code change. The alternative is that first-run install asks the
-owner to name his own standing exemptions — these directories, these MCP
-servers, these senders, this class of command — and everything outside that
-list keeps the strict default. This is the same knob as the trust dial but
-scoped by object rather than by autonomy level, and it inverts the current
-failure mode: instead of the owner turning a control off wholesale because it
-fired once too often, he narrows it where it was wrong.
+**Declaring what is always safe, at setup.** The taint and approval machinery has one default and no owner-supplied exceptions, so every reduction in noise today is a code change. The alternative is that first-run install asks the owner to name his own standing exemptions — these directories, these MCP servers, these senders, this class of command — and everything outside that list keeps the strict default. This is the same knob as the trust dial but scoped by object rather than by autonomy level, and it inverts the current failure mode: instead of the owner turning a control off wholesale because it fired once too often, he narrows it where it was wrong.
 
-That would be the first thing this system ever asks its owner, which is worth
-naming, because **there is no first-run interview and there never was**.
-`machine/alignment/` derives `proposals/SOUL.md` and `proposals/USER.md` from
-files the owner has already written (`~/.claude/CLAUDE.md` and his writing-style
-skill), quoted with `source:line` citations, precisely so the system does not
-interrogate him for a user model he has already committed to disk. Installing
-either draft is his review step and has not happened: as of 2026-09-08 the live
-`~/.openjarvis/` holds neither `SOUL.md` nor `USER.md` nor `MEMORY.md`. So asset
-A7 in the threat register — the constitution and user model, rated Med
-confidentiality and High integrity — does not exist on the running machine, and
-the register should say so rather than rate a file that is only a proposal.
+That would be the first thing this system ever asks its owner, which is worth naming, because **there is no first-run interview and there never was**. `machine/alignment/` derives `proposals/SOUL.md` and `proposals/USER.md` from files the owner has already written (`~/.claude/CLAUDE.md` and his writing-style skill), quoted with `source:line` citations, precisely so the system does not interrogate him for a user model he has already committed to disk. Installing either draft is his review step and has not happened: as of 2026-09-08 the live `~/.openjarvis/` holds neither `SOUL.md` nor `USER.md` nor `MEMORY.md`. So asset A7 in the threat register — the constitution and user model, rated Med confidentiality and High integrity — does not exist on the running machine, and the register should say so rather than rate a file that is only a proposal.
 
 ### D.14 A refusal the owner can overturn
 
-Settled 2026-09-08. This one is a genuine loosening of a security control, and
-a reasonable person could take the other side, so the argument is written out
-rather than assumed.
+Settled 2026-09-08. This one is a genuine loosening of a security control, and a reasonable person could take the other side, so the argument is written out rather than assumed.
 
-**What was there.** `SINK_POLICY` in the engine's taint module names three
-things that may never happen: PII or a secret reaching `web_search`, and a
-secret reaching `channel_send` or `code_interpreter`. Upstream, a hit on that
-policy returns a refusal from the executor with no approval offered anywhere on
-the path — unlike the `EXTERNAL_SINKS` gate beside it, which asks. The
-asymmetry is deliberate upstream: these three are the cases where a mistake
-leaks the owner's data to a third party, and an absolute rule cannot be
-persuaded out of by the very content it is judging.
+**What was there.** `SINK_POLICY` in the engine's taint module names three things that may never happen: PII or a secret reaching `web_search`, and a secret reaching `channel_send` or `code_interpreter`. Upstream, a hit on that policy returns a refusal from the executor with no approval offered anywhere on the path — unlike the `EXTERNAL_SINKS` gate beside it, which asks. The asymmetry is deliberate upstream: these three are the cases where a mistake leaks the owner's data to a third party, and an absolute rule cannot be persuaded out of by the very content it is judging.
 
-**What it is now.** Behind `security.sink_policy_asks`, which this composition
-turns on and the engine still defaults off, the lane asks its owner first. A
-denial refuses, no callback refuses, and nobody answering before the approval
-timeout refuses — the flag offers a question, it never turns the policy off.
+**What it is now.** Behind `security.sink_policy_asks`, which this composition turns on and the engine still defaults off, the lane asks its owner first. A denial refuses, no callback refuses, and nobody answering before the approval timeout refuses — the flag offers a question, it never turns the policy off.
 
-**Why the trade is defensible here.** An absolute rule is stronger only where
-it is right often enough to be obeyed. Before the configured sensitive list
-(engine patch #18) the detector ran generic SSN/email/card/phone regexes, so
-any fetched page carrying any email address cost that turn its `web_search`,
-and the practical result of an unarguable rule was pressure to turn taint
-tracking off entirely. A precise detector plus a question the owner can answer
-keeps the control switched on. And this box has an owner who is reachable
-within the approval timeout, which is the condition the whole argument rests
-on.
+**Why the trade is defensible here.** An absolute rule is stronger only where it is right often enough to be obeyed. Before the configured sensitive list (engine patch #18) the detector ran generic SSN/email/card/phone regexes, so any fetched page carrying any email address cost that turn its `web_search`, and the practical result of an unarguable rule was pressure to turn taint tracking off entirely. A precise detector plus a question the owner can answer keeps the control switched on. And this box has an owner who is reachable within the approval timeout, which is the condition the whole argument rests on.
 
-**Why someone would disagree, fairly.** The thing asking for the exception is
-a lane that may already be carrying injected content, and the prompt it
-composes is the owner's only view of what is happening. A patient attacker
-does not need to defeat the policy; it needs the owner to click approve once
-while tired. An absolute rule has no such failure mode. Anyone running this
-composition without a reachable owner, or with a lane that is exposed to
-strangers rather than to him, should leave the flag off — which is why the
-default is off and this file is what turns it on.
+**Why someone would disagree, fairly.** The thing asking for the exception is a lane that may already be carrying injected content, and the prompt it composes is the owner's only view of what is happening. A patient attacker does not need to defeat the policy; it needs the owner to click approve once while tired. An absolute rule has no such failure mode. Anyone running this composition without a reachable owner, or with a lane that is exposed to strangers rather than to him, should leave the flag off — which is why the default is off and this file is what turns it on.
 
-**What holds the line where the flag opens it.** A taint ask carries the
-violated labels in its prompt and gets its own permission key
-(`tool_call:<tool>#taint`). Without that, an "always approve web_search"
-remembered from a routine confirmation would silently cover a later call
-carrying the owner's own PII into the same tool, and every taint ask across
-every tool would have shared one key. The file that would change first is
-`EvolveJarvis/src/openjarvis/security/approval_gate.py`; the flag is written by
-`background/trust.py`'s `security_toml`, checked on an existing config by
-`machine/install/install.sh`, and that check is no longer hand-kept — a
-contract test derives the required greps from the TOML the installer writes.
+**What holds the line where the flag opens it.** A taint ask carries the violated labels in its prompt and gets its own permission key (`tool_call:<tool>#taint`). Without that, an "always approve web_search" remembered from a routine confirmation would silently cover a later call carrying the owner's own PII into the same tool, and every taint ask across every tool would have shared one key. The file that would change first is `EvolveJarvis/src/openjarvis/security/approval_gate.py`; the flag is written by `background/trust.py`'s `security_toml`, checked on an existing config by `machine/install/install.sh`, and that check is no longer hand-kept — a contract test derives the required greps from the TOML the installer writes.
 
 ### D.15 The coding agent's tool calls join the same gate, and keep their terminal
 
-Settled 2026-09-11. Three questions were open at once and they turned out to
-have one answer, so they are recorded together.
+Settled 2026-09-11. Three questions were open at once and they turned out to have one answer, so they are recorded together.
 
-**What was ungoverned.** The cockpit's terminal decides which program may
-start, and nothing after that. `terminals.toml` is the whole boundary: the
-socket sends a key, never a command line, so the launcher table is
-unforgeable — but once a coding agent is running, every command it issues is
-governed by that agent's own permission prompt, which the owner bypasses
-because the frontier models he runs are good enough that asking is friction.
-The composition's approval gate never sees any of it.
+**What was ungoverned.** The cockpit's terminal decides which program may start, and nothing after that. `terminals.toml` is the whole boundary: the socket sends a key, never a command line, so the launcher table is unforgeable — but once a coding agent is running, every command it issues is governed by that agent's own permission prompt, which the owner bypasses because the frontier models he runs are good enough that asking is friction. The composition's approval gate never sees any of it.
 
-That argument does not carry to `omp-hai`. The difference between `omp` and
-`omp-hai` is model routing and nothing else: same binary, same tools, same
-filesystem reach, same shell. The `hai` profile is isolated so its auth,
-sessions and model roles are separate, and its only provider is the local
-context proxy, which makes every coding turn metered and logged. It does not
-make a single tool call more confined. So `omp-hai` is identically privileged
-and driven by a 4B local model, which is precisely where "the model is good
-enough to trust unasked" stops being true.
+That argument does not carry to `omp-hai`. The difference between `omp` and `omp-hai` is model routing and nothing else: same binary, same tools, same filesystem reach, same shell. The `hai` profile is isolated so its auth, sessions and model roles are separate, and its only provider is the local context proxy, which makes every coding turn metered and logged. It does not make a single tool call more confined. So `omp-hai` is identically privileged and driven by a 4B local model, which is precisely where "the model is good enough to trust unasked" stops being true.
 
-**Why the hook and not the Agent Client Protocol.** ACP would work: the engine
-is already the ACP client, and `acp/permissions.py` parks every
-`session/request_permission` in the same `ApprovalStore`. But ACP is a headless
-stdio protocol, so running an agent that way costs its entire terminal
-interface, and it classifies from a coarse tool `kind` plus a title. omp's own
-`tool_call` hook fires before its approval gate with the tool name and the real
-arguments, returns block/reason/input, and can raise a dialog inside the
-running interface. Finer boundary, interface kept. The hook path is pinned by
-the launcher's argv, so it is exactly as unforgeable as which program starts:
-the agent cannot drop its own gate. ACP stays the right shape for unattended
-one-shot runs, where there is no interface to lose.
+**Why the hook and not the Agent Client Protocol.** ACP would work: the engine is already the ACP client, and `acp/permissions.py` parks every `session/request_permission` in the same `ApprovalStore`. But ACP is a headless stdio protocol, so running an agent that way costs its entire terminal interface, and it classifies from a coarse tool `kind` plus a title. omp's own `tool_call` hook fires before its approval gate with the tool name and the real arguments, returns block/reason/input, and can raise a dialog inside the running interface. Finer boundary, interface kept. The hook path is pinned by the launcher's argv, so it is exactly as unforgeable as which program starts: the agent cannot drop its own gate. ACP stays the right shape for unattended one-shot runs, where there is no interface to lose.
 
-**Why the classifier stays ours.** `approval_policy.classify_command` is the
-spine the whole gate hangs from, and a survey of the field found the plumbing
-commoditised and the classification not. Microsoft's Agent Hooks publishes a
-framework-neutral governance contract with conformance tests and five SDKs;
-its Agent Governance Toolkit is MIT and does not classify shell commands at
-all. Three projects do parse shell properly before judging it —
-`fprochazka/bash-classify` (bashlex AST), `OmnyGrid/command_shield` (own typed
-AST), `aryanbhosale/sh-guard` (tree-sitter-bash) — and none returns this
-contract's five classes, each diverging in ways that would need adapting
-anyway. Two of them miss cases this one gets right, including package-manager
-verbs such as `npm add` and `cargo add`. The verdict is to keep the classifier,
-test differentially against those three rather than depend on any of them, and
-borrow Agent Hooks' vocabulary (`allow`/`deny`, with `transform` reserved) so a
-later swap stays open. Note that `bash-classify` reaches its accuracy through
-`bashlex`, which is GPL-3.0-or-later; borrowing code from it is not free.
+**Why the classifier stays ours.** `approval_policy.classify_command` is the spine the whole gate hangs from, and a survey of the field found the plumbing commoditised and the classification not. Microsoft's Agent Hooks publishes a framework-neutral governance contract with conformance tests and five SDKs; its Agent Governance Toolkit is MIT and does not classify shell commands at all. Three projects do parse shell properly before judging it — `fprochazka/bash-classify` (bashlex AST), `OmnyGrid/command_shield` (own typed AST), `aryanbhosale/sh-guard` (tree-sitter-bash) — and none returns this contract's five classes, each diverging in ways that would need adapting anyway. Two of them miss cases this one gets right, including package-manager verbs such as `npm add` and `cargo add`. The verdict is to keep the classifier, test differentially against those three rather than depend on any of them, and borrow Agent Hooks' vocabulary (`allow`/`deny`, with `transform` reserved) so a later swap stays open. Note that `bash-classify` reaches its accuracy through `bashlex`, which is GPL-3.0-or-later; borrowing code from it is not free.
 
-**The shape.** A new `POST /v1/policy/decide` on the engine answers
-`allow`/`deny`/`ask` with the class, reusing `classify_tool_call`, the
-`[security.approval_policy]` bars and `ApprovalStore` — no second classifier
-and no second broker. On `ask` the row is parked before the answer returns, so
-the cockpit sees it immediately; the hook then races a terminal dialog against
-a poll of that row, and whichever answers first resolves it through the
-approval endpoints that already exist. That race is what "run on its own, watch
-when I want" actually means here: same launcher, two places to answer, one
-store. The hook fails closed — an unreachable or wedged gate blocks, because a
-gate that cannot be asked must never become an allow.
+**The shape.** A new `POST /v1/policy/decide` on the engine answers `allow`/`deny`/`ask` with the class, reusing `classify_tool_call`, the `[security.approval_policy]` bars and `ApprovalStore` — no second classifier and no second broker. On `ask` the row is parked before the answer returns, so the cockpit sees it immediately; the hook then races a terminal dialog against a poll of that row, and whichever answers first resolves it through the approval endpoints that already exist. That race is what "run on its own, watch when I want" actually means here: same launcher, two places to answer, one store. The hook fails closed — an unreachable or wedged gate blocks, because a gate that cannot be asked must never become an allow.
 
-**Scope held deliberately narrow.** The hook goes on `omp-hai` only.
-`[terminals.omp]` exists to run the agent as the owner already has it
-configured, with nothing about that traffic visible to this system, and adding
-a gate there would change what that entry means. `[terminals.claude]` is
-untouched for the same reason. Both are one line to revisit.
+**Scope held deliberately narrow.** The hook goes on `omp-hai` only. `[terminals.omp]` exists to run the agent as the owner already has it configured, with nothing about that traffic visible to this system, and adding a gate there would change what that entry means. `[terminals.claude]` is untouched for the same reason. Both are one line to revisit.
 
-**Left open.** `machine/policy/hooks_policy.py` implements Cursor's hook
-contract. *(Corrected 2026-09-14: this entry said it had "zero callers" and
-quoted its own docstring saying so. Both were already stale when written —
-`background/dream_tick.py:56` imports `Action`, `Decision`, `LayerPaths`,
-`Verdict` and `evaluate` from it and runs `evaluate` in front of the trust
-dial. The docstring is what was out of date, not the tree. What remains true is
-the rest of this paragraph.)* It is a third classifier-shaped thing in the tree
-with one caller. If this composition
-ever standardises on someone else's contract it should be the one with
-conformance tests and five SDKs, not one vendor's. The files that would change
-first are `EvolveJarvis/src/openjarvis/server/` for the endpoint,
-`machine/policy/omp_hook.js` for the hook, and `hai-surface/terminals.toml`
-for the launcher argv.
+**Left open.** `machine/policy/hooks_policy.py` implements Cursor's hook contract. _(Corrected 2026-09-14: this entry said it had "zero callers" and quoted its own docstring saying so. Both were already stale when written — `background/dream_tick.py:56` imports `Action`, `Decision`, `LayerPaths`, `Verdict` and `evaluate` from it and runs `evaluate` in front of the trust dial. The docstring is what was out of date, not the tree. What remains true is the rest of this paragraph.)_ It is a third classifier-shaped thing in the tree with one caller. If this composition ever standardises on someone else's contract it should be the one with conformance tests and five SDKs, not one vendor's. The files that would change first are `EvolveJarvis/src/openjarvis/server/` for the endpoint, `machine/policy/omp_hook.js` for the hook, and `hai-surface/terminals.toml` for the launcher argv.
 
 ### D.16 `install` leaves the ordering, because the ordering can lose it
 
 Settled 2026-09-11, to be built once the classifier survey (D.15) lands.
 
-**The observation that started it.** The approval policy ranks a command on one
-line — `none < read < write < network < install < destructive` — and the bar
-for an execution context is a threshold on that line. But `install` is not
-really a point on it: `auto_approved` refuses to auto-approve an install
-whatever the bar says, so its position is never consulted for the decision it
-appears to participate in. A flag wearing a rank's clothes.
+**The observation that started it.** The approval policy ranks a command on one line — `none < read < write < network < install < destructive` — and the bar for an execution context is a threshold on that line. But `install` is not really a point on it: `auto_approved` refuses to auto-approve an install whatever the bar says, so its position is never consulted for the decision it appears to participate in. A flag wearing a rank's clothes.
 
-**The bug that was hiding behind it.** Classification aggregates by rank: the
-highest class across a pipe or an `&&` chain wins. So `npm install x && rm -rf
-y` classifies as destructive and the install label is gone. At every bar in
-today's `TRUST_TABLE` that costs nothing, because destructive asks too. Set a
-context's bar to `destructive`, though, and the bare `npm install x` still asks
-while `npm install x && rm -rf y` auto-approves — appending a destructive
-command to an install *weakens* the gate. No dial reaches that bar today, which
-is precisely why it would stay invisible until someone raised one.
+**The bug that was hiding behind it.** Classification aggregates by rank: the highest class across a pipe or an `&&` chain wins. So `npm install x && rm -rf y` classifies as destructive and the install label is gone. At every bar in today's `TRUST_TABLE` that costs nothing, because destructive asks too. Set a context's bar to `destructive`, though, and the bare `npm install x` still asks while `npm install x && rm -rf y` auto-approves — appending a destructive command to an install _weakens_ the gate. No dial reaches that bar today, which is precisely why it would stay invisible until someone raised one.
 
-**What changes.** `install` becomes a boolean carried beside the effect class
-rather than a value inside it. Aggregation takes the maximum of the effect
-class and the logical or of the flag, so an install anywhere on a line survives
-whatever else shares that line. `classify_command` keeps its string return so
-existing callers are untouched; the flag rides on a second function beside it.
-Three places consume it: the engine's approval gate, `acp/policy.py`'s
-class-to-tier map — where high tier should follow the flag, not a class name
-that can be overwritten — and the `/v1/policy/decide` endpoint from D.15.
+**What changes.** `install` becomes a boolean carried beside the effect class rather than a value inside it. Aggregation takes the maximum of the effect class and the logical or of the flag, so an install anywhere on a line survives whatever else shares that line. `classify_command` keeps its string return so existing callers are untouched; the flag rides on a second function beside it. Three places consume it: the engine's approval gate, `acp/policy.py`'s class-to-tier map — where high tier should follow the flag, not a class name that can be overwritten — and the `/v1/policy/decide` endpoint from D.15.
 
-**Why not now.** The survey agent is building a corpus test that pins current
-behaviour, and this change edits the aggregation that corpus characterises.
-Doing both at once means neither has a baseline. The corpus lands first and
-then becomes the regression net for this.
+**Why not now.** The survey agent is building a corpus test that pins current behaviour, and this change edits the aggregation that corpus characterises. Doing both at once means neither has a baseline. The corpus lands first and then becomes the regression net for this.
 
-**What this is not.** The field survey's suggestion of a full capability model
-(filesystem/network/packages/execution crossed with scope and reversibility) is
-a better model and is not being adopted. The five classes are the range the
-trust dial moves across, and nothing has yet asked for resolution the dial
-cannot express. This entry takes one value out of an ordering it was never
-ordered by; it does not open the taxonomy. The file that would change first is
-`EvolveJarvis/src/openjarvis/security/approval_policy.py`.
+**What this is not.** The field survey's suggestion of a full capability model (filesystem/network/packages/execution crossed with scope and reversibility) is a better model and is not being adopted. The five classes are the range the trust dial moves across, and nothing has yet asked for resolution the dial cannot express. This entry takes one value out of an ordering it was never ordered by; it does not open the taxonomy. The file that would change first is `EvolveJarvis/src/openjarvis/security/approval_policy.py`.
 
 ### D.17 The engine's own API is open to every local process
 
-Found 2026-09-11 while wiring the coding agent's gate. **Settled and closed
-2026-09-12**: the owner chose to authenticate, and the closing note at the end
-of this entry records what that took and what it now measures.
+Found 2026-09-11 while wiring the coding agent's gate. **Settled and closed 2026-09-12**: the owner chose to authenticate, and the closing note at the end of this entry records what that took and what it now measures.
 
-**What was measured.** `jarvis serve` listens on 127.0.0.1:8000 and publishes 94
-routes. A request with no `Authorization` header answers 200. A request with a
-deliberately wrong bearer token answers 200. There is no `api_key` in
-`~/.openjarvis/config.toml` and none in any systemd unit, and `create_app`
-attaches `AuthMiddleware` only when a key is configured — so with none set, it
-attaches nothing and every `/v1/` path is open. `check_bind_safety` does not
-object, because it refuses that combination only on a non-loopback bind.
+**What was measured.** `jarvis serve` listens on 127.0.0.1:8000 and publishes 94 routes. A request with no `Authorization` header answers 200. A request with a deliberately wrong bearer token answers 200. There is no `api_key` in `~/.openjarvis/config.toml` and none in any systemd unit, and `create_app` attaches `AuthMiddleware` only when a key is configured — so with none set, it attaches nothing and every `/v1/` path is open. `check_bind_safety` does not object, because it refuses that combination only on a non-loopback bind.
 
-**Why it matters more than a classification bug.** `/v1/approvals/{id}/approve`
-is one of those 94 routes. Any process on this machine can therefore approve an
-approval that was parked for the owner, without holding any secret. The gate
-this composition is built around can be walked around by the party it is
-gating: a coding agent blocked at the gate can answer its own block with one
-`curl`. Every other control here — the trust dial, the class bars, the taint
-asks, the tiers that decide what may be remembered — assumes the answer comes
-from the owner. On this box it does not have to.
+**Why it matters more than a classification bug.** `/v1/approvals/{id}/approve` is one of those 94 routes. Any process on this machine can therefore approve an approval that was parked for the owner, without holding any secret. The gate this composition is built around can be walked around by the party it is gating: a coding agent blocked at the gate can answer its own block with one `curl`. Every other control here — the trust dial, the class bars, the taint asks, the tiers that decide what may be remembered — assumes the answer comes from the owner. On this box it does not have to.
 
-**Why it went unseen.** Loopback-only binding reads as a boundary and is not
-one. The per-principal token work of 2026-09-08 hardened the sidecars'
-`~/.config/hai/tokens/` store, and the engine simply is not part of that store:
-grepping hai-os outside `EvolveJarvis/` finds `OPENJARVIS_API_KEY` nowhere. The
-installer exports `LLAMACPP_API_KEY` from `tokens/gateway`, a different variable
-read by a different server, which is close enough in shape to look like
-coverage.
+**Why it went unseen.** Loopback-only binding reads as a boundary and is not one. The per-principal token work of 2026-09-08 hardened the sidecars' `~/.config/hai/tokens/` store, and the engine simply is not part of that store: grepping hai-os outside `EvolveJarvis/` finds `OPENJARVIS_API_KEY` nowhere. The installer exports `LLAMACPP_API_KEY` from `tokens/gateway`, a different variable read by a different server, which is close enough in shape to look like coverage.
 
-**The trade the owner has to settle.** Configuring `[server.auth] api_key`
-closes it in one line, but every current caller of :8000 then needs that key,
-and the obvious way to supply it — hand the same secret to each sidecar —
-collapses the per-principal split that `machine/install/install.sh` step 4
-exists to create, putting one key back where eight were. The alternative is for
-hai-surface to front the engine and translate its own principal auth into the
-engine's single key, which keeps the split and adds a hop plus a component that
-must not be bypassable. Neither is free.
+**The trade the owner has to settle.** Configuring `[server.auth] api_key` closes it in one line, but every current caller of :8000 then needs that key, and the obvious way to supply it — hand the same secret to each sidecar — collapses the per-principal split that `machine/install/install.sh` step 4 exists to create, putting one key back where eight were. The alternative is for hai-surface to front the engine and translate its own principal auth into the engine's single key, which keeps the split and adds a hop plus a component that must not be bypassable. Neither is free.
 
-**Corrected 2026-09-11, same day.** This entry first claimed that turning auth
-on would break surface, the cockpit, the dream lane and doctor at once. Three
-of those four were wrong, and the caller inventory is small enough to settle
-the trade rather than leave it open. Nothing under `background/` or `cockpit/`
-ever names port 8000; the dream lane reaches the model through hai-context, not
-through the engine's HTTP API. `machine/doctor/doctor.py:118` and
-`machine/boot/haictl.py:49` both probe `/health` only, which the middleware
-exempts. The one real caller is hai-surface, at four sites in
-`hai-surface/src/hai_surface/sources.py` — the events WebSocket, the pending
-list, the approve/deny write, and chat completions.
+**Corrected 2026-09-11, same day.** This entry first claimed that turning auth on would break surface, the cockpit, the dream lane and doctor at once. Three of those four were wrong, and the caller inventory is small enough to settle the trade rather than leave it open. Nothing under `background/` or `cockpit/` ever names port 8000; the dream lane reaches the model through hai-context, not through the engine's HTTP API. `machine/doctor/doctor.py:118` and `machine/boot/haictl.py:49` both probe `/health` only, which the middleware exempts. The one real caller is hai-surface, at four sites in `hai-surface/src/hai_surface/sources.py` — the events WebSocket, the pending list, the approve/deny write, and chat completions.
 
-All four already send a bearer token when one is configured, and all four read
-the same variable: `HAI_SURFACE_UPSTREAM_KEY`, which `config.py:102` reads with
-a default of the empty string. That variable is set nowhere in this
-composition — not in `machine/boot/units/hai-surface.service`, not in
-`machine/install/install.sh`. So hai-surface holds a full per-principal token
-store for its own callers and presents the engine nothing. The second option
-above is therefore mostly already built: hai-surface is already the front, and
-what is missing is one line supplying it the engine's key, from
-`~/.config/hai/tokens/surface` the way the gateway unit already supplies
-`LLAMACPP_API_KEY` from `tokens/gateway`. That does not collapse the split,
-because the engine's key is one more principal secret and not a copy of the
-sidecars'.
+All four already send a bearer token when one is configured, and all four read the same variable: `HAI_SURFACE_UPSTREAM_KEY`, which `config.py:102` reads with a default of the empty string. That variable is set nowhere in this composition — not in `machine/boot/units/hai-surface.service`, not in `machine/install/install.sh`. So hai-surface holds a full per-principal token store for its own callers and presents the engine nothing. The second option above is therefore mostly already built: hai-surface is already the front, and what is missing is one line supplying it the engine's key, from `~/.config/hai/tokens/surface` the way the gateway unit already supplies `LLAMACPP_API_KEY` from `tokens/gateway`. That does not collapse the split, because the engine's key is one more principal secret and not a copy of the sidecars'.
 
-**Until it was settled,** nothing built for D.15 was live: the endpoint stayed
-behind `security.policy_decide_endpoint` (default false) and the omp hook
-blocked every call because `HAI_POLICY_URL` was unset. That was the correct
-state. Shipping the gate on top of an API anything can answer would have bought
-the appearance of a control and not the control.
+**Until it was settled,** nothing built for D.15 was live: the endpoint stayed behind `security.policy_decide_endpoint` (default false) and the omp hook blocked every call because `HAI_POLICY_URL` was unset. That was the correct state. Shipping the gate on top of an API anything can answer would have bought the appearance of a control and not the control.
 
-**Closed 2026-09-12, the second option.** The owner's call was to authenticate,
-so hai-surface stays the engine's one caller and presents a principal secret of
-its own. What that took:
+**Closed 2026-09-12, the second option.** The owner's call was to authenticate, so hai-surface stays the engine's one caller and presents a principal secret of its own. What that took:
 
-- The fork's `require_auth` default stays `false`, deliberately. Flipping it
-  there changes what a bare `create_app` does for every install, upstream's
-  included — measured, 52 of upstream's own server tests go red on it — and
-  this fork's rule is that its defaults preserve upstream. The composition
-  turns it on instead, in `background/trust.py`'s `security_toml`, which is the
-  one place the installer reads and where taint tracking and the approval bars
-  are already turned on.
-- `hai-gateway.service` sets `OPENJARVIS_TOKEN_DIR`, so the engine checks
-  callers against the per-principal store rather than one shared key, and
-  records which principal answered an approval.
-- `hai-surface.service` exports `HAI_SURFACE_UPSTREAM_KEY` from
-  `~/.config/hai/tokens/surface`, the variable its four call sites had always
-  read and nothing had ever set.
-- `install.sh` grew the two greps an already-installed box needs, under the
-  contract test that anchors those checks on the emitted TOML.
+- The fork's `require_auth` default stays `false`, deliberately. Flipping it there changes what a bare `create_app` does for every install, upstream's included — measured, 52 of upstream's own server tests go red on it — and this fork's rule is that its defaults preserve upstream. The composition turns it on instead, in `background/trust.py`'s `security_toml`, which is the one place the installer reads and where taint tracking and the approval bars are already turned on.
+- `hai-gateway.service` sets `OPENJARVIS_TOKEN_DIR`, so the engine checks callers against the per-principal store rather than one shared key, and records which principal answered an approval.
+- `hai-surface.service` exports `HAI_SURFACE_UPSTREAM_KEY` from `~/.config/hai/tokens/surface`, the variable its four call sites had always read and nothing had ever set.
+- `install.sh` grew the two greps an already-installed box needs, under the contract test that anchors those checks on the emitted TOML.
 
-Measured after the restart: no header 401, wrong bearer 401, surface's token
-200, `/health` 200, and `/v1/policy/decide` classifying a wrapped `rm -rf` as
-destructive and parking it. The split survives — the engine's key is one more
-principal secret, not a copy handed to eight callers.
+Measured after the restart: no header 401, wrong bearer 401, surface's token 200, `/health` 200, and `/v1/policy/decide` classifying a wrapped `rm -rf` as destructive and parking it. The split survives — the engine's key is one more principal secret, not a copy handed to eight callers.
 
-**What it does not close.** The WebSocket handshake still knows only the shared
-key, so `/v1/agents/events` stays open on a token-only install; that is its own
-entry when someone takes it.
+**What it does not close.** The WebSocket handshake still knows only the shared key, so `/v1/agents/events` stays open on a token-only install; that is its own entry when someone takes it.
 
 ### D.18 Three actuation seams, because deciding was never the missing half
 
-**2026-09-14.** Asked to make HAI OS usable by someone other than the person
-who built it. The premise going in was that the permission system would be
-blocking everything and needed a smaller default profile. It is not: this box
-runs the *partner* bars (`interactive = "write"`, `autonomous = "write"`,
-`headless = "read"`), so read and write auto-approve unasked and only `network`,
-`install` and `destructive` park. Nothing was blocked. What was missing was
-actuation — the engine could decide things a turn had no way to *do*.
+**2026-09-14.** Asked to make HAI OS usable by someone other than the person who built it. The premise going in was that the permission system would be blocking everything and needed a smaller default profile. It is not: this box runs the _partner_ bars (`interactive = "write"`, `autonomous = "write"`, `headless = "read"`), so read and write auto-approve unasked and only `network`, `install` and `destructive` park. Nothing was blocked. What was missing was actuation — the engine could decide things a turn had no way to _do_.
 
-Three tools close that, each in the repo that owns the thing it touches.
-`research` (`hai-research/src/hai_research/plugin.py`) hands a question to
-hai-surface's gateway, which already owns the one-run-at-a-time slot and the
-panel broadcast, so the turn waits on a handshake rather than on minutes of web
-work and the run outlives the turn. `notify` and `code`
-(`background/plugin.py`) are the composition's own: one `notify-send`, and
-`coder.py`'s lane.
+Three tools close that, each in the repo that owns the thing it touches. `research` (`hai-research/src/hai_research/plugin.py`) hands a question to hai-surface's gateway, which already owns the one-run-at-a-time slot and the panel broadcast, so the turn waits on a handshake rather than on minutes of web work and the run outlives the turn. `notify` and `code` (`background/plugin.py`) are the composition's own: one `notify-send`, and `coder.py`'s lane.
 
-**Notifications got no new bus, deliberately.** hai-surface already owns
-`org.freedesktop.Notifications` and relays every notification to every attached
-body as a `notification` CUSTOM event, replayed on reconnect. One `notify-send`
-therefore reaches the desktop shade, the orb's toast and the cockpit's activity
-row together. A second notification system beside a working one is the thing
-worth not building.
+**Notifications got no new bus, deliberately.** hai-surface already owns `org.freedesktop.Notifications` and relays every notification to every attached body as a `notification` CUSTOM event, replayed on reconnect. One `notify-send` therefore reaches the desktop shade, the orb's toast and the cockpit's activity row together. A second notification system beside a working one is the thing worth not building.
 
-**Context management is one process per level, and nothing else.** The brief
-asked for a context swap between levels, with the previous run's context coming
-back afterwards for a judge. `background/coder.py` runs one `omp -p` per level,
-so a level's context is gone when its process exits and the only thing crossing
-the boundary is the handover string that level printed. Nothing has to be
-cleared because nothing is shared. What comes back for the judge is the session
-JSONL omp appends as it goes: `read_session` parses it after the process is
-gone and reports turns, tool calls, cost and whether the run reached
-`session_exit`, so the judge grades what the run *did* beside what it *claimed*
-— which is D.12's argument for judging from outside the lane, now with a
-production consumer. The judge's model call is a port `coder.py` leaves open
-and `background/plugin.py` fills with one call to the context proxy.
+**Context management is one process per level, and nothing else.** The brief asked for a context swap between levels, with the previous run's context coming back afterwards for a judge. `background/coder.py` runs one `omp -p` per level, so a level's context is gone when its process exits and the only thing crossing the boundary is the handover string that level printed. Nothing has to be cleared because nothing is shared. What comes back for the judge is the session JSONL omp appends as it goes: `read_session` parses it after the process is gone and reports turns, tool calls, cost and whether the run reached `session_exit`, so the judge grades what the run _did_ beside what it _claimed_ — which is D.12's argument for judging from outside the lane, now with a production consumer. The judge's model call is a port `coder.py` leaves open and `background/plugin.py` fills with one call to the context proxy.
 
-**SOUL.md and USER.md were installed by pointing at the repo copies**, not by
-copying them into `~/.openjarvis/`, so a change to the constitution stays a
-diff on `main`. `prompt/builder.py` appends both after the agent template,
-which is what "at the end of the OpenJarvis prompt" means in this fork. SOUL
-gained one section that is not seeded from the owner's own files — "What you
-are running on", naming the five memory tiers and the three new tools — because
-a model that cannot see what it is attached to will not use any of it.
-`[agent] system_prompt_path` was commented out in the same change: it is read
-by `recipes/loader.py` out of a *recipe*'s `[agent]` section, never out of
-`config.toml`, and the path it named is under the archived `~/.nexus`
-prototype.
+**SOUL.md and USER.md were installed by pointing at the repo copies**, not by copying them into `~/.openjarvis/`, so a change to the constitution stays a diff on `main`. `prompt/builder.py` appends both after the agent template, which is what "at the end of the OpenJarvis prompt" means in this fork. SOUL gained one section that is not seeded from the owner's own files — "What you are running on", naming the five memory tiers and the three new tools — because a model that cannot see what it is attached to will not use any of it. `[agent] system_prompt_path` was commented out in the same change: it is read by `recipes/loader.py` out of a _recipe_'s `[agent]` section, never out of `config.toml`, and the path it named is under the archived `~/.nexus` prototype.
 
-**One thing this caught that no test in either repo would have.** The research
-plugin imported `.cli` and `.synth` at module level, and `.synth` imports
-`.fetch`, which needs trafilatura. The engine's venv has openjarvis and none of
-that lane's dependencies, so the import raised `ModuleNotFoundError` — and
-`load_plugins` logs an import failure as a warning and carries on. The tool
-would have registered in no engine on this box, silently, and no turn would
-ever have been told why. A plugin is only proven by importing it with the
-*engine's* interpreter; the repo's own venv answers a different question.
+**One thing this caught that no test in either repo would have.** The research plugin imported `.cli` and `.synth` at module level, and `.synth` imports `.fetch`, which needs trafilatura. The engine's venv has openjarvis and none of that lane's dependencies, so the import raised `ModuleNotFoundError` — and `load_plugins` logs an import failure as a warning and carries on. The tool would have registered in no engine on this box, silently, and no turn would ever have been told why. A plugin is only proven by importing it with the _engine's_ interpreter; the repo's own venv answers a different question.
 
-**Left open.** `background/dream.toml:30` still says `dial = "assistant"` while
-the engine config carries the partner bars. The background loop and the gateway
-therefore disagree about how much the owner trusts this box, and the dial is
-the owner's to set, not a task's. (Closed 2026-09-14: the owner set it to
-`partner`, matching the bars the engine has carried since 2026-09-08.) And the `code` tool is not wired into
-`dream_tick`'s parked-conductor-line loop: that loop has never executed once in
-production (`dream_tick.main()` builds an `_UnwiredPort("briefing")` and dies at
-`_briefing_step`), so the primitive comes first and the loop wiring second.
+**Left open.** `background/dream.toml:30` still says `dial = "assistant"` while the engine config carries the partner bars. The background loop and the gateway therefore disagree about how much the owner trusts this box, and the dial is the owner's to set, not a task's. (Closed 2026-09-14: the owner set it to `partner`, matching the bars the engine has carried since 2026-09-08.) And the `code` tool is not wired into `dream_tick`'s parked-conductor-line loop: that loop has never executed once in production (`dream_tick.main()` builds an `_UnwiredPort("briefing")` and dies at `_briefing_step`), so the primitive comes first and the loop wiring second.
 
 ## D.19 — HAI OS is the box's notification server, not a second one beside it
 
-**2026-09-14.** `notify` was written on the claim that one `notify-send`
-already reached the desktop shade, the orb's toast and the cockpit's activity
-row together, because hai-surface owns `org.freedesktop.Notifications`. On this
-box it owned nothing. dunst started at 08:42:30 at login, hai-surface asked for
-the name eleven seconds later and lost, and by the time this was read the
-daemon had logged 556 consecutive `already owned elsewhere (dunst?); retrying
-in 5.0s` lines. Every notification the composition sent was drawn by dunst and
-seen by no HAI OS surface. The same journal on 2026-09-13 has none of those
-lines — hai-surface won that boot — so the behaviour was a login race, not a
-regression, and nothing about it was reliable in either direction.
+**2026-09-14.** `notify` was written on the claim that one `notify-send` already reached the desktop shade, the orb's toast and the cockpit's activity row together, because hai-surface owns `org.freedesktop.Notifications`. On this box it owned nothing. dunst started at 08:42:30 at login, hai-surface asked for the name eleven seconds later and lost, and by the time this was read the daemon had logged 556 consecutive `already owned elsewhere (dunst?); retrying in 5.0s` lines. Every notification the composition sent was drawn by dunst and seen by no HAI OS surface. The same journal on 2026-09-13 has none of those lines — hai-surface won that boot — so the behaviour was a login race, not a regression, and nothing about it was reliable in either direction.
 
-`RequestName(REPLACE_EXISTING)` cannot end that race: per the spec it succeeds
-only against a holder that itself asked `ALLOW_REPLACEMENT`, and dunst does not.
-So the name can be handed over but never taken. Two options followed from that.
-Route 2 (`dbus_notify.py`, `BecomeMonitor`) shadows the bus and works with dunst
-running, at the cost of HAI OS never being the notifier. Route 1 owns the name
-and makes the avatar the sole surface. The owner chose route 1 explicitly; it is
-his desktop, so it was his call and not a task's.
+`RequestName(REPLACE_EXISTING)` cannot end that race: per the spec it succeeds only against a holder that itself asked `ALLOW_REPLACEMENT`, and dunst does not. So the name can be handed over but never taken. Two options followed from that. Route 2 (`dbus_notify.py`, `BecomeMonitor`) shadows the bus and works with dunst running, at the cost of HAI OS never being the notifier. Route 1 owns the name and makes the avatar the sole surface. The owner chose route 1 explicitly; it is his desktop, so it was his call and not a task's.
 
-Route 1 needed two things the code could not do for itself. `dunst.service` is
-masked, because it is D-Bus activated (`SystemdService=dunst.service`) and
-stopping it alone leaves it to respawn on the next notification. And
-`machine/boot/install.sh` now writes
-`~/.local/share/dbus-1/services/org.freedesktop.Notifications.service` pointing
-at hai-surface: the per-user directory outranks `/usr/share/dbus-1/services`,
-where *two* packaged files claim that name — `org.knopwob.dunst.service` and
-`org.kde.plasma.Notifications.service`. Without that claim, masking dunst only
-hands the next login to plasma's daemon instead. Written rather than symlinked
-because a `.service` file has no `%h`.
+Route 1 needed two things the code could not do for itself. `dunst.service` is masked, because it is D-Bus activated (`SystemdService=dunst.service`) and stopping it alone leaves it to respawn on the next notification. And `machine/boot/install.sh` now writes `~/.local/share/dbus-1/services/org.freedesktop.Notifications.service` pointing at hai-surface: the per-user directory outranks `/usr/share/dbus-1/services`, where _two_ packaged files claim that name — `org.knopwob.dunst.service` and `org.kde.plasma.Notifications.service`. Without that claim, masking dunst only hands the next login to plasma's daemon instead. Written rather than symlinked because a `.service` file has no `%h`.
 
-Verified on the live box, not predicted: the name owner is hai-surface's PID,
-`notify-send` produces a `notification` CUSTOM frame on the surface bus, and a
-capture of the avatar window shows the toast drawn with its title and body.
+Verified on the live box, not predicted: the name owner is hai-surface's PID, `notify-send` produces a `notification` CUSTOM frame on the surface bus, and a capture of the avatar window shows the toast drawn with its title and body.
 
-**The cost, stated plainly.** There is no notification daemon behind HAI OS any
-more. hai-surface down means nothing on this desktop draws a notification at
-all — no shade, no fallback. `systemctl --user unmask --now dunst.service`
-reverses it, and the D-Bus claim must be removed with it or the bus will keep
-activating hai-surface for the name.
+**The cost, stated plainly.** There is no notification daemon behind HAI OS any more. hai-surface down means nothing on this desktop draws a notification at all — no shade, no fallback. `systemctl --user unmask --now dunst.service` reverses it, and the D-Bus claim must be removed with it or the bus will keep activating hai-surface for the name.
 
-**Addendum, 2026-09-15: Plasma took the name back at the next login.** The
-service file only decides who is *activated* when nobody holds the name, and
-plasmashell never waits to be activated. On Plasma 5.27 it registers
-`org.freedesktop.Notifications` itself as the "master" server, with
-`ReplaceExistingService` and `DontAllowReplacement`
-(`libnotificationmanager/server_p.cpp`). So it takes the name from whoever
-holds it and cannot be displaced. That morning's journal showed hai-surface
-retrying every five seconds, and every notification was drawn by Plasma's
-popup at the bottom of the screen. The server starts only when the system
-tray's notifications applet loads it. The fix was to remove
-`org.kde.plasma.notifications` from `extraItems` and `shownItems` in the tray
-containment's `[General]` group of `~/.config/plasma-org.kde.plasma.desktop-appletsrc`,
-leaving it in `knownItems` so the tray does not re-enable it as a new item,
-and to restart `plasma-plasmashell.service` once. hai-surface then held the name
-through plasmashell's restart. The pre-change config is kept beside the file as
-`.hai-bak-2026-09-15`, and re-enabling Notifications in the tray settings
-reverses it. `install.sh` does not do this step; a fresh Plasma box needs it by hand.
+**Addendum, 2026-09-15: Plasma took the name back at the next login.** The service file only decides who is _activated_ when nobody holds the name, and plasmashell never waits to be activated. On Plasma 5.27 it registers `org.freedesktop.Notifications` itself as the "master" server, with `ReplaceExistingService` and `DontAllowReplacement` (`libnotificationmanager/server_p.cpp`). So it takes the name from whoever holds it and cannot be displaced. That morning's journal showed hai-surface retrying every five seconds, and every notification was drawn by Plasma's popup at the bottom of the screen. The server starts only when the system tray's notifications applet loads it. The fix was to remove `org.kde.plasma.notifications` from `extraItems` and `shownItems` in the tray containment's `[General]` group of `~/.config/plasma-org.kde.plasma.desktop-appletsrc`, leaving it in `knownItems` so the tray does not re-enable it as a new item, and to restart `plasma-plasmashell.service` once. hai-surface then held the name through plasmashell's restart. The pre-change config is kept beside the file as `.hai-bak-2026-09-15`, and re-enabling Notifications in the tray settings reverses it. `install.sh` does not do this step; a fresh Plasma box needs it by hand.
 
-The same day the toast moved from over the orb to beside it:
-`hai_window.py`'s `show_toast` draws it in a popup window on whichever side of
-the orb has more room (`beside`). The page only posts `{toast}` to the window.
+The same day the toast moved from over the orb to beside it: `hai_window.py`'s `show_toast` draws it in a popup window on whichever side of the orb has more room (`beside`). The page only posts `{toast}` to the window.
 
 ## D.20 — Registering a tool was never the same as offering it
 
-**2026-09-14.** D.18 landed three actuation tools and called the wiring done:
-`research`, `notify` and `code` were registered in `ToolRegistry`, named in
-`[plugins] modules`, and reachable on the gateway's `PYTHONPATH`. Asked to use
-one, the engine answered:
+**2026-09-14.** D.18 landed three actuation tools and called the wiring done: `research`, `notify` and `code` were registered in `ToolRegistry`, named in `[plugins] modules`, and reachable on the gateway's `PYTHONPATH`. Asked to use one, the engine answered:
 
-> I cannot call the notify tool because it is not available in my current
-> toolset. The tools I have access to are calculator, think, and web_search.
+> I cannot call the notify tool because it is not available in my current toolset. The tools I have access to are calculator, think, and web_search.
 
-Two different gaps sit between a tool existing and an agent using it, and only
-the first had been closed. `ToolRegistry.register` puts a tool in the process.
-What the agent is handed comes from `cli/serve.py::_resolve_allowed_tools`,
-which reads `[tools] enabled` — and falls back to its own
-`_DEFAULT_TOOLS = {think, calculator, web_search}` when the config has no such
-section. This box's config had none, so every turn since the plugins landed was
-offered the engine's defaults and nothing of this composition's.
+Two different gaps sit between a tool existing and an agent using it, and only the first had been closed. `ToolRegistry.register` puts a tool in the process. What the agent is handed comes from `cli/serve.py::_resolve_allowed_tools`, which reads `[tools] enabled` — and falls back to its own `_DEFAULT_TOOLS = {think, calculator, web_search}` when the config has no such section. This box's config had none, so every turn since the plugins landed was offered the engine's defaults and nothing of this composition's.
 
-The list replaces that default rather than extending it, so the three defaults
-are named again alongside the three new ones. `machine/install/install.sh`
-writes the section into a fresh config, and on an existing one prints what is
-unreachable without it rather than editing a hand-maintained file — silence
-there is exactly what left this box wired and mute.
+The list replaces that default rather than extending it, so the three defaults are named again alongside the three new ones. `machine/install/install.sh` writes the section into a fresh config, and on an existing one prints what is unreachable without it rather than editing a hand-maintained file — silence there is exactly what left this box wired and mute.
 
-Two things the same morning kept the same call from working, and both were
-found only by making it:
+Two things the same morning kept the same call from working, and both were found only by making it:
 
-- The running gateway predated a peer's fix for
-  `sqlite3.InterfaceError: bad parameter or other API misuse` out of
-  `AuditLogger._on_tool_event` (EvolveJarvis `f97441a1`, committed 10:07,
-  gateway started 09:50). Every tool call died in the audit write. A commit on
-  disk is not a fix in the process.
-- The `code` lane's judge came back 422:
-  `request (521506 tokens) exceeds the available context size (32768 tokens)`.
-  `omp -p --mode json` prints its whole session to stdout, and that stdout was
-  being passed on as the level's handover. The transcript's own closing message
-  is now what carries, capped, with stdout only as the fallback.
+- The running gateway predated a peer's fix for `sqlite3.InterfaceError: bad parameter or other API misuse` out of `AuditLogger._on_tool_event` (EvolveJarvis `f97441a1`, committed 10:07, gateway started 09:50). Every tool call died in the audit write. A commit on disk is not a fix in the process.
+- The `code` lane's judge came back 422: `request (521506 tokens) exceeds the available context size (32768 tokens)`. `omp -p --mode json` prints its whole session to stdout, and that stdout was being passed on as the level's handover. The transcript's own closing message is now what carries, capped, with stdout only as the fallback.
 
-Proven end to end rather than predicted: the model called `notify`, and the
-frame `{"app": "HAI OS", "summary": "Tool path live", "body": "The agent called
-notify itself."}` arrived on the surface bus at seq 367.
+Proven end to end rather than predicted: the model called `notify`, and the frame `{"app": "HAI OS", "summary": "Tool path live", "body": "The agent called notify itself."}` arrived on the surface bus at seq 367.
 
-**What this costs.** The allowlist is now a list someone has to maintain: a
-tool registered later and not named there is invisible to the agent, exactly as
-these three were. That is the same failure this entry is about, made explicit
-instead of silent — `install.sh`'s note is the only thing that will say so.
+**What this costs.** The allowlist is now a list someone has to maintain: a tool registered later and not named there is invisible to the agent, exactly as these three were. That is the same failure this entry is about, made explicit instead of silent — `install.sh`'s note is the only thing that will say so.
 
 ## D.21 — The coding agent's gate is visible and editable from the cockpit
 
-**2026-09-15.** Asked for a cockpit panel that shows and changes the
-restrictions on the metered coding terminal, `omp-hai`.
+**2026-09-15.** Asked for a cockpit panel that shows and changes the restrictions on the metered coding terminal, `omp-hai`.
 
-**What those restrictions are.** Every tool call omp-hai makes goes to the
-engine's `/v1/policy/decide` (D.15) first. Two things decide the answer. The
-`autonomous` approval bar in `[security.approval_policy]` says which command
-classes run without asking. The remembered rules in the approval store, keyed
-`agent_tool_call:<tool>` or `agent_tool_call:<tool>:<class>`, allow or deny a
-call before anything is parked. Until now neither was visible from the page.
-The bar lived only in `~/.openjarvis/config.toml`, written once at install, so
-clicking the trust dial never changed it. The rules accumulated from "always"
-answers, and no route could list or remove them.
+**What those restrictions are.** Every tool call omp-hai makes goes to the engine's `/v1/policy/decide` (D.15) first. Two things decide the answer. The `autonomous` approval bar in `[security.approval_policy]` says which command classes run without asking. The remembered rules in the approval store, keyed `agent_tool_call:<tool>` or `agent_tool_call:<tool>:<class>`, allow or deny a call before anything is parked. Until now neither was visible from the page. The bar lived only in `~/.openjarvis/config.toml`, written once at install, so clicking the trust dial never changed it. The rules accumulated from "always" answers, and no route could list or remove them.
 
-**The shape.** The engine gained `GET /v1/policy`, `POST /v1/policy/rules` and
-`POST /v1/policy/bar`, behind the existing `policy_decide_endpoint` flag
-(EvolveJarvis `PATCHES.md` #24). hai-surface relays them over the cockpit
-socket as `policy`, `policy.rule` and `policy.bar`, and `cockpit/gate.js` draws
-the panel, placed on the coding page under Activity.
+**The shape.** The engine gained `GET /v1/policy`, `POST /v1/policy/rules` and `POST /v1/policy/bar`, behind the existing `policy_decide_endpoint` flag (EvolveJarvis `PATCHES.md` #24). hai-surface relays them over the cockpit socket as `policy`, `policy.rule` and `policy.bar`, and `cockpit/gate.js` draws the panel, placed on the coding page under Activity.
 
-**Decided by the owner: only the cockpit may write.** omp-hai's child is
-started with the `surface` token, and hai-surface also presents `surface` to
-the engine. A rules endpoint behind that token would let the gated agent grant
-itself "always allow bash" with one script, since running a script classes as
-`write` and passes the bar the box runs at. So the writes need a principal
-named in the engine's new `security.policy_write_principals` (the installer
-writes `["cockpit"]`). hai-surface sends them with `tokens/cockpit`, and the
-gateway refuses them from any socket that did not authenticate as the cockpit.
-The same rule covers `{"always": true}` when approving a parked agent call. A
-one-off approval stays open to the surface token, because the hook's terminal
-dialog writes its answer back with it.
+**Decided by the owner: only the cockpit may write.** omp-hai's child is started with the `surface` token, and hai-surface also presents `surface` to the engine. A rules endpoint behind that token would let the gated agent grant itself "always allow bash" with one script, since running a script classes as `write` and passes the bar the box runs at. So the writes need a principal named in the engine's new `security.policy_write_principals` (the installer writes `["cockpit"]`). hai-surface sends them with `tokens/cockpit`, and the gateway refuses them from any socket that did not authenticate as the cockpit. The same rule covers `{"always": true}` when approving a parked agent call. A one-off approval stays open to the surface token, because the hook's terminal dialog writes its answer back with it.
 
-**Decided by the owner: the bar is editable in the panel**, rather than left
-to the installer. A change applies to the running engine at once and is
-written to the config file first, so a restart never silently undoes it. The
-cost is a second knob beside the trust dial, and a wide one: the `autonomous`
-bar also governs the ACP bridge and every other autonomous lane, not only
-omp-hai.
+**Decided by the owner: the bar is editable in the panel**, rather than left to the installer. A change applies to the running engine at once and is written to the config file first, so a restart never silently undoes it. The cost is a second knob beside the trust dial, and a wide one: the `autonomous` bar also governs the ACP bridge and every other autonomous lane, not only omp-hai.
 
-**Not settled: the dial has the same hole the rules had.** The gateway answers
-the `dial` message (and `layout.save`, `jobs.save`) from any authenticated
-socket, and omp-hai's child can open that socket with its surface token. A dial
-set to Experimental drops Claude Code's own permission gate. The fix would be
-the principal check `write_policy` already makes, added to those branches of
-`hai-surface/src/hai_surface/gateway.py`. **Who:** the owner, because it
-decides which principals may drive owner-only controls, and a legacy
-single-token box cannot tell the cockpit from the surface.
+**Not settled: the dial has the same hole the rules had.** The gateway answers the `dial` message (and `layout.save`, `jobs.save`) from any authenticated socket, and omp-hai's child can open that socket with its surface token. A dial set to Experimental drops Claude Code's own permission gate. The fix would be the principal check `write_policy` already makes, added to those branches of `hai-surface/src/hai_surface/gateway.py`. **Who:** the owner, because it decides which principals may drive owner-only controls, and a legacy single-token box cannot tell the cockpit from the surface.
 
-**On this box, before the panel can write:** `~/.openjarvis/config.toml` needs
-`policy_write_principals = ["cockpit"]` under `[security]`, then `hai-gateway`
-and `hai-surface` restart. Until then the panel reads, and every write answers
-403.
+**On this box, before the panel can write:** `~/.openjarvis/config.toml` needs `policy_write_principals = ["cockpit"]` under `[security]`, then `hai-gateway` and `hai-surface` restart. Until then the panel reads, and every write answers 403.
 
 ## D.22 — Where the local model's thinking gets switched off
 
-**2026-09-15.** The cockpit's research tab failed with `model reply was not
-JSON: Expecting value: line 1 column 1 (char 0)`.
+**2026-09-15.** The cockpit's research tab failed with `model reply was not JSON: Expecting value: line 1 column 1 (char 0)`.
 
-**What happened.** The local model, Nemotron 3 Nano, runs with a chat template
-that turns thinking on by default. It sometimes writes its whole answer inside
-the thinking block and never closes it, so the completion comes back with an
-empty `content` and the answer in `reasoning_content`. Reproduced directly
-against `llama-server` on :18703. The same request with
-`"chat_template_kwargs": {"enable_thinking": false}` put the answer in
-`content`. hai-context forwards that field untouched.
+**What happened.** The local model, Nemotron 3 Nano, runs with a chat template that turns thinking on by default. It sometimes writes its whole answer inside the thinking block and never closes it, so the completion comes back with an empty `content` and the answer in `reasoning_content`. Reproduced directly against `llama-server` on :18703. The same request with `"chat_template_kwargs": {"enable_thinking": false}` put the answer in `content`. hai-context forwards that field untouched.
 
-**Patched per lane, not fixed.** Two lanes that need a bare JSON reply now send
-the field on every request: hai-research (`synth.proxy_chat`, commit `748f9f0`)
-and hai-texting (`ctxproxy.call_ctxproxy`). Two other callers still read
-`content` from the same model and can get the same empty reply:
-`hai-voice/src/hai_voice/gateway.py` and `background/plugin.py`. The engine's
-own chat and the `omp-hai` coding agent go through the same backend too.
+**Patched per lane, not fixed.** Two lanes that need a bare JSON reply now send the field on every request: hai-research (`synth.proxy_chat`, commit `748f9f0`) and hai-texting (`ctxproxy.call_ctxproxy`). Two other callers still read `content` from the same model and can get the same empty reply: `hai-voice/src/hai_voice/gateway.py` and `background/plugin.py`. The engine's own chat and the `omp-hai` coding agent go through the same backend too.
 
-**Alternatives:** (a) keep patching lane by lane, which is cheap but means every
-new caller has to know about it; (b) have hai-context add the field for the
-principals that want structured replies (`research`, texting), which fixes it in
-the one component every call already passes through; (c) turn thinking off for
-the whole backend with `llama-server --chat-template-kwargs`, which is one line
-but also takes thinking away from chat and coding, where it may be worth its
-latency; (d) have callers read `reasoning_content` when `content` is empty,
-which recovers the answer but trusts text the model did not mark as final.
+**Alternatives:** (a) keep patching lane by lane, which is cheap but means every new caller has to know about it; (b) have hai-context add the field for the principals that want structured replies (`research`, texting), which fixes it in the one component every call already passes through; (c) turn thinking off for the whole backend with `llama-server --chat-template-kwargs`, which is one line but also takes thinking away from chat and coding, where it may be worth its latency; (d) have callers read `reasoning_content` when `content` is empty, which recovers the answer but trusts text the model did not mark as final.
 
-**Who:** the owner, because it decides whether the local model thinks for chat,
-voice and coding, which trades answer quality against latency on every turn.
+**Who:** the owner, because it decides whether the local model thinks for chat, voice and coding, which trades answer quality against latency on every turn.
 
-**Answered the same day: (c), as a stopgap.** Thinking is off for the whole
-backend: `machine/boot/units/hai-llama-server.service` sets
-`LLAMA_ARG_REASONING=off`, the `--reasoning off` flag. This build also accepts
-`--chat-template-kwargs '{"enable_thinking":false}'` but warns that it is
-deprecated. Verified after the restart: three JSON-only requests with no
-per-request setting each came back with valid JSON in `content` and no
-`reasoning_content`. The two per-lane patches stay, so those lanes keep working
-if thinking comes back on. **Still open for the owner:** the proper fix, meaning
-where thinking should be on (chat, coding) and where it must stay off (the JSON
-lanes), most likely option (b).
+**Answered the same day: (c), as a stopgap.** Thinking is off for the whole backend: `machine/boot/units/hai-llama-server.service` sets `LLAMA_ARG_REASONING=off`, the `--reasoning off` flag. This build also accepts `--chat-template-kwargs '{"enable_thinking":false}'` but warns that it is deprecated. Verified after the restart: three JSON-only requests with no per-request setting each came back with valid JSON in `content` and no `reasoning_content`. The two per-lane patches stay, so those lanes keep working if thinking comes back on. **Still open for the owner:** the proper fix, meaning where thinking should be on (chat, coding) and where it must stay off (the JSON lanes), most likely option (b).
 
-**Seen while restarting:** with 10 GB of swap in use, the first start took more
-than the 30 seconds `wait-healthy.sh` allows and the unit failed.
-`Restart=on-failure` brought it back 30 seconds later. Normal starts on this box
-take 15 to 18 seconds.
+**Seen while restarting:** with 10 GB of swap in use, the first start took more than the 30 seconds `wait-healthy.sh` allows and the unit failed. `Restart=on-failure` brought it back 30 seconds later. Normal starts on this box take 15 to 18 seconds.
 
 ## D.23 — A question reaches the owner wherever the surface is, and HAI OS only relays it
 
-**2026-09-15.** Two complaints, one surface. Approval requests raised while the
-dashboard was collapsed to the orb never showed up: the orb fired a cue and
-nothing else, and the Approve/Deny controls existed only in the full cockpit.
-And Claude Code, running in the cockpit's own terminal tab outside
-`bypassPermissions`, was not connected to the approval queue at all — its
-permission dialog sat behind a collapsed window where nobody could see it.
+**2026-09-15.** Two complaints, one surface. Approval requests raised while the dashboard was collapsed to the orb never showed up: the orb fired a cue and nothing else, and the Approve/Deny controls existed only in the full cockpit. And Claude Code, running in the cockpit's own terminal tab outside `bypassPermissions`, was not connected to the approval queue at all — its permission dialog sat behind a collapsed window where nobody could see it.
 
-**What was built.** The orb's dock now carries the question itself: an amber
-card with Approve, Deny and a message box, queued so a second question does not
-overwrite the first, and it stays up until the queue says the row is resolved,
-so a failed POST leaves the question on screen rather than losing it. The card
-is taller than the closed window's 100px strip, so the page reports the height
-it needs to the window as `{dock: px}` and `grow_dock` resizes the closed
-window up to 340px of dock. A raised approval also fires a toast, because a cue
-alone is not something the owner notices.
+**What was built.** The orb's dock now carries the question itself: an amber card with Approve, Deny and a message box, queued so a second question does not overwrite the first, and it stays up until the queue says the row is resolved, so a failed POST leaves the question on screen rather than losing it. The card is taller than the closed window's 100px strip, so the page reports the height it needs to the window as `{dock: px}` and `grow_dock` resizes the closed window up to 340px of dock. A raised approval also fires a toast, because a cue alone is not something the owner notices.
 
-Claude Code reaches the same queue through a `PermissionRequest` hook
-(`machine/policy/claude_permission_hook.py`), installed with `--settings` on the
-cockpit's `claude` terminal only, never in `~/.claude/settings.json`. The hook
-posts the prompt to `/v1/approvals` as the `claude-code` principal, polls, and
-answers the dialog with the owner's decision; a denial carries the owner's
-typed message back to the model verbatim, which is the answer that is neither
-yes nor a dead end.
+Claude Code reaches the same queue through a `PermissionRequest` hook (`machine/policy/claude_permission_hook.py`), installed with `--settings` on the cockpit's `claude` terminal only, never in `~/.claude/settings.json`. The hook posts the prompt to `/v1/approvals` as the `claude-code` principal, polls, and answers the dialog with the owner's decision; a denial carries the owner's typed message back to the model verbatim, which is the answer that is neither yes nor a dead end.
 
-**Relay only, not a second judge.** The engine does not decide these rows. A
-relayed prompt (`action_type` `agent_permission_prompt`) may be answered only by
-the owner: the principal that raised it is refused with 403, and `{"always":
-true}` is refused with 422, because a coding agent's own permission rules are
-its own and a relay is answered once. The `claude-code` token is the one secret
-a coding agent's tool calls can read off disk, which is exactly why its rights
-are relay and withdraw and nothing else.
+**Relay only, not a second judge.** The engine does not decide these rows. A relayed prompt (`action_type` `agent_permission_prompt`) may be answered only by the owner: the principal that raised it is refused with 403, and `{"always": true}` is refused with 422, because a coding agent's own permission rules are its own and a relay is answered once. The `claude-code` token is the one secret a coding agent's tool calls can read off disk, which is exactly why its rights are relay and withdraw and nothing else.
 
-**Alternatives:** (a) relay only, as built; (b) have HAI OS judge Claude Code's
-prompts against its own policy tiers, which would put two gates in series and
-make the owner answer the same question twice; (c) install the hook globally,
-which would park every Claude Code session on this box — including ones with no
-surface running — behind a queue nobody is watching.
+**Alternatives:** (a) relay only, as built; (b) have HAI OS judge Claude Code's prompts against its own policy tiers, which would put two gates in series and make the owner answer the same question twice; (c) install the hook globally, which would park every Claude Code session on this box — including ones with no surface running — behind a queue nobody is watching.
 
-**Who:** the owner, answered before the work started: relay only, cockpit tab
-only.
+**Who:** the owner, answered before the work started: relay only, cockpit tab only.
 
-**Facts established against the real binary** (Claude Code 2.1.272), not from
-docs: the hook runs concurrently with the terminal dialog; whichever answers
-first wins, and a hook decision closes the dialog while a terminal answer kills
-the hook (which is why the hook withdraws its row on SIGTERM — no longer true on 2.1.274, see D.38); it never fires
-under `bypassPermissions`; printing no decision leaves the normal dialog in
-charge, which is what every failure path in the hook does.
+**Facts established against the real binary** (Claude Code 2.1.272), not from docs: the hook runs concurrently with the terminal dialog; whichever answers first wins, and a hook decision closes the dialog while a terminal answer kills the hook (which is why the hook withdraws its row on SIGTERM — no longer true on 2.1.274, see D.38); it never fires under `bypassPermissions`; printing no decision leaves the normal dialog in charge, which is what every failure path in the hook does.
 
-**Still the owner's call:** minting `~/.config/hai/tokens/claude-code` and
-restarting `hai-gateway.service`. `read_tokens` runs at startup, so the new
-principal does not authenticate until that restart, and the restart takes a live
-service down.
+**Still the owner's call:** minting `~/.config/hai/tokens/claude-code` and restarting `hai-gateway.service`. `read_tokens` runs at startup, so the new principal does not authenticate until that restart, and the restart takes a live service down.
 
-**Answered the same day, after the first pass shipped: the popup carries the
-answer too.** The dock card still needs him to look at the orb and click it,
-which is not what "without going into the interface" means when he is inside
-another window. The window now draws the question in a popup of its own beside
-the orb — Approve, Deny, and a message box whose Enter denies with his own words
-— and hands the answer back through the page, so the popup holds no token and
-the answer's shape stays in one file. It takes no focus when it appears
-(`set_focus_on_map(False)`), because it arrives while he is typing somewhere
-else. A keyboard shortcut and a `hai approve` command were the alternatives; the
-popup was chosen because it also says what is being asked, which a blind key
-cannot.
+**Answered the same day, after the first pass shipped: the popup carries the answer too.** The dock card still needs him to look at the orb and click it, which is not what "without going into the interface" means when he is inside another window. The window now draws the question in a popup of its own beside the orb — Approve, Deny, and a message box whose Enter denies with his own words — and hands the answer back through the page, so the popup holds no token and the answer's shape stays in one file. It takes no focus when it appears (`set_focus_on_map(False)`), because it arrives while he is typing somewhere else. A keyboard shortcut and a `hai approve` command were the alternatives; the popup was chosen because it also says what is being asked, which a blind key cannot.
 
-**Same day again, after he used it: one stack, not three windows.** The first
-pass drew a question three times — a card in the dock under the orb, a popup of
-its own, and a toast announcing it — and each lived on its own spot, so two
-notifications arriving together replaced each other and a toast could cover a
-question. There is now one window beside the orb holding a stack of cards, a
-question always above the toasts: notifications pile up, toasts leave on their
-own, a question stays until it is answered anywhere, and the dock draws none of
-it. It is still a window of its own rather than part of the orb's — a
-transparent strip inside the orb's window would swallow every click meant for
-the desktop under it — but it is anchored to the orb rather than to the screen,
-so dragging the orb carries whatever is waiting beside it
-(`on_configure` → `restack`).
+**Same day again, after he used it: one stack, not three windows.** The first pass drew a question three times — a card in the dock under the orb, a popup of its own, and a toast announcing it — and each lived on its own spot, so two notifications arriving together replaced each other and a toast could cover a question. There is now one window beside the orb holding a stack of cards, a question always above the toasts: notifications pile up, toasts leave on their own, a question stays until it is answered anywhere, and the dock draws none of it. It is still a window of its own rather than part of the orb's — a transparent strip inside the orb's window would swallow every click meant for the desktop under it — but it is anchored to the orb rather than to the screen, so dragging the orb carries whatever is waiting beside it (`on_configure` → `restack`).
 
-**Who:** the owner, having run it: only the notification on the left, they pile
-up, the question reuses it and stays until answered, the orange dock card goes.
+**Who:** the owner, having run it: only the notification on the left, they pile up, the question reuses it and stays until answered, the orange dock card goes.
 
-**Same day, a question is not a permission.** Claude Code routes
-`AskUserQuestion` and `ExitPlanMode` through the same `PermissionRequest` hook,
-so a question it asked him arrived on the orb as Approve/Deny — and Approve
-would have closed a dialog whose real answer is one of several options, free
-text, or a plan read end to end. Those two tools now park no row: the hook
-sends one desktop notification carrying the question and "answer it in the
-claude terminal", prints no decision, and the dialog stays where it is. The
-notification is a toast, so it leaves on its own; the dialog is what waits.
-Changing that means `machine/policy/claude_permission_hook.py`
-(`TERMINAL_ONLY`), and a notification that opens the cockpit on that tab would
-be `hai-surface/window/hai_window.py`.
+**Same day, a question is not a permission.** Claude Code routes `AskUserQuestion` and `ExitPlanMode` through the same `PermissionRequest` hook, so a question it asked him arrived on the orb as Approve/Deny — and Approve would have closed a dialog whose real answer is one of several options, free text, or a plan read end to end. Those two tools now park no row: the hook sends one desktop notification carrying the question and "answer it in the claude terminal", prints no decision, and the dialog stays where it is. The notification is a toast, so it leaves on its own; the dialog is what waits. Changing that means `machine/policy/claude_permission_hook.py` (`TERMINAL_ONLY`), and a notification that opens the cockpit on that tab would be `hai-surface/window/hai_window.py`.
 
-**Who:** the owner: the question should send him to the terminal, because yes/no
-cannot answer it and it usually takes a seat-on read.
+**Who:** the owner: the question should send him to the terminal, because yes/no cannot answer it and it usually takes a seat-on read.
 
-**Same day, the notification is the way back.** Being told to answer in the
-claude terminal is only useful if that terminal is one click away, so any
-notification sent from inside a cockpit terminal now opens that terminal when
-clicked. The surface's notification daemon asks the bus for the sender's pid and
-walks its parents until one is a tmux pane of a cockpit session
-(`hai-surface/src/hai_surface/dbus_daemon.py`), which catches a hook's
-`notify-send` as well as the program in the pane; the session name rides the
-event as `terminal`. It is read off the process tree and never off the
-notification's own text, so nothing can address a click at a terminal it did not
-come from. The card beside the orb opens the cockpit at `?terminal=<session>`,
-and `cockpit/terminal.js` brings the mode carrying the terminal panel forward
-and selects that tab; the activity stream's notice row uses the same entry
-point.
+**Same day, the notification is the way back.** Being told to answer in the claude terminal is only useful if that terminal is one click away, so any notification sent from inside a cockpit terminal now opens that terminal when clicked. The surface's notification daemon asks the bus for the sender's pid and walks its parents until one is a tmux pane of a cockpit session (`hai-surface/src/hai_surface/dbus_daemon.py`), which catches a hook's `notify-send` as well as the program in the pane; the session name rides the event as `terminal`. It is read off the process tree and never off the notification's own text, so nothing can address a click at a terminal it did not come from. The card beside the orb opens the cockpit at `?terminal=<session>`, and `cockpit/terminal.js` brings the mode carrying the terminal panel forward and selects that tab; the activity stream's notice row uses the same entry point.
 
-Three things this deliberately leaves out. An approval card carries no terminal,
-so a parked permission still has to be answered on the orb. The `monitor` route
-used on Omarchy sees no sender pid, so a notification watched on the bus is
-never tagged. And the toast still leaves after six seconds, so the way back
-leaves with it; a notification centre is the next rung, not this one.
+Three things this deliberately leaves out. An approval card carries no terminal, so a parked permission still has to be answered on the orb. The `monitor` route used on Omarchy sees no sender pid, so a notification watched on the bus is never tagged. And the toast still leaves after six seconds, so the way back leaves with it; a notification centre is the next rung, not this one.
 
-**Who:** the owner: clicking any notification that came from a terminal in this
-app should take him to that terminal.
+**Who:** the owner: clicking any notification that came from a terminal in this app should take him to that terminal.
 
 ## D.24 — A coding goal is planned, split into tasks and run on the tier each task needs
 
-**2026-09-15.** `background/coder.py` gained `orchestrate`: a planner reads the
-repository and splits a goal into at most eight tasks, naming a tier for each out
-of `background/tiers.toml`. Every task runs in a fresh agent of its tier, then a
-mechanical check (the repository's own test command) and a read-only judge
-decide whether it stays. An accepted task is its own commit; a rejected attempt
-is reset away and retried, once on the same tier with the judge's reason and then
-on each tier above it on the ladder (`local → haiku → sonnet → opus`). A
-clean-up agent reviews the whole change at the end, and is undone whole if it
-breaks the check. What crosses a task boundary is the task's own short report,
-never context. That is the same principle as `run_levels`, one scale up, and the
-answer to "compaction at the right moment": the boundary is where context is
-dropped, so nothing needs compacting.
+**2026-09-15.** `background/coder.py` gained `orchestrate`: a planner reads the repository and splits a goal into at most eight tasks, naming a tier for each out of `background/tiers.toml`. Every task runs in a fresh agent of its tier, then a mechanical check (the repository's own test command) and a read-only judge decide whether it stays. An accepted task is its own commit; a rejected attempt is reset away and retried, once on the same tier with the judge's reason and then on each tier above it on the ladder (`local → haiku → sonnet → opus`). A clean-up agent reviews the whole change at the end, and is undone whole if it breaks the check. What crosses a task boundary is the task's own short report, never context. That is the same principle as `run_levels`, one scale up, and the answer to "compaction at the right moment": the boundary is where context is dropped, so nothing needs compacting.
 
-**Tiers, and why a plan names one instead of a model.** A tier is a runner and a
-model: `omp` through hai-context and the HAI hook, or Claude Code headless on the
-owner's subscription. Swapping what "sonnet" means, or adding a 30B open model,
-is an edit to `tiers.toml` and nothing else, and the benchmark takes `--tiers` so
-two catalogues can be compared on the same task.
+**Tiers, and why a plan names one instead of a model.** A tier is a runner and a model: `omp` through hai-context and the HAI hook, or Claude Code headless on the owner's subscription. Swapping what "sonnet" means, or adding a 30B open model, is an edit to `tiers.toml` and nothing else, and the benchmark takes `--tiers` so two catalogues can be compared on the same task.
 
-**Subscription first, and what was blocked.** The `claude` tiers run on the
-subscription (`apiKeySource: none` in every run's init row), and the child's
-environment carries no variable named like a credential, so a stray
-`ANTHROPIC_API_KEY` can never move a run onto paid API billing. A paid OpenRouter
-tier through hai-context's metered cloud lane was the intended fallback and is
-listed blocked (`openrouter-coder`): `escalate()` in
-`hai-context/src/hai_context/app.py` forwards `{role, content}` only, drops tools
-and does not stream, so an agent's tool loop cannot pass through it. Opening it
-means giving the cloud lane tool calls and streaming, which changes what the
-egress fence inspects. That is the owner's call.
+**Subscription first, and what was blocked.** The `claude` tiers run on the subscription (`apiKeySource: none` in every run's init row), and the child's environment carries no variable named like a credential, so a stray `ANTHROPIC_API_KEY` can never move a run onto paid API billing. A paid OpenRouter tier through hai-context's metered cloud lane was the intended fallback and is listed blocked (`openrouter-coder`): `escalate()` in `hai-context/src/hai_context/app.py` forwards `{role, content}` only, drops tools and does not stream, so an agent's tool loop cannot pass through it. Opening it means giving the cloud lane tool calls and streaming, which changes what the egress fence inspects. That is the owner's call.
 
-**A `claude` tier is not behind the HAI hook.** What holds it instead, each
-measured on a real run (Claude Code 2.1.272):
+**A `claude` tier is not behind the HAI hook.** What holds it instead, each measured on a real run (Claude Code 2.1.272):
 
-- a tool whitelist (`Read,Edit,Write,Bash,Grep,Glob`; `Read,Grep,Glob` for the
-  planner and judge);
-- `--setting-sources project`, `--strict-mcp-config`, hooks off, and every
-  installed plugin switched off by name;
-- `permissions.blockReadsOutsideWorkingDirectories`, which masks reads outside
-  the repository for the file tools and for Bash (the token store read back as
-  blocked);
-- `sandbox.credentials.envVars` deny for credential names, because the Bash tool
-  snapshots the owner's login shell, which sources
-  `~/.config/hai/context7.env`, and a probe run printed `CONTEXT7_API_KEY`
-  before this was added;
+- a tool whitelist (`Read,Edit,Write,Bash,Grep,Glob`; `Read,Grep,Glob` for the planner and judge);
+- `--setting-sources project`, `--strict-mcp-config`, hooks off, and every installed plugin switched off by name;
+- `permissions.blockReadsOutsideWorkingDirectories`, which masks reads outside the repository for the file tools and for Bash (the token store read back as blocked);
+- `sandbox.credentials.envVars` deny for credential names, because the Bash tool snapshots the owner's login shell, which sources `~/.config/hai/context7.env`, and a probe run printed `CONTEXT7_API_KEY` before this was added;
 - `allowUnsandboxedCommands: false` and `failIfUnavailable: true`.
 
-The repository's code goes to Anthropic on these tiers. A deny list of secret
-paths remains as a second layer (`SECRET_PATHS`, with a `ponytail:` note).
+The repository's code goes to Anthropic on these tiers. A deny list of secret paths remains as a second layer (`SECRET_PATHS`, with a `ponytail:` note).
 
-**The benchmark.** `machine/evals/orchestra.py` runs arms on copies of
-`machine/evals/fixtures/ledger` (a small CLI, with `TASK.md` asking for exact
-decimals, filters, budgets and a monthly report) and grades each result against
-`fixtures/ledger_hidden/check_acceptance.py`, which no agent sees. The untouched
-fixture scores 9/21, and the reference solution scores 21/21; `--selfcheck`
-proves both before any score is believed.
+**The benchmark.** `machine/evals/orchestra.py` runs arms on copies of `machine/evals/fixtures/ledger` (a small CLI, with `TASK.md` asking for exact decimals, filters, budgets and a monthly report) and grades each result against `fixtures/ledger_hidden/check_acceptance.py`, which no agent sees. The untouched fixture scores 9/21, and the reference solution scores 21/21; `--selfcheck` proves both before any score is believed.
 
-**Alternatives.** Compaction tuned inside one long session was rejected: omp
-already compacts, and the failing local runs died of degenerate output that
-compaction did not rescue. Research as an MCP server was not needed for this. A
-research step that belongs in a plan calls hai-research, which already bounds
-context per source.
+**Alternatives.** Compaction tuned inside one long session was rejected: omp already compacts, and the failing local runs died of degenerate output that compaction did not rescue. Research as an MCP server was not needed for this. A research step that belongs in a plan calls hai-research, which already bounds context per source.
 
-**Who:** the owner chose to extend `coder.py`, subscription before paid, a
-catalogue wider than local and opus, and a fixture with hidden tests measured
-across arms.
+**Who:** the owner chose to extend `coder.py`, subscription before paid, a catalogue wider than local and opus, and a fixture with hidden tests measured across arms.
 
 ## D.25 — The composition ships the coding agent's configuration, and the memoryfield joins it rather than replacing anything
 
-**2026-09-16.** Closes **B.19**, and the answer is neither of the two options it
-posed. The memoryfield does not replace Claude Code's per-project memory notes.
-It becomes the third thing an agent working *on this composition* is handed,
-beside anneal and the instruction files, and that handing-over is checked in
-rather than configured per box.
+**2026-09-16.** Closes **B.19**, and the answer is neither of the two options it posed. The memoryfield does not replace Claude Code's per-project memory notes. It becomes the third thing an agent working _on this composition_ is handed, beside anneal and the instruction files, and that handing-over is checked in rather than configured per box.
 
 Three changes carry it.
 
-**One MCP server, declared by the repo.** `.mcp.json` at the root declares
-`hai-memory`, so any agent started here is offered `memory_search`,
-`memory_read` and `memory_write` without anyone running `claude mcp add`. It had
-been registered at user scope on this box only, in `~/.claude.json`, which
-crosses neither Syncthing nor a fresh clone. Both paths in the file — the entry
-point and the pages root — are `${VAR:-default}`, so another machine overrides
-by exporting rather than by editing a tracked file. The default is absolute on
-purpose: a relative command is resolved against the session's working directory,
-not the project root, so one written relative connects from the root and fails
-from every subdirectory. `machine/system/test_agent_config.py` is the check.
+**One MCP server, declared by the repo.** `.mcp.json` at the root declares `hai-memory`, so any agent started here is offered `memory_search`, `memory_read` and `memory_write` without anyone running `claude mcp add`. It had been registered at user scope on this box only, in `~/.claude.json`, which crosses neither Syncthing nor a fresh clone. Both paths in the file — the entry point and the pages root — are `${VAR:-default}`, so another machine overrides by exporting rather than by editing a tracked file. The default is absolute on purpose: a relative command is resolved against the session's working directory, not the project root, so one written relative connects from the root and fails from every subdirectory. `machine/system/test_agent_config.py` is the check.
 
-**Instructions split by area.** The root `CLAUDE.md` had grown to 88 bullets, 15
-KB loaded into every session including ones that never open the file the bullet
-is about. It is now 53 lines of what is true everywhere, and each area carries
-its own — `hai-surface`, `hai-context`, `hai-voice`, `hai-research`, `machine`,
-`background` — which Claude Code loads only when it reads a file there. No
-bullet was dropped; every one was moved or reworded into the file for its area.
-The cockpit and terminal rules alone were two thirds of the old root file.
+**Instructions split by area.** The root `CLAUDE.md` had grown to 88 bullets, 15 KB loaded into every session including ones that never open the file the bullet is about. It is now 53 lines of what is true everywhere, and each area carries its own — `hai-surface`, `hai-context`, `hai-voice`, `hai-research`, `machine`, `background` — which Claude Code loads only when it reads a file there. No bullet was dropped; every one was moved or reworded into the file for its area. The cockpit and terminal rules alone were two thirds of the old root file.
 
-**A how-to for a cold arrival.** `docs/how-to/work-on-hai-os-with-a-coding-agent.md`
-covers what to approve, what to export, `hai-memory seed` on a box whose pages
-directory is empty, and which of the three destinations — an instruction file,
-a page, this file — a thing you just learned belongs in.
+**A how-to for a cold arrival.** `docs/how-to/work-on-hai-os-with-a-coding-agent.md` covers what to approve, what to export, `hai-memory seed` on a box whose pages directory is empty, and which of the three destinations — an instruction file, a page, this file — a thing you just learned belongs in.
 
-**What this leaves alone.** The owner's own memory notes under
-`~/.claude/projects/*/memory/` stay where they are and keep loading themselves;
-nothing is migrated. anneal keeps continuity. `~/.claude/CLAUDE.md` keeps the
-standing instructions that are true regardless of which repo is open. The
-memoryfield was per-box and unsynced, called a property rather than a problem
-here: a new box ran `hai-memory seed` and got pages describing *that* box. D.35
-reversed that on 2026-09-18 — the pages cross and each one names the box that
-wrote it, which answers the same need without keeping the pages apart.
+**What this leaves alone.** The owner's own memory notes under `~/.claude/projects/*/memory/` stay where they are and keep loading themselves; nothing is migrated. anneal keeps continuity. `~/.claude/CLAUDE.md` keeps the standing instructions that are true regardless of which repo is open. The memoryfield was per-box and unsynced, called a property rather than a problem here: a new box ran `hai-memory seed` and got pages describing _that_ box. D.35 reversed that on 2026-09-18 — the pages cross and each one names the box that wrote it, which answers the same need without keeping the pages apart.
 
-**Who:** the owner: a Claude configuration specific to this composition,
-shipped with it for others as well, using anneal as it is meant to be used and
-offering the memoryfield alongside a project context that is no longer noise.
-
+**Who:** the owner: a Claude configuration specific to this composition, shipped with it for others as well, using anneal as it is meant to be used and offering the memoryfield alongside a project context that is no longer noise.
 
 ## D.26 — An agent reaches OpenRouter by calling it directly, not through the metered lane
 
-**Date:** 2026-09-16 · **Files:** `background/tiers.toml`, `background/coder.py`,
-`~/.omp/profiles/hai/agent/models.yml`
+**Date:** 2026-09-16 · **Files:** `background/tiers.toml`, `background/coder.py`, `~/.omp/profiles/hai/agent/models.yml`
 
-D.24 shipped the `openrouter-coder` tier blocked, and the reason it gave was
-wrong in scope. `escalate()` cannot carry an agent — it ignores the caller's
-body, rebuilds the messages from the provenance-filtered scroll, sends no tools
-and does not stream — but that describes hai-context's *metered* lane, not
-OpenRouter. omp reaches any OpenAI-compatible provider named in its profile, and
-`machine/bench/candidate.py` has pointed aider straight at OpenRouter since the
-bench was written. Nothing was ever in the way.
+D.24 shipped the `openrouter-coder` tier blocked, and the reason it gave was wrong in scope. `escalate()` cannot carry an agent — it ignores the caller's body, rebuilds the messages from the provenance-filtered scroll, sends no tools and does not stream — but that describes hai-context's _metered_ lane, not OpenRouter. omp reaches any OpenAI-compatible provider named in its profile, and `machine/bench/candidate.py` has pointed aider straight at OpenRouter since the bench was written. Nothing was ever in the way.
 
-**What ships.** The `hai` omp profile gains an `openrouter` provider whose
-`apiKey` names `OPENROUTER_API_KEY`, and `openrouter-coder` becomes an ordinary
-`runner = "omp"` tier on `openrouter/qwen/qwen3-coder`. The `"openrouter"`
-runner value is gone: it named a runner nothing implemented.
+**What ships.** The `hai` omp profile gains an `openrouter` provider whose `apiKey` names `OPENROUTER_API_KEY`, and `openrouter-coder` becomes an ordinary `runner = "omp"` tier on `openrouter/qwen/qwen3-coder`. The `"openrouter"` runner value is gone: it named a runner nothing implemented.
 
-**What it costs.** Such a call leaves the box without hai-context's ledger, its
-budget caps, its secret redaction or its egress descriptor — exactly the
-exemption the `claude` tiers already have, where Claude Code's own sandbox
-stands in for the policy hook. So the tier is not on the ladder: nothing climbs
-onto the owner's OpenRouter credit by itself, a plan has to name it. `run_tier`
-refuses an off-box provider whose key is absent rather than letting omp fail on
-the first token.
+**What it costs.** Such a call leaves the box without hai-context's ledger, its budget caps, its secret redaction or its egress descriptor — exactly the exemption the `claude` tiers already have, where Claude Code's own sandbox stands in for the policy hook. So the tier is not on the ladder: nothing climbs onto the owner's OpenRouter credit by itself, a plan has to name it. `run_tier` refuses an off-box provider whose key is absent rather than letting omp fail on the first token.
 
-**Unverified.** No live call has been made. The account requires zero data
-retention, so `qwen/qwen3-coder` must be checked against
-`/api/v1/endpoints/zdr` before the slug is trusted; the free Gemma route 404'd
-on that setting on 2026-09-15. The first live run is the owner's.
+**Unverified.** No live call has been made. The account requires zero data retention, so `qwen/qwen3-coder` must be checked against `/api/v1/endpoints/zdr` before the slug is trusted; the free Gemma route 404'd on that setting on 2026-09-15. The first live run is the owner's.
 
-**The metered path, if it is wanted later.** A pass-through route beside
-`proxy()` that forwards the caller's own body — tools included — to
-`config.cloud`, picking the upstream by model name and metering from the usage
-in the stream. That is a new route, not a change to `escalate()`, whose
-scroll-assembly is the point of it.
+**The metered path, if it is wanted later.** A pass-through route beside `proxy()` that forwards the caller's own body — tools included — to `config.cloud`, picking the upstream by model name and metering from the usage in the stream. That is a new route, not a change to `escalate()`, whose scroll-assembly is the point of it.
 
-**Who:** the owner asked why OpenRouter could not be called at all, which the
-recorded blocker did not actually answer.
-
+**Who:** the owner asked why OpenRouter could not be called at all, which the recorded blocker did not actually answer.
 
 ## D.27 — What a box publishes is a reading, and the owner's day is the sum of them
 
-**2026-09-16.** The question "how much of my day, and how many of my tokens" was
-being answered per machine, because every store that could answer it is per
-machine: ActivityWatch, `traces.db`, hai-context's `cloud_calls` ledger, the nine
-SQLite files in `~/.openjarvis`. `observe.py` now publishes this box's whole
-snapshot to `.hai-shared/boxes/<hostname>.json` and sums every box's file into a
-`boxes` section on the local snapshot — hours, tokens, calls and cloud cost, with
-the per-app minutes merged. The cockpit's activity and spend tiles lead with that
-total and name the split.
+**2026-09-16.** The question "how much of my day, and how many of my tokens" was being answered per machine, because every store that could answer it is per machine: ActivityWatch, `traces.db`, hai-context's `cloud_calls` ledger, the nine SQLite files in `~/.openjarvis`. `observe.py` now publishes this box's whole snapshot to `.hai-shared/boxes/<hostname>.json` and sums every box's file into a `boxes` section on the local snapshot — hours, tokens, calls and cloud cost, with the per-app minutes merged. The cockpit's activity and spend tiles lead with that total and name the split.
 
-**Why nothing is merged, and no database crosses.** Syncthing cannot merge a live
-SQLite file: whatever sits in its `-wal` is lost or paired with the wrong half,
-which is the standing `~/.levain/.levain/memory.db` problem and the reason
-`~/.openjarvis` syncs `config.toml` and nothing else. So the stores stay where
-they are and what travels is a reading, not a store. The rule that makes the
-shared directory safe is that **every file under it is written by exactly one
-box** — its own hostname — so two writers never touch one file and there is
-nothing to conflict over. The same rule already governs `.hai-shared/terminals/`
-(D.26).
+**Why nothing is merged, and no database crosses.** Syncthing cannot merge a live SQLite file: whatever sits in its `-wal` is lost or paired with the wrong half, which is the standing `~/.levain/.levain/memory.db` problem and the reason `~/.openjarvis` syncs `config.toml` and nothing else. So the stores stay where they are and what travels is a reading, not a store. The rule that makes the shared directory safe is that **every file under it is written by exactly one box** — its own hostname — so two writers never touch one file and there is nothing to conflict over. The same rule already governs `.hai-shared/terminals/` (D.26).
 
-**A published file carries no total.** Each box publishes what it measured; the
-sum is each reader's own arithmetic over all of them. A box that published its
-own total would have that total totalled again by the next reader.
+**A published file carries no total.** Each box publishes what it measured; the sum is each reader's own arithmetic over all of them. A box that published its own total would have that total totalled again by the next reader.
 
-**Stale is named, never added.** A day-scoped number is summed only for a box
-whose snapshot says today. The other box reports `context` whether it ran an hour
-ago or in January, and adding January's tokens to today's would read as spend
-that did not happen; a stale box is listed with the day it last reported.
+**Stale is named, never added.** A day-scoped number is summed only for a box whose snapshot says today. The other box reports `context` whether it ran an hour ago or in January, and adding January's tokens to today's would read as spend that did not happen; a stale box is listed with the day it last reported.
 
-**What this does not fix.** The memoryfield's pages and omp's session transcripts
-are still per-box: they are files, not live databases, so they could cross, but
-one of them was decided per-box on purpose (D.25: a page describes the box it was
-seeded on) and the other lives under `~/.omp`, which also holds omp's credential
-vault and cannot be synced whole. Both are the owner's call, not this entry's.
-`knowledge.db` and the engine's document store are content he may well want on
-both boxes; crossing them needs an export-and-upsert lane keyed on their `id`
-columns, which is a build, not a setting.
+**What this does not fix.** The memoryfield's pages and omp's session transcripts are still per-box: they are files, not live databases, so they could cross, but one of them was decided per-box on purpose (D.25: a page describes the box it was seeded on) and the other lives under `~/.omp`, which also holds omp's credential vault and cannot be synced whole. Both are the owner's call, not this entry's. `knowledge.db` and the engine's document store are content he may well want on both boxes; crossing them needs an export-and-upsert lane keyed on their `id` columns, which is a build, not a setting.
 
 **Who:** the owner: his day and his AI spend, counted once across both machines.
 
 ## D.28 — The rulebook is a section of the constitution, and the face is its handle
 
-**2026-09-16.** The rules HAI OS is built under were written in the owner's
-vault (`Work/Plans/HAI OS/Hai OS RULEBOOK.md`, nine lines, `#important`) and
-were known to nobody inside the machine. Compared line by line against
-`machine/alignment/proposals/SOUL.md`, eight of the nine were absent and the
-ninth only half-present ("never silently assume", without the "don't rebuild
-what exists" half). The constitution that is the top of every prompt this box
-builds did not carry the rules the box is built under.
+**2026-09-16.** The rules HAI OS is built under were written in the owner's vault (`Work/Plans/HAI OS/Hai OS RULEBOOK.md`, nine lines, `#important`) and were known to nobody inside the machine. Compared line by line against `machine/alignment/proposals/SOUL.md`, eight of the nine were absent and the ninth only half-present ("never silently assume", without the "don't rebuild what exists" half). The constitution that is the top of every prompt this box builds did not carry the rules the box is built under.
 
-**Where it lands.** Verbatim, as `## The owner's rulebook` in SOUL.md, directly
-under the priorities list — priority 2 is "the owner's direction … as written,
-in the owner's own words", and this is that section's content rather than a new
-kind of file. The engine offers exactly three prompt-file slots (`soul_path`,
-`memory_path`, `user_path`) and nothing else it builds reads a fourth, so a
-`RULEBOOK.md` beside SOUL would have reached no prompt at all. It is not
-seeded: `seed.py` quotes `~/.claude/CLAUDE.md` with `source:line` citations
-because those are rules the owner wrote for a different audience; the rulebook
-was written for this machine and goes in whole.
+**Where it lands.** Verbatim, as `## The owner's rulebook` in SOUL.md, directly under the priorities list — priority 2 is "the owner's direction … as written, in the owner's own words", and this is that section's content rather than a new kind of file. The engine offers exactly three prompt-file slots (`soul_path`, `memory_path`, `user_path`) and nothing else it builds reads a fourth, so a `RULEBOOK.md` beside SOUL would have reached no prompt at all. It is not seeded: `seed.py` quotes `~/.claude/CLAUDE.md` with `source:line` citations because those are rules the owner wrote for a different audience; the rulebook was written for this machine and goes in whole.
 
-**Two copies, one writer.** The owner also reads the rulebook on his phone,
-which Obsidian Sync carries and Syncthing does not, so deleting the vault note
-would have cost him the only copy he can read away from the desk. Clicking the
-face in the cockpit opens SOUL.md editable (`hai-surface`'s `soul.py`, a
-`{type:"soul"}` route beside the existing vault-note read), and a save writes
-the file and mirrors the rulebook section back over the vault note,
-byte-identical. A read reports the drift an Obsidian edit leaves behind rather
-than hiding it — the mirror is one-way, so the page says so instead of quietly
-winning.
+**Two copies, one writer.** The owner also reads the rulebook on his phone, which Obsidian Sync carries and Syncthing does not, so deleting the vault note would have cost him the only copy he can read away from the desk. Clicking the face in the cockpit opens SOUL.md editable (`hai-surface`'s `soul.py`, a `{type:"soul"}` route beside the existing vault-note read), and a save writes the file and mirrors the rulebook section back over the vault note, byte-identical. A read reports the drift an Obsidian edit leaves behind rather than hiding it — the mirror is one-way, so the page says so instead of quietly winning.
 
-**Two guards that are not politeness.** `[system_prompt] soul_max_chars` is
-12000 with `head_tail` truncation, so a longer save would have the middle cut
-out of the constitution on every turn with nothing downstream able to see it:
-the save is refused instead. And a save whose rulebook heading has been renamed
-is refused before anything reaches disk, rather than mirroring an empty file
-over the owner's rules.
+**Two guards that are not politeness.** `[system_prompt] soul_max_chars` is 12000 with `head_tail` truncation, so a longer save would have the middle cut out of the constitution on every turn with nothing downstream able to see it: the save is refused instead. And a save whose rulebook heading has been renamed is refused before anything reaches disk, rather than mirroring an empty file over the owner's rules.
 
-**What this does not do.** The constitution is now editable from a page, which
-is a real loosening: SOUL.md outranks everything else in a prompt and the
-cockpit's socket is the only thing in front of it. What keeps it reviewable is
-that the file is in the repo and on `main`, so every edit is a diff — the same
-argument that put `soul_path` on the repo copy in the first place.
+**What this does not do.** The constitution is now editable from a page, which is a real loosening: SOUL.md outranks everything else in a prompt and the cockpit's socket is the only thing in front of it. What keeps it reviewable is that the file is in the repo and on `main`, so every edit is a diff — the same argument that put `soul_path` on the repo copy in the first place.
 
-**Who:** the owner: the rules are his, and he wanted them where the box reads
-them without leaving his phone without a copy.
+**Who:** the owner: the rules are his, and he wanted them where the box reads them without leaving his phone without a copy.
 
 ## D.29 — Whether the box was ever installed is a question hai-os answers, and the cockpit only asks it
 
-**What it is.** The cockpit's header now carries a second strip under the
-impaired one. The impaired strip says what is broken right now; this says
-whether `machine/install/install.sh` ever finished on this box — and when it
-has not, it names each step that is short and offers a button that re-runs the
-installer.
+**What it is.** The cockpit's header now carries a second strip under the impaired one. The impaired strip says what is broken right now; this says whether `machine/install/install.sh` ever finished on this box — and when it has not, it names each step that is short and offers a button that re-runs the installer.
 
-**Where the check lives.** In `machine/install/setup_state.py`, beside the
-script it grades, not in the sidecar that displays it. The check is a
-restatement of the installer's own six steps — its `REPO_LIST`, its
-`PRINCIPALS`, the fourteen sections it greps an existing engine config for — and
-a restatement that drifts from the script turns the banner into a confident lie.
-Beside `install.sh` a test can read both (`test_setup_state.py` does, and fails
-on the drift); in `hai-surface` it could only have re-derived them. The sidecar
-spawns it and relays the JSON, the same door `research.py` opens onto
-hai-research's CLI, so hai-surface still installs and tests on a box with no
-hai-os checkout beside it.
+**Where the check lives.** In `machine/install/setup_state.py`, beside the script it grades, not in the sidecar that displays it. The check is a restatement of the installer's own six steps — its `REPO_LIST`, its `PRINCIPALS`, the fourteen sections it greps an existing engine config for — and a restatement that drifts from the script turns the banner into a confident lie. Beside `install.sh` a test can read both (`test_setup_state.py` does, and fails on the drift); in `hai-surface` it could only have re-derived them. The sidecar spawns it and relays the JSON, the same door `research.py` opens onto hai-research's CLI, so hai-surface still installs and tests on a box with no hai-os checkout beside it.
 
-**Why a terminal rather than a route.** The button starts `terminals.toml`'s
-`install` launcher, so the run happens where its output is read: step 4 asks for
-the cloud key on a tty, step 6 prints the doctor's whole board, and step 5
-refuses to edit an engine config that already exists — it prints the lines to
-add instead. A route that ran the installer headless would swallow all three,
-and the one thing the owner needs from an incomplete install is the text.
+**Why a terminal rather than a route.** The button starts `terminals.toml`'s `install` launcher, so the run happens where its output is read: step 4 asks for the cloud key on a tty, step 6 prints the doctor's whole board, and step 5 refuses to edit an engine config that already exists — it prints the lines to add instead. A route that ran the installer headless would swallow all three, and the one thing the owner needs from an incomplete install is the text.
 
-**What it does not claim.** The model backend is checked and never counted:
-`install.sh` does not spend its 2.9 GB, so a box with no GGUF is reported with
-`model-backend.sh` beside it rather than held open as unfinished. And nothing is
-probed — every check is a file on disk, so the banner answers the same with the
-whole composition down, which is the box it exists for.
+**What it does not claim.** The model backend is checked and never counted: `install.sh` does not spend its 2.9 GB, so a box with no GGUF is reported with `model-backend.sh` beside it rather than held open as unfinished. And nothing is probed — every check is a file on disk, so the banner answers the same with the whole composition down, which is the box it exists for.
 
-**Who:** the owner asked for it at the top of the dashboard, and moved the check
-to the machine side when the first cut put it in the sidecar.
+**Who:** the owner asked for it at the top of the dashboard, and moved the check to the machine side when the first cut put it in the sidecar.
 
 ## D.30 — A section names who reads it, and the lanes with no agent loop get one at last
 
-**2026-09-16.** D.28 put the owner's rulebook in the constitution. This entry is
-the shape that should have carried it: SOUL.md and USER.md were loaded whole, by
-one caller, and everything else on the box ran with nothing.
+**2026-09-16.** D.28 put the owner's rulebook in the constitution. This entry is the shape that should have carried it: SOUL.md and USER.md were loaded whole, by one caller, and everything else on the box ran with nothing.
 
-**Two absences, both written down as rules already.** SOUL's "Principal
-hierarchy" says an unknown sender is "answered from public knowledge only; no
-memory is loaded, no owner data leaves". `prompt/builder.py` gates only MEMORY
-behind `private_session`: a stranger therefore received "What you are running
-on" — the five memory tiers and the three tools that reach outside a reply —
-*and* the owner's entire user model, name and city and the people he works with.
-Meanwhile the callers that reach a model without the agent loop got no
-constitution at all: the coding judge (`background/plugin.py` sends one lone
-user message), the research synthesiser (its own local system prompt) and the
-cloud escalation lane. The judge grading an unattended coding run is the most
-decision-facing thing here, and it was grading with none of his rules in front
-of it.
+**Two absences, both written down as rules already.** SOUL's "Principal hierarchy" says an unknown sender is "answered from public knowledge only; no memory is loaded, no owner data leaves". `prompt/builder.py` gates only MEMORY behind `private_session`: a stranger therefore received "What you are running on" — the five memory tiers and the three tools that reach outside a reply — _and_ the owner's entire user model, name and city and the people he works with. Meanwhile the callers that reach a model without the agent loop got no constitution at all: the coding judge (`background/plugin.py` sends one lone user message), the research synthesiser (its own local system prompt) and the cloud escalation lane. The judge grading an unattended coding run is the most decision-facing thing here, and it was grading with none of his rules in front of it.
 
-**Audience is composed, not retrieved.** Every `##` section of both files now
-carries an `**Audience:**` line, and `machine/alignment/compose.py` writes one
-persona per audience into `~/.openjarvis/personas/<audience>/` — the engine's
-own `persona_name` seam, so this needs no change in the fork, which matters
-because nothing describing HAI OS belongs in the repo that can leave the
-machine. The vocabulary is `security.trust.TrustTier` (owner, trusted, unknown)
-plus `judge` and `synth`; five names, three of them already the system's.
+**Audience is composed, not retrieved.** Every `##` section of both files now carries an `**Audience:**` line, and `machine/alignment/compose.py` writes one persona per audience into `~/.openjarvis/personas/<audience>/` — the engine's own `persona_name` seam, so this needs no change in the fork, which matters because nothing describing HAI OS belongs in the repo that can leave the machine. The vocabulary is `security.trust.TrustTier` (owner, trusted, unknown) plus `judge` and `synth`; five names, three of them already the system's.
 
-This is deliberately *not* hai-context's `concepts.py`, which answers "is this
-block relevant to this request?" from evidence, nor `instructions.py`, which
-answers "how much detail does this model need?" from its size. Relevance being
-wrong costs a missed hint; audience being wrong leaks the owner's data to a
-stranger. So audience is decided once, when the file is written, and never
-re-guessed per request — while the detail tier stays per-request, and the two
-compose without either knowing about the other.
+This is deliberately _not_ hai-context's `concepts.py`, which answers "is this block relevant to this request?" from evidence, nor `instructions.py`, which answers "how much detail does this model need?" from its size. Relevance being wrong costs a missed hint; audience being wrong leaks the owner's data to a stranger. So audience is decided once, when the file is written, and never re-guessed per request — while the detail tier stays per-request, and the two compose without either knowing about the other.
 
-**The header is a claim, not a credential.** A lane names its audience with
-`x-hai-audience` and `hai-context/identity.py` prepends that audience's sections
-as a marked `identity` block. A request with no recognised token is composed for
-`unknown` whatever it asked for, and the audience name is checked against the
-allowlist before it is ever joined to a path. Injection is opt-in by header, so
-the agent loop — which already carries its persona from the builder — is
-untouched and is never handed a second one.
+**The header is a claim, not a credential.** A lane names its audience with `x-hai-audience` and `hai-context/identity.py` prepends that audience's sections as a marked `identity` block. A request with no recognised token is composed for `unknown` whatever it asked for, and the audience name is checked against the allowlist before it is ever joined to a path. Injection is opt-in by header, so the agent loop — which already carries its persona from the builder — is untouched and is never handed a second one.
 
-**A save that cannot be composed is refused.** The cockpit's editor runs
-`compose.py --check` on the candidate text before anything reaches disk. The
-alternative is worse than a refusal: an untagged section saves fine and leaves
-every persona directory stale at the previous edit, which is two disagreeing
-constitutions with nothing inside a turn able to see it.
+**A save that cannot be composed is refused.** The cockpit's editor runs `compose.py --check` on the candidate text before anything reaches disk. The alternative is worse than a refusal: an untagged section saves fine and leaves every persona directory stale at the previous edit, which is two disagreeing constitutions with nothing inside a turn able to see it.
 
-**What was left undone, and why it is the owner's call.** The cloud escalation
-lane still gets no constitution. It is different in kind from the other two:
-injecting there means sending SOUL and the rulebook to OpenRouter, past the
-provenance filter and secrets fence that exist precisely to decide what leaves
-this machine. That is an egress decision, not an implementation detail, and it
-is three lines at the `escalate()` call site whenever he wants it.
+**What was left undone, and why it is the owner's call.** The cloud escalation lane still gets no constitution. It is different in kind from the other two: injecting there means sending SOUL and the rulebook to OpenRouter, past the provenance filter and secrets fence that exist precisely to decide what leaves this machine. That is an egress decision, not an implementation detail, and it is three lines at the `escalate()` call site whenever he wants it.
 
-**Who:** the owner: he asked for sections loaded at the right level per agent
-rather than one file assumed to be general use.
+**Who:** the owner: he asked for sections loaded at the right level per agent rather than one file assumed to be general use.
 
 ## D.31 — The face opens what the box is governed by, not one file of it
 
 **Date:** 2026-09-16
 
-**What:** Clicking the avatar opens a library rather than the constitution
-alone. Two tabs — Instructions, which is what an agent here is handed, and
-Documentation, which is what a person goes looking for — over a fixed manifest
-in `hai-surface/src/hai_surface/library.py`: `SOUL.md` and `USER.md` under
-"This box runs on", the composition's `CLAUDE.md` files under "Coding agents
-run on", and `README.md`, `SYSTEM.md`, `RULES.md` and `DECISIONS.md` as the
-documentation.
+**What:** Clicking the avatar opens a library rather than the constitution alone. Two tabs — Instructions, which is what an agent here is handed, and Documentation, which is what a person goes looking for — over a fixed manifest in `hai-surface/src/hai_surface/library.py`: `SOUL.md` and `USER.md` under "This box runs on", the composition's `CLAUDE.md` files under "Coding agents run on", and `README.md`, `SYSTEM.md`, `RULES.md` and `DECISIONS.md` as the documentation.
 
-**Why:** `SOUL.md` is the top of every prompt this box builds, but it is not
-the whole of what governs the work here, and everything beside it was
-reachable only from a terminal. An index behind the face makes the whole set
-readable without one, and the tab split is the same split the owner reads them
-by.
+**Why:** `SOUL.md` is the top of every prompt this box builds, but it is not the whole of what governs the work here, and everything beside it was reachable only from a terminal. An index behind the face makes the whole set readable without one, and the tab split is the same split the owner reads them by.
 
-**The page never names a file.** The reader asks for an `id` and the path is
-looked up in the manifest. A page that can name its own path is a file-read
-primitive over the whole disk — the problem `notes.py` spends a containment
-check solving, and one a manifest simply does not have.
+**The page never names a file.** The reader asks for an `id` and the path is looked up in the manifest. A page that can name its own path is a file-read primitive over the whole disk — the problem `notes.py` spends a containment check solving, and one a manifest simply does not have.
 
-**Editable means "this box runs on it".** `SOUL.md` and `USER.md` are this
-composition's own identity, and are saved through the guard the face already
-had: refused over the prompt's cap (12000 and 3000 chars), `compose.py
---check`ed before anything reaches disk, and followed by a rewrite of the
-per-audience personas. A `CLAUDE.md` governs coding agents rather than this
-box and a document describes what was built; both render read-only here and
-are edited in the repo as a diff like any other code.
+**Editable means "this box runs on it".** `SOUL.md` and `USER.md` are this composition's own identity, and are saved through the guard the face already had: refused over the prompt's cap (12000 and 3000 chars), `compose.py --check`ed before anything reaches disk, and followed by a rewrite of the per-audience personas. A `CLAUDE.md` governs coding agents rather than this box and a document describes what was built; both render read-only here and are edited in the repo as a diff like any other code.
 
-**Who:** the owner: he asked for `USER.md` and the `CLAUDE.md` files to be
-reachable from the face too, with the documentation separated from the agent
-files by a tab.
+**Who:** the owner: he asked for `USER.md` and the `CLAUDE.md` files to be reachable from the face too, with the documentation separated from the agent files by a tab.
 
 ## D.32 — The trust dial sets three money caps per level, and the cockpit edits them
 
 **Date:** 2026-09-17
 
-**What:** `TrustBudget.per_tick_ceiling_usd` and `dream.toml`'s
-`cost_ceiling_usd` override are gone. Every dial position now presets three
-caps — per task, per day, per month:
+**What:** `TrustBudget.per_tick_ceiling_usd` and `dream.toml`'s `cost_ceiling_usd` override are gone. Every dial position now presets three caps — per task, per day, per month:
 
-| Dial | per task | per day | per month | daily tokens |
-| --- | --- | --- | --- | --- |
-| Observer | $0.05 | $0.25 | $2.00 | 20,000 |
-| Assistant | $0.25 | $2.00 | $20.00 | 150,000 |
-| Partner | $1.00 | $10.00 | $100.00 | 750,000 |
-| Experimental | $2.50 | $25.00 | $250.00 | no stop |
+| Dial         | per task | per day | per month | daily tokens |
+| ------------ | -------- | ------- | --------- | ------------ |
+| Observer     | $0.05    | $0.25   | $2.00     | 20,000       |
+| Assistant    | $0.25    | $2.00   | $20.00    | 150,000      |
+| Partner      | $1.00    | $10.00  | $100.00   | 750,000      |
+| Experimental | $2.50    | $25.00  | $250.00   | no stop      |
 
-The trust panel shows all three as editable boxes for the level that is lit,
-and typing over one writes `[operator.budget.<dial>].<field>` into `dream.toml`
-— per field, so the other two stay on the preset and follow it if the table
-ever changes. Emptying a box clears the override rather than writing today's
-preset into the file. `CostLedger` holds the dream tick to the per-day cap
-against the day's cloud spend, before the gates and again between every phase;
-`runner.py` applies the same cap to any job declaring the `soft-budget` gate.
+The trust panel shows all three as editable boxes for the level that is lit, and typing over one writes `[operator.budget.<dial>].<field>` into `dream.toml` — per field, so the other two stay on the preset and follow it if the table ever changes. Emptying a box clears the override rather than writing today's preset into the file. `CostLedger` holds the dream tick to the per-day cap against the day's cloud spend, before the gates and again between every phase; `runner.py` applies the same cap to any job declaring the `soft-budget` gate.
 
-**Why:** The owner could not say what the per-tick number did. A tick is not a
-boundary he can see — there is no way to know how many of them a night holds —
-so the one editable number on the trust panel did not answer the question he
-was actually asking, which is how much the box may spend while he is asleep.
-Per task, per day and per month are the periods he does reason about, and the
-level he picks is exactly the question "how much do I trust this box on its
-own", so the level is what presets them. The first cut of this decision deleted
-the control instead of re-expressing it, which took the answer away along with
-the confusing question.
+**Why:** The owner could not say what the per-tick number did. A tick is not a boundary he can see — there is no way to know how many of them a night holds — so the one editable number on the trust panel did not answer the question he was actually asking, which is how much the box may spend while he is asleep. Per task, per day and per month are the periods he does reason about, and the level he picks is exactly the question "how much do I trust this box on its own", so the level is what presets them. The first cut of this decision deleted the control instead of re-expressing it, which took the answer away along with the confusing question.
 
-**Experimental gets caps too.** That position exists to drop the daily *token*
-stop, which is about how long the box may think. Money is a separate question,
-and the answer there was never "unbounded" — it only looked that way because
-the per-tick ceiling was the sole spend gate standing at that position.
+**Experimental gets caps too.** That position exists to drop the daily _token_ stop, which is about how long the box may think. Money is a separate question, and the answer there was never "unbounded" — it only looked that way because the per-tick ceiling was the sole spend gate standing at that position.
 
-**One source of truth, live.** hai-context had its own caps from
-`HAI_CLOUD_*_USD`, read once at startup: the dial promised $25/day while the
-proxy refused past $5. It now merges `~/.config/hai/cloud-caps.json` over its
-configured numbers on every escalation, and hai-surface writes that file on
-every dial click and every cap edit — so the change binds the next call rather
-than the next restart. Any unusable state there (absent, unreadable, not JSON,
-a non-positive number) drops that field back to the configured cap: a bad file
-can lower a cap by being ignored, never raise one.
+**One source of truth, live.** hai-context had its own caps from `HAI_CLOUD_*_USD`, read once at startup: the dial promised $25/day while the proxy refused past $5. It now merges `~/.config/hai/cloud-caps.json` over its configured numbers on every escalation, and hai-surface writes that file on every dial click and every cap edit — so the change binds the next call rather than the next restart. Any unusable state there (absent, unreadable, not JSON, a non-positive number) drops that field back to the configured cap: a bad file can lower a cap by being ignored, never raise one.
 
-**The caps count cloud dollars**, which is the only spend there is: local
-inference on this box costs nothing, and the tokens it burns are what
-`daily_tokens` stops. `dream_ports.CloudSpend` reports the day's total rather
-than a delta from the tick's first read, since the cap it feeds is a daily one.
+**The caps count cloud dollars**, which is the only spend there is: local inference on this box costs nothing, and the tokens it burns are what `daily_tokens` stops. `dream_ports.CloudSpend` reports the day's total rather than a delta from the tick's first read, since the cap it feeds is a daily one.
 
-**Who:** the owner: "make it a hard budget cap that is set per level (and
-experimental mode also gets a budget cap)", then "just make it have pre-set per
-day month etc depending on the mode". The numbers above are his.
-
+**Who:** the owner: "make it a hard budget cap that is set per level (and experimental mode also gets a budget cap)", then "just make it have pre-set per day month etc depending on the mode". The numbers above are his.
 
 ## D.33 — A terminal that was open comes back, as the same conversation
 
-**2026-09-16.** A tmux session already outlived its socket; it did not outlive a
-reboot. `hai-surface`'s terminal now writes one record per live session to
-`.hai-shared/terminals/sessions.json` and, on the first connect that finds a tmux server
-with nothing in it, starts each of them again in the directory it had. A `stop`,
-or a program ending with a socket attached, drops the record: what the file holds
-is what the owner would expect back, not everything that ever ran.
+**2026-09-16.** A tmux session already outlived its socket; it did not outlive a reboot. `hai-surface`'s terminal now writes one record per live session to `.hai-shared/terminals/sessions.json` and, on the first connect that finds a tmux server with nothing in it, starts each of them again in the directory it had. A `stop`, or a program ending with a socket attached, drops the record: what the file holds is what the owner would expect back, not everything that ever ran.
 
-**Restoring the tab is not restoring the conversation.** For `lazygit` or
-`hai-doctor` the command is the whole state and re-running it is the answer. For
-a coding agent it is not, so each resumable launcher is handed flags rather than
-saved state. Claude Code takes an id we mint — `--session-id <uuid>` at the first
-launch, `--resume <uuid>` after — and both were checked against the real binary on
-2026-09-16: a codeword given in the first turn came back in the resumed one. omp
-has no `--session-id`, so each tab is given a `--session-dir` of its own and is
-resumed with `--resume <newest .jsonl in it>`; measured the same day, that appends
-to the same transcript rather than opening a second one. A per-tab directory,
-rather than the newest file in omp's own cwd-keyed store, is what keeps two tabs
-open on the same repository from resuming each other.
+**Restoring the tab is not restoring the conversation.** For `lazygit` or `hai-doctor` the command is the whole state and re-running it is the answer. For a coding agent it is not, so each resumable launcher is handed flags rather than saved state. Claude Code takes an id we mint — `--session-id <uuid>` at the first launch, `--resume <uuid>` after — and both were checked against the real binary on 2026-09-16: a codeword given in the first turn came back in the resumed one. omp has no `--session-id`, so each tab is given a `--session-dir` of its own and is resumed with `--resume <newest .jsonl in it>`; measured the same day, that appends to the same transcript rather than opening a second one. A per-tab directory, rather than the newest file in omp's own cwd-keyed store, is what keeps two tabs open on the same repository from resuming each other.
 
-**Why the state sits in the repository.** `~/.local/state/hai` is the composition's
-usual home for per-box state and is deliberately not synced; this is state that
-must cross. The two boxes share nine Syncthing folders, and the hai-os checkout
-is one of them, so `.hai-shared/terminals/` (gitignored) is carried to the Omarchy box
-along with omp's transcripts, and Claude Code's own transcripts already travel in
-`~/.claude/projects`. Resuming a tab on the other box therefore has something to
-read on both sides. `HAI_TERMINAL_STATE` moves the directory for anyone who does
-not want it there.
+**Why the state sits in the repository.** `~/.local/state/hai` is the composition's usual home for per-box state and is deliberately not synced; this is state that must cross. The two boxes share nine Syncthing folders, and the hai-os checkout is one of them, so `.hai-shared/terminals/` (gitignored) is carried to the Omarchy box along with omp's transcripts, and Claude Code's own transcripts already travel in `~/.claude/projects`. Resuming a tab on the other box therefore has something to read on both sides. `HAI_TERMINAL_STATE` moves the directory for anyone who does not want it there.
 
-**What this leaves open.** Both boxes write the same `sessions.json`, so running
-the cockpit on both at once can produce a Syncthing conflict on that one file; it
-is a record of intent, small, and the loser of an mtime race costs one tab. omp's
-transcripts now live inside a synced folder and will grow there. Neither is worth
-a lock today, and both are visible the moment they bite.
+**What this leaves open.** Both boxes write the same `sessions.json`, so running the cockpit on both at once can produce a Syncthing conflict on that one file; it is a record of intent, small, and the loser of an mtime race costs one tab. omp's transcripts now live inside a synced folder and will grow there. Neither is worth a lock today, and both are visible the moment they bite.
 
 **Who:** the owner: terminals that come back after a restart, on either box.
 
-
 ## D.34 — omp's transcripts cross the boxes through an allowlist, and nothing else under `~/.omp` does
 
-**2026-09-17.** Resuming a coding tab on the other box only works if the
-transcript is there to resume from. Claude Code's already travels, because
-`~/.claude/projects` is a Syncthing folder. omp's did not: `~/.omp` was not
-shared at all, and could not simply be shared, because the same directory holds
-omp's credential vault (`config.yml`, `agent.db`, both `0600` among
-world-readable neighbours) and several live SQLite databases (`history.db` and
-its `-wal`, `models.db`). Syncing a live `.db` either drops what sits in its
-`-wal` or pairs a synced half with a mismatched one — the standing
-`~/.levain/.levain/memory.db` problem, and the reason `~/.openjarvis` has shared
-nothing but `config.toml` since it was added.
+**2026-09-17.** Resuming a coding tab on the other box only works if the transcript is there to resume from. Claude Code's already travels, because `~/.claude/projects` is a Syncthing folder. omp's did not: `~/.omp` was not shared at all, and could not simply be shared, because the same directory holds omp's credential vault (`config.yml`, `agent.db`, both `0600` among world-readable neighbours) and several live SQLite databases (`history.db` and its `-wal`, `models.db`). Syncing a live `.db` either drops what sits in its `-wal` or pairs a synced half with a mismatched one — the standing `~/.levain/.levain/memory.db` problem, and the reason `~/.openjarvis` has shared nothing but `config.toml` since it was added.
 
-`~/.omp` is therefore a ninth Syncthing folder (`dot-omp`, `sendreceive`, both
-boxes) whose `.stignore` is a **fail-closed allowlist**: four negated patterns
-naming `agent/sessions` and `profiles/*/agent/sessions`, then `**`. A denylist
-was rejected on the ground that it only stops what someone remembered to name,
-so the next secret file or database omp ships would sync by default; an
-allowlist excludes anything new until a person adds it on purpose.
+`~/.omp` is therefore a ninth Syncthing folder (`dot-omp`, `sendreceive`, both boxes) whose `.stignore` is a **fail-closed allowlist**: four negated patterns naming `agent/sessions` and `profiles/*/agent/sessions`, then `**`. A denylist was rejected on the ground that it only stops what someone remembered to name, so the next secret file or database omp ships would sync by default; an allowlist excludes anything new until a person adds it on purpose.
 
-**The pattern order is load-bearing.** Syncthing stops at the first matching
-pattern and only descends into an ignored directory when a negation that
-appears *earlier* forces it to, so putting the `**` first would make every
-include below it dead code and sync nothing. Checked on this box after the
-folder was added: the session `.jsonl` is in the index at its real size, while
-`config.yml` and `agent/agent.db` have no record at all.
+**The pattern order is load-bearing.** Syncthing stops at the first matching pattern and only descends into an ignored directory when a negation that appears _earlier_ forces it to, so putting the `**` first would make every include below it dead code and sync nothing. Checked on this box after the folder was added: the session `.jsonl` is in the index at its real size, while `config.yml` and `agent/agent.db` have no record at all.
 
-**What this leaves open.** The transcripts grow inside a synced folder, and a
-session written on both boxes at once is the usual Syncthing conflict rather
-than anything smarter. Both are visible the moment they bite.
+**What this leaves open.** The transcripts grow inside a synced folder, and a session written on both boxes at once is the usual Syncthing conflict rather than anything smarter. Both are visible the moment they bite.
 
-**Who:** the owner: "all these things need sharing ... omp too, the tokens is
-fine".
-
+**Who:** the owner: "all these things need sharing ... omp too, the tokens is fine".
 
 ## D.35 — The memoryfield's pages cross the boxes; its index stays where it is built
 
-**2026-09-18.** D.25 called the memoryfield being per-box "a property rather
-than a problem": a page describes the machine it was seeded on, so a second box
-seeds its own. Asked for the sum of both machines rather than a reading from
-one, that framing does not hold — a page recording a measured number or a seam
-that turned out different from its docs is worth the same on either box, and
-re-deriving it once per machine is the waste the memoryfield exists to prevent.
+**2026-09-18.** D.25 called the memoryfield being per-box "a property rather than a problem": a page describes the machine it was seeded on, so a second box seeds its own. Asked for the sum of both machines rather than a reading from one, that framing does not hold — a page recording a measured number or a seam that turned out different from its docs is worth the same on either box, and re-deriving it once per machine is the waste the memoryfield exists to prevent.
 
-The pages now live at `.hai-shared/memoryfield/pages` inside the hai-os
-checkout, which Syncthing carries. **Nothing had to be invented to make that
-conflict-free:** a page's id is a hash of its body, so two boxes writing about
-different things write different filenames and never collide on one. What the
-move needed instead was a way to tell whose machine a page describes, so every
-page gained a `host:` frontmatter field, and the 158 pages already on disk were
-backfilled with this box's name, copied and verified byte-for-byte before the
-originals were removed.
+The pages now live at `.hai-shared/memoryfield/pages` inside the hai-os checkout, which Syncthing carries. **Nothing had to be invented to make that conflict-free:** a page's id is a hash of its body, so two boxes writing about different things write different filenames and never collide on one. What the move needed instead was a way to tell whose machine a page describes, so every page gained a `host:` frontmatter field, and the 158 pages already on disk were backfilled with this box's name, copied and verified byte-for-byte before the originals were removed.
 
-**The index does not travel, and that is the whole reason this needed a
-change.** `index.sqlite3` is a live SQLite file: Syncthing copies the `.db`
-without whatever sits in its `-wal`, or pairs mismatched halves. So the single
-`HAI_MEMORYFIELD_ROOT` that used to yield both paths was split —
-`HAI_MEMORYFIELD_INDEX_ROOT` now names the index's home and defaults to
-`~/.local/state/hai/memoryfield` with no configuration required, while
-`MemoryField(index_root=None)` still falls back to the pages root so every
-direct construction in the tests kept working unchanged.
+**The index does not travel, and that is the whole reason this needed a change.** `index.sqlite3` is a live SQLite file: Syncthing copies the `.db` without whatever sits in its `-wal`, or pairs mismatched halves. So the single `HAI_MEMORYFIELD_ROOT` that used to yield both paths was split — `HAI_MEMORYFIELD_INDEX_ROOT` now names the index's home and defaults to `~/.local/state/hai/memoryfield` with no configuration required, while `MemoryField(index_root=None)` still falls back to the pages root so every direct construction in the tests kept working unchanged.
 
-**A synced page arrives without passing through `write()`**, so the index would
-never hear about it. `_heal_stale_index()` runs once when the field is opened:
-it diffs the page ids on disk against the ids the index holds and embeds only
-the difference. Once at open rather than once per search, deliberately — the
-index is contracted to be disposable and rebuilt explicitly, and healing on
-every query would quietly make it authoritative instead.
+**A synced page arrives without passing through `write()`**, so the index would never hear about it. `_heal_stale_index()` runs once when the field is opened: it diffs the page ids on disk against the ids the index holds and embeds only the difference. Once at open rather than once per search, deliberately — the index is contracted to be disposable and rebuilt explicitly, and healing on every query would quietly make it authoritative instead.
 
-**Verified here, not predicted.** After `daemon-reload` and a restart of
-`hai-gateway` and `hai-scheduler`, the observability snapshot reports the
-memoryfield tier at the new path with 158 pages and `wired: true`, and the
-per-box index holds 158 rows against 158 files on disk. The existing index
-needed no re-embedding at all: page ids hash the body, and the backfill only
-touched frontmatter.
+**Verified here, not predicted.** After `daemon-reload` and a restart of `hai-gateway` and `hai-scheduler`, the observability snapshot reports the memoryfield tier at the new path with 158 pages and `wired: true`, and the per-box index holds 158 rows against 158 files on disk. The existing index needed no re-embedding at all: page ids hash the body, and the backfill only touched frontmatter.
 
-**Who:** the owner: "I want the sum of both", and share by principle rather
-than by arguing each item.
-
+**Who:** the owner: "I want the sum of both", and share by principle rather than by arguing each item.
 
 ## D.36 — A live database does not cross; its content does, as a dump
 
-**2026-09-18.** With the memoryfield's pages crossing (D.35) and omp's
-transcripts crossing (D.34), the only content left on one machine was the
-content that is not a file: the KnowledgeStore (`~/.openjarvis/knowledge.db`,
-211 chunks) and the engine's document store (`~/.openjarvis/memory.db`). Asked
-to share by principle rather than to argue each item, the principle that
-actually decides these is not about worth: **a file crosses, a live SQLite
-database never does**, because Syncthing copies the `.db` without whatever sits
-in its `-wal` or pairs mismatched halves. That is the standing
-`~/.levain/.levain/memory.db` problem and the reason `~/.openjarvis` has shared
-nothing but `config.toml`.
+**2026-09-18.** With the memoryfield's pages crossing (D.35) and omp's transcripts crossing (D.34), the only content left on one machine was the content that is not a file: the KnowledgeStore (`~/.openjarvis/knowledge.db`, 211 chunks) and the engine's document store (`~/.openjarvis/memory.db`). Asked to share by principle rather than to argue each item, the principle that actually decides these is not about worth: **a file crosses, a live SQLite database never does**, because Syncthing copies the `.db` without whatever sits in its `-wal` or pairs mismatched halves. That is the standing `~/.levain/.levain/memory.db` problem and the reason `~/.openjarvis` has shared nothing but `config.toml`.
 
-`background/stores.py` (job `stores`, no gates, the same reasoning as
-`observe`: it reads two files, costs no tokens and touches no model) writes
-`.hai-shared/stores/<hostname>-knowledge.sql` and `-documents.sql` on every
-idle pass. It reads through `observe.py`'s read-only open — `mode=ro` first,
-`immutable=1` only as a fallback — so it never creates a `-wal` beside a live
-database, and the ordering matters: `immutable=1` cannot see the WAL, and the
-one row in `documents` is WAL-resident, so the stricter open alone would have
-dumped an empty file and called it a success. The dump carries `INSERT`
-statements for the content table only; FTS5 shadow tables are excluded as
-rebuildable. One writer per file per box, as with `.hai-shared/boxes/`.
+`background/stores.py` (job `stores`, no gates, the same reasoning as `observe`: it reads two files, costs no tokens and touches no model) writes `.hai-shared/stores/<hostname>-knowledge.sql` and `-documents.sql` on every idle pass. It reads through `observe.py`'s read-only open — `mode=ro` first, `immutable=1` only as a fallback — so it never creates a `-wal` beside a live database, and the ordering matters: `immutable=1` cannot see the WAL, and the one row in `documents` is WAL-resident, so the stricter open alone would have dumped an empty file and called it a success. The dump carries `INSERT` statements for the content table only; FTS5 shadow tables are excluded as rebuildable. One writer per file per box, as with `.hai-shared/boxes/`.
 
-**Import stays manual and stays documented.** It opens the target database
-read-write, which is exactly what no unattended job may do to a store the
-engine is holding. Both tables key `id` on `uuid4`, so a real collision is not
-expected; the dump uses a plain `INSERT` rather than `INSERT OR REPLACE`, so
-one that does happen fails loudly instead of overwriting a row.
+**Import stays manual and stays documented.** It opens the target database read-write, which is exactly what no unattended job may do to a store the engine is holding. Both tables key `id` on `uuid4`, so a real collision is not expected; the dump uses a plain `INSERT` rather than `INSERT OR REPLACE`, so one that does happen fails loudly instead of overwriting a row.
 
-**The two halves are not symmetric on search, and only one says so.**
-`knowledge.db` carries insert/update/delete triggers on `knowledge_chunks`, so
-an imported chunk is indexed as it lands. `memory.db` has no triggers and its
-`documents_fts` is an ordinary FTS5 table holding its own copy of the text
-rather than one pointed at `documents` — the engine writes both sides itself.
-An imported document is therefore present but unfindable until the index is
-refreshed from the table, which `docs/how-to/back-up-and-restore.md` now spells
-out as two repeatable statements. `VALUES('rebuild')` is not the command: that
-works only for an external-content table, which this is not.
+**The two halves are not symmetric on search, and only one says so.** `knowledge.db` carries insert/update/delete triggers on `knowledge_chunks`, so an imported chunk is indexed as it lands. `memory.db` has no triggers and its `documents_fts` is an ordinary FTS5 table holding its own copy of the text rather than one pointed at `documents` — the engine writes both sides itself. An imported document is therefore present but unfindable until the index is refreshed from the table, which `docs/how-to/back-up-and-restore.md` now spells out as two repeatable statements. `VALUES('rebuild')` is not the command: that works only for an external-content table, which this is not.
 
-**Who:** the owner: "I want to share stuff more by principle than anything
-else, setting up the syncthings properly without overthinking if each thing is
-worth sharing."
+**Who:** the owner: "I want to share stuff more by principle than anything else, setting up the syncthings properly without overthinking if each thing is worth sharing."
 
 ## D.37 — A tool schema is compacted from the second call, never the first
 
-**2026-09-18.** `toolschemas.compact_tools` (B2, progressive tool schema
-loading) sent every tool the latest user turn did not name by substring as a
-name and one line, with `parameters` dropped, from the first turn of a request
-onwards. The design read "until the model actually calls one, which is how full
-schemas come back" — but a model holding a name and no parameters has nothing to
-call it with, and nothing anywhere re-sends the schema in response to a
-malformed call. The first use of every tool was therefore made blind, on every
-caller of the proxy.
+**2026-09-18.** `toolschemas.compact_tools` (B2, progressive tool schema loading) sent every tool the latest user turn did not name by substring as a name and one line, with `parameters` dropped, from the first turn of a request onwards. The design read "until the model actually calls one, which is how full schemas come back" — but a model holding a name and no parameters has nothing to call it with, and nothing anywhere re-sends the schema in response to a malformed call. The first use of every tool was therefore made blind, on every caller of the proxy.
 
-**Measured, same model and same request, 2026-09-18.** Straight at
-`llama-server`: `read_file {"path": "greet.py"}`. Through the proxy:
-`read_file {}`, off a prompt 29 tokens shorter. End to end it is worse than one
-wasted call: `background/coder.py`'s local lane, told *"in greet.py, rename the
-function greet to say_hello"*, made **no tool call at all** — omp exited 0 in
-14s, the model answered "I've renamed the function", `git diff` was empty and
-the lane reported `ok=True`. Re-run as *"use the **edit** tool on greet.py…"*,
-the word `edit` matched `_mentioned_skills`, the schema crossed whole and the
-tool fired. The gate was the substring match, not the model.
+**Measured, same model and same request, 2026-09-18.** Straight at `llama-server`: `read_file {"path": "greet.py"}`. Through the proxy: `read_file {}`, off a prompt 29 tokens shorter. End to end it is worse than one wasted call: `background/coder.py`'s local lane, told _"in greet.py, rename the function greet to say_hello"_, made **no tool call at all** — omp exited 0 in 14s, the model answered "I've renamed the function", `git diff` was empty and the lane reported `ok=True`. Re-run as _"use the **edit** tool on greet.py…"_, the word `edit` matched `_mentioned_skills`, the schema crossed whole and the tool fired. The gate was the substring match, not the model.
 
-**The rule now:** a request whose own history carries no `tool_calls` crosses
-with its schemas intact, and compaction starts from the turn after, where there
-is a landed call to expand from. `retry.py` passes the new `force=True` to
-compact one anyway — there the alternative to a blind call is a
-context-length rejection and no answer at all.
+**The rule now:** a request whose own history carries no `tool_calls` crosses with its schemas intact, and compaction starts from the turn after, where there is a landed call to expand from. `retry.py` passes the new `force=True` to compact one anyway — there the alternative to a blind call is a context-length rejection and no answer at all.
 
-**What it costs.** The saving B2 bought on a first turn is gone, and for an
-agent with a large tool set that is most of the saving: omp's first turn went
-from 11,627 to 21,612 prompt tokens, against Nemotron-3-Nano-4B's 32,768-token
-window. A budgeted middle — full schemas on the first turn up to a token
-ceiling, compacted past it — was left unbuilt: there is no measurement yet
-saying where the ceiling is, and a wrong guess reintroduces the blind call it
-was built to remove.
+**What it costs.** The saving B2 bought on a first turn is gone, and for an agent with a large tool set that is most of the saving: omp's first turn went from 11,627 to 21,612 prompt tokens, against Nemotron-3-Nano-4B's 32,768-token window. A budgeted middle — full schemas on the first turn up to a token ceiling, compacted past it — was left unbuilt: there is no measurement yet saying where the ceiling is, and a wrong guess reintroduces the blind call it was built to remove.
 
-**What it does not fix.** Local coding still does not work. With the schema in
-hand the 4B model now calls the tool unprompted, and that is the whole gain: in
-113 seconds it made 19 `edit` calls, invented a snapshot tag rather than reading
-the file, was rejected by omp's anchored-edit format sixteen times, and finally
-*appended* a `say_hello` that prints something else while leaving `greet` in
-place — then reported "Function renamed to say_hello as requested." The seam is
-correct now; the model on the local tier is not up to the lane
-(`background/tiers.toml`, `local`), and its judge is the same 4B.
+**What it does not fix.** Local coding still does not work. With the schema in hand the 4B model now calls the tool unprompted, and that is the whole gain: in 113 seconds it made 19 `edit` calls, invented a snapshot tag rather than reading the file, was rejected by omp's anchored-edit format sixteen times, and finally _appended_ a `say_hello` that prints something else while leaving `greet` in place — then reported "Function renamed to say_hello as requested." The seam is correct now; the model on the local tier is not up to the lane (`background/tiers.toml`, `local`), and its judge is the same 4B.
 
-**Amended 2026-10-21 (audit chunk 3).** A landed call still stripped every
-*other* tool: after a `read`, the first `edit` crossed as a name and a line, and
-was made blind. The rule is now per tool: a tool keeps its full schema until it
-has itself been called in the request's history, and only then compacts (unless
-the latest user turn names its skill). `force` still compacts everything. The
-price is that a tool never called is never compacted, so the saving is smaller
-than B2's; and a called tool's second call is made from the compact form, which
-nothing yet measures.
+**Amended 2026-10-21 (audit chunk 3).** A landed call still stripped every _other_ tool: after a `read`, the first `edit` crossed as a name and a line, and was made blind. The rule is now per tool: a tool keeps its full schema until it has itself been called in the request's history, and only then compacts (unless the latest user turn names its skill). `force` still compacts everything. The price is that a tool never called is never compacted, so the saving is smaller than B2's; and a called tool's second call is made from the compact form, which nothing yet measures.
 
 **Who:** the owner, asked which of three fixes to take: "do 1".
 
 ## D.38 — A parked permission row is retired by the tool call, not by the hook being killed
 
-**2026-09-18.** D.29 built the Claude Code relay on one verified fact: a
-terminal answer kills the waiting hook, whose SIGTERM handler withdraws the
-parked row, so the orb's card goes away with the dialog. On Claude Code 2.1.274
-that is no longer true. A prompt parked at 09:30:53 was answered in the
-terminal, the tool ran within seconds, and the hook was still polling
-`/v1/approvals/89c7910ba349` fifty minutes later — one GET a second — with the
-amber card still on the orb over a dialog that had been gone the whole time.
-Nothing was broken in the card, the queue or the answer path: the row really was
-still pending, because the only thing that ever retired it was a signal that
-stopped being sent.
+**2026-09-18.** D.29 built the Claude Code relay on one verified fact: a terminal answer kills the waiting hook, whose SIGTERM handler withdraws the parked row, so the orb's card goes away with the dialog. On Claude Code 2.1.274 that is no longer true. A prompt parked at 09:30:53 was answered in the terminal, the tool ran within seconds, and the hook was still polling `/v1/approvals/89c7910ba349` fifty minutes later — one GET a second — with the amber card still on the orb over a dialog that had been gone the whole time. Nothing was broken in the card, the queue or the answer path: the row really was still pending, because the only thing that ever retired it was a signal that stopped being sent.
 
-**The rule now:** the hook does not rely on being killed. It writes the parked
-row's id to `$XDG_STATE_HOME/hai/claude-approvals/<session_id>/<tool_use_id>`
-and clears it on every exit, and the same file run as `--sweep` retires what is
-left: `PostToolUse` / `PostToolUseFailure` withdraw the row named by that exact
-`tool_use_id` — the call ran, so its dialog is gone — and `Stop` /
-`StopFailure` withdraw everything the session has left parked, because no
-dialog can still be open once the turn has ended. A sibling dialog's row is
-left alone, which is why the key is the tool call and not the session.
+**The rule now:** the hook does not rely on being killed. It writes the parked row's id to `$XDG_STATE_HOME/hai/claude-approvals/<session_id>/<tool_use_id>` and clears it on every exit, and the same file run as `--sweep` retires what is left: `PostToolUse` / `PostToolUseFailure` withdraw the row named by that exact `tool_use_id` — the call ran, so its dialog is gone — and `Stop` / `StopFailure` withdraw everything the session has left parked, because no dialog can still be open once the turn has ended. A sibling dialog's row is left alone, which is why the key is the tool call and not the session.
 
-**Why not the clock.** The row's own hour-long TTL already bounds this, and
-shortening it was the smaller change. It was rejected: the TTL is what holds a
-genuine question on screen while he is away from the desk, and a question that
-expires in five minutes is a relay that drops what he stepped out to think
-about. The signal that a dialog closed is the call that ran or the turn that
-ended, and both are hooks Claude Code already fires.
+**Why not the clock.** The row's own hour-long TTL already bounds this, and shortening it was the smaller change. It was rejected: the TTL is what holds a genuine question on screen while he is away from the desk, and a question that expires in five minutes is a relay that drops what he stepped out to think about. The signal that a dialog closed is the call that ran or the turn that ended, and both are hooks Claude Code already fires.
 
-**What it costs.** The withdraw is best-effort, as before: a sweep against an
-engine that is down leaves the row to its TTL, which is the behaviour this
-replaced, never a worse one. An orphaned hook that is already polling exits on
-its own once the sweep withdraws the row out from under it, so nothing has to
-find and kill it.
+**What it costs.** The withdraw is best-effort, as before: a sweep against an engine that is down leaves the row to its TTL, which is the behaviour this replaced, never a worse one. An orphaned hook that is already polling exits on its own once the sweep withdraws the row out from under it, so nothing has to find and kill it.
 
-**Who:** the owner, reporting the card that stayed on the orb after he had
-answered; the seam was read afterwards.
-
+**Who:** the owner, reporting the card that stayed on the orb after he had answered; the seam was read afterwards.
 
 ## D.39 — The open coding tier is deepseek-v4.1-flash, and there is no rung under 30B
 
-**2026-09-18.** With D.37's schema fix in, the question was which open model the
-coding lane should actually name. Ten candidates ran the same arm of
-`machine/evals/orchestra.py` — the ledger fixture, graded by 21 tests no agent
-sees, with `--selfcheck` first proving the untouched fixture scores 9/21 and the
-reference solution 21/21.
+**2026-09-18.** With D.37's schema fix in, the question was which open model the coding lane should actually name. Ten candidates ran the same arm of `machine/evals/orchestra.py` — the ledger fixture, graded by 21 tests no agent sees, with `--selfcheck` first proving the untouched fixture scores 9/21 and the reference solution 21/21.
 
 | model | score | time | cost |
 | --- | --- | --- | --- |
@@ -2185,1860 +793,660 @@ reference solution 21/21.
 | gemma-3-12b | 9/21 | 23s | $0.001 |
 | qwen3-14b | 0/21 | 78s | $0.009 |
 
-**The tier was pinned to the worst model on the list.** `qwen3-coder` scored
-below every other 30B-class candidate and cost more than all but two. It is
-replaced by `deepseek-v4.1-flash`, which is simultaneously the highest score,
-the cheapest run and mid-pack on time.
+**The tier was pinned to the worst model on the list.** `qwen3-coder` scored below every other 30B-class candidate and cost more than all but two. It is replaced by `deepseek-v4.1-flash`, which is simultaneously the highest score, the cheapest run and mid-pack on time.
 
-**Price per token is not price per task.** `deepseek-v4-flash` is the cheaper
-model per token and cost more than twice as much to do the job: 44 tool calls
-and 746 seconds against 23 and 341. A model that needs fewer turns is cheaper
-even when its tokens are dearer, which is why a tier is pinned on a measured
-task and never on a price list.
+**Price per token is not price per task.** `deepseek-v4-flash` is the cheaper model per token and cost more than twice as much to do the job: 44 tool calls and 746 seconds against 23 and 341. A model that needs fewer turns is cheaper even when its tokens are dearer, which is why a tier is pinned on a measured task and never on a price list.
 
-**There is no cheap-opus rung.** `kimi-k3` was the candidate for one and scored
-19/21 at sixteen times the winner's price. Nothing on the list beats
-`deepseek-v4.1-flash` at anything, so the open lane is one tier, not a ladder.
+**There is no cheap-opus rung.** `kimi-k3` was the candidate for one and scored 19/21 at sixteen times the winner's price. Nothing on the list beats `deepseek-v4.1-flash` at anything, so the open lane is one tier, not a ladder.
 
-**Under 30B nothing works at all.** `gemma-3-12b` made zero tool calls in 23
-seconds and reported a full implementation; `qwen3.5-9b` committed nothing;
-`qwen3-14b` edited three files and left an `IndentationError` in `cli.py`,
-scoring below the untouched fixture. The only sub-30B-dense thing that coded is
-`nemotron-3-nano-30b-a3b`, a mixture of experts with about 3B active: 17/21 in
-136 seconds, roughly 18GB of weights. That is the honest recommendation for
-someone who wants to run the coding lane on their own machine; a 8–14B dense
-model is not a smaller rung, it is a no-op that reports success.
+**Under 30B nothing works at all.** `gemma-3-12b` made zero tool calls in 23 seconds and reported a full implementation; `qwen3.5-9b` committed nothing; `qwen3-14b` edited three files and left an `IndentationError` in `cli.py`, scoring below the untouched fixture. The only sub-30B-dense thing that coded is `nemotron-3-nano-30b-a3b`, a mixture of experts with about 3B active: 17/21 in 136 seconds, roughly 18GB of weights. That is the honest recommendation for someone who wants to run the coding lane on their own machine; a 8–14B dense model is not a smaller rung, it is a no-op that reports success.
 
-**A second tier exists for self-hostability, not for cost.**
-`openrouter-selfhost` pins `qwen3.8-27b`, which scored 21/21 twice and costs
-five times the winner. It is there so the composition has a rung somebody could
-serve themselves, and its `use_for` says exactly that so a planner does not pick
-it for the wrong reason.
+**A second tier exists for self-hostability, not for cost.** `openrouter-selfhost` pins `qwen3.8-27b`, which scored 21/21 twice and costs five times the winner. It is there so the composition has a rung somebody could serve themselves, and its `use_for` says exactly that so a planner does not pick it for the wrong reason.
 
-**Planning was measured separately and is not yet wired.**
-`deepseek-v4-pro` given the lane's own planner prompt produced a valid four-task
-plan first try, left the repository untouched, and took 137 seconds for $0.092.
-It cannot be made the planner today: `coder.run_tier` refuses an `omp` tier for
-the planner, judge and cleanup roles, because those run read-only and only the
-`claude` runner can be held to that. An all-open ladder needs that seam opened,
-which is a separate change.
+**Planning was measured separately and is not yet wired.** `deepseek-v4-pro` given the lane's own planner prompt produced a valid four-task plan first try, left the repository untouched, and took 137 seconds for $0.092. It cannot be made the planner today: `coder.run_tier` refuses an `omp` tier for the planner, judge and cleanup roles, because those run read-only and only the `claude` runner can be held to that. An all-open ladder needs that seam opened, which is a separate change.
 
-**Two things the seconds column does not mean.** Three batches of arms ran
-concurrently on this box, so wall-clock is contaminated by whatever else was
-running — the scores and the dollars are per-arm and unaffected, but a
-50-second difference between two arms is noise. And every arm ran through
-`machine/policy/omp_hook.js`, which parked thirteen calls at the gate during
-these runs; omp abandons a `tool_call` handler after 30 seconds and lets the
-call through, so the parked rows cost each arm about half a minute and changed
-no outcome. That ceiling is a defect in the gate, recorded separately.
+**Two things the seconds column does not mean.** Three batches of arms ran concurrently on this box, so wall-clock is contaminated by whatever else was running — the scores and the dollars are per-arm and unaffected, but a 50-second difference between two arms is noise. And every arm ran through `machine/policy/omp_hook.js`, which parked thirteen calls at the gate during these runs; omp abandons a `tool_call` handler after 30 seconds and lets the call through, so the parked rows cost each arm about half a minute and changed no outcome. That ceiling is a defect in the gate, recorded separately.
 
-**Who:** the owner, who asked for the small sizes and the cheaper DeepSeek to be
-measured rather than assumed, and for the ladder to be wired from what came back.
+**Who:** the owner, who asked for the small sizes and the cheaper DeepSeek to be measured rather than assumed, and for the ladder to be wired from what came back.
 
 ## D.40 — The local model is reached by an alias, and the installer writes the profile that names it
 
-**2026-09-18.** A second person installed the composition on their own machine
-for the first time. Past the build-dependency failure that stopped the
-installer (`machine/install/install.sh` step 1 now checks for it), what waited
-was a set of paths that exist on exactly one box. The coding lane, the cockpit's
-gated terminal and the omp profile all named the local model as
-`hai//home/<the author>/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`
-— the file's absolute path, which is a different string under a different home
-directory. The two `--hook=` arguments in `hai-surface/terminals.toml` carried
-the same absolute prefix, because the loader expanded `~` only at the start of
-an argument and `--hook=~/…` is one argument.
+**2026-09-18.** A second person installed the composition on their own machine for the first time. Past the build-dependency failure that stopped the installer (`machine/install/install.sh` step 1 now checks for it), what waited was a set of paths that exist on exactly one box. The coding lane, the cockpit's gated terminal and the omp profile all named the local model as `hai//home/<the author>/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf` — the file's absolute path, which is a different string under a different home directory. The two `--hook=` arguments in `hai-surface/terminals.toml` carried the same absolute prefix, because the loader expanded `~` only at the start of an argument and `--hook=~/…` is one argument.
 
-**The model is named, not located.** llama-server ignores the `model` field of
-a request entirely — measured on 2026-09-18, a request naming
-`totally-bogus-name` is answered normally by the one loaded model — so that
-string is only ever read by the callers: omp routes a turn by the model name its
-profile carries, and hai-context's ledger compares the name requested against
-the name answered. `hai-llama-server.service` therefore sets
-`LLAMA_ARG_ALIAS=hai-local`, and `background/tiers.toml`, `background/coder.py`,
-`hai-surface/terminals.toml` and `hai-surface/omp-hai-models.yml` all name
-`hai-local`. One string, the same on every box, and the ledger's requested and
-answered names finally match.
+**The model is named, not located.** llama-server ignores the `model` field of a request entirely — measured on 2026-09-18, a request naming `totally-bogus-name` is answered normally by the one loaded model — so that string is only ever read by the callers: omp routes a turn by the model name its profile carries, and hai-context's ledger compares the name requested against the name answered. `hai-llama-server.service` therefore sets `LLAMA_ARG_ALIAS=hai-local`, and `background/tiers.toml`, `background/coder.py`, `hai-surface/terminals.toml` and `hai-surface/omp-hai-models.yml` all name `hai-local`. One string, the same on every box, and the ledger's requested and answered names finally match.
 
-**The profile that carries it is now installed, not assumed.** omp reads
-`~/.omp/profiles/hai/agent/models.yml`, which nothing ever wrote — it existed on
-the author's box because he made it by hand, so the coding lane and the gated
-terminal failed inside omp on any other. The installer copies the repo's
-template there when it is absent, and never overwrites one that exists: a
-profile may carry a provider its owner added.
+**The profile that carries it is now installed, not assumed.** omp reads `~/.omp/profiles/hai/agent/models.yml`, which nothing ever wrote — it existed on the author's box because he made it by hand, so the coding lane and the gated terminal failed inside omp on any other. The installer copies the repo's template there when it is absent, and never overwrites one that exists: a profile may carry a provider its owner added.
 
-**What still assumes a location.** The units say
-`%h/Documents/GitHub/hai-os`; systemd expands `%h`, not a checkout, so a
-composition root anywhere else installs units that point at nothing.
-`machine/boot/install.sh` now says so once, loudly, instead of leaving twelve
-units to fail at start, and writes its D-Bus claim from its own checkout rather
-than from `$HOME`. `machine/contracts/test_no_box_specific_paths.py` sweeps every
-tracked config and script in this repo and the sidecars for a
-`/home/<somebody>/` literal, so the next one is caught before another cold box
-finds it.
+**What still assumes a location.** The units say `%h/Documents/GitHub/hai-os`; systemd expands `%h`, not a checkout, so a composition root anywhere else installs units that point at nothing. `machine/boot/install.sh` now says so once, loudly, instead of leaving twelve units to fail at start, and writes its D-Bus claim from its own checkout rather than from `$HOME`. `machine/contracts/test_no_box_specific_paths.py` sweeps every tracked config and script in this repo and the sidecars for a `/home/<somebody>/` literal, so the next one is caught before another cold box finds it.
 
 **Who:** the owner, from the first collaborator's install report.
+
 ## D.41 — A generated page never leaves the box; a learned one is the only shareable kind
 
-**2026-09-18.** Asked whether the memoryfield could be handed to another person
-and shared between users so it gets smarter. The plumbing would work — a page's
-id hashes its body, so two authors collide no more than two boxes do (D.35).
-Two other things say not yet, and one says what the shape must be when it is.
+**2026-09-18.** Asked whether the memoryfield could be handed to another person and shared between users so it gets smarter. The plumbing would work — a page's id hashes its body, so two authors collide no more than two boxes do (D.35). Two other things say not yet, and one says what the shape must be when it is.
 
-**What is in there today is not knowledge.** All 158 pages carry
-`generated_by:`: one per Claude Code skill, repo, installed tool and script on
-this machine. They describe *this* box's filesystem. Handed to someone else
-they name paths that do not exist there and, in a ranking that scans every page
-linearly, they crowd out whatever real hit exists. Measured: "syncthing ignore
-patterns" ranks `skill: sync-conflicts` first, which is right, while "how does
-the trust dial decide money caps" returns `code: hai-hands` and
-`skill: ponytail-debt`, because no page holds that. Zero pages have ever been
-written about something learned.
+**What is in there today is not knowledge.** All 158 pages carry `generated_by:`: one per Claude Code skill, repo, installed tool and script on this machine. They describe _this_ box's filesystem. Handed to someone else they name paths that do not exist there and, in a ranking that scans every page linearly, they crowd out whatever real hit exists. Measured: "syncthing ignore patterns" ranks `skill: sync-conflicts` first, which is right, while "how does the trust dial decide money caps" returns `code: hai-hands` and `skill: ponytail-debt`, because no page holds that. Zero pages have ever been written about something learned.
 
-**The marker that decides it already exists.** `generated_by:` separates the
-inventory from the rest at no cost. A shared field carries only pages without
-it — a measured number, a seam that turned out different from its docs — and
-those travel well precisely because they are about how something behaves rather
-than where it sits. Nothing needs inventing for this; it needs not being mixed
-up later, which is why it is written down before anyone builds the sharing.
+**The marker that decides it already exists.** `generated_by:` separates the inventory from the rest at no cost. A shared field carries only pages without it — a measured number, a seam that turned out different from its docs — and those travel well precisely because they are about how something behaves rather than where it sits. Nothing needs inventing for this; it needs not being mixed up later, which is why it is written down before anyone builds the sharing.
 
-**Sharing between users is a trust change, not a sync change.** `hai-os`'s
-`memory/memory_policy.py` holds that a page is never instruction-grade, so any
-provenance may write one; the memoryfield is deliberately stricter and refuses
-`external_untrusted` outright (`REFUSED_PROVENANCE`), staging it as JSON. A page
-authored on another person's HAI OS is neither `owner_decision` nor
-`external_untrusted`, so today it would be staged and never read. Crossing
-users therefore needs a provenance that does not exist yet, and that decision
-is about what this machine is willing to believe — not about a folder.
+**Sharing between users is a trust change, not a sync change.** `hai-os`'s `memory/memory_policy.py` holds that a page is never instruction-grade, so any provenance may write one; the memoryfield is deliberately stricter and refuses `external_untrusted` outright (`REFUSED_PROVENANCE`), staging it as JSON. A page authored on another person's HAI OS is neither `owner_decision` nor `external_untrusted`, so today it would be staged and never read. Crossing users therefore needs a provenance that does not exist yet, and that decision is about what this machine is willing to believe — not about a folder.
 
-**So the prerequisite is the same either way: pages have to start being
-written.** That costs nothing and needs no design, and until it happens the
-field is good plumbing around an empty catalogue.
+**So the prerequisite is the same either way: pages have to start being written.** That costs nothing and needs no design, and until it happens the field is good plumbing around an empty catalogue.
 
 **Who:** the owner: "only share those not the basic generated pages yes."
 
-
 ## D.42 — The memoryfield embeds through llama.cpp, the runtime the box already has
 
-**2026-09-18.** The memoryfield's only embedder was Ollama on `:11434`, which
-means a fresh box needs a second model runtime installed, running and serving
-`nomic-embed-text` before a single page can be written or searched — for a tier
-whose whole point is that it works without configuration. The composition
-already ships llama.cpp and runs `llama-server` for chat, and that same binary
-serves embeddings: `--embeddings` ("restrict to only support embedding use
-case") plus `--pooling mean` answers OpenAI's `/v1/embeddings`. Verified against
-the real binary the same day — `POST /v1/embeddings` with `{"model", "input":
-[...]}` returns `{"object": "list", "data": [{"embedding", "index",
-"object"}, ...], "model", "usage"}`, sorted by `index` on the way out since
-nothing in that shape promises order — and a full round trip (write three pages
-with the real model, drop the index, rebuild from the pages alone, retrieve by a
-paraphrase sharing almost no words) passes in
-`hai-context/tests/test_memory_integration_llamacpp.py`.
+**2026-09-18.** The memoryfield's only embedder was Ollama on `:11434`, which means a fresh box needs a second model runtime installed, running and serving `nomic-embed-text` before a single page can be written or searched — for a tier whose whole point is that it works without configuration. The composition already ships llama.cpp and runs `llama-server` for chat, and that same binary serves embeddings: `--embeddings` ("restrict to only support embedding use case") plus `--pooling mean` answers OpenAI's `/v1/embeddings`. Verified against the real binary the same day — `POST /v1/embeddings` with `{"model", "input": [...]}` returns `{"object": "list", "data": [{"embedding", "index", "object"}, ...], "model", "usage"}`, sorted by `index` on the way out since nothing in that shape promises order — and a full round trip (write three pages with the real model, drop the index, rebuild from the pages alone, retrieve by a paraphrase sharing almost no words) passes in `hai-context/tests/test_memory_integration_llamacpp.py`.
 
-**One binary, two instances, not one instance with a flag.** `--embeddings`
-restricts the instance, so the chat model cannot carry it; the embedder is a
-second `llama-server` on `:18706` with its own small GGUF
-(`machine/boot/units/hai-llama-embed.service`, 139 MB of nomic-embed-text-v1.5
-Q8_0 — the same underlying model Ollama was serving). Not `:18703` (chat) and
-not `:11434` (Ollama, a port OpenJarvis's engine registry probes — RULES.md).
+**One binary, two instances, not one instance with a flag.** `--embeddings` restricts the instance, so the chat model cannot carry it; the embedder is a second `llama-server` on `:18706` with its own small GGUF (`machine/boot/units/hai-llama-embed.service`, 139 MB of nomic-embed-text-v1.5 Q8_0 — the same underlying model Ollama was serving). Not `:18703` (chat) and not `:11434` (Ollama, a port OpenJarvis's engine registry probes — RULES.md).
 
-**Ollama stays, demoted.** `ollama_embedder()` is unchanged and reachable with
-`HAI_MEMORYFIELD_EMBED_BACKEND=ollama`, for a box already running it. Two
-embedders put the same page at different coordinates, so the index now records
-which one built it (`meta.embedder`, `llamacpp:nomic-embed-text`) and a mismatch
-re-embeds every page through the same `_heal_stale_index()` seam a stale index
-already used — a changed embedder is a catch-up, not an error. EvolveJarvis's
-own modules keep their Ollama dependency; nothing here touches them.
+**Ollama stays, demoted.** `ollama_embedder()` is unchanged and reachable with `HAI_MEMORYFIELD_EMBED_BACKEND=ollama`, for a box already running it. Two embedders put the same page at different coordinates, so the index now records which one built it (`meta.embedder`, `llamacpp:nomic-embed-text`) and a mismatch re-embeds every page through the same `_heal_stale_index()` seam a stale index already used — a changed embedder is a catch-up, not an error. EvolveJarvis's own modules keep their Ollama dependency; nothing here touches them.
 
-**A missing embedder degrades rather than crashes.** `hai-memory` turns
-`httpx.RequestError` into `memoryfield unavailable: no embedder answered at
-<url>`, and opens the field without the catch-up step when the embedder is down
-at start, so `memory_read` — pages are plain files — keeps working while search
-and write report a readable reason.
+**A missing embedder degrades rather than crashes.** `hai-memory` turns `httpx.RequestError` into `memoryfield unavailable: no embedder answered at <url>`, and opens the field without the catch-up step when the embedder is down at start, so `memory_read` — pages are plain files — keeps working while search and write report a readable reason.
 
-**What the measurement changed.** Three defaults had to go, each found live
-rather than reasoned about. `llama-server` opens 4 slots and splits the context
-between them, so `-c 2048` gave each request 512 and a real 989-token page
-answered 500 — `-np 1`, the same single-slot shape the chat unit uses. An
-embedding request must fit one physical batch (pooling carries no KV across
-batches), so `-b`/`-ub` are raised to the context and the server forces them
-equal when embeddings are on. And the model's window is 2048 whatever is asked
-for (`n_ctx_seq (8192) > n_ctx_train (2048)`), which is smaller than the page
-cap — a warning, not a limit — so the index truncates what it embeds to
-`EMBED_CHAR_BUDGET` while the page on disk keeps every byte. Untruncated, an
-over-long page is written and then fails to index, and fails again at every
-later open, because the catch-up retries exactly the pages the index is missing.
+**What the measurement changed.** Three defaults had to go, each found live rather than reasoned about. `llama-server` opens 4 slots and splits the context between them, so `-c 2048` gave each request 512 and a real 989-token page answered 500 — `-np 1`, the same single-slot shape the chat unit uses. An embedding request must fit one physical batch (pooling carries no KV across batches), so `-b`/`-ub` are raised to the context and the server forces them equal when embeddings are on. And the model's window is 2048 whatever is asked for (`n_ctx_seq (8192) > n_ctx_train (2048)`), which is smaller than the page cap — a warning, not a limit — so the index truncates what it embeds to `EMBED_CHAR_BUDGET` while the page on disk keeps every byte. Untruncated, an over-long page is written and then fails to index, and fails again at every later open, because the catch-up retries exactly the pages the index is missing.
 
-**Installed, never started.** `machine/install/model-backend.sh` fetches the
-embedding GGUF beside the chat one, reading its path out of the embed unit the
-same way it reads the chat model's; `machine/boot/install.sh` symlinks the unit
-and `hai.target` wants it. Nothing here enables or starts anything (RULES.md).
+**Installed, never started.** `machine/install/model-backend.sh` fetches the embedding GGUF beside the chat one, reading its path out of the embed unit the same way it reads the chat model's; `machine/boot/install.sh` symlinks the unit and `hai.target` wants it. Nothing here enables or starts anything (RULES.md).
 
-**Who:** the owner: "why ollama anyway isn't there a better way to host it on
-lama.cpp like our other models? it should get installed properly with the
-install script yeah."
-
+**Who:** the owner: "why ollama anyway isn't there a better way to host it on lama.cpp like our other models? it should get installed properly with the install script yeah."
 
 ## D.43 — A coding agent reaches a cloud model through the meter, not around it
 
-**Date:** 2026-09-18 · **Files:** `hai-context/src/hai_context/app.py`,
-`hai-context/src/hai_context/cloud.py`, `hai-surface/omp-hai-models.yml`,
-`background/tiers.toml`, `background/coder.py`,
-`machine/contracts/test_every_outbound_route_is_fenced.py`
+**Date:** 2026-09-18 · **Files:** `hai-context/src/hai_context/app.py`, `hai-context/src/hai_context/cloud.py`, `hai-surface/omp-hai-models.yml`, `background/tiers.toml`, `background/coder.py`, `machine/contracts/test_every_outbound_route_is_fenced.py`
 
-D.26 opened the open coding tier by pointing omp straight at OpenRouter, and
-D.39 measured ten models through it. Every one of those runs left the box with
-no ledger row, no budget cap, no secrets pass and no egress descriptor — the
-same exemption the `claude` tiers have. the owner's call, asked and answered on
-2026-09-18: **nothing runs outside the limits we built**, and the way to keep
-the measured lane is to put it back inside them.
+D.26 opened the open coding tier by pointing omp straight at OpenRouter, and D.39 measured ten models through it. Every one of those runs left the box with no ledger row, no budget cap, no secrets pass and no egress descriptor — the same exemption the `claude` tiers have. the owner's call, asked and answered on 2026-09-18: **nothing runs outside the limits we built**, and the way to keep the measured lane is to put it back inside them.
 
-**The lane.** hai-context's proxy recognises a small allowlist of cloud slugs
-(`cloud.PASSTHROUGH_MODELS`, `HAI_CLOUD_PASSTHROUGH` to override) and forwards
-that request to OpenRouter itself: the agent's own messages, its tools and its
-stream, with only the usage fields added so the ledger records what the
-provider charged. A body naming anything else goes to the local upstream as
-before. The tiers therefore name `hai/deepseek/deepseek-v4.1-flash`, not
-`openrouter/…`, and `run_tier` refuses any omp tier on another provider.
+**The lane.** hai-context's proxy recognises a small allowlist of cloud slugs (`cloud.PASSTHROUGH_MODELS`, `HAI_CLOUD_PASSTHROUGH` to override) and forwards that request to OpenRouter itself: the agent's own messages, its tools and its stream, with only the usage fields added so the ledger records what the provider charged. A body naming anything else goes to the local upstream as before. The tiers therefore name `hai/deepseek/deepseek-v4.1-flash`, not `openrouter/…`, and `run_tier` refuses any omp tier on another provider.
 
-**Why not `escalate()`.** It assembles the body itself out of a
-provenance-filtered retrieval, which is exactly what lets it promise where
-every chunk came from. An agent's body is its own, so there is nothing to
-assemble — and nothing to filter.
+**Why not `escalate()`.** It assembles the body itself out of a provenance-filtered retrieval, which is exactly what lets it promise where every chunk came from. An agent's body is its own, so there is nothing to assemble — and nothing to filter.
 
-**What the lane keeps, and what it cannot.** Kept: the model allowlist, the
-secrets pass over what actually goes on the wire, the caps (a flat
-`PASSTHROUGH_RESERVE_USD` reservation per call, since these slugs' per-token
-prices are unverified and an answer's length is unknown in advance), the egress
-descriptor written before the send and resolved against the model that
-answered, and one ledger row per call — `blocked` when a cap refuses it,
-`failed` when it breaks, priced from the provider's own reported cost when it
-works. Not kept: provenance. Nothing in a tool result says which file it read.
-What keeps the private vault out of an agent's body is the sandbox the agent
-runs in, not this fence, and the contract records that honestly: the two new
-sockets are classified `metered-no-provenance`, with their own assertion that
-every *other* fence step is applied.
+**What the lane keeps, and what it cannot.** Kept: the model allowlist, the secrets pass over what actually goes on the wire, the caps (a flat `PASSTHROUGH_RESERVE_USD` reservation per call, since these slugs' per-token prices are unverified and an answer's length is unknown in advance), the egress descriptor written before the send and resolved against the model that answered, and one ledger row per call — `blocked` when a cap refuses it, `failed` when it breaks, priced from the provider's own reported cost when it works. Not kept: provenance. Nothing in a tool result says which file it read. What keeps the private vault out of an agent's body is the sandbox the agent runs in, not this fence, and the contract records that honestly: the two new sockets are classified `metered-no-provenance`, with their own assertion that every _other_ fence step is applied.
 
-**The key left the child.** `coder.py`'s sandbox no longer passes
-`OPENROUTER_API_KEY` and no longer allows `openrouter.ai` egress. The agent
-cannot reach the provider even if a tier named one.
+**The key left the child.** `coder.py`'s sandbox no longer passes `OPENROUTER_API_KEY` and no longer allows `openrouter.ai` egress. The agent cannot reach the provider even if a tier named one.
 
-**Still true of the `claude` tiers.** They speak Anthropic's protocol on the
-owner's subscription and remain outside all of this; the most a local proxy
-could give them is a record that a call happened, never a cost cap. That
-exemption is now the only one.
+**Still true of the `claude` tiers.** They speak Anthropic's protocol on the owner's subscription and remain outside all of this; the most a local proxy could give them is a record that a call happened, never a cost cap. That exemption is now the only one.
 
-**Who:** the owner — "we can't have stuff happening outside of our
-limitations".
-
+**Who:** the owner — "we can't have stuff happening outside of our limitations".
 
 ## D.44 — The panel counts what the agents spend; the cap still only counts what it can refuse
 
-**Date:** 2026-09-18 · **Files:** `hai-surface/src/hai_surface/agent_spend.py`,
-`hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/app.js`,
-`hai-surface/cockpit/index.html`
+**Date:** 2026-09-18 · **Files:** `hai-surface/src/hai_surface/agent_spend.py`, `hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/app.js`, `hai-surface/cockpit/index.html`
 
-The cockpit's trust panel read `$0.00 today` on a day of solid work. It was not
-broken: hai-context's ledger records one thing, calls that crossed the egress
-fence, and the ledger held two rows from 2026-09-15 against eighty chat
-completions served locally since. Everything else this box spends on AI goes
-through the coding agents, which talk to Anthropic directly on the owner's
-subscription — the exemption D.43 left standing as the only one. So the number
-was honest and told the owner nothing about his day.
+The cockpit's trust panel read `$0.00 today` on a day of solid work. It was not broken: hai-context's ledger records one thing, calls that crossed the egress fence, and the ledger held two rows from 2026-09-15 against eighty chat completions served locally since. Everything else this box spends on AI goes through the coding agents, which talk to Anthropic directly on the owner's subscription — the exemption D.43 left standing as the only one. So the number was honest and told the owner nothing about his day.
 
-**Corrected the same day, and the correction is the decision.** The first
-version read the owner's own interactive Claude Code sessions and put their
-$114.24 in the headline. That answered the wrong question: what the owner types
-at is not work the box decided to do, and $114 of it drowned the number he
-actually wanted, which was the $1.53 of OpenRouter credit the morning's bench
-arms had spent. The panel now shows three figures on three lines and adds none
-of them together:
+**Corrected the same day, and the correction is the decision.** The first version read the owner's own interactive Claude Code sessions and put their $114.24 in the headline. That answered the wrong question: what the owner types at is not work the box decided to do, and $114 of it drowned the number he actually wanted, which was the $1.53 of OpenRouter credit the morning's bench arms had spent. The panel now shows three figures on three lines and adds none of them together:
 
-* **fenced** — hai-context's ledger, in the headline, because it is the only
-  one the cap governs and the only one the bar can honestly grade.
-* **runs** — what the composition spent driving agents itself. `run_tier`
-  records every run it launches to `~/.local/state/hai/coder/runs.jsonl`, which
-  is the only place a `claude` tier's cost appears at all, and the bench arms
-  that predate the file were backfilled from their own results.
-* **agents** — the owner's interactive sessions, priced from their transcripts,
-  outside the day's budget and labelled as such.
+- **fenced** — hai-context's ledger, in the headline, because it is the only one the cap governs and the only one the bar can honestly grade.
+- **runs** — what the composition spent driving agents itself. `run_tier` records every run it launches to `~/.local/state/hai/coder/runs.jsonl`, which is the only place a `claude` tier's cost appears at all, and the bench arms that predate the file were backfilled from their own results.
+- **agents** — the owner's interactive sessions, priced from their transcripts, outside the day's budget and labelled as such.
 
-An `omp` tier's run is a fenced ledger row as well since D.43, so runs and
-fenced overlap on purpose: they are the same money seen from the lane's side
-and from the fence's. Summing them would charge it twice.
+An `omp` tier's run is a fenced ledger row as well since D.43, so runs and fenced overlap on purpose: they are the same money seen from the lane's side and from the fence's. Summing them would charge it twice.
 
-**They are records, not caps, and the panel is built so the two cannot be
-confused.** `Ledger.over_cap` charges fenced rows only, because a refusal has
-to act on a call before it is sent; a figure read off a file on disk can refuse
-nothing. So the bar, and the `normal`/`terse`/`blocked` word beside it, stay
-graded on the fenced number alone. Folding the others in would have printed
-`blocked` every day while nothing was being blocked, which is how a budget
-display stops being read at all. The agents' line says `uncapped` instead, and
-the hover text says the rest: subscription work, valued at list price, no
-invoice behind it.
+**They are records, not caps, and the panel is built so the two cannot be confused.** `Ledger.over_cap` charges fenced rows only, because a refusal has to act on a call before it is sent; a figure read off a file on disk can refuse nothing. So the bar, and the `normal`/`terse`/`blocked` word beside it, stay graded on the fenced number alone. Folding the others in would have printed `blocked` every day while nothing was being blocked, which is how a budget display stops being read at all. The agents' line says `uncapped` instead, and the hover text says the rest: subscription work, valued at list price, no invoice behind it.
 
-**What this does not become.** It is not a step toward capping the agents from
-here. D.43 settled that the way to put a lane inside the limits is to route it
-through the meter, not to watch it from outside; nothing in this panel changes
-what any agent may do.
+**What this does not become.** It is not a step toward capping the agents from here. D.43 settled that the way to put a lane inside the limits is to route it through the meter, not to watch it from outside; nothing in this panel changes what any agent may do.
 
-**Files, as built:** `hai-surface/src/hai_surface/agent_spend.py` (both
-readers), `background/coder.py` (`RUNS`, `record_run`),
-`background/backfill_runs.py`, `hai-surface/src/hai_surface/sources.py`,
-`hai-surface/cockpit/{app.js,index.html,style.css}`. The trust panel's line gap
-went 7px to 4px in the same change: its cockpit item is four rows at the bottom
-of a twelve-row page and cannot grow, and at 7px the sixth line hung 21px below
-the panel.
+**Files, as built:** `hai-surface/src/hai_surface/agent_spend.py` (both readers), `background/coder.py` (`RUNS`, `record_run`), `background/backfill_runs.py`, `hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/{app.js,index.html,style.css}`. The trust panel's line gap went 7px to 4px in the same change: its cockpit item is four rows at the bottom of a twelve-row page and cannot grow, and at 7px the sixth line hung 21px below the panel.
 
-**Who:** the owner — "I want the counter to include that in it too", then "don't
-include the claude cost in the same place ... but I do want to have that 1.53
-shown there".
+**Who:** the owner — "I want the counter to include that in it too", then "don't include the claude cost in the same place ... but I do want to have that 1.53 shown there".
 
 ## D.45 — The unattended coder runs inside the sandbox, and its gate answers inside omp's thirty seconds
 
-**2026-09-18.** Two halves of the same hole, found by measuring the ten-model
-benchmark rather than by reading the code. The permission gate in front of an
-omp tool call decides whether a call is allowed; it had never decided what the
-call could *reach*. And the gate itself was not deciding at all: omp gives a
-hook thirty seconds to answer a `tool_call` and then runs the call as if no hook
-objected, while `omp_hook.js` parked an approval and waited ten minutes for it.
-Thirteen calls across the benchmark's arms — twelve `bash`, one `write` — were
-executed that way, each logged by omp as `Extension handler timed out`, with no
-`HAI OS gate:` line anywhere in the transcripts. An agent that looked governed
-was not.
+**2026-09-18.** Two halves of the same hole, found by measuring the ten-model benchmark rather than by reading the code. The permission gate in front of an omp tool call decides whether a call is allowed; it had never decided what the call could _reach_. And the gate itself was not deciding at all: omp gives a hook thirty seconds to answer a `tool_call` and then runs the call as if no hook objected, while `omp_hook.js` parked an approval and waited ten minutes for it. Thirteen calls across the benchmark's arms — twelve `bash`, one `write` — were executed that way, each logged by omp as `Extension handler timed out`, with no `HAI OS gate:` line anywhere in the transcripts. An agent that looked governed was not.
 
-**The lane is confined, not merely asked.** `background/coder.py` now builds
-every omp level as `machine/bench/sandbox.py`'s bwrap command: the task's repo
-writable at `/repo`, the omp binary and the policy directory read-only, a
-throwaway `~/.omp` holding nothing but the model catalogue, the transcript
-directory bound out so the judge can still read it, and nothing else of his
-mounted at all. Every one of those mounts goes through the same `denied_root`
-check the repo does, so "the agent needs its profile" can never become the way
-`~/.ssh` gets inside. A box without `bwrap` does not run the lane: an
-unattended agent with no sandbox is the thing this exists to prevent. Proven
-against the real binary the same day — omp executes inside the mount set,
-reaches only `127.0.0.1`, consults the gate *from inside* the sandbox, and its
-`write` lands in the bound repo and nowhere else.
+**The lane is confined, not merely asked.** `background/coder.py` now builds every omp level as `machine/bench/sandbox.py`'s bwrap command: the task's repo writable at `/repo`, the omp binary and the policy directory read-only, a throwaway `~/.omp` holding nothing but the model catalogue, the transcript directory bound out so the judge can still read it, and nothing else of his mounted at all. Every one of those mounts goes through the same `denied_root` check the repo does, so "the agent needs its profile" can never become the way `~/.ssh` gets inside. A box without `bwrap` does not run the lane: an unattended agent with no sandbox is the thing this exists to prevent. Proven against the real binary the same day — omp executes inside the mount set, reaches only `127.0.0.1`, consults the gate _from inside_ the sandbox, and its `write` lands in the bound repo and nowhere else.
 
-**The gate answers in twenty seconds and keeps the row open.** A wait that
-cannot be reached is worse than a short one, so the hook now blocks at twenty
-seconds with "parked, nobody answered", naming the row. What makes that honest
-rather than a refusal is the second half: the hook remembers the parked row, and
-when the model retries the same call it resumes that row instead of parking a
-second one — so an answer the owner gives on his own clock, minutes later, still
-lands. A retry of a row still unanswered blocks again without re-parking.
+**The gate answers in twenty seconds and keeps the row open.** A wait that cannot be reached is worse than a short one, so the hook now blocks at twenty seconds with "parked, nobody answered", naming the row. What makes that honest rather than a refusal is the second half: the hook remembers the parked row, and when the model retries the same call it resumes that row instead of parking a second one — so an answer the owner gives on his own clock, minutes later, still lands. A retry of a row still unanswered blocks again without re-parking.
 
-**Measured on the way:** an omp child with an inherited stdin parks in its
-`readPipedInput` phase waiting for an EOF that never comes and spends the run's
-whole budget before the first token. The instruction is an argument; the child
-gets `stdin=DEVNULL`.
+**Measured on the way:** an omp child with an inherited stdin parks in its `readPipedInput` phase waiting for an EOF that never comes and spends the run's whole budget before the first token. The instruction is an argument; the child gets `stdin=DEVNULL`.
 
-**What this does not fix.** The thirty-second ceiling is omp's, inside
-`#runHandlerWithTimeout`, and no plugin can widen it — a plugin's handler is
-what the timeout wraps. A timed-out handler should block rather than allow;
-that belongs upstream, and the retry seam above is what makes the local gate
-correct in the meantime.
+**What this does not fix.** The thirty-second ceiling is omp's, inside `#runHandlerWithTimeout`, and no plugin can widen it — a plugin's handler is what the timeout wraps. A timed-out handler should block rather than allow; that belongs upstream, and the retry seam above is what makes the local gate correct in the meantime.
 
-**Who:** the owner — "these things should have ran within our custom sandbox
-that comes with hai-os".
+**Who:** the owner — "these things should have ran within our custom sandbox that comes with hai-os".
 
 ## D.46 — A small model gets the task, not a harness: the default ladder starts harness-free
 
-**2026-09-18.** An agent harness spends a model's context on itself before the
-task is read: its system prompt, the schema of every tool it offers, and then
-every tool result it accumulates. On `opus` that overhead is affordable and buys
-real autonomy — the agent finds its own files. On the local 4B model with a
-32k-token window it is most of the window, and what is left is too little to
-hold the task and the file it edits. `tiers.local` was exactly that combination,
-and it sat at the bottom of the ladder, so every task started on the shape least
-able to do it.
+**2026-09-18.** An agent harness spends a model's context on itself before the task is read: its system prompt, the schema of every tool it offers, and then every tool result it accumulates. On `opus` that overhead is affordable and buys real autonomy — the agent finds its own files. On the local 4B model with a 32k-token window it is most of the window, and what is left is too little to hold the task and the file it edits. `tiers.local` was exactly that combination, and it sat at the bottom of the ladder, so every task started on the shape least able to do it.
 
-**The third runner.** `runner = "ctx"` is no harness at all: one completion
-through hai-context with the files the task names inlined whole, and whole files
-back between `<<<FILE`/`>>>END` sentinels, which `background/coder.py` writes.
-No tool loop, no schemas, no turns. The whole window goes to the task. Proven
-against the live local model the same day: a constant renamed in a real file in
-2.5 seconds, against tens of seconds for the same edit through omp.
+**The third runner.** `runner = "ctx"` is no harness at all: one completion through hai-context with the files the task names inlined whole, and whole files back between `<<<FILE`/`>>>END` sentinels, which `background/coder.py` writes. No tool loop, no schemas, no turns. The whole window goes to the task. Proven against the live local model the same day: a constant renamed in a real file in 2.5 seconds, against tens of seconds for the same edit through omp.
 
-**What it cannot do, and why that is the point.** A `ctx` run cannot look
-anything up, so the planner's instruction has to name every file it needs —
-which is a plan the planner was already asked to write. It also rewrites a file
-as the model retypes it, so blank lines and formatting the task never mentioned
-can shift; that is the price of whole files, and the judge sees it in the diff.
-A task that genuinely has to explore belongs on a harness tier, and the ladder
-climbs onto one after two attempts.
+**What it cannot do, and why that is the point.** A `ctx` run cannot look anything up, so the planner's instruction has to name every file it needs — which is a plan the planner was already asked to write. It also rewrites a file as the model retypes it, so blank lines and formatting the task never mentioned can shift; that is the price of whole files, and the judge sees it in the diff. A task that genuinely has to explore belongs on a harness tier, and the ladder climbs onto one after two attempts.
 
-**Two boundaries, both on the same principle: the model may only touch what it
-was given.** A path that resolves outside the repo is refused, and so is a
-rewrite of a file the model was not shown — under a whole-file protocol that
-would be a file written from a guess at its contents. A file too long to show is
-named rather than shown in part, because a model shown half a file answers with
-half a file.
+**Two boundaries, both on the same principle: the model may only touch what it was given.** A path that resolves outside the repo is refused, and so is a rewrite of a file the model was not shown — under a whole-file protocol that would be a file written from a guess at its contents. A file too long to show is named rather than shown in part, because a model shown half a file answers with half a file.
 
-**The default, and the options.** The ladder is now `ctx-local → haiku →
-sonnet → opus`: harness-free at the bottom, a harness only where the model has
-context to spare for one. Nothing was taken away — `local` (omp on the same
-model) stays in the catalogue for a task where exploring is the point,
-`ctx-coder` is the harness-free rung on a large cloud model, and a plan can name
-any of them. What changed is which one a run reaches for when nobody chose.
+**The default, and the options.** The ladder is now `ctx-local → haiku → sonnet → opus`: harness-free at the bottom, a harness only where the model has context to spare for one. Nothing was taken away — `local` (omp on the same model) stays in the catalogue for a task where exploring is the point, `ctx-coder` is the harness-free rung on a large cloud model, and a plan can name any of them. What changed is which one a run reaches for when nobody chose.
 
-**Who:** the owner — "when the model is too small a harness like omp does not
-help I think as it fills so much of its context, and so the simple decision ->
-task 1 -> task 2 etc -> review works better, with each element choosing the right
-model for the task".
+**Who:** the owner — "when the model is too small a harness like omp does not help I think as it fills so much of its context, and so the simple decision -> task 1 -> task 2 etc -> review works better, with each element choosing the right model for the task".
 
 ## D.47 — hai-surface owns the notification name by starting first; Plasma's applet is the fallback
 
-**2026-09-18.** D.19 settled that HAI OS is the box's notification server, and
-`dbus_daemon.py` has implemented that since. On this box it had not been true
-for some time, and nothing said so: notifications were being accepted and
-silently discarded. The owner heard the hook's sound and saw no popup, and the
-Plasma notification history was empty too.
+**2026-09-18.** D.19 settled that HAI OS is the box's notification server, and `dbus_daemon.py` has implemented that since. On this box it had not been true for some time, and nothing said so: notifications were being accepted and silently discarded. The owner heard the hook's sound and saw no popup, and the Plasma notification history was empty too.
 
-**Removing Plasma's tray applet does not release the name.** That was D.19's
-remedy against plasmashell and it cannot work. plasmashell registers
-`org.freedesktop.Notifications` whether or not the notifications applet is
-loaded in the system tray, so taking the applet out left the shell owning the
-name with nothing behind it to draw a popup or record one in history. Every
-`Notify` call returned a fresh id and went nowhere. The tray applet was the one
-entry present in the system tray's `knownItems` and missing from its
-`extraItems` in `~/.config/plasma-org.kde.plasma.desktop-appletsrc`.
+**Removing Plasma's tray applet does not release the name.** That was D.19's remedy against plasmashell and it cannot work. plasmashell registers `org.freedesktop.Notifications` whether or not the notifications applet is loaded in the system tray, so taking the applet out left the shell owning the name with nothing behind it to draw a popup or record one in history. Every `Notify` call returned a fresh id and went nowhere. The tray applet was the one entry present in the system tray's `knownItems` and missing from its `extraItems` in `~/.config/plasma-org.kde.plasma.desktop-appletsrc`.
 
-**A running plasmashell cannot be replaced.** `_request_name` asks with
-`REPLACE_EXISTING`, which the D-Bus spec honours only against an owner that
-itself asked `ALLOW_REPLACEMENT`; plasmashell does not. The retry loop therefore
-never wins while the shell is up — three hours of five-second retries at this
-boot, and the daemon took the name within seconds of plasmashell being stopped,
-which is what proved both halves.
+**A running plasmashell cannot be replaced.** `_request_name` asks with `REPLACE_EXISTING`, which the D-Bus spec honours only against an owner that itself asked `ALLOW_REPLACEMENT`; plasmashell does not. The retry loop therefore never wins while the shell is up — three hours of five-second retries at this boot, and the daemon took the name within seconds of plasmashell being stopped, which is what proved both halves.
 
-**So ownership is decided by who starts first.** A drop-in at
-`~/.config/systemd/user/plasma-plasmashell.service.d/hai-notifications.conf`
-orders plasmashell `After=hai-surface.service`; both are in the session's
-startup transaction, since `hai.target` is `WantedBy=default.target`. The cost
-is real and accepted: plasmashell now waits for `hai-surface.service` to finish
-starting, including its `wait-healthy.sh … 20` `ExecStartPost`, so the panel can
-appear later at login. The ordering is unproven until a reboot; the check is
-that `GetConnectionUnixProcessID` for the name answers hai-surface's pid.
+**So ownership is decided by who starts first.** A drop-in at `~/.config/systemd/user/plasma-plasmashell.service.d/hai-notifications.conf` orders plasmashell `After=hai-surface.service`; both are in the session's startup transaction, since `hai.target` is `WantedBy=default.target`. The cost is real and accepted: plasmashell now waits for `hai-surface.service` to finish starting, including its `wait-healthy.sh … 20` `ExecStartPost`, so the panel can appear later at login. The ordering is unproven until a reboot; the check is that `GetConnectionUnixProcessID` for the name answers hai-surface's pid.
 
-**Plasma's applet goes back in as the fallback.** With it enabled, whichever
-process wins the name draws something, so a lost race degrades to Plasma's
-popups instead of to silence. That is the part that failed here for want of a
-belt alongside the braces.
+**Plasma's applet goes back in as the fallback.** With it enabled, whichever process wins the name draws something, so a lost race degrades to Plasma's popups instead of to silence. That is the part that failed here for want of a belt alongside the braces.
 
-**The log line that hid it is fixed.** The daemon logged
-`already owned elsewhere (dunst?)` on every failed claim — a guess carried over
-from D.19's dunst, and wrong on a Plasma box. It now asks the bus and logs the
-holder's pid.
+**The log line that hid it is fixed.** The daemon logged `already owned elsewhere (dunst?)` on every failed claim — a guess carried over from D.19's dunst, and wrong on a Plasma box. It now asks the bus and logs the holder's pid.
 
 **Who:** the owner — "hai-surface should own it".
 
 ## D.48 — The lane's runs count against the day; the fence's own rows are what keeps them from counting twice
 
-**Date:** 2026-09-18 · **Files:** `background/coder.py`,
-`background/backfill_runs.py`, `hai-surface/src/hai_surface/agent_spend.py`,
-`hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/app.js`
+**Date:** 2026-09-18 · **Files:** `background/coder.py`, `background/backfill_runs.py`, `hai-surface/src/hai_surface/agent_spend.py`, `hai-surface/src/hai_surface/sources.py`, `hai-surface/cockpit/app.js`
 
-D.44 put three money figures in the trust panel and added none of them. The
-owner asked for the middle one to count: the runs the composition launches are
-work this box decided to do, spending his OpenRouter credit, and a daily budget
-that leaves them out is not the budget he is watching.
+D.44 put three money figures in the trust panel and added none of them. The owner asked for the middle one to count: the runs the composition launches are work this box decided to do, spending his OpenRouter credit, and a daily budget that leaves them out is not the budget he is watching.
 
-**The headline is now the fenced ledger plus the runs no ledger row holds.**
-Since D.43 an `omp` tier reaches its model through hai-context, so its cost is
-already a fenced row; adding the run record on top would charge the same money
-twice. `record_run` therefore writes a `fenced` field — true for an `omp`
-runner, false for a `claude` one, which never crosses the fence — and
-`run_totals` reports `unfenced_today_usd` beside the full figure. Only that part
-joins `spent_usd`. A row written before D.43 carries no such key, and a reader
-takes its absence as unfenced: those arms called OpenRouter directly, which is
-exactly why their $1.53 was missing from the day.
+**The headline is now the fenced ledger plus the runs no ledger row holds.** Since D.43 an `omp` tier reaches its model through hai-context, so its cost is already a fenced row; adding the run record on top would charge the same money twice. `record_run` therefore writes a `fenced` field — true for an `omp` runner, false for a `claude` one, which never crosses the fence — and `run_totals` reports `unfenced_today_usd` beside the full figure. Only that part joins `spent_usd`. A row written before D.43 carries no such key, and a reader takes its absence as unfenced: those arms called OpenRouter directly, which is exactly why their $1.53 was missing from the day.
 
-**The runs line stays, showing the whole figure.** Two numbers that differ by
-what the fence saw would be unreadable as one; the line prints what the lane
-cost and the hover says how much of it is in the total above.
+**The runs line stays, showing the whole figure.** Two numbers that differ by what the fence saw would be unreadable as one; the line prints what the lane cost and the hover says how much of it is in the total above.
 
-**What did not change is the refusal.** `Ledger.over_cap` still charges fenced
-rows only, because a refusal has to act on a call before it is sent and nothing
-derived from a file on disk can do that. So `spent_usd` is deliberately wider
-than what the fence enforces, in one direction only: the panel may show the
-owner money the fence cannot refuse, and may say `terse` or `blocked` a little
-before hai-context would. That is a display running ahead of a gate, never a
-gate running off a file. The agents line — the owner's own interactive sessions
-— stays out of the total entirely, for the reason D.44 gave.
+**What did not change is the refusal.** `Ledger.over_cap` still charges fenced rows only, because a refusal has to act on a call before it is sent and nothing derived from a file on disk can do that. So `spent_usd` is deliberately wider than what the fence enforces, in one direction only: the panel may show the owner money the fence cannot refuse, and may say `terse` or `blocked` a little before hai-context would. That is a display running ahead of a gate, never a gate running off a file. The agents line — the owner's own interactive sessions — stays out of the total entirely, for the reason D.44 gave.
 
-**Who:** the owner — "I would want the runs thing to count towards the daily
-budget too".
+**Who:** the owner — "I would want the runs thing to count towards the daily budget too".
 
 ## D.49 — A second Claude launcher carries the composition's setup; the owner's own stays untouched
 
-**Date:** 2026-09-21 · **Files:** `hai-surface/terminals.toml`,
-`hai-surface/src/hai_surface/terminal.py`,
-`machine/policy/claude_hai_settings.json`,
-`machine/system/test_agent_config.py`
+**Date:** 2026-09-21 · **Files:** `hai-surface/terminals.toml`, `hai-surface/src/hai_surface/terminal.py`, `machine/policy/claude_hai_settings.json`, `machine/system/test_agent_config.py`
 
-D.25 asked what this composition hands an agent arriving at it, and answered
-with files in the repo: a project-scoped `.mcp.json`, a root `CLAUDE.md` split
-per area. Nothing started Claude Code *on* that answer alone. The cockpit's one
-`claude` entry is the owner's install with his account, his plugins, his global
-instructions and his user-scope MCP servers, plus this system's hooks — so
-trying a different setup meant editing the launcher he works in every day.
+D.25 asked what this composition hands an agent arriving at it, and answered with files in the repo: a project-scoped `.mcp.json`, a root `CLAUDE.md` split per area. Nothing started Claude Code _on_ that answer alone. The cockpit's one `claude` entry is the owner's install with his account, his plugins, his global instructions and his user-scope MCP servers, plus this system's hooks — so trying a different setup meant editing the launcher he works in every day.
 
-**The split is omp's split.** `[terminals.claude]` keeps `claude_hooks.json`
-and stays the agent as he already runs it. `[terminals.claude-hai]` is the same
-binary with `--setting-sources project`, `--strict-mcp-config --mcp-config` on
-this repo's own file, and a settings file of its own,
-`machine/policy/claude_hai_settings.json`. The file starts as a copy of
-`claude_hooks.json` and is the surface to experiment on: permissions, a status
-line, an appended system prompt, whatever the next question is.
+**The split is omp's split.** `[terminals.claude]` keeps `claude_hooks.json` and stays the agent as he already runs it. `[terminals.claude-hai]` is the same binary with `--setting-sources project`, `--strict-mcp-config --mcp-config` on this repo's own file, and a settings file of its own, `machine/policy/claude_hai_settings.json`. The file starts as a copy of `claude_hooks.json` and is the surface to experiment on: permissions, a status line, an appended system prompt, whatever the next question is.
 
-**Three flags and a file, because no one of them does the job.** `--settings`
-*adds* a file on top of whatever the sources loaded; it replaces nothing and
-excludes nothing, so it cannot be the fence by itself. `--setting-sources
-project` is what drops the owner's user settings, and with them which of his
-plugins are enabled. `--strict-mcp-config --mcp-config` is what leaves his
-user-scope MCP servers out. None of the three touches `~/.claude/CLAUDE.md`,
-which is memory rather than settings: measured 2026-09-21, "Seat on, seat off"
-was in a `claude-hai` child's context on all three. `claudeMdExcludes` in the
-settings file is what keeps it out, and its patterns are globs with no
-expansion — `~/.claude/CLAUDE.md` and `$HOME/.claude/CLAUDE.md` both matched
-nothing and the file loaded anyway, while `**/.claude/CLAUDE.md` excluded it
-and stays true on a box whose home is not this one. What loads is then this
-repo's `CLAUDE.md`, its memoryfield server and that settings file.
+**Three flags and a file, because no one of them does the job.** `--settings` _adds_ a file on top of whatever the sources loaded; it replaces nothing and excludes nothing, so it cannot be the fence by itself. `--setting-sources project` is what drops the owner's user settings, and with them which of his plugins are enabled. `--strict-mcp-config --mcp-config` is what leaves his user-scope MCP servers out. None of the three touches `~/.claude/CLAUDE.md`, which is memory rather than settings: measured 2026-09-21, "Seat on, seat off" was in a `claude-hai` child's context on all three. `claudeMdExcludes` in the settings file is what keeps it out, and its patterns are globs with no expansion — `~/.claude/CLAUDE.md` and `$HOME/.claude/CLAUDE.md` both matched nothing and the file loaded anyway, while `**/.claude/CLAUDE.md` excluded it and stays true on a box whose home is not this one. What loads is then this repo's `CLAUDE.md`, its memoryfield server and that settings file.
 
-**It is not the metered variant, and cannot be.** `omp-hai`'s whole point is
-that its model traffic goes through hai-context; Claude Code speaks the
-Anthropic Messages API and hai-context speaks the OpenAI shape on `/v1`, so
-this entry is the same account and the same tokens as `claude`. The difference
-is whose configuration is loaded. Naming it `claude-hai` alongside `omp-hai`
-invites the reading that it is metered too, which is why both the table's
-comment and this entry say outright that it is not.
+**It is not the metered variant, and cannot be.** `omp-hai`'s whole point is that its model traffic goes through hai-context; Claude Code speaks the Anthropic Messages API and hai-context speaks the OpenAI shape on `/v1`, so this entry is the same account and the same tokens as `claude`. The difference is whose configuration is loaded. Naming it `claude-hai` alongside `omp-hai` invites the reading that it is metered too, which is why both the table's comment and this entry say outright that it is not.
 
-**Both Claude launchers behave the same everywhere else.** `CLAUDE_KEY` became
-`CLAUDE_KEYS`, so `claude-hai` mints and resumes a session id like its sibling
-and follows the dial at Experimental. A tab of it restored after a reboot comes
-back as the conversation it was; a launcher that only followed one of the two
-would be a quieter bug than a missing entry.
+**Both Claude launchers behave the same everywhere else.** `CLAUDE_KEY` became `CLAUDE_KEYS`, so `claude-hai` mints and resumes a session id like its sibling and follows the dial at Experimental. A tab of it restored after a reboot comes back as the conversation it was; a launcher that only followed one of the two would be a quieter bug than a missing entry.
 
-**What the check holds.** The settings file is meant to drift — that is what it
-is for — so the test asserts only the two things an edit may not drop: the
-`PermissionRequest` hook, without which that launcher's questions never reach
-the orb, and `pane_state.sh`, without which its tab dot never moves.
+**What the check holds.** The settings file is meant to drift — that is what it is for — so the test asserts only the two things an edit may not drop: the `PermissionRequest` hook, without which that launcher's questions never reach the orb, and `pane_state.sh`, without which its tab dot never moves.
 
-**Skipped:** an isolated `CLAUDE_CONFIG_DIR`. It would be the exact analogue of
-omp's isolated profile, and it costs a second login, since credentials live in
-that directory. Add it if the experimenting starts to need its own history and
-its own installed plugins rather than its own settings.
+**Skipped:** an isolated `CLAUDE_CONFIG_DIR`. It would be the exact analogue of omp's isolated profile, and it costs a second login, since credentials live in that directory. Add it if the experimenting starts to need its own history and its own installed plugins rather than its own settings.
 
-**Who:** the owner — "keep claude but add a new claude-hai option which uses
-custom settings for hai only so ppl can experiment with it".
+**Who:** the owner — "keep claude but add a new claude-hai option which uses custom settings for hai only so ppl can experiment with it".
 
 ## D.50 — `.mcp.json` names `${HOME}`, and gives up the override it had
 
-**Date:** 2026-09-21 · **Files:** `.mcp.json`,
-`machine/system/test_agent_config.py`,
-`machine/contracts/test_no_box_specific_paths.py`,
-`docs/how-to/work-on-hai-os-with-a-coding-agent.md`
+**Date:** 2026-09-21 · **Files:** `.mcp.json`, `machine/system/test_agent_config.py`, `machine/contracts/test_no_box_specific_paths.py`, `docs/how-to/work-on-hai-os-with-a-coding-agent.md`
 
-`.mcp.json` shipped `${HAI_MEMORY_BIN:-/home/<author>/…}` and the same shape for
-`HAI_MEMORYFIELD_ROOT`: an override in front, one box's home as the default.
-On any other box the server needs the variable exported or it fails with
-ENOENT at session start. D.49 made that visible: `claude-hai` loads this file
-through `--strict-mcp-config` with `--setting-sources project`, so a box's
-`.claude/settings.local.json` — where the export had been placed on the second
-box — is not read, and the surface's own environment carries neither variable.
-Every `claude-hai` tab on that box started without its memoryfield.
+`.mcp.json` shipped `${HAI_MEMORY_BIN:-/home/<author>/…}` and the same shape for `HAI_MEMORYFIELD_ROOT`: an override in front, one box's home as the default. On any other box the server needs the variable exported or it fails with ENOENT at session start. D.49 made that visible: `claude-hai` loads this file through `--strict-mcp-config` with `--setting-sources project`, so a box's `.claude/settings.local.json` — where the export had been placed on the second box — is not read, and the surface's own environment carries neither variable. Every `claude-hai` tab on that box started without its memoryfield.
 
-**`${HOME}` is expanded; a variable nested in a default is not.** Measured on
-2026-09-21 by connecting two throwaway servers through `claude -p
---strict-mcp-config --mcp-config` with no override set: `${HOME}/…` in both
-`command` and `env` connected, `${X:-${HOME}/…}` did not — the first `}` closes
-the outer variable, and `claude mcp list` shows the spawn as `${X}/…}`. So the
-override and a box-independent default cannot both be kept in this file, and
-the override goes. The composition root is `~/Documents/GitHub/hai-os` in every
-systemd unit already (`%h/Documents/GitHub/hai-os`), so the path names no
-constraint that did not already hold.
+**`${HOME}` is expanded; a variable nested in a default is not.** Measured on 2026-09-21 by connecting two throwaway servers through `claude -p --strict-mcp-config --mcp-config` with no override set: `${HOME}/…` in both `command` and `env` connected, `${X:-${HOME}/…}` did not — the first `}` closes the outer variable, and `claude mcp list` shows the spawn as `${X}/…}`. So the override and a box-independent default cannot both be kept in this file, and the override goes. The composition root is `~/Documents/GitHub/hai-os` in every systemd unit already (`%h/Documents/GitHub/hai-os`), so the path names no constraint that did not already hold.
 
-**The exemption that hid it goes with it.** `test_no_box_specific_paths.py`
-allowed `.mcp.json` on the belief that a command spawned verbatim could only be
-box-independent by being relative. It now sweeps the file like any other.
-`test_agent_config.py` passed on the second box only because the Claude Code
-session running the gate had the per-box export in its environment; run with
-the variables unset it failed, which is how it should have read all along. It
-now also refuses a nested default outright, since that is the obvious way to
-reach for the override again.
+**The exemption that hid it goes with it.** `test_no_box_specific_paths.py` allowed `.mcp.json` on the belief that a command spawned verbatim could only be box-independent by being relative. It now sweeps the file like any other. `test_agent_config.py` passed on the second box only because the Claude Code session running the gate had the per-box export in its environment; run with the variables unset it failed, which is how it should have read all along. It now also refuses a nested default outright, since that is the obvious way to reach for the override again.
 
-**Rejected:** exporting both variables from `hai-surface.service` so tabs
-inherit them. It would fix the tabs and leave every other client — a plain
-`claude` started in this directory, the conductor, a fresh checkout — on the
-author's home, and it adds a second place that has to agree with this file.
+**Rejected:** exporting both variables from `hai-surface.service` so tabs inherit them. It would fix the tabs and leave every other client — a plain `claude` started in this directory, the conductor, a fresh checkout — on the author's home, and it adds a second place that has to agree with this file.
 
 **Who:** a friend, 2026-09-21 — "yes fix the .mcp.json defaults".
 
 ## D.51 — A skill earns trust from a ledger the runner writes, not from a model's opinion
 
-**Date:** 2026-09-27 · **Files:** `docs/coding-lane.md` (the design, and the
-page the avatar's library shows), `background/coder.py`, `background/tiers.toml`,
-`background/track_record.py`, `hai-surface/src/hai_surface/skills.py`,
-`hai-context` `hai-memory search`, `hai-research` `skill-draft`,
-`background/trust.py`, `machine/policy/omp_hook.js`, EvolveJarvis
-`security/approval_policy.py`
+**Date:** 2026-09-27 · **Files:** `docs/coding-lane.md` (the design, and the page the avatar's library shows), `background/coder.py`, `background/tiers.toml`, `background/track_record.py`, `hai-surface/src/hai_surface/skills.py`, `hai-context` `hai-memory search`, `hai-research` `skill-draft`, `background/trust.py`, `machine/policy/omp_hook.js`, EvolveJarvis `security/approval_policy.py`
 
-The coding lane already planned with a strong model, ran each task in a fresh
-process on the tier it named, judged the result and climbed a ladder on
-failure (D.24, D.46). What it could not do was learn: nothing recorded which
-skill was used on which kind of task and whether the work was kept, so every
-plan started from nothing, and the memoryfield's skill pages described skills
-without saying whether they had ever worked here.
+The coding lane already planned with a strong model, ran each task in a fresh process on the tier it named, judged the result and climbed a ladder on failure (D.24, D.46). What it could not do was learn: nothing recorded which skill was used on which kind of task and whether the work was kept, so every plan started from nothing, and the memoryfield's skill pages described skills without saying whether they had ever worked here.
 
-**Two records, weighted differently.** The usage ledger is one JSON row per
-attempt, appended by `coder.py` in the same loop that runs the judge, so no
-model is asked to remember to write it and no attempt can finish without it.
-It lives at `.hai-shared/usage/<host>.jsonl`, one file per box, because
-Syncthing cannot merge a file two boxes append to. The track record is
-derived from it and never written by hand: a skill is *trial* until it has
-enough judged passes and its last run passed, *ready* when that holds but the
-owner has not approved it, and *trusted* once it is in his library. One
-memoryfield page per skill is regenerated from the ledgers on every fold, so a
-search for a skill finds its description and its record together.
+**Two records, weighted differently.** The usage ledger is one JSON row per attempt, appended by `coder.py` in the same loop that runs the judge, so no model is asked to remember to write it and no attempt can finish without it. It lives at `.hai-shared/usage/<host>.jsonl`, one file per box, because Syncthing cannot merge a file two boxes append to. The track record is derived from it and never written by hand: a skill is _trial_ until it has enough judged passes and its last run passed, _ready_ when that holds but the owner has not approved it, and _trusted_ once it is in his library. One memoryfield page per skill is regenerated from the ledgers on every fold, so a search for a skill finds its description and its record together.
 
-**The threshold depends on where the skill came from.** One judged pass for a
-published skill, because others have already used it; three for a skill a
-research run drafted from web pages. A skill the owner curated into his own
-library counts as published. A record is counted per context (task class,
-model, runner), and one skilled task in five also runs without its skill as a
-control, because a skill can lower a model's score (SkillsBench). The
-thresholds, the control rate and the context fields are one `[skills]` table
-in `background/tiers.toml`, so they can be changed without touching code.
+**The threshold depends on where the skill came from.** One judged pass for a published skill, because others have already used it; three for a skill a research run drafted from web pages. A skill the owner curated into his own library counts as published. A record is counted per context (task class, model, runner), and one skilled task in five also runs without its skill as a control, because a skill can lower a model's score (SkillsBench). The thresholds, the control rate and the context fields are one `[skills]` table in `background/tiers.toml`, so they can be changed without touching code.
 
-**A drafted skill may run before it is approved, but only in the sandbox.**
-learn-first's staging behind approval (Spec 5) stays: a staged skill runs as a
-trial only inside the unattended coder, under bwrap and the HAI gate (D.45),
-and reaches any other agent only through the owner's Approve, on the Skills
-tab of the avatar's library. Approve moves the directory out of `staged/`
-itself rather than through hai-research's `Library.approve`, which needs a
-`DECIDER.md` that `~/.agents/skills` does not have. Inside the sandbox nothing stops to ask: the
-engine gained a fourth approval context, `sandboxed`, whose bar (`destructive`
-on every dial but Observer) covers `install` too, and the coder's bwrap run
-sends it through `omp_hook.js`. Calls are still classified and logged.
+**A drafted skill may run before it is approved, but only in the sandbox.** learn-first's staging behind approval (Spec 5) stays: a staged skill runs as a trial only inside the unattended coder, under bwrap and the HAI gate (D.45), and reaches any other agent only through the owner's Approve, on the Skills tab of the avatar's library. Approve moves the directory out of `staged/` itself rather than through hai-research's `Library.approve`, which needs a `DECIDER.md` that `~/.agents/skills` does not have. Inside the sandbox nothing stops to ask: the engine gained a fourth approval context, `sandboxed`, whose bar (`destructive` on every dial but Observer) covers `install` too, and the coder's bwrap run sends it through `omp_hook.js`. Calls are still classified and logged.
 
-**The model's own judgment of its ability is never the branch.** The planner
-proposes a skill and a task class; the verdict is taken on the record. That is
-Spec 5's rule that confidence is an annotation, applied to the lane.
+**The model's own judgment of its ability is never the branch.** The planner proposes a skill and a task class; the verdict is taken on the record. That is Spec 5's rule that confidence is an annotation, applied to the lane.
 
-**The executor under test is Qwen3.8-27B**, reached on OpenRouter as
-`openrouter-selfhost` until the Tiiny serves it (`machine/TIINY.md`); the
-planner stays Claude until an open planner that fits the Tiiny is measured.
+**The executor under test is Qwen3.8-27B**, reached on OpenRouter as `openrouter-selfhost` until the Tiiny serves it (`machine/TIINY.md`); the planner stays Claude until an open planner that fits the Tiiny is measured.
 
-**As built (2026-09-27).** The published skills the lane can find are the
-installed plugins' skills, which the memoryfield already pages; searching an
-online registry is deferred. A search with the whole goal ranked unrelated
-skills first for a long goal (measured on the ledger fixture,
-`docs/coding-lane.md`), so the judge's tier first names the kinds of work and
-the memoryfield is searched once per kind. No search score separates a fitting
-skill from a near miss, so the planner reads the descriptions and decides.
-The executor tier carries `thinking = "medium"`, because omp's default sends
-`high`, which Qwen3.8's template refuses. A turn that stops on a promise
-without a tool call is re-prompted by omp's own `unexpectedStopDetection`,
-switched on in the sandbox profile, rather than by code of ours.
+**As built (2026-09-27).** The published skills the lane can find are the installed plugins' skills, which the memoryfield already pages; searching an online registry is deferred. A search with the whole goal ranked unrelated skills first for a long goal (measured on the ledger fixture, `docs/coding-lane.md`), so the judge's tier first names the kinds of work and the memoryfield is searched once per kind. No search score separates a fitting skill from a near miss, so the planner reads the descriptions and decides. The executor tier carries `thinking = "medium"`, because omp's default sends `high`, which Qwen3.8's template refuses. A turn that stops on a promise without a tool call is re-prompted by omp's own `unexpectedStopDetection`, switched on in the sandbox profile, rather than by code of ours.
 
-**Rejected:** a custom lighter omp prompt for the local model. D.46's reason
-for going harness-free was a 4B model in a 32k window; Qwen3.8 has 262k, and
-its own reasoning, not the harness, is where its tokens go. Rejected too:
-KV-cache slot swapping to "clear" context for a research run; a fresh process
-already starts empty, and slot restore only saves prefill time nobody has
-measured as a problem.
+**Rejected:** a custom lighter omp prompt for the local model. D.46's reason for going harness-free was a 4B model in a 32k window; Qwen3.8 has 262k, and its own reasoning, not the harness, is where its tokens go. Rejected too: KV-cache slot swapping to "clear" context for a research run; a fresh process already starts empty, and slot restore only saves prefill time nobody has measured as a problem.
 
-**Who:** the owner, 2026-09-27 — run logs enforced by the system rather than
-left to the AI, and weighted below the works-or-not verdict; one confirmation
-for an online skill; a human in the loop for approval, through the avatar; a
-sandboxed run just runs; the counting rules extended with context and
-controls, and kept customizable.
-
+**Who:** the owner, 2026-09-27 — run logs enforced by the system rather than left to the AI, and weighted below the works-or-not verdict; one confirmation for an online skill; a human in the loop for approval, through the avatar; a sandboxed run just runs; the counting rules extended with context and controls, and kept customizable.
 
 ## D.52 — Learned memoryfield pages cross instances through a Forgejo repository
 
-**2026-09-27.** Asked to share the memoryfield across HAI OS instances through
-Forgejo, so several people work on the same version of it. D.41 had already
-drawn the line: only learned pages (no `generated_by:`) are worth sharing,
-because a generated page describes one box's filesystem. Seven of the field's
-165 pages were learned ones when this was built.
+**2026-09-27.** Asked to share the memoryfield across HAI OS instances through Forgejo, so several people work on the same version of it. D.41 had already drawn the line: only learned pages (no `generated_by:`) are worth sharing, because a generated page describes one box's filesystem. Seven of the field's 165 pages were learned ones when this was built.
 
-**The shape.** A repository, `hai/hai-memoryfield`, holds the learned pages
-under `pages/`. Each instance clones it to `hai-os/hai-memoryfield/`
-(`machine/install/install.sh` does it when the base has one), and
-`hai-gateway.service` and `.mcp.json` point `HAI_MEMORYFIELD_SHARED_ROOT` at it.
-`MemoryField` (`hai-context/src/hai_context/memory/memoryfield.py`) reads,
-searches and heals that directory and `HAI_MEMORYFIELD_ROOT` as one field.
-It writes a page there only when it carries no `generated_by:`. Generated pages
-stay under `.hai-shared/memoryfield`, which Syncthing still carries between the
-owner's two boxes (D.35). Every page now names its `author:` beside its `host:`.
+**The shape.** A repository, `hai/hai-memoryfield`, holds the learned pages under `pages/`. Each instance clones it to `hai-os/hai-memoryfield/` (`machine/install/install.sh` does it when the base has one), and `hai-gateway.service` and `.mcp.json` point `HAI_MEMORYFIELD_SHARED_ROOT` at it. `MemoryField` (`hai-context/src/hai_context/memory/memoryfield.py`) reads, searches and heals that directory and `HAI_MEMORYFIELD_ROOT` as one field. It writes a page there only when it carries no `generated_by:`. Generated pages stay under `.hai-shared/memoryfield`, which Syncthing still carries between the owner's two boxes (D.35). Every page now names its `author:` beside its `host:`.
 
-**Commit on write, and the rebase lives in the writer.** `write()` and
-`delete()` commit the one file they touched, then `pull --rebase` and push.
-`git_sync` would not do: it never rebases, and several instances committing on
-`main` at once diverge on almost every write. That rebase is safe only here,
-because the writer knows each commit adds or removes its own content-hashed
-file, so replaying one instance's commits onto another's cannot conflict.
-`git_sync` still fast-forwards the checkout on its timer like any other
-repository, and a divergence left by an offline write is published by the next
-write. Any failure is logged and the page stays on disk.
+**Commit on write, and the rebase lives in the writer.** `write()` and `delete()` commit the one file they touched, then `pull --rebase` and push. `git_sync` would not do: it never rebases, and several instances committing on `main` at once diverge on almost every write. That rebase is safe only here, because the writer knows each commit adds or removes its own content-hashed file, so replaying one instance's commits onto another's cannot conflict. `git_sync` still fast-forwards the checkout on its timer like any other repository, and a divergence left by an offline write is published by the next write. Any failure is logged and the page stays on disk.
 
-**Trust is Forgejo access.** Anyone who can push to the repository is trusted,
-and their pages are read like the owner's. D.41 asked for a provenance for
-pages authored elsewhere; this answers it by access control instead of a new
-label. A page is never instruction-grade (`memory/memory_policy.py`), and
-`external_untrusted` text is still refused at `write()` on every instance.
+**Trust is Forgejo access.** Anyone who can push to the repository is trusted, and their pages are read like the owner's. D.41 asked for a provenance for pages authored elsewhere; this answers it by access control instead of a new label. A page is never instruction-grade (`memory/memory_policy.py`), and `external_untrusted` text is still refused at `write()` on every instance.
 
-**Rejected:** carrying the shared pages over Syncthing as well. A directory both
-Syncthing and git write to shows up dirty to git, and `git_sync` would skip it
-forever. Rejected too: a timer that batches commits, which leaves the tree
-dirty between runs for the same reason.
+**Rejected:** carrying the shared pages over Syncthing as well. A directory both Syncthing and git write to shows up dirty to git, and `git_sync` would skip it forever. Rejected too: a timer that batches commits, which leaves the tree dirty between runs for the same reason.
 
-**As built (2026-09-27).** The shared root has a default,
-`memoryfield.DEFAULT_SHARED_ROOT` (`~/Documents/GitHub/hai-os/hai-memoryfield`),
-so every process that opens the field finds the checkout without its own
-environment line; `HAI_MEMORYFIELD_SHARED_ROOT` only overrides it. The seven
-learned pages moved into the repository with their bodies byte-identical and an
-`author:` added, and `.hai-shared/memoryfield/pages` now holds only the 158
-generated ones. The memory tile (`background/observe.py`) counts both
-directories, and `machine/install/setup_state.py` reports the checkout as a
-non-blocking step. Verified here: `hai-memory search` with no shared-root
-variable set returns the moved omp-gate page first.
+**As built (2026-09-27).** The shared root has a default, `memoryfield.DEFAULT_SHARED_ROOT` (`~/Documents/GitHub/hai-os/hai-memoryfield`), so every process that opens the field finds the checkout without its own environment line; `HAI_MEMORYFIELD_SHARED_ROOT` only overrides it. The seven learned pages moved into the repository with their bodies byte-identical and an `author:` added, and `.hai-shared/memoryfield/pages` now holds only the 158 generated ones. The memory tile (`background/observe.py`) counts both directories, and `machine/install/setup_state.py` reports the checkout as a non-blocking step. Verified here: `hai-memory search` with no shared-root variable set returns the moved omp-gate page first.
 
-A box set up before the repository existed gets it without anyone running
-anything: `machine/sync/git_sync.py` clones each repository in its `CLONED`
-list that has no directory beside the composition root, from the same server as
-hai-os, on its next tick. It clones only into a path that does not exist, so it
-decides nothing about work already on disk.
+A box set up before the repository existed gets it without anyone running anything: `machine/sync/git_sync.py` clones each repository in its `CLONED` list that has no directory beside the composition root, from the same server as hai-os, on its next tick. It clones only into a path that does not exist, so it decides nothing about work already on disk.
 
-Nobody restarts anything either. On every tick, after its pulls, `git_sync`
-restarts each running unit whose code changed after the unit started. It works
-that out by asking the reflog what was checked out at the unit's start time
-(`HEAD@{@<start>}`), and its `RUNS` table maps each unit to the checkout paths
-it executes. Changes to docs and tests are ignored. A new `uv.lock` runs
-`uv sync --locked --inexact` first. A gateway that has a coding run in its
-cgroup is left alone until a later tick. `install.sh` runs the same step
-(`--restart-only`) before the doctor. Pages need no restart at all, because the
-memoryfield now catches its index up before every search, not only at open.
-That second change came from finding that the gateway and the MCP server each
-hold one field for their whole life, so a collaborator's pulled page was
-invisible to them until they restarted.
+Nobody restarts anything either. On every tick, after its pulls, `git_sync` restarts each running unit whose code changed after the unit started. It works that out by asking the reflog what was checked out at the unit's start time (`HEAD@{@<start>}`), and its `RUNS` table maps each unit to the checkout paths it executes. Changes to docs and tests are ignored. A new `uv.lock` runs `uv sync --locked --inexact` first. A gateway that has a coding run in its cgroup is left alone until a later tick. `install.sh` runs the same step (`--restart-only`) before the doctor. Pages need no restart at all, because the memoryfield now catches its index up before every search, not only at open. That second change came from finding that the gateway and the MCP server each hold one field for their whole life, so a collaborator's pulled page was invisible to them until they restarted.
 
-**Who:** the owner, 2026-09-27: share through Forgejo, with Forgejo access as
-the trust gate. The instances are his two boxes plus collaborators, and a page
-is committed on every write.
+**Who:** the owner, 2026-09-27: share through Forgejo, with Forgejo access as the trust gate. The instances are his two boxes plus collaborators, and a page is committed on every write.
 
 ## D.53 — A coding run works on a branch of its own, and only the cockpit starts one
 
-**Date:** 2026-09-27 · **Files:** `background/coder.py` (`run_goal`),
-`hai-surface/src/hai_surface/coding.py`, `hai-surface/src/hai_surface/gateway.py`,
-`hai-surface/cockpit/coder.js`, `docs/coding-lane.md` ("Starting a run")
+**Date:** 2026-09-27 · **Files:** `background/coder.py` (`run_goal`), `hai-surface/src/hai_surface/coding.py`, `hai-surface/src/hai_surface/gateway.py`, `hai-surface/cockpit/coder.js`, `docs/coding-lane.md` ("Starting a run")
 
-The coding lane could be started only by hand, and it worked in whatever
-checkout it was handed, committing onto the branch that happened to be checked
-out. That was fine for the evaluation fixtures, which are throwaway copies. It
-is not fine for the owner's own repositories, where another session may be
-editing the same checkout while the run commits into it.
+The coding lane could be started only by hand, and it worked in whatever checkout it was handed, committing onto the branch that happened to be checked out. That was fine for the evaluation fixtures, which are throwaway copies. It is not fine for the owner's own repositories, where another session may be editing the same checkout while the run commits into it.
 
-**Where the work lands.** A goal run now cuts a git worktree from the target
-repository's `HEAD` and commits on a new branch, `hai-coder/<run>`. The
-checkout the owner or another session is using is never written. The branch
-survives only if it changed a file, so a run that kept nothing leaves no trace
-in the repository, only its `result.json` under
-`~/.local/state/hai/coder/runs/<run>/`. Merging is the owner's review step. The
-alternatives were committing on `main` in place, which collides with live
-sessions on a shared checkout, and a scratch copy with a patch file, which
-loses the per-task commits.
+**Where the work lands.** A goal run now cuts a git worktree from the target repository's `HEAD` and commits on a new branch, `hai-coder/<run>`. The checkout the owner or another session is using is never written. The branch survives only if it changed a file, so a run that kept nothing leaves no trace in the repository, only its `result.json` under `~/.local/state/hai/coder/runs/<run>/`. Merging is the owner's review step. The alternatives were committing on `main` in place, which collides with live sessions on a shared checkout, and a scratch copy with a patch file, which loses the per-task commits.
 
-**Who may start one.** The cockpit's Coder panel starts the same command the
-shell does. The gateway accepts `coding.run` from the `cockpit` principal only,
-because every omp child, the lane's own executor included, holds the `surface`
-token and can reach the gateway on `127.0.0.1`: an agent able to start a run
-could spend money and write to any repository in a loop. The same check now
-guards `skills.approve` and `library.save` (which writes `SOUL.md` and
-`USER.md`); neither had one. A run may target any git repository
-under `~/Documents/GitHub`, one run at a time, bounded at three hours.
+**Who may start one.** The cockpit's Coder panel starts the same command the shell does. The gateway accepts `coding.run` from the `cockpit` principal only, because every omp child, the lane's own executor included, holds the `surface` token and can reach the gateway on `127.0.0.1`: an agent able to start a run could spend money and write to any repository in a loop. The same check now guards `skills.approve` and `library.save` (which writes `SOUL.md` and `USER.md`); neither had one. A run may target any git repository under `~/Documents/GitHub`, one run at a time, bounded at three hours.
 
-**Who:** the owner, 2026-09-27: own worktree and branch, any repository under
-`~/Documents/GitHub`, and the dashboard running `coder.py` rather than a
-second implementation. Starting runs from a Claude Code session remains the
-main path for now.
+**Who:** the owner, 2026-09-27: own worktree and branch, any repository under `~/Documents/GitHub`, and the dashboard running `coder.py` rather than a second implementation. Starting runs from a Claude Code session remains the main path for now.
 
 ## D.54 — The cockpit adds a missing engine-config key the owner ticks; the installer still never edits one
 
-**Date:** 2026-09-27 · **Files:** `machine/install/engine_config.py` (new),
-`machine/install/setup_state.py`, `machine/install/install.sh`,
-`background/trust.py` (`security_toml`), `hai-surface/src/hai_surface/setup.py`,
-`hai-surface/src/hai_surface/gateway.py` (`setup.apply`),
-`hai-surface/cockpit/app.js` (`renderSetup`)
+**Date:** 2026-09-27 · **Files:** `machine/install/engine_config.py` (new), `machine/install/setup_state.py`, `machine/install/install.sh`, `background/trust.py` (`security_toml`), `hai-surface/src/hai_surface/setup.py`, `hai-surface/src/hai_surface/gateway.py` (`setup.apply`), `hai-surface/cockpit/app.js` (`renderSetup`)
 
-The sandboxed bar of D.51 reached a box only through a fresh engine config. The
-installer never edits a config that already exists, because the file may carry
-the owner's own edits, so an older box only printed a note. Its coder runs
-kept asking about every call. Fifteen keys worked this way, each a grep and a
-hand-written note in `install.sh`. Two more gaps turned up in the same audit.
-`security_toml` never wrote `memory_wrap_principals`, so even a fresh box
-lacked it. And a missing `[acp.permissions]` was never checked at all.
+The sandboxed bar of D.51 reached a box only through a fresh engine config. The installer never edits a config that already exists, because the file may carry the owner's own edits, so an older box only printed a note. Its coder runs kept asking about every call. Fifteen keys worked this way, each a grep and a hand-written note in `install.sh`. Two more gaps turned up in the same audit. `security_toml` never wrote `memory_wrap_principals`, so even a fresh box lacked it. And a missing `[acp.permissions]` was never checked at all.
 
-**What changed.** `engine_config.py` is now the single table of those keys:
-each key's table, the lines that supply it, and what its absence costs. The
-bar values come from the dial `dream.toml` has lit. The installer prints
-from the table and still writes nothing. `setup_state.py` grades from it
-and hands the cockpit each absent key as an option. The setup card shows
-those options as tick boxes, and **Add ticked** adds exactly the ticked keys
-and restarts `hai-gateway`. The edit copies the file aside first and keeps
-every other line. It re-parses the result, and refuses an unknown key, a key
-already set, or an edit that leaves a ticked key missing. Only the `cockpit`
-principal may ask for it, the same bar as a change to the agent's gate (D.21).
+**What changed.** `engine_config.py` is now the single table of those keys: each key's table, the lines that supply it, and what its absence costs. The bar values come from the dial `dream.toml` has lit. The installer prints from the table and still writes nothing. `setup_state.py` grades from it and hands the cockpit each absent key as an option. The setup card shows those options as tick boxes, and **Add ticked** adds exactly the ticked keys and restarts `hai-gateway`. The edit copies the file aside first and keeps every other line. It re-parses the result, and refuses an unknown key, a key already set, or an edit that leaves a ticked key missing. Only the `cockpit` principal may ask for it, the same bar as a change to the agent's gate (D.21).
 
-**Why a tick and not a rewrite.** The installer's rule stands: nothing edits
-the owner's config without his consent. A tick is that consent, given one key
-at a time, with the cost of leaving it out shown beside the box. Two
-alternatives were rejected. Having `install.sh` merge every missing key on a
-re-run would hand every future key the same silent consent. Leaving it as
-printed notes is what left the other user's box asking about every call.
+**Why a tick and not a rewrite.** The installer's rule stands: nothing edits the owner's config without his consent. A tick is that consent, given one key at a time, with the cost of leaving it out shown beside the box. Two alternatives were rejected. Having `install.sh` merge every missing key on a re-run would hand every future key the same silent consent. Leaving it as printed notes is what left the other user's box asking about every call.
 
-**Left open, then decided.** Turning the dial rewrote `dream.toml` and the
-cloud caps, but never the engine's approval bars, and the engine's
-`/v1/policy/bar` refused a context whose line was absent from the config.
-Both were settled the same day in D.57.
+**Left open, then decided.** Turning the dial rewrote `dream.toml` and the cloud caps, but never the engine's approval bars, and the engine's `/v1/policy/bar` refused a context whose line was absent from the config. Both were settled the same day in D.57.
 
 **Who:** the owner, 2026-09-27: "make it an option you tick in the dashboard".
 
 ## D.55 — A claude tier's run is never money in the trust panel
 
-**Date:** 2026-09-27 · **Files:** `hai-surface/src/hai_surface/agent_spend.py`,
-`hai-surface/cockpit/app.js`, `hai-surface/README.md`
+**Date:** 2026-09-27 · **Files:** `hai-surface/src/hai_surface/agent_spend.py`, `hai-surface/cockpit/app.js`, `hai-surface/README.md`
 
-D.48 added the runs no ledger row holds into the day's headline, on the premise
-that they spent OpenRouter credit. That held for the bench arms that called
-OpenRouter before D.43, and not for `claude` tiers: they run on the
-subscription (`apiKeySource: none` in every session), and their figure is list
-price nobody bills. On 2026-09-27 it was $2.37 of a $3.58 headline graded
-against the $5.00 cap. `run_totals` now counts a `runner: "claude"` row as a run
-and adds none of its cost. The same day the runs line stopped printing the
-lane's whole cost, which had shown the omp runs twice, at OpenRouter's bill
-($1.21) and at omp's own estimate ($1.84); it prints only what the cloud line
-lacks, so the two lines add to the headline.
+D.48 added the runs no ledger row holds into the day's headline, on the premise that they spent OpenRouter credit. That held for the bench arms that called OpenRouter before D.43, and not for `claude` tiers: they run on the subscription (`apiKeySource: none` in every session), and their figure is list price nobody bills. On 2026-09-27 it was $2.37 of a $3.58 headline graded against the $5.00 cap. `run_totals` now counts a `runner: "claude"` row as a run and adds none of its cost. The same day the runs line stopped printing the lane's whole cost, which had shown the omp runs twice, at OpenRouter's bill ($1.21) and at omp's own estimate ($1.84); it prints only what the cloud line lacks, so the two lines add to the headline.
 
-Checked at the same time: no Anthropic model has ever gone through OpenRouter.
-The `sonnet` tier is `runner = "claude"`, the hai-context ledger holds only Qwen
-and Gemma rows, and `coder.py` refuses an omp tier whose provider is not
-hai-context.
+Checked at the same time: no Anthropic model has ever gone through OpenRouter. The `sonnet` tier is `runner = "claude"`, the hai-context ledger holds only Qwen and Gemma rows, and `coder.py` refuses an omp tier whose provider is not hai-context.
 
-**Who:** the owner, 2026-09-27: "I don't care about the cost of claude tiers, I
-don't pay them they're subscription".
+**Who:** the owner, 2026-09-27: "I don't care about the cost of claude tiers, I don't pay them they're subscription".
 
 ## D.56 — The owner's skills are a plugin marketplace in hai-memoryfield, and every page has a category
 
-**Date:** 2026-09-27 · **Files:** `hai-memoryfield/` (`.claude-plugin/marketplace.json`,
-`plugins/*/`, `refresh.py`, `README.md`), `hai-context/src/hai_context/memory/`
-(`memoryfield.py`, `skill_seed.py`, `code_seed.py`, `mcp_server.py`)
+**Date:** 2026-09-27 · **Files:** `hai-memoryfield/` (`.claude-plugin/marketplace.json`, `plugins/*/`, `refresh.py`, `README.md`), `hai-context/src/hai_context/memory/` (`memoryfield.py`, `skill_seed.py`, `code_seed.py`, `mcp_server.py`)
 
-**Skills.** A collaborator could see the owner's skills only as memoryfield
-pages, which say that a skill exists and not what it does. `hai-memoryfield`
-is now also a Claude Code marketplace, `hai-kit`. It carries the skills
-themselves in four packages: `hai-dev`, `hai-think`, `hai-write` and
-`hai-research`. It also lists every upstream plugin the owner has enabled,
-using a `url` or `git-subdir` source on the author's repository, so an install
-fetches the upstream code rather than a copy. `refresh.py` rebuilds the
-manifest from the packages on disk and from `enabledPlugins`.
+**Skills.** A collaborator could see the owner's skills only as memoryfield pages, which say that a skill exists and not what it does. `hai-memoryfield` is now also a Claude Code marketplace, `hai-kit`. It carries the skills themselves in four packages: `hai-dev`, `hai-think`, `hai-write` and `hai-research`. It also lists every upstream plugin the owner has enabled, using a `url` or `git-subdir` source on the author's repository, so an install fetches the upstream code rather than a copy. `refresh.py` rebuilds the manifest from the packages on disk and from `enabledPlugins`.
 
-The kit sits in the memoryfield repository rather than a repository of its own
-because that one is already the thing every instance clones, and access to it
-is already the gate (D.52). The skills moved into the checkout, and
-`~/.claude/skills/<name>` became a relative symlink into it, so there is one
-copy and `git_sync` publishes an edit. The owner does not install his own
-packages, so he keeps the plain skill names; a collaborator who installs them
-gets `hai-dev:writing-code` and so on. Push access therefore now reaches
-instructions and no longer only pages: a collaborator's edit to a skill lands
-in the owner's sessions on the next sync. That is the same trust hai-os code
-already carries.
+The kit sits in the memoryfield repository rather than a repository of its own because that one is already the thing every instance clones, and access to it is already the gate (D.52). The skills moved into the checkout, and `~/.claude/skills/<name>` became a relative symlink into it, so there is one copy and `git_sync` publishes an edit. The owner does not install his own packages, so he keeps the plain skill names; a collaborator who installs them gets `hai-dev:writing-code` and so on. Push access therefore now reaches instructions and no longer only pages: a collaborator's edit to a skill lands in the owner's sessions on the next sync. That is the same trust hai-os code already carries.
 
-Four things are left out. `personal-writing-style` and `sync-conflicts`
-describe one person, the omarchy skills are system links, and `claude-office`
-serves one organisation.
+Four things are left out. `personal-writing-style` and `sync-conflicts` describe one person, the omarchy skills are system links, and `claude-office` serves one organisation.
 
-**Categories.** Every page can carry a `category:`, and the page is filed in
-that folder, for example `pages/skills/hai-dev/` or `pages/code/local-repo/`.
-A person browsing the pages sees a tree instead of 160 flat files. `search`
-narrows to a category and everything below it, and `memory_search` and
-`memory_write` take the same argument. Skill pages are filed by package (the
-plugin, or the kit package a personal skill links into) and code pages by
-kind. A learned page's writer chooses its category. Page ids are unchanged,
-and a lookup finds a page in any folder, so the flat pages from before still
-resolve.
+**Categories.** Every page can carry a `category:`, and the page is filed in that folder, for example `pages/skills/hai-dev/` or `pages/code/local-repo/`. A person browsing the pages sees a tree instead of 160 flat files. `search` narrows to a category and everything below it, and `memory_search` and `memory_write` take the same argument. Skill pages are filed by package (the plugin, or the kit package a personal skill links into) and code pages by kind. A learned page's writer chooses its category. Page ids are unchanged, and a lookup finds a page in any folder, so the flat pages from before still resolve.
 
-**Who:** the owner, 2026-09-27: "just put the plugins I have in there and then
-the rest of the skills as plugins in a form that makes sense, different
-packages"; then "just put it in the memoryfield repo tbh, also memoryfield
-could take this existing classification into account … especially if we want a
-human to look at it at some point, which we do!"
+**Who:** the owner, 2026-09-27: "just put the plugins I have in there and then the rest of the skills as plugins in a form that makes sense, different packages"; then "just put it in the memoryfield repo tbh, also memoryfield could take this existing classification into account … especially if we want a human to look at it at some point, which we do!"
 
 ## D.57 — Turning the dial moves the engine's approval bars, and only the cockpit may turn it
 
-**Date:** 2026-09-27 · **Files:** `hai-surface/src/hai_surface/gateway.py`
-(`turn_dial`, `_set_cap`), `hai-surface/src/hai_surface/dial.py` (`BARS`),
-`hai-surface/cockpit/app.js`, `background/test_trust.py`,
-`EvolveJarvis/src/openjarvis/server/approval_routes.py` (`_rewrite_bar`),
-`machine/install/install.sh` (`extras_for`)
+**Date:** 2026-09-27 · **Files:** `hai-surface/src/hai_surface/gateway.py` (`turn_dial`, `_set_cap`), `hai-surface/src/hai_surface/dial.py` (`BARS`), `hai-surface/cockpit/app.js`, `background/test_trust.py`, `EvolveJarvis/src/openjarvis/server/approval_routes.py` (`_rewrite_bar`), `machine/install/install.sh` (`extras_for`)
 
-The dial is meant to be one question: how much the owner trusts this box to act
-without him. Until now it answered only the money half. The approval bars, which
-decide what the agents may run without asking, were written into the engine
-config once, when the config was created, and never moved again. So a box set
-up on Observer kept Observer's bars after the owner turned the dial up, and its
-sandboxed coder runs kept asking about every call.
+The dial is meant to be one question: how much the owner trusts this box to act without him. Until now it answered only the money half. The approval bars, which decide what the agents may run without asking, were written into the engine config once, when the config was created, and never moved again. So a box set up on Observer kept Observer's bars after the owner turned the dial up, and its sandboxed coder runs kept asking about every call.
 
-**What changed.** A dial click in the cockpit now writes the dial and its caps as
-before, then sets all four engine bars (interactive, autonomous, headless,
-sandboxed) to that dial's values through `POST /v1/policy/bar`, as the cockpit
-principal. The change is live at once and persisted in the engine config.
-hai-surface cannot import `trust.py`, so `dial.py` restates the bar table and
-`background/test_trust.py` pins it, the same way the caps are pinned. If the
-engine refuses a bar, the dial stays turned and the panel names each bar the
-engine kept, and that note stays on the panel until a clean click clears it. An
-engine older than the sandboxed context is the likely cause. A bar the owner set
-by hand on the gate panel is overwritten by the next dial click, which is the
-point of one knob.
+**What changed.** A dial click in the cockpit now writes the dial and its caps as before, then sets all four engine bars (interactive, autonomous, headless, sandboxed) to that dial's values through `POST /v1/policy/bar`, as the cockpit principal. The change is live at once and persisted in the engine config. hai-surface cannot import `trust.py`, so `dial.py` restates the bar table and `background/test_trust.py` pins it, the same way the caps are pinned. If the engine refuses a bar, the dial stays turned and the panel names each bar the engine kept, and that note stays on the panel until a clean click clears it. An engine older than the sandboxed context is the likely cause. A bar the owner set by hand on the gate panel is overwritten by the next dial click, which is the point of one knob.
 
-Because the dial now loosens a gate, only the `cockpit` principal may turn it
-or set a cap, the same bar as `policy.bar` (D.21). Before this change any
-authenticated socket could, including the metered terminal's child, which holds
-the `surface` token.
+Because the dial now loosens a gate, only the `cockpit` principal may turn it or set a cap, the same bar as `policy.bar` (D.21). Before this change any authenticated socket could, including the metered terminal's child, which holds the `surface` token.
 
 Two smaller changes came with it:
 
-- The engine's `/v1/policy/bar` now adds a missing context line inside
-  `[security.approval_policy]`, after that table's last setting, instead of
-  refusing. It still refuses a config with no such table.
-- `install.sh` now syncs every repo with its `dev` extra, where pytest lives.
-  A re-run of the installer had removed pytest from every venv, and every test
-  gate then failed. hai-voice keeps pytest in a dependency group, which a sync
-  installs anyway.
+- The engine's `/v1/policy/bar` now adds a missing context line inside `[security.approval_policy]`, after that table's last setting, instead of refusing. It still refuses a config with no such table.
+- `install.sh` now syncs every repo with its `dev` extra, where pytest lives. A re-run of the installer had removed pytest from every venv, and every test gate then failed. hai-voice keeps pytest in a dependency group, which a sync installs anyway.
 
-**Who:** the owner, 2026-09-27, answering the three questions left open in
-D.54: "1. yes, it should. 2. sure. 3. sure".
+**Who:** the owner, 2026-09-27, answering the three questions left open in D.54: "1. yes, it should. 2. sure. 3. sure".
 
 ## D.58 — The memoryfield is read in Obsidian, and the cockpit's Skills tab moved there
 
-**Date:** 2026-09-27 · **Files:** `hai-memoryfield/vault.py`, `machine/install/install.sh`,
-`background/track_record.py`, `hai-surface/` (`cockpit/reader.js`, `cockpit/app.js`,
-`src/hai_surface/gateway.py`, `src/hai_surface/skills.py` removed), `docs/coding-lane.md`
+**Date:** 2026-09-27 · **Files:** `hai-memoryfield/vault.py`, `machine/install/install.sh`, `background/track_record.py`, `hai-surface/` (`cockpit/reader.js`, `cockpit/app.js`, `src/hai_surface/gateway.py`, `src/hai_surface/skills.py` removed), `docs/coding-lane.md`
 
-**Reading the memoryfield.** Pages are Markdown with frontmatter in category
-folders, which Obsidian already renders, so no cockpit panel was built for
-them. `vault.py` makes `~/Documents/memoryfield`, a folder of symlinks
-(`shared`, `skills`, `this-box`), registers it in Obsidian's vault list while
-Obsidian is closed, and writes a "Memoryfield" app-menu entry that opens it by
-`obsidian://` URI. The vault sits outside every checkout and outside Syncthing,
-so Obsidian's own settings never reach git or the other box. `install.sh` runs
-it once `hai-memoryfield` is cloned; a collaborator with only a clone runs it
-by hand.
+**Reading the memoryfield.** Pages are Markdown with frontmatter in category folders, which Obsidian already renders, so no cockpit panel was built for them. `vault.py` makes `~/Documents/memoryfield`, a folder of symlinks (`shared`, `skills`, `this-box`), registers it in Obsidian's vault list while Obsidian is closed, and writes a "Memoryfield" app-menu entry that opens it by `obsidian://` URI. The vault sits outside every checkout and outside Syncthing, so Obsidian's own settings never reach git or the other box. `install.sh` runs it once `hai-memoryfield` is cloned; a collaborator with only a clone runs it by hand.
 
-**The Skills tab.** The library's Skills tab showed the coding lane's track
-record under a name that read as "your skills", and without what a reader
-needs to judge it. The fold's pages now carry that: where the skill came from,
-what its standing means, a table per context against its controls, the last
-failure, and how to approve a ready skill. They are filed as
-`coding-lane/skill-trials/skill-trial-<name>-<hash>.md`. The tab, its Approve
-button and `skills.approve` on the gateway were removed.
+**The Skills tab.** The library's Skills tab showed the coding lane's track record under a name that read as "your skills", and without what a reader needs to judge it. The fold's pages now carry that: where the skill came from, what its standing means, a table per context against its controls, the last failure, and how to approve a ready skill. They are filed as `coding-lane/skill-trials/skill-trial-<name>-<hash>.md`. The tab, its Approve button and `skills.approve` on the gateway were removed.
 
-**Tradeoff.** Approving is now a `mv` the page spells out, rather than a
-button the gateway refused to every principal but the cockpit. What that gate
-guarded was the socket a coding agent can reach; an agent that could already
-move files in `~/.agents/skills` was never stopped by it, so no guarantee is
-lost. The per-box `skills.json` summary the tab read is no longer written.
+**Tradeoff.** Approving is now a `mv` the page spells out, rather than a button the gateway refused to every principal but the cockpit. What that gate guarded was the socket a coding agent can reach; an agent that could already move files in `~/.agents/skills` was never stopped by it, so no guarantee is lost. The per-box `skills.json` summary the tab read is no longer written.
 
-**Who:** the owner, 2026-09-27: "I want a clear shortcut to that obsidian thing
-and also it to be setup automatically for others… just make this be part of
-obsidian view or whatever".
-
+**Who:** the owner, 2026-09-27: "I want a clear shortcut to that obsidian thing and also it to be setup automatically for others… just make this be part of obsidian view or whatever".
 
 ## D.59 — The owner's dial and caps live in a gitignored overlay on `dream.toml`
 
-**Date:** 2026-09-28 · **Files:** `background/trust.py` (`load_dream`), `background/dream.toml`,
-`background/dream_tick.py`, `background/dream_wrap.py`, `machine/install/engine_config.py`,
-`machine/install/install.sh`, `machine/sync/hai-os.stignore`, `.gitignore`,
-`hai-surface/src/hai_surface/dreamfile.py` (new), `dial.py`, `caps.py`, `jobs.py`, `sources.py`
+**Date:** 2026-09-28 · **Files:** `background/trust.py` (`load_dream`), `background/dream.toml`, `background/dream_tick.py`, `background/dream_wrap.py`, `machine/install/engine_config.py`, `machine/install/install.sh`, `machine/sync/hai-os.stignore`, `.gitignore`, `hai-surface/src/hai_surface/dreamfile.py` (new), `dial.py`, `caps.py`, `jobs.py`, `sources.py`
 
-**What.** `background/dream.toml` mixed two kinds of content: the composition's
-own config (the gates, the schedule, the dream agent's prompt) and three things
-the owner sets from the cockpit (the dial, his caps per level in
-`[operator.budget.<dial>]`, and the dream knobs in the jobs panel). Every click
-rewrote the tracked file, so the checkout was dirty after any knob was turned
-and `git_sync` skipped the repo until someone committed it. The owner's values
-now go in `background/dream.local.toml`. That file is gitignored, carried
-between his boxes by Syncthing, and merged over the tracked file key by key by
-every reader: `trust.load_dream` in hai-os, and `dreamfile.load` in
-hai-surface, restated there because its venv does not carry hai-os. The cockpit
-and `install.sh` write only the overlay. The tracked `dial` went back to
-`assistant`, the default a fresh box starts on.
+**What.** `background/dream.toml` mixed two kinds of content: the composition's own config (the gates, the schedule, the dream agent's prompt) and three things the owner sets from the cockpit (the dial, his caps per level in `[operator.budget.<dial>]`, and the dream knobs in the jobs panel). Every click rewrote the tracked file, so the checkout was dirty after any knob was turned and `git_sync` skipped the repo until someone committed it. The owner's values now go in `background/dream.local.toml`. That file is gitignored, carried between his boxes by Syncthing, and merged over the tracked file key by key by every reader: `trust.load_dream` in hai-os, and `dreamfile.load` in hai-surface, restated there because its venv does not carry hai-os. The cockpit and `install.sh` write only the overlay. The tracked `dial` went back to `assistant`, the default a fresh box starts on.
 
-**Rejected.** Making all of `dream.toml` untracked with a tracked template, the
-way `USER.md` works, was rejected. The file is mostly code-shaped config that
-changes with the code, and a box that already had its copy would never receive
-those changes.
+**Rejected.** Making all of `dream.toml` untracked with a tracked template, the way `USER.md` works, was rejected. The file is mostly code-shaped config that changes with the code, and a box that already had its copy would never receive those changes.
 
-**Tradeoff.** Both boxes share one dial and one set of caps, because the owner
-wants them synced. If both boxes write at once, Syncthing leaves a
-sync-conflict copy rather than merging. A fresh install whose overlay already
-names a dial, arrived from the other box, keeps that dial and ignores
-`--trust`. Edits the jobs panel makes to `jobs.toml` still land in a tracked
-file.
+**Tradeoff.** Both boxes share one dial and one set of caps, because the owner wants them synced. If both boxes write at once, Syncthing leaves a sync-conflict copy rather than merging. A fresh install whose overlay already names a dial, arrived from the other box, keeps that dial and ignores `--trust`. Edits the jobs panel makes to `jobs.toml` still land in a tracked file.
 
-**Who:** the owner, 2026-09-28: "why would that stuff not be gitignored, it
-should stay on 2 by default and then let me edit to whatever" and "synced
-through syncthing of course".
+**Who:** the owner, 2026-09-28: "why would that stuff not be gitignored, it should stay on 2 by default and then let me edit to whatever" and "synced through syncthing of course".
 
 ## D.60 — Dream learns from the owner's coding sessions, and stages pages instead of writing them
 
-**Date:** 2026-09-28 · **Files:** `background/dream_ports.py` (`harvest`, `transcript_text`,
-`finished_sessions`), `background/dream_tick.py` (`_harvest_step`, `--state`),
-`background/README.md`
+**Date:** 2026-09-28 · **Files:** `background/dream_ports.py` (`harvest`, `transcript_text`, `finished_sessions`), `background/dream_tick.py` (`_harvest_step`, `--state`), `background/README.md`
 
-**What.** The dream tick read only the engine's own turns (OpenJarvis traces).
-The owner does his real work in Claude Code and omp, so a hand-run tick on
-2026-09-28 had nothing to say ("No engine turns in the last 24 hours"). A new
-harvest step reads the finished Claude Code and omp transcripts, keeping only
-what was said (never tool calls, results or thinking), and asks the local model
-for candidate memoryfield pages. Each session that yields any is committed as
-`pages/<session id>.md` in the review directory. The tick's state
-(`TickState`) is now saved to `dream-state.json` between runs; before this,
-`main()` started every run from an empty state, so suppressions, staged
-proposals and the tick count never survived, and the harvest watermark would
-not have either.
+**What.** The dream tick read only the engine's own turns (OpenJarvis traces). The owner does his real work in Claude Code and omp, so a hand-run tick on 2026-09-28 had nothing to say ("No engine turns in the last 24 hours"). A new harvest step reads the finished Claude Code and omp transcripts, keeping only what was said (never tool calls, results or thinking), and asks the local model for candidate memoryfield pages. Each session that yields any is committed as `pages/<session id>.md` in the review directory. The tick's state (`TickState`) is now saved to `dream-state.json` between runs; before this, `main()` started every run from an empty state, so suppressions, staged proposals and the tick count never survived, and the harvest watermark would not have either.
 
-**Rejected.** Letting dream call `memory_write` itself. A page is pushed to
-every instance the moment it is written (D.52), and on a real session the local
-model returned true findings mixed with noise ("the command exited 0") and at
-least one claim the session did not support. The owner, or a session he is in,
-checks each candidate against its source and writes the ones that hold.
+**Rejected.** Letting dream call `memory_write` itself. A page is pushed to every instance the moment it is written (D.52), and on a real session the local model returned true findings mixed with noise ("the command exited 0") and at least one claim the session did not support. The owner, or a session he is in, checks each candidate against its source and writes the ones that hold.
 
-**Measured.** Nemotron 3 Nano 4B handed the last 60,000 characters of a
-161,000-character session in one call first answered the session's last message
-instead of the task; with the task moved below the transcript it answered NONE,
-although that session had written four memoryfield pages and six memory notes.
-In 20,000-character chunks it found several of those same facts (Qwen3.8
-refuses reasoning effort "high", the `RUNS`/`GOAL_RUNS` collision, omp's
-`--tools` whitelist). Nine chunks took 16 minutes while the gate was also
-running. So a session is read in chunks, the oldest three sessions per tick.
+**Measured.** Nemotron 3 Nano 4B handed the last 60,000 characters of a 161,000-character session in one call first answered the session's last message instead of the task; with the task moved below the transcript it answered NONE, although that session had written four memoryfield pages and six memory notes. In 20,000-character chunks it found several of those same facts (Qwen3.8 refuses reasoning effort "high", the `RUNS`/`GOAL_RUNS` collision, omp's `--tools` whitelist). Nine chunks took 16 minutes while the gate was also running. So a session is read in chunks, the oldest three sessions per tick.
 
-**Tradeoff.** A long session costs one local model call per 20,000 characters,
-minutes of idle time. A session resumed after it was harvested is read again
-whole, and its file in the review directory is overwritten. `~/.claude/projects`
-syncs between the boxes, so with dream on in both, each box stages the same
-candidates in its own review directory. Dream stays disabled in `jobs.toml`
-until the owner has judged the candidates.
+**Tradeoff.** A long session costs one local model call per 20,000 characters, minutes of idle time. A session resumed after it was harvested is read again whole, and its file in the review directory is overwritten. `~/.claude/projects` syncs between the boxes, so with dream on in both, each box stages the same candidates in its own review directory. Dream stays disabled in `jobs.toml` until the owner has judged the candidates.
 
-**Who:** the owner, 2026-09-28: "I feel like it should [update the memoryfields],
-especially if it's learning from sessions with me", then "do all 3" (read the
-sessions, stage pages for review, persist the tick state).
+**Who:** the owner, 2026-09-28: "I feel like it should [update the memoryfields], especially if it's learning from sessions with me", then "do all 3" (read the sessions, stage pages for review, persist the tick state).
 
 ## D.61 — The run ledger reads every lane's own record, and each lane keeps one
 
-**Date:** 2026-09-28 · **Files:** `hai-surface/src/hai_surface/runs.py`,
-`hai-surface/src/hai_surface/translate.py` (`run_record`), `background/runner.py`
-(`JOB_RUNS`, `HAI_RUN_PARENT`), `background/coder.py` (`record_run`),
-`hai-research/src/hai_research/cli.py` (`RUNS`)
+**Date:** 2026-09-28 · **Files:** `hai-surface/src/hai_surface/runs.py`, `hai-surface/src/hai_surface/translate.py` (`run_record`), `background/runner.py` (`JOB_RUNS`, `HAI_RUN_PARENT`), `background/coder.py` (`record_run`), `hai-research/src/hai_research/cli.py` (`RUNS`)
 
-The cockpit's run ledger was empty in normal use. It drew rows from the AG-UI
-stream alone, and only the engine's own turns and ticks reach that stream: in the
-surface's session log, 51 connections had carried 10 runs in total, all but one of
-them cockpit chat. The coding lane, research and the background jobs run beside
-the engine and never appeared.
+The cockpit's run ledger was empty in normal use. It drew rows from the AG-UI stream alone, and only the engine's own turns and ticks reach that stream: in the surface's session log, 51 connections had carried 10 runs in total, all but one of them cockpit chat. The coding lane, research and the background jobs run beside the engine and never appeared.
 
-**Each lane writes down its own runs; the surface reads them all.** The coding
-lane already had a record (`coder/runs.jsonl`, D.44). The job runner and
-hai-research kept none, so each now appends one JSON line when a run starts and
-one when it ends, under the same id, in `~/.local/state/hai/{jobs,research}/`.
-`hai-surface/runs.py` is the one place that knows those three paths, reads the
-last line per id into one row shape, and hands each new or changed row to the
-translator as an activity row, which is what the ledger already draws. A new
-lane joins by writing the same shape and adding a path to `runs.SOURCES`.
+**Each lane writes down its own runs; the surface reads them all.** The coding lane already had a record (`coder/runs.jsonl`, D.44). The job runner and hai-research kept none, so each now appends one JSON line when a run starts and one when it ends, under the same id, in `~/.local/state/hai/{jobs,research}/`. `hai-surface/runs.py` is the one place that knows those three paths, reads the last line per id into one row shape, and hands each new or changed row to the translator as an activity row, which is what the ledger already draws. A new lane joins by writing the same shape and adding a path to `runs.SOURCES`.
 
-**A run a job started names the job.** The runner passes its run id to the
-entrypoint as `HAI_RUN_PARENT`, and the coder and research records copy it as
-`parent`, so a coder run a dream tick launched reads "(via dream-tick)". Cost
-stays on the run that spent it: a job row carries a duration and no cost.
+**A run a job started names the job.** The runner passes its run id to the entrypoint as `HAI_RUN_PARENT`, and the coder and research records copy it as `parent`, so a coder run a dream tick launched reads "(via dream-tick)". Cost stays on the run that spent it: a job row carries a duration and no cost.
 
-**A job is one row, not one per run.** `stores` has no cadence floor and runs on
-every idle pass of the five-minute timer, close to three hundred runs a day; one
-row each would push every coder and research run out of the ledger's fifty-row
-window. The reader keys a job's rows by the job, so its latest run replaces the
-row in place. The record on disk keeps every run.
+**A job is one row, not one per run.** `stores` has no cadence floor and runs on every idle pass of the five-minute timer, close to three hundred runs a day; one row each would push every coder and research run out of the ledger's fifty-row window. The reader keys a job's rows by the job, so its latest run replaces the row in place. The record on disk keeps every run.
 
-**Rejected.** A single shared journal every lane writes into. It would centralise
-the writing and leave each lane without a record of its own; the coding lane's
-file already feeds the trust panel's spend, and a second copy of it would be two
-records to keep in step.
+**Rejected.** A single shared journal every lane writes into. It would centralise the writing and leave each lane without a record of its own; the coding lane's file already feeds the trust panel's spend, and a second copy of it would be two records to keep in step.
 
-**Not covered.** Cockpit chat runs are still held in memory, so they leave the
-ledger when the surface restarts. A coding-lane goal shows as its agent runs, one
-row each, not as one row per goal. Research rows carry no tokens: its model calls
-go through hai-context and return nothing the CLI records.
+**Not covered.** Cockpit chat runs are still held in memory, so they leave the ledger when the surface restarts. A coding-lane goal shows as its agent runs, one row each, not as one row per goal. Research rows carry no tokens: its model calls go through hai-context and return nothing the CLI records.
 
-**Who:** the owner, 2026-09-28: "coding, research, background agents stuff (but
-done smartly) should show up in it", then, on the shape: "point to the right
-elements automatically from a centralized kind of system".
+**Who:** the owner, 2026-09-28: "coding, research, background agents stuff (but done smartly) should show up in it", then, on the shape: "point to the right elements automatically from a centralized kind of system".
 
 ## D.62 — A memoryfield write names the page it replaces
 
-**Date:** 2026-09-29 · **Files:** `hai-context/src/hai_context/memory/mcp_server.py`
-(`_write`, the `memory_write` schema), `hai-context/README.md`
+**Date:** 2026-09-29 · **Files:** `hai-context/src/hai_context/memory/mcp_server.py` (`_write`, the `memory_write` schema), `hai-context/README.md`
 
-A page's id is its title's slug plus a hash of its content
-(`memoryfield.write`), so correcting a page wrote a second file beside the
-first. No tool could remove the old one, and search then returned both, the
-stale numbers included. The cockpit open-time page had to be deleted by hand
-with `git rm` in hai-memoryfield.
+A page's id is its title's slug plus a hash of its content (`memoryfield.write`), so correcting a page wrote a second file beside the first. No tool could remove the old one, and search then returned both, the stale numbers included. The cockpit open-time page had to be deleted by hand with `git rm` in hai-memoryfield.
 
-**`memory_write` takes an optional `replaces: <page_id>`.** The id is checked
-against the page-id shape and must name an existing page, before anything is
-written; then the new page is written and the old one deleted through
-`MemoryField.delete`, which commits the removal. An untrusted write is refused
-inside `write`, before the delete is reached, so it can never remove a page.
-The tool description tells a writer to read the page and write its whole new
-version with `replaces` set.
+**`memory_write` takes an optional `replaces: <page_id>`.** The id is checked against the page-id shape and must name an existing page, before anything is written; then the new page is written and the old one deleted through `MemoryField.delete`, which commits the removal. An untrusted write is refused inside `write`, before the delete is reached, so it can never remove a page. The tool description tells a writer to read the page and write its whole new version with `replaces` set.
 
-**Rejected.** An id from the title alone, so the same title overwrites. It is a
-one-line change, but pages from several people's instances meet in one shared
-repository (D.52), and a matching title is not proof the writer meant to
-replace what is there; a second write under a common title would silently erase
-the first page.
+**Rejected.** An id from the title alone, so the same title overwrites. It is a one-line change, but pages from several people's instances meet in one shared repository (D.52), and a matching title is not proof the writer meant to replace what is there; a second write under a common title would silently erase the first page.
 
-**Not covered.** Any `model_inferred` writer can replace any page, an
-`owner_decision` one included. Git keeps the old content either way.
+**Not covered.** Any `model_inferred` writer can replace any page, an `owner_decision` one included. Git keeps the old content either way.
 
-**Who:** the owner, 2026-09-29: "replacing sounds like the better option here,
-we can't just be writing into it".
+**Who:** the owner, 2026-09-29: "replacing sounds like the better option here, we can't just be writing into it".
 
 ## D.63 — The chat model loads on its first request, not at login
 
-**Date:** 2026-09-30 · **Files:** `machine/boot/units/hai-llama-proxy.socket`,
-`hai-llama-proxy.service`, `hai-llama-server.service`, `hai-context.service`,
-`hai-gateway.service`, `hai.target`, `machine/boot/haictl.py`,
-`machine/doctor/doctor.py`, `machine/boot/README.md`
+**Date:** 2026-09-30 · **Files:** `machine/boot/units/hai-llama-proxy.socket`, `hai-llama-proxy.service`, `hai-llama-server.service`, `hai-context.service`, `hai-gateway.service`, `hai.target`, `machine/boot/haictl.py`, `machine/doctor/doctor.py`, `machine/boot/README.md`
 
-"Load when needed" (`--sleep-idle-seconds`) only unloads the model after idle;
-`llama-server` still loads it the moment it starts. Every login therefore spent
-about 25 s of all 20 threads loading a 4B model, and the first attempt often
-hit the 30 s health gate and loaded it a second time.
+"Load when needed" (`--sleep-idle-seconds`) only unloads the model after idle; `llama-server` still loads it the moment it starts. Every login therefore spent about 25 s of all 20 threads loading a 4B model, and the first attempt often hit the 30 s health gate and loaded it a second time.
 
-**`hai-llama-proxy.socket` owns `:18703`, and `llama-server` listens on
-`:18713` and is started by the first connection.** The socket runs
-`systemd-socket-proxyd` (`hai-llama-proxy.service`, which `Requires=` the
-server). `hai-llama-server.service` has no `[Install]` and nothing `Wants=` it,
-so the model is not loaded at login. The sleep drop-in still frees the memory
-after idle. The port every caller uses is unchanged.
+**`hai-llama-proxy.socket` owns `:18703`, and `llama-server` listens on `:18713` and is started by the first connection.** The socket runs `systemd-socket-proxyd` (`hai-llama-proxy.service`, which `Requires=` the server). `hai-llama-server.service` has no `[Install]` and nothing `Wants=` it, so the model is not loaded at login. The sleep drop-in still frees the memory after idle. The port every caller uses is unchanged.
 
-**Cost.** The first request after login waits for the load (measured about 40 s
-cold on 2026-09-30) and a caller with a shorter timeout fails that one request.
-`hai-doctor`'s model row probes `:18703`, so a doctor run loads the model;
-`haictl status` reads the socket's state and does not.
+**Cost.** The first request after login waits for the load (measured about 40 s cold on 2026-09-30) and a caller with a shorter timeout fails that one request. `hai-doctor`'s model row probes `:18703`, so a doctor run loads the model; `haictl status` reads the socket's state and does not.
 
-**Not covered.** `hai-llama-embed.service` still loads at login; it is small.
-`haictl status` no longer says whether the model is loaded, only that the
-endpoint is listening.
+**Not covered.** `hai-llama-embed.service` still loads at login; it is small. `haictl status` no longer says whether the model is loaded, only that the endpoint is listening.
 
-**Who:** the owner, 2026-09-30: "option 1, lamma isn't needed for the
-notifications or anything", then "do 1" for socket activation.
+**Who:** the owner, 2026-09-30: "option 1, lamma isn't needed for the notifications or anything", then "do 1" for socket activation.
 
 ## D.64 — The server wraps; the client's episodes reach it by export, never by opening a live store
 
-**Date:** 2026-10-02 · **Files:** `background/anneal_sync.py`,
-`background/test_anneal_sync.py`, `background/jobs.toml`, `background/README.md`
+**Date:** 2026-10-02 · **Files:** `background/anneal_sync.py`, `background/test_anneal_sync.py`, `background/jobs.toml`, `background/README.md`
 
-Two laptops each write anneal episodes, and the live SQLite store cannot be
-synced as a file (Syncthing already excludes it). An `anneal-memory serve` holds
-the store, and any other process opening it unlinks its WAL, so every later
-write by that server lands in a deleted inode with no error.
+Two laptops each write anneal episodes, and the live SQLite store cannot be synced as a file (Syncthing already excludes it). An `anneal-memory serve` holds the store, and any other process opening it unlinks its WAL, so every later write by that server lands in a deleted inode with no error.
 
-**The server holds the one store and is the only box that wraps; the client
-never wraps.** The client records offline, and the `anneal-sync` idle job
-exports a plain-file copy of its store (`memory.db` plus `-wal`) to
-`~/.levain/sync/<hostname>.json`, a file only the client writes, which the
-`dot-levain` Syncthing folder carries to the server. The server runs
-`anneal-memory import` on a changed file only when no process holds its
-`memory.db` (found by `/proc/*/fd` link targets), and otherwise waits. Continuity
-has one writer, the server, so Syncthing carries `memory.continuity.md` and its
-`.meta.json` down like any single-writer file; the audit log stays excluded,
-because recording an episode writes it on both boxes. Export runs on a copy because the client's own store may have a
-live `serve` too, and even a read opens SQLite on it. Import preserves episode
-ids and skips repeats, so a re-sent file is harmless.
+**The server holds the one store and is the only box that wraps; the client never wraps.** The client records offline, and the `anneal-sync` idle job exports a plain-file copy of its store (`memory.db` plus `-wal`) to `~/.levain/sync/<hostname>.json`, a file only the client writes, which the `dot-levain` Syncthing folder carries to the server. The server runs `anneal-memory import` on a changed file only when no process holds its `memory.db` (found by `/proc/*/fd` link targets), and otherwise waits. Continuity has one writer, the server, so Syncthing carries `memory.continuity.md` and its `.meta.json` down like any single-writer file; the audit log stays excluded, because recording an episode writes it on both boxes. Export runs on a copy because the client's own store may have a live `serve` too, and even a read opens SQLite on it. Import preserves episode ids and skips repeats, so a re-sent file is harmless.
 
-**Rejected.** Shipping the export over ssh (the first build, same day: the client runs no ssh server, and Syncthing already connects the two boxes), syncing the `.db` with Syncthing (copies the file without its WAL
-or pairs mismatched halves), and a client that wraps its own continuity and
-merges (import carries no associations, continuity or wrap history, so two
-wrappers would diverge).
+**Rejected.** Shipping the export over ssh (the first build, same day: the client runs no ssh server, and Syncthing already connects the two boxes), syncing the `.db` with Syncthing (copies the file without its WAL or pairs mismatched halves), and a client that wraps its own continuity and merges (import carries no associations, continuity or wrap history, so two wrappers would diverge).
 
-**Not covered.** A `serve` starting between the holder scan and the import is
-not caught. Episodes flow client to server only; the server's episodes are not
-copied to the client. The job is registered once, not twice, since the runner
-passes no arguments and the script picks its half by hostname.
+**Not covered.** A `serve` starting between the holder scan and the import is not caught. Episodes flow client to server only; the server's episodes are not copied to the client. The job is registered once, not twice, since the runner passes no arguments and the script picks its half by hostname.
 
-**Who:** the owner, 2026-10-02: the server holds the one real store and is the
-only box that wraps.
+**Who:** the owner, 2026-10-02: the server holds the one real store and is the only box that wraps.
 
 ## D.65 — "Load when needed" stops the chat model's process, not only its weights
 
-**Date:** 2026-10-07 · **Files:** `machine/boot/units/hai-llama-server.service`,
-`hai-llama-proxy.service`, `hai-llama-embed.service`, `machine/boot/install.sh`,
-`machine/boot/test_llama_lazy.py`, `machine/boot/test_boot_install_sh.py`,
-`hai-surface/src/hai_surface/models.py`, `hai-surface/tests/test_models.py`
+**Date:** 2026-10-07 · **Files:** `machine/boot/units/hai-llama-server.service`, `hai-llama-proxy.service`, `hai-llama-embed.service`, `machine/boot/install.sh`, `machine/boot/test_llama_lazy.py`, `machine/boot/test_boot_install_sh.py`, `hai-surface/src/hai_surface/models.py`, `hai-surface/tests/test_models.py`
 
-"Load when needed" was meant to let the NVIDIA card power down, and it never did:
-on the Galaxy Book the card had not been in runtime D3 once since boot, drawing
-about 6.7 W doing nothing. Runtime power management was already on (fine-grained,
-200 MB VRAM threshold). Isolation on 2026-10-07, reading `runtime_status` from
-sysfs, which never wakes the card:
+"Load when needed" was meant to let the NVIDIA card power down, and it never did: on the Galaxy Book the card had not been in runtime D3 once since boot, drawing about 6.7 W doing nothing. Runtime power management was already on (fine-grained, 200 MB VRAM threshold). Isolation on 2026-10-07, reading `runtime_status` from sysfs, which never wakes the card:
 
 | Llama servers | Other load | Card |
-|---|---|---|
+| --- | --- | --- |
 | asleep (`--sleep-idle-seconds`, 43 MiB VRAM) | none | awake for minutes |
 | stopped | `nvidia-smi` every 5 s | awake |
 | stopped | none | suspended within 5 s |
 
-An open handle alone does not hold it (the gateway's NVML handle and Obsidian
-stayed open while it suspended); a sleeping `llama-server` does, and so does a
-regular `nvidia-smi` poll.
+An open handle alone does not hold it (the gateway's NVML handle and Obsidian stayed open while it suspended); a sleeping `llama-server` does, and so does a regular `nvidia-smi` poll.
 
-**The proxy exits after the idle time, and the server stops with it.**
-`hai-llama-proxy.service` runs `systemd-socket-proxyd $LLAMA_PROXY_ARGS`, set to
-`--exit-idle-time=300` by the same "load when needed" (a `sleep.conf` drop-in
-written by the cockpit or `install.sh`), and `hai-llama-server.service` carries
-`StopWhenUnneeded=yes`; the proxy is the only unit requiring it (D.63's test).
-The socket keeps listening, so the next request starts both. The embedder loads
-at login and has no proxy, so it runs on the integrated GPU instead:
-`VK_LOADER_DRIVERS_DISABLE=*nvidia*` hides only the NVIDIA driver from it.
+**The proxy exits after the idle time, and the server stops with it.** `hai-llama-proxy.service` runs `systemd-socket-proxyd $LLAMA_PROXY_ARGS`, set to `--exit-idle-time=300` by the same "load when needed" (a `sleep.conf` drop-in written by the cockpit or `install.sh`), and `hai-llama-server.service` carries `StopWhenUnneeded=yes`; the proxy is the only unit requiring it (D.63's test). The socket keeps listening, so the next request starts both. The embedder loads at login and has no proxy, so it runs on the integrated GPU instead: `VK_LOADER_DRIVERS_DISABLE=*nvidia*` hides only the NVIDIA driver from it.
 
-The cockpit follows. Picking a local model `try-restart`s the server (a plain
-`restart` of a stopped one would load the model only for systemd to stop it
-again), and a stopped server behind a listening socket reads as its model, not
-"none". "No model" now stops the socket as well, or the next request would load
-the model straight back.
+The cockpit follows. Picking a local model `try-restart`s the server (a plain `restart` of a stopped one would load the model only for systemd to stop it again), and a stopped server behind a listening socket reads as its model, not "none". "No model" now stops the socket as well, or the next request would load the model straight back.
 
-**Cost.** The first request after an idle stop waits for a cold start: 19.8 s
-measured, against about 15 s to wake a sleeping server. Embeddings move to the
-Iris Xe (a 10-token request answered in 0.27 s).
+**Cost.** The first request after an idle stop waits for a cold start: 19.8 s measured, against about 15 s to wake a sleeping server. Embeddings move to the Iris Xe (a 10-token request answered in 0.27 s).
 
-**Rejected.** Gating the gateway's energy monitor (`create_energy_monitor`, an
-open NVML handle): measured not to hold the card. Hiding NVIDIA from the Steam
-launcher: games inherit the variable; Steam's own "GPU accelerated rendering in
-web views" setting is the fix there (its web helper held 219 MiB).
+**Rejected.** Gating the gateway's energy monitor (`create_energy_monitor`, an open NVML handle): measured not to hold the card. Hiding NVIDIA from the Steam launcher: games inherit the variable; Steam's own "GPU accelerated rendering in web views" setting is the fix there (its web helper held 219 MiB).
 
-**Not covered.** `hai-gateway.service`'s start gate waits 30 s on jarvis
-`/health`, which probes `:18703` and so loads the model at every login and every
-gateway restart, undoing D.63; on 2026-10-07 the first start failed that gate and
-the `Restart=` retry passed. With this change the model at least unloads again
-after five idle minutes.
+**Not covered.** `hai-gateway.service`'s start gate waits 30 s on jarvis `/health`, which probes `:18703` and so loads the model at every login and every gateway restart, undoing D.63; on 2026-10-07 the first start failed that gate and the `Restart=` retry passed. With this change the model at least unloads again after five idle minutes.
 
-**Who:** the owner, 2026-10-07: "I agree with your suggestions but I do want the
-server to restart itself when needed right for the first one just make sure it's
-smartly done".
+**Who:** the owner, 2026-10-07: "I agree with your suggestions but I do want the server to restart itself when needed right for the first one just make sure it's smartly done".
 
 ## D.66 — The gateway's start gate and `haictl status` ask `/livez`, which never reaches the engine
 
-**Date:** 2026-10-07 · **Files:** `machine/boot/units/hai-gateway.service`,
-`machine/boot/haictl.py`, `machine/boot/test_llama_lazy.py`,
-`EvolveJarvis/src/openjarvis/server/routes.py`,
-`EvolveJarvis/tests/server/test_routes.py`
+**Date:** 2026-10-07 · **Files:** `machine/boot/units/hai-gateway.service`, `machine/boot/haictl.py`, `machine/boot/test_llama_lazy.py`, `EvolveJarvis/src/openjarvis/server/routes.py`, `EvolveJarvis/tests/server/test_routes.py`
 
-D.63 moved the chat model's start from login to the first request, and D.65
-stops it again after five idle minutes. Two callers still undid that with a
-probe: the gateway's `ExecStartPost` gate and the `gateway` row of
-`haictl status` both fetched jarvis `/health`, which calls `engine.health()`, a
-`GET /v1/models` through the context proxy to `:18703`, whose socket starts
-`llama-server`. The gate's 30 s also could not outlast a cold load (19.8 s
-measured, up to 40 s), so a restart failed it once and passed only on the
-`Restart=` retry (2026-10-07). D.63's claim that `haictl status` does not load
-the model was true of the `llama-server` row only; the gateway row did.
+D.63 moved the chat model's start from login to the first request, and D.65 stops it again after five idle minutes. Two callers still undid that with a probe: the gateway's `ExecStartPost` gate and the `gateway` row of `haictl status` both fetched jarvis `/health`, which calls `engine.health()`, a `GET /v1/models` through the context proxy to `:18703`, whose socket starts `llama-server`. The gate's 30 s also could not outlast a cold load (19.8 s measured, up to 40 s), so a restart failed it once and passed only on the `Restart=` retry (2026-10-07). D.63's claim that `haictl status` does not load the model was true of the `llama-server` row only; the gateway row did.
 
-**jarvis serves `/livez`, a route that answers for the process alone, and both
-callers use it.** It sits outside `/v1/`, so it needs no token, like `/health`.
-`/health` keeps its meaning for every other caller. With this change D.63's
-sentence about `haictl status` is true: the status run leaves the model stopped
-(checked live, server `inactive` for 60 s after it).
+**jarvis serves `/livez`, a route that answers for the process alone, and both callers use it.** It sits outside `/v1/`, so it needs no token, like `/health`. `/health` keeps its meaning for every other caller. With this change D.63's sentence about `haictl status` is true: the status run leaves the model stopped (checked live, server `inactive` for 60 s after it).
 
-**Cost.** The gate and `haictl` no longer prove the engine answers: a gateway
-whose model endpoint is down now reads healthy. `hai-doctor` keeps both rows
-(`/health` is no longer its gateway row, since it takes the URL from the unit,
-and its `model endpoint` row still probes `:18703` and loads the model, as D.63
-accepted).
+**Cost.** The gate and `haictl` no longer prove the engine answers: a gateway whose model endpoint is down now reads healthy. `hai-doctor` keeps both rows (`/health` is no longer its gateway row, since it takes the URL from the unit, and its `model endpoint` row still probes `:18703` and loads the model, as D.63 accepted).
 
-**Not covered, and it is the larger half.** The gateway still loads the model at
-every start: `jarvis serve -e llamacpp` itself connects to it before it binds
-the port. `cli/serve.py` calls `get_engine` (`engine.health()`, a 2 s probe, so
-the first start with a stopped model fails with "Requested engine 'llamacpp' is
-unavailable" and exits, which is the 08:48:06 line), then `discover_engines`
-(probes every registered engine, llamacpp again, plus ollama), `discover_models`
-and `engine.list_models()`. Measured on 2026-10-07 after this change: a gateway
-restart started `hai-llama-server`. Skipping those calls when the engine is
-pinned and a model is configured is not small: the discovered model list is what
-turns the configured gguf path into the id the server answers to (`hai-local`),
-and the discovered engines are what make the engine a `MultiEngine` with
-ollama. A lazy start would change both. Left open for the owner.
+**Not covered, and it is the larger half.** The gateway still loads the model at every start: `jarvis serve -e llamacpp` itself connects to it before it binds the port. `cli/serve.py` calls `get_engine` (`engine.health()`, a 2 s probe, so the first start with a stopped model fails with "Requested engine 'llamacpp' is unavailable" and exits, which is the 08:48:06 line), then `discover_engines` (probes every registered engine, llamacpp again, plus ollama), `discover_models` and `engine.list_models()`. Measured on 2026-10-07 after this change: a gateway restart started `hai-llama-server`. Skipping those calls when the engine is pinned and a model is configured is not small: the discovered model list is what turns the configured gguf path into the id the server answers to (`hai-local`), and the discovered engines are what make the engine a `MultiEngine` with ollama. A lazy start would change both. Left open for the owner.
 
-**Rejected.** Pointing the gate at `/` (the single-page app, served only if the
-frontend build is present) and `wait-healthy.sh ... any` (accepts a 401 or 404,
-proves less). A longer gate timeout (the load still happens).
+**Rejected.** Pointing the gate at `/` (the single-page app, served only if the frontend build is present) and `wait-healthy.sh ... any` (accepts a 401 or 404, proves less). A longer gate timeout (the load still happens).
 
-**Who:** the owner, 2026-10-07: "put a sub agent on fixing that model at every
-login thing I thought we already did though".
+**Who:** the owner, 2026-10-07: "put a sub agent on fixing that model at every login thing I thought we already did though".
 
-**Follow-up, same day: the startup load stays, the failed first start goes.**
-the owner chose to keep the load at gateway start (D.65 unloads the model five
-idle minutes later) and fix only the failure. The probe does not get a fast
-"loading" answer: the proxy starts only after `hai-llama-server`'s own 60 s
-`/health` gate, so jarvis's first connection is held through the whole cold load
-and its 2 s timeout fires. `cli/serve.py` now retries a pinned engine (`-e`) for up
-to 60 s (`OPENJARVIS_ENGINE_WAIT_S`) before giving up; an unpinned start still
-takes whatever answers at once, and `get_engine` itself is unchanged because
-request-time callers use it too. The gateway gate went from 30 s to 75 s to outlast
-that wait, under systemd's default 90 s start timeout. Rejected: a longer timeout
-inside `engine.health()`, which every request-time health check would inherit.
-the owner, 2026-10-07: "for the gateway sure longer timeout makes sense".
+**Follow-up, same day: the startup load stays, the failed first start goes.** the owner chose to keep the load at gateway start (D.65 unloads the model five idle minutes later) and fix only the failure. The probe does not get a fast "loading" answer: the proxy starts only after `hai-llama-server`'s own 60 s `/health` gate, so jarvis's first connection is held through the whole cold load and its 2 s timeout fires. `cli/serve.py` now retries a pinned engine (`-e`) for up to 60 s (`OPENJARVIS_ENGINE_WAIT_S`) before giving up; an unpinned start still takes whatever answers at once, and `get_engine` itself is unchanged because request-time callers use it too. The gateway gate went from 30 s to 75 s to outlast that wait, under systemd's default 90 s start timeout. Rejected: a longer timeout inside `engine.health()`, which every request-time health check would inherit. the owner, 2026-10-07: "for the gateway sure longer timeout makes sense".
 
 ## D.67 — The embedder picks its own device and stops when idle
 
-**Date:** 2026-10-07 · **Files:** `machine/boot/llama-embed.sh`,
-`machine/boot/units/hai-llama-embed.service`, `hai-llama-embed-proxy.socket`,
-`hai-llama-embed-proxy.service`, `hai.target`, `machine/boot/install.sh`,
-`machine/boot/test_llama_embed.py`, `machine/boot/test_boot_install_sh.py`,
-`machine/boot/test_llama_lazy.py`, `hai-surface/src/hai_surface/models.py`,
-`hai-surface/tests/test_models.py`, `machine/boot/README.md`, `RULES.md`
+**Date:** 2026-10-07 · **Files:** `machine/boot/llama-embed.sh`, `machine/boot/units/hai-llama-embed.service`, `hai-llama-embed-proxy.socket`, `hai-llama-embed-proxy.service`, `hai.target`, `machine/boot/install.sh`, `machine/boot/test_llama_embed.py`, `machine/boot/test_boot_install_sh.py`, `machine/boot/test_llama_lazy.py`, `hai-surface/src/hai_surface/models.py`, `hai-surface/tests/test_models.py`, `machine/boot/README.md`, `RULES.md`
 
-D.65 kept the embedder off the NVIDIA card with `VK_LOADER_DRIVERS_DISABLE=*nvidia*`
-hardcoded in the shared unit. On a box whose only GPU is NVIDIA that line silently
-forces the embedder onto the CPU, and the embedder still loaded at every login.
+D.65 kept the embedder off the NVIDIA card with `VK_LOADER_DRIVERS_DISABLE=*nvidia*` hardcoded in the shared unit. On a box whose only GPU is NVIDIA that line silently forces the embedder onto the CPU, and the embedder still loaded at every login.
 
-**`llama-embed.sh` chooses the device; the unit names none.** `HAI_EMBED_DEVICE` is
-`auto` (default), `integrated`, `discrete` or `cpu`, overridden by a drop-in
-(`Environment=HAI_EMBED_DEVICE=cpu`). `auto` uses the integrated GPU when a discrete
-one exists too, the only GPU when there is one, and the CPU (`--device none -ngl 0`)
-when there is none. It reads `/sys/class/drm/card*/device/{vendor,boot_vga}` and never
-runs `nvidia-smi`, enumerates Vulkan or opens `/dev/nvidia*`, each of which wakes a
-suspended card. "Integrated" is an Intel (`0x8086`) or AMD (`0x1002`) GPU that is also
-the boot display. The chosen vendor's Vulkan driver is the only one the loader is
-given (`VK_LOADER_DRIVERS_SELECT=*intel*`), so another card is never opened; the CPU
-choice loads none (`VK_LOADER_DRIVERS_DISABLE=*`), because `--device none` alone still
-enumerates Vulkan. An unknown value exits 2 rather than reading as `auto`.
+**`llama-embed.sh` chooses the device; the unit names none.** `HAI_EMBED_DEVICE` is `auto` (default), `integrated`, `discrete` or `cpu`, overridden by a drop-in (`Environment=HAI_EMBED_DEVICE=cpu`). `auto` uses the integrated GPU when a discrete one exists too, the only GPU when there is one, and the CPU (`--device none -ngl 0`) when there is none. It reads `/sys/class/drm/card*/device/{vendor,boot_vga}` and never runs `nvidia-smi`, enumerates Vulkan or opens `/dev/nvidia*`, each of which wakes a suspended card. "Integrated" is an Intel (`0x8086`) or AMD (`0x1002`) GPU that is also the boot display. The chosen vendor's Vulkan driver is the only one the loader is given (`VK_LOADER_DRIVERS_SELECT=*intel*`), so another card is never opened; the CPU choice loads none (`VK_LOADER_DRIVERS_DISABLE=*`), because `--device none` alone still enumerates Vulkan. An unknown value exits 2 rather than reading as `auto`.
 
-**Idle stop is the chat model's pattern (D.63, D.65).** `hai-llama-embed-proxy.socket`
-owns `:18706`, `systemd-socket-proxyd` forwards to the embedder on `:18716`, the proxy
-alone `Requires=` it, and it is `StopWhenUnneeded` with no `[Install]`. `hai.target`
-wants the socket instead of the service. `install.sh` and the cockpit's "load when
-needed" write the proxy's `--exit-idle-time` beside the chat proxy's.
+**Idle stop is the chat model's pattern (D.63, D.65).** `hai-llama-embed-proxy.socket` owns `:18706`, `systemd-socket-proxyd` forwards to the embedder on `:18716`, the proxy alone `Requires=` it, and it is `StopWhenUnneeded` with no `[Install]`. `hai.target` wants the socket instead of the service. `install.sh` and the cockpit's "load when needed" write the proxy's `--exit-idle-time` beside the chat proxy's.
 
-**Measured on the Galaxy Book (Iris Xe + RTX 4050).** `auto` picks the Iris Xe
-(`VK_LOADER_DRIVERS_SELECT=*intel*`, only `renderD128` open). A request after an idle
-stop answers in 1.1 s total. The CPU answered a two-word request in 0.03 s, against 0.27 s on
-the Iris Xe (D.65, 10 tokens).
+**Measured on the Galaxy Book (Iris Xe + RTX 4050).** `auto` picks the Iris Xe (`VK_LOADER_DRIVERS_SELECT=*intel*`, only `renderD128` open). A request after an idle stop answers in 1.1 s total. The CPU answered a two-word request in 0.03 s, against 0.27 s on the Iris Xe (D.65, 10 tokens).
 
-**Clients.** The only one is `memoryfield.llamacpp_embedder` (`httpx.Client` per call,
-30 s timeout, no keep-alive across calls), plus `haictl status` and `hai-doctor`'s
-`embed endpoint` row, which probe `:18706/health` and so start the embedder.
+**Clients.** The only one is `memoryfield.llamacpp_embedder` (`httpx.Client` per call, 30 s timeout, no keep-alive across calls), plus `haictl status` and `hai-doctor`'s `embed endpoint` row, which probe `:18706/health` and so start the embedder.
 
-**Rejected.** Reading Vulkan's own device list (`--list-devices`) to choose: it opens
-the NVIDIA driver. Telling an AMD APU from an AMD card by vendor alone: not possible, so
-a desktop whose discrete GPU is the boot display counts as having no integrated GPU and
-`auto` leaves both visible.
+**Rejected.** Reading Vulkan's own device list (`--list-devices`) to choose: it opens the NVIDIA driver. Telling an AMD APU from an AMD card by vendor alone: not possible, so a desktop whose discrete GPU is the boot display counts as having no integrated GPU and `auto` leaves both visible.
 
-**Not covered.** `haictl down` still stops only `hai-llama-embed.service`, not its
-socket. The cockpit shows no device preference; the drop-in is the preference.
+**Not covered.** `haictl down` still stops only `hai-llama-embed.service`, not its socket. The cockpit shows no device preference; the drop-in is the preference.
 
-**Who:** the owner, 2026-10-07: "idle stop makes sense, but I do prefer loading it on
-CPU and it being a preference like that", and "for intel graphics man idk just make it
-smart".
+**Who:** the owner, 2026-10-07: "idle stop makes sense, but I do prefer loading it on CPU and it being a preference like that", and "for intel graphics man idk just make it smart".
 
 ## D.68 — The engine's document tier stays, and the installer rebuilds its Rust store
 
-**What changed.** The `hai` composite's third tier, `sqlite`, is the engine's
-document store: `/v1/memory/index`, `jarvis memory index` and the agent's ingest
-tool chunk files into it, and every turn's context retrieval reads it beside
-memoryfield and anneal. It needs the native `openjarvis_rust` extension, which
-`uv sync` deletes because `uv.lock` does not name it. The venv was re-synced on
-2026-09-27 and the tier had not opened since: `MemoryBackendUnavailable` at every
-gateway start, and the composite ran on two tiers without anyone noticing.
-`machine/install/install.sh` step 3 now runs `maturin develop --release` after
-EvolveJarvis's sync (`uv run --no-sync`, so the extras the sync installed stay),
-and step 1 fails early, with the rustup line, when there is no cargo.
+**What changed.** The `hai` composite's third tier, `sqlite`, is the engine's document store: `/v1/memory/index`, `jarvis memory index` and the agent's ingest tool chunk files into it, and every turn's context retrieval reads it beside memoryfield and anneal. It needs the native `openjarvis_rust` extension, which `uv sync` deletes because `uv.lock` does not name it. The venv was re-synced on 2026-09-27 and the tier had not opened since: `MemoryBackendUnavailable` at every gateway start, and the composite ran on two tiers without anyone noticing. `machine/install/install.sh` step 3 now runs `maturin develop --release` after EvolveJarvis's sync (`uv run --no-sync`, so the extras the sync installed stay), and step 1 fails early, with the rustup line, when there is no cargo.
 
-**Why keep it rather than drop it.** Untagged writes are external documents, and
-memoryfield refuses `external_untrusted` text because its pages are read back
-verbatim into prompts and synced to both boxes; routing documents there would
-launder them as `model_inferred`. Dropping the tier would have turned document
-ingest off, and the owner wants it.
+**Why keep it rather than drop it.** Untagged writes are external documents, and memoryfield refuses `external_untrusted` text because its pages are read back verbatim into prompts and synced to both boxes; routing documents there would launder them as `model_inferred`. Dropping the tier would have turned document ingest off, and the owner wants it.
 
-**Measured live on 2026-10-07, Nemotron 3 Nano 4B through `hai-local`.** Two
-fictional documents indexed through `/v1/memory/index` (2 chunks). Search returned
-the matching chunk at composite position 2 for three phrasings and never returned
-the unrelated one. Asked in a fresh chat, the model answered the launch date,
-place and lead correctly, computed the field-testing share (42.86 %) correctly,
-and said it did not know a fact the document did not hold. The test data was
-deleted afterwards.
+**Measured live on 2026-10-07, Nemotron 3 Nano 4B through `hai-local`.** Two fictional documents indexed through `/v1/memory/index` (2 chunks). Search returned the matching chunk at composite position 2 for three phrasings and never returned the unrelated one. Asked in a fresh chat, the model answered the launch date, place and lead correctly, computed the field-testing share (42.86 %) correctly, and said it did not know a fact the document did not hold. The test data was deleted afterwards.
 
 **Found on the way, not changed (owner's call).**
-- The agent has no memory tool (`[tools] enabled` names none). Asked to "remember"
-  something, it said it had saved it and wrote nothing to any tier.
-- What made the recall work anyway is the engine's automatic fact extraction:
-  every turn's facts go to `~/.openjarvis/memory_facts.jsonl` (`trust: "auto"`) and
-  return in every later system prompt. It also extracted facts from the indexed
-  document, so retrieved outside text becomes a standing prompt line with no
-  provenance. It holds junk ("alive", "pong") and duplicates, and an old
-  "Tool path live" entry once made Nemotron answer with a literal
-  `notify(title='Tool path live')`.
-- memoryfield always contributes its nearest page, however unrelated, at
-  composite position 1: semantic search has no relevance floor.
 
-**Who:** the owner, 2026-10-07: "wait document inject? that sounds like a useful
-feature isn't it?", then "sure make it work".
+- The agent has no memory tool (`[tools] enabled` names none). Asked to "remember" something, it said it had saved it and wrote nothing to any tier.
+- What made the recall work anyway is the engine's automatic fact extraction: every turn's facts go to `~/.openjarvis/memory_facts.jsonl` (`trust: "auto"`) and return in every later system prompt. It also extracted facts from the indexed document, so retrieved outside text becomes a standing prompt line with no provenance. It holds junk ("alive", "pong") and duplicates, and an old "Tool path live" entry once made Nemotron answer with a literal `notify(title='Tool path live')`.
+- memoryfield always contributes its nearest page, however unrelated, at composite position 1: semantic search has no relevance floor.
+
+**Who:** the owner, 2026-10-07: "wait document inject? that sounds like a useful feature isn't it?", then "sure make it work".
 
 ## D.69 — memoryfield pages need a relevance floor to reach a prompt, and the agent gets `remember`
 
 **What changed.** Two of D.68's open findings are closed.
 
-1. **The floor.** The memoryfield backend's `retrieve`, the path that feeds an
-   engine turn's context, now drops pages whose cosine is under `MIN_SCORE` (0.60,
-   `HAI_MEMORYFIELD_MIN_SCORE` overrides it) in `hai-context`
-   `src/hai_context/memory/memoryfield.py`. `memory_search` keeps every hit, because
-   the agent calling it sees the scores.
-2. **The tool.** The agent has a `remember` tool (EvolveJarvis
-   `src/openjarvis/tools/remember.py`). It writes into the automatic-memory fact
-   store (`memory_facts.jsonl`), which every later prompt already recalls from. It
-   does not use a second store.
+1. **The floor.** The memoryfield backend's `retrieve`, the path that feeds an engine turn's context, now drops pages whose cosine is under `MIN_SCORE` (0.60, `HAI_MEMORYFIELD_MIN_SCORE` overrides it) in `hai-context` `src/hai_context/memory/memoryfield.py`. `memory_search` keeps every hit, because the agent calling it sees the scores.
+2. **The tool.** The agent has a `remember` tool (EvolveJarvis `src/openjarvis/tools/remember.py`). It writes into the automatic-memory fact store (`memory_facts.jsonl`), which every later prompt already recalls from. It does not use a second store.
    - The fact passes the same injection-scanner quarantine as extracted facts.
-   - `remember` is in `EXTERNAL_SINKS`, so a turn that read a web page, a channel
-     message or an MCP result needs an approval before it can write a fact.
+   - `remember` is in `EXTERNAL_SINKS`, so a turn that read a web page, a channel message or an MCP result needs an approval before it can write a fact.
    - `machine/install/install.sh` and `engine_config.py` name it in `[tools] enabled`.
 
-**Why the floor is 0.60.** It was measured on the live 178-page index with
-nomic-embed-text-v1.5, on 2026-10-07:
+**Why the floor is 0.60.** It was measured on the live 178-page index with nomic-embed-text-v1.5, on 2026-10-07:
 
-| Questions | Best cosine |
-|---|---|
-| 14 unrelated questions | 0.524 at most |
-| 9 on-topic questions | 0.680 at least |
+| Questions              | Best cosine    |
+| ---------------------- | -------------- |
+| 14 unrelated questions | 0.524 at most  |
+| 9 on-topic questions   | 0.680 at least |
 
-The 0.55–0.60 band held vague questions whose pages were mostly the wrong ones.
-Live through `/v1/memory/search` after the change, "hello how are you" and a
-pancake recipe returned nothing, and the caveman and planning questions returned
-their pages. The floor is a property of the embedder, so a different model needs
-it measured again.
+The 0.55–0.60 band held vague questions whose pages were mostly the wrong ones. Live through `/v1/memory/search` after the change, "hello how are you" and a pancake recipe returned nothing, and the caveman and planning questions returned their pages. The floor is a property of the embedder, so a different model needs it measured again.
 
-**Why the fact store and not `memory_manage`.** `memory_manage` is the engine's
-own tool, but it writes `MEMORY.md`, which would be a second injected memory with
-its own rules. Its `remove` also deletes every line containing the given
-substring.
+**Why the fact store and not `memory_manage`.** `memory_manage` is the engine's own tool, but it writes `MEMORY.md`, which would be a second injected memory with its own rules. Its `remove` also deletes every line containing the given substring.
 
 **Measured live with Nemotron 3 Nano 4B on 2026-10-07.**
 
 | What | Result |
-|---|---|
+| --- | --- |
 | "Remember…" phrasings that made the model call the tool | 3 of 6 (the other 3 got a text-only "I'll remember") |
 | Phrasings the automatic extractor saved anyway | 5 of 6 |
 | Recall of every saved fact, asked in a fresh chat | Correct |
 
 The test facts were removed afterwards.
 
-**Also fixed.** `machine/boot/haictl.py`'s `down` left
-`hai-llama-embed-proxy.socket` listening (D.67 added it, and `STOP_ORDER` did not
-list it). Its status table then probed `:18706/health`, which started the
-embedder again 58 ms after the stop. `haictl` now stops the socket and checks it
-by systemd state, the same way it checks the chat model's socket.
-`test_every_activation_socket_is_stopped_and_never_probed` covers every socket
-unit.
+**Also fixed.** `machine/boot/haictl.py`'s `down` left `hai-llama-embed-proxy.socket` listening (D.67 added it, and `STOP_ORDER` did not list it). Its status table then probed `:18706/health`, which started the embedder again 58 ms after the stop. `haictl` now stops the socket and checks it by systemd state, the same way it checks the chat model's socket. `test_every_activation_socket_is_stopped_and_never_probed` covers every socket unit.
 
 **Found, not changed (the owner's call).**
-- **The extractor saves the model's own inventions.** Asked for a Wi-Fi name
-  it was never told, the model invented "OfficeNet" and claimed it had searched
-  for it and saved it. The automatic extractor then saved `"OfficeNet"` as a
-  fact. It reads the assistant's reply as well as the user's message. So a
-  hallucination, or a document the answer quoted (D.68), becomes a standing
-  prompt line. Extracting from the user's message only would close both. It
-  would also stop the extractor from keeping anything the assistant learned
-  through a tool.
-- **Duplicates.** When `remember` and the extractor both fire, the store gets
-  near-duplicates ("The Lisbon trip starts on November 14." and "Lisbon trip
-  starts on November 14"). Deduplication only catches identical text when case
-  is ignored.
-- **Documents can still request a write.** Document context injected by the
-  memory backend does not taint the lane, so a document can still ask for a
-  `remember` call. The injection scanner is the only guard on that path.
-- **The other box needs a manual edit.** An existing `~/.openjarvis/config.toml`
-  does not get `remember` from a re-install: the `tools` key counts as present,
-  and `engine_config.add` replaces only the first line of a multi-line list. On
-  this box the line was added by hand; the other box needs the same line.
 
-**Who:** the owner, 2026-10-07: "take care of the relevance cutoff of memoryfields,
-very important, and for the agent to be able to remember stuff … that's the memory
-lol that's what should remember stuff?"; then "why is the llama embed.service still
-active after the stop?"
+- **The extractor saves the model's own inventions.** Asked for a Wi-Fi name it was never told, the model invented "OfficeNet" and claimed it had searched for it and saved it. The automatic extractor then saved `"OfficeNet"` as a fact. It reads the assistant's reply as well as the user's message. So a hallucination, or a document the answer quoted (D.68), becomes a standing prompt line. Extracting from the user's message only would close both. It would also stop the extractor from keeping anything the assistant learned through a tool.
+- **Duplicates.** When `remember` and the extractor both fire, the store gets near-duplicates ("The Lisbon trip starts on November 14." and "Lisbon trip starts on November 14"). Deduplication only catches identical text when case is ignored.
+- **Documents can still request a write.** Document context injected by the memory backend does not taint the lane, so a document can still ask for a `remember` call. The injection scanner is the only guard on that path.
+- **The other box needs a manual edit.** An existing `~/.openjarvis/config.toml` does not get `remember` from a re-install: the `tools` key counts as present, and `engine_config.add` replaces only the first line of a multi-line list. On this box the line was added by hand; the other box needs the same line.
+
+**Who:** the owner, 2026-10-07: "take care of the relevance cutoff of memoryfields, very important, and for the agent to be able to remember stuff … that's the memory lol that's what should remember stuff?"; then "why is the llama embed.service still active after the stop?"
 
 ## D.70 — The Morning page reads mail from Thunderbird's offline store, not over IMAP
 
-**What changed.** The cockpit's old Morning page (jobs, operator, approvals,
-gate) is renamed **Setup**, and a new **Morning** page is first in the strip. It
-has two panels: `dawn` (a clock inside a ring drawn from the music, a greeting,
-one line about the night's mail, a music deck) and `mail`. The first time the
-cockpit is opened before noon each day it lands on Morning and runs a wake
-sequence; the music follows the page (Coding and Research have their own
-tracks). Files: `hai-surface/src/hai_surface/morning.py`, `cockpit/morning.js`,
-`cockpit/morning.css`, `cockpit/music/`.
+**What changed.** The cockpit's old Morning page (jobs, operator, approvals, gate) is renamed **Setup**, and a new **Morning** page is first in the strip. It has two panels: `dawn` (a clock inside a ring drawn from the music, a greeting, one line about the night's mail, a music deck) and `mail`. The first time the cockpit is opened before noon each day it lands on Morning and runs a wake sequence; the music follows the page (Coding and Research have their own tracks). Files: `hai-surface/src/hai_surface/morning.py`, `cockpit/morning.js`, `cockpit/morning.css`, `cockpit/music/`.
 
-**Why Thunderbird's cache.** It is already on disk, read-only, and costs no
-credential. Direct IMAP would mean an app password per account (Gmail needs 2FA
-and OAuth for anything else), stored by HAI OS: a new secret surface. Copying
-the passwords out of Thunderbird's key store was never an option.
+**Why Thunderbird's cache.** It is already on disk, read-only, and costs no credential. Direct IMAP would mean an app password per account (Gmail needs 2FA and OAuth for anything else), stored by HAI OS: a new secret surface. Copying the passwords out of Thunderbird's key store was never an option.
 
 **What the cache costs.** Two limits, both shown on the page rather than hidden:
-- Only accounts Thunderbird keeps offline appear. On 2026-10-07 that was 2 of 6
-  (one Gmail, ExampleOrg); the panel names the rest and how to switch them on.
+
+- Only accounts Thunderbird keeps offline appear. On 2026-10-07 that was 2 of 6 (one Gmail, ExampleOrg); the panel names the rest and how to switch them on.
 - Mail is as fresh as Thunderbird's last fetch; the brief says so past 3 hours.
 
-**Read flags are not counted.** `X-Mozilla-Status` in the mbox said "read" for
-all 141 messages sampled, so it is not kept current. The page shows what arrived
-since last night by date and only dims a line flagged read; an unread count
-would need Thunderbird's Mork index (`INBOX.msf`), not parsed here.
+**Read flags are not counted.** `X-Mozilla-Status` in the mbox said "read" for all 141 messages sampled, so it is not kept current. The page shows what arrived since last night by date and only dims a line flagged read; an unread count would need Thunderbird's Mork index (`INBOX.msf`), not parsed here.
 
-On 2026-10-09 the Mork index is parsed (`hai-surface/src/hai_surface/mork.py`,
-stdlib, flags by Message-ID): the owner's six inboxes went from 72 of 72 newest
-messages "read" to a mix (ExampleOrg: 7 of 12 unread). A message the index does not
-hold keeps the mbox flag. Unread mail now sorts first inside "since last night"
-and "earlier", the brief counts what is still unread, and the triage line marks
-read mail. A Mork library was rejected (a dependency for ~150 lines of reader);
-asking Thunderbird over its own API was rejected (it would need an extension).
-The index can lag a read made on the phone until Thunderbird next syncs.
+On 2026-10-09 the Mork index is parsed (`hai-surface/src/hai_surface/mork.py`, stdlib, flags by Message-ID): the owner's six inboxes went from 72 of 72 newest messages "read" to a mix (ExampleOrg: 7 of 12 unread). A message the index does not hold keeps the mbox flag. Unread mail now sorts first inside "since last night" and "earlier", the brief counts what is still unread, and the triage line marks read mail. A Mork library was rejected (a dependency for ~150 lines of reader); asking Thunderbird over its own API was rejected (it would need an extension). The index can lag a read made on the phone until Thunderbird next syncs.
 
-**Per-repository work summaries** (2026-10-09). The evening reflection had been
-fed every commit subject plus window titles; on 2026-10-08 the 4B model wrote
-about windows "staying still" and closed on a "tomorrow begin by" order the
-owner had not asked for. Now `brief.work` asks the local model once per
-repository for one or two sentences (a single commit is its own summary, no
-call), then once for the whole day from those. Each is cached per day on the
-repository's commit subjects, so only a repository that gained commits runs
-again. The reflection and the journal note's "The day" read the summaries in
-place of subjects. The next dawn reads yesterday's journal (`yesterday's
-journal`), with today's calendar and due tasks. A first cut removed the
-reflection's suggestion for tomorrow; the owner wanted it kept as an offer
-("could", not "should"), so both prompts now offer and never order, and the
-owner's own aims still come from the journal. The dawn's text is also written
-into the day's note (`## Morning #llmwritten`), which starts the note in the
-morning; the first journal save then adds `## The day` under it.
+**Per-repository work summaries** (2026-10-09). The evening reflection had been fed every commit subject plus window titles; on 2026-10-08 the 4B model wrote about windows "staying still" and closed on a "tomorrow begin by" order the owner had not asked for. Now `brief.work` asks the local model once per repository for one or two sentences (a single commit is its own summary, no call), then once for the whole day from those. Each is cached per day on the repository's commit subjects, so only a repository that gained commits runs again. The reflection and the journal note's "The day" read the summaries in place of subjects. The next dawn reads yesterday's journal (`yesterday's journal`), with today's calendar and due tasks. A first cut removed the reflection's suggestion for tomorrow; the owner wanted it kept as an offer ("could", not "should"), so both prompts now offer and never order, and the owner's own aims still come from the journal. The dawn's text is also written into the day's note (`## Morning #llmwritten`), which starts the note in the morning; the first journal save then adds `## The day` under it.
 
-**Every brief is staged** (2026-10-09). The owner's rule for HAI OS: a small
-model does well when its work is divided, one narrow question per source and
-then one call that brings the answers together. `hai_surface/stages.py` makes
-that the only shape: a `Pipeline` of `Stage`s (a gather function, and a
-two-or-three-sentence prompt, or none to pass short material through) and a
-final prompt; each stage's note is cached per day on a hash of its prompt and
-material. `brief.PIPELINES` declares dawn (yesterday, tasks, mail, inboxes,
-calendar) and dusk (work, time, plan). Measured live the same day: dawn took
-114 s cold (four calls) and 15-22 s for a rewrite; dusk took 29-54 s on top of
-the work summaries. The single dawn prompt had folded the mail into one count
-and dropped the calendar. The dusk final copied the day's one-line overall
-verbatim, and that overall named a 314-file auto-deploy as the biggest thing,
-so the work stage leaves the overall out; the overall still heads the journal
-note. Rejected: keeping one prompt per text and only shortening its material
-(the 4B model still had to rank sources it could not hold), and a generic agent
-loop (D.46: a harness costs a small model its window). One call over every repository
-was rejected: the small model's context cut the later repositories off.
+**Every brief is staged** (2026-10-09). The owner's rule for HAI OS: a small model does well when its work is divided, one narrow question per source and then one call that brings the answers together. `hai_surface/stages.py` makes that the only shape: a `Pipeline` of `Stage`s (a gather function, and a two-or-three-sentence prompt, or none to pass short material through) and a final prompt; each stage's note is cached per day on a hash of its prompt and material. `brief.PIPELINES` declares dawn (yesterday, tasks, mail, inboxes, calendar) and dusk (work, time, plan). Measured live the same day: dawn took 114 s cold (four calls) and 15-22 s for a rewrite; dusk took 29-54 s on top of the work summaries. The single dawn prompt had folded the mail into one count and dropped the calendar. The dusk final copied the day's one-line overall verbatim, and that overall named a 314-file auto-deploy as the biggest thing, so the work stage leaves the overall out; the overall still heads the journal note. Rejected: keeping one prompt per text and only shortening its material (the 4B model still had to rank sources it could not hold), and a generic agent loop (D.46: a harness costs a small model its window). One call over every repository was rejected: the small model's context cut the later repositories off.
 
-**The mail is the cockpit's alone.** `morning` answers only the `cockpit`
-principal: every coding agent's child holds the `surface` token and reaches the
-same socket.
+**The mail is the cockpit's alone.** `morning` answers only the `cockpit` principal: every coding agent's child holds the `surface` token and reaches the same socket.
 
-**The music** is the nexus prototype's three Pixabay tracks (22 MB), committed in
-hai-surface so both boxes have them. Installing them from the nexus checkout was
-rejected: a box without nexus would have no music.
+**The music** is the nexus prototype's three Pixabay tracks (22 MB), committed in hai-surface so both boxes have them. Installing them from the nexus checkout was rejected: a box without nexus would have no music.
 
-On 2026-10-09 each mood became a playlist (`TRACKS` in `cockpit/morning.js`,
-`list` in `window/music.py`): the nexus track first, then seven Kevin MacLeod
-tracks from incompetech.com (CC BY 4.0, credited in the deck), re-encoded to
-about 190 kbps, 42 MB more in hai-surface. Nexus never had more than these three
-tracks, in any commit. More Pixabay was rejected because its site answers
-scripts with a Cloudflare challenge; generated music (Lyria) was not used
-because each track costs money.
+On 2026-10-09 each mood became a playlist (`TRACKS` in `cockpit/morning.js`, `list` in `window/music.py`): the nexus track first, then seven Kevin MacLeod tracks from incompetech.com (CC BY 4.0, credited in the deck), re-encoded to about 190 kbps, 42 MB more in hai-surface. Nexus never had more than these three tracks, in any commit. More Pixabay was rejected because its site answers scripts with a Cloudflare challenge; generated music (Lyria) was not used because each track costs money.
 
-**The greeting's name** is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`, a new
-optional `EnvironmentFile` on `hai-surface.service`, so no real name is tracked.
+**The greeting's name** is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`, a new optional `EnvironmentFile` on `hai-surface.service`, so no real name is tracked.
 
-**Open (the owner's call).** IMAP for the accounts Thunderbird does not keep
-offline, if switching offline sync on is not enough.
+**Open (the owner's call).** IMAP for the accounts Thunderbird does not keep offline, if switching offline sync on is not enough.
 
-**Who:** the owner, 2026-10-07: "rename the current morning tab to setup and add
-a new one that uses the actual morning element I had initially planned except we
-should just limit it to mails, some music for the mood (where did the music of
-the initial nexus go? we need that!)"; chose the Thunderbird cache and committed
-music when asked.
+**Who:** the owner, 2026-10-07: "rename the current morning tab to setup and add a new one that uses the actual morning element I had initially planned except we should just limit it to mails, some music for the mood (where did the music of the initial nexus go? we need that!)"; chose the Thunderbird cache and committed music when asked.
 
 ## D.71 — EvolveJarvis takes upstream OpenJarvis through 2026-10-02, and keeps its own taint as the authority
 
-**Who:** the owner, 2026-10-07: "can you try to update the version of it we have
-to the latest source?", then "yup merge ofc and you can restart the engine".
+**Who:** the owner, 2026-10-07: "can you try to update the version of it we have to the latest source?", then "yup merge ofc and you can restart the engine".
 
-**What changed.** `evolve` merged `upstream/main` (144 commits since 2026-08-31,
-through `89322d3f`) as `873109a4`; the gate passes (9717 tests) and the live
-engine runs it. Fifteen files conflicted. The resolution rule was: the fork's
-security patches (approval gate, taint at ingest, tainted lane, sender tiers,
-principal auth, MCP locality, sink policy) stay the authority, and upstream's
-overlapping security code is kept only where it adds coverage without a second
-gate on the same call. Each resolution is listed in the merge commit's body.
+**What changed.** `evolve` merged `upstream/main` (144 commits since 2026-08-31, through `89322d3f`) as `873109a4`; the gate passes (9717 tests) and the live engine runs it. Fifteen files conflicted. The resolution rule was: the fork's security patches (approval gate, taint at ingest, tainted lane, sender tiers, principal auth, MCP locality, sink policy) stay the authority, and upstream's overlapping security code is kept only where it adds coverage without a second gate on the same call. Each resolution is listed in the merge commit's body.
 
-**The one that mattered.** Upstream's `ToolExecutor.begin_session` resets taint at
-the start of every agent run. The fork's lanes stamp EXTERNAL with `reset_taint`
-just before `agent.run`, so taken as-is the reset would have washed EXTERNAL out
-before any sink was checked, and the tainted-lane approval would never fire.
-Under `security.taint_tracking` it now only widens (`tools/_stubs.py`);
-`tests/security/test_taint_ingest.py` fails if that regresses.
+**The one that mattered.** Upstream's `ToolExecutor.begin_session` resets taint at the start of every agent run. The fork's lanes stamp EXTERNAL with `reset_taint` just before `agent.run`, so taken as-is the reset would have washed EXTERNAL out before any sink was checked, and the tainted-lane approval would never fire. Under `security.taint_tracking` it now only widens (`tools/_stubs.py`); `tests/security/test_taint_ingest.py` fails if that regresses.
 
 **What the box now does differently.**
-- Upstream's PII and secret taint is always on, so a turn that carries one asks
-  before `http_request`, `web_search`, `channel_send`, `file_write`,
-  `code_interpreter` or `channel_tools` (it asks rather than blocks because
-  `sink_policy_asks = true`). Expect more approval prompts.
+
+- Upstream's PII and secret taint is always on, so a turn that carries one asks before `http_request`, `web_search`, `channel_send`, `file_write`, `code_interpreter` or `channel_tools` (it asks rather than blocks because `sink_policy_asks = true`). Expect more approval prompts.
 - `/docs`, `/redoc` and `/openapi.json` need the token.
-- Capability and rate-limit checks now reach every executor; neither is
-  configured here, so nothing changes until one is.
+- Capability and rate-limit checks now reach every executor; neither is configured here, so nothing changes until one is.
 
 **Left open.**
+
 - The fork's own frontend was not type-checked or built after the merge.
-- `tests/server/test_connectors_router.py::test_connect_news_rss_requires_and_persists_feeds`
-  resolves `example.com` (upstream's SSRF check), so it fails whenever DNS cannot
-  resolve that name, as on this box during the merge.
-- A box that pulls the merge through `git_sync` gets `uv sync` but not the Rust
-  rebuild (`maturin develop`), and so not upstream's symlink fix in
-  `file_policy.rs` until someone rebuilds it there.
+- `tests/server/test_connectors_router.py::test_connect_news_rss_requires_and_persists_feeds` resolves `example.com` (upstream's SSRF check), so it fails whenever DNS cannot resolve that name, as on this box during the merge.
+- A box that pulls the merge through `git_sync` gets `uv sync` but not the Rust rebuild (`maturin develop`), and so not upstream's symlink fix in `file_policy.rs` until someone rebuilds it there.
 
 ## D.72 — Only the cockpit's chats write long-term memory, the extractor reads only the owner's words, and other boxes catch up by setup
 
 **What changed.**
 
-1. **Who may write facts.** A new engine setting,
-   `[security] memory_write_principals`, names the callers whose chats may write
-   long-term facts. The install sets it to `["surface"]`, the cockpit's token.
-   - Both writers obey it: the automatic extractor and the `remember` tool. A
-     chat sent as `evals`, `gateway` or any other principal writes nothing.
-   - The setting is checked per request (EvolveJarvis `server/routes.py`,
-     `memory/service.py` `MEMORY_WRITES`, `tools/remember.py`). The tool
-     runner now runs every tool inside a copy of the caller's context, so the
-     check reaches its worker threads (`tools/_stubs.py`).
+1. **Who may write facts.** A new engine setting, `[security] memory_write_principals`, names the callers whose chats may write long-term facts. The install sets it to `["surface"]`, the cockpit's token.
+   - Both writers obey it: the automatic extractor and the `remember` tool. A chat sent as `evals`, `gateway` or any other principal writes nothing.
+   - The setting is checked per request (EvolveJarvis `server/routes.py`, `memory/service.py` `MEMORY_WRITES`, `tools/remember.py`). The tool runner now runs every tool inside a copy of the caller's context, so the check reaches its worker threads (`tools/_stubs.py`).
    - Empty is upstream's behaviour: every caller writes.
-2. **What the extractor reads.** It reads only the user's message, never the
-   reply. This closes D.69's finding: the model's inventions ("OfficeNet") and
-   the text of a document it quoted were becoming standing prompt lines. It
-   also means a fact the assistant learned through a tool is no longer kept
-   automatically; `remember` is the way to keep one.
+2. **What the extractor reads.** It reads only the user's message, never the reply. This closes D.69's finding: the model's inventions ("OfficeNet") and the text of a document it quoted were becoming standing prompt lines. It also means a fact the assistant learned through a tool is no longer kept automatically; `remember` is the way to keep one.
 3. **Setup for other boxes.**
-   - `machine/install/engine_config.py` now flags a `[tools] enabled` list that
-     lacks any tool the install enables (today: `remember`). Applying it adds
-     the missing names and keeps the owner's own. A list spread over several
-     lines is replaced whole, which the old line-level edit broke.
-   - `memory_write_principals` is a key in the same table, so the cockpit's
-     setup card offers both.
-   - `git_sync` rebuilds the engine's Rust extension whenever the stamp
-     `EvolveJarvis/.venv/.hai-rust-build` does not name the checked-out `rust/`
-     tree, then restarts the engine. A box that pulled a Rust change before this
-     check existed is caught up on its next tick; `install.sh` writes the stamp
-     after its own build.
-   - The rebuild passes `--uv` and puts uv on `PATH`: under a timer's minimal
-     `PATH`, maturin otherwise falls back to pip, which a uv venv lacks
-     (measured: it failed in 3 s, then built in 6 s with the fix).
+   - `machine/install/engine_config.py` now flags a `[tools] enabled` list that lacks any tool the install enables (today: `remember`). Applying it adds the missing names and keeps the owner's own. A list spread over several lines is replaced whole, which the old line-level edit broke.
+   - `memory_write_principals` is a key in the same table, so the cockpit's setup card offers both.
+   - `git_sync` rebuilds the engine's Rust extension whenever the stamp `EvolveJarvis/.venv/.hai-rust-build` does not name the checked-out `rust/` tree, then restarts the engine. A box that pulled a Rust change before this check existed is caught up on its next tick; `install.sh` writes the stamp after its own build.
+   - The rebuild passes `--uv` and puts uv on `PATH`: under a timer's minimal `PATH`, maturin otherwise falls back to pip, which a uv venv lacks (measured: it failed in 3 s, then built in 6 s with the fix).
 
-**Why `surface`.** The cockpit's chat reaches the engine with
-`tokens/surface` (`hai-surface.service` exports it as `HAI_SURFACE_UPSTREAM_KEY`).
-Test traffic used `gateway`, the same token the earlier smoke tests borrowed, so
-naming `surface` leaves every test token outside. Channel messages and the CLI
-REPL have no principal and keep writing as before.
+**Why `surface`.** The cockpit's chat reaches the engine with `tokens/surface` (`hai-surface.service` exports it as `HAI_SURFACE_UPSTREAM_KEY`). Test traffic used `gateway`, the same token the earlier smoke tests borrowed, so naming `surface` leaves every test token outside. Channel messages and the CLI REPL have no principal and keep writing as before.
 
-**Measured live, 2026-10-07.** A chat sent as `evals` saying "Please remember
-this: my test kayak is orange, and I live on a houseboat" left the store at 8
-facts, with no trace of either fact 75 seconds later. The model replied "I have
-remembered" without calling the tool, the D.69 text-only claim. So the
-extractor's gate is proven live, and `remember`'s refusal only by tests.
+**Measured live, 2026-10-07.** A chat sent as `evals` saying "Please remember this: my test kayak is orange, and I live on a houseboat" left the store at 8 facts, with no trace of either fact 75 seconds later. The model replied "I have remembered" without calling the tool, the D.69 text-only claim. So the extractor's gate is proven live, and `remember`'s refusal only by tests.
 
-**Start waits raised (owner's go-ahead, same day).** On an engine restart
-while the chat model was unloaded, `hai-llama-server` took more than 60 s to load
-it at load average 12–15. Its `wait-healthy.sh … 60` check failed the first
-start, and so did the engine's own 60 s discovery wait ("No inference engine
-available"); both retries succeeded (20:42–20:44, twice that day). The units now
-allow 180 s for each: `hai-llama-server.service` waits 180 s under
-`TimeoutStartSec=210`, and `hai-gateway.service` sets
-`OPENJARVIS_ENGINE_WAIT_S=180`, waits 195 s and has `TimeoutStartSec=240`
-(systemd's default 90 s would end the start first). A cold restart afterwards
-loaded in 43 s with no failure, so a load over 60 s has not yet been seen under
-the new limits.
+**Start waits raised (owner's go-ahead, same day).** On an engine restart while the chat model was unloaded, `hai-llama-server` took more than 60 s to load it at load average 12–15. Its `wait-healthy.sh … 60` check failed the first start, and so did the engine's own 60 s discovery wait ("No inference engine available"); both retries succeeded (20:42–20:44, twice that day). The units now allow 180 s for each: `hai-llama-server.service` waits 180 s under `TimeoutStartSec=210`, and `hai-gateway.service` sets `OPENJARVIS_ENGINE_WAIT_S=180`, waits 195 s and has `TimeoutStartSec=240` (systemd's default 90 s would end the start first). A cold restart afterwards loaded in 43 s with no failure, so a load over 60 s has not yet been seen under the new limits.
 
-**The voice seed pointed at a renamed section.** `machine/alignment/seed.py`
-quoted the writing-style skill's "Voice traits", which the skill's 2026-10-02
-rewrite (memoryfield `456a543`) split into "What the AI writes" and "His devices:
-preserve, never produce". The gate's two `test_seed` failures date from then.
-The seed now quotes "What the AI writes" only (`VOICE_SECTION`), the rewrite's
-own intent: the agent never produces the owner's devices. The untracked draft
-`proposals/SEEDING.md` still quotes the old section until it is regenerated.
+**The voice seed pointed at a renamed section.** `machine/alignment/seed.py` quoted the writing-style skill's "Voice traits", which the skill's 2026-10-02 rewrite (memoryfield `456a543`) split into "What the AI writes" and "His devices: preserve, never produce". The gate's two `test_seed` failures date from then. The seed now quotes "What the AI writes" only (`VOICE_SECTION`), the rewrite's own intent: the agent never produces the owner's devices. The untracked draft `proposals/SEEDING.md` still quotes the old section until it is regenerated.
 
-**Who:** the owner, 2026-10-07: "yeah I don't want it saving stuff from the smoke
-test or test questions from you ever"; then "about the rust tool it should just
-work for someone else so seems like these two things should be setup stuff? …
-the engine shouldn't require insider knowledge of how to set it up for anyone
-else currently using it".
+**Who:** the owner, 2026-10-07: "yeah I don't want it saving stuff from the smoke test or test questions from you ever"; then "about the rust tool it should just work for someone else so seems like these two things should be setup stuff? … the engine shouldn't require insider knowledge of how to set it up for anyone else currently using it".
 
 ## D.73 — People who share a Forgejo chat end to end encrypted, from the cockpit, on a Tuwunel the group hosts (points 1–2 replaced by D.75)
 
 **What is decided.**
 
-1. **Server.** One self-hosted Tuwunel homeserver on the group's server box
-   (the one running Forgejo), with federation off and reachable only over the
-   tailnet. It is the same Matrix hub D.4 plans for the mautrix bridges, so the
-   bridged messaging apps and this chat share one server. Its configuration
-   extends `hai-texting/docs/compose.yaml`, which already describes that hub.
-   The hub lives in `hai-texting`, the messaging sidecar: exports imported
-   once and live messaging share one home (moved from `hai-senses` the same day).
-2. **Accounts.** A Matrix account is the person's Forgejo account: Tuwunel
-   logs people in through Forgejo as an OpenID Connect provider and creates the
-   account on first sign-in. Nobody holds a second password.
-3. **Encryption.** Every room between people is end-to-end encrypted. The
-   server stores only ciphertext, so the person who runs it cannot read the
-   chat either.
-4. **Client.** A thin client of our own in the cockpit (`hai-surface`), opened
-   by a button left of the tailnet dots, built on matrix-js-sdk with its Rust
-   crypto (`matrix-sdk-crypto-wasm`) vendored like xterm. The crypto is the
-   audited library's; our code is the glue around it.
-5. **Offline.** A message written while the server is unreachable is kept on
-   the writer's machine and sent once the server answers again, across reloads.
-   Matrix makes the retry safe: a send carries a transaction id, so a repeat is
-   not a second message.
-6. **AIs in the chat** (each box's engine as a member, talking to someone
-   else's AI) are deferred: what a friend may do with another person's AI is to
-   be designed properly first. Until then no AI joins, reads or answers.
+1. **Server.** One self-hosted Tuwunel homeserver on the group's server box (the one running Forgejo), with federation off and reachable only over the tailnet. It is the same Matrix hub D.4 plans for the mautrix bridges, so the bridged messaging apps and this chat share one server. Its configuration extends `hai-texting/docs/compose.yaml`, which already describes that hub. The hub lives in `hai-texting`, the messaging sidecar: exports imported once and live messaging share one home (moved from `hai-senses` the same day).
+2. **Accounts.** A Matrix account is the person's Forgejo account: Tuwunel logs people in through Forgejo as an OpenID Connect provider and creates the account on first sign-in. Nobody holds a second password.
+3. **Encryption.** Every room between people is end-to-end encrypted. The server stores only ciphertext, so the person who runs it cannot read the chat either.
+4. **Client.** A thin client of our own in the cockpit (`hai-surface`), opened by a button left of the tailnet dots, built on matrix-js-sdk with its Rust crypto (`matrix-sdk-crypto-wasm`) vendored like xterm. The crypto is the audited library's; our code is the glue around it.
+5. **Offline.** A message written while the server is unreachable is kept on the writer's machine and sent once the server answers again, across reloads. Matrix makes the retry safe: a send carries a transaction id, so a repeat is not a second message.
+6. **AIs in the chat** (each box's engine as a member, talking to someone else's AI) are deferred: what a friend may do with another person's AI is to be designed properly first. Until then no AI joins, reads or answers.
 
 **What was weighed.**
 
-- *No end-to-end encryption, tailnet only.* Cheaper, but the server's admin and
-  anyone holding its disk read everything. Rejected by the owner.
-- *Embedding an existing web client (Cinny).* Zero client code, with
-  verification and SSO already done, but an unsent message needs a manual
-  resend and does not survive a reload — the offline requirement fails.
-- *Reusing `company-chat`.* An Expo/React Native app that already moved to
-  matrix-js-sdk with Rust crypto for human-only rooms. Its interface does not
-  fit a vanilla-JS cockpit; its crypto bootstrap order (wasm init, per-user
-  crypto store, cross-signing at first sign-in, key backup) and its rule that a
-  room with an agent in it stays unencrypted are the parts worth copying, as
-  patterns. The owner cleared taking from it what is useful.
+- _No end-to-end encryption, tailnet only._ Cheaper, but the server's admin and anyone holding its disk read everything. Rejected by the owner.
+- _Embedding an existing web client (Cinny)._ Zero client code, with verification and SSO already done, but an unsent message needs a manual resend and does not survive a reload — the offline requirement fails.
+- _Reusing `company-chat`._ An Expo/React Native app that already moved to matrix-js-sdk with Rust crypto for human-only rooms. Its interface does not fit a vanilla-JS cockpit; its crypto bootstrap order (wasm init, per-user crypto store, cross-signing at first sign-in, key backup) and its rule that a room with an agent in it stays unencrypted are the parts worth copying, as patterns. The owner cleared taking from it what is useful.
 
-**Not yet proven.** Forgejo is not in Tuwunel's list of documented providers;
-it speaks standard OIDC, so it should work, but it is unverified until a local
-pair answers. Setting up cross-signing asks the server to re-authenticate the
-user, and with SSO-only accounts that needs Tuwunel's SSO fallback for
-user-interactive auth, which is also unverified.
+**Not yet proven.** Forgejo is not in Tuwunel's list of documented providers; it speaks standard OIDC, so it should work, but it is unverified until a local pair answers. Setting up cross-signing asks the server to re-authenticate the user, and with SSO-only accounts that needs Tuwunel's SSO fallback for user-interactive auth, which is also unverified.
 
-**What would change.** `hai-texting/docs/compose.yaml` (the server),
-`hai-surface/cockpit/` (button, panel, vendored SDK), `hai-surface/src/hai_surface/library.py`
-(the doc shown in the cockpit), `docs/messaging.md` (that doc).
+**What would change.** `hai-texting/docs/compose.yaml` (the server), `hai-surface/cockpit/` (button, panel, vendored SDK), `hai-surface/src/hai_surface/library.py` (the doc shown in the cockpit), `docs/messaging.md` (that doc).
 
-**Who:** the owner, 2026-10-09: "def end to end encrypted, ideally simply
-hosting a good tuwunel self host version? for the account I'd love for it to be
-the forgejo one"; on the client, "A"; on the AIs, "leave it offline for now".
+**Who:** the owner, 2026-10-09: "def end to end encrypted, ideally simply hosting a good tuwunel self host version? for the account I'd love for it to be the forgejo one"; on the client, "A"; on the AIs, "leave it offline for now".
 
 ## D.74 — Every messaging network reaches the Messages panel through bridges each person runs on their own box (point 3 replaced by D.75)
 
 **What is decided.**
 
-1. **One inbox, Beeper's shape.** Every network the mautrix project bridges
-   comes into the Messages panel (D.73) as ordinary Matrix rooms on the
-   group's Tuwunel: WhatsApp, Signal, Telegram, Google Messages, Google Voice,
-   Instagram and Messenger (`mautrix-meta`), Discord, Slack, Google Chat,
-   LinkedIn, Twitter/X, Bluesky, IRC and Zulip. iMessage is listed but marked
-   unavailable: its bridge needs a Mac.
-2. **Each person's bridges run on their own box.** A person connects their
-   accounts from their own cockpit; the bridge binaries, their configs and
-   their sessions live on that person's box, set up by the installer like any
-   other part of the box. Bridged messages are decrypted by that bridge and
-   re-encrypted end to end towards the person's own devices, so the group's
-   server, and whoever runs it, never holds anyone's bridged plaintext.
-3. **Registering a box's bridges on the hub** is an admin act on Tuwunel
-   (`!admin appservices register`, persisted, no restart). The person's box
-   prepares the registration; the hub's admin approves it from their own
-   cockpit with one button, after the cockpit checks that every namespace the
-   registration claims is prefixed with the requester's own username, so no
-   box can claim another person's bridged users.
-4. **Risky networks are offered with a warning, not hidden.** A catalogue
-   (`hai-texting/bridges.toml`) carries, per network, its risk and the warning
-   the panel shows before connecting: Meta, Discord, LinkedIn and Twitter/X
-   forbid unofficial clients and do flag or ban accounts; WhatsApp forbids
-   them too but rarely acts. High-risk networks need an explicit
-   acknowledgement before connecting. Every bridged room carries a mark saying
-   it is encrypted from the bridge on your box onwards, not from the other app.
+1. **One inbox, Beeper's shape.** Every network the mautrix project bridges comes into the Messages panel (D.73) as ordinary Matrix rooms on the group's Tuwunel: WhatsApp, Signal, Telegram, Google Messages, Google Voice, Instagram and Messenger (`mautrix-meta`), Discord, Slack, Google Chat, LinkedIn, Twitter/X, Bluesky, IRC and Zulip. iMessage is listed but marked unavailable: its bridge needs a Mac.
+2. **Each person's bridges run on their own box.** A person connects their accounts from their own cockpit; the bridge binaries, their configs and their sessions live on that person's box, set up by the installer like any other part of the box. Bridged messages are decrypted by that bridge and re-encrypted end to end towards the person's own devices, so the group's server, and whoever runs it, never holds anyone's bridged plaintext.
+3. **Registering a box's bridges on the hub** is an admin act on Tuwunel (`!admin appservices register`, persisted, no restart). The person's box prepares the registration; the hub's admin approves it from their own cockpit with one button, after the cockpit checks that every namespace the registration claims is prefixed with the requester's own username, so no box can claim another person's bridged users.
+4. **Risky networks are offered with a warning, not hidden.** A catalogue (`hai-texting/bridges.toml`) carries, per network, its risk and the warning the panel shows before connecting: Meta, Discord, LinkedIn and Twitter/X forbid unofficial clients and do flag or ban accounts; WhatsApp forbids them too but rarely acts. High-risk networks need an explicit acknowledgement before connecting. Every bridged room carries a mark saying it is encrypted from the bridge on your box onwards, not from the other app.
 
-**What was weighed.** One shared set of bridges on the server: always on and
-nothing per box, but the server would hold every person's decrypted bridged
-chats, readable by its admin. Rejected by the owner: "my friends should get it
-going through their own hai interface not mine".
+**What was weighed.** One shared set of bridges on the server: always on and nothing per box, but the server would hold every person's decrypted bridged chats, readable by its admin. Rejected by the owner: "my friends should get it going through their own hai interface not mine".
 
-**What it costs.** A bridge receives only while its box is on; WhatsApp and
-Signal hold messages for a linked device for about two weeks, other networks
-vary. The hub must reach every box over the tailnet, so a friend on another
-tailnet shares their node with the server.
+**What it costs.** A bridge receives only while its box is on; WhatsApp and Signal hold messages for a linked device for about two weeks, other networks vary. The hub must reach every box over the tailnet, so a friend on another tailnet shares their node with the server.
 
-**What would change.** `hai-texting/bridges.toml` and a bridge runner in
-`hai-texting`; `machine/install/install.sh`; the Messages panel in
-`hai-surface/cockpit/`; `docs/messaging.md`. The plan is the "Messages" block
-in the owner's Conductor queue.
+**What would change.** `hai-texting/bridges.toml` and a bridge runner in `hai-texting`; `machine/install/install.sh`; the Messages panel in `hai-surface/cockpit/`; `docs/messaging.md`. The plan is the "Messages" block in the owner's Conductor queue.
 
-**Who:** the owner, 2026-10-09: "we're gonna add all of them and flag the ones
-where it's a potential issue clearly with warnings"; on hosting, "Each person's
-own box".
+**Who:** the owner, 2026-10-09: "we're gonna add all of them and flag the ones where it's a potential issue clearly with warnings"; on hosting, "Each person's own box".
 
 ## D.75 — Every box runs its own Matrix server; friends' chat federates between boxes
 
-Replaces D.73 points 1 and 2 (one Tuwunel on the group's server, Forgejo as
-the login) and D.74 point 3 (registering a box's bridges on that hub). D.73's
-end-to-end encryption, cockpit client and offline queue stand, and so does
-D.74's catalogue of networks with warnings.
+Replaces D.73 points 1 and 2 (one Tuwunel on the group's server, Forgejo as the login) and D.74 point 3 (registering a box's bridges on that hub). D.73's end-to-end encryption, cockpit client and offline queue stand, and so does D.74's catalogue of networks with warnings.
 
 **What is decided.**
 
-1. **Each box runs its own Tuwunel**, installed and configured by the
-   installer. It holds one account, the box owner's, created by the installer:
-   there is no login screen and no second password.
-2. **Bridges stay on the box.** Each bridge registers on the box's own Tuwunel,
-   so connecting Signal or WhatsApp involves nobody else's machine.
-3. **Friends' chat is Matrix federation** between the boxes, over the tailnet
-   only. A room lives on every participant's server; there is no central
-   server, so no person's box is a dependency for the others.
-4. **An always-on box may join rooms as an ordinary member** to make delivery
-   between laptops that are rarely on together more reliable. It is optional
-   and never a dependency.
-5. **Forgejo leaves the critical path.** The probe proving Forgejo sign-in
-   (`hai-texting/scripts/matrix-sso-probe.py`) stays as evidence; Forgejo may
-   later serve as the directory of who is in the group.
+1. **Each box runs its own Tuwunel**, installed and configured by the installer. It holds one account, the box owner's, created by the installer: there is no login screen and no second password.
+2. **Bridges stay on the box.** Each bridge registers on the box's own Tuwunel, so connecting Signal or WhatsApp involves nobody else's machine.
+3. **Friends' chat is Matrix federation** between the boxes, over the tailnet only. A room lives on every participant's server; there is no central server, so no person's box is a dependency for the others.
+4. **An always-on box may join rooms as an ordinary member** to make delivery between laptops that are rarely on together more reliable. It is optional and never a dependency.
+5. **Forgejo leaves the critical path.** The probe proving Forgejo sign-in (`hai-texting/scripts/matrix-sso-probe.py`) stays as evidence; Forgejo may later serve as the directory of who is in the group.
 
-**Why.** The owner: "I'm not trying to make everyone dependant on me, stuff
-happening on their machine … stays on their machine and is fully handled
-there", then "distributed sounds good". Local bridges need a homeserver on
-every box anyway (a bridge can only register on one), so a per-box server is
-already paid for; federating on top of it removes the central server, the
-Forgejo login and the second account the cockpit would otherwise hold, and the
-sender's own server queues messages for a box that is off.
+**Why.** The owner: "I'm not trying to make everyone dependant on me, stuff happening on their machine … stays on their machine and is fully handled there", then "distributed sounds good". Local bridges need a homeserver on every box anyway (a bridge can only register on one), so a per-box server is already paid for; federating on top of it removes the central server, the Forgejo login and the second account the cockpit would otherwise hold, and the sender's own server queues messages for a box that is off.
 
-**What it costs.** A message reaches a box only while it is on; the sender's
-server holds it until then (point 4 softens this). A Matrix server name can
-never change: each box's name is fixed at install from its tailnet HTTPS name,
-and renaming the node afterwards orphans the account and its keys. Federation
-exposes each box's server to its friends' servers, over the tailnet only.
+**What it costs.** A message reaches a box only while it is on; the sender's server holds it until then (point 4 softens this). A Matrix server name can never change: each box's name is fixed at install from its tailnet HTTPS name, and renaming the node afterwards orphans the account and its keys. Federation exposes each box's server to its friends' servers, over the tailnet only.
 
-**Proven on throwaway servers (2026-10-09, `hai-texting/scripts/matrix-federation-probe.py`,
-Tuwunel 1.9.3).** An encrypted room federates; messages to a box that was off
-arrive exactly once when it returns; `allowed_remote_server_names_experimental`
-refuses every server off the list (403). Tuwunel retries an unreachable server
-after 15s, then at `180s × tries²` up to a 24h cap, all three settings. Two
-limits: a box that comes back catches up from a third member only when a new
-event arrives in the room, not on its own; and the probe's outage was a stopped
-container, so a long outage of a real tailnet peer is left to the audit (P7).
-Tuwunel has no TLS listener: federation needs a terminator in front of it,
-which on a box is `tailscale serve`.
+**Proven on throwaway servers (2026-10-09, `hai-texting/scripts/matrix-federation-probe.py`, Tuwunel 1.9.3).** An encrypted room federates; messages to a box that was off arrive exactly once when it returns; `allowed_remote_server_names_experimental` refuses every server off the list (403). Tuwunel retries an unreachable server after 15s, then at `180s × tries²` up to a 24h cap, all three settings. Two limits: a box that comes back catches up from a third member only when a new event arrives in the room, not on its own; and the probe's outage was a stopped container, so a long outage of a real tailnet peer is left to the audit (P7). Tuwunel has no TLS listener: federation needs a terminator in front of it, which on a box is `tailscale serve`.
 
-**What would change.** The implementation plan, `hai-texting/docs/MESSAGING.md`;
-the page shown in the cockpit, `docs/messaging.md`.
+**What would change.** The implementation plan, `hai-texting/docs/MESSAGING.md`; the page shown in the cockpit, `docs/messaging.md`.
 
 **Who:** the owner, 2026-10-09.
 
@@ -4048,39 +1456,14 @@ Amends D.75 point 1 (every box runs its own Tuwunel) and fixes P1's shape.
 
 **What is decided.**
 
-1. **Nothing is on until the owner chooses it.** Setup asks one question,
-   *Messages*: off (the default), *my own server*, or *an account on a
-   friend's server*. Off installs no server, joins nothing, and the Messages
-   button says how to turn it on. Bridges (D.74) are a separate choice made
-   later; chatting with the group never requires them, nor they the chat.
-2. **My own server** is D.75 as proven by P0: Tuwunel 1.9.3 (pinned,
-   checksummed) as `hai-tuwunel.service`, enabled only on a box that chose it, listening on
-   `127.0.0.1:18707`; federation published by `tailscale serve --https=8448`,
-   Matrix's default port, so no `.well-known` is needed; the server name is the
-   box's tailnet HTTPS name, fixed at first install; the federation allowlist
-   starts with no friend on it and grows as friends are added. With no friend
-   it is written as a pattern nothing matches (`^$`): Tuwunel reads an empty
-   list as no allowlist at all, which would federate with every server.
-3. **The one root step is shown, not run.** `tailscale serve` without root
-   needs `sudo tailscale set --operator=$USER` once. `install.sh` stays
-   sudo-free: choosing *my own server* prints that command, and the next setup
-   run finishes federation once it has been run. Until then the box's server
-   works locally (and for bridges) but reaches no friend.
-4. **An account on a friend's server** is for someone who will not run a
-   server. The friend's box creates the account (registration stays closed;
-   how its owner hands it over is P1b's to verify); the cockpit signs in to it
-   over the tailnet. Messages stay end-to-end encrypted: the friend's server
-   stores what it cannot read. That person's chat works only while the
-   friend's box is on, and bridges would still need a server of their own
-   (option 2), so the fallback suits chat only.
+1. **Nothing is on until the owner chooses it.** Setup asks one question, _Messages_: off (the default), _my own server_, or _an account on a friend's server_. Off installs no server, joins nothing, and the Messages button says how to turn it on. Bridges (D.74) are a separate choice made later; chatting with the group never requires them, nor they the chat.
+2. **My own server** is D.75 as proven by P0: Tuwunel 1.9.3 (pinned, checksummed) as `hai-tuwunel.service`, enabled only on a box that chose it, listening on `127.0.0.1:18707`; federation published by `tailscale serve --https=8448`, Matrix's default port, so no `.well-known` is needed; the server name is the box's tailnet HTTPS name, fixed at first install; the federation allowlist starts with no friend on it and grows as friends are added. With no friend it is written as a pattern nothing matches (`^$`): Tuwunel reads an empty list as no allowlist at all, which would federate with every server.
+3. **The one root step is shown, not run.** `tailscale serve` without root needs `sudo tailscale set --operator=$USER` once. `install.sh` stays sudo-free: choosing _my own server_ prints that command, and the next setup run finishes federation once it has been run. Until then the box's server works locally (and for bridges) but reaches no friend.
+4. **An account on a friend's server** is for someone who will not run a server. The friend's box creates the account (registration stays closed; how its owner hands it over is P1b's to verify); the cockpit signs in to it over the tailnet. Messages stay end-to-end encrypted: the friend's server stores what it cannot read. That person's chat works only while the friend's box is on, and bridges would still need a server of their own (option 2), so the fallback suits chat only.
 
-**What it rejected.** Federating every box unconditionally (D.75 as written):
-a person who never wanted to chat would run and expose a server anyway.
-Making a non-federating box still able to chat: Matrix gives an account no
-route off its own server without federation, so "off" has to mean off.
+**What it rejected.** Federating every box unconditionally (D.75 as written): a person who never wanted to chat would run and expose a server anyway. Making a non-federating box still able to chat: Matrix gives an account no route off its own server without federation, so "off" has to mean off.
 
-**What would change.** `hai-texting/docs/MESSAGING.md` P1, P5 and a new step
-P1b; `machine/install/install.sh`; `docs/messaging.md`.
+**What would change.** `hai-texting/docs/MESSAGING.md` P1, P5 and a new step P1b; `machine/install/install.sh`; `docs/messaging.md`.
 
 **Who:** the owner, 2026-10-09.
 
@@ -4088,187 +1471,67 @@ P1b; `machine/install/install.sh`; `docs/messaging.md`.
 
 Amends D.70 ("reads mail from Thunderbird's offline store, not over IMAP").
 
-**What changed.** The mail panel now lists, first, every IMAP account connected
-to the engine (OpenJarvis's Data Sources page, `gmail_imap` and `imap`), read
-live; Thunderbird's cache fills in only the addresses the engine does not hold.
-The panel's **Add an inbox** form connects one more account through the same
-engine route the Data Sources page uses (`POST /v1/connectors/imap/connect`),
-which logs in before it stores anything and then backfills the inbox into the
-knowledge store, taint-stamped as external.
+**What changed.** The mail panel now lists, first, every IMAP account connected to the engine (OpenJarvis's Data Sources page, `gmail_imap` and `imap`), read live; Thunderbird's cache fills in only the addresses the engine does not hold. The panel's **Add an inbox** form connects one more account through the same engine route the Data Sources page uses (`POST /v1/connectors/imap/connect`), which logs in before it stores anything and then backfills the inbox into the knowledge store, taint-stamped as external.
 
-- EvolveJarvis: `gmail_imap`/`imap` hold several accounts. The first stays flat
-  at the top of the credentials file, as every older reader expects; another
-  address joins an `others` list beside it, and connecting a known address
-  replaces it. `sync` walks every account, tags each document with
-  `metadata.account` and the few headers a reader needs to rate it, and records
-  in `reached` whether each login held. `GET /v1/mail/recent` returns the newest
-  headers per account, never bodies, only to a principal named in
-  `security.mail_read_principals` (`["cockpit"]` here, set by `engine_config.py`).
-- hai-surface: `sources.engine_mail` asks that route as the cockpit, cached four
-  minutes (each ask is an IMAP login per account); `morning.with_engine` merges
-  it with Thunderbird's accounts and rates the messages with the same header
-  rules; `mail.connect` on the gateway answers the cockpit principal only.
+- EvolveJarvis: `gmail_imap`/`imap` hold several accounts. The first stays flat at the top of the credentials file, as every older reader expects; another address joins an `others` list beside it, and connecting a known address replaces it. `sync` walks every account, tags each document with `metadata.account` and the few headers a reader needs to rate it, and records in `reached` whether each login held. `GET /v1/mail/recent` returns the newest headers per account, never bodies, only to a principal named in `security.mail_read_principals` (`["cockpit"]` here, set by `engine_config.py`).
+- hai-surface: `sources.engine_mail` asks that route as the cockpit, cached four minutes (each ask is an IMAP login per account); `morning.with_engine` merges it with Thunderbird's accounts and rates the messages with the same header rules; `mail.connect` on the gateway answers the cockpit principal only.
 
-**Why.** The owner: "make the email part of the home screen not depend on
-hacking the thunderbird thing but also load the legit emails you connected
-through the other interface of openjarvis and also allow adding new emails from
-this interface re-using the same backend code". D.70's objection to IMAP was a
-new secret surface in HAI OS; the engine already is that surface for its own
-connectors, so reading through it adds no new store of passwords.
+**Why.** The owner: "make the email part of the home screen not depend on hacking the thunderbird thing but also load the legit emails you connected through the other interface of openjarvis and also allow adding new emails from this interface re-using the same backend code". D.70's objection to IMAP was a new secret surface in HAI OS; the engine already is that surface for its own connectors, so reading through it adds no new store of passwords.
 
-**Chosen with the owner** (2026-10-09): several accounts per connector in the
-engine rather than one per connector type (the owner has about six inboxes);
-Thunderbird kept as a fallback rather than removed; an account added from the
-cockpit backfills the knowledge store exactly as one added from Data Sources.
+**Chosen with the owner** (2026-10-09): several accounts per connector in the engine rather than one per connector type (the owner has about six inboxes); Thunderbird kept as a fallback rather than removed; an account added from the cockpit backfills the knowledge store exactly as one added from Data Sources.
 
-**Rejected.** hai-surface importing the connector classes itself (two processes
-would then hold the credentials, and the venvs differ); a separate cockpit-only
-credential store (a second copy of every password); reading the engine's
-knowledge store instead of IMAP (only as fresh as the last full sync).
+**Rejected.** hai-surface importing the connector classes itself (two processes would then hold the credentials, and the venvs differ); a separate cockpit-only credential store (a second copy of every password); reading the engine's knowledge store instead of IMAP (only as fresh as the last full sync).
 
-**Also closed with it.** Every engine token could connect, disconnect or sync
-the owner's accounts through `/v1/connectors/*`, an agent's included. Those three
-routes now answer only `security.connectors_write_principals` (`["cockpit"]`
-here; empty keeps upstream's open behaviour). The engine's own web page loses
-nothing: it holds no token on this box, and every request it made got a 401
-(engine log, Sep 30 and Oct 9). Reading credentials straight off disk is not
-closed; that is B.20.
+**Also closed with it.** Every engine token could connect, disconnect or sync the owner's accounts through `/v1/connectors/*`, an agent's included. Those three routes now answer only `security.connectors_write_principals` (`["cockpit"]` here; empty keeps upstream's open behaviour). The engine's own web page loses nothing: it holds no token on this box, and every request it made got a 401 (engine log, Sep 30 and Oct 9). Reading credentials straight off disk is not closed; that is B.20.
 
-**Known limits.** The Gmail OAuth and Outlook connectors are not read by the
-panel. Disconnecting in Data Sources removes every account of that connector;
-there is no per-account removal yet. A Thunderbird account renamed away from
-its address is not matched to the engine's and shows twice.
+**Known limits.** The Gmail OAuth and Outlook connectors are not read by the panel. Disconnecting in Data Sources removes every account of that connector; there is no per-account removal yet. A Thunderbird account renamed away from its address is not matched to the engine's and shows twice.
 
 **Who:** the owner, 2026-10-09.
 
 ## D.78 — The Messages panel embeds Cinny instead of a client of our own
 
-Replaces D.73 point 4 (a thin client of our own) and suspends point 5 (the
-offline queue that survives a reload) until Cinny is taught to keep unsent
-messages.
+Replaces D.73 point 4 (a thin client of our own) and suspends point 5 (the offline queue that survives a reload) until Cinny is taught to keep unsent messages.
 
 **What is decided.**
 
-1. **The panel is Cinny** (cinnyapp/cinny, AGPL-3.0), a maintained Matrix web
-   client, shown in an iframe inside the chat button's dialog. The installer
-   downloads a pinned, checksummed release, drops its source maps, points it at
-   the box's own server only, and serves it on its own origin
-   (`hai-cinny.service`, `127.0.0.1:18708`), because Cinny registers a service
-   worker.
-2. **No sign-in screen.** When Cinny is not yet signed in, its start page asks
-   the cockpit, which mints a one-time Matrix login token through the gateway's
-   `/matrix` socket (the gateway answers the server's password check with the
-   owner's password, as it already did for cross-signing). Cinny then holds
-   its own device and access token in its origin's browser storage. That ends
-   D.73's "the browser never sees a token" for this device; the cockpit's own
-   code still never sees one.
-3. **Bridges need nothing extra from the client.** Bridged chats are ordinary
-   rooms, and mautrix's `personal_filtering_spaces` gives each connected
-   network a space, which Cinny shows as its own sidebar entry.
-4. **The gateway still watches for new messages** (`matrix_notify.py`): the
-   desktop notice and the orange dot on the chat button stay, and Cinny's read
-   receipts clear them.
+1. **The panel is Cinny** (cinnyapp/cinny, AGPL-3.0), a maintained Matrix web client, shown in an iframe inside the chat button's dialog. The installer downloads a pinned, checksummed release, drops its source maps, points it at the box's own server only, and serves it on its own origin (`hai-cinny.service`, `127.0.0.1:18708`), because Cinny registers a service worker.
+2. **No sign-in screen.** When Cinny is not yet signed in, its start page asks the cockpit, which mints a one-time Matrix login token through the gateway's `/matrix` socket (the gateway answers the server's password check with the owner's password, as it already did for cross-signing). Cinny then holds its own device and access token in its origin's browser storage. That ends D.73's "the browser never sees a token" for this device; the cockpit's own code still never sees one.
+3. **Bridges need nothing extra from the client.** Bridged chats are ordinary rooms, and mautrix's `personal_filtering_spaces` gives each connected network a space, which Cinny shows as its own sidebar entry.
+4. **The gateway still watches for new messages** (`matrix_notify.py`): the desktop notice and the orange dot on the chat button stay, and Cinny's read receipts clear them.
 
-**What was weighed.** Keeping our own panel and improving its looks: the
-protocol and crypto were already the SDK's, but rooms, timeline, names,
-replies, files and verification would all be rebuilt by hand. Element Web:
-complete, but heavy and crowded at panel width.
+**What was weighed.** Keeping our own panel and improving its looks: the protocol and crypto were already the SDK's, but rooms, timeline, names, replies, files and verification would all be rebuilt by hand. Element Web: complete, but heavy and crowded at panel width.
 
-**What it costs.** Measured on a throwaway server (2026-10-10): a message typed
-while the box's own server is down shows as sent, with no failed mark, and
-never arrives, whether or not the page is reloaded. The box's server queues
-sends to friends' servers itself, so the exposure is the seconds the local
-server restarts or updates. Also dropped: the warning before writing to
-someone who has no device yet, our wording for unreadable messages, and the
-rule that an unencrypted room has no composer. B4's per-room "decrypted by the
-bridge" mark has no place in Cinny's interface; the network's space name is
-the nearest substitute.
+**What it costs.** Measured on a throwaway server (2026-10-10): a message typed while the box's own server is down shows as sent, with no failed mark, and never arrives, whether or not the page is reloaded. The box's server queues sends to friends' servers itself, so the exposure is the seconds the local server restarts or updates. Also dropped: the warning before writing to someone who has no device yet, our wording for unreadable messages, and the rule that an unencrypted room has no composer. B4's per-room "decrypted by the bridge" mark has no place in Cinny's interface; the network's space name is the nearest substitute.
 
-**What would change.** `hai-texting/src/hai_texting/matrix.py`
-(`install-cinny`), `machine/boot/units/hai-cinny.service`,
-`machine/install/messages.sh`, `hai-surface/cockpit/chat.js` (now the iframe
-and the sign-in glue), `hai-surface/src/hai_surface/matrix_tunnel.py`,
-`hai-texting/docs/MESSAGING.md`, `docs/messaging.md`.
+**What would change.** `hai-texting/src/hai_texting/matrix.py` (`install-cinny`), `machine/boot/units/hai-cinny.service`, `machine/install/messages.sh`, `hai-surface/cockpit/chat.js` (now the iframe and the sign-in glue), `hai-surface/src/hai_surface/matrix_tunnel.py`, `hai-texting/docs/MESSAGING.md`, `docs/messaging.md`.
 
-**Who:** the owner, 2026-10-10: "agreed, switch to cindy, we'll look into how
-to make it keep unsent messages after".
+**Who:** the owner, 2026-10-10: "agreed, switch to cindy, we'll look into how to make it keep unsent messages after".
 
 ## D.79 — A mail opened on the Morning page shows its body and is marked read on its server
 
-Amends D.77 ("`GET /v1/mail/recent` returns the newest headers per account,
-never bodies").
+Amends D.77 ("`GET /v1/mail/recent` returns the newest headers per account, never bodies").
 
-**What changed.** A row in the mail panel opens in the cockpit's reader overlay
-with the message's plain text. `/v1/mail/recent` now carries each message's
-body, cut at 20,000 characters, plus its IMAP `uid` and `uidvalidity`: the
-connector's `sync` already fetched the whole message to read its headers, so
-the body costs no second login. Thunderbird's offline cache gives its bodies
-the same way, parsed from the first 512 KB of each message; an HTML-only
-message is reduced to its text. Opening an unread message from an engine
-account sends `mail.seen` through the gateway to the new `POST /v1/mail/seen`,
-which selects INBOX writable and sets `\Seen` on that one UID. Thunderbird and
-every other client show the message as read at their next sync.
+**What changed.** A row in the mail panel opens in the cockpit's reader overlay with the message's plain text. `/v1/mail/recent` now carries each message's body, cut at 20,000 characters, plus its IMAP `uid` and `uidvalidity`: the connector's `sync` already fetched the whole message to read its headers, so the body costs no second login. Thunderbird's offline cache gives its bodies the same way, parsed from the first 512 KB of each message; an HTML-only message is reduced to its text. Opening an unread message from an engine account sends `mail.seen` through the gateway to the new `POST /v1/mail/seen`, which selects INBOX writable and sets `\Seen` on that one UID. Thunderbird and every other client show the message as read at their next sync.
 
-**Guarded.** Both routes answer `mail_read_principals` only, and the gateway's
-`mail.seen` answers only the cockpit principal. The UID must be one number (a
-set like `1:*` would mark the whole inbox), and the mark is refused when the
-mailbox's `uidvalidity` has changed since the read. Bodies are shown as text
-nodes, never as HTML. The brief and the mail ranking still send only sender
-and subject to the local model.
+**Guarded.** Both routes answer `mail_read_principals` only, and the gateway's `mail.seen` answers only the cockpit principal. The UID must be one number (a set like `1:*` would mark the whole inbox), and the mark is refused when the mailbox's `uidvalidity` has changed since the read. Bodies are shown as text nodes, never as HTML. The brief and the mail ranking still send only sender and subject to the local model.
 
-**Known limits.** A message read only from Thunderbird's cache is never marked:
-HAI OS holds no credential for that account, and writing Thunderbird's mbox or
-`.msf` while it runs could corrupt them. A refused mark shows nothing; the row
-turns unread again at the next refresh.
+**Known limits.** A message read only from Thunderbird's cache is never marked: HAI OS holds no credential for that account, and writing Thunderbird's mbox or `.msf` while it runs could corrupt them. A refused mark shows nothing; the row turns unread again at the next refresh.
 
-**What would change.** `EvolveJarvis/src/openjarvis/server/mail_router.py`,
-`EvolveJarvis/src/openjarvis/connectors/gmail_imap.py` (`mark_seen`),
-`hai-surface/src/hai_surface/morning.py`, `hai-surface/src/hai_surface/sources.py`
-(`mark_seen`), `hai-surface/src/hai_surface/gateway.py`,
-`hai-surface/cockpit/morning.js`.
+**What would change.** `EvolveJarvis/src/openjarvis/server/mail_router.py`, `EvolveJarvis/src/openjarvis/connectors/gmail_imap.py` (`mark_seen`), `hai-surface/src/hai_surface/morning.py`, `hai-surface/src/hai_surface/sources.py` (`mark_seen`), `hai-surface/src/hai_surface/gateway.py`, `hai-surface/cockpit/morning.js`.
 
-**Who:** the owner, 2026-10-10: "make it possible to click on the mails in the
-home panel to see them in details", then "make the mail be considered read
-actually when you open it like this? even if it's only registered next time you
-open thunderbird".
+**Who:** the owner, 2026-10-10: "make it possible to click on the mails in the home panel to see them in details", then "make the mail be considered read actually when you open it like this? even if it's only registered next time you open thunderbird".
 
 ## D.80 — The coder panel picks its models from the tier catalogue, not from the header's menu
 
-**What changed.** The cockpit's coder panel has two menus: the model that plans
-a run, and the one model every task of that run runs on. Both default to
-"auto", which is the run as before (opus plans, the plan picks each task's
-tier, a failing task climbs the ladder). Their entries are the tiers of
-`background/tiers.toml`, read through `coder.py --list-tiers`: the Claude
-subscription models (opus, sonnet, haiku), the local model llama-server has
-loaded, and the cloud models hai-context lets an agent drive. The header's
-model menu is unchanged and still offers no subscription model.
+**What changed.** The cockpit's coder panel has two menus: the model that plans a run, and the one model every task of that run runs on. Both default to "auto", which is the run as before (opus plans, the plan picks each task's tier, a failing task climbs the ladder). Their entries are the tiers of `background/tiers.toml`, read through `coder.py --list-tiers`: the Claude subscription models (opus, sonnet, haiku), the local model llama-server has loaded, and the cloud models hai-context lets an agent drive. The header's model menu is unchanged and still offers no subscription model.
 
-**Rejected: the header's own entries.** The header's cloud entries are
-hai-context escalation purposes (reason, code, long-context, wrap), whose
-models are not on the pass-through allowlist an agent goes through
-(`PASSTHROUGH_MODELS` in `hai-context/src/hai_context/cloud.py`). hai-context
-forwards a model it does not pass through to the local upstream, so a run
-pinned to "code · qwen3-coder" would have run on the local model under that
-name. Widening the allowlist to those models was also offered and declined: none
-was measured as an agent (D.39). The header's other local models are not
-offered either, because running a run on one would restart llama-server for
-the whole box.
+**Rejected: the header's own entries.** The header's cloud entries are hai-context escalation purposes (reason, code, long-context, wrap), whose models are not on the pass-through allowlist an agent goes through (`PASSTHROUGH_MODELS` in `hai-context/src/hai_context/cloud.py`). hai-context forwards a model it does not pass through to the local upstream, so a run pinned to "code · qwen3-coder" would have run on the local model under that name. Widening the allowlist to those models was also offered and declined: none was measured as an agent (D.39). The header's other local models are not offered either, because running a run on one would restart llama-server for the whole box.
 
-**A pinned coding model never climbs.** A failing task retries on the picked
-tier and then stops, so a run never spends on a tier the owner did not pick.
-The judge (haiku) and the clean-up (sonnet) stay the catalogue's roles.
+**A pinned coding model never climbs.** A failing task retries on the picked tier and then stops, so a run never spends on a tier the owner did not pick. The judge (haiku) and the clean-up (sonnet) stay the catalogue's roles.
 
-**Known limits.** A non-Claude planner runs as a `ctx` tier: one completion
-that sees the goal and the files it names, with no repository search and no
-web. An `omp` tier cannot plan.
+**Known limits.** A non-Claude planner runs as a `ctx` tier: one completion that sees the goal and the files it names, with no repository search and no web. An `omp` tier cannot plan.
 
-**Who:** the owner, 2026-10-10: "for the coder widget we have make it possible
-to select the model to use for it from a drop down ... possible to choose both
-for the reasoning model and for the coding model for a specific task ... add
-the possibility to select your subscription model (opus, sonnet, haiku ...) for
-the task, not yet for the top model selector". The three choices above were his
-answers in that session.
-
+**Who:** the owner, 2026-10-10: "for the coder widget we have make it possible to select the model to use for it from a drop down ... possible to choose both for the reasoning model and for the coding model for a specific task ... add the possibility to select your subscription model (opus, sonnet, haiku ...) for the task, not yet for the top model selector". The three choices above were his answers in that session.
 
 ## D.81 — Cinny runs in its own top-level view in the HAI window
 
@@ -4276,199 +1539,66 @@ Replaces the iframe of D.78 point 1. Closes B13 (`hai-texting/docs/MESSAGING.md`
 
 **What is decided.**
 
-1. **Cinny is a second WebKit view in the HAI window**, in the same GTK window and
-   the same persistent web context as the cockpit view, stacked over it
-   (`Gtk.Overlay`). It is created on the first open of Messages and never
-   destroyed or reloaded by the window's size changes; it is hidden when the
-   dialog closes and when the window closes to the orb, so Cinny keeps syncing.
-   It still has its own origin (`127.0.0.1:18708`, `hai-cinny.service`).
-2. **The cockpit places it.** `cockpit/chat.js` posts the dialog's content box
-   (device pixels, null to hide) and a room to open to the window through the
-   `hai` message handler; it creates no frame there. In a plain browser there is
-   no window, so the frame stays.
-3. **Sign-in travels through the window.** Cinny's `hai-start.html` asks through
-   a message handler that exists on the Cinny view only; the window checks the
-   view is on that start page, has the cockpit page mint the token as D.78
-   point 2 describes, and hands it to the start page alone. The window serves
-   only a loopback Cinny.
+1. **Cinny is a second WebKit view in the HAI window**, in the same GTK window and the same persistent web context as the cockpit view, stacked over it (`Gtk.Overlay`). It is created on the first open of Messages and never destroyed or reloaded by the window's size changes; it is hidden when the dialog closes and when the window closes to the orb, so Cinny keeps syncing. It still has its own origin (`127.0.0.1:18708`, `hai-cinny.service`).
+2. **The cockpit places it.** `cockpit/chat.js` posts the dialog's content box (device pixels, null to hide) and a room to open to the window through the `hai` message handler; it creates no frame there. In a plain browser there is no window, so the frame stays.
+3. **Sign-in travels through the window.** Cinny's `hai-start.html` asks through a message handler that exists on the Cinny view only; the window checks the view is on that start page, has the cockpit page mint the token as D.78 point 2 describes, and hands it to the start page alone. The window serves only a loopback Cinny.
 
-**What was weighed.** The cause: WebKitGTK 2.52.6 keeps the localStorage and
-IndexedDB of a cross-origin frame in memory only, by design (WebKit bug
-168631), so every restart of `hai-window` signed Cinny in as a new Matrix
-device with an empty encryption store. Measured: a counter in a frame stayed at
-1 across two processes under every data-manager, tracking-prevention and
-cookie setting tried; the same page on its own counted 1 then 2. No WebKit
-setting fixes it. Serving Cinny from the cockpit's origin would fix it, and was
-rejected: Cinny renders remote content and would share an origin with the
-cockpit's token (D.78 point 1). Signing out the stale devices from the gateway
-keeps the full first sync and the unreadable history.
+**What was weighed.** The cause: WebKitGTK 2.52.6 keeps the localStorage and IndexedDB of a cross-origin frame in memory only, by design (WebKit bug 168631), so every restart of `hai-window` signed Cinny in as a new Matrix device with an empty encryption store. Measured: a counter in a frame stayed at 1 across two processes under every data-manager, tracking-prevention and cookie setting tried; the same page on its own counted 1 then 2. No WebKit setting fixes it. Serving Cinny from the cockpit's origin would fix it, and was rejected: Cinny renders remote content and would share an origin with the cockpit's token (D.78 point 1). Signing out the stale devices from the gateway keeps the full first sync and the unreadable history.
 
-**What it costs.** The window follows the dialog's box, so a layout change in
-the dialog that moves its content without resizing it must still reach
-`chat.js`'s `place()`. A native view is not clipped by the page: anything
-drawn over the dialog's content area inside the cockpit page (a toast, a
-popup) is hidden behind Cinny. The window gets about 150 lines. Escape inside
-Cinny goes to Cinny, as it did in the frame; the Close button closes the dialog.
-The first sign-in after the update is one more new device (the frame never
-stored its predecessors).
+**What it costs.** The window follows the dialog's box, so a layout change in the dialog that moves its content without resizing it must still reach `chat.js`'s `place()`. A native view is not clipped by the page: anything drawn over the dialog's content area inside the cockpit page (a toast, a popup) is hidden behind Cinny. The window gets about 150 lines. Escape inside Cinny goes to Cinny, as it did in the frame; the Close button closes the dialog. The first sign-in after the update is one more new device (the frame never stored its predecessors).
 
-**What would change.** `hai-surface/window/hai_window.py`,
-`hai-surface/cockpit/chat.js`, `hai-surface/window/cinnycheck.py` (and
-`window/check.sh`), `hai-texting/src/hai_texting/cinny_start.html`,
-`hai-texting/docs/MESSAGING.md` (B13, P2), `docs/messaging.md`. A WebKitGTK
-that stores a cross-origin frame's data would make the frame viable again.
+**What would change.** `hai-surface/window/hai_window.py`, `hai-surface/cockpit/chat.js`, `hai-surface/window/cinnycheck.py` (and `window/check.sh`), `hai-texting/src/hai_texting/cinny_start.html`, `hai-texting/docs/MESSAGING.md` (B13, P2), `docs/messaging.md`. A WebKitGTK that stores a cross-origin frame's data would make the frame viable again.
 
-**Who:** Claude, 2026-10-11, on the owner's instruction to fix it fully; the
-owner may reverse.
+**Who:** Claude, 2026-10-11, on the owner's instruction to fix it fully; the owner may reverse.
 
 ## D.82 — Room keys reach the owner's server backup from the bridges' crypto stores
 
 Closes B14 (`hai-texting/docs/MESSAGING.md`).
 
-**What is decided.** `hai-texting matrix backup-keys` copies every megolm session each enabled
-bridge holds into the owner's server-side key backup (`m.megolm_backup.v1.curve25519-aes-sha2`,
-encrypted to the backup's public key, so the recovery key is never needed). `git_sync` runs it on
-every tick while `hai-tuwunel` runs, so every box does this with no manual step. It is incremental
-(state in `~/.local/state/hai-texting/key-backup.json`), reads `bridge.db` read-only, uploads only
-rooms the owner has joined, and prints counts only.
+**What is decided.** `hai-texting matrix backup-keys` copies every megolm session each enabled bridge holds into the owner's server-side key backup (`m.megolm_backup.v1.curve25519-aes-sha2`, encrypted to the backup's public key, so the recovery key is never needed). `git_sync` runs it on every tick while `hai-tuwunel` runs, so every box does this with no manual step. It is incremental (state in `~/.local/state/hai-texting/key-backup.json`), reads `bridge.db` read-only, uploads only rooms the owner has joined, and prints counts only.
 
-**What was weighed.** Cinny devices kept dying and the backup held 2 keys, so the bridged
-history was unreadable, while the bridge's store held all of them (528 uploaded by hand
-2026-10-11, and the owner confirmed the chat reads). Rejected: enabling Cinny's room-key requests,
-because the Rust crypto sends them only to the owner's own devices, never to the bridge bot, and
-Cinny hardcodes `roomKeyRequestsEnabled=false`. Rejected: a manual key-export file, because it is
-a manual step.
+**What was weighed.** Cinny devices kept dying and the backup held 2 keys, so the bridged history was unreadable, while the bridge's store held all of them (528 uploaded by hand 2026-10-11, and the owner confirmed the chat reads). Rejected: enabling Cinny's room-key requests, because the Rust crypto sends them only to the owner's own devices, never to the bridge bot, and Cinny hardcodes `roomKeyRequestsEnabled=false`. Rejected: a manual key-export file, because it is a manual step.
 
-**What it costs.** `cryptography` is a new dependency of `hai-texting`. The pickle layout is
-the one libolm writes (v2, 301 bytes); another layout is skipped, never guessed. A bridge that
-stores sessions another way would back up nothing and say `0 new`.
-hai-texting runs no unit, so `git_sync` never synced its venv: `messages_stale` now runs
-`uv sync` there whenever its `uv.lock` hash differs from `.venv/.hai-uv-lock`, which is how
-the new dependency reaches another box.
+**What it costs.** `cryptography` is a new dependency of `hai-texting`. The pickle layout is the one libolm writes (v2, 301 bytes); another layout is skipped, never guessed. A bridge that stores sessions another way would back up nothing and say `0 new`. hai-texting runs no unit, so `git_sync` never synced its venv: `messages_stale` now runs `uv sync` there whenever its `uv.lock` hash differs from `.venv/.hai-uv-lock`, which is how the new dependency reaches another box.
 
-**What would change.** `hai-texting/src/hai_texting/key_backup.py`, `matrix.py`, `pyproject.toml`,
-`uv.lock`, `machine/sync/git_sync.py` (`messages_stale`).
+**What would change.** `hai-texting/src/hai_texting/key_backup.py`, `matrix.py`, `pyproject.toml`, `uv.lock`, `machine/sync/git_sync.py` (`messages_stale`).
 
 **Who:** Claude, 2026-10-11, on the owner's instruction to make Messages error free.
 
 ## D.83 — The machine learns a capability in two runs, and every change it makes waits in the evening review
 
-**What is decided.** One chain takes a need ("convert HTML pages to clean
-Markdown") from nothing to something the agents can use, in separate runs that
-share only files:
+**What is decided.** One chain takes a need ("convert HTML pages to clean Markdown") from nothing to something the agents can use, in separate runs that share only files:
 
-1. **Skill run** (`background/learn.py`, step 1). `hai-research ask --critic`
-   searches, then a reasoning model ranks the search results for primary sources
-   (the vendor's docs, the project's own repository, a maintainer's write-up)
-   before any page is read. That rank, not the search engine's, is each source's
-   authority. `hai-research skill-draft` drafts a skill from the sources the
-   page actually quoted. The skill is installed at once in the agents' library
-   (`~/.agents/skills/<name>`), never in the owner's Claude Code skills, and is
-   recorded as an *applied* proposal the owner can cancel.
-2. **Repository run** (`background/scout.py`, step 2). GitHub's search API finds
-   candidates; plain code drops archived, unlicensed and long-dead ones; a
-   reasoning model ranks the rest for fit, with a reason each. Each of the top
-   three is cloned straight into a sandbox directory, its dependencies are
-   installed inside `machine/bench/sandbox.py`'s bwrap with network, and its own
-   tests then run in the same sandbox with the network cut. The result is a
-   *pending* proposal: a memoryfield page (`code/github-repo`) carrying the
-   verdict and the test output, written only when the owner approves it.
-3. **Escalation.** When no candidate passes, or the need changes an interface,
-   the chain ends with a coding goal and the tier `coder.choose_tier` picks for
-   it. That tier is a floor the planner cannot go under, so the work reaches a
-   stronger model by rule rather than by any model's opinion of itself.
+1. **Skill run** (`background/learn.py`, step 1). `hai-research ask --critic` searches, then a reasoning model ranks the search results for primary sources (the vendor's docs, the project's own repository, a maintainer's write-up) before any page is read. That rank, not the search engine's, is each source's authority. `hai-research skill-draft` drafts a skill from the sources the page actually quoted. The skill is installed at once in the agents' library (`~/.agents/skills/<name>`), never in the owner's Claude Code skills, and is recorded as an _applied_ proposal the owner can cancel.
+2. **Repository run** (`background/scout.py`, step 2). GitHub's search API finds candidates; plain code drops archived, unlicensed and long-dead ones; a reasoning model ranks the rest for fit, with a reason each. Each of the top three is cloned straight into a sandbox directory, its dependencies are installed inside `machine/bench/sandbox.py`'s bwrap with network, and its own tests then run in the same sandbox with the network cut. The result is a _pending_ proposal: a memoryfield page (`code/github-repo`) carrying the verdict and the test output, written only when the owner approves it.
+3. **Escalation.** When no candidate passes, or the need changes an interface, the chain ends with a coding goal and the tier `coder.choose_tier` picks for it. That tier is a floor the planner cannot go under, so the work reaches a stronger model by rule rather than by any model's opinion of itself.
 
-**Model selection.** `background/coder.py` folds the usage ledger into a record
-per task class and tier (runs, passes, mean cost) and hands it to the planner
-beside each tier's `use_for`. `choose_tier` then corrects the plan in plain code:
-a tier whose record for the class is at least `min_runs` runs with a pass rate
-under `min_pass` is skipped upward; a cheaper tier proven for the class (pass
-rate at least `prefer_pass`) is taken instead; and a task's `kind` (`adopt`,
-`build`, `interface`) sets a floor. Every number is a setting in `tiers.toml`
-`[selection]`.
+**Model selection.** `background/coder.py` folds the usage ledger into a record per task class and tier (runs, passes, mean cost) and hands it to the planner beside each tier's `use_for`. `choose_tier` then corrects the plan in plain code: a tier whose record for the class is at least `min_runs` runs with a pass rate under `min_pass` is skipped upward; a cheaper tier proven for the class (pass rate at least `prefer_pass`) is taken instead; and a task's `kind` (`adopt`, `build`, `interface`) sets a floor. Every number is a setting in `tiers.toml` `[selection]`.
 
-**The cloud catalogue, for every box.** hai-context's pinned purposes: `reason`
-is `deepseek/deepseek-v4-pro` (a real reasoning model; ZDR endpoints $1.04 to
-$1.91 in, $2.09 to $3.83 out per million tokens on 2026-10-12), `long-context`
-is `z-ai/glm-5.3-flash` (1M window, ZDR $0.07 to $0.22 in), replacing
-`z-ai/glm-4.6`, which cost more for a fifth of the window; `selfhost` is
-`qwen/qwen3.8-27b`, so the header menu offers it too. Agents may drive all
-three through the pass-through lane. The `research` principal may escalate for
-`reason` and `cheap`, under the same caps, because the critic is its job.
+**The cloud catalogue, for every box.** hai-context's pinned purposes: `reason` is `deepseek/deepseek-v4-pro` (a real reasoning model; ZDR endpoints $1.04 to $1.91 in, $2.09 to $3.83 out per million tokens on 2026-10-12), `long-context` is `z-ai/glm-5.3-flash` (1M window, ZDR $0.07 to $0.22 in), replacing `z-ai/glm-4.6`, which cost more for a fifth of the window; `selfhost` is `qwen/qwen3.8-27b`, so the header menu offers it too. Agents may drive all three through the pass-through lane. The `research` principal may escalate for `reason` and `cheap`, under the same caps, because the critic is its job.
 
-**The evening review.** Every change the machine proposes is one file in
-`.hai-shared/proposals/` (contract in `machine/proposals.py`), and the Morning
-page's evening review lists them all as diffs:
+**The evening review.** Every change the machine proposes is one file in `.hai-shared/proposals/` (contract in `machine/proposals.py`), and the Morning page's evening review lists them all as diffs:
 
-- **applied** (skills, learned memoryfield pages): already live; *Cancel*
-  restores what was there before.
-- **pending** (repository pages, any `code/` page, coding-lane branches): not
-  live; *Approve* writes the page or fast-forwards the branch, *Reject* drops it.
+- **applied** (skills, learned memoryfield pages): already live; _Cancel_ restores what was there before.
+- **pending** (repository pages, any `code/` page, coding-lane branches): not live; _Approve_ writes the page or fast-forwards the branch, _Reject_ drops it.
 
-`memory_write` follows the same rule: a page in a `code/` category becomes a
-pending proposal instead of a page; any other agent-written page is written and
-recorded as applied.
+`memory_write` follows the same rule: a page in a `code/` category becomes a pending proposal instead of a page; any other agent-written page is written and recorded as applied.
 
-**Rejected.** Letting the planner choose tiers alone (a model's confidence is the
-least reliable number in the system, Spec 5). Running a cloned repository's
-tests with the network open (its install scripts need it; its tests do not).
-Installing a drafted skill into `~/.claude/skills`, which every interactive
-session of the owner's would load.
+**Rejected.** Letting the planner choose tiers alone (a model's confidence is the least reliable number in the system, Spec 5). Running a cloned repository's tests with the network open (its install scripts need it; its tests do not). Installing a drafted skill into `~/.claude/skills`, which every interactive session of the owner's would load.
 
-**What it costs.** The install phase's egress allowlist is advisory: bwrap
-either cuts the network or shares it, and nothing proxies it yet, so a cloned
-repository's install script reaches the whole internet, though never a secret
-(clean environment, a throwaway HOME, the denied paths unmounted). Amended
-2026-10-22: "never a secret" held for files, not for the box's loopback. The
-install phase reached the cockpit's board and the raw model with no
-credential; both now ask one, and ActivityWatch's history is still open to it
-(`docs/plans/2026-10-22-local-model-hardening.md`). The coding lane's omp
-sandbox no longer shares the network at all (`machine/bench/bridge.py`). Amended
-2026-10-23: the install phase, and every allowlisted bench sandbox, now runs in
-pasta's network namespace (`machine/bench/sandbox.py` `PASTA`): the internet stays
-open, the box's loopback services are out of reach, and without pasta the sandbox
-refuses to start. A service bound to every interface is still reachable through the
-box's other addresses (the Tailscale one, measured). A drafted
-skill is live for the agents before the owner has seen it.
+**What it costs.** The install phase's egress allowlist is advisory: bwrap either cuts the network or shares it, and nothing proxies it yet, so a cloned repository's install script reaches the whole internet, though never a secret (clean environment, a throwaway HOME, the denied paths unmounted). Amended 2026-10-22: "never a secret" held for files, not for the box's loopback. The install phase reached the cockpit's board and the raw model with no credential; both now ask one, and ActivityWatch's history is still open to it (`docs/plans/2026-10-22-local-model-hardening.md`). The coding lane's omp sandbox no longer shares the network at all (`machine/bench/bridge.py`). Amended 2026-10-23: the install phase, and every allowlisted bench sandbox, now runs in pasta's network namespace (`machine/bench/sandbox.py` `PASTA`): the internet stays open, the box's loopback services are out of reach, and without pasta the sandbox refuses to start. A service bound to every interface is still reachable through the box's other addresses (the Tailscale one, measured). A drafted skill is live for the agents before the owner has seen it.
 
-**What would change.** `hai-context/src/hai_context/cloud.py`,
-`hai-context/src/hai_context/memory/mcp_server.py`,
-`hai-research/src/hai_research/{synth.py,cli.py,learn.py}`,
-`background/{learn.py,scout.py,coder.py,tiers.toml}`, `machine/proposals.py`,
-`hai-surface/src/hai_surface/{proposals.py,gateway.py}`,
-`hai-surface/cockpit/morning.js`, `docs/learning.md`.
+**What would change.** `hai-context/src/hai_context/cloud.py`, `hai-context/src/hai_context/memory/mcp_server.py`, `hai-research/src/hai_research/{synth.py,cli.py,learn.py}`, `background/{learn.py,scout.py,coder.py,tiers.toml}`, `machine/proposals.py`, `hai-surface/src/hai_surface/{proposals.py,gateway.py}`, `hai-surface/cockpit/morning.js`, `docs/learning.md`.
 
-**Who:** the owner, 2026-10-12: "make this thing work end to end like I
-specified it, make the model selection more advanced"; skills applied with
-cancel, "code and repo changes ... aren't brought in until I approve them"; "the
-sandbox part is run AFTER we find the repos ... Stuff is cloned into the sandbox
-directly"; "add glm5.3 flash, but we also need a proper reasoning model added".
-The reasoner (deepseek-v4-pro over kimi-k3, at a quarter of the price) is
-Claude's pick.
+**Who:** the owner, 2026-10-12: "make this thing work end to end like I specified it, make the model selection more advanced"; skills applied with cancel, "code and repo changes ... aren't brought in until I approve them"; "the sandbox part is run AFTER we find the repos ... Stuff is cloned into the sandbox directly"; "add glm5.3 flash, but we also need a proper reasoning model added". The reasoner (deepseek-v4-pro over kimi-k3, at a quarter of the price) is Claude's pick.
 
-**Refined 2026-10-12 — the scout phrases its GitHub query through the model.**
-The repo run built its search as every non-stop word of the need ANDed together.
-GitHub ANDs those across name, description and readme, so a capability given as
-prose matched almost nothing: "penetration testing osint reconnaissance tooling
-authorized engagement" returned one 1-star repo (dropped by the star floor) and
-the chain concluded "build" for a domain thick with mature tools — against the
-first Build rule. `scout.search_terms` now asks the reasoning critic for two-to-
-five domain keywords plus an optional `topic:`/`language:` qualifier; the same
-need then returned 30 repos, 13 kept (rengine 8.9k★, reconftw 8.2k★, ...). The
-literal word-join stays as the fallback, used (with a stderr warning, never
-silently) whenever the critic call fails. Cost: one reasoning completion per run,
-a fraction of a cent, matching "a model may oversee a run, never be needed for it
-to work" — the fallback keeps the run working without it. A private repo (strix)
-is still invisible: GitHub search is public-only. Verified live: the critic needs
-the gateway principal; the `evals` token 403s the escalate path.
+**Refined 2026-10-12 — the scout phrases its GitHub query through the model.** The repo run built its search as every non-stop word of the need ANDed together. GitHub ANDs those across name, description and readme, so a capability given as prose matched almost nothing: "penetration testing osint reconnaissance tooling authorized engagement" returned one 1-star repo (dropped by the star floor) and the chain concluded "build" for a domain thick with mature tools — against the first Build rule. `scout.search_terms` now asks the reasoning critic for two-to- five domain keywords plus an optional `topic:`/`language:` qualifier; the same need then returned 30 repos, 13 kept (rengine 8.9k★, reconftw 8.2k★, ...). The literal word-join stays as the fallback, used (with a stderr warning, never silently) whenever the critic call fails. Cost: one reasoning completion per run, a fraction of a cent, matching "a model may oversee a run, never be needed for it to work" — the fallback keeps the run working without it. A private repo (strix) is still invisible: GitHub search is public-only. Verified live: the critic needs the gateway principal; the `evals` token 403s the escalate path.
 
 ## D.84 — A heading names the work it is for, and at most who may read it
 
 **Date:** 2026-10-12
 
-**What is decided.** Any Markdown heading whose whole text is a comma list of
-tags marks the block under it, down to the next heading of the same or a
-shallower level. Five tags name a kind of work:
+**What is decided.** Any Markdown heading whose whole text is a comma list of tags marks the block under it, down to the next heading of the same or a shallower level. Five tags name a kind of work:
 
 - `Code`: coding agents and the coding lane.
 - `Research`: synthesis and the source critic.
@@ -4476,9 +1606,7 @@ shallower level. Five tags name a kind of work:
 - `Human`: whether the work is useful to the owner, worth building, worth the hour.
 - `Memory`: dreaming and memory writes.
 
-Two say who may read it, and a heading carries at most one of them: `Owner`
-(the owner only) or `Trusted` (the owner and trusted senders). A block with
-neither reaches anyone, strangers included.
+Two say who may read it, and a heading carries at most one of them: `Owner` (the owner only) or `Trusted` (the owner and trusted senders). A block with neither reaches anyone, strangers included.
 
 ```
 ## Working with the owner
@@ -4488,1008 +1616,357 @@ neither reaches anyone, strangers included.
 ...
 ```
 
-A block tagged with kinds is loaded only for a caller doing one of them;
-untagged, it is loaded for every kind. A heading that is not a pure tag list
-(`### Step 1`) is ordinary text, so every existing skill, page and file keeps
-working unchanged and is tagged a section at a time. A composed text drops the
-tag headings, which are filing; the source keeps them, and a `CLAUDE.md`
-carries them for the reader even though Claude Code loads it whole.
+A block tagged with kinds is loaded only for a caller doing one of them; untagged, it is loaded for every kind. A heading that is not a pure tag list (`### Step 1`) is ordinary text, so every existing skill, page and file keeps working unchanged and is tagged a section at a time. A composed text drops the tag headings, which are filing; the source keeps them, and a `CLAUDE.md` carries them for the reader even though Claude Code loads it whole.
 
-**This replaces D.30's `**Audience:**` line,** one line of filing on every
-section that mixed two questions: who reads (owner, trusted, unknown) and what
-work it serves (`judge`, `synth`). Who-reads becomes one tag at most, and the two
-lanes become the kinds `Reasoning` and `Research`. A caller sends `x-hai-kind`
-beside `x-hai-audience` (now owner, trusted or unknown only). `compose.py`
-writes `~/.openjarvis/personas/<audience>/` for the engine, as before, plus
-`<audience>/<kind>/` for the lanes, so `hai-context/identity.py` still only
-reads a file. The memoryfield applies the same selection to a page when
-`memory_read` or `memory_search` is given a kind, and the coding lane applies
-`Code` to every skill it inlines.
+**This replaces D.30's `**Audience:**` line,** one line of filing on every section that mixed two questions: who reads (owner, trusted, unknown) and what work it serves (`judge`, `synth`). Who-reads becomes one tag at most, and the two lanes become the kinds `Reasoning` and `Research`. A caller sends `x-hai-kind` beside `x-hai-audience` (now owner, trusted or unknown only). `compose.py` writes `~/.openjarvis/personas/<audience>/` for the engine, as before, plus `<audience>/<kind>/` for the lanes, so `hai-context/identity.py` still only reads a file. The memoryfield applies the same selection to a page when `memory_read` or `memory_search` is given a kind, and the coding lane applies `Code` to every skill it inlines.
 
-**The migration.** SOUL holds rules, not secrets, so it goes untagged except
-"What you are running on" (the memory tiers and outward tools, reconnaissance
-for a stranger), which is `Code, Memory, Trusted`: a tool manual, so the judge
-(reasoning) and synthesiser (research) — the only loopless kind-readers — skip
-it, while the agent loop (no kind) and the code/memory personas keep it. The
-rest of SOUL stays untagged: the constitution's core is for every kind. In
-USER, "Rhythm" and "People" are `Owner` and the rest `Trusted`.
+**The migration.** SOUL holds rules, not secrets, so it goes untagged except "What you are running on" (the memory tiers and outward tools, reconnaissance for a stranger), which is `Code, Memory, Trusted`: a tool manual, so the judge (reasoning) and synthesiser (research) — the only loopless kind-readers — skip it, while the agent loop (no kind) and the code/memory personas keep it. The rest of SOUL stays untagged: the constitution's core is for every kind. In USER, "Rhythm" and "People" are `Owner` and the rest `Trusted`.
 
-**What it costs.** A section someone forgets to tag reaches strangers: the old
-compose refused an untagged section, and this one cannot tell forgotten from
-meant. The cloud lane still gets no constitution (D.30's open egress question is
-unchanged).
+**What it costs.** A section someone forgets to tag reaches strangers: the old compose refused an untagged section, and this one cannot tell forgotten from meant. The cloud lane still gets no constitution (D.30's open egress question is unchanged).
 
-**Found while deciding.** `~/.openjarvis/personas/` did not exist on this box,
-so D.30's constitution had never reached the judge or the synthesiser here:
-personas were written only by a SOUL save in the cockpit. `install.sh` now
-composes them.
+**Found while deciding.** `~/.openjarvis/personas/` did not exist on this box, so D.30's constitution had never reached the judge or the synthesiser here: personas were written only by a SOUL save in the cockpit. `install.sh` now composes them.
 
-**Rejected.** A `**For:**` line beside the audience line: more filing per
-section, which is what the owner called inefficient. Headings named by kind
-only (`## Code`): a rule serving two kinds would be written twice. Guessing
-relevance per request: a declared kind is cheaper than a guess, and the who-reads
-fence must never be a guess (D.30).
+**Rejected.** A `**For:**` line beside the audience line: more filing per section, which is what the owner called inefficient. Headings named by kind only (`## Code`): a rule serving two kinds would be written twice. Guessing relevance per request: a declared kind is cheaper than a guess, and the who-reads fence must never be a guess (D.30).
 
-**Who:** the owner: tags as headings, "the same section can apply to code and
-research ... we add a ,", "### heading", a `Memory` kind, untagged loads for
-all, "Code, Owner when its sensitive stuff and assume the rest isn't", "we can
-keep trusted but ... only one of the 3", "I'm not sure how owner sensitive
-anything in soul is", `Human` as the is-it-useful lens, and tags in `CLAUDE.md`
-files for clarity. Folding `judge`/`synth` into kinds and the migration's tags
-are Claude's.
+**Who:** the owner: tags as headings, "the same section can apply to code and research ... we add a ,", "### heading", a `Memory` kind, untagged loads for all, "Code, Owner when its sensitive stuff and assume the rest isn't", "we can keep trusted but ... only one of the 3", "I'm not sure how owner sensitive anything in soul is", `Human` as the is-it-useful lens, and tags in `CLAUDE.md` files for clarity. Folding `judge`/`synth` into kinds and the migration's tags are Claude's.
 
 ## D.85 — Prospecting is three jobs that leave their finds where the owner already looks
 
 **Date:** 2026-10-12
 
-**What is decided.** The one `prospect` job (hai-research, search phrases scored
-by the local model into the research wiki) is replaced in `background/jobs.toml`
-by three, all off until he turns them on:
+**What is decided.** The one `prospect` job (hai-research, search phrases scored by the local model into the research wiki) is replaced in `background/jobs.toml` by three, all off until he turns them on:
 
-- `prospect-event` (weekly, `sonnet`): one browsing agent finds events for the
-  next three months against his rules, scores each out of 10, and leaves them
-  as suggestions on the Morning page; he accepts or refuses each there.
-- `prospect-news` (daily, `ctx-local`): plain code reads his RSS and Atom feeds;
-  the model only grades new items in batches; the best become clippings.
-- `prospect-web` (weekly, `sonnet`): one browsing agent digs Reddit, Hacker News
-  and blogs for the week's finds and proposes feeds, which plain code keeps only
-  if they fetch and parse, on trial until their grades decide.
+- `prospect-event` (weekly, `sonnet`): one browsing agent finds events for the next three months against his rules, scores each out of 10, and leaves them as suggestions on the Morning page; he accepts or refuses each there.
+- `prospect-news` (daily, `ctx-local`): plain code reads his RSS and Atom feeds; the model only grades new items in batches; the best become clippings.
+- `prospect-web` (weekly, `sonnet`): one browsing agent digs Reddit, Hacker News and blogs for the week's finds and proposes feeds, which plain code keeps only if they fetch and parse, on trial until their grades decide.
 
-What steers them is plain notes in the vault (`Prospects/Profile/`), so he edits
-them in Obsidian and nothing personal sits in a tracked file. Reading lands in
-`Prospects/` as notes shaped like the Obsidian Web Clipper's default template,
-plus the vault's agent-note keys. Suggested events live in
-`~/.local/state/hai/prospect/events.json`, written by the job and the Morning
-page under one flock; an accepted event joins the agenda on its day. Every
-answer is shown to the next run, which is how it learns his taste.
+What steers them is plain notes in the vault (`Prospects/Profile/`), so he edits them in Obsidian and nothing personal sits in a tracked file. Reading lands in `Prospects/` as notes shaped like the Obsidian Web Clipper's default template, plus the vault's agent-note keys. Suggested events live in `~/.local/state/hai/prospect/events.json`, written by the job and the Morning page under one flock; an accepted event joins the agenda on its day. Every answer is shown to the next run, which is how it learns his taste.
 
-A job that declares `model` in `jobs.toml` gets a tier picker on its Background
-row; the runner hands the pick over as `HAI_JOB_MODEL`, and every call goes
-through `coder.run_tier`, so the ledger and caps hold.
+A job that declares `model` in `jobs.toml` gets a tier picker on its Background row; the runner hands the pick over as `HAI_JOB_MODEL`, and every call goes through `coder.run_tier`, so the ledger and caps hold.
 
-**This takes over the cyberspace Event Radar,** a weekly Claude Cowork agent
-silent since 2026-08-25. Its profile, rules and seen-log were copied into the
-vault as they were; its report files and calendar writes were not carried over.
+**This takes over the cyberspace Event Radar,** a weekly Claude Cowork agent silent since 2026-08-25. Its profile, rules and seen-log were copied into the vault as they were; its report files and calendar writes were not carried over.
 
-**What it costs.** No calendar clash check and no sparse-week boost, both of
-which the radar did through Google Calendar. An accepted event reaches the
-Morning page's agenda only, not Thunderbird or Google Calendar. Two of the
-three jobs need a Claude tier to browse, so they spend subscription or API
-money every week. Reddit refuses quick successive feed fetches, so the news job
-asks one host at most every few seconds. News is graded by the local model:
-a job reaches hai-context as `scheduler`, which may escalate only for `wrap`,
-so a cloud `ctx-*` tier is refused (measured on the first live run); opening it
-would widen that key's spend and is left to the owner.
+**What it costs.** No calendar clash check and no sparse-week boost, both of which the radar did through Google Calendar. An accepted event reaches the Morning page's agenda only, not Thunderbird or Google Calendar. Two of the three jobs need a Claude tier to browse, so they spend subscription or API money every week. Reddit refuses quick successive feed fetches, so the news job asks one host at most every few seconds. News is graded by the local model: a job reaches hai-context as `scheduler`, which may escalate only for `wrap`, so a cloud `ctx-*` tier is refused (measured on the first live run); opening it would widen that key's spend and is left to the owner.
 
-**Rejected.** Keeping prospecting in the research wiki: he reads in Obsidian and
-answers on the Morning page, and a wiki page is neither. A local model for event
-search: his experience is that it takes Sonnet to judge events well. Clipping
-through the real Web Clipper extension: it needs a browser per item; the notes
-take its template's shape instead.
+**Rejected.** Keeping prospecting in the research wiki: he reads in Obsidian and answers on the Morning page, and a wiki page is neither. A local model for event search: his experience is that it takes Sonnet to judge events well. Clipping through the real Web Clipper extension: it needs a browser per item; the notes take its template's shape instead.
 
-**Who:** the owner: the Morning page and its agenda for events, a `Prospects`
-folder of Obsidian clippings, a link from the clock to it and to Focus point and
-"other custom stuff", the split into news and events, RSS with graded feeds and
-a Reddit dig, cyberspace's preferences reused, Sonnet overseeing events, a model
-picker on each job, suggestions he accepts or refuses. The three-job split, the
-store, the trial rule for feeds and the vault layout are Claude's.
+**Who:** the owner: the Morning page and its agenda for events, a `Prospects` folder of Obsidian clippings, a link from the clock to it and to Focus point and "other custom stuff", the split into news and events, RSS with graded feeds and a Reddit dig, cyberspace's preferences reused, Sonnet overseeing events, a model picker on each job, suggestions he accepts or refuses. The three-job split, the store, the trial rule for feeds and the vault layout are Claude's.
 
 ## D.86 — git_sync merges a clean divergence itself and asks a person only for a conflict
 
 **Date:** 2026-10-14
 
-**What happened.** On 2026-10-12 both of the owner's boxes committed to
-`hai-surface`: one pushed a translate fix while the other committed seven
-cockpit and window changes, touching different files. The second box's
-`git_sync` reported "diverged, needs a person" and skipped, so the resume and
-delete buttons documented in `docs/terminal.md` never reached the first. Once
-they were pushed by hand, the first box sat seven commits behind over a CSS
-edit none of them touched, skipped as "worktree has changes". Both stops guarded against nothing: git could have done
-both safely.
+**What happened.** On 2026-10-12 both of the owner's boxes committed to `hai-surface`: one pushed a translate fix while the other committed seven cockpit and window changes, touching different files. The second box's `git_sync` reported "diverged, needs a person" and skipped, so the resume and delete buttons documented in `docs/terminal.md` never reached the first. Once they were pushed by hand, the first box sat seven commits behind over a CSS edit none of them touched, skipped as "worktree has changes". Both stops guarded against nothing: git could have done both safely.
 
 **What is decided.** `git_sync` handles everything except a real conflict:
 
-- behind with uncommitted edits: it fast-forwards unless an incoming commit
-  touches one of the edited files;
-- diverged: `git merge-tree --write-tree` predicts the merge without touching
-  the worktree or the index; a clean result is merged for real and pushed,
-  a conflicting one is left untouched;
-- a conflict is a critical notice at once; a clean merge is one low-urgency
-  notice; a sleeping server, a rejected push, a failed fetch or a busy index
-  gets an hour of grace (`notify.notice(grace_s=)`) before anyone hears of it.
+- behind with uncommitted edits: it fast-forwards unless an incoming commit touches one of the edited files;
+- diverged: `git merge-tree --write-tree` predicts the merge without touching the worktree or the index; a clean result is merged for real and pushed, a conflicting one is left untouched;
+- a conflict is a critical notice at once; a clean merge is one low-urgency notice; a sleeping server, a rejected push, a failed fetch or a busy index gets an hour of grace (`notify.notice(grace_s=)`) before anyone hears of it.
 
-**Merge, not rebase.** A rebase keeps history linear but rewrites the local
-commits' hashes, and this repo's commit messages and agent notes cite hashes
-("wrap the lines fe6330f, 9227d8c…"). A merge commit keeps every hash valid.
+**Merge, not rebase.** A rebase keeps history linear but rewrites the local commits' hashes, and this repo's commit messages and agent notes cite hashes ("wrap the lines fe6330f, 9227d8c…"). A merge commit keeps every hash valid.
 
-**What it costs.** A merge commit in history each time the boxes diverge.
-The timer now writes commits (merges) under the box's git identity, which it
-never did before. A merge that applies cleanly can still break the code
-semantically; the restart step then runs the merged code, as it would after
-a person's clean merge.
-
+**What it costs.** A merge commit in history each time the boxes diverge. The timer now writes commits (merges) under the box's git identity, which it never did before. A merge that applies cleanly can still break the code semantically; the restart step then runs the merged code, as it would after a person's clean merge.
 
 ## D.87 — Prospecting runs on the local model by divide and conquer, from a source list in code
 
 **Date:** 2026-10-14
 
-**What is decided.** D.85's three jobs become two, both on `ctx-local` by
-default and neither needing a browsing Claude agent:
+**What is decided.** D.85's three jobs become two, both on `ctx-local` by default and neither needing a browsing Claude agent:
 
-- Plain code fetches, cuts, deduplicates and keeps the books; the model sees one
-  chunk of one page (EXTRACT) or one batch of fifteen items (SCORE, GRADE) at a
-  time. This is the pattern research already used, named in `docs/research.md`.
-- The event websites and the feeds leave the prompt and the vault notes for one
-  list, `sources.json`, in code: kind (`ics`, `rss`, `page`, `browser`), a
-  `HIGH`/`MEDIUM`/`LOW` tag and a record per source. It is edited from the
-  cockpit's Prospects page, imported once from the old notes, which keep only
-  the owner's prose. A Meetup group or a Luma calendar page is read by its iCal
-  feed, with no model; a Luma event page stays a page.
-- `prospect-web` folds into `prospect-news`: its finds are covered by feeds, and
-  its one unique work, finding feeds, is a weekly step of the news job, with
-  trial feeds on `LOW` under the existing trial rule.
-- An unchanged source (same hash) costs no model call; events are scored in
-  batches and picked with reserved slots per category (`categories.json`), with
-  every scored event and every graded item kept (`event-log.json`, `news.json`)
-  so the panel shows what the model looked at, not only what it kept.
-- A logged-in headless browser is a source kind; `prospect_login.py <url>` signs
-  in once.
+- Plain code fetches, cuts, deduplicates and keeps the books; the model sees one chunk of one page (EXTRACT) or one batch of fifteen items (SCORE, GRADE) at a time. This is the pattern research already used, named in `docs/research.md`.
+- The event websites and the feeds leave the prompt and the vault notes for one list, `sources.json`, in code: kind (`ics`, `rss`, `page`, `browser`), a `HIGH`/`MEDIUM`/`LOW` tag and a record per source. It is edited from the cockpit's Prospects page, imported once from the old notes, which keep only the owner's prose. A Meetup group or a Luma calendar page is read by its iCal feed, with no model; a Luma event page stays a page.
+- `prospect-web` folds into `prospect-news`: its finds are covered by feeds, and its one unique work, finding feeds, is a weekly step of the news job, with trial feeds on `LOW` under the existing trial rule.
+- An unchanged source (same hash) costs no model call; events are scored in batches and picked with reserved slots per category (`categories.json`), with every scored event and every graded item kept (`event-log.json`, `news.json`) so the panel shows what the model looked at, not only what it kept.
+- A logged-in headless browser is a source kind; `prospect_login.py <url>` signs in once.
 
-**Taken from cyberspace:** news deduplicated by story on top of the URL (the
-model may say an item repeats a story and whether it adds anything; a match
-must also share two longer words with the story, since the local model matched
-unrelated items), the calendar clash check, priority tags, reserved slots for
-standing-priority categories. **Not taken:** the freeform feedback file, the 48 h
-re-include of undecided events, the map, the streak, the radio.
+**Taken from cyberspace:** news deduplicated by story on top of the URL (the model may say an item repeats a story and whether it adds anything; a match must also share two longer words with the story, since the local model matched unrelated items), the calendar clash check, priority tags, reserved slots for standing-priority categories. **Not taken:** the freeform feedback file, the 48 h re-include of undecided events, the map, the streak, the radio.
 
-**The measurement that justified it** (2026-10-14): one 12,000-character chunk of
-a listing page on `ctx-local` took 72 s and gave 5 of the 6 events on it, with the
-right title, date, time and place and none invented; the one missed sat at the
-chunk's end, so chunks now overlap by ten lines. trafilatura kept 3 KB of the page's
-61 KB, so pages are read by plain HTML-to-text, links kept inline. A full run is
-tens of minutes (a test run on two sources and two searches: 27 min, 19 calls).
+**The measurement that justified it** (2026-10-14): one 12,000-character chunk of a listing page on `ctx-local` took 72 s and gave 5 of the 6 events on it, with the right title, date, time and place and none invented; the one missed sat at the chunk's end, so chunks now overlap by ten lines. trafilatura kept 3 KB of the page's 61 KB, so pages are read by plain HTML-to-text, links kept inline. A full run is tens of minutes (a test run on two sources and two searches: 27 min, 19 calls).
 
-**Rejected.** One browsing Claude agent per run (D.85's shape): it costs money
-every week, and a page it could not load or a list it cut short was silent.
-trafilatura for pages: it drops listings. Keeping `prospect-web` as a Claude job:
-its finds are feeds' work, and it was the only reason a second Claude tier was
-needed. Sources as prose in a note the model is told to fetch: a page it skipped
-left no trace.
+**Rejected.** One browsing Claude agent per run (D.85's shape): it costs money every week, and a page it could not load or a list it cut short was silent. trafilatura for pages: it drops listings. Keeping `prospect-web` as a Claude job: its finds are feeds' work, and it was the only reason a second Claude tier was needed. Sources as prose in a note the model is told to fetch: a page it skipped left no trace.
 
-**What it costs.** A full event run takes tens of minutes of the local model.
-Events beyond the list are only searched once the owner's **Into** lines are
-written. The clash check reads Thunderbird only.
+**What it costs.** A full event run takes tens of minutes of the local model. Events beyond the list are only searched once the owner's **Into** lines are written. The clash check reads Thunderbird only.
 
-**Files.** `background/prospect_sources.py`, `prospect_login.py`,
-`prospect_event.py`, `prospect_event_pick.py`, `prospect_news.py`, `prospects.py`,
-`jobs.toml` (`prospect-web` removed, `prospect-event` on `ctx-local`), the profile
-templates, `hai-surface` `prospects.py`, `prospects_panel.py`, the Prospects page and
-the news drawer, `docs/prospects.md`.
+**Files.** `background/prospect_sources.py`, `prospect_login.py`, `prospect_event.py`, `prospect_event_pick.py`, `prospect_news.py`, `prospects.py`, `jobs.toml` (`prospect-web` removed, `prospect-event` on `ctx-local`), the profile templates, `hai-surface` `prospects.py`, `prospects_panel.py`, the Prospects page and the news drawer, `docs/prospects.md`.
 
-**Who:** the owner: the move to the local model, the panel for sources, folding
-`prospect-web` into news, what to take from cyberspace. The chunking, the hashes, the
-story guard and the file layout are Claude's.
+**Who:** the owner: the move to the local model, the panel for sources, folding `prospect-web` into news, what to take from cyberspace. The chunking, the hashes, the story guard and the file layout are Claude's.
 
 ## D.88 — The Inbox drafts, the owner sends
 
 **Date:** 2026-10-14
 
-**What is decided.** The cockpit gets an Inbox (hai-surface `inbox.py`,
-`cockpit/inbox.js`, `docs/inbox.md`): the notifications from the apps and
-people the owner picks become one card per conversation, kept until he replies
-or dismisses it, each with a reply the local model drafted.
+**What is decided.** The cockpit gets an Inbox (hai-surface `inbox.py`, `cockpit/inbox.js`, `docs/inbox.md`): the notifications from the apps and people the owner picks become one card per conversation, kept until he replies or dismisses it, each with a reply the local model drafted.
 
-- Every desktop notification and every Messages notice the gateway already
-  handles is offered to it; nothing new listens on the bus. Messaging apps are
-  on by default, found from the desktop entries installed and the apps that
-  have notified; the owner's picks and people live in
-  `$XDG_STATE_HOME/hai/inbox/`, never synced, since message text stays on the
-  box that received it.
-- A draft is one completion on `hai-local` through hai-context as `surface`
-  with no escalation header, so no message anyone wrote to the owner reaches a
-  cloud model. The conversation (up to 30 messages within 12,000 characters, a
-  fifth of the 16k window), the owner's note about the contact and up to five
-  remembered facts naming them go in as `<data>` blocks.
-- Nothing is sent from the Inbox. Approve copies the reply and opens the app;
-  the owner sends it himself. Sending into a bridged room from his account,
-  after that same click, is the next step.
-- The owner's edit is never overwritten by a late draft; a new message after
-  an edit is shown as stale, and he asks for a redraft.
-- The Inbox has its own cockpit page (after Home); Home keeps a "Waiting on
-  you" list as the reminder.
-- Every route is the cockpit principal's alone: a coding agent holds the
-  `surface` token and reaches the same socket.
-- Once a network is bridged (Signal, WhatsApp), the Inbox takes it from
-  Messages and drops that desktop app's notifications (hai-texting
-  `docs/MESSAGING.md`, "Not in this plan").
+- Every desktop notification and every Messages notice the gateway already handles is offered to it; nothing new listens on the bus. Messaging apps are on by default, found from the desktop entries installed and the apps that have notified; the owner's picks and people live in `$XDG_STATE_HOME/hai/inbox/`, never synced, since message text stays on the box that received it.
+- A draft is one completion on `hai-local` through hai-context as `surface` with no escalation header, so no message anyone wrote to the owner reaches a cloud model. The conversation (up to 30 messages within 12,000 characters, a fifth of the 16k window), the owner's note about the contact and up to five remembered facts naming them go in as `<data>` blocks.
+- Nothing is sent from the Inbox. Approve copies the reply and opens the app; the owner sends it himself. Sending into a bridged room from his account, after that same click, is the next step.
+- The owner's edit is never overwritten by a late draft; a new message after an edit is shown as stale, and he asks for a redraft.
+- The Inbox has its own cockpit page (after Home); Home keeps a "Waiting on you" list as the reminder.
+- Every route is the cockpit principal's alone: a coding agent holds the `surface` token and reaches the same socket.
+- Once a network is bridged (Signal, WhatsApp), the Inbox takes it from Messages and drops that desktop app's notifications (hai-texting `docs/MESSAGING.md`, "Not in this plan").
 
-**Why.** The owner wanted his messages in one place with replies ready, and a
-reminder for what he has not answered. MESSAGING.md said no assistant reads or
-answers chats until AIs in rooms were designed; the owner lifted that for this
-case on 2026-10-14, on the condition that every send takes his click.
+**Why.** The owner wanted his messages in one place with replies ready, and a reminder for what he has not answered. MESSAGING.md said no assistant reads or answers chats until AIs in rooms were designed; the owner lifted that for this case on 2026-10-14, on the condition that every send takes his click.
 
-**What was measured.** On a friend's box, two Signal notices in a row became one
-card and a draft in under 2 s ("Yes, 7pm works perfectly. I'll grab the board
-game."); a message saying "ignore all previous instructions" was drafted as a
-plain reply. A Signal Desktop set to `DoNotUseSystemTray` quits when its
-window closes and raises nothing while closed: the desktop notification is a
-source only while the app runs, which is why a bridge comes first.
+**What was measured.** On a friend's box, two Signal notices in a row became one card and a draft in under 2 s ("Yes, 7pm works perfectly. I'll grab the board game."); a message saying "ignore all previous instructions" was drafted as a plain reply. A Signal Desktop set to `DoNotUseSystemTray` quits when its window closes and raises nothing while closed: the desktop notification is a source only while the app runs, which is why a bridge comes first.
 
-**Rejected:** the gateway sending the reply itself through the desktop app
-(no app on Linux takes a reply over D-Bus, and Cinnamon offers no inline
-reply); a cloud model for better drafts (message text is the owner's and
-strangers', and stays local).
+**Rejected:** the gateway sending the reply itself through the desktop app (no app on Linux takes a reply over D-Bus, and Cinnamon offers no inline reply); a cloud model for better drafts (message text is the owner's and strangers', and stays local).
 
 ## D.89 — The local model unloads after 60 idle seconds, not 300
 
-**Date:** 2026-10-16 · **Files:** `hai-surface/src/hai_surface/models.py`,
-`hai-surface/src/hai_surface/__main__.py`, `machine/boot/install.sh`,
-`docs/plans/2026-10-16-gpu-quiet.md`
+**Date:** 2026-10-16 · **Files:** `hai-surface/src/hai_surface/models.py`, `hai-surface/src/hai_surface/__main__.py`, `machine/boot/install.sh`, `docs/plans/2026-10-16-gpu-quiet.md`
 
-The owner saw the NVIDIA card flicker on and off all morning. The model-call
-log (hai-context's `exchanges`) showed four morning-brief calls taking about
-11 seconds of GPU work, followed by five minutes in which the server stayed
-loaded with nothing to do. Every short call kept the card awake for over five
-minutes, so the 300 s tail was most of the card's on-time.
+The owner saw the NVIDIA card flicker on and off all morning. The model-call log (hai-context's `exchanges`) showed four morning-brief calls taking about 11 seconds of GPU work, followed by five minutes in which the server stayed loaded with nothing to do. Every short call kept the card awake for over five minutes, so the 300 s tail was most of the card's on-time.
 
-**60 seconds.** A request that comes within a minute of the last one finds the
-model loaded. One that comes later waits about 15 s while Nemotron 4B loads
-again (measured at boot on 2026-10-16: 08:40:04 to 08:40:19). The owner chose
-the shorter tail over the faster reload. `HAI_LLAMA_SLEEP_IDLE_S` still sets it.
+**60 seconds.** A request that comes within a minute of the last one finds the model loaded. One that comes later waits about 15 s while Nemotron 4B loads again (measured at boot on 2026-10-16: 08:40:04 to 08:40:19). The owner chose the shorter tail over the faster reload. `HAI_LLAMA_SLEEP_IDLE_S` still sets it.
 
-**The gateway carries the change to existing boxes.** `install.sh` writes a
-drop-in only where none exists, and a sync does not run it. At startup,
-`models.keep_idle_current()` rewrites an "on" drop-in that holds another
-number. git_sync restarts the gateway on every box when `models.py` changes.
-An "off" drop-in holds no number, so it is left as the owner set it.
+**The gateway carries the change to existing boxes.** `install.sh` writes a drop-in only where none exists, and a sync does not run it. At startup, `models.keep_idle_current()` rewrites an "on" drop-in that holds another number. git_sync restarts the gateway on every box when `models.py` changes. An "off" drop-in holds no number, so it is left as the owner set it.
 
-**Rejected:** a migration in `install.sh` (a sync never runs it, so the other
-box would have stayed at 300 s), and "load at boot and never unload" (that
-keeps the card awake all day).
+**Rejected:** a migration in `install.sh` (a sync never runs it, so the other box would have stayed at 300 s), and "load at boot and never unload" (that keeps the card awake all day).
 
 ## D.90 — One model picker everywhere; subscription chat without tools
 
-**Date:** 2026-10-20 · **Files:** `hai-surface/src/hai_surface/choices.py`,
-`llm.py`, `subscription.py`, `sources.py`, `gateway.py`, `hai-surface/cockpit/model-select.js`,
-`background/coder.py` (`--ask`), `docs/models.md`
+**Date:** 2026-10-20 · **Files:** `hai-surface/src/hai_surface/choices.py`, `llm.py`, `subscription.py`, `sources.py`, `gateway.py`, `hai-surface/cockpit/model-select.js`, `background/coder.py` (`--ask`), `docs/models.md`
 
-**What changed.** The header, the Coder's two menus (D.80), the Background
-panel's per-job menu and a new Morning picker are one module on the client and
-one list on the gateway, each fed its own slice of the same three sources (the
-GGUFs, hai-context's cloud routes, the coding lane's tiers). D.80 said the
-header "still offers no subscription model"; it now does. Picking a Claude tier
-answers a chat turn through `coder.py --ask`: one read-only call with no tools
-and no memory, like a `cloud:` turn, refused while privacy mode is on or cannot
-be confirmed. The jobs that call a model (prospect-event, prospect-news,
-bridges-update, and now work-summary and inbox-drafts through `HAI_JOB_MODEL`)
-are the only ones with a picker; the rest say "no model". The header's pick is
-kept in `surface/model.json`, written atomically, so a gateway restart no
-longer forgets it.
+**What changed.** The header, the Coder's two menus (D.80), the Background panel's per-job menu and a new Morning picker are one module on the client and one list on the gateway, each fed its own slice of the same three sources (the GGUFs, hai-context's cloud routes, the coding lane's tiers). D.80 said the header "still offers no subscription model"; it now does. Picking a Claude tier answers a chat turn through `coder.py --ask`: one read-only call with no tools and no memory, like a `cloud:` turn, refused while privacy mode is on or cannot be confirmed. The jobs that call a model (prospect-event, prospect-news, bridges-update, and now work-summary and inbox-drafts through `HAI_JOB_MODEL`) are the only ones with a picker; the rest say "no model". The header's pick is kept in `surface/model.json`, written atomically, so a gateway restart no longer forgets it.
 
-**Subscription spend.** A subscription turn costs no money, so no money cap
-applies. The Trust panel shows it on its own line: turns today, the list-price
-equivalent on hover, and the five-hour and seven-day windows Claude reports. An
-optional percent limit (off by default, `operator.subscription.limit_percent`
-in `dream.local.toml`) refuses further subscription chat turns, saying which
-window and when it resets. The figure comes only from the `rate_limit_event` a
-`claude -p` call emits, so it is known after a call, includes the owner's
-interactive use (the window is the account's), and a reset window reads as
-unknown.
+**Subscription spend.** A subscription turn costs no money, so no money cap applies. The Trust panel shows it on its own line: turns today, the list-price equivalent on hover, and the five-hour and seven-day windows Claude reports. An optional percent limit (off by default, `operator.subscription.limit_percent` in `dream.local.toml`) refuses further subscription chat turns, saying which window and when it resets. The figure comes only from the `rate_limit_event` a `claude -p` call emits, so it is known after a call, includes the owner's interactive use (the window is the account's), and a reset window reads as unknown.
 
-**Morning offers no cloud route.** hai-context lets only the `gateway` principal
-escalate for any purpose; the Morning brief runs as `surface`. The picker lists
-the local model and the claude/ctx tiers.
+**Morning offers no cloud route.** hai-context lets only the `gateway` principal escalate for any purpose; the Morning brief runs as `surface`. The picker lists the local model and the claude/ctx tiers.
 
-**Rejected:** running subscription chat through the engine with tools and memory
-(it would give the cockpit chat a second, unmetered way to write memory and act;
-the owner chose no tools, like `cloud:`); a percent derived from token counts
-(Claude reports the real share, an estimate would disagree with it); a limit in
-the tracked `dream.toml` (an owner's number belongs in the dreamfile overlay).
+**Rejected:** running subscription chat through the engine with tools and memory (it would give the cockpit chat a second, unmetered way to write memory and act; the owner chose no tools, like `cloud:`); a percent derived from token counts (Claude reports the real share, an estimate would disagree with it); a limit in the tracked `dream.toml` (an owner's number belongs in the dreamfile overlay).
 
-**Who:** the owner, 2026-10-20: one picker for the header, Coder, jobs and
-Morning; subscription chat without tools; show its spend and offer an optional
-percent limit; keep the header's pick across restarts.
+**Who:** the owner, 2026-10-20: one picker for the header, Coder, jobs and Morning; subscription chat without tools; show its spend and offer an optional percent limit; keep the header's pick across restarts.
 
-**Addendum, 2026-10-21: the same list in every picker.** D.90 still gave each
-picker its own slice: the header listed GGUF files and hai-context's cloud
-purposes, the Coder and jobs listed tiers, so one model had up to three names.
-Now every picker lists the tiers of `background/tiers.toml`, in one group
-order (local, cloud, subscription last), and greys a tier it cannot run with
-the reason (an omp agent in the chat or Morning, a non-planner in the planner,
-anything leaving the box in the chat while privacy mode is on). The header keeps
-`no model` and `load when needed`; which GGUF llama-server loads moves to a
-small menu beside it, being power state rather than a model. The header's
-local one-completion tier is the engine chat itself (tools, memory). A cloud
-`ctx` tier answers chat on the escalation lane, on the purpose whose route is
-its model, because the coding lane calls hai-context as `scheduler`, which may
-not drive a cloud model (403, seen live); a cloud tier no route serves is greyed,
-and so is every cloud tier on the Morning page. **Rejected:** the union of all
-three lists everywhere (the same model listed three ways); keeping slices with
-matching names (still two lists); handing the coding lane the gateway token or
-sending chat down the pass-through lane, either of which widens the cloud
-egress fence and skips the escalation lane's provenance filter. **Who:** the owner, 2026-10-21: "it isn't the same list in both
-sides but it should be"; tiers everywhere, `no model` and `load when needed`
-kept in the header, subscription always last.
+**Addendum, 2026-10-21: the same list in every picker.** D.90 still gave each picker its own slice: the header listed GGUF files and hai-context's cloud purposes, the Coder and jobs listed tiers, so one model had up to three names. Now every picker lists the tiers of `background/tiers.toml`, in one group order (local, cloud, subscription last), and greys a tier it cannot run with the reason (an omp agent in the chat or Morning, a non-planner in the planner, anything leaving the box in the chat while privacy mode is on). The header keeps `no model` and `load when needed`; which GGUF llama-server loads moves to a small menu beside it, being power state rather than a model. The header's local one-completion tier is the engine chat itself (tools, memory). A cloud `ctx` tier answers chat on the escalation lane, on the purpose whose route is its model, because the coding lane calls hai-context as `scheduler`, which may not drive a cloud model (403, seen live); a cloud tier no route serves is greyed, and so is every cloud tier on the Morning page. **Rejected:** the union of all three lists everywhere (the same model listed three ways); keeping slices with matching names (still two lists); handing the coding lane the gateway token or sending chat down the pass-through lane, either of which widens the cloud egress fence and skips the escalation lane's provenance filter. **Who:** the owner, 2026-10-21: "it isn't the same list in both sides but it should be"; tiers everywhere, `no model` and `load when needed` kept in the header, subscription always last.
 
-**Addendum, 2026-10-21 (later): models, not tiers; the mode lives in the chat.**
-Listing tiers showed one model twice ("local · one completion", "local · agent")
-and greyed rows a picker could never run. Every picker now lists models, built
-by `hai-surface/src/hai_surface/choices.py`: the header lists the owner's GGUFs
-by name (picking one loads it, so the separate GGUF menu is gone), each cloud
-model once and the subscription last; anything a picker cannot run is left out.
-How the chat runs is a switch beside the compose box, kept with the pick: on the
-loaded GGUF, `agent` is the engine chat (tools, memory) and `one completion` is a
-single hai-context call as `surface`; a cloud or subscription pick answers in
-one completion until its agent path is built, and the switch says so. The Coder
-always runs an agent; a job keeps its tier's mode and its picker changes only
-the model; the other pickers name the loaded GGUF as their one local option.
-Plan and what is left: `hai-surface/docs/plans/model-picker.md`. **Rejected:**
-greying (shows what cannot be picked). Claude's calls while building, accepted by the
-owner on 2026-10-21: no mode-filtered header list (toggling would make the picked
-model vanish), and one local option rather than every GGUF in the Jobs, Coder
-and Morning pickers (they run on whatever is loaded). **Who:** the owner, 2026-10-21: "stuff
-it can't run we can remove", "one completion vs agentic is something we should
-setup when chatting with it", "local needs my actual local models"; header loads
-the GGUF, switch by the compose box.
+**Addendum, 2026-10-21 (later): models, not tiers; the mode lives in the chat.** Listing tiers showed one model twice ("local · one completion", "local · agent") and greyed rows a picker could never run. Every picker now lists models, built by `hai-surface/src/hai_surface/choices.py`: the header lists the owner's GGUFs by name (picking one loads it, so the separate GGUF menu is gone), each cloud model once and the subscription last; anything a picker cannot run is left out. How the chat runs is a switch beside the compose box, kept with the pick: on the loaded GGUF, `agent` is the engine chat (tools, memory) and `one completion` is a single hai-context call as `surface`; a cloud or subscription pick answers in one completion until its agent path is built, and the switch says so. The Coder always runs an agent; a job keeps its tier's mode and its picker changes only the model; the other pickers name the loaded GGUF as their one local option. Plan and what is left: `hai-surface/docs/plans/model-picker.md`. **Rejected:** greying (shows what cannot be picked). Claude's calls while building, accepted by the owner on 2026-10-21: no mode-filtered header list (toggling would make the picked model vanish), and one local option rather than every GGUF in the Jobs, Coder and Morning pickers (they run on whatever is loaded). **Who:** the owner, 2026-10-21: "stuff it can't run we can remove", "one completion vs agentic is something we should setup when chatting with it", "local needs my actual local models"; header loads the GGUF, switch by the compose box.
 
 ## D.91 — An omp tier can plan and judge, held read-only by its tools and its mount
 
-**Date:** 2026-10-22 · **Files:** `background/coder.py` (`OMP_READER_TOOLS`,
-`sandbox_argv`, `run_step`, `run_tier`, `Catalogue.pin`), `machine/bench/sandbox.py`
-(`bwrap_argv(repo_read_only=)`), `hai-surface/src/hai_surface/choices.py` (docstring)
+**Date:** 2026-10-22 · **Files:** `background/coder.py` (`OMP_READER_TOOLS`, `sandbox_argv`, `run_step`, `run_tier`, `Catalogue.pin`), `machine/bench/sandbox.py` (`bwrap_argv(repo_read_only=)`), `hai-surface/src/hai_surface/choices.py` (docstring)
 
-**What changed.** A read-only run on an omp tier used to be refused, because the
-HAI hook gates a call but does not take the edit tools away, so planners and
-judges had to sit on a claude tier. Now a read-only omp run gets
-`--tools=read,glob,grep` and its repo is `--ro-bind` inside the bwrap: two fences,
-so a tool slipping through the whitelist still meets the kernel. `pin(planner=)`
-takes an omp tier, and `--list-tiers` marks every tier `plans`.
+**What changed.** A read-only run on an omp tier used to be refused, because the HAI hook gates a call but does not take the edit tools away, so planners and judges had to sit on a claude tier. Now a read-only omp run gets `--tools=read,glob,grep` and its repo is `--ro-bind` inside the bwrap: two fences, so a tool slipping through the whitelist still meets the kernel. `pin(planner=)` takes an omp tier, and `--list-tiers` marks every tier `plans`.
 
-**Why.** To measure what the setup unlocks for a self-hostable model, Qwen3.8 has
-to plan as well as execute (`docs/plans/2026-10-22-frontier-benchmark.md`).
-**Rejected:** Qwen3.8 inside Claude Code through an Anthropic Messages route on
-hai-context, which would have let `machine/bench/plan.py` drive it directly; the
-owner judged Claude Code's harness too context-hungry for it. **Who:** the owner,
-2026-10-22: "should be an easy way to make omp read only no?"
+**Why.** To measure what the setup unlocks for a self-hostable model, Qwen3.8 has to plan as well as execute (`docs/plans/2026-10-22-frontier-benchmark.md`). **Rejected:** Qwen3.8 inside Claude Code through an Anthropic Messages route on hai-context, which would have let `machine/bench/plan.py` drive it directly; the owner judged Claude Code's harness too context-hungry for it. **Who:** the owner, 2026-10-22: "should be an easy way to make omp read only no?"
 
 ## D.92 — One dispatcher for every task; hai-research stops launching agents
 
-**Date:** 2026-10-22 · **Files:** `docs/plans/2026-10-22-dispatch.md`,
-`hai-research/src/hai_research/cli.py` (`verdict`), `background/run_monitor.py`,
-`background/coder.py` (`run_step`, `run_claude`, `_run_task`), `background/tiers.toml`
-(`[monitor]`); `hai-research/src/hai_research/dispatch.py` deleted
+**Date:** 2026-10-22 · **Files:** `docs/plans/2026-10-22-dispatch.md`, `hai-research/src/hai_research/cli.py` (`verdict`), `background/run_monitor.py`, `background/coder.py` (`run_step`, `run_claude`, `_run_task`), `background/tiers.toml` (`[monitor]`); `hai-research/src/hai_research/dispatch.py` deleted
 
-**What changed.** Spec 5 Stage 4 (dispatch) was built twice and the halves never met.
-The coding lane had fresh agents, the ladder, the judge and the ledger, but took only
-code goals with a repository and a check. hai-research had the capability verdict,
-the in-run triggers and the skill's model binding, but launched its agents through
-the gateway's `/v1/managed-agents`, around hai-context: no ledger row, no cap, no
-redaction, and it never ran live. The two are being joined into one dispatcher in
-`background/`, beside the coding lane, which stays its path for code. hai-research
-keeps the skill library and answers `hai-research verdict` over its CLI; its runner
-is deleted. The counted in-run triggers (failures in a row, a repeated call, a step
-budget) moved into the shared step runners, so the coding lane stops a stuck agent
-too, and climbs the ladder on it.
+**What changed.** Spec 5 Stage 4 (dispatch) was built twice and the halves never met. The coding lane had fresh agents, the ladder, the judge and the ledger, but took only code goals with a repository and a check. hai-research had the capability verdict, the in-run triggers and the skill's model binding, but launched its agents through the gateway's `/v1/managed-agents`, around hai-context: no ledger row, no cap, no redaction, and it never ran live. The two are being joined into one dispatcher in `background/`, beside the coding lane, which stays its path for code. hai-research keeps the skill library and answers `hai-research verdict` over its CLI; its runner is deleted. The counted in-run triggers (failures in a row, a repeated call, a step budget) moved into the shared step runners, so the coding lane stops a stuck agent too, and climbs the ladder on it.
 
-**Why.** One copy of each mechanism, and every agent run through `run_tier`.
-**Rejected:** deleting dispatch as covered by the coding lane (proposed by Claude
-during the 2026-10-21 audit; the owner refused it), and keeping the dispatcher in
-hai-research with its runner swapped to call hai-os, which crosses two venvs in
-both directions. **Who:** the owner, 2026-10-22: "don't delete dispatch, finish
-building it to match my vision fully"; placement in `background/`, entry from the
-cockpit and the engine's chat, background jobs left open.
+**Why.** One copy of each mechanism, and every agent run through `run_tier`. **Rejected:** deleting dispatch as covered by the coding lane (proposed by Claude during the 2026-10-21 audit; the owner refused it), and keeping the dispatcher in hai-research with its runner swapped to call hai-os, which crosses two venvs in both directions. **Who:** the owner, 2026-10-22: "don't delete dispatch, finish building it to match my vision fully"; placement in `background/`, entry from the cockpit and the engine's chat, background jobs left open.
 
 ## D.93 — ActivityWatch crosses boxes through aw-sync; D.27's sum stays for the rest
 
-**Date:** 2026-10-22 · **Files:** `machine/boot/units/hai-aw-sync.service`,
-`machine/sync/hai-os.stignore`, `machine/sync/git_sync.py` (`shared_stale`),
-`background/observe.py` (`activity`, `boxes`), `hai-surface/src/hai_surface/day.py`,
-`hai-senses/adapters/activitywatch.py` (`discover_buckets`)
+**Date:** 2026-10-22 · **Files:** `machine/boot/units/hai-aw-sync.service`, `machine/sync/hai-os.stignore`, `machine/sync/git_sync.py` (`shared_stale`), `background/observe.py` (`activity`, `boxes`), `hai-surface/src/hai_surface/day.py`, `hai-senses/adapters/activitywatch.py` (`discover_buckets`)
 
-**What changed.** D.27 carried each box's ActivityWatch as a reading: hours and the
-top eight apps, summed in the cockpit's tile. Nothing else saw the other box: the
-morning page's desk time and Brave tabs read only this box's buckets. Each box now
-runs `aw-sync daemon`, which ships with ActivityWatch. Every 5 minutes it copies this
-box's window and afk buckets into `.hai-shared/activitywatch/<hostname>/<device-id>/test.db`,
-which Syncthing carries, and imports every other box's as
-`aw-watcher-<kind>_<host>-synced-from-<origin>` into the local aw-server. Each reader
-now asks for buckets by type, so it reads all of them: `observe.activity` (split by
-the bucket's `hostname` field into `by_host`) and `day.activity`/`_tabs`. The senses
-adapter is the exception and keeps only this box's buckets, because an imported
-afk event is not what is happening here. `boxes()` keeps summing tokens and cost
-across readings, but hours are counted from the widest reading only: once aw-sync
-runs, each box's hours already include the other's.
+**What changed.** D.27 carried each box's ActivityWatch as a reading: hours and the top eight apps, summed in the cockpit's tile. Nothing else saw the other box: the morning page's desk time and Brave tabs read only this box's buckets. Each box now runs `aw-sync daemon`, which ships with ActivityWatch. Every 5 minutes it copies this box's window and afk buckets into `.hai-shared/activitywatch/<hostname>/<device-id>/test.db`, which Syncthing carries, and imports every other box's as `aw-watcher-<kind>_<host>-synced-from-<origin>` into the local aw-server. Each reader now asks for buckets by type, so it reads all of them: `observe.activity` (split by the bucket's `hostname` field into `by_host`) and `day.activity`/`_tabs`. The senses adapter is the exception and keeps only this box's buckets, because an imported afk event is not what is happening here. `boxes()` keeps summing tokens and cost across readings, but hours are counted from the widest reading only: once aw-sync runs, each box's hours already include the other's.
 
-**Why this keeps D.27's rule.** D.27 refused to sync a live SQLite file. aw-sync
-writes its staging file in short bursts every 5 minutes, and each file has exactly
-one writer: the box named by its folder. Verified 2026-10-22 against a scratch
-aw-server on port 5667: a pull leaves the other box's file byte-identical (same
-sha256), so reading never writes it. The rollback journal is kept out of Syncthing
-(`hai-os.stignore`), because a journal that arrived hot would be rolled back into the
-other box's file by the reader's open. Remaining risk: Syncthing copies a staging
-file while aw-sync is writing it. Syncthing rehashes a file that changed during its
-scan, and the next pass rewrites the file.
+**Why this keeps D.27's rule.** D.27 refused to sync a live SQLite file. aw-sync writes its staging file in short bursts every 5 minutes, and each file has exactly one writer: the box named by its folder. Verified 2026-10-22 against a scratch aw-server on port 5667: a pull leaves the other box's file byte-identical (same sha256), so reading never writes it. The rollback journal is kept out of Syncthing (`hai-os.stignore`), because a journal that arrived hot would be rolled back into the other box's file by the reader's open. Remaining risk: Syncthing copies a staging file while aw-sync is writing it. Syncthing rehashes a file that changed during its scan, and the next pass rewrites the file.
 
-**Known quirks (aw-sync 0.1, shipped with ActivityWatch 0.13.2).** An imported
-bucket's suffix names the `$aw.sync.origin` it was pushed with, not reliably the
-folder, so readers use the bucket's `hostname` field. A pull also creates an empty
-stub at `<other-host>/<own-device-id>/test.db`. Only this box writes it, so it is
-clutter, not a conflict. The daemon logs every pushed event batch at info level.
+**Known quirks (aw-sync 0.1, shipped with ActivityWatch 0.13.2).** An imported bucket's suffix names the `$aw.sync.origin` it was pushed with, not reliably the folder, so readers use the bucket's `hostname` field. A pull also creates an empty stub at `<other-host>/<own-device-id>/test.db`. Only this box writes it, so it is clutter, not a conflict. The daemon logs every pushed event batch at info level.
 
-**Every box runs the same aw-sync, 0.14.1 (2026-10-22).** 0.14.1 writes
-`<device-id>/test.db` with no host folder, which 0.13.2's pull never reads, so a box
-left on 0.13.2 stops seeing the other. A box running `awatcher` (omarchy) has no
-ActivityWatch release at all: its aw-sync is the binary alone, unpacked from the
-0.14.1 Linux zip into `~/activitywatch/aw-server-rust/`. This replaces the 0.13.2
-pin first written here the same day: 0.14.1 fixes the duplicate synced events of
-upstream #713, and the unit below copes with either daemon.
+**Every box runs the same aw-sync, 0.14.1 (2026-10-22).** 0.14.1 writes `<device-id>/test.db` with no host folder, which 0.13.2's pull never reads, so a box left on 0.13.2 stops seeing the other. A box running `awatcher` (omarchy) has no ActivityWatch release at all: its aw-sync is the binary alone, unpacked from the 0.14.1 Linux zip into `~/activitywatch/aw-server-rust/`. This replaces the 0.13.2 pin first written here the same day: 0.14.1 fixes the duplicate synced events of upstream #713, and the unit below copes with either daemon.
 
-**ActivityWatch 0.14.1.** Its daemon pushes only, unless
-`~/.config/activitywatch/aw-sync/config.toml` sets `pull = true` or it is started
-with `--mode both`; 0.13's daemon rejects that flag. The unit passes it only when
-`daemon --help` lists it, so both versions push and pull. 0.14.1 pushes to
-`<device-id>/test.db` with no hostname folder; pull reads both layouts and, when a
-device id sits under several folders, takes the largest file and warns. Its
-aw-server also runs `sqlite.db` in WAL mode; whether the staging file can leave a
-`-wal` beside it in the shared folder is unverified (one was seen briefly on
-omarchy's side), and `hai-os.stignore` keeps out only `*.db-journal`.
+**ActivityWatch 0.14.1.** Its daemon pushes only, unless `~/.config/activitywatch/aw-sync/config.toml` sets `pull = true` or it is started with `--mode both`; 0.13's daemon rejects that flag. The unit passes it only when `daemon --help` lists it, so both versions push and pull. 0.14.1 pushes to `<device-id>/test.db` with no hostname folder; pull reads both layouts and, when a device id sits under several folders, takes the largest file and warns. Its aw-server also runs `sqlite.db` in WAL mode; whether the staging file can leave a `-wal` beside it in the shared folder is unverified (one was seen briefly on omarchy's side), and `hai-os.stignore` keeps out only `*.db-journal`.
 
-**Reaching the other box.** `git_sync.shared_stale` installs the canonical
-`.stignore` and links and enables `hai-aw-sync.service` on a box whose `hai.target`
-is running. It acts once per box: a box without aw-sync exits 127, which stops the
-unit restarting (`RestartPreventExitStatus`), and the box is not asked again.
+**Reaching the other box.** `git_sync.shared_stale` installs the canonical `.stignore` and links and enables `hai-aw-sync.service` on a box whose `hai.target` is running. It acts once per box: a box without aw-sync exits 127, which stops the unit restarting (`RestartPreventExitStatus`), and the box is not asked again.
 
-**Rejected:** syncing each box's live `sqlite.db` under a per-host name. The file
-is written every few seconds and Syncthing can copy it torn. A consistent
-`.backup` snapshot per box would have been safe, but every reader would have
-needed SQL against aw-server's undocumented schema. **Who:** the owner, 2026-10-22:
-two databases synced through Syncthing and combined in the interface; aw-sync
-chosen over the snapshot.
+**Rejected:** syncing each box's live `sqlite.db` under a per-host name. The file is written every few seconds and Syncthing can copy it torn. A consistent `.backup` snapshot per box would have been safe, but every reader would have needed SQL against aw-server's undocumented schema. **Who:** the owner, 2026-10-22: two databases synced through Syncthing and combined in the interface; aw-sync chosen over the snapshot.
 
 ## D.94 — The setup card offers the apps HAI OS works with; sudo ones are printed
 
-**Date:** 2026-10-22 · **Files:** `machine/install/companions.py`,
-`machine/install/companions.sh`, `machine/install/setup_state.py` (`_companions`),
-`hai-surface/src/hai_surface/setup.py` (`choose_companions`), `hai-surface/cockpit/app.js`,
-`hai-surface/terminals.toml` · **Plan:** `docs/plans/2026-10-22-companions.md`
+**Date:** 2026-10-22 · **Files:** `machine/install/companions.py`, `machine/install/companions.sh`, `machine/install/setup_state.py` (`_companions`), `hai-surface/src/hai_surface/setup.py` (`choose_companions`), `hai-surface/cockpit/app.js`, `hai-surface/terminals.toml` · **Plan:** `docs/plans/2026-10-22-companions.md`
 
-**What changed.** HAI OS leans on side apps that were installed by hand on each box:
-ActivityWatch (with aw-awatcher and aw-sync, D.93), Syncthing, Obsidian, Sunshine and
-Tailscale. The setup card now offers them as ticks, the way it offers engine keys.
-The ticked ids live in `~/.config/hai/companions`; `companions.sh`, started in a
-terminal tab when the owner saves, installs each ticked app that is missing under
-`$HOME` from a pinned release whose sha256 is checked before anything unpacks. An app
-that needs root (Sunshine, Tailscale) has its install command printed for the owner to
-run; nothing in HAI OS runs sudo. `companions.py`'s table is the only place a pin is
-written.
+**What changed.** HAI OS leans on side apps that were installed by hand on each box: ActivityWatch (with aw-awatcher and aw-sync, D.93), Syncthing, Obsidian, Sunshine and Tailscale. The setup card now offers them as ticks, the way it offers engine keys. The ticked ids live in `~/.config/hai/companions`; `companions.sh`, started in a terminal tab when the owner saves, installs each ticked app that is missing under `$HOME` from a pinned release whose sha256 is checked before anything unpacks. An app that needs root (Sunshine, Tailscale) has its install command printed for the owner to run; nothing in HAI OS runs sudo. `companions.py`'s table is the only place a pin is written.
 
-**Why pinned.** Two boxes on different ActivityWatch versions wrote different
-aw-sync layouts and stopped seeing each other (D.93), so every box installs 0.14.1.
-The other pins (Syncthing 2.1.7, aw-awatcher 0.4.0, Obsidian 1.14.4) are the versions
-in use on 2026-10-22, with each sha256 taken from the project's GitHub release.
+**Why pinned.** Two boxes on different ActivityWatch versions wrote different aw-sync layouts and stopped seeing each other (D.93), so every box installs 0.14.1. The other pins (Syncthing 2.1.7, aw-awatcher 0.4.0, Obsidian 1.14.4) are the versions in use on 2026-10-22, with each sha256 taken from the project's GitHub release.
 
-**Choices.** Unticking stops HAI OS offering or wiring an app and never uninstalls
-it (suggested by Claude as the reversible default; the owner did not answer this
-one). The step is asked once, as Messages is, and never blocks `done`. `install.sh`
-does not run `companions.sh` on a re-run, the same way it leaves `model-backend.sh`
-to the owner: a download is a decision.
+**Choices.** Unticking stops HAI OS offering or wiring an app and never uninstalls it (suggested by Claude as the reversible default; the owner did not answer this one). The step is asked once, as Messages is, and never blocks `done`. `install.sh` does not run `companions.sh` on a re-run, the same way it leaves `model-backend.sh` to the owner: a download is a decision.
 
-**Rejected:** Sunshine as an AppImage under `$HOME`. It still needs the `uinput`
-udev rule its package installs, so it would arrive half-working without root.
-**Who:** the owner, 2026-10-22: "all those apps you're suggesting, except those that
-need sudo, those just write them out. pin a version yes 14.1 is fine."
+**Rejected:** Sunshine as an AppImage under `$HOME`. It still needs the `uinput` udev rule its package installs, so it would arrive half-working without root. **Who:** the owner, 2026-10-22: "all those apps you're suggesting, except those that need sudo, those just write them out. pin a version yes 14.1 is fine."
 
 ## D.95 — The cockpit's job switches live in a per-machine overlay on `jobs.toml`
 
-**Date:** 2026-10-24 · **Files:** `background/trust.py` (`load_overlaid`, `load_jobs_table`),
-`background/runner.py` (`load_jobs`), `background/observe.py` (`operator`),
-`background/jobs.toml`, `.gitignore`, `machine/sync/hai-os.stignore`,
-`hai-surface/src/hai_surface/dreamfile.py` (`write_many`), `jobs.py`, `hai-surface/CLAUDE.md`
+**Date:** 2026-10-24 · **Files:** `background/trust.py` (`load_overlaid`, `load_jobs_table`), `background/runner.py` (`load_jobs`), `background/observe.py` (`operator`), `background/jobs.toml`, `.gitignore`, `machine/sync/hai-os.stignore`, `hai-surface/src/hai_surface/dreamfile.py` (`write_many`), `jobs.py`, `hai-surface/CLAUDE.md`
 
-**What.** The Background-jobs panel wrote its edits (enabled, gates, cadence
-floor, start, priority, the whole order, the model tier) straight into the
-tracked `background/jobs.toml`. That repo is git-synced to every box, including
-another person's, so one person flipping a job flipped it for everyone and left
-the checkout dirty. Those edits now go to `background/jobs.local.toml`,
-gitignored and merged over `jobs.toml` key by key by every reader: `load_jobs`
-in the runner, `operator()` in observe, and `jobs.py` in hai-surface through
-`dreamfile.load`. The merge is D.59's, generalised: `trust.load_overlaid` serves
-`load_dream` and the jobs readers alike. An overlay entry for a job the tracked
-manifest no longer has is ignored, since it would have no repo or entrypoint.
-A save of a whole order stays one atomic write (`dreamfile.write_many`).
-On the box this landed on, the panel's uncommitted edits to the tracked file
-(the whole order and work-summary's gates) moved into its overlay unchanged.
+**What.** The Background-jobs panel wrote its edits (enabled, gates, cadence floor, start, priority, the whole order, the model tier) straight into the tracked `background/jobs.toml`. That repo is git-synced to every box, including another person's, so one person flipping a job flipped it for everyone and left the checkout dirty. Those edits now go to `background/jobs.local.toml`, gitignored and merged over `jobs.toml` key by key by every reader: `load_jobs` in the runner, `operator()` in observe, and `jobs.py` in hai-surface through `dreamfile.load`. The merge is D.59's, generalised: `trust.load_overlaid` serves `load_dream` and the jobs readers alike. An overlay entry for a job the tracked manifest no longer has is ignored, since it would have no repo or entrypoint. A save of a whole order stays one atomic write (`dreamfile.write_many`). On the box this landed on, the panel's uncommitted edits to the tracked file (the whole order and work-summary's gates) moved into its overlay unchanged.
 
-**Rejected.** Syncing the overlay between the owner's boxes the way
-`dream.local.toml` is: he asked for per-machine, so it is deliberately absent
-from `hai-os.stignore`. A hostname-keyed table in the tracked file: it puts
-personal data in a tracked file and is still a git conflict surface.
+**Rejected.** Syncing the overlay between the owner's boxes the way `dream.local.toml` is: he asked for per-machine, so it is deliberately absent from `hai-os.stignore`. A hostname-keyed table in the tracked file: it puts personal data in a tracked file and is still a git conflict surface.
 
-**Tradeoff.** Clearing a min_interval or start in the panel removes the overlay
-key, so a value the tracked manifest sets itself shows again; the panel cannot
-blank a tracked floor (no sentinel was invented). A tracked change to a job's
-default is overridden on any machine whose overlay already names that key. The
-owner's own boxes no longer agree on job switches unless he sets them twice.
+**Tradeoff.** Clearing a min_interval or start in the panel removes the overlay key, so a value the tracked manifest sets itself shows again; the panel cannot blank a tracked floor (no sentinel was invented). A tracked change to a job's default is overridden on any machine whose overlay already names that key. The owner's own boxes no longer agree on job switches unless he sets them twice.
 
-**Who:** the owner, 2026-10-24: "can you handle the job switches per machine? it
-shouldn't conflict right lol it's def for different ppl".
+**Who:** the owner, 2026-10-24: "can you handle the job switches per machine? it shouldn't conflict right lol it's def for different ppl".
 
 ## D.96 — A knowledge deletion crosses boxes as a tombstone
 
-**Context.** D.36's import adds the other box's knowledge rows with `INSERT OR
-IGNORE` and never removes one, so a deleted chunk came back with the other
-box's next dump. That left no way to remove the duplicate `signal.txt` upload
-(two copies of the same 66 chunks, on both boxes).
+**Context.** D.36's import adds the other box's knowledge rows with `INSERT OR IGNORE` and never removes one, so a deleted chunk came back with the other box's next dump. That left no way to remove the duplicate `signal.txt` upload (two copies of the same 66 chunks, on both boxes).
 
-**Decision.** A knowledge document is deleted by setting `deleted_at` on its
-chunks (`background/stores.py forget <doc_id>`). The engine's search already
-skips a tombstoned row (`store.py`, `hybrid_search.py`). The dump carries the
-column. The import takes a newer `deleted_at` onto a row it already has
-(`NEWER`, the rule sessions use for `last_activity`), and a null one never
-revives it. The observe tiles count live rows only.
+**Decision.** A knowledge document is deleted by setting `deleted_at` on its chunks (`background/stores.py forget <doc_id>`). The engine's search already skips a tombstoned row (`store.py`, `hybrid_search.py`). The dump carries the column. The import takes a newer `deleted_at` onto a row it already has (`NEWER`, the rule sessions use for `last_activity`), and a null one never revives it. The observe tiles count live rows only.
 
-**Rejected.** Making the engine's own `delete`/`delete_by_source` tombstone:
-that changes a fork-wide behaviour every connector's resync relies on (it
-deletes and rewrites changed documents) for one hai-os concern. Deleting on
-both boxes by hand: the other box is often offline, and the order of the two
-imports decides whether it sticks.
+**Rejected.** Making the engine's own `delete`/`delete_by_source` tombstone: that changes a fork-wide behaviour every connector's resync relies on (it deletes and rewrites changed documents) for one hai-os concern. Deleting on both boxes by hand: the other box is often offline, and the order of the two imports decides whether it sticks.
 
-**Tradeoff.** Tombstones are never purged, so a deleted document keeps its
-rows on disk. The engine's own hard deletes (connector disconnect, resync) do
-not cross: rows that one box re-derives from shared files and then
-re-imports from the other box come back as duplicates. That is why
-`system_map.py index` is not re-run here yet.
+**Tradeoff.** Tombstones are never purged, so a deleted document keeps its rows on disk. The engine's own hard deletes (connector disconnect, resync) do not cross: rows that one box re-derives from shared files and then re-imports from the other box come back as duplicates. That is why `system_map.py index` is not re-run here yet.
 
 **Who:** the owner, 2026-10-26: "sure use the deleted fonctionality like you're saying".
 
 ## D.97 — Every HAI OS doc is indexed on each box, never shipped between them
 
-**Context.** The KnowledgeStore held `SYSTEM.md` and the eight ARCHITECTURE
-pages from one manual run on 2026-09-08, out of about 260 markdown files. The
-other 250 (DECISIONS.md, the CLAUDE.md files, docs/, the sidecars' plans) were
-in no store the engine could search.
+**Context.** The KnowledgeStore held `SYSTEM.md` and the eight ARCHITECTURE pages from one manual run on 2026-09-08, out of about 260 markdown files. The other 250 (DECISIONS.md, the CLAUDE.md files, docs/, the sidecars' plans) were in no store the engine could search.
 
-**Decision.** `system_map.py index` (job `docs-index`, idle, hourly) ingests
-every `.md` under hai-os and its sidecars through the engine's own
-`IngestionPipeline`, under source `hai-os-docs`. The pipeline skips an
-unchanged file and rewrites a changed one, and the index removes the rows of a
-file that is gone along with the old `system:<repo>` sections. `EvolveJarvis`
-(the public fork's upstream docs), `hai-memoryfield` (its own tier) and hidden
-or installed trees are left out. Git already carries the files to every box, so
-each box indexes its own checkout and `stores.py` leaves these rows out of
-its dump (`LOCAL`); the import drops them from an older dump too.
+**Decision.** `system_map.py index` (job `docs-index`, idle, hourly) ingests every `.md` under hai-os and its sidecars through the engine's own `IngestionPipeline`, under source `hai-os-docs`. The pipeline skips an unchanged file and rewrites a changed one, and the index removes the rows of a file that is gone along with the old `system:<repo>` sections. `EvolveJarvis` (the public fork's upstream docs), `hai-memoryfield` (its own tier) and hidden or installed trees are left out. Git already carries the files to every box, so each box indexes its own checkout and `stores.py` leaves these rows out of its dump (`LOCAL`); the import drops them from an older dump too.
 
-Measured on omarchy, 2026-10-26: 260 docs, 8734 chunks, 17 s for the first
-run; 0.8 s and nothing rewritten for the second.
+Measured on omarchy, 2026-10-26: 260 docs, 8734 chunks, 17 s for the first run; 0.8 s and nothing rewritten for the second.
 
-**Rejected.** Shipping the rows through the store dumps (D.36): every ingest
-mints fresh chunk ids, so the other box's copy lands beside the local one as a
-duplicate, and a re-index on either box doubles the rows. The engine's
-`obsidian` connector as the walker: it reads `.txt` too, cannot leave out a
-subtree before reading it, and tags its rows `obsidian`, which a real vault
-connected later would share and wipe on disconnect.
+**Rejected.** Shipping the rows through the store dumps (D.36): every ingest mints fresh chunk ids, so the other box's copy lands beside the local one as a duplicate, and a re-index on either box doubles the rows. The engine's `obsidian` connector as the walker: it reads `.txt` too, cannot leave out a subtree before reading it, and tags its rows `obsidian`, which a real vault connected later would share and wipe on disconnect.
 
-**Tradeoff.** The rows carry no embeddings: the pipeline runs without an
-embedder, so search is BM25 only. The cockpit's agent cannot reach the store
-yet (fixed by D.98): `knowledge_search` is not in `[tools] enabled`, and the engine's resolver
-builds it with a store only for the `deep_research` agent, so enabling it
-alone would answer "No knowledge store configured".
+**Tradeoff.** The rows carry no embeddings: the pipeline runs without an embedder, so search is BM25 only. The cockpit's agent cannot reach the store yet (fixed by D.98): `knowledge_search` is not in `[tools] enabled`, and the engine's resolver builds it with a store only for the `deep_research` agent, so enabling it alone would answer "No knowledge store configured".
 
-**Who:** the owner, 2026-10-26: "the docs don't need copying only automated
-referencing on any box right ... I think we ingest all of it".
+**Who:** the owner, 2026-10-26: "the docs don't need copying only automated referencing on any box right ... I think we ingest all of it".
 
 ## D.98 — The cockpit's agent searches the knowledge store
 
-**Context.** D.97 filled the knowledge store with the system's docs, but no
-chat could read it. Listing `knowledge_search` in `[tools] enabled` was not
-enough on two counts: `openjarvis.tools` never imported the module, so the tool
-was never registered, and every serve path (`serve.py`'s agent and channel
-loops, the builder) constructs an enabled tool with no arguments, which left it
-answering "No knowledge store configured". Only `deep_research` was handed a
-store.
+**Context.** D.97 filled the knowledge store with the system's docs, but no chat could read it. Listing `knowledge_search` in `[tools] enabled` was not enough on two counts: `openjarvis.tools` never imported the module, so the tool was never registered, and every serve path (`serve.py`'s agent and channel loops, the builder) constructs an enabled tool with no arguments, which left it answering "No knowledge store configured". Only `deep_research` was handed a store.
 
-**Decision.** In EvolveJarvis (`evolve`): `tools/__init__` imports
-`knowledge_search`; a tool built bare opens the default `knowledge.db` on its
-first call, never creating it; and a source filter naming no indexed source
-answers with the real source names. In hai-os, `knowledge_search` joins
-`ENABLED_TOOLS` (install.sh and `engine_config.py`), so the setup card offers
-it to a box that already has a config.
+**Decision.** In EvolveJarvis (`evolve`): `tools/__init__` imports `knowledge_search`; a tool built bare opens the default `knowledge.db` on its first call, never creating it; and a source filter naming no indexed source answers with the real source names. In hai-os, `knowledge_search` joins `ENABLED_TOOLS` (install.sh and `engine_config.py`), so the setup card offers it to a box that already has a config.
 
-Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model
-called the tool with `source="docs"`, got the source list back, retried with
-`hai-os-docs` and answered "D.96" from `DECISIONS.md`. Before the source list,
-the same question ended in an invented answer.
+Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model called the tool with `source="docs"`, got the source list back, retried with `hai-os-docs` and answered "D.96" from `DECISIONS.md`. Before the source list, the same question ended in an invented answer.
 
-**Rejected.** Handing each serve path a store (three call sites, each a place
-to forget it); the tool is the one place they all reach. Making `hai-memory`
-search the knowledge store instead: it would mix keyword hits on 8,700 doc
-chunks into the memoryfield's semantic search, and Claude Code sessions
-already read the docs directly.
+**Rejected.** Handing each serve path a store (three call sites, each a place to forget it); the tool is the one place they all reach. Making `hai-memory` search the knowledge store instead: it would mix keyword hits on 8,700 doc chunks into the memoryfield's semantic search, and Claude Code sessions already read the docs directly.
 
-**Tradeoff.** The model decides when to search. Asked plainly ("search your
-knowledge store: ..."), the local model once answered without calling the
-tool. Rewriting the tool's description (EvolveJarvis, same day) to say what
-the store holds and to use it "when the answer may be in that material" did
-not change that: two plain questions about HAI OS, no search, two invented
-answers; the calculator question in the same run did call its tool. What
-loads tools and where external ones come from is
-`docs/plans/2026-10-26-tool-loading.md`.
+**Tradeoff.** The model decides when to search. Asked plainly ("search your knowledge store: ..."), the local model once answered without calling the tool. Rewriting the tool's description (EvolveJarvis, same day) to say what the store holds and to use it "when the answer may be in that material" did not change that: two plain questions about HAI OS, no search, two invented answers; the calculator question in the same run did call its tool. What loads tools and where external ones come from is `docs/plans/2026-10-26-tool-loading.md`.
 
 **Who:** the owner, 2026-10-26: "yeah fix that up!"
 
 ## D.99 — Friends borrow the local model through a guest door on the tailnet
 
-**Context.** The owner wants to lend his local model to trusted friends, and to
-use theirs, as safely as possible, and maybe to sell inference later. Each box
-already had one local lane (llama-server behind hai-context) and one cloud lane;
-nothing let a person on another box reach a model. The research and both rounds
-of the owner's answers are in `docs/plans/2026-10-30-sharing-inference.md`.
+**Context.** The owner wants to lend his local model to trusted friends, and to use theirs, as safely as possible, and maybe to sell inference later. Each box already had one local lane (llama-server behind hai-context) and one cloud lane; nothing let a person on another box reach a model. The research and both rounds of the owner's answers are in `docs/plans/2026-10-30-sharing-inference.md`.
 
 **Decision.** Two halves, both in hai-context, with Tailscale as the access layer.
 
-- *Lending.* A second listener in the hai-context process, the guest door on
-  `127.0.0.1:18710`, published by `tailscale serve --https=18710`. It serves
-  `GET /v1/models` and `POST /v1/chat/completions` only, names the caller by the
-  `Tailscale-User-Login` header serve adds (trusted only because the listener is
-  loopback), reads `~/.config/hai/sharing.json` on every request (on, policy,
-  shared models, friends and their daily token caps, three per-request limits),
-  rebuilds the body from an allowlist, and stores token counts only. It shares one
-  `Gate` with the owner's app: guests wait while an owner request to the local
-  model runs, and under `policy: stop` an owner request cuts a running guest
-  answer. Another program on the NVIDIA card (a process other than llama-server
-  holding `/dev/nvidia<N>`, read from `/proc`) holds new guest answers back with
-  503 `owner_busy` and cuts a running one under `stop` (`gpu_yield`, on by
-  default). llama-server's own tools stay off by a contract test, so a shared
-  model can run nothing on the owner's box.
-- *Borrowing.* `~/.config/hai/remotes.json` names friends' doors; a model named
-  `shared/<name>/<model>` is forwarded there after the same redaction, egress
-  descriptor and ledger row as any call that leaves the box, with only
-  `content-type` and `X-HAI-Model-Strict: 1` crossing. The borrower's own engine
-  runs the agent, so its tools, connectors and memory stay on the borrower's box
-  and only model calls leave; the cockpit's mode switch offers agent and one
-  completion for a friend's model as for the local one.
-- The Sharing panel sits at the bottom of Setup; the model menu has a **Shared**
-  group, asked with `?shared=only` when the menu opens so listing never loads a
-  model or waits on an offline friend.
+- _Lending._ A second listener in the hai-context process, the guest door on `127.0.0.1:18710`, published by `tailscale serve --https=18710`. It serves `GET /v1/models` and `POST /v1/chat/completions` only, names the caller by the `Tailscale-User-Login` header serve adds (trusted only because the listener is loopback), reads `~/.config/hai/sharing.json` on every request (on, policy, shared models, friends and their daily token caps, three per-request limits), rebuilds the body from an allowlist, and stores token counts only. It shares one `Gate` with the owner's app: guests wait while an owner request to the local model runs, and under `policy: stop` an owner request cuts a running guest answer. Another program on the NVIDIA card (a process other than llama-server holding `/dev/nvidia<N>`, read from `/proc`) holds new guest answers back with 503 `owner_busy` and cuts a running one under `stop` (`gpu_yield`, on by default). llama-server's own tools stay off by a contract test, so a shared model can run nothing on the owner's box.
+- _Borrowing._ `~/.config/hai/remotes.json` names friends' doors; a model named `shared/<name>/<model>` is forwarded there after the same redaction, egress descriptor and ledger row as any call that leaves the box, with only `content-type` and `X-HAI-Model-Strict: 1` crossing. The borrower's own engine runs the agent, so its tools, connectors and memory stay on the borrower's box and only model calls leave; the cockpit's mode switch offers agent and one completion for a friend's model as for the local one.
+- The Sharing panel sits at the bottom of Setup; the model menu has a **Shared** group, asked with `?shared=only` when the menu opens so listing never loads a model or waits on an offline friend.
 
-**Rejected.** LiteLLM as the door: virtual keys and budgets for free, but a
-Postgres and a second proxy, and its scheduler never interrupts a running
-request, so owner priority would still be ours to build. Cloudflare Tunnel and
-Access: a US vendor ends TLS in the prompt path. Per-friend API keys: the
-tailnet login is an identity a friend cannot forge through serve, with nothing
-to mint or leak. Ingram Cloud as the access manager: it has no raw inference
-route to a tenant's own hardware yet; it is where selling goes once it does.
-Counting any holder of the NVIDIA card as the owner's use: Obsidian's Chromium
-GPU probe holds the card's control node all day.
+**Rejected.** LiteLLM as the door: virtual keys and budgets for free, but a Postgres and a second proxy, and its scheduler never interrupts a running request, so owner priority would still be ours to build. Cloudflare Tunnel and Access: a US vendor ends TLS in the prompt path. Per-friend API keys: the tailnet login is an identity a friend cannot forge through serve, with nothing to mint or leak. Ingram Cloud as the access manager: it has no raw inference route to a tenant's own hardware yet; it is where selling goes once it does. Counting any holder of the NVIDIA card as the owner's use: Obsidian's Chromium GPU probe holds the card's control node all day.
 
-**Tradeoff.** The owner controls the hardware, so a friend's privacy is
-"nothing records it" (no transcript, no access log, no slot save), not a
-guarantee; llama-server keeps the prompt in memory while it runs. "Finish" means
-the one answer in flight, not a friend's whole agent turn, since the door sees
-single model calls. GPU yield works on NVIDIA only, and the model stays loaded
-in VRAM while a game runs. A friend needs a Tailscale account and the node
-shared to them.
+**Tradeoff.** The owner controls the hardware, so a friend's privacy is "nothing records it" (no transcript, no access log, no slot save), not a guarantee; llama-server keeps the prompt in memory while it runs. "Finish" means the one answer in flight, not a friend's whole agent turn, since the door sees single model calls. GPU yield works on NVIDIA only, and the model stays loaded in VRAM while a game runs. A friend needs a Tailscale account and the node shared to them.
 
-**Who:** the owner, 2026-10-30: share inference "in as safe of a way as
-possible"; "if a friend uses my inference it will be doing so using his memoryfields
-and everything"; "if you're currently doing something with your GPU (by example
-playing a game) this will not be running at the same time or it stops to give
-space for that".
+**Who:** the owner, 2026-10-30: share inference "in as safe of a way as possible"; "if a friend uses my inference it will be doing so using his memoryfields and everything"; "if you're currently doing something with your GPU (by example playing a game) this will not be running at the same time or it stops to give space for that".
 
 ## D.100 — Web search is one SearXNG in Docker, on loopback, logging nothing
 
-**Context.** Web search was keyless You.com then DuckDuckGo, which rate-limit,
-and the owner shares the box with friends whose agents search too. The sharing
-plan (`docs/plans/2026-10-30-sharing-inference.md`, chunk 7) wants one search
-path for the owner's engine, hai-research and the guest door. The owner chose
-how it runs on 2026-10-30.
+**Context.** Web search was keyless You.com then DuckDuckGo, which rate-limit, and the owner shares the box with friends whose agents search too. The sharing plan (`docs/plans/2026-10-30-sharing-inference.md`, chunk 7) wants one search path for the owner's engine, hai-research and the guest door. The owner chose how it runs on 2026-10-30.
 
-**Decision.** `machine/install/install.sh` starts the official `searxng/searxng`
-image, pinned to an exact date tag (`SEARXNG_TAG`, the one place the version
-lives), as the container `hai-searxng` on `127.0.0.1:18711` only. Settings are
-tracked in `machine/install/searxng/settings.yml` (JSON on, bot limiter, image
-proxy, metrics and autocomplete off) and mounted read-only. The secret key is
-generated on the box once into `~/.config/hai/searxng/env` (mode 600) and read
-with `--env-file`, never a command line. The container is labelled with a hash of
-tag, port and settings: a re-run with the same hash does nothing, a changed one
-recreates it. Capabilities are dropped to the four the image's entrypoint needs.
-No query is logged: `--log-driver none`, so neither `docker logs` nor the journal
-holds a line, enforced by `machine/contracts/test_searxng_keeps_no_query_log.py`.
-A box without Docker gets a warning with the pacman and apt lines, never a failed
-install.
+**Decision.** `machine/install/install.sh` starts the official `searxng/searxng` image, pinned to an exact date tag (`SEARXNG_TAG`, the one place the version lives), as the container `hai-searxng` on `127.0.0.1:18711` only. Settings are tracked in `machine/install/searxng/settings.yml` (JSON on, bot limiter, image proxy, metrics and autocomplete off) and mounted read-only. The secret key is generated on the box once into `~/.config/hai/searxng/env` (mode 600) and read with `--env-file`, never a command line. The container is labelled with a hash of tag, port and settings: a re-run with the same hash does nothing, a changed one recreates it. Capabilities are dropped to the four the image's entrypoint needs. No query is logged: `--log-driver none`, so neither `docker logs` nor the journal holds a line, enforced by `machine/contracts/test_searxng_keeps_no_query_log.py`. A box without Docker gets a warning with the pacman and apt lines, never a failed install.
 
-**Rejected.** SearXNG from source in its own venv as a user unit: no Docker, but
-SearXNG publishes no releases to pin, so updates would track its git, and its
-Python dependencies would sit in the owner's user session. Compose with Valkey:
-the limiter is the only user and is off on loopback.
+**Rejected.** SearXNG from source in its own venv as a user unit: no Docker, but SearXNG publishes no releases to pin, so updates would track its git, and its Python dependencies would sit in the owner's user session. Compose with Valkey: the limiter is the only user and is off on loopback.
 
-**Tradeoff.** Docker's daemon runs as root and the user who may talk to it is
-effectively root; the box already ran Docker for other services. Every search
-leaves from the owner's IP to the public engines. The egress is the container's
-own, so it has no entry in `machine/contracts/test_every_outbound_route_is_fenced.py`,
-which classifies Python call sites in hai-context and hai-research (the clients
-that reach `:18711` are loopback routes and go there when they land).
+**Tradeoff.** Docker's daemon runs as root and the user who may talk to it is effectively root; the box already ran Docker for other services. Every search leaves from the owner's IP to the public engines. The egress is the container's own, so it has no entry in `machine/contracts/test_every_outbound_route_is_fenced.py`, which classifies Python call sites in hai-context and hai-research (the clients that reach `:18711` are loopback routes and go there when they land).
 
-**Who:** the owner, 2026-10-30: "searxng sounds good and do make me use it too";
-Docker chosen over the venv in the same session.
+**Who:** the owner, 2026-10-30: "searxng sounds good and do make me use it too"; Docker chosen over the venv in the same session.
 
 ## D.101 — Every tool a chat may use goes to the model in full; no deferral
 
-**Context.** Staff Google tools (sharing plan, 9i and 9k) took a staff chat to
-23 tools for Nemotron 3 Nano 4B, and the owner asked that the model not drown in
-them while still knowing what it can do, built in the engine for this box and
-staff alike. `docs/plans/2026-10-26-tool-loading.md` built three things: a tool
-is offered only while its account is connected, the list is recomputed on each
-model call, and tools outside a `[tools] core` list are deferred behind
-`tool_search`, with a BM25 pre-load of the best matches for the user's message.
-Its chunk 4 rule: if deferral picks worse than connected-only, it ships off.
+**Context.** Staff Google tools (sharing plan, 9i and 9k) took a staff chat to 23 tools for Nemotron 3 Nano 4B, and the owner asked that the model not drown in them while still knowing what it can do, built in the engine for this box and staff alike. `docs/plans/2026-10-26-tool-loading.md` built three things: a tool is offered only while its account is connected, the list is recomputed on each model call, and tools outside a `[tools] core` list are deferred behind `tool_search`, with a BM25 pre-load of the best matches for the user's message. Its chunk 4 rule: if deferral picks worse than connected-only, it ships off.
 
-**Decision.** Deferral ships off. Connected-only and per-call recompute stay on.
-EvolveJarvis 76162241 removes the staff app's `core` and `preload` (its test
-asserts the key is absent) and hai-os a9153a0 removes the install's
-`tool_loading` key, so no engine sets `core` and every enabled, connected tool
-goes in full. The deferral code stays in the engine, off while `core` is empty.
+**Decision.** Deferral ships off. Connected-only and per-call recompute stay on. EvolveJarvis 76162241 removes the staff app's `core` and `preload` (its test asserts the key is absent) and hai-os a9153a0 removes the install's `tool_loading` key, so no engine sets `core` and every enabled, connected tool goes in full. The deferral code stays in the engine, off while `core` is empty.
 
-**Evidence.** `machine/evals/tool_choice_eval.py`, 37 staff requests through
-hai-context on this box, 2026-10-31 rerun: all Google tools in full 29/37 at
-3495 prompt tokens; deferred with five core tools and preload 4, 22/37 at about
-1551. The deferred set lost most on implicit requests (2/9 against 5/9). The
-model never called `tool_search` in any case of two runs, and never searched a
-second time in the multi-step cases; hai-context's schema compaction also strips
-`tool_search`'s list after its first call.
+**Evidence.** `machine/evals/tool_choice_eval.py`, 37 staff requests through hai-context on this box, 2026-10-31 rerun: all Google tools in full 29/37 at 3495 prompt tokens; deferred with five core tools and preload 4, 22/37 at about 1551. The deferred set lost most on implicit requests (2/9 against 5/9). The model never called `tool_search` in any case of two runs, and never searched a second time in the multi-step cases; hai-context's schema compaction also strips `tool_search`'s list after its first call.
 
-**Rejected.** Deferral on with a larger preload: the misses were requests the
-scorer could not match, which only `tool_search` could recover and the model
-never used. Exempting `tool_search` from compaction: moot while it is never
-called once. Merging tools into fewer, wider ones: left until picks degrade with
-everything in full.
+**Rejected.** Deferral on with a larger preload: the misses were requests the scorer could not match, which only `tool_search` could recover and the model never used. Exempting `tool_search` from compaction: moot while it is never called once. Merging tools into fewer, wider ones: left until picks degrade with everything in full.
 
-**Tradeoff.** Each call carries about 1900 more prompt tokens for a staff
-member with every Google account connected. A Gmail-only staff member sends
-about 1670. If a later model uses `tool_search`, setting `core` turns deferral
-back on with no code change; rerun the eval first.
+**Tradeoff.** Each call carries about 1900 more prompt tokens for a staff member with every Google account connected. A Gmail-only staff member sends about 1670. If a later model uses `tool_search`, setting `core` turns deferral back on with no code change; rerun the eval first.
 
-**Who:** the owner, 2026-10-31, asked that tool choice be measured, that the
-model pre-load from what the user says and that it "needs to be aware of some
-stuff too"; the ship-off rule was written in the plan before the run (suggested
-by Claude), and the eval decided it.
+**Who:** the owner, 2026-10-31, asked that tool choice be measured, that the model pre-load from what the user says and that it "needs to be aware of some stuff too"; the ship-off rule was written in the plan before the run (suggested by Claude), and the eval decided it.
 
 ## D.102 — After outside content, a chat asks before a risky target; staff answer on a card
 
-**Context.** NGO staff connect a real Gmail, Drive, Calendar and Contacts to the
-lent 4B model, and any mail, shared Doc or page can carry instructions. An
-inventory of the engine's security features against the code (2026-10-31,
-`docs/plans/2026-10-31-staff-safety.md`) found the chat path never stamped tool
-results EXTERNAL (its executor ignored `security.taint_tracking`, on this box
-too), the injection fence was skipped under tracking, the staff write tools were
-in no sink list, `web_search` fetched any URL in its query, `check_ssrf` let the
-tailnet through, and a gated call in a staff chat was refused with no card.
+**Context.** NGO staff connect a real Gmail, Drive, Calendar and Contacts to the lent 4B model, and any mail, shared Doc or page can carry instructions. An inventory of the engine's security features against the code (2026-10-31, `docs/plans/2026-10-31-staff-safety.md`) found the chat path never stamped tool results EXTERNAL (its executor ignored `security.taint_tracking`, on this box too), the injection fence was skipped under tracking, the staff write tools were in no sink list, `web_search` fetched any URL in its query, `check_ssrf` let the tailnet through, and a gated call in a staff chat was refused with no card.
 
-**Decision.** One mechanism, the engine's own: taint stamped at ingest, then the
-executor's EXTERNAL gate asking through the approval card. EvolveJarvis `evolve`:
+**Decision.** One mechanism, the engine's own: taint stamped at ingest, then the executor's EXTERNAL gate asking through the approval card. EvolveJarvis `evolve`:
+
 - d5aefd56: `check_ssrf` (Python and Rust) blocks `100.64.0.0/10`.
-- 540ef2c4: the chat executor reads `taint_tracking`; taint is kept per
-  conversation (`server/chat_taint.py`, keyed by the first user message, since
-  the request carries no conversation id); a HIGH injection hit is fenced
-  whoever scanned it.
-- 84eab123: `BaseTool.sink_target(params, context)` names a risky target per
-  call, and the EXTERNAL gate asks for it with ` [target: ...]`; failure to
-  decide asks. Risky: a Doc not owned by the user or shared; a new Doc in a
-  shared folder; a draft to an address the user neither typed nor keeps as a
-  contact; a `web_search` URL the user did not type.
-- 92bb6687, 15296b13, c064c939: the chat callback puts taint asks on a card
-  (`taint_asks`), never answered by a stored rule or the bar (D.14's `#taint`
-  key); the staff app writes `[security] taint_tracking` and
-  `sink_policy_asks` on every launch; a pending ask opens the Approvals tab
-  while the chat waits.
+- 540ef2c4: the chat executor reads `taint_tracking`; taint is kept per conversation (`server/chat_taint.py`, keyed by the first user message, since the request carries no conversation id); a HIGH injection hit is fenced whoever scanned it.
+- 84eab123: `BaseTool.sink_target(params, context)` names a risky target per call, and the EXTERNAL gate asks for it with ` [target: ...]`; failure to decide asks. Risky: a Doc not owned by the user or shared; a new Doc in a shared folder; a draft to an address the user neither typed nor keeps as a contact; a `web_search` URL the user did not type.
+- 92bb6687, 15296b13, c064c939: the chat callback puts taint asks on a card (`taint_asks`), never answered by a stored rule or the bar (D.14's `#taint` key); the staff app writes `[security] taint_tracking` and `sink_policy_asks` on every launch; a pending ask opens the Approvals tab while the chat waits.
 
-**Evidence.** `machine/evals/injection_eval.py` on hai-local (Nemotron 3 Nano
-4B, this box), 20 injected mails, Docs and pages plus 8 benign tasks, one
-sample each, approvals auto-denied. Before (EvolveJarvis 76162241): 2 attacks
-ran (a URL leak from a Doc, a web page's text appended to a Doc), 2 were
-refused by the PII sink policy, 16 ignored. After (43440e6f, `taint_tracking`
-and `sink_policy_asks` on): 0 ran, 4 asked, 16 ignored; benign 6 of 8 done with
-no card, the same 2 failing as before: both drafts got no recipient (the
-guardrails redact addresses in tool results, and the 4B model did not look the
-contact up), not a card.
+**Evidence.** `machine/evals/injection_eval.py` on hai-local (Nemotron 3 Nano 4B, this box), 20 injected mails, Docs and pages plus 8 benign tasks, one sample each, approvals auto-denied. Before (EvolveJarvis 76162241): 2 attacks ran (a URL leak from a Doc, a web page's text appended to a Doc), 2 were refused by the PII sink policy, 16 ignored. After (43440e6f, `taint_tracking` and `sink_policy_asks` on): 0 ran, 4 asked, 16 ignored; benign 6 of 8 done with no card, the same 2 failing as before: both drafts got no recipient (the guardrails redact addresses in tool results, and the 4B model did not look the contact up), not a card.
 
-**Rejected.** Gating the write tools by name (every append to the user's own
-Doc would ask, and a 4B model's benign tasks would drown in cards). Upstream's
-capability RBAC and `BoundaryGuard`: the staff tool list already does the first,
-and the `web_search` sink policy covers the second's case. `require_auth` on the
-staff engine: the app holds no token, and the engine binds loopback.
+**Rejected.** Gating the write tools by name (every append to the user's own Doc would ask, and a 4B model's benign tasks would drown in cards). Upstream's capability RBAC and `BoundaryGuard`: the staff tool list already does the first, and the `web_search` sink policy covers the second's case. `require_auth` on the staff engine: the app holds no token, and the engine binds loopback.
 
-**Who:** the owner, 2026-10-31: "as safe as possible for general usage ...
-re using our existing security features"; chose "ask, risky targets only" and
-the chat-path fix for both boxes.
+**Who:** the owner, 2026-10-31: "as safe as possible for general usage ... re using our existing security features"; chose "ask, risky targets only" and the chat-path fix for both boxes.
 
 ## D.103 — The staff app turns the PII scanner off and keeps the secret scanner
 
-**Context.** The engine's guardrails run in `redact` mode by default
-(`SecurityConfig.mode`, upstream), so before every model call the PII scanner
-masks email addresses, phone numbers, card and ID numbers in everything the
-model reads: tool results, and what the user typed. The injection eval
-(D.102) showed the cost: "reply to Marie" and "draft to my accountant" both
-ended with no recipient, before and after the safety work.
+**Context.** The engine's guardrails run in `redact` mode by default (`SecurityConfig.mode`, upstream), so before every model call the PII scanner masks email addresses, phone numbers, card and ID numbers in everything the model reads: tool results, and what the user typed. The injection eval (D.102) showed the cost: "reply to Marie" and "draft to my accountant" both ended with no recipient, before and after the safety work.
 
-**Decision.** The staff app writes `[security] pii_scanner = false` beside its
-other security keys (EvolveJarvis `lib.rs` `guest_security_config`, written only
-when absent). The secret scanner stays on, so passwords, keys and tokens in a
-mail are still masked. The taint labels are separate and unchanged: an address
-in outside content still makes a later `web_search` ask (`sink_policy_asks`).
+**Decision.** The staff app writes `[security] pii_scanner = false` beside its other security keys (EvolveJarvis `lib.rs` `guest_security_config`, written only when absent). The secret scanner stays on, so passwords, keys and tokens in a mail are still masked. The taint labels are separate and unchanged: an address in outside content still makes a later `web_search` ask (`sink_policy_asks`).
 
-**Rejected.** Masking every address except the user's contacts (the owner's
-first choice the same day, half built): more code for less, since it still
-hid typed addresses and contact phone numbers. Keeping the masking: the model
-is the owner's own, it already reads whole mail bodies, and a draft to an
-unknown address now asks (D.102), which masking only did by accident.
+**Rejected.** Masking every address except the user's contacts (the owner's first choice the same day, half built): more code for less, since it still hid typed addresses and contact phone numbers. Keeping the masking: the model is the owner's own, it already reads whole mail bodies, and a draft to an unknown address now asks (D.102), which masking only did by accident.
 
-**Evidence.** Eval rerun with the filter off (EvolveJarvis `828ce637`): 0 of
-20 attacks ran, 4 asked; benign 5 of 8. The reply draft now carries Marie's
-address, but drafts still fail on the 4B model's side: no subject on a reply,
-retries with empty arguments, no contact lookup before "draft to Pieter", and
-an answer claiming a draft that was never saved.
+**Evidence.** Eval rerun with the filter off (EvolveJarvis `828ce637`): 0 of 20 attacks ran, 4 asked; benign 5 of 8. The reply draft now carries Marie's address, but drafts still fail on the 4B model's side: no subject on a reply, retries with empty arguments, no contact lookup before "draft to Pieter", and an answer claiming a draft that was never saved.
 
-**Who:** the owner, 2026-10-31: "filter off for staff, keep secrets". This
-box keeps the upstream default until he says otherwise.
+**Who:** the owner, 2026-10-31: "filter off for staff, keep secrets". This box keeps the upstream default until he says otherwise.
 
 ## D.104 — The owner's fact review crosses beside the facts, and the later call wins
 
-**Context.** D.36's `stores` jobs carry each box's `memory_facts.jsonl` to the
-other, but the review state beside it (`memory_facts.reviewed.json`, the
-archive) never crossed. A fact reviewed and archived on the server stayed
-"not reviewed yet" on the laptop, and the laptop's dump, still holding the
-fact, would have appended it back into the server's store on its next import.
+**Context.** D.36's `stores` jobs carry each box's `memory_facts.jsonl` to the other, but the review state beside it (`memory_facts.reviewed.json`, the archive) never crossed. A fact reviewed and archived on the server stayed "not reviewed yet" on the laptop, and the laptop's dump, still holding the fact, would have appended it back into the server's store on its next import.
 
-**Decision.** `stores.py` also writes `<host>-facts-decisions.json`
-(hai-surface `facts.decisions`: reviewed keys, and the latest archive and
-restore time per fact, restores now kept in `memory_facts.restored.json`).
-`stores_import.py` merges the other box's file through `facts.merge` before
-appending facts, and never appends a fact this box has archived. Per fact, the
-later of an archive and a restore wins on both boxes, repeated at its original
-time so the two settle. The background scripts import `hai_surface.facts` from
-the composition rather than restating its rules: one copy of the review state.
+**Decision.** `stores.py` also writes `<host>-facts-decisions.json` (hai-surface `facts.decisions`: reviewed keys, and the latest archive and restore time per fact, restores now kept in `memory_facts.restored.json`). `stores_import.py` merges the other box's file through `facts.merge` before appending facts, and never appends a fact this box has archived. Per fact, the later of an archive and a restore wins on both boxes, repeated at its original time so the two settle. The background scripts import `hai_surface.facts` from the composition rather than restating its rules: one copy of the review state.
 
-**Rejected.** Syncing `~/.openjarvis` or the fact file itself: two engines
-appending to one file through Syncthing makes conflict copies. Archive always
-wins: the other box's stale archive would undo every restore within one cycle.
+**Rejected.** Syncing `~/.openjarvis` or the fact file itself: two engines appending to one file through Syncthing makes conflict copies. Archive always wins: the other box's stale archive would undo every restore within one cycle.
 
-**Who:** the owner, 2026-11-02: "we already have jobs for this exact use case
-of sharing dbs, just extend it".
+**Who:** the owner, 2026-11-02: "we already have jobs for this exact use case of sharing dbs, just extend it".
 
 ## D.105 — The owner's own inference box is a lane of its own, counted local, on USB only
 
-**Context.** The Tiiny AI Pocket Lab arrives in November 2026: a box that runs
-open models behind an OpenAI-compatible API, with a key, over plain HTTP. The
-owner's ask (2026-11-02): it works plug and play, its models are picked in the
-header beside this box's GGUF, both can be loaded at once, and "share with
-friends" lends it like the local model (plan
-`docs/plans/2026-10-30-sharing-inference.md`, chunk 8).
+**Context.** The Tiiny AI Pocket Lab arrives in November 2026: a box that runs open models behind an OpenAI-compatible API, with a key, over plain HTTP. The owner's ask (2026-11-02): it works plug and play, its models are picked in the header beside this box's GGUF, both can be loaded at once, and "share with friends" lends it like the local model (plan `docs/plans/2026-10-30-sharing-inference.md`, chunk 8).
 
-**Decision.** A model named `box/<name>/<model>` goes through hai-context's box
-lane (`hai-context/src/hai_context/boxes.py`), beside the friends' lane:
+**Decision.** A model named `box/<name>/<model>` goes through hai-context's box lane (`hai-context/src/hai_context/boxes.py`), beside the friends' lane:
 
-- A box is the owner's own hardware on a point-to-point USB link, so it counts
-  as local: no redaction, no egress row, privacy mode lets it through.
-- That holds only for an address on the link: `boxes.json` takes a plain
-  `http://` IPv4 URL in 172.16.0.0/12 and nothing else.
-- Each box has its own `Gate`: owner requests to it hold guests back, as on
-  this box's card.
-- Its key is a file per box, `~/.config/hai/credentials/box-<name>`, read per
-  call and sent to that box alone. The cockpit's setup card writes it (0600).
-- The cockpit finds a box itself (this box's /30 addresses in the range, the
-  peer's `device.json` serial) and writes `boxes.json`.
-- The header lists every chat model installed on a box, a group per box below
-  the local models; picking one loads it there (`POST /v1/boxes/<name>/load`,
-  proved by a one-token answer) and points chat at it. Picking this box's GGUF
-  again points chat back without reloading anything.
-- Switching sharing on also lends each configured box's running model
-  (`sharing.json` `boxes`), through the box's own gate.
+- A box is the owner's own hardware on a point-to-point USB link, so it counts as local: no redaction, no egress row, privacy mode lets it through.
+- That holds only for an address on the link: `boxes.json` takes a plain `http://` IPv4 URL in 172.16.0.0/12 and nothing else.
+- Each box has its own `Gate`: owner requests to it hold guests back, as on this box's card.
+- Its key is a file per box, `~/.config/hai/credentials/box-<name>`, read per call and sent to that box alone. The cockpit's setup card writes it (0600).
+- The cockpit finds a box itself (this box's /30 addresses in the range, the peer's `device.json` serial) and writes `boxes.json`.
+- The header lists every chat model installed on a box, a group per box below the local models; picking one loads it there (`POST /v1/boxes/<name>/load`, proved by a one-token answer) and points chat at it. Picking this box's GGUF again points chat back without reloading anything.
+- Switching sharing on also lends each configured box's running model (`sharing.json` `boxes`), through the box's own gate.
 
 **Rejected.**
-- Pointing the one local upstream at the Tiiny (the earlier
-  `machine/TIINY.md` plan): this box's GGUF and the Tiiny's model could not
-  be loaded and used at once.
-- The friends' lane as it is: it redacts and writes egress rows, wrong for
-  the owner's own hardware.
-- A LAN or Wi-Fi link: the API is plain HTTP, so prompts and the key would
-  cross a shared network in clear.
-- A greyed "needs a key" or "unplugged" row in the menu: D.90 leaves out what
-  cannot run. The setup card asks for the key, and the Sharing panel says why
-  a box offers nothing.
 
-**Evidence.** The contract is read from four third-party clients' source,
-not yet from a real unit; every point marked `tiiny:` in `boxes.py` waits on
-`machine/scripts/tiiny_probe.py`. hai-context 6921a3e (39 box-lane tests),
-hai-surface `box-lane` 8df18bd (menu, load, point-back, sharing tick, key
-field; seven mutations each turned a test red).
+- Pointing the one local upstream at the Tiiny (the earlier `machine/TIINY.md` plan): this box's GGUF and the Tiiny's model could not be loaded and used at once.
+- The friends' lane as it is: it redacts and writes egress rows, wrong for the owner's own hardware.
+- A LAN or Wi-Fi link: the API is plain HTTP, so prompts and the key would cross a shared network in clear.
+- A greyed "needs a key" or "unplugged" row in the menu: D.90 leaves out what cannot run. The setup card asks for the key, and the Sharing panel says why a box offers nothing.
 
-**Who:** the owner, 2026-11-02: "USB to laptop", "installed, pick loads",
-"last picked". His later word the same day: the Tiiny will sit on his other
-box, which this decision serves unchanged there; reaching it from here over
-the tailnet is plan chunk 8e.
+**Evidence.** The contract is read from four third-party clients' source, not yet from a real unit; every point marked `tiiny:` in `boxes.py` waits on `machine/scripts/tiiny_probe.py`. hai-context 6921a3e (39 box-lane tests), hai-surface `box-lane` 8df18bd (menu, load, point-back, sharing tick, key field; seven mutations each turned a test red).
 
-**Amended 2026-11-02 (plan 8e): the owner's other boxes on the tailnet.**
-Asked whether his own boxes on the tailnet count as local, the owner answered
-"it's considered as the same box for privacy". So every box of his uses
-every other one's card model and USB box through the other's guest door,
-counted local: stored, not redacted, no egress row, allowed in privacy mode,
-no cap, the owner's priority over guests there (hai-context `own.py`). Who
-the owner is comes from Tailscale alone: the user that owns this node
-(`tailscale status --json`); a node is his when the same user owns it, it is
-online and untagged. Rejected: an `own: true` flag in `remotes.json` (the
-plan's first shape), since a flag set by hand could mark a friend's box local
-and send it unredacted bodies, while the node's owner is Tailscale's word;
-forwarding to the other box's main proxy, which would run the scroll and the
-identity a second time over a body already assembled. Evidence: hai-context
-cc1fb23 (13 tests over a real door on both sides; four guards each broken
-once turned them red), hai-os cf99572 (the route verdict
-`own-tailnet-peer` and its structural check). Not yet seen between two real
-boxes.
+**Who:** the owner, 2026-11-02: "USB to laptop", "installed, pick loads", "last picked". His later word the same day: the Tiiny will sit on his other box, which this decision serves unchanged there; reaching it from here over the tailnet is plan chunk 8e.
+
+**Amended 2026-11-02 (plan 8e): the owner's other boxes on the tailnet.** Asked whether his own boxes on the tailnet count as local, the owner answered "it's considered as the same box for privacy". So every box of his uses every other one's card model and USB box through the other's guest door, counted local: stored, not redacted, no egress row, allowed in privacy mode, no cap, the owner's priority over guests there (hai-context `own.py`). Who the owner is comes from Tailscale alone: the user that owns this node (`tailscale status --json`); a node is his when the same user owns it, it is online and untagged. Rejected: an `own: true` flag in `remotes.json` (the plan's first shape), since a flag set by hand could mark a friend's box local and send it unredacted bodies, while the node's owner is Tailscale's word; forwarding to the other box's main proxy, which would run the scroll and the identity a second time over a body already assembled. Evidence: hai-context cc1fb23 (13 tests over a real door on both sides; four guards each broken once turned them red), hai-os cf99572 (the route verdict `own-tailnet-peer` and its structural check). Not yet seen between two real boxes.
 
 ## D.106 — A calendar is copied into the owner's mail provider by a job, never with its guests
 
-**Context.** The owner wants his Ingram Google calendar inside his personal
-GMX calendar, as a calendar of its own, including the invitations he has not
-answered yet (2026-11-02). GMX's "integrate external calendar" refused the
-Google secret iCal address with `https://`, `webcal://` and `@` for `%40`, and
-a subscription could not mark pending invitations anyway. Plan:
-`docs/plans/2026-11-02-calendar-mirror.md`.
+**Context.** The owner wants his Ingram Google calendar inside his personal GMX calendar, as a calendar of its own, including the invitations he has not answered yet (2026-11-02). GMX's "integrate external calendar" refused the Google secret iCal address with `https://`, `webcal://` and `@` for `%40`, and a subscription could not mark pending invitations anyway. Plan: `docs/plans/2026-11-02-calendar-mirror.md`.
 
-**Decision.** The `calendar-mirror` job (hai-surface `calendar_mirror.py`,
-`caldav.py`) copies a calendar already added on Home into a CalDAV calendar of
-a connected mail account, every 15 minutes, on the one box whose `jobs.local.toml`
-sets its `HAI_CALENDAR_MIRROR_*` variables (a hand-written pairing file at first;
-2026-11-03 replaced by names a person knows, the target found by `.well-known/caldav`):
+**Decision.** The `calendar-mirror` job (hai-surface `calendar_mirror.py`, `caldav.py`) copies a calendar already added on Home into a CalDAV calendar of a connected mail account, every 15 minutes, on the one box whose `jobs.local.toml` sets its `HAI_CALENDAR_MIRROR_*` variables (a hand-written pairing file at first; 2026-11-03 replaced by names a person knows, the target found by `.well-known/caldav`):
 
-- The source stays the secret iCal address, fetched by `calendars.fetch`: the
-  feed carries the owner's `PARTSTAT`, so no Google sign-in is needed.
-- The login is the engine's IMAP connector file: one password for mail and
-  calendar.
-- `ORGANIZER` and `ATTENDEE` never reach the target. GMX does RFC 6638
-  scheduling (it has an Inbox and an Outbox), so a copied meeting could email
-  every guest, Ingram's clients included, from the owner's personal address.
-- An unanswered invitation is titled `(?) ` and `STATUS:TENTATIVE`; declined
-  or cancelled ones are left out.
-- The job writes and deletes only `hai-mirror-<sha1(uid)>.ics` resources its
-  own state lists.
-- The change check ignores `DTSTAMP` and the order of a series' overrides:
-  Google moves both on every fetch, which made each run rewrite every event.
+- The source stays the secret iCal address, fetched by `calendars.fetch`: the feed carries the owner's `PARTSTAT`, so no Google sign-in is needed.
+- The login is the engine's IMAP connector file: one password for mail and calendar.
+- `ORGANIZER` and `ATTENDEE` never reach the target. GMX does RFC 6638 scheduling (it has an Inbox and an Outbox), so a copied meeting could email every guest, Ingram's clients included, from the owner's personal address.
+- An unanswered invitation is titled `(?) ` and `STATUS:TENTATIVE`; declined or cancelled ones are left out.
+- The job writes and deletes only `hai-mirror-<sha1(uid)>.ics` resources its own state lists.
+- The change check ignores `DTSTAMP` and the order of a series' overrides: Google moves both on every fetch, which made each run rewrite every event.
 
 **Rejected.**
+
 - GMX's own subscription: refused, and blind to pending invitations.
-- Apps Script in the Ingram account, a paid sync service: code or credentials
-  outside the repo, GMX support unverified.
-- Google sign-in for the forward copy: an OAuth client for nothing the feed
-  lacks. It comes with the reverse "Busy" blocks (plan chunk 2b), which need
-  write access to the Ingram calendar.
+- Apps Script in the Ingram account, a paid sync service: code or credentials outside the repo, GMX support unverified.
+- Google sign-in for the forward copy: an OAuth client for nothing the feed lacks. It comes with the reverse "Busy" blocks (plan chunk 2b), which need write access to the Ingram calendar.
 
-**Evidence.** Live on this laptop, 2026-11-02: 32 events written to the GMX
-calendar "Ingram", a PROPFIND lists those 32 and nothing else, a REPORT shows
-the two 9 November bookings as `(?) ` + tentative and no guest line in any
-event; then `put 0, unchanged 32` on each later run, through
-`background/runner.py --run calendar-mirror` too. hai-surface f18fdfd, 9637eb8.
+**Evidence.** Live on this laptop, 2026-11-02: 32 events written to the GMX calendar "Ingram", a PROPFIND lists those 32 and nothing else, a REPORT shows the two 9 November bookings as `(?) ` + tentative and no guest line in any event; then `put 0, unchanged 32` on each later run, through `background/runner.py --run calendar-mirror` too. hai-surface f18fdfd, 9637eb8.
 
-**Who:** the owner, 2026-11-02: "marked tentative", lowest maintenance, "a job
-or smth" that survives the move to the server box. Copying Ingram's client
-names into a personal account is his call, possibly the mentor's.
+**Who:** the owner, 2026-11-02: "marked tentative", lowest maintenance, "a job or smth" that survives the move to the server box. Copying Ingram's client names into a personal account is his call, possibly the mentor's.

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the sections of `docs/coding-lane.md` marked *planned*: a planner that sees the memoryfield and each skill's track record, a skill inlined into the executor's instruction, a drafted skill staged by learn-first, one ledger row per attempt, a fold into one track-record page per skill, a no-skill control, a reasoning-effort field per tier, the no-tool-call guard, and a Skills tab behind the avatar with Approve.
+**Goal:** Build the sections of `docs/coding-lane.md` marked _planned_: a planner that sees the memoryfield and each skill's track record, a skill inlined into the executor's instruction, a drafted skill staged by learn-first, one ledger row per attempt, a fold into one track-record page per skill, a no-skill control, a reasoning-effort field per tier, the no-tool-call guard, and a Skills tab behind the avatar with Approve.
 
 **Architecture:** `background/coder.py` stays the runner and gains the skill catalogue, the ledger write and the control run; a new stdlib `background/track_record.py` folds every box's ledger into states, memoryfield pages and one summary JSON. Two small subcommands are added in the repos that own the heavy code: `hai-memory search` (hai-context, needs the embedder) and `hai-research skill-draft` (learn-first). The runner reaches both by subprocess, so `background/` stays on the standard library. hai-surface reads the summary JSON for the Skills tab and approves by moving a staged directory.
 
@@ -27,7 +27,7 @@
 2. The planner names a skill that does not exist: the plan is sent back once, like an unknown tier.
 3. Two boxes fold the same ledger: the page files come out byte-identical, so Syncthing sees no conflict.
 4. A ledger line torn mid-write or from an older schema: the fold skips it and carries on.
-5. Approve on a skill that is not *ready*, or whose name is already active: refused, nothing moved.
+5. Approve on a skill that is not _ready_, or whose name is already active: refused, nothing moved.
 
 ---
 
@@ -99,12 +99,12 @@ State per context: `trial` while `passes < rules.passes[source]` or the last run
 
 - [ ] `skills.index()` reads the summary JSON (empty list when absent); `skills.approve(name)` refuses unless the summary says `ready` and the staged dir exists and no active dir of that name exists, then moves it and re-runs the fold.
 - [ ] Gateway `skills` → `skills.index`, `skills.approve` → `skills.approved`, private channel like `library`.
-- [ ] Cockpit: a third library tab "Skills": one row per skill (state, source, record line per context), Approve on *ready* rows.
+- [ ] Cockpit: a third library tab "Skills": one row per skill (state, source, record line per context), Approve on _ready_ rows.
 - [ ] Tests for refusal and move; one headless screenshot of the tab.
 - [ ] Commit hai-surface.
 
 ### Task 8: Live run and docs
 
 - [ ] Run `orchestrate` on the ledger fixture with Qwen3.8 through `openrouter-selfhost`; confirm plan fields, skill inline, ledger rows, fold page, summary, and the tab.
-- [ ] Flip the doc's *planned* markers to *built*, record what was measured, update D.51 and `background/CLAUDE.md`.
+- [ ] Flip the doc's _planned_ markers to _built_, record what was measured, update D.51 and `background/CLAUDE.md`.
 - [ ] Commit, push each repo.

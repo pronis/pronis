@@ -1,99 +1,45 @@
 # machine/sync — keeping the two boxes level
 
-Syncthing used to carry the `.git` directories between the boxes. That is what
-made a ref arrive before its objects, what let an index be swapped out from
-under a running command, and what put `.sync-conflict` files inside `.git`.
-Git is the right transport for git. This directory is what replaces it, and
-Syncthing keeps only the per-box state that has no history.
+Syncthing used to carry the `.git` directories between the boxes. That is what made a ref arrive before its objects, what let an index be swapped out from under a running command, and what put `.sync-conflict` files inside `.git`. Git is the right transport for git. This directory is what replaces it, and Syncthing keeps only the per-box state that has no history.
 
 ## What runs
 
-`git_sync.py` walks the composition root and every sidecar checkout inside it,
-and on the branch each one already has checked out:
+`git_sync.py` walks the composition root and every sidecar checkout inside it, and on the branch each one already has checked out:
 
 1. fetches from the `forgejo` remote;
-2. fast-forwards to the remote, unless a git operation is in progress or an
-   incoming commit touches a file with an uncommitted edit here;
-3. merges the remote in when both sides committed, but only when
-   `git merge-tree` shows the merge applies cleanly;
+2. fast-forwards to the remote, unless a git operation is in progress or an incoming commit touches a file with an uncommitted edit here;
+3. merges the remote in when both sides committed, but only when `git merge-tree` shows the merge applies cleanly;
 4. pushes commits that exist here and not there.
 
-Before that, it clones each repository in `CLONED` that has no directory
-beside the composition root yet, from the same server as hai-os. Today that is
-`hai-memoryfield`: the shared learned pages (DECISIONS D.52) and the owner's
-Claude Code skills as a plugin marketplace (D.56). A box set up before the
-repository existed gains it on the next tick rather than by hand.
-It clones only into a path that does not exist, and a server without the
-repository is a quiet report line rather than a notice.
+Before that, it clones each repository in `CLONED` that has no directory beside the composition root yet, from the same server as hai-os. Today that is `hai-memoryfield`: the shared learned pages (DECISIONS D.52) and the owner's Claude Code skills as a plugin marketplace (D.56). A box set up before the repository existed gains it on the next tick rather than by hand. It clones only into a path that does not exist, and a server without the repository is a quiet report line rather than a notice.
 
-It never resolves a conflict, rebases, resets, stashes, or forces a push. A
-conflict is the only case that needs a person: an incoming commit that touches
-a file edited here, or a divergence whose merge would not apply cleanly. The
-repository is left exactly as it was and a critical notice goes out at once.
-A clean merge of a divergence sends one low-urgency notice, so you know your
-boxes had diverged. Conditions that usually clear by themselves (the server
-asleep, a rejected push, a failed fetch, an index another process holds) are
-notified only if they last more than an hour, then every few hours while they
-persist (DECISIONS D.86).
+It never resolves a conflict, rebases, resets, stashes, or forces a push. A conflict is the only case that needs a person: an incoming commit that touches a file edited here, or a divergence whose merge would not apply cleanly. The repository is left exactly as it was and a critical notice goes out at once. A clean merge of a divergence sends one low-urgency notice, so you know your boxes had diverged. Conditions that usually clear by themselves (the server asleep, a rejected push, a failed fetch, an index another process holds) are notified only if they last more than an hour, then every few hours while they persist (DECISIONS D.86).
 
-The merge is a merge commit rather than a rebase, so local commits keep the
-hashes that commit messages and notes may already cite.
+The merge is a merge commit rather than a rebase, so local commits keep the hashes that commit messages and notes may already cite.
 
-Two details worth knowing before changing it. It only ever touches the current
-branch, because `EvolveJarvis` keeps `main` tracking the OpenJarvis upstream
-while the box works on `evolve`, and a sync that assumed `main` would fight
-that. And it probes the server once before the loop and exits when nothing
-answers: the server is a laptop that sleeps, and without the probe nine fetches
-each wait out their own timeout while the next tick queues up behind them.
+Two details worth knowing before changing it. It only ever touches the current branch, because `EvolveJarvis` keeps `main` tracking the OpenJarvis upstream while the box works on `evolve`, and a sync that assumed `main` would fight that. And it probes the server once before the loop and exits when nothing answers: the server is a laptop that sleeps, and without the probe nine fetches each wait out their own timeout while the next tick queues up behind them.
 
-A pass and `machine/install/install.sh` never fetch at the same time. Two
-fetches into one checkout fail with `cannot lock ref`, so both take
-`.git/hai-git-sync.lock` in the composition root. A pass that finds the lock
-held skips its tick and catches up on the next one. The installer waits up
-to five minutes for a running pass, then holds the lock for its repositories
-step only.
+A pass and `machine/install/install.sh` never fetch at the same time. Two fetches into one checkout fail with `cannot lock ref`, so both take `.git/hai-git-sync.lock` in the composition root. A pass that finds the lock held skips its tick and catches up on the next one. The installer waits up to five minutes for a running pass, then holds the lock for its repositories step only.
 
 ## Restarting what changed
 
-A pull only changes files. A running service keeps executing the code it
-started with. So after the pulls, every tick restarts each running unit whose
-code changed after the unit started. The same happens when the server is
-asleep, because a local commit makes a unit just as stale as a pull does.
-`install.sh` runs the same step with `--restart-only`.
+A pull only changes files. A running service keeps executing the code it started with. So after the pulls, every tick restarts each running unit whose code changed after the unit started. The same happens when the server is asleep, because a local commit makes a unit just as stale as a pull does. `install.sh` runs the same step with `--restart-only`.
 
-The check is stateless. `systemctl` gives the time the unit last became active,
-and the reflog gives what was checked out at that moment (`HEAD@{@<time>}`). A
-diff from there to `HEAD`, limited to the paths the unit executes, answers the
-question. Those paths are listed in `RUNS` in `git_sync.py`, together with each
-unit's own file under `machine/boot/units/`. Changes to docs and tests never
-count. The window's own checks live in `window/` beside its code, so
-`hai-window` lists its runtime files one by one rather than the folder.
+The check is stateless. `systemctl` gives the time the unit last became active, and the reflog gives what was checked out at that moment (`HEAD@{@<time>}`). A diff from there to `HEAD`, limited to the paths the unit executes, answers the question. Those paths are listed in `RUNS` in `git_sync.py`, together with each unit's own file under `machine/boot/units/`. Changes to docs and tests never count. The window's own checks live in `window/` beside its code, so `hai-window` lists its runtime files one by one rather than the folder.
 
 Five things can hold a restart back:
 
-- A unit that is not running stays stopped. It uses `try-restart`, never
-  `start`.
-- A changed `uv.lock` first runs `uv sync --locked --inexact` in that checkout.
-  If the sync fails, the unit stays on its old code, which is still consistent,
-  and a notice goes out.
-- The engine's compiled Rust extension is rebuilt (`maturin develop --uv
-  --release`) whenever `EvolveJarvis/.venv/.hai-rust-build` does not name the
-  checked-out `rust/` tree, so a box catches up even when the Rust change
-  arrived before this check existed. A failed build blocks the restart the same
-  way.
-- When a coding run (`omp` or `claude`) is live inside the unit's cgroup, the
-  restart waits for a later tick, because restarting would kill that run.
-- When a process in the unit has a playback stream that is not paused, the
-  restart waits for a later tick. The avatar window (`hai-window`) plays the
-  music and the voice itself, so restarting it would cut them off mid-track.
+- A unit that is not running stays stopped. It uses `try-restart`, never `start`.
+- A changed `uv.lock` first runs `uv sync --locked --inexact` in that checkout. If the sync fails, the unit stays on its old code, which is still consistent, and a notice goes out.
+- The engine's compiled Rust extension is rebuilt (`maturin develop --uv --release`) whenever `EvolveJarvis/.venv/.hai-rust-build` does not name the checked-out `rust/` tree, so a box catches up even when the Rust change arrived before this check existed. A failed build blocks the restart the same way.
+- When a coding run (`omp` or `claude`) is live inside the unit's cgroup, the restart waits for a later tick, because restarting would kill that run.
+- When a process in the unit has a playback stream that is not paused, the restart waits for a later tick. The avatar window (`hai-window`) plays the music and the voice itself, so restarting it would cut them off mid-track.
 
 A new unit, or a new path an existing unit runs, needs a line in `RUNS`.
 
 ## Installing it on a box
 
-`machine/install/install.sh` does this for you on any box whose checkouts have a
-`forgejo` remote: step 5 enables the timer, and re-running the script is safe.
-By hand:
+`machine/install/install.sh` does this for you on any box whose checkouts have a `forgejo` remote: step 5 enables the timer, and re-running the script is safe. By hand:
 
 ```sh
 ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.service \
@@ -104,15 +50,9 @@ systemctl --user daemon-reload
 systemctl --user enable --now hai-git-sync.timer
 ```
 
-Every fifteen minutes, on a calendar schedule rather than the
-`OnUnitActiveSec=` the other timers here use — those are started with
-`hai.target` at boot and so have something to anchor to, while this one is
-standalone and would end up with no next elapse at all.
+Every fifteen minutes, on a calendar schedule rather than the `OnUnitActiveSec=` the other timers here use — those are started with `hai.target` at boot and so have something to anchor to, while this one is standalone and would end up with no next elapse at all.
 
-The box needs to be able to authenticate to Forgejo without a person present,
-which means answering the password prompt once, by hand, while someone is there
-to answer it. Nothing has to be cloned — the checkouts already exist, and a
-fetch in one of them prompts just as well:
+The box needs to be able to authenticate to Forgejo without a person present, which means answering the password prompt once, by hand, while someone is there to answer it. Nothing has to be cloned — the checkouts already exist, and a fetch in one of them prompts just as well:
 
 ```sh
 git config --global credential.helper store
@@ -121,12 +61,7 @@ git fetch forgejo
 chmod 600 ~/.git-credentials
 ```
 
-Give your username and an access token — **Settings → Applications** in the web
-interface — rather than your password, and give each box its own token so one
-can be revoked without taking the other down. The token needs write access as
-well as read: step 3 above pushes, and a read-only token fetches perfectly well
-and then fails every push. The helper writes the token in
-plain text, which is what the `chmod` is for.
+Give your username and an access token — **Settings → Applications** in the web interface — rather than your password, and give each box its own token so one can be revoked without taking the other down. The token needs write access as well as read: step 3 above pushes, and a read-only token fetches perfectly well and then fails every push. The helper writes the token in plain text, which is what the `chmod` is for.
 
 ## Checking on it
 
@@ -136,18 +71,11 @@ systemctl --user list-timers hai-git-sync.timer
 journalctl --user -u hai-git-sync.service -n 20
 ```
 
-One line per repository per run. `level at <sha>` is the boring case and the
-one you should see most.
+One line per repository per run. `level at <sha>` is the boring case and the one you should see most.
 
 ## What Syncthing still carries
 
-Syncthing used to carry this whole tree, `.git` included. Two boxes each writing
-their own object store into the same folder is how purged history came back, so
-the tree left Syncthing when the repositories moved to Forgejo. `hai-os.stignore`
-in this directory is the canonical ignore list: git carries the code, Syncthing
-carries the handful of files git does not — the memoryfield and aw-sync's
-ActivityWatch copies (D.93) under `.hai-shared/`,
-`local.env`, and the owner's own `USER.md` / `SOUL.md` / `SEEDING.md`.
+Syncthing used to carry this whole tree, `.git` included. Two boxes each writing their own object store into the same folder is how purged history came back, so the tree left Syncthing when the repositories moved to Forgejo. `hai-os.stignore` in this directory is the canonical ignore list: git carries the code, Syncthing carries the handful of files git does not — the memoryfield and aw-sync's ActivityWatch copies (D.93) under `.hai-shared/`, `local.env`, and the owner's own `USER.md` / `SOUL.md` / `SEEDING.md`.
 
 Syncthing never syncs `.stignore` itself, so each box installs its own copy:
 
@@ -156,15 +84,8 @@ cd ~/Documents/GitHub/hai-os && cp machine/sync/hai-os.stignore .stignore
 syncthing cli config folders hai-os paused set false
 ```
 
-On a box running `hai.target`, `git_sync.py` does the copy itself whenever the
-two differ (`shared_stale`), so a change to the list reaches both boxes.
+On a box running `hai.target`, `git_sync.py` does the copy itself whenever the two differ (`shared_stale`), so a change to the list reaches both boxes.
 
-Both boxes must hold the same copy. A box still running the old ignore list keeps
-offering `.git` to a box that now refuses it, which shows up as a folder that
-never reaches "Up to Date".
+Both boxes must hold the same copy. A box still running the old ignore list keeps offering `.git` to a box that now refuses it, which shows up as a folder that never reaches "Up to Date".
 
-A file that is tracked by git *and* carried by Syncthing gets deleted twice over:
-git removing it on one box (a checkout, an untrack) records a deletion that
-Syncthing then replays on the other. `SOUL.md` was lost that way on 2026-09-18
-and restored from `29810e8^`. Nothing in the ignore list above is tracked by git,
-which is what keeps the two from fighting; keep it that way when adding to it.
+A file that is tracked by git _and_ carried by Syncthing gets deleted twice over: git removing it on one box (a checkout, an untrack) records a deletion that Syncthing then replays on the other. `SOUL.md` was lost that way on 2026-09-18 and restored from `29810e8^`. Nothing in the ignore list above is tracked by git, which is what keeps the two from fighting; keep it that way when adding to it.

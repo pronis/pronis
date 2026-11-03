@@ -26,9 +26,7 @@
 | `hai-research/` | research: cited pages, the LLM-Wiki, skill drafting |
 | `EvolveJarvis/` | the engine fork; nothing describing HAI OS goes in it |
 
-New code or config lands in the repo whose row above names its domain; no row
-fits, or two do, and the owner decides before anything is written. `SYSTEM.md`
-says which process and port each one runs.
+New code or config lands in the repo whose row above names its domain; no row fits, or two do, and the owner decides before anything is written. `SYSTEM.md` says which process and port each one runs.
 
 ## Where a piece of knowledge goes
 

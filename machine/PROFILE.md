@@ -21,7 +21,7 @@ not installed — skipped.
 `$ nvidia-smi` — ok
 
 ```
-Tue Sep  1 20:17:55 2026       
+Tue Sep  1 20:17:55 2026
 +-----------------------------------------------------------------------------------------+
 | NVIDIA-SMI 580.173.02             Driver Version: 580.173.02     CUDA Version: 13.0     |
 +-----------------------------------------+------------------------+----------------------+
@@ -379,9 +379,8 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
 }
 ```
 
-
 | model | score | fit | run_mode | tok/s est. |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | openai/gpt-oss-20b | 90.4 | Good | MoE | 61.3 |
 | cyankiwi/Qwen3.5-122B-A10B-AWQ-4bit | 90.1 | Good | MoE | 120.1 |
 | LiquidAI/LFM2-24B-A2B | 88.5 | Good | MoE | 96.8 |
@@ -641,9 +640,8 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
 }
 ```
 
-
 | model | score | fit | run_mode | tok/s est. |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | LiquidAI/LFM2-8B-A1B | 88.3 | Good | CPU+GPU | 76.6 |
 | ByteDance-Seed/academic-ds-9B | 88.3 | Good | CPU+GPU | 154.0 |
 | cyankiwi/Qwen3-Next-80B-A3B-Thinking-AWQ-4bit | 84.0 | Marginal | CPU+GPU | 143.7 |
@@ -764,7 +762,7 @@ Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspa
 **Estimates, not measurements.** Every tok/s below is llmfit's heuristic — the tool has been judged unreliable for this on this machine, and the CPU-tier row in particular reads implausibly fast. Treat the ranking as a shortlist to test, never as a number to design against; replace a row with a timed run (llama.cpp, real GGUF, real prompt) before anything depends on it.
 
 | Tier | Top candidate |
-|---|---|
+| --- | --- |
 | This box — CPU tier (no GPU offload) | LiquidAI/LFM2-8B-A1B (Good, ~76.6 tok/s) |
 | This box — GPU tier (RTX 4050, 6 GB) | openai/gpt-oss-20b (Good, ~61.3 tok/s) |
 | Tiiny AI Pocket Lab tier — 80GB unified LPDDR5X, 12-core ARM, ~190 TOPS NPU | Qwen/Qwen3.5-27B — Marginal fit, CpuOnly, ~3.19 tok/s (llmfit cpu_only heuristic; the device's ~190 TOPS NPU is not modeled, so this is a floor, not a ceiling) |

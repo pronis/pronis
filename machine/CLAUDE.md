@@ -1,7 +1,6 @@
 # machine
 
-Install, boot and policy for the box. The composition's own rules are in
-`../CLAUDE.md`.
+Install, boot and policy for the box. The composition's own rules are in `../CLAUDE.md`.
 
 ## The engine config
 

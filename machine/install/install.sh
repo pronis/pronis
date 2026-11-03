@@ -186,6 +186,15 @@ else
   note "  sudo pacman -S passt"
   note "  sudo apt install passt"
 fi
+# Every repo's gate runs prettier through npx to keep Markdown prose unwrapped;
+# without Node each gate stops at that line.
+if command -v npx >/dev/null 2>&1; then
+  note "node     present — the gates can check Markdown with prettier"
+else
+  note "WARNING: node is missing; every repo's ./.conductor-check fails at its prettier line"
+  note "  sudo pacman -S nodejs npm"
+  note "  sudo apt install nodejs npm"
+fi
 
 # EvolveJarvis's memory store is a Rust extension (openjarvis_rust) that step 3
 # builds after the sync; without it the engine's document tier never opens.

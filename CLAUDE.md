@@ -1,8 +1,6 @@
 # hai-os
 
-Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git
-repo each) and the `EvolveJarvis` engine fork. Each area's own `CLAUDE.md` loads
-when you read a file there.
+Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git repo each) and the `EvolveJarvis` engine fork. Each area's own `CLAUDE.md` loads when you read a file there.
 
 @machine/alignment/ENGINEERING.md
 

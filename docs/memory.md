@@ -1,25 +1,12 @@
 # Memory
 
-HAI OS remembers things in several places, and each place has a different job:
-what happened in past conversations, pages the agents wrote for themselves,
-text other people wrote, and your own notes. This page says what each one
-holds, which of them ever reaches a prompt, how to look at them, and how to
-correct one when it is wrong.
+HAI OS remembers things in several places, and each place has a different job: what happened in past conversations, pages the agents wrote for themselves, text other people wrote, and your own notes. This page says what each one holds, which of them ever reaches a prompt, how to look at them, and how to correct one when it is wrong.
 
-The memory code lives in `hai-context/src/hai_context/memory/` (the stores the
-engine uses), `memory/memory_policy.py` in this repository (what may become an
-instruction) and `hai-memoryfield/` (the shared pages). The decisions behind it
-are D.9, D.25, D.35, D.52 and D.58 in `DECISIONS.md`.
+The memory code lives in `hai-context/src/hai_context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `hai-memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52 and D.58 in `DECISIONS.md`.
 
 ## The idea in one paragraph
 
-A single memory that holds everything is a memory where a web page, a stranger's
-message and your own decision all look alike, and whatever lands in it can
-steer the machine later. So memory here is split by who wrote it. What you
-decided can become an instruction. What an agent learned becomes a page it can
-look up, never an instruction. What someone else wrote is kept with its source
-and only ever quoted, never loaded whole. And almost nothing is loaded into
-every prompt: the machine looks things up when it needs them.
+A single memory that holds everything is a memory where a web page, a stranger's message and your own decision all look alike, and whatever lands in it can steer the machine later. So memory here is split by who wrote it. What you decided can become an instruction. What an agent learned becomes a page it can look up, never an instruction. What someone else wrote is kept with its source and only ever quoted, never loaded whole. And almost nothing is loaded into every prompt: the machine looks things up when it needs them.
 
 ## What it remembers, and where
 
@@ -32,154 +19,61 @@ every prompt: the machine looks things up when it needs them.
 | **Your vault** | your own notes | your Obsidian vault | when an agent reads a note |
 | **Conversation scroll** | every turn of every conversation, word for word | `hai-context`'s database | the recent turns of the current conversation |
 
-Two more hold proposals waiting for you, not memory: dreaming's review
-directory (see [Dreaming](dreaming.md)) and the research wiki (see
-[Research](research.md)).
+Two more hold proposals waiting for you, not memory: dreaming's review directory (see [Dreaming](dreaming.md)) and the research wiki (see [Research](research.md)).
 
-The **Memory** panel in the cockpit lists these kinds, says which are
-connected, counts what each holds, and says how many writes are waiting for
-your approval. Click a kind's name to open where it lives: the memoryfield
-opens in Obsidian (the `memoryfield` vault that setup creates), and the
-others, which are database or line-per-fact files Obsidian cannot show, open
-their folder in the file manager. A kind with nothing on disk yet is not
-clickable. The **Knowledge** panel counts what has been read into the
-knowledge store by source and shows the newest pieces. The **Vault** panel
-lists your notes; click one to read it in the cockpit.
+The **Memory** panel in the cockpit lists these kinds, says which are connected, counts what each holds, and says how many writes are waiting for your approval. Click a kind's name to open where it lives: the memoryfield opens in Obsidian (the `memoryfield` vault that setup creates), and the others, which are database or line-per-fact files Obsidian cannot show, open their folder in the file manager. A kind with nothing on disk yet is not clickable. The **Knowledge** panel counts what has been read into the knowledge store by source and shows the newest pieces. The **Vault** panel lists your notes; click one to read it in the cockpit.
 
 ### Facts
 
-These are the short facts the agent keeps about you: "the design review is on
-Thursday", "prefers short replies". There are two ways in. When you ask the
-agent to remember something, it saves it with its `remember` tool. And after
-each conversation the engine picks facts out of what was said and saves them on
-its own. Every prompt carries all of them, so a wrong fact misleads every
-conversation until it is removed.
+These are the short facts the agent keeps about you: "the design review is on Thursday", "prefers short replies". There are two ways in. When you ask the agent to remember something, it saves it with its `remember` tool. And after each conversation the engine picks facts out of what was said and saves them on its own. Every prompt carries all of them, so a wrong fact misleads every conversation until it is removed.
 
-To read them, click the avatar and open **Remembered facts** in the library,
-next to `SOUL.md`. Each line is one fact. Delete a line to make the agent
-forget it, or type a new line to teach it something; a line you write yourself
-is stored as yours. A line starting with `QUARANTINED` was flagged as a
-possible instruction injection, so it is kept but never shown to the model;
-delete the word if you know the fact is harmless. Facts the agent saves while
-the editor is open are kept when you save.
+To read them, click the avatar and open **Remembered facts** in the library, next to `SOUL.md`. Each line is one fact. Delete a line to make the agent forget it, or type a new line to teach it something; a line you write yourself is stored as yours. A line starting with `QUARANTINED` was flagged as a possible instruction injection, so it is kept but never shown to the model; delete the word if you know the fact is harmless. Facts the agent saves while the editor is open are kept when you save.
 
-Each evening the [Morning page](morning.md) also reviews them: today's new facts
-and the older ones no review has shown yet, each with a suggestion to keep or
-archive. Archived facts move to `memory_facts.archive.jsonl` beside the store,
-which the engine never reads; which facts were reviewed is kept in
-`memory_facts.reviewed.json`, as hashes of their text.
+Each evening the [Morning page](morning.md) also reviews them: today's new facts and the older ones no review has shown yet, each with a suggestion to keep or archive. Archived facts move to `memory_facts.archive.jsonl` beside the store, which the engine never reads; which facts were reviewed is kept in `memory_facts.reviewed.json`, as hashes of their text.
 
-Each computer keeps its own store, and the `stores` and `stores-import`
-background jobs carry facts between them through `.hai-shared/stores/`. Your
-review crosses with them: a fact you reviewed, archived or put back on one
-computer is reviewed, archived or put back on the other the next time its
-`stores-import` runs, which happens when that computer is idle. If you archived
-a fact on one and put it back on the other, the later of the two wins on both.
-An archived fact is never brought back by the other computer's copy of it.
+Each computer keeps its own store, and the `stores` and `stores-import` background jobs carry facts between them through `.hai-shared/stores/`. Your review crosses with them: a fact you reviewed, archived or put back on one computer is reviewed, archived or put back on the other the next time its `stores-import` runs, which happens when that computer is idle. If you archived a fact on one and put it back on the other, the later of the two wins on both. An archived fact is never brought back by the other computer's copy of it.
 
 ### Continuity
 
-This is the machine's sense of what has been going on. The engine records
-episodes as it works: something decided, something learned, something that
-went wrong. Once an hour the background job `dream-wrap` compresses the new
-episodes into a single continuity note, and that note is the one piece of
-memory handed to every new conversation. You can read it at
-`~/.local/state/hai/anneal/memory.continuity.md`. The job has been off since
-2026-09-16 (see [Dreaming](dreaming.md)), so until it is switched back on the
-note stays as it was last written and new episodes are not compressed.
+This is the machine's sense of what has been going on. The engine records episodes as it works: something decided, something learned, something that went wrong. Once an hour the background job `dream-wrap` compresses the new episodes into a single continuity note, and that note is the one piece of memory handed to every new conversation. You can read it at `~/.local/state/hai/anneal/memory.continuity.md`. The job has been off since 2026-09-16 (see [Dreaming](dreaming.md)), so until it is switched back on the note stays as it was last written and new episodes are not compressed.
 
-This store belongs to the machine and is separate from the one your own
-Claude Code sessions use. Never open its database with another program while
-the machine is running: two programs on that file silently lose each other's
-writes.
+This store belongs to the machine and is separate from the one your own Claude Code sessions use. Never open its database with another program while the machine is running: two programs on that file silently lose each other's writes.
 
 ### Memoryfield
 
-These are pages the agents write for themselves, one fact or one thing per
-page, found by meaning rather than by exact words. Pages a person or an agent
-learned go to the shared `hai-memoryfield` repository, which every machine
-pulls. Pages generated from one machine's own setup (a page per installed skill
-or script) stay on that machine.
+These are pages the agents write for themselves, one fact or one thing per page, found by meaning rather than by exact words. Pages a person or an agent learned go to the shared `hai-memoryfield` repository, which every machine pulls. Pages generated from one machine's own setup (a page per installed skill or script) stay on that machine.
 
-To read them, open the **Memoryfield** vault in Obsidian (there is an app-menu
-entry of that name). It has three folders: `shared` (pages every machine
-gets), `this-box` (pages about this machine only) and `skills` (the skill
-packages agents can load).
+To read them, open the **Memoryfield** vault in Obsidian (there is an app-menu entry of that name). It has three folders: `shared` (pages every machine gets), `this-box` (pages about this machine only) and `skills` (the skill packages agents can load).
 
-Only an agent's own words may become a page. If an agent tries to save text it
-read somewhere else (a web page, a message), the write is refused and kept as a
-staged file instead, and the Memory panel counts it.
+Only an agent's own words may become a page. If an agent tries to save text it read somewhere else (a web page, a message), the write is refused and kept as a staged file instead, and the Memory panel counts it.
 
-Every page an agent writes through `memory_write` shows up in the evening
-review on the Morning page, with its text as a diff. An ordinary page is
-already written when you see it, and you can cancel it there, which deletes it
-on every machine. A page filed under `code/` is not written at all: it waits
-in the review until you approve it, and rejecting it drops it (D.83).
+Every page an agent writes through `memory_write` shows up in the evening review on the Morning page, with its text as a diff. An ordinary page is already written when you see it, and you can cancel it there, which deletes it on every machine. A page filed under `code/` is not written at all: it waits in the review until you approve it, and rejecting it drops it (D.83).
 
 ### Knowledge store
 
-This is where text other people wrote goes, each piece tagged with where it
-came from: `hai-os-docs` for this system's own documentation, `texting:` for
-an imported message history, `vault:` for your notes once indexed, `research:`
-for research pages, `upload` for a file you dropped into a conversation.
-Excerpts are retrieved when they match a question; nothing is loaded
-wholesale. The avatar searches it with its `knowledge_search` tool, by
-keyword, not by meaning: it finds a page that uses your words, not one that
-says the same thing differently. It decides for itself when to search, and the
-local model does not always do so; asking it to "search your knowledge" makes
-it far more likely.
+This is where text other people wrote goes, each piece tagged with where it came from: `hai-os-docs` for this system's own documentation, `texting:` for an imported message history, `vault:` for your notes once indexed, `research:` for research pages, `upload` for a file you dropped into a conversation. Excerpts are retrieved when they match a question; nothing is loaded wholesale. The avatar searches it with its `knowledge_search` tool, by keyword, not by meaning: it finds a page that uses your words, not one that says the same thing differently. It decides for itself when to search, and the local model does not always do so; asking it to "search your knowledge" makes it far more likely.
 
-The documentation is read in again every hour while the machine is idle, on
-each machine from its own copy, so it follows every change without being
-copied between machines (D.97).
+The documentation is read in again every hour while the machine is idle, on each machine from its own copy, so it follows every change without being copied between machines (D.97).
 
-Your texting history and your vault notes are never sent to a cloud model,
-even as an excerpt: they are filtered out before any cloud request is built
-([Trust, approvals and spending](trust.md)).
+Your texting history and your vault notes are never sent to a cloud model, even as an excerpt: they are filtered out before any cloud request is built ([Trust, approvals and spending](trust.md)).
 
 ## What may become an instruction
 
-Every write says where it came from: your decision, something a tool observed,
-something a model inferred, or something external. Only your decision may
-change how the machine behaves: a preference, a constraint, or a line in
-`SOUL.md` or `USER.md`. Anything else aimed at those becomes a proposal for you
-to accept or reject, never a rule on its own. Dreaming follows the same rule:
-what it concludes about itself comes back to you as a question.
+Every write says where it came from: your decision, something a tool observed, something a model inferred, or something external. Only your decision may change how the machine behaves: a preference, a constraint, or a line in `SOUL.md` or `USER.md`. Anything else aimed at those becomes a proposal for you to accept or reject, never a rule on its own. Dreaming follows the same rule: what it concludes about itself comes back to you as a question.
 
 ## Correcting it
 
-- **A wrong fact.** Delete its line in **Remembered facts** in the library
-  and save. The automatic extraction also reads the agent's own replies, so a
-  fact the agent made up can land there too (D.69).
-- **A wrong memoryfield page.** If it is recent, cancel it in the evening
-  review. Otherwise open a coding session in `hai-os` and tell it
-  which page is wrong and why. It rewrites the page through the memoryfield's
-  own tool, which also pushes it to your other machine. Deleting the page's
-  file removes it from search the next time anyone searches.
-- **A document in the knowledge store you do not want.** Open a coding
-  session in `hai-os` and ask it to forget that document. It marks the
-  document deleted rather than removing it, so the deletion reaches your other
-  machine instead of coming back from it (D.96).
-- **Something wrong in continuity.** There is no way to correct it from the
-  interface yet (below). Do not edit the continuity file by hand: the next
-  hourly wrap rewrites it from the episodes.
-- **Something you never want remembered.** The conversation scroll keeps
-  every turn word for word and has no delete of its own.
-  [Back up and restore](how-to/back-up-and-restore.md) covers what each store
-  holds and how to export or delete it.
-- **Instructions themselves.** `SOUL.md` and `USER.md` open from the library
-  behind the avatar and save through a check that refuses a file too long for
-  the prompt.
+- **A wrong fact.** Delete its line in **Remembered facts** in the library and save. The automatic extraction also reads the agent's own replies, so a fact the agent made up can land there too (D.69).
+- **A wrong memoryfield page.** If it is recent, cancel it in the evening review. Otherwise open a coding session in `hai-os` and tell it which page is wrong and why. It rewrites the page through the memoryfield's own tool, which also pushes it to your other machine. Deleting the page's file removes it from search the next time anyone searches.
+- **A document in the knowledge store you do not want.** Open a coding session in `hai-os` and ask it to forget that document. It marks the document deleted rather than removing it, so the deletion reaches your other machine instead of coming back from it (D.96).
+- **Something wrong in continuity.** There is no way to correct it from the interface yet (below). Do not edit the continuity file by hand: the next hourly wrap rewrites it from the episodes.
+- **Something you never want remembered.** The conversation scroll keeps every turn word for word and has no delete of its own. [Back up and restore](how-to/back-up-and-restore.md) covers what each store holds and how to export or delete it.
+- **Instructions themselves.** `SOUL.md` and `USER.md` open from the library behind the avatar and save through a check that refuses a file too long for the prompt.
 
 ## Not covered yet
 
-- No correction path for continuity. The avatar has no memory tools enabled,
-  so it cannot record a correction, and no other program may open the
-  machine's store while it runs.
+- No correction path for continuity. The avatar has no memory tools enabled, so it cannot record a correction, and no other program may open the machine's store while it runs.
 
-- Staged memoryfield writes have no approve step in the interface. They sit as
-  JSON files under `.hai-shared/memoryfield/staged/`.
-- Your vault has never been indexed into the knowledge store; the first run is
-  yours, by hand (`hai-research/README.md`, "vault wiring").
-- Research pages are not indexed into the knowledge store, so the avatar
-  cannot recall them.
+- Staged memoryfield writes have no approve step in the interface. They sit as JSON files under `.hai-shared/memoryfield/staged/`.
+- Your vault has never been indexed into the knowledge store; the first run is yours, by hand (`hai-research/README.md`, "vault wiring").
+- Research pages are not indexed into the knowledge store, so the avatar cannot recall them.

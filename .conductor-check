@@ -12,6 +12,10 @@ PY="$HOME/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python"
 [ -x "$PY" ] || { echo "FAIL: evolve venv missing at $PY"; exit 1; }
 "$PY" -c 'import pytest' 2>/dev/null || { echo "FAIL: $PY has no pytest — repair with: uv pip install --python \"$PY\" 'pytest>=8' 'pytest-asyncio>=0.24'"; exit 1; }
 "$PY" -c 'import openjarvis' 2>/dev/null || { echo "FAIL: $PY has no openjarvis — repair with: uv pip install --python \"$PY\" -e \"$HOME/Documents/GitHub/hai-os/EvolveJarvis\""; exit 1; }
+# Prose is one line per paragraph, never hard-wrapped: prettier owns Markdown layout (.prettierrc.json).
+# A task sandbox mounts ~/.npm read-only; npx then caches under $TMPDIR.
+[ -w "$HOME/.npm/_cacache" ] || export npm_config_cache="${TMPDIR:-/tmp}/npm"
+npx -y prettier@3.9.10 --check --log-level warn "**/*.md"
 dirs=""
 for d in machine background memory; do [ -d "$d" ] && dirs="$dirs $d"; done
 if [ -z "$dirs" ]; then echo "OK: no python dirs yet — nothing to gate"; exit 0; fi

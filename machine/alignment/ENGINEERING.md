@@ -1,8 +1,6 @@
 # Engineering rules
 
-The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` imports
-this file; `background/coder.py` hands `## Build` to every agent that edits or
-grades code, and both sections to the planner.
+The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` imports this file; `background/coder.py` hands `## Build` to every agent that edits or grades code, and both sections to the planner.
 
 ## Build
 

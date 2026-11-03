@@ -1,7 +1,6 @@
 # background
 
-The jobs the box runs on its own: the dream tick, the observer, the coder lane.
-The composition's own rules are in `../CLAUDE.md`.
+The jobs the box runs on its own: the dream tick, the observer, the coder lane. The composition's own rules are in `../CLAUDE.md`.
 
 ## The snapshot, and the two boxes
 
@@ -11,7 +10,7 @@ The composition's own rules are in `../CLAUDE.md`.
 - Sessions are never totalled across boxes: `~/.claude/projects` syncs, so both boxes count the same files.
 - A file under `.hai-shared/` is written by exactly one box (its own hostname), which is what makes the directory safe to carry over Syncthing; no live SQLite store ever crosses.
 - `HAI_BOXES` moves that directory, and a test that runs `observe.py` must set it, or the suite publishes a phantom box into the synced directory.
-- `stores.py` (D.36) carries the same single-writer rule one step further: it dumps `knowledge_chunks`/`documents`/`sessions`/`session_messages` rows (named columns, never the live `.db`, never the FTS5 shadow tables) and a copy of the facts file to `.hai-shared/stores/<hostname>-*`. `stores_import.py` (job `stores-import`) merges the *other* host's files in through a TEMP staging table, accepting only the exact INSERT form `stores.py` writes; a hard delete does not cross.
+- `stores.py` (D.36) carries the same single-writer rule one step further: it dumps `knowledge_chunks`/`documents`/`sessions`/`session_messages` rows (named columns, never the live `.db`, never the FTS5 shadow tables) and a copy of the facts file to `.hai-shared/stores/<hostname>-*`. `stores_import.py` (job `stores-import`) merges the _other_ host's files in through a TEMP staging table, accepting only the exact INSERT form `stores.py` writes; a hard delete does not cross.
 - The owner's fact review crosses as `<hostname>-facts-decisions.json`, written and merged only by hai-surface's `facts.decisions`/`facts.merge` (imported from the composition): the later archive or restore wins, and the import never appends a fact back over this box's archive.
 - A knowledge document is deleted with `stores.py forget <doc_id>` (a `deleted_at` tombstone the import carries, D.96), never a DELETE, which the other box's dump undoes.
 - Rows a box derives from files git carries (`stores.LOCAL`: `hai-os-docs`, `system:*`) never cross; the dump leaves them out and the import drops them (D.97).
@@ -19,7 +18,7 @@ The composition's own rules are in `../CLAUDE.md`.
 ## Driving omp
 
 - omp's session JSONL nests role, content and usage under `message`; a tool call is a `custom` row whose `customType` is `tool_execution_start`, and the exit is one carrying `data.kind` (`normal` when clean).
-- An omp hook has 30 seconds to answer a `tool_call`; past that omp logs `Extension handler timed out` and runs the call as if no hook objected, so a gate that waits longer than 30s fails *open* (`machine/policy/omp_hook.js`'s `APPROVAL_WAIT_MS` cannot be reached).
+- An omp hook has 30 seconds to answer a `tool_call`; past that omp logs `Extension handler timed out` and runs the call as if no hook objected, so a gate that waits longer than 30s fails _open_ (`machine/policy/omp_hook.js`'s `APPROVAL_WAIT_MS` cannot be reached).
 - `omp -p --mode json` prints the whole session to stdout — never pass that on as a summary; the transcript's last assistant message is the run's own handover.
 
 - An `omp` tier names the `hai` provider and nothing else: hai-context meters and fences the cloud models as well as the local one, and `run_tier` refuses any other provider (DECISIONS D.43).

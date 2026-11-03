@@ -1,310 +1,122 @@
 # Sharing your model with friends
 
-A computer with a good graphics card can answer questions for more than one
-person. HAI OS lets you lend the local model it has loaded to friends who are
-on your Tailscale network, and lets you use the models they lend you in the
-same way. This page explains what a friend can and cannot do on your box, who
-goes first when you both want the model, and how to add someone.
+A computer with a good graphics card can answer questions for more than one person. HAI OS lets you lend the local model it has loaded to friends who are on your Tailscale network, and lets you use the models they lend you in the same way. This page explains what a friend can and cannot do on your box, who goes first when you both want the model, and how to add someone.
 
-The cockpit side is `hai-surface/src/hai_surface/handlers/sharing.py` and
-`hai-surface/cockpit/sharing.js`. The door a friend's request arrives at lives
-in `hai-context` (`guests.py`); the plan and its reasons are in
-`docs/plans/2026-10-30-sharing-inference.md`.
+The cockpit side is `hai-surface/src/hai_surface/handlers/sharing.py` and `hai-surface/cockpit/sharing.js`. The door a friend's request arrives at lives in `hai-context` (`guests.py`); the plan and its reasons are in `docs/plans/2026-10-30-sharing-inference.md`.
 
 ## What sharing is
 
-A second, narrow door on `hai-context`, on port 18710 of your tailnet name.
-It answers two requests only: "which model do you have?" and "answer this
-conversation". Nothing else on your box can be reached through it: no files,
-no memory, no terminal, no other service.
+A second, narrow door on `hai-context`, on port 18710 of your tailnet name. It answers two requests only: "which model do you have?" and "answer this conversation". Nothing else on your box can be reached through it: no files, no memory, no terminal, no other service.
 
-A friend's request is rebuilt from a short list of ordinary chat fields before
-it reaches the model, so settings that are specific to the model server cannot
-be slipped in.
+A friend's request is rebuilt from a short list of ordinary chat fields before it reaches the model, so settings that are specific to the model server cannot be slipped in.
 
 ## How the pieces fit
 
-Sharing runs directly between two boxes over Tailscale. No cloud service sits
-in the middle: not Ingram Cloud, not OpenRouter, nor anything else.
+Sharing runs directly between two boxes over Tailscale. No cloud service sits in the middle: not Ingram Cloud, not OpenRouter, nor anything else.
 
-- **Who may connect** is decided by Tailscale. You share your machine with a
-  friend's Tailscale account in the Tailscale admin console, and their box can
-  then reach yours on the tailnet.
-- **Who may use the model** is decided by your box. Tailscale tells the door
-  which account each request comes from, and the door checks it against the
-  list in your Sharing panel. There is no key or password to hand out, copy or
-  leak; removing a friend from the list, or switching sharing off, takes effect
-  on their next request.
-- **What runs where.** Your box only turns a conversation into an answer. A
-  friend's tools, connectors (MCP servers), files and memory stay on their own
-  machine and run there. The same holds the other way: when you use a friend's
-  model, your agent and its tools stay with you and run on your machine. What
-  your agent puts in front of the model is sent, with secrets removed first:
-  the conversation, and in agent mode also your persona, the memories recalled
-  for the question and the results of the tools it ran.
-- **Ingram Cloud** could later be the place where inference is sold to people
-  outside the tailnet, with its own accounts and billing. That is not built
-  and is not needed for sharing with friends.
+- **Who may connect** is decided by Tailscale. You share your machine with a friend's Tailscale account in the Tailscale admin console, and their box can then reach yours on the tailnet.
+- **Who may use the model** is decided by your box. Tailscale tells the door which account each request comes from, and the door checks it against the list in your Sharing panel. There is no key or password to hand out, copy or leak; removing a friend from the list, or switching sharing off, takes effect on their next request.
+- **What runs where.** Your box only turns a conversation into an answer. A friend's tools, connectors (MCP servers), files and memory stay on their own machine and run there. The same holds the other way: when you use a friend's model, your agent and its tools stay with you and run on your machine. What your agent puts in front of the model is sent, with secrets removed first: the conversation, and in agent mode also your persona, the memories recalled for the question and the results of the tools it ran.
+- **Ingram Cloud** could later be the place where inference is sold to people outside the tailnet, with its own accounts and billing. That is not built and is not needed for sharing with friends.
 
 ## What a friend needs
 
-A friend who runs HAI OS needs three things: Tailscale installed and signed
-in, the machine share from you accepted, and your box added under **friends'
-models you use** in their own Sharing panel (see "Using a friend's model"
-below). Their Tailscale login goes on your list; nothing is sent to them.
+A friend who runs HAI OS needs three things: Tailscale installed and signed in, the machine share from you accepted, and your box added under **friends' models you use** in their own Sharing panel (see "Using a friend's model" below). Their Tailscale login goes on your list; nothing is sent to them.
 
 A friend without HAI OS has no simple way in yet; see "Not built yet".
 
 ## What a friend can and cannot do
 
-- They can send a conversation to the one model you chose to share and read
-  the answer, search the web through your box's search service (SearXNG), and
-  read the pages you lend them (see the next point). That is all.
-- Their app can search and read some of your memoryfield pages, read-only: by
-  default your writing, thinking and research skills (the categories
-  `skills/hai-write`, `skills/hai-think` and `skills/hai-research`), so their
-  model writes minutes or a report the way your skills describe. A skill page
-  answers with the skill's whole `SKILL.md`; any other page with its title and
-  text, never the box or the person that wrote it. There is no way for them to
-  write a page, or to read one outside the categories you list: such a page
-  answers as if it did not exist. The door serves this at `POST /mcp`, the
-  standard MCP protocol, with two tools, `pages_search` and `pages_read`;
-  searching does not use the shared model, only your embedding model.
-- Nothing runs on your box for them. If their software uses tools, those tools
-  run on their own computer; your box only produces text.
-- Your box keeps no copy of what they asked or what the model answered. The
-  only thing it records is a count per person and per day: tokens in, tokens
-  out, number of requests and number of web searches. That count is what the
-  Sharing panel shows.
-- Each friend has a daily limit of tokens, counted by UTC day. When it is
-  spent, their requests are refused until the next day. An answer that stops
-  early (cut short, or the friend left) still counts its question, estimated
-  from its length, since your box did that work.
-- A friend sends one request at a time by default; a second one while the
-  first is still running or waiting is refused, so a burst of requests cannot
-  slip past the daily limit.
-- One answer is at most 4,096 tokens long by default, whatever the friend asks
-  for, so a single request cannot hold the model for long. It is also never
-  longer than what is left of the friend's daily limit. The question itself is
-  not counted until it has been answered, so the last request of a day can
-  still go a little past the limit.
+- They can send a conversation to the one model you chose to share and read the answer, search the web through your box's search service (SearXNG), and read the pages you lend them (see the next point). That is all.
+- Their app can search and read some of your memoryfield pages, read-only: by default your writing, thinking and research skills (the categories `skills/hai-write`, `skills/hai-think` and `skills/hai-research`), so their model writes minutes or a report the way your skills describe. A skill page answers with the skill's whole `SKILL.md`; any other page with its title and text, never the box or the person that wrote it. There is no way for them to write a page, or to read one outside the categories you list: such a page answers as if it did not exist. The door serves this at `POST /mcp`, the standard MCP protocol, with two tools, `pages_search` and `pages_read`; searching does not use the shared model, only your embedding model.
+- Nothing runs on your box for them. If their software uses tools, those tools run on their own computer; your box only produces text.
+- Your box keeps no copy of what they asked or what the model answered. The only thing it records is a count per person and per day: tokens in, tokens out, number of requests and number of web searches. That count is what the Sharing panel shows.
+- Each friend has a daily limit of tokens, counted by UTC day. When it is spent, their requests are refused until the next day. An answer that stops early (cut short, or the friend left) still counts its question, estimated from its length, since your box did that work.
+- A friend sends one request at a time by default; a second one while the first is still running or waiting is refused, so a burst of requests cannot slip past the daily limit.
+- One answer is at most 4,096 tokens long by default, whatever the friend asks for, so a single request cannot hold the model for long. It is also never longer than what is left of the friend's daily limit. The question itself is not counted until it has been answered, so the last request of a day can still go a little past the limit.
 - A request larger than 4 MB is refused outright by default.
-- Each friend may run 200 web searches a UTC day by default. A search counts
-  when it is asked, even if the search service then fails, so a broken service
-  cannot be retried into a flood. Only the words searched, and the language and
-  page when the friend's app sends them, reach the search service; which
-  engines it asks and everything else about it stay yours. A search does not
-  use the model, so it never waits behind you.
-- These three limits are set under **limits for each friend** in the panel
-  (see "Settings").
+- Each friend may run 200 web searches a UTC day by default. A search counts when it is asked, even if the search service then fails, so a broken service cannot be retried into a flood. Only the words searched, and the language and page when the friend's app sends them, reach the search service; which engines it asks and everything else about it stay yours. A search does not use the model, so it never waits behind you.
+- These three limits are set under **limits for each friend** in the panel (see "Settings").
 - Someone who is not on your list is refused, whatever their Tailscale access.
 
 ## What you can see of a friend's work
 
-Sharing is built so that nothing on your box records what a friend asks or
-what the model answers, but it cannot make that impossible. This section says
-which is which.
+Sharing is built so that nothing on your box records what a friend asks or what the model answers, but it cannot make that impossible. This section says which is which.
 
 **Nothing records it.**
 
-- Between the two boxes, everything is encrypted: Tailscale's tunnel end to
-  end, then TLS from Tailscale's own front door to the guest door, which
-  listens only inside your machine.
-- The door keeps no copy of a friend's conversation, and it writes no log line
-  per request (not even the time or the friend's address). The token counts
-  in the panel are all it stores, and for searches only how many each friend
-  ran each day, never the words searched.
-- The search service runs with its own logging off, so it keeps no record of
-  the searches either. It does pass the words searched on to the public search
-  engines it asks (Google, DuckDuckGo and others), as it does yours; those
-  engines see your box's address, not your friend's.
-- The model server's log holds only timings and token counts at the level HAI
-  OS runs it. Its monitoring page (`/slots`) gives counts, not the text, and it
-  saves no conversation to disk. A check in HAI OS fails if a launcher turns
-  on any of the settings that would change this (a more detailed log level, a
-  log file, saved slots, or the slots debug switch).
+- Between the two boxes, everything is encrypted: Tailscale's tunnel end to end, then TLS from Tailscale's own front door to the guest door, which listens only inside your machine.
+- The door keeps no copy of a friend's conversation, and it writes no log line per request (not even the time or the friend's address). The token counts in the panel are all it stores, and for searches only how many each friend ran each day, never the words searched.
+- The search service runs with its own logging off, so it keeps no record of the searches either. It does pass the words searched on to the public search engines it asks (Google, DuckDuckGo and others), as it does yours; those engines see your box's address, not your friend's.
+- The model server's log holds only timings and token counts at the level HAI OS runs it. Its monitoring page (`/slots`) gives counts, not the text, and it saves no conversation to disk. A check in HAI OS fails if a launcher turns on any of the settings that would change this (a more detailed log level, a log file, saved slots, or the slots debug switch).
 
-**What remains.** While a friend's answer is being written, and for a while
-after, their conversation is in your computer's memory: the model needs it to
-work, and it keeps the last ones in a memory cache (2 GB here) so a follow-up
-starts faster, until newer conversations replace it. Someone with full control
-of the machine could read that memory with debugging tools. So this is
-"nothing on the box records it", not a guarantee. A real guarantee that the
-person lending the hardware cannot look needs confidential computing (an
-encrypted, attested enclave), which this kind of laptop or desktop graphics
-card does not offer.
+**What remains.** While a friend's answer is being written, and for a while after, their conversation is in your computer's memory: the model needs it to work, and it keeps the last ones in a memory cache (2 GB here) so a follow-up starts faster, until newer conversations replace it. Someone with full control of the machine could read that memory with debugging tools. So this is "nothing on the box records it", not a guarantee. A real guarantee that the person lending the hardware cannot look needs confidential computing (an encrypted, attested enclave), which this kind of laptop or desktop graphics card does not offer.
 
 ## Who goes first
 
-You do. The panel's policy chooses what happens when you ask the model for
-something while a friend's answer is still being written:
+You do. The panel's policy chooses what happens when you ask the model for something while a friend's answer is still being written:
 
-- **Finish** (the default): the friend's answer is allowed to end first, then
-  yours is served.
-- **Stop**: your request cuts the friend's answer short, so you never wait.
-  Their software is told the owner needed the model and can retry.
+- **Finish** (the default): the friend's answer is allowed to end first, then yours is served.
+- **Stop**: your request cuts the friend's answer short, so you never wait. Their software is told the owner needed the model and can retry.
 
-The door sees single model requests, not a friend's whole task, so "finish"
-means the answer in flight at that moment.
+The door sees single model requests, not a friend's whole task, so "finish" means the answer in flight at that moment.
 
-The same holds on a box of your own: it answers one request at a time, and your
-request to it goes before a friend's, by the same policy. A game on the laptop's
-graphics card does not hold back a friend using the box, since the box has its
-own chip.
+The same holds on a box of your own: it answers one request at a time, and your request to it goes before a friend's, by the same policy. A game on the laptop's graphics card does not hold back a friend using the box, since the box has its own chip.
 
-Your other use of the graphics card comes first too, for example a game.
-While a program other than HAI OS's own model server is drawing or computing
-on the NVIDIA card, no new answer starts for a friend: their software is told
-you are using the graphics card and can retry later. The program is not named
-to them. A friend's answer already running is cut within a few seconds under
-**Stop**, and allowed to end under **Finish**. Programs that only check
-whether the card is there when they start do not count (Obsidian, an
-Electron app, does this). This works on NVIDIA cards only; on any other
-graphics card nothing holds friends back.
+Your other use of the graphics card comes first too, for example a game. While a program other than HAI OS's own model server is drawing or computing on the NVIDIA card, no new answer starts for a friend: their software is told you are using the graphics card and can retry later. The program is not named to them. A friend's answer already running is cut within a few seconds under **Stop**, and allowed to end under **Finish**. Programs that only check whether the card is there when they start do not count (Obsidian, an Electron app, does this). This works on NVIDIA cards only; on any other graphics card nothing holds friends back.
 
-When such a program starts, HAI OS also unloads its own model, so the game
-gets the video memory back. This happens whether sharing is on or off. If an
-answer is being written at that moment, the model is unloaded right after it
-ends. It happens once per game: if you ask HAI OS something while you play, the
-model loads again and stays loaded until you stop. A program you know is fine
-on the card can be listed under `gpu_ignore` (see "Settings") so that it never
-counts.
+When such a program starts, HAI OS also unloads its own model, so the game gets the video memory back. This happens whether sharing is on or off. If an answer is being written at that moment, the model is unloaded right after it ends. It happens once per game: if you ask HAI OS something while you play, the model loads again and stays loaded until you stop. A program you know is fine on the card can be listed under `gpu_ignore` (see "Settings") so that it never counts.
 
 ## Turning it on
 
-1. Open the **Sharing** panel at the bottom of the **Setup** page (scroll
-   down), or use the **share with friends** switch in the model menu in the
-   header. Both change the same setting. A tick on the menu
-   entry means it is on.
-2. Tick the model you want to lend. Only the model loaded right now can be
-   ticked; a friend gets an answer only while that model is the loaded one.
-   Switching sharing on with no model ticked lends the loaded one, so the menu
-   switch alone is enough.
-   A box of your own plugged in by USB (a Tiiny, see the model menu's page) has
-   a tick of its own below: "share the model running on your tiiny". It lends
-   whichever chat model is running on that box, as one more local model, beside
-   the laptop's. Switching sharing on with no box ticked ticks every box you
-   have, as it does the loaded model. A friend sees that model under its own
-   name in their menu. If the box offers nothing right now (unplugged, locked,
-   no key yet), the reason is shown after the tick.
-3. Add a friend: type their Tailscale login (the address they sign in to
-   Tailscale with) and the most tokens they may use per day, then press Add.
-   Remove them with the button on their row.
-4. In the Tailscale admin console, share this machine with that friend. Sharing
-   in HAI OS decides who may use the model; Tailscale decides who can reach the
-   machine in the first place, and both are needed. The panel prints the
-   address a friend's box connects to. A friend who is a member of your
-   tailnet instead also needs a rule opening port 18710 to them; the policy
-   block in `docs/how-to/share-hai-os-over-tailscale.md` has it.
+1. Open the **Sharing** panel at the bottom of the **Setup** page (scroll down), or use the **share with friends** switch in the model menu in the header. Both change the same setting. A tick on the menu entry means it is on.
+2. Tick the model you want to lend. Only the model loaded right now can be ticked; a friend gets an answer only while that model is the loaded one. Switching sharing on with no model ticked lends the loaded one, so the menu switch alone is enough. A box of your own plugged in by USB (a Tiiny, see the model menu's page) has a tick of its own below: "share the model running on your tiiny". It lends whichever chat model is running on that box, as one more local model, beside the laptop's. Switching sharing on with no box ticked ticks every box you have, as it does the loaded model. A friend sees that model under its own name in their menu. If the box offers nothing right now (unplugged, locked, no key yet), the reason is shown after the tick.
+3. Add a friend: type their Tailscale login (the address they sign in to Tailscale with) and the most tokens they may use per day, then press Add. Remove them with the button on their row.
+4. In the Tailscale admin console, share this machine with that friend. Sharing in HAI OS decides who may use the model; Tailscale decides who can reach the machine in the first place, and both are needed. The panel prints the address a friend's box connects to. A friend who is a member of your tailnet instead also needs a rule opening port 18710 to them; the policy block in `docs/how-to/share-hai-os-over-tailscale.md` has it.
 
-Beside each friend the panel shows whether your Tailscale network lets their
-devices reach the door. "Admitted" means a rule in your tailnet's access policy
-lets one of their devices connect to this box on the door's port. "Not
-admitted" means their devices are on your tailnet but no rule opens that port to
-them, so they cannot connect even though they are on the list: add a grant for
-them on that port in the Tailscale admin console. "No device of this login seen"
-means none of their devices is on your tailnet right now, usually because the
-machine is not shared with them yet. If the panel says the tailnet could not be
-read, Tailscale was not answering on this box; the list and the limits still
-work, and only this line is missing.
+Beside each friend the panel shows whether your Tailscale network lets their devices reach the door. "Admitted" means a rule in your tailnet's access policy lets one of their devices connect to this box on the door's port. "Not admitted" means their devices are on your tailnet but no rule opens that port to them, so they cannot connect even though they are on the list: add a grant for them on that port in the Tailscale admin console. "No device of this login seen" means none of their devices is on your tailnet right now, usually because the machine is not shared with them yet. If the panel says the tailnet could not be read, Tailscale was not answering on this box; the list and the limits still work, and only this line is missing.
 
-Switch sharing off and every request from a friend is refused at once; the
-list of friends is kept for the next time.
+Switch sharing off and every request from a friend is refused at once; the list of friends is kept for the next time.
 
-Friends are served only while your box is awake. HAI OS starts at boot, so the
-box serves from the login screen with nobody signed in; but a laptop whose lid
-is closed goes to sleep about 25 seconds after booting, even when it is plugged
-in, and a sleeping box is off the tailnet. To keep serving with the lid closed,
-tell the system to ignore the lid while on mains power (on battery it still
-sleeps, so a closed laptop in a bag does not run hot). The installer prints
-this command when the setting is missing; it needs an administrator:
+Friends are served only while your box is awake. HAI OS starts at boot, so the box serves from the login screen with nobody signed in; but a laptop whose lid is closed goes to sleep about 25 seconds after booting, even when it is plugged in, and a sleeping box is off the tailnet. To keep serving with the lid closed, tell the system to ignore the lid while on mains power (on battery it still sleeps, so a closed laptop in a bag does not run hot). The installer prints this command when the setting is missing; it needs an administrator:
 
     { echo '[Login]'; echo HandleLidSwitchExternalPower=ignore; } | sudo install -D -m644 /dev/stdin /etc/systemd/logind.conf.d/90-hai-lid.conf && sudo systemctl reload systemd-logind
 
 ## Using a friend's model
 
-First tell your box where the friend's box is. Your friend's Sharing panel
-shows its address (for example `https://their-box.example.ts.net:18710`). In
-your own Sharing panel, under **friends' models you use**, type a short name
-for that box and the address, then press **Add**. Only an `https` address on
-a Tailscale network is accepted; without a port, 18710 is used.
+First tell your box where the friend's box is. Your friend's Sharing panel shows its address (for example `https://their-box.example.ts.net:18710`). In your own Sharing panel, under **friends' models you use**, type a short name for that box and the address, then press **Add**. Only an `https` address on a Tailscale network is accepted; without a port, 18710 is used.
 
-The model menu in the header then has a **Shared** group directly below your
-local models. It is filled in when you open the menu, by asking each friend's
-box what it lends, and is not refreshed in the background, because asking can
-wake the friend's model.
+The model menu in the header then has a **Shared** group directly below your local models. It is filled in when you open the menu, by asking each friend's box what it lends, and is not refreshed in the background, because asking can wake the friend's model.
 
-- A model that is available can be picked. Your next messages go to your
-  friend's box instead of your own. The mode switch under the conversation
-  works as it does for your own model:
-  - In **agent** mode, your own agent runs on your machine as usual, with your
-    tools, connectors and memory; only its calls to the model go to your
-    friend's box. Each call carries what the agent puts in front of the model:
-    your persona, the memories recalled for the question, the conversation and
-    the results of the tools it ran, with secrets removed first. A turn that
-    uses tools makes several calls, and each counts against the daily
-    limit your friend set for you.
-  - In **one completion** mode, only the conversation is sent, with secrets
-    removed first, and the answer is a single reply with no tools.
-- A friend's box that lends nothing right now is left out of the menu. The
-  Sharing panel's list of friends' boxes says why, as of the last time the
-  menu was opened; its **check** button asks again.
-- If your friend has since changed the model they share, the next message
-  fails with a message naming the model they share now. Open the menu and pick
-  again.
+- A model that is available can be picked. Your next messages go to your friend's box instead of your own. The mode switch under the conversation works as it does for your own model:
+  - In **agent** mode, your own agent runs on your machine as usual, with your tools, connectors and memory; only its calls to the model go to your friend's box. Each call carries what the agent puts in front of the model: your persona, the memories recalled for the question, the conversation and the results of the tools it ran, with secrets removed first. A turn that uses tools makes several calls, and each counts against the daily limit your friend set for you.
+  - In **one completion** mode, only the conversation is sent, with secrets removed first, and the answer is a single reply with no tools.
+- A friend's box that lends nothing right now is left out of the menu. The Sharing panel's list of friends' boxes says why, as of the last time the menu was opened; its **check** button asks again.
+- If your friend has since changed the model they share, the next message fails with a message naming the model they share now. Open the menu and pick again.
 - If they have switched sharing off, the message says so.
 
-Every call you make to a friend's box is written to the egress record, like
-any other call that leaves your machine.
+Every call you make to a friend's box is written to the egress record, like any other call that leaves your machine.
 
-If the box you ask has unloaded its model to save power ("load when needed"
-in its model menu), asking what it lends does not wake it: the box answers
-from its owner's list. Your first message loads the model, so that answer
-starts a few seconds later than the next ones.
+If the box you ask has unloaded its model to save power ("load when needed" in its model menu), asking what it lends does not wake it: the box answers from its owner's list. Your first message loads the model, so that answer starts a few seconds later than the next ones.
 
 ## Web search
 
-A friend's laptop searches the web with the keyless engines the app ships with,
-which rate-limit quickly. This box runs one SearXNG instead (D.100): the official
-Docker image as the container `hai-searxng`, started and kept current by
-`machine/install/install.sh`, listening on `127.0.0.1:18711` and nowhere else.
-It is the search backend of your own agent and of hai-research, and the guest
-door passes a friend's queries to the same instance.
+A friend's laptop searches the web with the keyless engines the app ships with, which rate-limit quickly. This box runs one SearXNG instead (D.100): the official Docker image as the container `hai-searxng`, started and kept current by `machine/install/install.sh`, listening on `127.0.0.1:18711` and nowhere else. It is the search backend of your own agent and of hai-research, and the guest door passes a friend's queries to the same instance.
 
-A search query is as private as a prompt, so nothing records it: the container
-runs with Docker's `none` log driver, so `docker logs` and the journal never see
-a line; the settings file turns off statistics and autocomplete; and a contract
-test (`machine/contracts/test_searxng_keeps_no_query_log.py`) sends a unique
-query and looks for it in the container log, the journal and every file the
-service could write. Every search still leaves from your internet address, to
-the public search engines SearXNG asks.
+A search query is as private as a prompt, so nothing records it: the container runs with Docker's `none` log driver, so `docker logs` and the journal never see a line; the settings file turns off statistics and autocomplete; and a contract test (`machine/contracts/test_searxng_keeps_no_query_log.py`) sends a unique query and looks for it in the container log, the journal and every file the service could write. Every search still leaves from your internet address, to the public search engines SearXNG asks.
 
-The version is pinned in one place, `SEARXNG_TAG` in `install.sh`. Re-running
-the installer changes nothing when the tag and the settings are the same, and
-replaces the container when either changed. Without Docker the installer says
-which package to install and carries on. The secret key SearXNG needs is made on
-the box the first time, in `~/.config/hai/searxng/env` (mode 600), and is never
-tracked.
+The version is pinned in one place, `SEARXNG_TAG` in `install.sh`. Re-running the installer changes nothing when the tag and the settings are the same, and replaces the container when either changed. Without Docker the installer says which package to install and carries on. The secret key SearXNG needs is made on the box the first time, in `~/.config/hai/searxng/env` (mode 600), and is never tracked.
 
-Friends reach it through the door's `GET /v1/search`, under their own daily
-cap (see "What a friend can and cannot do").
+Friends reach it through the door's `GET /v1/search`, under their own daily cap (see "What a friend can and cannot do").
 
 ## Not built yet
 
-- **A chat for people who do not run HAI OS.** For friends who are not
-  technical, the plan is the OpenJarvis desktop app on their own computer: a
-  chat window much like Claude Desktop, made for local models, pointed at your
-  box.
-- **Other programs as clients.** The door speaks the OpenAI chat format only.
-  Claude Desktop and Claude Code cannot be pointed at it.
+- **A chat for people who do not run HAI OS.** For friends who are not technical, the plan is the OpenJarvis desktop app on their own computer: a chat window much like Claude Desktop, made for local models, pointed at your box.
+- **Other programs as clients.** The door speaks the OpenAI chat format only. Claude Desktop and Claude Code cannot be pointed at it.
 
 ## What the Trust panel shows
 
-One line says what you are lending, for example "Sharing with 2 people;
-finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". The column is
-narrow, so the line ends in "..." when it does not fit and the model name comes
-last; hover it for the whole line. The hover also reminds you that calls to a
-friend's box are in the egress record.
+One line says what you are lending, for example "Sharing with 2 people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". The column is narrow, so the line ends in "..." when it does not fit and the model name comes last; hover it for the whole line. The hover also reminds you that calls to a friend's box are in the egress record.
 
 ## Settings
 

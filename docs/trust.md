@@ -1,30 +1,16 @@
 # Trust, approvals and spending
 
-HAI OS runs agents that can execute commands, and it can pay for a cloud model
-when the local one is not enough. How far it may go without asking you is set
-in one place, the trust dial. This page explains what the dial controls, what
-reaches you as a question, and what the machine may spend.
+HAI OS runs agents that can execute commands, and it can pay for a cloud model when the local one is not enough. How far it may go without asking you is set in one place, the trust dial. This page explains what the dial controls, what reaches you as a question, and what the machine may spend.
 
-The code lives in `background/trust.py` (the table every number comes from),
-`hai-surface/src/hai_surface/dial.py` and `caps.py` (what a click in the
-cockpit writes), the engine's approval policy
-(`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and
-`hai-context` (where cloud spend is checked and recorded). The decisions
-behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
+The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/hai_surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
 
 ## The idea in one paragraph
 
-Separate sliders for spending, daily usage, which commands run unasked and how
-often the machine may interrupt you would make you reason about four numbers to
-answer one question: how much do I trust this to act without me? The dial is
-that question. Each of its four positions sets all of those limits at once, and
-nothing else in the system invents a limit of its own. You can still adjust the
-money per position, and you can still make exceptions for single tools, but the
-dial is where you start.
+Separate sliders for spending, daily usage, which commands run unasked and how often the machine may interrupt you would make you reason about four numbers to answer one question: how much do I trust this to act without me? The dial is that question. Each of its four positions sets all of those limits at once, and nothing else in the system invents a limit of its own. You can still adjust the money per position, and you can still make exceptions for single tools, but the dial is where you start.
 
 ## The four positions
 
-| | observer | assistant | partner | experimental |
+|  | observer | assistant | partner | experimental |
 | --- | --- | --- | --- | --- |
 | Cloud spend: per task / day / month | $0.05 / $0.25 / $2 | $0.25 / $2 / $20 | $1 / $10 / $100 | $2.50 / $25 / $250 |
 | Local tokens per day for background work | 20,000 | 150,000 | 750,000 | no limit |
@@ -33,192 +19,83 @@ dial is where you start.
 | Dreaming's own changes approved for it | none | informational ones | informational and reviewed ones | same as partner |
 | Your Claude Code terminal asks permission | yes | yes | yes | **no** |
 
-A fresh machine starts on **assistant**. Experimental is partner plus one
-thing: the Claude Code terminal in the cockpit runs without its permission
-prompts. It never opens the cloud any further; only the main conversation lane
-may ever ask for a cloud model, whatever the dial says.
+A fresh machine starts on **assistant**. Experimental is partner plus one thing: the Claude Code terminal in the cockpit runs without its permission prompts. It never opens the cloud any further; only the main conversation lane may ever ask for a cloud model, whatever the dial says.
 
 ## Turning the dial
 
-Open the **Trust** panel in the cockpit and click a position. The click takes
-effect at once, with no restart:
+Open the **Trust** panel in the cockpit and click a position. The click takes effect at once, with no restart:
 
-- the money caps for that position are published to `hai-context`, which
-  checks them before the next cloud call;
+- the money caps for that position are published to `hai-context`, which checks them before the next cloud call;
 - the engine's approval bars (below) are set to that position's values;
 - dreaming reads the new position on its next run.
 
-Under the dial are that position's three money caps. Type over one to hold your
-own number for that position only; empty the box to go back to the preset. The
-bar underneath is today's spend against the daily cap, and the lines below it
-show today's local tokens and the cloud ledger.
+Under the dial are that position's three money caps. Type over one to hold your own number for that position only; empty the box to go back to the preset. The bar underneath is today's spend against the daily cap, and the lines below it show today's local tokens and the cloud ledger.
 
 The lines of the panel, top to bottom, read as follows.
 
-- **The headline**, such as `$0.40/$2.00`, is the day's money spent against the
-  daily cap, with a mode word beside it: the usage mode (normal, `terse` once
-  the soft line is crossed, `blocked` at the cap), or `dial:` and a note when
-  the dial could not be read. A dial with no cap reads "no cap for this dial".
-  The bar under the caps fills with the same ratio. It turns amber at `terse`
-  and red at `blocked`. A thin marker on it is the soft line, the fraction of
-  the cap where dreaming starts giving short answers; it is hidden when there
-  is no cap.
-- **The token line** is `12,000 / 150,000 tokens`, with the mode, counting local
-  and cloud together. It reads "no daily limit" on Experimental and "no
-  allowance for this dial" when the dial is not one this build knows. It is a
-  count, not money.
-- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto
-  allowed" or "asks first" (whether a cloud call may go without a question),
-  or "no cloud route" when none is set up. It is what OpenRouter billed for
-  calls through `hai-context`, and the only figure the caps refuse on.
-- **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without
-  passing through `hai-context`, with the number of runs today. Together with the
-  cloud line it makes up the headline. It is empty when the gateway does not
-  send it.
-- **The agents line**, `agents $3.10 · $40.00 month · uncapped`, values your own
-  Claude Code sessions at list API prices. It is subscription work the box did
-  not decide to do, so no cap refuses it and the headline leaves it out. In
-  place of "uncapped" it says "N unpriced" when some models have no known price.
-- **The subscription line**, `subscription chat 4 turns today · 5h 12% · 7d 30%`,
-  counts cockpit chat turns answered by a Claude tier, with the share of
-  Claude's five-hour and seven-day usage windows as Claude last reported it
-  ("usage unknown" until a call). It is a flat subscription, so it spends no
-  money.
-- **The subscription limit** box under it takes a percent. Once a usage window
-  reaches it, further subscription chat turns are refused; empty is off.
-- **The money-cap boxes** (per task, day, month) show the lit position's caps.
-  A box you typed over is marked as set by you, and the note beneath reads "N of
-  3 set by you · empty a box for the preset" (or "the level's presets" when none
-  is, "no caps for this dial" when the dial is unknown).
+- **The headline**, such as `$0.40/$2.00`, is the day's money spent against the daily cap, with a mode word beside it: the usage mode (normal, `terse` once the soft line is crossed, `blocked` at the cap), or `dial:` and a note when the dial could not be read. A dial with no cap reads "no cap for this dial". The bar under the caps fills with the same ratio. It turns amber at `terse` and red at `blocked`. A thin marker on it is the soft line, the fraction of the cap where dreaming starts giving short answers; it is hidden when there is no cap.
+- **The token line** is `12,000 / 150,000 tokens`, with the mode, counting local and cloud together. It reads "no daily limit" on Experimental and "no allowance for this dial" when the dial is not one this build knows. It is a count, not money.
+- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto allowed" or "asks first" (whether a cloud call may go without a question), or "no cloud route" when none is set up. It is what OpenRouter billed for calls through `hai-context`, and the only figure the caps refuse on.
+- **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without passing through `hai-context`, with the number of runs today. Together with the cloud line it makes up the headline. It is empty when the gateway does not send it.
+- **The agents line**, `agents $3.10 · $40.00 month · uncapped`, values your own Claude Code sessions at list API prices. It is subscription work the box did not decide to do, so no cap refuses it and the headline leaves it out. In place of "uncapped" it says "N unpriced" when some models have no known price.
+- **The subscription line**, `subscription chat 4 turns today · 5h 12% · 7d 30%`, counts cockpit chat turns answered by a Claude tier, with the share of Claude's five-hour and seven-day usage windows as Claude last reported it ("usage unknown" until a call). It is a flat subscription, so it spends no money.
+- **The subscription limit** box under it takes a percent. Once a usage window reaches it, further subscription chat turns are refused; empty is off.
+- **The money-cap boxes** (per task, day, month) show the lit position's caps. A box you typed over is marked as set by you, and the note beneath reads "N of 3 set by you · empty a box for the preset" (or "the level's presets" when none is, "no caps for this dial" when the dial is unknown).
 
-Your position and your caps are saved in `background/dream.local.toml`. That
-file is not tracked by git; Syncthing carries it to your other machine, so both
-share one dial. If both machines change it at the same moment, Syncthing keeps
-one and leaves the other as a `sync-conflict` copy beside it.
+Your position and your caps are saved in `background/dream.local.toml`. That file is not tracked by git; Syncthing carries it to your other machine, so both share one dial. If both machines change it at the same moment, Syncthing keeps one and leaves the other as a `sync-conflict` copy beside it.
 
-Only the cockpit can turn the dial or change a cap. An agent running in one of
-the cockpit's terminals holds a different key and is refused, so it cannot
-raise its own limits.
+Only the cockpit can turn the dial or change a cap. An agent running in one of the cockpit's terminals holds a different key and is refused, so it cannot raise its own limits.
 
 ## What an agent may run without asking
 
-Every shell command an agent wants to run is sorted into a class, from least to
-most dangerous: **read**, **write**, **network**, **install**, **destructive**.
-A command the classifier does not recognise counts as write, and a chain of
-commands counts as its most dangerous part.
+Every shell command an agent wants to run is sorted into a class, from least to most dangerous: **read**, **write**, **network**, **install**, **destructive**. A command the classifier does not recognise counts as write, and a chain of commands counts as its most dangerous part.
 
-Each situation an agent can be in has a **bar**: the highest class it may run
-without asking. Anything above the bar becomes a question for you.
+Each situation an agent can be in has a **bar**: the highest class it may run without asking. Anything above the bar becomes a question for you.
 
-- **interactive**: you are at a terminal typing to the engine yourself. Write,
-  on every position.
-- **autonomous**: an agent working on its own while you may be around: the
-  avatar's conversation lane, the metered coding terminal (`omp-hai`) and
-  coding agents connected over ACP. This is the bar the dial mostly moves.
-- **sandboxed**: a coding-lane run already locked inside a sandbox that can
-  only write its own copy of the repository. Everything is allowed there,
-  except on observer.
+- **interactive**: you are at a terminal typing to the engine yourself. Write, on every position.
+- **autonomous**: an agent working on its own while you may be around: the avatar's conversation lane, the metered coding terminal (`omp-hai`) and coding agents connected over ACP. This is the bar the dial mostly moves.
+- **sandboxed**: a coding-lane run already locked inside a sandbox that can only write its own copy of the repository. Everything is allowed there, except on observer.
 - **headless**: defined for runs with nobody to ask; nothing uses it yet.
 
-**Installing software always asks**, whatever the bar and whatever you allowed
-before, except inside a sandboxed coding run.
+**Installing software always asks**, whatever the bar and whatever you allowed before, except inside a sandboxed coding run.
 
 ### Exceptions for one tool: the Agent gate panel
 
-The **Agent gate** panel shows the autonomous bar and the rules you have added
-on top of it. To always allow or always refuse something, type the tool name
-(`bash`, `write`, …), optionally pick a command class, and press Allow or Deny.
-A rule applies to the coding terminal and every autonomous agent. Changing the
-bar or removing a rule takes two clicks: the first arms it, the second sends it.
+The **Agent gate** panel shows the autonomous bar and the rules you have added on top of it. To always allow or always refuse something, type the tool name (`bash`, `write`, …), optionally pick a command class, and press Allow or Deny. A rule applies to the coding terminal and every autonomous agent. Changing the bar or removing a rule takes two clicks: the first arms it, the second sends it.
 
-Clicking the dial resets the bars to that position's values, including a bar
-you changed here. Your rules are kept.
+Clicking the dial resets the bars to that position's values, including a bar you changed here. Your rules are kept.
 
 ## Answering a question
 
-A command above the bar parks as a card with **Approve** and **Deny**. It
-appears in the **Approvals** panel, as a floating card on cockpit pages that do
-not show that panel, and beside the orb. A question from the coding terminal
-also raises a desktop notification.
+A command above the bar parks as a card with **Approve** and **Deny**. It appears in the **Approvals** panel, as a floating card on cockpit pages that do not show that panel, and beside the orb. A question from the coding terminal also raises a desktop notification.
 
-A card has four parts: the action in bold (for example the tool and what it
-does), a line `agent · risk: write` naming who asks and how dangerous the class
-is, a preview of the arguments, and the two buttons. Once you click one, both
-go grey until the answer is recorded; the number on the panel's heading counts
-the cards waiting, and the panel reads "Nothing waiting." when there are none.
-The answer then joins the question's line in Activity, which turns green.
+A card has four parts: the action in bold (for example the tool and what it does), a line `agent · risk: write` naming who asks and how dangerous the class is, a preview of the arguments, and the two buttons. Once you click one, both go grey until the answer is recorded; the number on the panel's heading counts the cards waiting, and the panel reads "Nothing waiting." when there are none. The answer then joins the question's line in Activity, which turns green.
 
-A floating card shows at most **three** at once, the newest first, because an
-older one is usually a question its agent has already given up waiting on. A
-line beneath them, "N more waiting", counts the rest. On a page that has the
-Approvals panel, no floating cards are drawn.
+A floating card shows at most **three** at once, the newest first, because an older one is usually a question its agent has already given up waiting on. A line beneath them, "N more waiting", counts the rest. On a page that has the Approvals panel, no floating cards are drawn.
 
-The coding terminal waits **20 seconds** for your answer. After that its
-command is refused and the agent is told so, but the question stays open:
-answer it anyway, and your answer applies when the agent tries again, which it
-usually does. The wait is short on purpose. The coding agent's host gives the
-whole check 30 seconds and then runs the command regardless; the hook spends at
-most **25 seconds** on everything it does (asking, parking the question, the
-wait and the last look at the answer), so waiting longer would mean an
-unanswered question lets the command through.
+The coding terminal waits **20 seconds** for your answer. After that its command is refused and the agent is told so, but the question stays open: answer it anyway, and your answer applies when the agent tries again, which it usually does. The wait is short on purpose. The coding agent's host gives the whole check 30 seconds and then runs the command regardless; the hook spends at most **25 seconds** on everything it does (asking, parking the question, the wait and the last look at the answer), so waiting longer would mean an unanswered question lets the command through.
 
-If you answer the question in the terminal itself before answering the card,
-the hook withdraws the card instead of approving it, so it disappears without
-an approval being recorded.
+If you answer the question in the terminal itself before answering the card, the hook withdraws the card instead of approving it, so it disappears without an approval being recorded.
 
-A search of your private notes is a question only the cockpit may answer: the
-engine refuses that approval from any other connection, so an agent in a
-terminal cannot grant it to itself.
+A search of your private notes is a question only the cockpit may answer: the engine refuses that approval from any other connection, so an agent in a terminal cannot grant it to itself.
 
-**A held message from another session.** When Claude Code in a cockpit
-terminal holds a message that another Claude session sent it, a card titled
-"Held message from another session" asks "Deliver it to that session's
-Claude?". Approve delivers the message; Deny drops it. The cockpit answers by
-typing the choice into that terminal. If the question there is already gone
-(you answered it in the terminal, or a newer one replaced it), the cockpit
-opens that terminal and says so in Activity.
+**A held message from another session.** When Claude Code in a cockpit terminal holds a message that another Claude session sent it, a card titled "Held message from another session" asks "Deliver it to that session's Claude?". Approve delivers the message; Deny drops it. The cockpit answers by typing the choice into that terminal. If the question there is already gone (you answered it in the terminal, or a newer one replaced it), the cockpit opens that terminal and says so in Activity.
 
 ## What costs money
 
-Local models cost nothing per call. The daily token limit above exists so
-background work cannot keep the machine busy all day; at 80% of it dreaming
-switches to short answers, and at 100% it stops until the next day.
+Local models cost nothing per call. The daily token limit above exists so background work cannot keep the machine busy all day; at 80% of it dreaming switches to short answers, and at 100% it stops until the next day.
 
-Only the cloud costs money, and a cloud call happens only when a lane
-explicitly asks for one for a named purpose (reasoning, code, long context,
-cheap, memory wrap). Each purpose maps to one fixed model, so where a request
-goes is known before it leaves. Every attempt is written to the cloud ledger,
-whether it was sent, refused or failed, with the model, the reason, the tokens
-and the cost.
+Only the cloud costs money, and a cloud call happens only when a lane explicitly asks for one for a named purpose (reasoning, code, long context, cheap, memory wrap). Each purpose maps to one fixed model, so where a request goes is known before it leaves. Every attempt is written to the cloud ledger, whether it was sent, refused or failed, with the model, the reason, the tokens and the cost.
 
-The caps are hard stops, checked before anything leaves the machine: a call
-that would cross the task, day or month cap is refused and recorded as
-blocked. Before a request leaves, your texting history and vault notes are
-excluded from what is sent, and anything that looks like a secret or personal
-data is redacted. The cloud key lives only inside `hai-context`; no agent ever
-sees it.
+The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `hai-context`; no agent ever sees it.
 
-The **Budget** panel shows the same day from the system snapshot: tokens spent
-against the dial's daily limit, split into local calls and cloud calls with the
-cloud cost, and across both machines when both report. Its **dial** row reads
-"as the gateway last set it" when the position came from the gateway, and "the
-default; the gateway has not set one" when the gateway has never published
-one.
+The **Budget** panel shows the same day from the system snapshot: tokens spent against the dial's daily limit, split into local calls and cloud calls with the cloud cost, and across both machines when both report. Its **dial** row reads "as the gateway last set it" when the position came from the gateway, and "the default; the gateway has not set one" when the gateway has never published one.
 
 ## Lending your model, and calls to a friend's box
 
-The Trust panel has one line saying how many friends you lend to, what happens
-when you need the model yourself, and which model, such as "Sharing with 2
-people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". It is a
-single line that ends in "..." when the column is narrow; hovering it shows the
-whole line. Who may use it and how much each person used
-is on the Sharing panel (see "Sharing your model with friends"). The dial does
-not limit what your friends use; their daily token limit does.
+The Trust panel has one line saying how many friends you lend to, what happens when you need the model yourself, and which model, such as "Sharing with 2 people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". It is a single line that ends in "..." when the column is narrow; hovering it shows the whole line. Who may use it and how much each person used is on the Sharing panel (see "Sharing your model with friends"). The dial does not limit what your friends use; their daily token limit does.
 
-When you pick a model a friend lends you, the request goes to their box through
-`hai-context` and is written to the egress record like any other call that
-leaves your machine, so the redaction and the record apply to it as they do to
-a cloud call. It costs you no money.
+When you pick a model a friend lends you, the request goes to their box through `hai-context` and is written to the egress record like any other call that leaves your machine, so the redaction and the record apply to it as they do to a cloud call. It costs you no money.
 
 ## Settings
 
@@ -233,8 +110,5 @@ a cloud call. It costs you no money.
 ## Not covered yet
 
 - The **headless** context has a bar on every position, but no lane runs in it.
-- Two machines turning the dial at once leave a sync-conflict copy to resolve
-  by hand.
-- Changes the Background panel makes to a job land in the untracked
-  `background/jobs.local.toml`, which belongs to this machine and is not
-  synced; the tracked `background/jobs.toml` holds only the shipped defaults.
+- Two machines turning the dial at once leave a sync-conflict copy to resolve by hand.
+- Changes the Background panel makes to a job land in the untracked `background/jobs.local.toml`, which belongs to this machine and is not synced; the tracked `background/jobs.toml` holds only the shipped defaults.

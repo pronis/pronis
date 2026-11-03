@@ -2,37 +2,21 @@
 
 ## What it owns
 
-The composition: everything that makes eight independent repos one system, and
-nothing any one of them owns alone — the build rules, the contract tests against
-the engine, the hardware profile, the installer, boot, the doctor, the policy
-evaluator, the alignment evals and constitution, the background operator, the
-memory policy, `SYSTEM.md`, and the week report.
+The composition: everything that makes eight independent repos one system, and nothing any one of them owns alone — the build rules, the contract tests against the engine, the hardware profile, the installer, boot, the doctor, the policy evaluator, the alignment evals and constitution, the background operator, the memory policy, `SYSTEM.md`, and the week report.
 
-Callers do their own work: a sidecar owns its own code, its own gate and its own
-`docs/ARCHITECTURE.md`. This repo never edits a sidecar; it composes them.
+Callers do their own work: a sidecar owns its own code, its own gate and its own `docs/ARCHITECTURE.md`. This repo never edits a sidecar; it composes them.
 
 ## Contract
 
-- Spec: none of its own. It asserts the others' — Spec 1–5 as frozen in the
-  vault's `HAI OS Fabric Specs.md`, and the engine seams the fork must keep
-  (`machine/contracts/`).
-- Port: none. It assigns them (`RULES.md`, "Contracts") and boots the processes
-  that hold them.
+- Spec: none of its own. It asserts the others' — Spec 1–5 as frozen in the vault's `HAI OS Fabric Specs.md`, and the engine seams the fork must keep (`machine/contracts/`).
+- Port: none. It assigns them (`RULES.md`, "Contracts") and boots the processes that hold them.
 - Auth: the shared local token every sidecar checks; the installer mints it.
 
 ## How it enters OpenJarvis
 
-By writing the engine's config, not by loading into it. `machine/install/install.sh`
-writes, on a fresh config, the `[engine.llamacpp] host` pointing at `hai-context`,
-the `[plugins] modules` + `[channel]` pair, and the trust dial's approval-policy
-bars from `--trust` (default `assistant`, rendered by `background/trust.py`, never
-a second copy of the table). On an existing config it prints each block to paste
-in rather than editing it. `machine/boot/units/*` bring the set up under
-`hai.target`.
+By writing the engine's config, not by loading into it. `machine/install/install.sh` writes, on a fresh config, the `[engine.llamacpp] host` pointing at `hai-context`, the `[plugins] modules` + `[channel]` pair, and the trust dial's approval-policy bars from `--trust` (default `assistant`, rendered by `background/trust.py`, never a second copy of the table). On an existing config it prints each block to paste in rather than editing it. `machine/boot/units/*` bring the set up under `hai.target`.
 
-`machine/system/system_map.py index` writes this page and every other
-`docs/ARCHITECTURE.md` into OpenJarvis's `KnowledgeStore` under provenance
-`system:<repo>`.
+`machine/system/system_map.py index` writes this page and every other `docs/ARCHITECTURE.md` into OpenJarvis's `KnowledgeStore` under provenance `system:<repo>`.
 
 ## Seams
 
@@ -67,23 +51,16 @@ in rather than editing it. `machine/boot/units/*` bring the set up under
 
 ## Gate
 
-`./.conductor-check` — EvolveJarvis's venv runs `pytest -q machine background memory`,
-then fails if the tree is dirty (character devices dropped: a task sandbox
-bind-mounts `/dev/null` over denied dotfiles). Closes with `OK: pytest machine
-background memory`.
+`./.conductor-check` — EvolveJarvis's venv runs `pytest -q machine background memory`, then fails if the tree is dirty (character devices dropped: a task sandbox bind-mounts `/dev/null` over denied dotfiles). Closes with `OK: pytest machine background memory`.
 
 ## What breaks it
 
 - An upstream rename in OpenJarvis behind a seam `machine/contracts/` asserts.
 - A key moving in the engine config, which `install.sh` writes blind.
-- A `SYSTEM.md` row edited without the repo behind it moving — the parser reads
-  the page, not the disk.
+- A `SYSTEM.md` row edited without the repo behind it moving — the parser reads the page, not the disk.
 - The EvolveJarvis venv losing `openjarvis` or `pytest`: the gate cannot run at all.
 - A sidecar dropping its `.conductor-check`, which `run_all_gates.py` requires.
 
 ## Decisions
 
-`BATCH.md` — the batch reports, one section per conductor batch.
-`DECISIONS.md` — what is still open and who may decide it.
-`machine/THREAT_MODEL.md`, `machine/TIINY.md` — runbooks.
-`docs/how-to/` — the task-shaped guides, indexed in its own README.
+`BATCH.md` — the batch reports, one section per conductor batch. `DECISIONS.md` — what is still open and who may decide it. `machine/THREAT_MODEL.md`, `machine/TIINY.md` — runbooks. `docs/how-to/` — the task-shaped guides, indexed in its own README.
