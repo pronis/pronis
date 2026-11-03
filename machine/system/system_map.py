@@ -10,6 +10,7 @@ because RULES.md limits this repo's python to stdlib + openjarvis + pytest.
 from __future__ import annotations
 
 import argparse
+import html.parser
 import math
 import os
 import re
@@ -170,16 +171,80 @@ DOCS_SKIP = frozenset({"EvolveJarvis", "hai-memoryfield", "node_modules", ".venv
 
 
 def doc_paths(root: Path = GITHUB) -> list[Path]:
-    """Every `.md` under hai-os and its sidecars, hidden directories pruned."""
+    """Every `.md` under hai-os and its sidecars, plus the `.html` inside a `docs` directory.
+
+    The HTML pages (the handbook, the blueprint) are documentation; an `.html` anywhere
+    else is an app shell, whose markup would only pollute search.
+    """
     found: list[Path] = []
     for here, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in DOCS_SKIP and not d.startswith(".")]
-        found += [Path(here) / f for f in files if f.endswith(".md")]
+        in_docs = "docs" in Path(here).relative_to(root).parts
+        found += [Path(here) / f for f in files if f.endswith(".md") or (in_docs and f.endswith(".html"))]
     return sorted(found)
 
 
+class _HtmlText(html.parser.HTMLParser):
+    """An HTML page as Markdown-ish text, so the store's chunker splits it on headings like a `.md`."""
+
+    _DROP = frozenset({"script", "style", "svg"})
+    _BREAK = frozenset({"p", "li", "tr", "div", "section", "br", "pre"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self._drop = 0  # depth inside a dropped element
+        self._head = False
+        self._title = False
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag in self._DROP:
+            self._drop += 1
+        elif tag == "head":
+            self._head = True
+        elif tag == "title":
+            self._title = True
+            self.out.append("\n# ")
+        elif tag in self._BREAK:
+            self.out.append("\n")
+        elif len(tag) == 2 and tag[0] == "h" and tag[1] in "123456":
+            self.out.append(f"\n\n{'#' * int(tag[1])} ")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._DROP:
+            self._drop = max(0, self._drop - 1)
+        elif tag == "head":
+            self._head = False
+        elif tag == "title":
+            self._title = False
+            self.out.append("\n")
+        elif tag in self._BREAK or (len(tag) == 2 and tag[0] == "h" and tag[1] in "123456"):
+            self.out.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self._drop and (not self._head or self._title):
+            # Edge spaces survive so text split by an inline tag (`the<em> system</em>`) stays spaced.
+            words = data.split()
+            lead, trail = data[:1].isspace(), data[-1:].isspace()
+            self.out.append((" " if lead else "") + " ".join(words) + (" " if trail and words else ""))
+
+    def text(self) -> str:
+        lines = [ln.strip() for ln in "".join(self.out).split("\n")]
+        return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def doc_text(path: Path) -> str:
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    if path.suffix != ".html":
+        return raw
+    parser = _HtmlText()
+    parser.feed(raw)
+    parser.close()
+    return parser.text()
+
+
 def index(store: Any, *, paths: Iterable[Path] | None = None) -> int:
-    """Ingest every HAI OS doc into the KnowledgeStore through the engine's own pipeline.
+    """Ingest every HAI OS doc (`.md` as is, `.html` as its text) into the KnowledgeStore through the engine's own pipeline.
 
     The pipeline skips an unchanged file and rewrites a changed one, so a re-run
     costs only what changed. A file that is gone loses its rows, and so do the
@@ -197,7 +262,7 @@ def index(store: Any, *, paths: Iterable[Path] | None = None) -> int:
             doc_id=f"{DOCS_SOURCE}:{rel}",
             source=DOCS_SOURCE,
             doc_type="document",
-            content=path.read_text(encoding="utf-8", errors="replace"),
+            content=doc_text(path),
             title=str(rel),
             timestamp=datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc),
             url=f"file://{path}",
