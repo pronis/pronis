@@ -38,8 +38,8 @@ Environment=LLAMA_CTX_SIZE=32768
 # `-ngl` on a box with no device offloads nothing rather than failing.
 Environment=LLAMA_NGL=99
 # Nemotron's template thinks by default and can leave `content` empty with the
-# whole answer in `reasoning_content`. Off for every caller as a stopgap until
-# DECISIONS.md D.22 picks where thinking belongs. `--reasoning off`, not
+# whole answer in `reasoning_content`. Off by default for every caller; hai-context
+# turns it on per request for the lanes the owner switched on (D.110). `--reasoning off`, not
 # `--chat-template-kwargs '{"enable_thinking":false}'`, which this build warns is deprecated.
 Environment=LLAMA_ARG_REASONING=off
 # The name every caller routes by. llama-server ignores the `model` field of a

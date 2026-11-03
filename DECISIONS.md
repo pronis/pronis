@@ -507,7 +507,7 @@ Proven end to end rather than predicted: the model called `notify`, and the fram
 
 **Who:** the owner, because it decides whether the local model thinks for chat, voice and coding, which trades answer quality against latency on every turn.
 
-**Answered the same day: (c), as a stopgap.** Thinking is off for the whole backend: `machine/boot/units/hai-llama-server.service` sets `LLAMA_ARG_REASONING=off`, the `--reasoning off` flag. This build also accepts `--chat-template-kwargs '{"enable_thinking":false}'` but warns that it is deprecated. Verified after the restart: three JSON-only requests with no per-request setting each came back with valid JSON in `content` and no `reasoning_content`. The two per-lane patches stay, so those lanes keep working if thinking comes back on. **Still open for the owner:** the proper fix, meaning where thinking should be on (chat, coding) and where it must stay off (the JSON lanes), most likely option (b).
+**Answered the same day: (c), as a stopgap.** Thinking is off for the whole backend: `machine/boot/units/hai-llama-server.service` sets `LLAMA_ARG_REASONING=off`, the `--reasoning off` flag. This build also accepts `--chat-template-kwargs '{"enable_thinking":false}'` but warns that it is deprecated. Verified after the restart: three JSON-only requests with no per-request setting each came back with valid JSON in `content` and no `reasoning_content`. The two per-lane patches stay, so those lanes keep working if thinking comes back on. **Still open for the owner:** the proper fix, meaning where thinking should be on (chat, coding) and where it must stay off (the JSON lanes), most likely option (b). Answered in D.110.
 
 **Seen while restarting:** with 10 GB of swap in use, the first start took more than the 30 seconds `wait-healthy.sh` allows and the unit failed. `Restart=on-failure` brought it back 30 seconds later. Normal starts on this box take 15 to 18 seconds.
 
@@ -2008,3 +2008,17 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Cost.** An owner who wants a provider of his own in a composition profile now edits the tracked template, which every box gets.
 
 **Who:** the owner agreed the plan, 2026-11-03.
+
+## D.110 — The owner switches the local model's thinking on per lane, and hai-context protects the reply
+
+**2026-11-03.** D.22 left open where thinking should be on. Answered: wherever the owner switches it on in the cockpit, for two lanes, the chat (Talk panel, voice, the one-completion turn) and research. Every other caller keeps it off.
+
+**What was measured first.** On the live llama-server, `--reasoning off` is only a default: a request carrying `"chat_template_kwargs": {"enable_thinking": true}` still thinks and answers in `content`. So the server stays off. hai-context reads `~/.config/hai/thinking.json` (`{"chat": bool, "research": bool}`, written by the cockpit) on every request bound for this box's own llama-server, and turns thinking on for a request whose lane is switched on. The lane comes from the principal and the task header: `gateway` with no task (the engine) and `surface` with task `chat` are the chat; `research`, or task `research`, is research. A body that already names `enable_thinking` keeps it, so the lanes that need bare JSON (brief, inbox, sources, texting, dream, scout) are never switched. The research synth and the one-completion turn stopped sending their own `false`, so the switch reaches them.
+
+**The protection.** When hai-context turned thinking on and the reply carries no content and no tool call, it asks once more with thinking off. A whole reply is swapped. A streamed reply's lines are held back until its first content or tool call, so an empty one is replaced by the retry's answer as a stream of its own. The store keeps both exchanges, the first one marked as retried. Seen live: with `max_tokens: 30` the thinking used the budget, and both the whole and the streamed reply came back answered from the retry.
+
+**Cost.** Latency. On this laptop a research call took 31 s with thinking against 8.5 s without, and got `17*23` right where the unthinking call wrote `"17*23"`. A streamed chat reply now starts only once the model stops thinking, since the thinking is held back.
+
+**Rejected.** D.22's option (b) as written, turning the backend on and having hai-context add `false` for everyone else: it changes every caller's body to get what the server default already gives. A per-request `thinking_budget_tokens` as the protection: it cut the thinking short but left its tail and a literal `</think>` in `content`. Reading `reasoning_content` when `content` is empty (D.22 option d): it trusts text the model did not mark as final.
+
+**Who:** the owner, 2026-11-03: "build (b), would be good to have an option of thinking for the cockpit when the AI talks or starts researches", with tests and protections.
