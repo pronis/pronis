@@ -11,15 +11,18 @@ The panel is laid out like the Research page. Past talks are listed on the left,
 - **New talk** puts the current conversation away and starts an empty one. The model answering you sees only the messages of the conversation on screen, so a new talk is also a fresh start for it.
 - **Clicking a past talk** brings it back. Writing in it carries on from where it stopped; the model is handed its earlier messages again.
 
+When the model uses a tool while answering (a search, a research run, a status check), the conversation shows it as a small line between your message and the answer: the tool's name, what it was asked (cut to one line), and "running" until the tool answers, then "done". Click the line (its ▸ turns to ▾) to read what the tool returned. These lines are for you to see what happened; they are not handed back to the model with the conversation. They show only for answers given while the panel is open: a past talk you reopen, or a page reloaded mid-answer, shows the messages without them.
+
 The highlighted row (teal outline and tint) is the conversation on screen; clicking it does nothing. A talk you have just started is always listed, on top, as **New talk** until you say something, then under your first words, and it moves with each reply. While a reply is still being written, switching is refused until it ends, so an answer never lands in the wrong conversation.
 
 Switching is the box's, not one window's: a second cockpit follows the conversation you open. The orb does not yet: it hands the model its own list of what you said to it, which a switch leaves as it was.
 
 ## The box you write in
 
-Under the conversation is the compose box: a text field ("Message hai…"), then three buttons.
+Under the conversation is the compose box: a text field ("Message hai…"), then four buttons.
 
 - **The mode switch**, which reads **agent** or **one completion**. In agent mode the model has its tools and memory, and approval cards apply. In one completion mode it gives a single answer with no tools. Clicking switches between the two (hover text explains both). When the model picked in the header can only complete, the switch is greyed and its hover text reads "This model answers in one completion only for now".
+- **think** lets the local model think before it answers, in this panel and by voice. It is off by default; pressed, it stays on (lit) until you press it again, and each answer takes several times longer. It changes only the local model, so it is greyed while the header has another model picked. If thinking ever uses up the answer and leaves it empty, the box asks the model once more without thinking, so you still get a reply.
 - **Talk** is the microphone: hold it to speak, release to send what was heard.
 - **Send** sends the text.
 

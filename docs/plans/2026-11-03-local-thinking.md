@@ -29,5 +29,5 @@ D.22 turned the local model's thinking off for every caller as a stopgap. This p
 
 ## Status
 
-- Chunk 1: hai-context `5435e3f`. Chunk 2: hai-research `a51e78c`, hai-surface `eb87dac`.
+- Chunk 1: hai-context `5435e3f`. Chunk 2: hai-research `a51e78c`, hai-surface `eb87dac`. Chunk 3: hai-surface `75c5891` (suite 1666 passed; headless page check presses both switches), `?` pages in `docs/talk.md` and `docs/research.md`. Live in the cockpit from hai-surface's next restart; not yet seen on the desktop.
 - Live, 2026-11-03 18:30, laptop, through :18701 as `research`: switch absent, no thinking, 8.5 s; on, thinking, 31 s whole and 20 s streamed, both answering `391` where the unthinking call answered `"17*23"`; with `max_tokens: 30`, thinking used the budget and both the whole and the streamed reply were retried without thinking and answered (exchanges 2492 and 2494 carry the retry note).
