@@ -85,6 +85,6 @@ Status: merged 2026-11-02 (hai-surface 8283fd4, docs 26d9b19). Thunderbird event
 
 ### 4. Server readiness and record (Opus)
 
-`docs/morning.md` (the `?` page) gains "Copying a calendar into another"; `DECISIONS.md` D.104 records the GMX refusal and the attendee rule; a `scripts/hai-surface` memoryfield page for the job. Setup on the server box is the owner connecting the two accounts on that box's Home and switching the job on there; nothing else ships, since the runner and timer already install.
+`docs/morning.md` (the `?` page) gains "Copying a calendar into another"; `DECISIONS.md` D.106 records the GMX refusal and the attendee rule; a `scripts/hai-surface` memoryfield page for the job. Setup on the server box is the owner connecting the two accounts on that box's Home and switching the job on there; nothing else ships, since the runner and timer already install.
 
 Done: `./.conductor-check` closing line quoted for hai-surface and hai-os.
