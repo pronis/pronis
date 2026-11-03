@@ -10,7 +10,7 @@ Anything that can reach the cockpit holds its token, so a terminal that ran what
 
 ## The launchers
 
-The first row of buttons is the list of launchers. Hovering a button shows its full title.
+The first row of buttons is the list of launchers, in the order `hai-surface/terminals.toml` lists them, with launchers you added yourself after them. Hovering a button shows its full title.
 
 Each of the panel's three rows (the launchers, the directories and the tabs) stays on one line, so a small or up-close terminal keeps its height for the screen. A row with more buttons than fit scrolls sideways: swipe it, or turn the mouse wheel over it. Picking a tab scrolls it into view. The tab row first shrinks its labels, down to about eight letters each, and scrolls only once even that does not fit.
 
