@@ -6,7 +6,7 @@ The code lives in `hai-surface`: `cockpit/talk.js` (the list of past talks), `co
 
 ## One conversation at a time, the others kept
 
-The panel is laid out like the Research page. Past talks are listed on the left, the one most recently answered first, each named after the first thing you said in it. Opening a talk does not move it in the list: only a new reply does. The conversation you are having is on the right.
+The panel is laid out like the Research page. Past talks are listed on the left, the one most recently answered first, each named after the first thing you said in it. Opening a talk does not move it in the list: only a new reply does. The conversation you are having is on the right: your messages in teal on the right, the box's answers in grey boxes on the left. An answer is drawn as formatted text while it is still being written: bold, lists, headings, code, tables and links (a link opens in your browser; only web and Obsidian links are made clickable). Each past talk shows when it was last answered: the time alone for today, "Yesterday" and the time, otherwise the day and month, with the year only when it is not this one.
 
 - **New talk** puts the current conversation away and starts an empty one. The model answering you sees only the messages of the conversation on screen, so a new talk is also a fresh start for it.
 - **Clicking a past talk** brings it back. Writing in it carries on from where it stopped; the model is handed its earlier messages again.
@@ -19,14 +19,14 @@ Switching is the box's, not one window's: a second cockpit follows the conversat
 
 ## The box you write in
 
-Under the conversation is the compose box: a text field ("Message hai…"), then four buttons.
+Under the conversation is the compose box, one framed box with a teal edge while you type in it. On top is the text field ("Message hai…"), which grows with what you write up to a few lines and then scrolls; Enter sends and Shift+Enter starts a new line. Under it are four buttons: the two switches on the left, Talk and Send on the right (on a narrow panel, Talk and Send move to a row of their own).
 
 - **The mode switch**, which reads **agent** or **one completion**. In agent mode the model has its tools and memory, and approval cards apply. In one completion mode it gives a single answer with no tools. Clicking switches between the two (hover text explains both). When the model picked in the header can only complete, the switch is greyed and its hover text reads "This model answers in one completion only for now".
 - **think** lets the local model think before it answers, in this panel and by voice. It is off by default; pressed, it stays on (lit) until you press it again, and each answer takes several times longer. It changes only the local model, so it is greyed while the header has another model picked. If thinking ever uses up the answer and leaves it empty, the box asks the model once more without thinking, so you still get a reply.
-- **Talk** is the microphone: hold it to speak, release to send what was heard.
-- **Send** sends the text.
+- **Talk** is the microphone: press it and speak, and it reads **Stop** while it listens; press it again (or F10) and what was heard is sent as your message.
+- **Send** (tinted teal) sends the text.
 
-Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds that the box you type into is in the header, with the face), and the list of past talks reads "Looking for past talks…" until the box answers, then shows at least the conversation on screen.
+Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds "Type below, or press Talk and speak."), and the list of past talks reads "Looking for past talks…" until the box answers, then shows at least the conversation on screen.
 
 ## What the model knows about the box
 
