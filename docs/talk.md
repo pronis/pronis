@@ -38,7 +38,7 @@ The rulebook it reads is the composed one in `~/.openjarvis/personas/owner/`, wh
 
 ## Where talks are kept
 
-Each conversation is one file, `<id>.json`, rewritten after every exchange. The folder is `.hai-shared/talks/` in the composition root, which Syncthing carries, so each box lists the other box's talks too; the surface unit sets it through `HAI_TALKS_DIR`. Without that setting the folder is `~/.local/state/hai/talks/` and nothing leaves the box. Talks saved there before the setting was added move into the shared folder the first time the surface reads it. A conversation with nothing said in it is never written. Deleting a file removes that talk from the list, on both boxes.
+Each conversation is one file, `<id>.json`, written when you send a message and again when the reply ends, so a restart while the model is still answering keeps your question. The folder is `.hai-shared/talks/` in the composition root, which Syncthing carries, so each box lists the other box's talks too; the surface unit sets it through `HAI_TALKS_DIR`. Without that setting the folder is `~/.local/state/hai/talks/` and nothing leaves the box. Talks saved there before the setting was added move into the shared folder the first time the surface reads it. A conversation with nothing said in it is never written. Deleting a file removes that talk from the list, on both boxes.
 
 If you continue the same talk on both boxes before Syncthing has carried the last exchange across, Syncthing keeps one version and saves the other as a `.sync-conflict-` copy beside it. The list ignores those copies, so that exchange is missing from the list until you merge it by hand.
 
