@@ -221,6 +221,24 @@ def test_a_compiled_omp_is_still_one_file(tmp_path: Path) -> None:
                                                ((str(binary), coder.SANDBOX_OMP),))
 
 
+def test_a_mise_installed_omp_is_mounted_rather_than_its_shim(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With omp from mise, the `omp` on PATH is a bash shim running `mise x`: every
+    omp tier failed "a script outside any node_modules" (2026-09-25 to 11-03)."""
+    shim = tmp_path / "bin" / "omp"
+    shim.parent.mkdir()
+    shim.write_text('#!/bin/bash\nexec mise x "github:can1357/oh-my-pi" -- omp "$@"\n')
+    shim.chmod(0o755)
+    binary = tmp_path / "mise" / "omp"
+    binary.parent.mkdir()
+    binary.write_bytes(b"\x7fELF")
+    monkeypatch.setattr(coder, "OMP", tmp_path / "no-bun" / "omp")
+    monkeypatch.setattr(coder, "MISE_OMP", binary)
+    monkeypatch.setenv("PATH", str(shim.parent))
+    assert coder._omp_mounts() == ([coder.SANDBOX_OMP], ((str(binary), coder.SANDBOX_OMP),))
+
+
 def test_the_sandboxed_command_starts_with_what_the_mounts_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
