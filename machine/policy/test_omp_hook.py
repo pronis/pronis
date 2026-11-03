@@ -20,12 +20,12 @@ from pathlib import Path
 
 import pytest
 
+import bun_runtime
+
 HERE = Path(__file__).resolve().parent
 CASES = HERE / "omp_hook_cases.mjs"
-BUN = Path.home() / ".bun" / "bin" / "bun"
-
 pytestmark = pytest.mark.skipif(
-    not (BUN.exists() or shutil.which("bun")),
+    bun_runtime.RUNTIME is None,
     reason="bun is the runtime omp itself runs on; without it the hook cannot be driven",
 )
 
@@ -44,12 +44,12 @@ def run_full(case: str) -> tuple[dict | None, list[str], list[list[str]]]:
 def _out(case: str, env: dict | None = None) -> dict:
     """Everything the case printed."""
     proc = subprocess.run(
-        [str(BUN if BUN.exists() else "bun"), str(CASES), case],
+        bun_runtime.argv(str(CASES), case),
         capture_output=True,
         text=True,
         timeout=60,
         cwd=HERE,
-        env=env,
+        env=bun_runtime.env(env),
     )
     assert proc.returncode == 0, f"{case}: bun exited {proc.returncode}\n{proc.stderr}"
     return json.loads(proc.stdout.strip().splitlines()[-1])
@@ -151,11 +151,12 @@ def test_an_ask_nobody_answers_blocks() -> None:
 def run_retry(case: str) -> tuple[dict | None, dict | None, list[str]]:
     """The same call decided twice in one process: its block, its retry, the hits."""
     proc = subprocess.run(
-        [str(BUN if BUN.exists() else "bun"), str(CASES), case],
+        bun_runtime.argv(str(CASES), case),
         capture_output=True,
         text=True,
         timeout=60,
         cwd=HERE,
+        env=bun_runtime.env(),
     )
     assert proc.returncode == 0, f"{case}: bun exited {proc.returncode}\n{proc.stderr}"
     out = json.loads(proc.stdout.strip().splitlines()[-1])
@@ -233,8 +234,8 @@ def test_an_unattended_ask_reaches_the_surface_alone_when_it_is_up() -> None:
     # On Omarchy the shell owns the desktop's notification name, so a
     # notify-send beside the surface's own toast showed every notice twice.
     proc = subprocess.run(
-        [str(BUN if BUN.exists() else "bun"), str(CASES), "ask_unattended_reaches_surface"],
-        capture_output=True, text=True, timeout=60,
+        bun_runtime.argv(str(CASES), "ask_unattended_reaches_surface"),
+        capture_output=True, text=True, timeout=60, env=bun_runtime.env(),
     )
     assert proc.returncode == 0, proc.stderr
     out = json.loads(proc.stdout.strip().splitlines()[-1])

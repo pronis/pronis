@@ -18,10 +18,11 @@ from pathlib import Path
 
 import pytest
 
+import bun_runtime
+
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "pane_state.sh"
-BUN = Path.home() / ".bun" / "bin" / "bun"
-HAVE_BUN = BUN.exists() or shutil.which("bun") is not None
+HAVE_BUN = bun_runtime.RUNTIME is not None
 
 pytestmark = pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is what the state is written into")
 
@@ -233,10 +234,52 @@ def test_the_omp_state_hook_follows_the_agent(pane: Pane, tmp_path: Path) -> Non
     ]
     for name, event, want in steps:
         subprocess.run(
-            [str(BUN if BUN.exists() else "bun"), str(driver), name, json.dumps(event)],
-            env=pane.env, check=True, timeout=30,
+            bun_runtime.argv(str(driver), name, json.dumps(event)),
+            env=bun_runtime.env(pane.env), check=True, timeout=30,
         )
         assert pane.state() == want, (name, event)
+
+
+@pytest.mark.skipif(not HAVE_BUN, reason="bun is the runtime omp runs its hooks on")
+def test_the_omp_state_hook_records_the_tab_s_own_session(pane: Pane, tmp_path: Path) -> None:
+    """omp has no SessionStart with an id: the hook reads the session file off
+    the context on start, switch and branch, and a subagent's start, which omp
+    fires in the subagent's own session, leaves the tab's id alone."""
+    driver = tmp_path / "drive.mjs"
+    driver.write_text(
+        f"import hook from {json.dumps(str(HERE / 'omp_state_hook.js'))};\n"
+        "const handlers = {};\n"
+        "hook({ on: (name, fn) => { handlers[name] = fn; } });\n"
+        "const [name, kind, file] = process.argv.slice(2);\n"
+        "handlers[name]({ type: name }, { agent: { kind }, sessionManager: { getSessionFile: () => file } });\n"
+    )
+    stems = [
+        "2026-11-03T08-12-33-123Z_01a0e2d3-f67d-70b2-ac4f-668a55343951",
+        "2026-11-03T09-00-01-000Z_01a0e2d3-f67d-70b2-ac4f-000000000002",
+        "2026-11-03T09-30-45-500Z_01a0e2d3-f67d-70b2-ac4f-000000000003",
+    ]
+
+    def fire(name: str, kind: str, file: str) -> None:
+        subprocess.run(bun_runtime.argv(str(driver), name, kind, file),
+                       env=bun_runtime.env(pane.env), check=True, timeout=30)
+
+    for name, stem in zip(["session_start", "session_switch", "session_branch"], stems, strict=True):
+        fire(name, "main", f"/sessions/-proj/{stem}.jsonl")
+        assert pane.session() == stem, name
+    fire("session_start", "sub", f"/sessions/-proj/{stems[2]}/0-Explore.jsonl")
+    assert pane.session() == stems[2]
+    fire("session_start", "main", "")
+    assert pane.session() == stems[2]
+
+
+def test_an_omp_session_stem_is_an_id_and_a_path_is_not(pane: Pane) -> None:
+    for payload, want in [
+        ('{"session_id":"2026-11-03T08-12-33-123Z_01a0e2d3-f67d"}', "2026-11-03T08-12-33-123Z_01a0e2d3-f67d"),
+        ('{"session_id":"../x"}', "2026-11-03T08-12-33-123Z_01a0e2d3-f67d"),
+        ('{"session_id":"a/b"}', "2026-11-03T08-12-33-123Z_01a0e2d3-f67d"),
+    ]:
+        subprocess.run(["sh", str(SCRIPT), "session"], input=payload, text=True, env=pane.env, timeout=5)
+        assert pane.session() == want, payload
 
 
 @pytest.mark.skipif(not HAVE_BUN, reason="bun is the runtime omp runs its hooks on")
@@ -244,8 +287,8 @@ def test_the_omp_hai_gate_shows_a_parked_ask_as_waiting(pane: Pane) -> None:
     """omp's own approval events never see a row the gate parks, so the gate
     marks it: waiting while nobody has answered, working again after."""
     proc = subprocess.Popen(
-        [str(BUN if BUN.exists() else "bun"), str(HERE / "omp_hook_cases.mjs"), "ask_nobody_answers"],
-        env={**os.environ, "HAI_TEST_TMUX": pane.env["TMUX"], "HAI_TEST_TMUX_PANE": pane.id},
+        bun_runtime.argv(str(HERE / "omp_hook_cases.mjs"), "ask_nobody_answers"),
+        env={**bun_runtime.env(), "HAI_TEST_TMUX": pane.env["TMUX"], "HAI_TEST_TMUX_PANE": pane.id},
         cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
     )
     seen = set()
