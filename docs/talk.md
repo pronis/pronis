@@ -34,6 +34,8 @@ In agent mode the model can answer two kinds of question about HAI OS itself, ea
 
 The model only reports. It never restarts or updates anything itself: for parts running old code it points you to the circular-arrow button in the header ("Restart what changed and reload"), and for a missing step to the setup card.
 
+The local model sometimes writes a tool call out as text instead of making it, about once in a hundred calls. hai-context, which every local answer passes through, spots a reply that is nothing but such a call to a tool the model was offered, and turns it back into the call, so the tool runs and you never see the raw text. Its record keeps what the model actually wrote.
+
 The rulebook it reads is the composed one in `~/.openjarvis/personas/owner/`, which a fresh install points the engine at. A box installed earlier is offered the switch on the setup card, as "persona".
 
 ## Where talks are kept
