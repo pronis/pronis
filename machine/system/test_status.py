@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import status  # noqa: E402
 
+RUN_DOCTOR = status._run_doctor
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@t"}
 
@@ -60,6 +61,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(status.observe, "BOXES", boxes)
     monkeypatch.setattr(status, "_last_sync", lambda: "The last git sync run ended just now.")
     monkeypatch.setattr(status, "_stale_lines", lambda: [])
+    monkeypatch.setattr(status, "_run_doctor", lambda path: None)
     monkeypatch.setattr(status.setup_state, "read", lambda: {"steps": [
         {"id": "x", "label": "checkouts", "ok": True, "fix": None}]})
     return tmp_path
@@ -134,6 +136,35 @@ def test_doctor_impaired_named_and_missing_file(box):
     assert "3 hours ago" in out
     write_doctor(box, ["up", "up"])
     assert "all 2 parts up" in status.summary()
+
+
+def fake_doctor(box: Path, body: str) -> Path:
+    script = box / "hai-doctor"
+    script.write_text(f"#!/bin/sh\n{body}\n")
+    script.chmod(0o755)
+    return script
+
+
+def test_each_ask_runs_the_doctor_first(box, monkeypatch):
+    """The report on disk was 8 days old live (2026-11-03): nothing ran the doctor after install."""
+    write_doctor(box, ["up", "up"])
+    fresh = json.dumps({"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z"),
+                        "parts": [{"name": "context", "status": "impaired"}]})
+    # The launcher is handed the report path as `--json <path>`.
+    monkeypatch.setattr(status, "DOCTOR", fake_doctor(box, f"[ \"$1\" = --json ] && printf '%s' '{fresh}' > \"$2\""))
+    monkeypatch.setattr(status, "_run_doctor", RUN_DOCTOR)
+    out = status.summary()
+    assert "context is impaired." in out
+    assert "The doctor checked just now." in out
+
+
+def test_a_doctor_that_fails_leaves_the_last_report_and_its_age(box, monkeypatch):
+    write_doctor(box, ["up", "up"])
+    monkeypatch.setattr(status, "DOCTOR", fake_doctor(box, "exit 1"))
+    monkeypatch.setattr(status, "_run_doctor", RUN_DOCTOR)
+    assert "all 2 parts up, 3 hours ago" in status.summary()
+    monkeypatch.setattr(status, "DOCTOR", box / "missing")
+    assert "all 2 parts up, 3 hours ago" in status.summary()
 
 
 def test_setup_step_with_fix(box, monkeypatch):

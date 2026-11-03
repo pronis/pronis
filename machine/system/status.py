@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """One short plain-text answer to "is my box up to date, and is anything broken?".
 
-The local chat model's `system_status` tool prints `summary()`. It only reads
-what the existing readers already keep on disk (git_sync's fetched refs and its
-dry run, the notice state, the doctor's last report, setup_state, the other
-boxes' snapshots), so it never fetches, restarts or writes, and asking twice
-changes nothing. Nothing is parsed a second time here: each reader is called and
+The local chat model's `system_status` tool prints `summary()`. It reads what
+the existing readers already keep on disk (git_sync's fetched refs and its dry
+run, the notice state, setup_state, the other boxes' snapshots) and runs the
+doctor, whose probes only read, to refresh its report. It never fetches or
+restarts, and asking twice changes nothing but the doctor report's time. Nothing is parsed a second time here: each reader is called and
 its answer turned into sentences.
 
 The reader is a 4B model, so the answer is capped at `LIMIT` characters even when
@@ -18,6 +18,7 @@ tool always answers.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -43,6 +44,9 @@ from machine import notify  # noqa: E402
 
 #: What the small model can take in one tool answer.
 LIMIT = 1500
+#: The doctor's launcher (it re-execs under the engine venv) and how long a run may take.
+DOCTOR = ROOT / "machine/doctor/hai-doctor"
+DOCTOR_TIMEOUT_S = 30
 #: Lines per list before "and N more".
 MAX_ITEMS = 4
 #: git_sync's dry-run line for anything stale (units, bridges), as stack.py's refresh reads it.
@@ -162,8 +166,18 @@ def _notices() -> list[str]:
     return _more(lines)
 
 
+def _run_doctor(path: Path) -> None:
+    """A fresh doctor report: nothing else runs the doctor after install, so the one
+    on disk can be days old. Its probes only read (about half a second); a run that
+    fails or hangs leaves the last report, whose age the answer states."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run([str(DOCTOR), "--json", str(path)], capture_output=True, timeout=DOCTOR_TIMEOUT_S,
+                       check=False)
+
+
 def _health() -> tuple[list[str], list[str]]:
     path = Path(doctor.DEFAULT_JSON)
+    _run_doctor(path)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         rows = data["parts"]

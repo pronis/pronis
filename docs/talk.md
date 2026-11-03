@@ -30,7 +30,7 @@ Before anything has been said, the conversation reads "Nothing said yet." (the p
 In agent mode the model can answer two kinds of question about HAI OS itself, each with one lookup.
 
 - **How something works** ("what is the Trust panel for?", "how do I change the model?"): it searches the HAI OS documentation, the same `?` pages and handbook you can open, and names the page its answer came from.
-- **How the box is doing** ("are there updates?", "is anything broken?", "did my other computer's changes arrive?"): it calls `system_status`, which reads what is on disk now: commits waiting to arrive or not yet pushed, parts still running old code, parts the doctor found broken, setup steps not done, and, only when another box shares its state with this one, when that box last reported. The answer is a few lines, problems first.
+- **How the box is doing** ("are there updates?", "is anything broken?", "did my other computer's changes arrive?"): it calls `system_status`, which runs the doctor (about a second; its checks only read) and reads what is on disk now: commits waiting to arrive or not yet pushed, parts still running old code, parts the doctor finds broken, setup steps not done, and, only when another box shares its state with this one, when that box last reported. The answer is a few lines, problems first.
 
 The model only reports. It never restarts or updates anything itself: for parts running old code it points you to the circular-arrow button in the header ("Restart what changed and reload"), and for a missing step to the setup card.
 
