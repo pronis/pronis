@@ -75,6 +75,8 @@ Behaviour: the mail `+` for a provider with a known CalDAV home (a table: GMX no
 
 Done: the cockpit gate passes, including a leg that presses the new option; a screenshot of both forms; the GMX calendar's events on Home's agenda.
 
+Status: merged 2026-11-03 (hai-surface d40d9b1 read and dedup, eae87cd forms). The owner's GMX account was added on this laptop: 32 GMX events in the next 30 days beside Ingram's 4, no mirror copy shown. An event two calendars carry shows once (same title, day and start). The "copy into" pairing stays the job's env setup (ba0b9de), not a form.
+
 ### 3b. An agenda event opens its details (Sonnet subagent, worktree; independent)
 
 Asked 2026-11-02: an event on Home's agenda cannot be clicked. A click (or Enter) opens the existing reader (`cockpit/reader.js` `openReader`) with the time, the place or meeting link, the owner's answer (pending, accepted, tentative), the organizer and the description as plain text. Both sources carry the fields: `calendars.parse` (iCal) and `agenda._thunderbird` (its `cal_properties`). Description is untrusted: `textContent` only, links only `http(s)`.
