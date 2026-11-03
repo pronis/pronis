@@ -216,6 +216,28 @@ def test_a_shared_section_cannot_drift_on_one_box():
     assert shared_sections_drifted() == []
 
 
+def test_a_reflowed_shared_section_is_not_drift_but_a_changed_word_is(monkeypatch, tmp_path):
+    """Two boxes reformat their own SOUL.md at different times: line breaks
+    alone must not read as a local edit, while a changed word still must."""
+    import compose as c
+
+    shared = c.sections(c.COMMENT.sub("", c.SOUL_SHARED.read_text(encoding="utf-8")))
+    assert shared, "the template has shared sections"
+    first = shared[0]
+    words = first.body.split()
+    assert len(words) > 3, "the first shared section has text to reflow"
+    template = c.SOUL_SHARED.read_text(encoding="utf-8")
+    wrapped = lambda ws: template.replace(  # noqa: E731
+        first.body.strip("\n"), "\n".join(" ".join(ws[i:i + 3]) for i in range(0, len(ws), 3)), 1)
+    assert wrapped(words) != template, "the rewrap changed the file"
+    soul = tmp_path / "SOUL.md"
+    monkeypatch.setattr(c, "SOUL_MD", soul)
+    soul.write_text(wrapped(words), encoding="utf-8")
+    assert c.shared_sections_drifted() == []
+    soul.write_text(wrapped(words[:-1] + [words[-1] + "x"]), encoding="utf-8")
+    assert c.shared_sections_drifted() == [first.heading]
+
+
 def test_an_editing_note_never_reaches_the_prompt():
     """SOUL.md opens with an HTML comment explaining the split. The preamble is
     shipped verbatim at the top of the system prompt, so the comment has to be

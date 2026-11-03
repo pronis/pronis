@@ -243,8 +243,11 @@ def shared_sections_drifted() -> list[str]:
         return []
     # Compared as shipped: an editing note never reaches a prompt, and the local
     # file's closing note sits in the body of the last shared section.
-    canonical = {s.heading: s.body for s in sections(COMMENT.sub("", SOUL_SHARED.read_text(encoding="utf-8")))}
-    mine = {s.heading: s.body.strip("\n") for s in sections(COMMENT.sub("", SOUL_MD.read_text(encoding="utf-8")))}
+    # Words, not line breaks: a box whose SOUL.md is still hard-wrapped (or was
+    # reflowed by prettier before the template) holds the same section.
+    flow = lambda body: " ".join(body.split())  # noqa: E731
+    canonical = {s.heading: flow(s.body) for s in sections(COMMENT.sub("", SOUL_SHARED.read_text(encoding="utf-8")))}
+    mine = {s.heading: flow(s.body) for s in sections(COMMENT.sub("", SOUL_MD.read_text(encoding="utf-8")))}
     return [h for h, want in canonical.items() if mine.get(h) != want]
 
 
