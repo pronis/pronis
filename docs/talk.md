@@ -6,12 +6,12 @@ The code lives in `hai-surface`: `cockpit/talk.js` (the list of past talks), `co
 
 ## One conversation at a time, the others kept
 
-The panel is laid out like the Research page. Past talks are listed on the left, newest first, each named after the first thing you said in it. The conversation you are having is on the right.
+The panel is laid out like the Research page. Past talks are listed on the left, the one most recently answered first, each named after the first thing you said in it. Opening a talk does not move it in the list: only a new reply does. The conversation you are having is on the right.
 
 - **New talk** puts the current conversation away and starts an empty one. The model answering you sees only the messages of the conversation on screen, so a new talk is also a fresh start for it.
 - **Clicking a past talk** brings it back. Writing in it carries on from where it stopped; the model is handed its earlier messages again.
 
-The highlighted row is the conversation on screen. While a reply is still being written, switching is refused until it ends, so an answer never lands in the wrong conversation.
+The highlighted row (teal outline and tint) is the conversation on screen; clicking it does nothing. A talk you have just started is always listed, on top, as **New talk** until you say something, then under your first words, and it moves with each reply. While a reply is still being written, switching is refused until it ends, so an answer never lands in the wrong conversation.
 
 Switching is the box's, not one window's: a second cockpit follows the conversation you open. The orb does not yet: it hands the model its own list of what you said to it, which a switch leaves as it was.
 
@@ -23,7 +23,7 @@ Under the conversation is the compose box: a text field ("Message hai…"), then
 - **Talk** is the microphone: hold it to speak, release to send what was heard.
 - **Send** sends the text.
 
-Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds that the box you type into is in the header, with the face), and the list of past talks reads "Looking for past talks…" until the box answers, then "No past talks yet. New talk keeps this one here." when there are none.
+Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds that the box you type into is in the header, with the face), and the list of past talks reads "Looking for past talks…" until the box answers, then shows at least the conversation on screen.
 
 ## What the model knows about the box
 
