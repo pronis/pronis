@@ -20,10 +20,11 @@ Switching is the box's, not one window's: a second cockpit follows the conversat
 
 ## The box you write in
 
-Under the conversation is the compose box, one framed box with a teal edge while you type in it. On top is the text field ("Message hai…"), which grows with what you write up to a few lines and then scrolls; Enter sends and Shift+Enter starts a new line. Under it are four buttons: the two switches on the left, Talk and Send on the right (on a narrow panel, Talk and Send move to a row of their own).
+Under the conversation is the compose box, one framed box with a teal edge while you type in it. On top is the text field ("Message hai…"), which grows with what you write up to a few lines and then scrolls; Enter sends and Shift+Enter starts a new line. Under it are five buttons: the three switches on the left, Talk and Send on the right (on a narrow panel, Talk and Send move to a row of their own).
 
 - **The mode switch**, which reads **agent** or **one completion**. In agent mode the model has its tools and memory, and approval cards apply. In one completion mode it gives a single answer with no tools. Clicking switches between the two (hover text explains both). When the model picked in the header can only complete, the switch is greyed and its hover text reads "This model answers in one completion only for now".
 - **think** lets the local model think before it answers, in this panel and by voice. It is off by default; pressed, it stays on (lit) until you press it again, and each answer takes several times longer. It changes only the local model, so it is greyed while the header has another model picked. If thinking ever uses up the answer and leaves it empty, the box asks the model once more without thinking, so you still get a reply.
+- **speak** reads replies aloud on this box, whether you typed or spoke the question. It is on (lit) by default; pressed off, replies stay text only, and turning it off mid-reply quiets the sentences not yet spoken. The setting survives a restart. On a box set never to speak (`HAI_SURFACE_SPEAK=0`) it is greyed.
 - **Talk** is the microphone: press it and speak, and it reads **Stop** while it listens; press it again (or F10) and what was heard is sent as your message.
 - **Send** (tinted teal) sends the text.
 
