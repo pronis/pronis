@@ -26,7 +26,21 @@ Under the conversation is the compose box, one framed box with a teal edge while
 - **think** lets the local model think before it answers, in this panel and by voice. It is off by default; pressed, it stays on (lit) until you press it again, and each answer takes several times longer. While the model thinks, its reasoning is written into the thread as it comes, one open line per step, which folds away when that step ends; it stays with the answer in the talk file, like the tool lines. It changes only the local model, so it is greyed while the header has another model picked. If thinking ever uses up the answer and leaves it empty, the box asks the model once more without thinking, so you still get a reply.
 - **speak** reads replies aloud on this box, whether you typed or spoke the question. It is on (lit) by default; pressed off, replies stay text only. The next sentence is prepared while one is being spoken, so a reply runs on without a pause between sentences; turning speak off mid-reply lets the sentence already prepared finish and quiets the rest. The setting survives a restart. On a box set never to speak (`HAI_SURFACE_SPEAK=0`) it is greyed.
 - **Talk** is the microphone: press it and speak, and it reads **Stop** while it listens; press it again (or F10) and what was heard is sent as your message.
-- **Send** (tinted teal) sends the text.
+- **Send** (tinted teal) sends the text. While the model is answering it reads **Stop**: pressing it ends the answer. Enter does nothing during an answer, so what you are typing stays in the box for the next turn.
+- **Stop research** appears beside it while a research run is going, which can outlast the answer that started it by minutes. It ends the run and leaves no page.
+
+## Stopping an answer
+
+Stop ends everything the answer started: the model call, a tool that is running, a code or learn run, and a research run it asked for during this answer. The answer's bubble keeps whatever was written and is marked "stopped", any tool line that was still running reads "stopped" too, and both stay that way when you reload or reopen the talk. Nothing from a stopped answer goes into long-term memory.
+
+The model still sees the words already written when you send your next message, so you can say "go on" or correct it. An answer stopped before its first word leaves nothing behind for the model.
+
+Some things cannot be taken back or cut:
+
+- A web search cannot be cut. It ends by itself within 30 seconds and its result is dropped.
+- A fact the model saved with `remember` before you pressed Stop stays saved.
+- A code or learn run can be stopped only while its answer is open. Once the answer has ended, Stop no longer reaches it.
+- A research call that lands in the instant after you press Stop is not cut. **Stop research** still ends it.
 
 Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds "Type below, or press Talk and speak."), and the list of past talks reads "Looking for past talks…" until the box answers, then shows at least the conversation on screen.
 
