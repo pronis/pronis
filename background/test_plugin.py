@@ -7,13 +7,16 @@ touched only by importing the module, which is what the plugin loader does.
 
 from __future__ import annotations
 
+import contextvars
 import os
+import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
 import pytest
+from openjarvis.agents import turn_stop
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -202,7 +205,7 @@ def test_learning_hands_the_whole_chain_to_code_and_returns_at_once() -> None:
     import threading
     started, gate = [], threading.Event()
 
-    def run(need: str) -> None:
+    def run(need: str, **_) -> None:
         started.append(need)
         gate.wait(5)
 
@@ -268,7 +271,7 @@ def test_the_levels_run_in_a_worktree_and_the_checkout_is_untouched(tmp_path: Pa
     monkeypatch.setattr(coder, "GOAL_RUNS", tmp_path / "runs")
     seen: list[Path] = []
 
-    def lane(plan, *, session_dir, cwd, ask):
+    def lane(plan, *, session_dir, cwd, ask, runner):
         seen.append(cwd)
         (cwd / "new.txt").write_text("x\n")
         coder.commit(cwd, "level")
@@ -334,3 +337,110 @@ def test_a_learn_run_past_its_timeout_is_killed_with_what_it_started(tmp_path: P
         threading.Event().wait(0.1)
     os.kill(pid, 9)
     pytest.fail("the learn run's child outlived the timeout")
+
+
+# --- a stopped turn stops what it started -----------------------------------
+
+
+def _gone(pid: int) -> bool:
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    os.kill(pid, 9)
+    return False
+
+
+def test_stop_kills_a_running_command_with_what_it_started(tmp_path: Path) -> None:
+    pidfile = tmp_path / "pid"
+    script = (
+        "import subprocess, time\n"
+        f"open({str(pidfile)!r}, 'w').write(str(subprocess.Popen(['sleep', '60']).pid))\n"
+        "print('started', flush=True)\n"
+        "time.sleep(60)\n"
+    )
+    runner = plugin.Stoppable()
+    failure: list[Exception] = []
+
+    def run() -> None:
+        try:
+            runner([sys.executable, "-c", script], capture_output=True, text=True, timeout=30)
+        except coder.CoderError as exc:
+            failure.append(exc)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    while not pidfile.exists() or not pidfile.read_text():
+        time.sleep(0.02)
+    runner.stop()
+    thread.join(5)
+    assert not thread.is_alive(), "the run outlived the stop"
+    assert failure, "a killed command must not read as one that finished"
+    assert _gone(int(pidfile.read_text()))
+
+
+def test_a_command_after_the_stop_never_starts(tmp_path: Path) -> None:
+    runner = plugin.Stoppable()
+    runner.stop()
+    with pytest.raises(coder.CoderError):
+        runner([sys.executable, "-c", f"open({str(tmp_path / 'ran')!r}, 'w')"], timeout=5)
+    assert not (tmp_path / "ran").exists()
+
+
+def test_a_command_takes_what_subprocess_run_takes(tmp_path: Path) -> None:
+    proc = plugin.Stoppable()(
+        [sys.executable, "-c", "import sys; print(sys.stdin.read().upper())"],
+        input="hello", capture_output=True, text=True, cwd=str(tmp_path), timeout=10,
+    )
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "HELLO\n", "")
+
+
+def test_a_timed_out_command_raises_and_is_killed() -> None:
+    with pytest.raises(subprocess.TimeoutExpired):
+        plugin.Stoppable()([sys.executable, "-c", "import time; time.sleep(60)"], timeout=0.5)
+
+
+def test_a_stopped_coding_run_says_stopped(tmp_path: Path) -> None:
+    runner = plugin.Stoppable()
+    runner.stop()
+
+    def lane(plan, *, session_dir, cwd, ask, runner):
+        return runner(["true"])
+
+    told = Recorder()
+    plugin.run_plan(["one"], _git_repo(tmp_path), ask=None, notify=told, lane=lane, runner=runner)
+    assert told.calls[0][0] == "Coding run stopped"
+
+
+@pytest.mark.parametrize("tool", ["code", "learn"])
+def test_a_stopped_turn_cuts_the_run_its_tool_started(tool: str, tmp_path: Path) -> None:
+    turn_id = f"plugin-{tool}"
+    gate, seen = threading.Event(), []
+
+    def run(*args, runner) -> None:
+        seen.append(runner)
+        gate.set()
+
+    def execute() -> None:
+        turn_stop.begin(turn_id)
+        if tool == "code":
+            plugin.CodeTool(run=run).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
+        else:
+            plugin.LearnTool(run=run).execute(need="x")
+
+    contextvars.copy_context().run(execute)
+    assert gate.wait(5)
+    assert not seen[0].stopped
+    turn_stop.stop(turn_id)
+    assert seen[0].stopped
+
+
+def test_a_stopped_learning_run_says_stopped(tmp_path: Path, monkeypatch) -> None:
+    _fake_learn(tmp_path, monkeypatch, "print('{}')\n")
+    runner = plugin.Stoppable()
+    runner.stop()
+    told = Recorder()
+    plugin.run_learn("x", notify=told, runner=runner)
+    assert told.calls[0][0] == "Learning run stopped"
