@@ -37,7 +37,7 @@ class Recorder:
         self.calls: list[tuple] = []
         self._boom = boom
 
-    def __call__(self, *args) -> None:
+    def __call__(self, *args, **_) -> None:
         self.calls.append(args)
         if self._boom is not None:
             raise self._boom
