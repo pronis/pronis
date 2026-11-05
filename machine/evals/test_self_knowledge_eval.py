@@ -16,17 +16,19 @@ def test_every_expected_tool_is_one_the_engine_is_given():
     offered = set(json.loads(engine_config.ENABLED_TOOLS)) | {"system_status"}
     expected = {tool for case in sk.CASES for tool in case.expect}
     # Population first: a case table that expects nothing would pass the subset check.
-    assert {"knowledge_search", "system_status", "research", "notify"} <= expected
+    assert {"knowledge_search", "system_status", "today", "research", "notify"} <= expected
     assert expected <= offered, expected - offered
 
 
 def test_each_kind_is_present_and_documentation_cases_check_their_answer():
     kinds = {case.kind for case in sk.CASES}
-    assert kinds == {"interface", "status", "owner-tool", "none"}
+    assert kinds == {"interface", "status", "day", "owner-tool", "none"}
     assert len({case.name for case in sk.CASES}) == len(sk.CASES)
     for case in sk.CASES:
         if case.kind == "interface":
             assert case.words, case.name
+        if case.kind == "day":
+            assert case.expect == ("today",) and not case.words, case.name
         if case.kind == "none":
             assert not case.expect, case.name
 
@@ -39,3 +41,8 @@ def test_scorers():
     assert sk.answer_ok("Turn the Dial to Partner", ("dial",)) is True
     assert sk.answer_ok("nothing here", ("dial",)) is False
     assert sk.answer_ok("anything", ()) is None
+
+
+def test_the_owners_own_wordings_are_day_cases():
+    texts = {case.text for case in sk.CASES if case.kind == "day"}
+    assert {"What is my planning today?", "look at my agenda what is my planning today?"} <= texts

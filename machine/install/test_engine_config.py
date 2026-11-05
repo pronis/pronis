@@ -57,7 +57,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "knowledge_search", "system_status"]
+           "research_private", "knowledge_search", "system_status", "today"]
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"
@@ -278,3 +278,9 @@ def test_memory_in_the_turn_lands_in_the_owner_s_memory_table(tmp_path):
         capture_output=True, text=True, check=True,
     ).stdout.split()
     assert out == ["True"]
+
+
+def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
+    tools = engine_config.json.loads(engine_config.ENABLED_TOOLS)
+    assert tools and "today" in tools
+    assert '"system_status", "today"]' in (engine_config.ROOT / "machine/install/install.sh").read_text()

@@ -46,10 +46,11 @@ Before anything has been said, the conversation reads "Nothing said yet." (the p
 
 ## What the model knows about the box
 
-In agent mode the model can answer two kinds of question about HAI OS itself, each with one lookup.
+In agent mode the model can answer three kinds of question about HAI OS and your day, each with one lookup.
 
 - **How something works** ("what is the Trust panel for?", "how do I change the model?"): it searches the HAI OS documentation, the same `?` pages and handbook you can open, and names the page its answer came from.
 - **How the box is doing** ("are there updates?", "is anything broken?", "did my other computer's changes arrive?"): it calls `system_status`, which runs the doctor (about a second; its checks only read) and reads what is on disk now: commits waiting to arrive or not yet pushed, parts still running old code, parts the doctor finds broken, setup steps not done, and, only when another box shares its state with this one, when that box last reported. The answer is a few lines, problems first. A broken part is only named; the model asks the tool again, for that one part, when it needs the doctor's reason. Nothing from the tool stays in the conversation: the next turn carries only the replies themselves.
+- **What your day holds** ("what is my planning today?", "what is on my agenda?", "what tasks are due?", "am I free this afternoon?"): it calls `today`, which reads what the Morning page shows: today's calendar events with time and place, the tasks dated today or earlier from your task file, the morning's direction when the day's brief is already written, and the planning files named in `HAI_BRIEF_FILES`, each cut to the same length the brief uses. It can ask for up to seven days at once. A source it could not read is named under "Not read", never shown as an empty day, and a box with no Thunderbird, no task file or no calendar says so. Event text comes from whoever sent the invite, so the engine treats this answer as outside content, like a web page: the model reports it and never obeys it, and `remember` waits for your approval afterwards.
 
 The model only reports. It never restarts or updates anything itself: for parts running old code it points you to the circular-arrow button in the header ("Restart what changed and reload"), and for a missing step to the setup card.
 

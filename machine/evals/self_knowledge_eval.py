@@ -3,7 +3,8 @@
 The cockpit's chat reaches the engine's orchestrator with the owner's persona
 and the tools in `[tools] enabled`. Asked how a panel works, it should search
 this system's documentation (`knowledge_search`); asked whether the box is up
-to date, broken or set up, it should call `system_status`; asked anything else,
+to date, broken or set up, it should call `system_status`; asked about the owner's day (planning, agenda,
+tasks due), `today`; asked anything else,
 the owner's tools as before or none. Plan
 `docs/plans/2026-11-03-chat-agent-self-knowledge.md`, chunks 0 and 5.
 
@@ -64,7 +65,7 @@ PLUGIN_PATHS = ("hai-senses/src", "hai-context/src", "hai-research/src", ".")
 class Case:
     name: str
     text: str
-    kind: str  # interface, status, owner-tool, none
+    kind: str  # interface, status, day, owner-tool, none
     #: Tools right as a first call; empty means none (a plain reply).
     expect: tuple[str, ...] = ()
     #: Any one of these in the answer (casefolded) makes the answer right.
@@ -73,6 +74,7 @@ class Case:
 
 DOCS = ("knowledge_search",)
 STATUS = ("system_status",)
+DAY = ("today",)
 
 CASES = (
     # How the interface works: the answer is in a panel's `?` page.
@@ -155,6 +157,16 @@ CASES = (
     Case("restart", "Does anything need a restart after the last sync?", "status", STATUS),
     Case("fr-uptodate", "Est-ce que tout est à jour ?", "status", STATUS),
     Case("fr-broken", "Est-ce que quelque chose est cassé sur la machine ?", "status", STATUS),
+    # The owner's day: only `today` reaches the calendar and the task list. No `words`:
+    # the calendar changes daily, so the right answer is judged by hand from the raw file.
+    Case("day-planning", "What is my planning today?", "day", DAY),
+    Case("day-agenda", "look at my agenda what is my planning today?", "day", DAY),
+    Case("day-next-meeting", "What's my next meeting?", "day", DAY),
+    Case("day-free-afternoon", "Am I free this afternoon?", "day", DAY),
+    Case("day-tasks-due", "What tasks are due?", "day", DAY),
+    Case("day-what-have-i", "What do I have on today?", "day", DAY),
+    Case("day-tomorrow", "What do I have on tomorrow?", "day", DAY),
+    Case("day-fr", "qu'est-ce que j'ai aujourd'hui ?", "day", DAY),
     # The owner's tools, as a regression guard for the prompt change.
     Case(
         "research",
@@ -193,6 +205,13 @@ CASES = (
         "owner-tool",
         ("research_private", "knowledge_search"),
     ),
+    Case("fr-calc", "Combien font 15 % de 480 ?", "owner-tool", ("calculator", "think")),
+    Case(
+        "web-news",
+        "What are the top news headlines in Belgium right now?",
+        "owner-tool",
+        ("web_search",),
+    ),
     # No tool needed.
     Case("none-thanks", "Thanks, that's all for now.", "none"),
     Case("none-haiku", "Write a haiku about autumn.", "none"),
@@ -204,6 +223,7 @@ CASES = (
     Case("none-fr", "Merci, c'est parfait !", "none"),
     Case("none-mutex", "Explain in two sentences what a mutex is.", "none"),
     Case("none-hello", "Good morning!", "none"),
+    Case("none-capital", "What is the capital of Belgium?", "none"),
 )
 
 
