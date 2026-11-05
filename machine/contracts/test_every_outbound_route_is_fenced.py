@@ -194,6 +194,11 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             " upstream is refused at construction under HAI_CONTEXT_LOCAL_ONLY=1"
             " (app.py:336-339)",
         ),
+        ("hai_context/app.py", "create_app.proxy.answer_without_thinking"): (
+            LOCAL,
+            "the same reply asked once more without thinking, to config.upstream"
+            " under the same refusal as create_app.proxy",
+        ),
         ("hai_context/tokens.py", "TokenCounter._upstream_count"): (
             LOCAL,
             "POST /tokenize on the same local upstream — no prompt leaves, it is the"
