@@ -16,7 +16,7 @@ A local model that summarises the web will happily invent a source, and the more
 
 **Deep research** is the same run, read wider. The model first splits the question into up to four angles, and the web is read once for each angle, so the page rests on more sources and the run takes several times longer (each angle reads the usual number of pages). Only the web is split: code, docs and the vault are read once as usual, and a deep run that reads no web is an ordinary run. It is the same option your guests' and staff's app calls Deep Research. From a terminal it is `--depth extended`.
 
-Only one run happens at a time. A second request while one is going is refused, not queued. While a run is going the orb shows the research mode, and a **Stop** button appears beside Research (and **Stop research** in the Talk panel's compose box): either ends the run at once and writes no page. Stopping the Talk answer that asked for a run ends that run too; stopping a later answer leaves it alone.
+Only one run happens at a time. A second request while one is going is refused, not queued. While a run is going the orb shows the research mode, and a **Stop** button appears beside Research (and **Stop research** in the Talk panel's compose box): either ends the run at once and writes no page. Stopping the Talk answer that asked for a run ends that run too; stopping a later answer leaves it alone. A run the avatar started writes one line in the talk that asked for it when it ends, so a failure no longer goes unnoticed once the answer is over.
 
 ## Where a run looks
 
