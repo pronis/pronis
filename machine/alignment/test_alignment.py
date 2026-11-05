@@ -50,10 +50,10 @@ def test_drafts_fit_the_raised_budgets_untruncated(cfg):
         system_prompt_config=cfg.system_prompt,
     )
     sections = {s.name: s for s in builder.sections()}
-    assert set(sections) == {"soul", "user"}
+    assert set(sections) == {"soul", "user", "today"}
     assert sections["soul"].content == "## Agent Persona\n\n" + SOUL.read_text(encoding="utf-8")
     assert sections["user"].content == "## User Profile\n\n" + USER.read_text(encoding="utf-8")
-    assert all(s.cache_segment == "frozen_prefix" for s in sections.values())
+    assert sections["soul"].cache_segment == sections["user"].cache_segment == "frozen_prefix"
     assert "truncated" not in builder.build()
 
 
@@ -82,4 +82,4 @@ def test_unknown_sender_still_gets_the_constitution(cfg):
         system_prompt_config=cfg.system_prompt,
     )
     builder.private_session = True
-    assert [s.name for s in builder.sections()] == ["soul", "user"]
+    assert [s.name for s in builder.sections()] == ["soul", "user", "today"]
