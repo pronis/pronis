@@ -34,6 +34,9 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 
 Run it: `background/stores.py`. Delete a knowledge document on both boxes:
 `background/stores.py forget <doc_id>` (a tombstone, which the import carries).
+`background/stores.py forget-document <id>` does it for a row of the document
+store, whose table has no tombstone column: the id goes in
+`<hostname>-documents-forgotten.txt`, which every box's import honours.
 """
 
 from __future__ import annotations
@@ -150,7 +153,47 @@ def forget(doc_id: str) -> int:
         con.close()
 
 
+def forgotten_documents() -> set[str]:
+    """Every id any box has forgotten: the other box's dump goes on carrying them."""
+    ids: set[str] = set()
+    for path in OUT.glob("*-documents-forgotten.txt"):
+        ids.update(path.read_text(encoding="utf-8").split())
+    return ids
+
+
+def drop_documents(ids: set[str]) -> int:
+    """documents_fts is standalone and joined on rowid, so its entry goes first."""
+    con = sqlite3.connect(STORES["documents"][0], timeout=10)
+    try:
+        n = 0
+        with con:
+            for doc_id in ids:
+                con.execute("DELETE FROM documents_fts WHERE rowid IN"
+                            " (SELECT rowid FROM documents WHERE id = ?)", (doc_id,))
+                n += con.execute("DELETE FROM documents WHERE id = ?", (doc_id,)).rowcount
+        return n
+    finally:
+        con.close()
+
+
+def forget_document(doc_id: str) -> int:
+    """A hard DELETE of a document came back with the other box's dump 45 s later
+    (2026-11-05), so the id is published first. Only this path crosses: the engine's
+    own delete still comes back while the other box's dump holds the row."""
+    path = OUT / f"{os.uname().nodename}-documents-forgotten.txt"
+    ids = set(path.read_text(encoding="utf-8").split()) if path.exists() else set()
+    OUT.mkdir(parents=True, exist_ok=True)
+    _write(path, "\n".join(sorted(ids | {doc_id})))
+    return drop_documents({doc_id})
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["forget-document"]:
+        if len(argv) != 2:
+            print("usage: stores.py forget-document <id>", file=sys.stderr)
+            return 2
+        print(f"stores: forgot {forget_document(argv[1])} document(s), id published for the other box")
+        return 0
     if argv[:1] == ["forget"]:
         if len(argv) != 2:
             print("usage: stores.py forget <doc_id>", file=sys.stderr)

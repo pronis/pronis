@@ -17,9 +17,9 @@ BG = Path(__file__).resolve().parent
 HOST = socket.gethostname()
 
 
-def _run(script: str, home: Path, stores: Path) -> subprocess.CompletedProcess:
+def _run(script: str, home: Path, stores: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(BG / script)],
+        [sys.executable, str(BG / script), *args],
         env={
             **os.environ,
             "HAI_HOME_OVERRIDE": str(home.parent),
@@ -97,6 +97,33 @@ def test_a_dump_from_a_differently_ordered_table_loads_by_name(tmp_path):
     # rowid, which is how the engine joins a hit back to its document.
     assert _q(b / "memory.db", "select d.id from documents_fts f join documents d on d.rowid = f.rowid"
               " where documents_fts match 'alpha'") == [("d1",)]
+
+
+def test_a_forgotten_document_stays_gone_while_the_other_box_still_dumps_it(tmp_path):
+    a, stores = _box(tmp_path, "a")
+    b, _ = _box(tmp_path, "b")
+    row = "insert into documents values ('smoke', 'plain lane', '', '{}', 2.0);"
+    fts = "insert into documents_fts(rowid, content, source) values (1, 'plain lane', '');"
+    _sql(a / "memory.db", DOCS_FRESH + row + fts)
+    _sql(b / "memory.db", DOCS_FRESH + row + fts)
+    _publish(a, stores, "boxa")
+    assert (stores / "boxa-documents.sql").read_text(), "empty dump"
+
+    # Box b forgets it; box a has not dumped since, which is what brought it back.
+    assert _run("stores.py", b, stores, "forget-document", "smoke").returncode == 0
+    assert _q(b / "memory.db", "select count(*) from documents") == [(0,)]
+    proc = _run("stores_import.py", b, stores)
+    assert proc.returncode == 0, proc.stderr
+    assert _q(b / "memory.db", "select count(*) from documents") == [(0,)]
+    assert _q(b / "memory.db", "select count(*) from documents_fts") == [(0,)]
+
+    # The id crosses: box a loses its copy at its own next import.
+    for p in stores.glob(f"{HOST}-*"):
+        p.rename(stores / p.name.replace(HOST, "boxb", 1))
+    proc = _run("stores_import.py", a, stores)
+    assert proc.returncode == 0, proc.stderr
+    assert _q(a / "memory.db", "select count(*) from documents") == [(0,)]
+    assert _q(a / "memory.db", "select count(*) from documents_fts") == [(0,)]
 
 
 def test_fts_entries_take_their_documents_rowid(tmp_path):
