@@ -101,6 +101,90 @@ def test_a_status_that_could_not_be_read_is_reported_as_a_failure(monkeypatch) -
     assert not result.success and "could not be read" in result.content
 
 
+# --- today ------------------------------------------------------------------
+
+
+def _surface(tmp_path: Path, monkeypatch) -> Path:
+    """A stand-in hai-surface checkout: the tool only needs its python and script to exist."""
+    (tmp_path / ".venv" / "bin").mkdir(parents=True)
+    (tmp_path / ".venv" / "bin" / "python").write_text("")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "today.py").write_text("")
+    monkeypatch.setattr(plugin, "SURFACE", tmp_path)
+    monkeypatch.setattr(plugin, "SURFACE_ENV", tmp_path / "surface.env")
+    return tmp_path
+
+
+def _ran(stdout: str = "Calendar today:\n- 09:00 Standup", code: int = 0):
+    calls: list = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, code, stdout, "")
+
+    run.calls = calls
+    return run
+
+
+def test_today_is_picked_for_planning_words_and_marked_as_outside_content(tmp_path: Path, monkeypatch) -> None:
+    _surface(tmp_path, monkeypatch)
+    tool = plugin.TodayTool()
+    words = tool.spec.description.casefold()
+    for word in ("planning", "agenda", "schedule", "tasks", "what do i have today"):
+        assert word in words, word
+    assert not tool.spec.requires_confirmation and not tool.spec.parameters.get("required")
+    # Invites carry strangers' text: the executor stamps a non-local tool's result EXTERNAL.
+    assert tool.is_local is False
+    from openjarvis.core.types import ToolCall
+    from openjarvis.tools._stubs import ToolExecutor
+
+    fake = _ran("Calendar today:\n- 09:00 Standup")
+    tool._run = fake
+    result = ToolExecutor([tool], taint_tracking=True).execute(ToolCall(id="1", name="today", arguments="{}"))
+    assert result.success and "external" in result.metadata["taint"]
+
+
+def test_today_runs_the_surface_reader_and_returns_its_text(tmp_path: Path, monkeypatch) -> None:
+    surface = _surface(tmp_path, monkeypatch)
+    fake = _ran()
+    result = plugin.TodayTool(run=fake).execute(days=3)
+    assert result.success and result.content.startswith("Calendar today:")
+    cmd, kw = fake.calls[0]
+    assert cmd == [str(surface / ".venv/bin/python"), str(surface / "scripts/today.py"), "3"]
+    assert kw["timeout"] == plugin.TODAY_TIMEOUT_S
+    # A bad or absent `days` is one day, a far one is a week.
+    for given, wanted in ((None, "1"), ("x", "1"), (99, "7"), (0, "1")):
+        plugin.TodayTool(run=(f2 := _ran())).execute(days=given)
+        assert f2.calls[0][0][-1] == wanted, given
+
+
+def test_today_reports_a_reader_that_failed_never_an_empty_day(tmp_path: Path, monkeypatch) -> None:
+    surface = _surface(tmp_path, monkeypatch)
+    for fake in (_ran("", 1), _ran("   ", 0),
+                 lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired("x", 1))):
+        result = plugin.TodayTool(run=fake).execute()
+        assert not result.success and "could not be read" in result.content
+    for gone in (surface / ".venv/bin/python", surface / "scripts/today.py"):
+        gone.unlink()
+        result = plugin.TodayTool(run=_ran()).execute()
+        assert not result.success and "not installed" in result.content
+        gone.write_text("")
+
+
+def test_today_takes_only_named_keys_from_the_surface_env(tmp_path: Path, monkeypatch) -> None:
+    _surface(tmp_path, monkeypatch)
+    (tmp_path / "surface.env").write_text(
+        'HAI_TASKS_FILE="/x/Tasks.md"\nHAI_BRIEF_FILES=/a.md:/b.md\nHAI_SECRET_THING=hunter2\n# c=1\n')
+    monkeypatch.delenv("HAI_TASKS_FILE", raising=False)
+    monkeypatch.setenv("HAI_BRIEF_FILES", "/mine.md")
+    env = plugin._surface_env()
+    assert env["HAI_TASKS_FILE"] == "/x/Tasks.md"
+    assert env["HAI_BRIEF_FILES"] == "/mine.md"  # the process's own value wins
+    assert "HAI_SECRET_THING" not in env
+    (tmp_path / "surface.env").unlink()
+    assert "HAI_TASKS_FILE" not in plugin._surface_env()
+
+
 # --- code -----------------------------------------------------------------
 
 
