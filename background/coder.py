@@ -843,6 +843,8 @@ def _monitor_limits(raw: dict) -> MonitorLimits:
 #: for the cloud coding models as much as for the local one (DECISIONS D.43). omp would
 #: call a provider directly just as happily, and such a call carries none of it.
 LOCAL_PROVIDER = "hai"
+#: hai-context's prefix for a model on one of the owner's boxes (hai-context boxes.PREFIX).
+BOX_PREFIX = "box/"
 
 
 @dataclass(frozen=True)
@@ -877,6 +879,11 @@ class Catalogue:
         return out
 
     def tier(self, name: str) -> Tier:
+        if name.startswith(BOX_PREFIX):
+            # A model on the owner's inference box, picked by name in a model picker: one
+            # completion through hai-context, which routes `box/<box>/<model>` to that box.
+            return Tier(name=name, runner="ctx", model=name,
+                        use_for="one completion on a model the owner's box serves")
         found = self.tiers.get(name)
         if found is None:
             raise CoderError(f"no tier {name!r} in the catalogue (have {', '.join(self.tiers)})")
