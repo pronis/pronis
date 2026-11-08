@@ -106,7 +106,9 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict:
 def test_a_post_tool_use_context_reaches_the_model_with_that_tool_result(run: dict) -> None:
     # Upstream queued it for the next user prompt, so the model's next request lacked it.
     assert len(run["tools"]) == 3, run["tools"]
-    assert run["tools"][1][0] == "probe.py\n\nRULE-MARK"
+    # omp's own bash output varies by version (18.3.4 adds a "Wall time" footer).
+    result = run["tools"][1][0]
+    assert result.startswith("probe.py\n") and result.endswith("\nRULE-MARK"), result
 
 
 def test_a_hook_gets_the_session_id_not_the_session_file(run: dict) -> None:
