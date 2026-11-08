@@ -37,7 +37,10 @@ Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/Documents/GitHub/hai-os/hai-memoryfie
 # `serve` on a store that was never initialised answers nothing, and the plugin
 # import then fails as a startup warning — silently, since load_plugins never
 # treats one as fatal. Creating it here costs one stat on every other start.
-ExecStartPre=/bin/sh -c 'test -f %h/.local/state/hai/anneal/memory.db || { mkdir -p %h/.local/state/hai/anneal && %h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db --project-name "HAI OS" init; }'
+# `--no-baton`: since anneal 1.0 a new store wraps only under a claimed session id, and
+# this server has none, so the dream's nightly wrap would never land. A pre-1.0 binary
+# rejects the flag before creating anything and its plain `init` is already open.
+ExecStartPre=/bin/sh -c 'test -f %h/.local/state/hai/anneal/memory.db || { mkdir -p %h/.local/state/hai/anneal && { %h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db --project-name "HAI OS" init --no-baton || %h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db --project-name "HAI OS" init; }; }'
 # The per-principal store the installer writes, one secret per caller. `jarvis
 # serve` reads it here (OPENJARVIS_TOKEN_DIR, else [server.auth] token_dir) and
 # authenticates each caller by the file its secret came from, so an approval

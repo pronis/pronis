@@ -1,0 +1,39 @@
+"""The composition's anneal store, created by hai-gateway.service, must let the dream wrap it.
+
+anneal-memory 1.0 made `init` create a store that only a session holding the consolidate
+baton may wrap; the gateway serves with no session id, so on a new box every nightly wrap
+would fall to capture-only and the episodes would pile up unwrapped (2026-11-08)."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+UNIT = Path(__file__).parent / "units" / "hai-gateway.service"
+
+
+def _store_init_line() -> str:
+    lines = [line for line in UNIT.read_text().splitlines()
+             if line.startswith("ExecStartPre=") and "anneal/memory.db" in line]
+    assert len(lines) == 1, lines
+    return lines[0].removeprefix("ExecStartPre=")
+
+
+def test_the_gateway_creates_a_store_the_dream_may_wrap(tmp_path):
+    binary = shutil.which("anneal-memory")
+    if binary is None:
+        pytest.skip("anneal-memory is not installed")
+    (tmp_path / ".local" / "bin").mkdir(parents=True)
+    (tmp_path / ".local" / "bin" / "anneal-memory").symlink_to(binary)
+    command = _store_init_line().replace("%h", str(tmp_path))
+    argv = re.match(r"/bin/sh -c '(.*)'$", command)
+    assert argv, command
+    subprocess.run(["/bin/sh", "-c", argv.group(1)], check=True, capture_output=True)
+    db = tmp_path / ".local" / "state" / "hai" / "anneal" / "memory.db"
+    status = subprocess.run([binary, "--db", str(db), "baton", "status"], check=True,
+                            capture_output=True, text=True).stdout
+    assert "Policy: open" in status, status
