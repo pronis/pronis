@@ -186,6 +186,15 @@ else
   note "  sudo pacman -S passt"
   note "  sudo apt install passt"
 fi
+# hai-context turns a recording (a browser's webm, an mp3, a phone's m4a) into wav for
+# the box's speech to text, which hears only wav; without ffmpeg such a clip is refused.
+if command -v ffmpeg >/dev/null 2>&1; then
+  note "ffmpeg   present — the box can transcribe any recording, not only wav"
+else
+  note "WARNING: ffmpeg is missing; the box transcribes only wav clips (the app's mic is webm)"
+  note "  sudo pacman -S ffmpeg"
+  note "  sudo apt install ffmpeg"
+fi
 # Every repo's gate runs prettier through npx to keep Markdown prose unwrapped;
 # without Node each gate stops at that line.
 if command -v npx >/dev/null 2>&1; then
