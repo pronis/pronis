@@ -2050,3 +2050,11 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Not fixed here.** The retrieved knowledge-base context still moves the end of the system prompt between turns, which costs one full reprocess on the turn it appears or disappears. Moving it after the first user message is an EvolveJarvis change. Amended the same day: EvolveJarvis patch #35 (`[memory] context_in_turn`, a setup-card key in `machine/install/engine_config.py`) puts the retrieved facts and passages in a user message just before the newest turn, so the system prompt is the same on every turn and a new turn rolls back only to the first user message. Rejected: folding them into the person's own message, which the memory extractor and the long-text reader would then take as the person's words. hai-context also runs without `HAI_CONTEXT_WINDOW`, so its configured window is the 8,192 default; the live probe of llama-server's `/props` is what supplies the real 32,768.
 
 **Who:** the owner asked for the tool-order cache miss to be fixed; the cause turned out to be compaction rather than order, which stayed stable.
+
+## D.113 — A job may run on "whichever local model is loaded", the inference box's first
+
+**Decision.** hai-context answers a chat naming `any-local` on the chat model running on the owner's first keyed inference box (the Tiiny) when one runs there, and otherwise on this box's own llama-server (`boxes.ANY_LOCAL`, `BoxLane.running`). Two tiers name it, `ctx-any-local` (one completion) and `any-local` (omp), shown in the jobs picker as "any loaded, box first"; the local-model jobs (`prospect-event`, `prospect-news`, `work-summary`, `inbox-drafts`) ship on `ctx-any-local`. The box is preferred because it holds the larger model.
+
+**Rejected.** A tier per box model: the box's model ids change with every load, and a pinned one fails while another runs. Making `local`/`hai-local` itself prefer the box: that would move the engine chat and the coding lane's 4B rung (`ctx-local`, sized for a 32k window) under them. The new tiers stay off the ladder and out of `[selection]` for the same reason: their model and window change with what is loaded.
+
+**Who:** the owner asked for the Tiiny in the jobs' picker, with a "local model" option that takes the Tiiny over Nemotron when both are up, and for the existing jobs to use it (2026-11-08).
