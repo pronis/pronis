@@ -151,6 +151,16 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             OWN_BOX,
             "the one-token chat that proves a model started on the box",
         ),
+        ("hai_context/boxes.py", "BoxLane.speak"): (
+            OWN_BOX,
+            "text sent to the box's voice model for the owner's services or a guest he lends"
+            " the box to; the audio comes back, nothing leaves the USB link",
+        ),
+        ("hai_context/boxes.py", "BoxLane.transcribe.send"): (
+            OWN_BOX,
+            "a voice clip sent to the box's transcription model, for the owner's services or"
+            " a guest he lends the box to",
+        ),
         ("hai_context/own.py", "OwnLane.chat"): (
             OWN_PEER,
             "a chat on `shared/<node>/<model>` sent to one of the owner's own nodes' door:"
