@@ -57,7 +57,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "knowledge_search"]
+           "research_private", "knowledge_search", "system_status", "today"]
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"
@@ -71,6 +71,12 @@ enabled = false
 enabled = true
 owner = []
 trusted = []
+[memory_files]
+persona_name = "owner"
+[system_prompt]
+soul_max_chars = 12000
+[memory]
+context_in_turn = true
 """
 
 
@@ -215,3 +221,66 @@ def test_web_search_is_pointed_at_searxng_and_the_engine_reads_it(tmp_path):
         capture_output=True, text=True, check=True,
     ).stdout.split()
     assert out == ["searxng", engine_config.SEARXNG_URL]
+
+
+#: This box before 2026-11-03: the raw drafts named by path, budgets already raised.
+RAW_DRAFTS = BEFORE_SANDBOXED.replace(
+    '[memory_files]\npersona_name = "owner"\n',
+    '[memory_files]\nsoul_path = "/repo/machine/alignment/proposals/SOUL.md"\nmemory_path = ""\n',
+)
+
+
+def test_a_box_on_the_raw_drafts_is_offered_the_composed_persona(tmp_path):
+    assert RAW_DRAFTS != BEFORE_SANDBOXED
+    absent = [k.id for k in engine_config.missing(RAW_DRAFTS, Dial.PARTNER)]
+    assert "persona" in absent and "prompt_caps" not in absent
+    config = tmp_path / "config.toml"
+    config.write_text(RAW_DRAFTS)
+    engine_config.apply(["persona"], path=config, dial=Dial.PARTNER, now=NOW)
+    assert "persona" not in [k.id for k in engine_config.missing(config.read_text(), Dial.PARTNER)]
+    # The engine's own resolution: the name wins over the raw path left beside it.
+    engine = Path(__file__).resolve().parents[2] / "EvolveJarvis"
+    code = (
+        "from openjarvis.core.config import load_config;"
+        "from openjarvis.prompt.builder import SystemPromptBuilder as B;"
+        "print(B._resolve_persona(load_config().memory_files).soul_path)"
+    )
+    out = subprocess.run(
+        [str(engine / ".venv/bin/python"), "-c", code],
+        env={"OPENJARVIS_CONFIG": str(config), "OPENJARVIS_HOME": str(tmp_path), "PATH": "/usr/bin"},
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert out == str(tmp_path / "personas/owner/SOUL.md")
+
+
+def test_the_prompt_budgets_are_the_alignment_example_s():
+    example = Path(__file__).resolve().parents[1] / "alignment/config.example.toml"
+    budgets = tomllib.loads(example.read_text())["system_prompt"]
+    assert budgets, "config.example.toml has no [system_prompt]"
+    assert {k: tomllib.loads(f"v = {v}")["v"] for k, v in engine_config.PROMPT_CAPS.items()} == budgets
+
+
+def test_memory_in_the_turn_lands_in_the_owner_s_memory_table(tmp_path):
+    before = BEFORE_SANDBOXED.replace("[memory]\ncontext_in_turn = true\n", "[memory]\nenabled = true\n")
+    assert before != BEFORE_SANDBOXED
+    assert "context_in_turn" in [k.id for k in engine_config.missing(before, Dial.PARTNER)]
+    config = tmp_path / "config.toml"
+    config.write_text(before)
+    engine_config.apply(["context_in_turn"], path=config, dial=Dial.PARTNER, now=NOW)
+
+    assert tomllib.loads(config.read_text())["memory"] == {"enabled": True, "context_in_turn": True}
+    # The engine's own loader: [memory] is an alias it maps onto its storage config.
+    engine = Path(__file__).resolve().parents[2] / "EvolveJarvis"
+    code = "from openjarvis.core.config import load_config;print(load_config().memory.context_in_turn)"
+    out = subprocess.run(
+        [str(engine / ".venv/bin/python"), "-c", code],
+        env={"OPENJARVIS_CONFIG": str(config), "OPENJARVIS_HOME": str(tmp_path), "PATH": "/usr/bin"},
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert out == ["True"]
+
+
+def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
+    tools = engine_config.json.loads(engine_config.ENABLED_TOOLS)
+    assert tools and "today" in tools
+    assert '"system_status", "today"]' in (engine_config.ROOT / "machine/install/install.sh").read_text()

@@ -55,6 +55,12 @@ The middle needle is the boundary and is kept deliberately. The preview keeps `t
 
 One harness note that cost a run: Nemotron 3 Nano writes `reasoning_content` and `content` out of the same budget, so a small `max_tokens` produces an empty answer that scores as a wrong one. At 256 tokens two graded probes came back empty on both arms and the report claimed a proxy regression that did not exist; at `ANSWER_TOKENS = 1024` all six pass. A cap is part of the harness, not part of the model's score.
 
+## `stop_cut.py` — what Stop does, with the real model
+
+    EvolveJarvis/.venv/bin/python machine/evals/stop_cut.py
+
+Checks that the live `/v1/chat/stop` routes refuse a stranger and `evals`, that the model's template takes two user messages in a row (what history holds after a reply stopped before its first word), and that a whole reply on the chat lane is cut at once and frees the model. Stop answers only to the cockpit's backend, so the cut runs through a throwaway hai-context with tokens minted for the run. Run it when no Talk reply or eval runs.
+
 ## `chat_turn.py` — one live chat turn, as the evals principal
 
     EvolveJarvis/.venv/bin/python machine/evals/chat_turn.py "your message"

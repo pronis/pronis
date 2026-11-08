@@ -53,7 +53,7 @@ Every shell command an agent wants to run is sorted into a class, from least to 
 Each situation an agent can be in has a **bar**: the highest class it may run without asking. Anything above the bar becomes a question for you.
 
 - **interactive**: you are at a terminal typing to the engine yourself. Write, on every position.
-- **autonomous**: an agent working on its own while you may be around: the avatar's conversation lane, the metered coding terminal (`omp-hai`) and coding agents connected over ACP. This is the bar the dial mostly moves.
+- **autonomous**: an agent working on its own while you may be around: the avatar's conversation lane, the gated coding terminals (`omp-hai`, `omp-cloud`) and coding agents connected over ACP. This is the bar the dial mostly moves.
 - **sandboxed**: a coding-lane run already locked inside a sandbox that can only write its own copy of the repository. Everything is allowed there, except on observer.
 - **headless**: defined for runs with nobody to ask; nothing uses it yet.
 

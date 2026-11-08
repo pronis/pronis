@@ -82,6 +82,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 OMP = Path.home() / ".bun" / "bin" / "omp"
+#: Where mise installs omp. The `omp` on PATH there is a bash shim that runs
+#: `mise x`, which the sandbox cannot run, so the binary itself is mounted.
+MISE_OMP = (Path(os.environ.get("MISE_DATA_DIR") or Path.home() / ".local" / "share" / "mise")
+            / "installs" / "github-can1357-oh-my-pi" / "latest" / "omp")
 HOOK = Path(__file__).resolve().parent.parent / "machine" / "policy" / "omp_hook.js"
 #: The rules every lane prompt carries — the same file `CLAUDE.md` imports.
 ENGINEERING = Path(__file__).resolve().parent.parent / "machine" / "alignment" / "ENGINEERING.md"
@@ -322,8 +326,9 @@ def _env() -> dict[str, str]:
 
 
 def _omp_binary() -> str:
-    if OMP.exists():
-        return str(OMP)
+    for installed in (OMP, MISE_OMP):
+        if installed.exists():
+            return str(installed)
     found = shutil.which("omp")
     if not found:
         raise CoderError(f"no omp binary at {OMP} and none on PATH")

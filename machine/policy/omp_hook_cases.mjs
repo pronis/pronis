@@ -16,6 +16,8 @@ const hits = [];
 /** The `context` each decide carried; null when the hook sent none. */
 const contexts = [];
 const terminals = [];
+/** The `agent` each decide named. */
+const agents = [];
 
 // The notifier's seam. An unattended run has no dialog, so the parked row is
 // announced with `notify-send`; recording the argv instead of spawning keeps
@@ -53,6 +55,7 @@ function serve({ verdict, states = [], resolveStatus = 200, body, delayMs = 0, p
         const asked = await request.json();
         contexts.push(asked.context ?? null);
         terminals.push(asked.terminal ?? null);
+        agents.push(asked.agent ?? null);
         return Response.json(verdict);
       }
       if (path.endsWith("/withdraw")) {
@@ -128,6 +131,10 @@ if (name === "server_down") {
   [server, ui] = cases.allow();
   env.HAI_POLICY_URL = `http://127.0.0.1:${server.port}`;
   env.HAI_POLICY_CONTEXT = "sandboxed";
+} else if (name === "named_agent") {
+  [server, ui] = cases.allow();
+  env.HAI_POLICY_URL = `http://127.0.0.1:${server.port}`;
+  env.HAI_POLICY_AGENT = "omp-cloud";
 } else if (name === "no_token") {
   env = { HAI_POLICY_URL: "http://127.0.0.1:1" };
 } else {
@@ -159,4 +166,4 @@ const elapsedMs = Date.now() - t0;
 if (answeredLate.armed) answeredLate.state = "approved";
 const retry = name.startsWith("retry_") ? ((await decide(event, opts)) ?? null) : undefined;
 server?.stop(true);
-console.log(JSON.stringify({ elapsedMs, budgetMs: BUDGET_MS, result: result ?? null, retry, hits, notified, surfaced, contexts, terminals }));
+console.log(JSON.stringify({ elapsedMs, budgetMs: BUDGET_MS, result: result ?? null, retry, hits, notified, surfaced, contexts, terminals, agents }));

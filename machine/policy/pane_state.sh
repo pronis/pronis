@@ -63,7 +63,9 @@ case "$state" in
     ;;
   session)
     rm -rf "$bg" 2>/dev/null
-    id=$(sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([0-9a-fA-F-]*\)".*/\1/p' | head -n 1)
+    # Claude Code's id is a UUID, omp's the stem of its session file
+    # (`<ISO stamp>_<id>`): the character set of transcripts.SAFE_ID either way.
+    id=$(sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9][A-Za-z0-9._-]*\)".*/\1/p' | head -n 1)
     [ -n "$id" ] && tmux set-option -p -t "$TMUX_PANE" @hai_session "$id" 2>/dev/null
     ;;
 esac

@@ -35,6 +35,8 @@ A row marked `wired: false` in `last.json` is a part nothing in the composition 
 
 The **System** panel shows the doctor's last answer without a terminal. Its first line reads "N of M up, checked Xm ago", counting the parts that answered and the age of the doctor's last run. Below it is one row per part: the part's name and its status, `up`, `impaired` or `absent`, coloured to match. A part nothing in the composition calls yet has "(unwired)" after its status, for example `absent (unwired)`, which is its correct state. The part's raw probe output, the verbatim line described above, is not a column: hover the name or the status to read it.
 
+The impaired strip in the cockpit's header reads the same report: each part not `up` becomes a red chip with its status and the report's age, for example `voice impaired · 2d ago`, since the doctor runs only when someone starts it. An unwired part that is `absent` gets no chip.
+
 ## 3. Match the exact text
 
 Four failures worth recognising on sight.

@@ -507,7 +507,7 @@ Proven end to end rather than predicted: the model called `notify`, and the fram
 
 **Who:** the owner, because it decides whether the local model thinks for chat, voice and coding, which trades answer quality against latency on every turn.
 
-**Answered the same day: (c), as a stopgap.** Thinking is off for the whole backend: `machine/boot/units/hai-llama-server.service` sets `LLAMA_ARG_REASONING=off`, the `--reasoning off` flag. This build also accepts `--chat-template-kwargs '{"enable_thinking":false}'` but warns that it is deprecated. Verified after the restart: three JSON-only requests with no per-request setting each came back with valid JSON in `content` and no `reasoning_content`. The two per-lane patches stay, so those lanes keep working if thinking comes back on. **Still open for the owner:** the proper fix, meaning where thinking should be on (chat, coding) and where it must stay off (the JSON lanes), most likely option (b).
+**Answered the same day: (c), as a stopgap.** Thinking is off for the whole backend: `machine/boot/units/hai-llama-server.service` sets `LLAMA_ARG_REASONING=off`, the `--reasoning off` flag. This build also accepts `--chat-template-kwargs '{"enable_thinking":false}'` but warns that it is deprecated. Verified after the restart: three JSON-only requests with no per-request setting each came back with valid JSON in `content` and no `reasoning_content`. The two per-lane patches stay, so those lanes keep working if thinking comes back on. **Still open for the owner:** the proper fix, meaning where thinking should be on (chat, coding) and where it must stay off (the JSON lanes), most likely option (b). Answered in D.110.
 
 **Seen while restarting:** with 10 GB of swap in use, the first start took more than the 30 seconds `wait-healthy.sh` allows and the unit failed. `Restart=on-failure` brought it back 30 seconds later. Normal starts on this box take 15 to 18 seconds.
 
@@ -1982,3 +1982,71 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Evidence.** 2026-10-31: a normal run through the door answered in 28 s with 3 pages read; an extended run in-process through the door took 129 s, returned cited findings and left the conversation tainted EXTERNAL. The 4B model sometimes states a finding its page does not support, without a quote.
 
 **Who:** the owner, 2026-10-31: "lend my research and make it look for more sources", "make my own research thing have this extended mode too … and make it use that for them too".
+
+## D.108 — The chat agent learns its own machine through one read-only tool and one paragraph
+
+**Context.** The owner asked that the cockpit's chat agent check for sync updates and explain the interface, on Nemotron 3 Nano 4B and its few tools, without being overloaded (2026-11-03). A fresh install gave the engine no persona at all, the prompt never mentioned the cockpit, nothing told the model to search the docs, and no tool saw sync, health or setup.
+
+**Decision.** One tool, `system_status` (`background/plugin.py` over `machine/system/status.py`): no parameters, read only, no approval card, at most 1,500 characters, problems first. It reads only existing readers (git_sync's fetched `forgejo/<branch>` refs and its restart dry run, the notices, `setup_state`) and runs the doctor first (about a second, its probes only read; owner, 2026-11-03: "can it run the doctor command too?"), since nothing else runs it after install and its report was 8 days old; a run that fails leaves the last report and its age. The summary names broken parts only; an optional `part` argument returns one part's doctor line, and a name matching no part still gets the summary and the list of names, so the argument cannot be called wrong (owner: "it doesn't need the full doctor results in memory constantly, a reference to it so it can dig deeper is enough"). A tool result never outlives its turn: the cockpit sends back reply text only (`cockpit/compose.js`). The other box appears only when its snapshot exists in `.hai-shared/boxes`; a single box sees nothing about other boxes. It reports and never applies: the model points to the header's restart button or the setup card. One paragraph in `SOUL.shared.md` names the cockpit's parts and says when to use `knowledge_search` (source `hai-os-docs`) and `system_status`. A fresh install writes `[memory_files] persona_name = "owner"` and the `[system_prompt]` budgets; an earlier box is offered both on the setup card. The HTML pages under `docs/` are indexed as text beside the Markdown. EvolveJarvis `aa879140` resets the loop guard per run, which the tool needed: the guard's counts had lived for the whole server process.
+
+**Evidence.** `machine/evals/self_knowledge_eval.py`, 30 cases through hai-context as `evals` on omarchy: status picks 0/8 to 6/8, interface 0/9 to 2/9 (answers holding the page's word 1/9 to 3/9), owner-tool 6/7 unchanged, no-tool 6/6 unchanged, first-call prompt 5,029 to 4,955 tokens. A stronger "never from memory" wording left interface at 2/9 and was dropped. Tables in `docs/plans/2026-11-03-chat-agent-self-knowledge.md`.
+
+**Rejected.** Several status tools, or deferring them: D.101 measured that this model never calls `tool_search`, and every tool in full costs picks. An apply action: the owner chose report only. Syncthing's REST API for the other box: the snapshot it already carries answers when that box last reported.
+
+**Open.** Interface questions are still mostly answered from memory; retrieving `hai-os-docs` passages in plain code, as memoryfield pages are injected, is the suggested next step.
+
+**Who:** the owner, 2026-11-03: "check for sync updates and explain the interface rather well", "make sure it's not overloaded", "the htmls should be indexed too", report only, other-box section only when Syncthing is set up.
+
+## D.109 — An omp profile's composition-owned files are links to their templates
+
+**Context.** D.40 had the installer copy `hai-surface/omp-hai-models.yml` into `~/.omp/profiles/hai/agent/models.yml` when absent and never overwrite it. On omarchy the copy dated from 2026-09-22 and missed the Qwen `maxTokens` raise (8192 to 32768) committed in the template on 2026-10-22, so the cockpit's omp-hai tab ran with the old cap while the coding lane, which copies the template fresh, had the new one. Plan `docs/plans/2026-11-03-omp-cloud.md`, chunk 3.
+
+**Decision.** `install.sh`'s `link_profile_file` makes each composition-owned profile file a symlink to its template in `hai-surface/`. A file or a foreign link found in its place is moved to `<name>.bak` (numbered if one exists) and named in the output; a link already pointing at the template is left alone. The `cloud` profile's settings are not linked: omp rewrites a profile's `config.yml` atomically whenever `/model` saves a pick, which would replace a link with a plain file, so the composition's part rides as a `--config=` overlay (`hai-surface/omp-cloud-config.yml`, passed by path in `terminals.toml`), a layer omp loads after `config.yml` and lets win.
+
+**Rejected.** Copying again when the template is newer: it overwrites a provider the owner added, the case D.40 protected. A merge of the two files: a second YAML mechanism for one file.
+
+**Cost.** An owner who wants a provider of his own in a composition profile now edits the tracked template, which every box gets.
+
+**Who:** the owner agreed the plan, 2026-11-03.
+
+## D.110 — The owner switches the local model's thinking on per lane, and hai-context protects the reply
+
+**2026-11-03.** D.22 left open where thinking should be on. Answered: wherever the owner switches it on in the cockpit, for two lanes, the chat (Talk panel, voice, the one-completion turn) and research. Every other caller keeps it off.
+
+**What was measured first.** On the live llama-server, `--reasoning off` is only a default: a request carrying `"chat_template_kwargs": {"enable_thinking": true}` still thinks and answers in `content`. So the server stays off. hai-context reads `~/.config/hai/thinking.json` (`{"chat": bool, "research": bool}`, written by the cockpit) on every request bound for this box's own llama-server, and turns thinking on for a request whose lane is switched on. The lane comes from the principal and the task header: `gateway` with no task (the engine) and `surface` with task `chat` are the chat; `research`, or task `research`, is research. A body that already names `enable_thinking` keeps it, so the lanes that need bare JSON (brief, inbox, sources, texting, dream, scout) are never switched. The research synth and the one-completion turn stopped sending their own `false`, so the switch reaches them.
+
+**The protection.** When hai-context turned thinking on and the reply carries no content and no tool call, it asks once more with thinking off. A whole reply is swapped. A streamed reply's lines are held back until its first content or tool call, so an empty one is replaced by the retry's answer as a stream of its own. The store keeps both exchanges, the first one marked as retried. Seen live: with `max_tokens: 30` the thinking used the budget, and both the whole and the streamed reply came back answered from the retry.
+
+**Cost.** Latency. On this laptop a research call took 31 s with thinking against 8.5 s without, and got `17*23` right where the unthinking call wrote `"17*23"`. A streamed chat reply now starts only once the model stops thinking, since the thinking is held back.
+
+**Rejected.** D.22's option (b) as written, turning the backend on and having hai-context add `false` for everyone else: it changes every caller's body to get what the server default already gives. A per-request `thinking_budget_tokens` as the protection: it cut the thinking short but left its tail and a literal `</think>` in `content`. Reading `reasoning_content` when `content` is empty (D.22 option d): it trusts text the model did not mark as final.
+
+**Who:** the owner, 2026-11-03: "build (b), would be good to have an option of thinking for the cockpit when the AI talks or starts researches", with tests and protections.
+
+## D.111 — omp-cloud runs GPT only; Claude stays in Claude Code
+
+`hai-surface/terminals.toml` (`[terminals.omp-cloud]`), `hai-surface/omp-cloud-config.yml`, `docs/plans/2026-11-03-omp-cloud.md` chunk 5.
+
+**Decision.** The omp-cloud launcher reaches GPT through omp's ChatGPT (Codex) login, direct to OpenAI, and offers no Claude models. Claude is used through the `claude` launcher, Claude Code itself.
+
+**Why.** Anthropic's terms allow a Claude subscription in the unmodified Claude Code binary and bar a third party from routing requests through plan credentials (code.claude.com/docs/en/legal-and-compliance, read 2026-11-03). omp's own Anthropic login impersonates Claude Code, so it was out from the start. The plan's way in was a bridge driving the real binary, `earendil-works/pi-claude-code` (commit 70abb65). Its audit found that it never reads credentials and lets Claude Code run no tools, but it points the binary's `ANTHROPIC_BASE_URL` at a local relay that rewrites each request body (messages, system prompt, tools, thinking) and forwards Claude Code's own login headers to api.anthropic.com. omp, not Claude Code, then decides what is sent under the plan, which is the routing the terms bar. It also did not load in omp 18.16.0 without a port, and as written would have sent no system prompt and no tools.
+
+**Rejected.** Porting the bridge with a visible warning, the plan's original choice: the audit showed it goes further than the plan assumed, and the owner chose to wait. A thin bridge of our own handing the prompt to `claude -p` with Claude Code's own tools: omp would only display the turn, so it is the `claude` launcher in another interface. `pi-claude-bridge` (Agent SDK): it runs its own bundled copy of Claude Code, not the owner's install.
+
+**Reopen when** Anthropic answers the owner's email on whether a harness driving the binary is allowed.
+
+**Who:** the owner, 2026-11-03, after the audit: "GPT only for now".
+
+## D.112 — Tool schemas compact only past half the window, so the local model's prompt cache holds
+
+**2026-11-03.** Every step of a cockpit Talk turn on Nemotron-3-Nano-4B re-read its whole prompt: hai-context's exchanges show `cache_n` 0 on all ten tool-bearing Talk steps sampled, 5,008 to 7,482 tokens each, and llama-server's log shows 70 to 123 seconds of prompt evaluation per step, with steps running back to back and the server never asleep. Evals bursts on the same server reused 4,880 to 5,233 tokens of the same 5.2k prompt, so the cache itself worked.
+
+**Why it missed.** Nemotron 3 Nano is a hybrid model with recurrent layers, which llama-server cannot truncate to an arbitrary position; it keeps context checkpoints instead, and at the running build (`f3f1a8f27`, `server-context.cpp`) those are taken only at the start of a user message and just before the end of a prompt. Talk's system prompt and tool schemas come before the first user message, so any change inside them leaves no checkpoint to roll back to and the server reprocesses from zero (`f_keep = 0.610` in the log: the first ~60% matched and was thrown away anyway). Of eleven consecutive-step changes in that block, eight were the tools: `compact_tools` (B2, D.37) strips a tool's `parameters` once it has been called, so the step after a call, and the next turn whose history carries no call, each send a different tools block. The rest were the engine's retrieved knowledge-base context, which it appends to the end of the system prompt on some turns and not others.
+
+**The rule now:** `compact_tools` runs only when the request is past `HAI_TOOL_COMPACT_SHARE` (default 0.5) of the probed window, estimated as the scroll's count of its messages plus a quarter of the tools' JSON length. This is the "budgeted middle" D.37 left unbuilt for want of a measurement. A Talk turn at 5 to 7k tokens of a 32k window now crosses with its tools whole and identical from step to step; omp's coding lane, whose first turn is already 21.6k tokens, compacts as before.
+
+**Rejected.** Lowering llama-server's `--checkpoint-min-step`: it only spaces the user-message checkpoints, so it adds none inside the system and tools block where the change happens. Keeping compaction and accepting the miss: compaction saved the parameters of the tools already called, a few hundred tokens, against a full reprocess of 5 to 7k tokens per step.
+
+**Not fixed here.** The retrieved knowledge-base context still moves the end of the system prompt between turns, which costs one full reprocess on the turn it appears or disappears. Moving it after the first user message is an EvolveJarvis change. Amended the same day: EvolveJarvis patch #35 (`[memory] context_in_turn`, a setup-card key in `machine/install/engine_config.py`) puts the retrieved facts and passages in a user message just before the newest turn, so the system prompt is the same on every turn and a new turn rolls back only to the first user message. Rejected: folding them into the person's own message, which the memory extractor and the long-text reader would then take as the person's words. hai-context also runs without `HAI_CONTEXT_WINDOW`, so its configured window is the 8,192 default; the live probe of llama-server's `/props` is what supplies the real 32,768.
+
+**Who:** the owner asked for the tool-order cache miss to be fixed; the cause turned out to be compaction rather than order, which stayed stable.

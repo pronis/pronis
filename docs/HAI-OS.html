@@ -1376,7 +1376,11 @@ hai-doctor</pre>
         end-to-end encrypted. The whole thing is opt-in
         (<a class="doc-link" data-doc="messaging" href="messaging.md">docs/messaging.md</a>, D.73 to D.78).</p>
       <p style="margin-bottom:10px;"><strong>Talk.</strong> The Talk panel lists past talks, newest first, and keeps them in a folder
-        Syncthing carries, so the same list appears on both boxes
+        Syncthing carries, so the same list appears on both boxes. The model answering there explains HAI OS from these
+        pages (searched in the knowledge store) and reports the box's state through one read-only tool,
+        <code>system_status</code>: updates waiting, parts on old code, broken parts, setup left, and the other box when one
+        shares its state. A second read-only tool, <code>today</code>, gives it the owner's day: the calendar,
+        tasks due, the morning's direction and the planning files. It reports, never applies
         (<a class="doc-link" data-doc="talk" href="talk.md">docs/talk.md</a>).</p>
       <p style="margin-bottom:10px;"><strong>Terminal and launchers.</strong> The page sends a launcher name, never a command; launchers come from
         <code>terminals.toml</code> and <code>user_terminals.toml</code>, and tabs survive a page reload and a cockpit restart

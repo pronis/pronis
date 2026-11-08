@@ -7,13 +7,16 @@ touched only by importing the module, which is what the plugin loader does.
 
 from __future__ import annotations
 
+import contextvars
 import os
+import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
 import pytest
+from openjarvis.agents import turn_stop
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -34,7 +37,7 @@ class Recorder:
         self.calls: list[tuple] = []
         self._boom = boom
 
-    def __call__(self, *args) -> None:
+    def __call__(self, *args, **_) -> None:
         self.calls.append(args)
         if self._boom is not None:
             raise self._boom
@@ -70,6 +73,116 @@ def test_a_notification_that_did_not_land_is_reported_as_a_failure() -> None:
 
 def test_a_titleless_notification_is_refused() -> None:
     assert not plugin.NotifyTool(notify=Recorder()).execute(title="  ", body="y").success
+
+
+# --- system_status ----------------------------------------------------------
+
+
+def test_system_status_asks_nothing_and_returns_the_summary(monkeypatch) -> None:
+    from machine.system import status
+
+    tool = plugin.SystemStatusTool()
+    # One optional parameter, nothing required, and no approval card for a read.
+    assert set(tool.spec.parameters["properties"]) == {"part"}
+    assert not tool.spec.parameters.get("required")
+    assert not tool.spec.requires_confirmation
+    monkeypatch.setattr(status, "summary", lambda: "Nothing is wrong.")
+    monkeypatch.setattr(status, "part_detail", lambda name: f"detail of {name}")
+    assert tool.execute().content == "Nothing is wrong."
+    assert tool.execute(part="  ").content == "Nothing is wrong."
+    assert tool.execute(part="embed").content == "detail of embed"
+
+
+def test_a_status_that_could_not_be_read_is_reported_as_a_failure(monkeypatch) -> None:
+    from machine.system import status
+
+    monkeypatch.setattr(status, "summary", lambda: (_ for _ in ()).throw(OSError("gone")))
+    result = plugin.SystemStatusTool().execute()
+    assert not result.success and "could not be read" in result.content
+
+
+# --- today ------------------------------------------------------------------
+
+
+def _surface(tmp_path: Path, monkeypatch) -> Path:
+    """A stand-in hai-surface checkout: the tool only needs its python and script to exist."""
+    (tmp_path / ".venv" / "bin").mkdir(parents=True)
+    (tmp_path / ".venv" / "bin" / "python").write_text("")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "today.py").write_text("")
+    monkeypatch.setattr(plugin, "SURFACE", tmp_path)
+    monkeypatch.setattr(plugin, "SURFACE_ENV", tmp_path / "surface.env")
+    return tmp_path
+
+
+def _ran(stdout: str = "Calendar today:\n- 09:00 Standup", code: int = 0):
+    calls: list = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, code, stdout, "")
+
+    run.calls = calls
+    return run
+
+
+def test_today_is_picked_for_planning_words_and_marked_as_outside_content(tmp_path: Path, monkeypatch) -> None:
+    _surface(tmp_path, monkeypatch)
+    tool = plugin.TodayTool()
+    words = tool.spec.description.casefold()
+    for word in ("planning", "agenda", "schedule", "tasks", "what do i have today"):
+        assert word in words, word
+    assert not tool.spec.requires_confirmation and not tool.spec.parameters.get("required")
+    # Invites carry strangers' text: the executor stamps a non-local tool's result EXTERNAL.
+    assert tool.is_local is False
+    from openjarvis.core.types import ToolCall
+    from openjarvis.tools._stubs import ToolExecutor
+
+    fake = _ran("Calendar today:\n- 09:00 Standup")
+    tool._run = fake
+    result = ToolExecutor([tool], taint_tracking=True).execute(ToolCall(id="1", name="today", arguments="{}"))
+    assert result.success and "external" in result.metadata["taint"]
+
+
+def test_today_runs_the_surface_reader_and_returns_its_text(tmp_path: Path, monkeypatch) -> None:
+    surface = _surface(tmp_path, monkeypatch)
+    fake = _ran()
+    result = plugin.TodayTool(run=fake).execute(days=3)
+    assert result.success and result.content.startswith("Calendar today:")
+    cmd, kw = fake.calls[0]
+    assert cmd == [str(surface / ".venv/bin/python"), str(surface / "scripts/today.py"), "3"]
+    assert kw["timeout"] == plugin.TODAY_TIMEOUT_S
+    # A bad or absent `days` is one day, a far one is a week.
+    for given, wanted in ((None, "1"), ("x", "1"), (99, "7"), (0, "1")):
+        plugin.TodayTool(run=(f2 := _ran())).execute(days=given)
+        assert f2.calls[0][0][-1] == wanted, given
+
+
+def test_today_reports_a_reader_that_failed_never_an_empty_day(tmp_path: Path, monkeypatch) -> None:
+    surface = _surface(tmp_path, monkeypatch)
+    for fake in (_ran("", 1), _ran("   ", 0),
+                 lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired("x", 1))):
+        result = plugin.TodayTool(run=fake).execute()
+        assert not result.success and "could not be read" in result.content
+    for gone in (surface / ".venv/bin/python", surface / "scripts/today.py"):
+        gone.unlink()
+        result = plugin.TodayTool(run=_ran()).execute()
+        assert not result.success and "not installed" in result.content
+        gone.write_text("")
+
+
+def test_today_takes_only_named_keys_from_the_surface_env(tmp_path: Path, monkeypatch) -> None:
+    _surface(tmp_path, monkeypatch)
+    (tmp_path / "surface.env").write_text(
+        'HAI_TASKS_FILE="/x/Tasks.md"\nHAI_BRIEF_FILES=/a.md:/b.md\nHAI_SECRET_THING=hunter2\n# c=1\n')
+    monkeypatch.delenv("HAI_TASKS_FILE", raising=False)
+    monkeypatch.setenv("HAI_BRIEF_FILES", "/mine.md")
+    env = plugin._surface_env()
+    assert env["HAI_TASKS_FILE"] == "/x/Tasks.md"
+    assert env["HAI_BRIEF_FILES"] == "/mine.md"  # the process's own value wins
+    assert "HAI_SECRET_THING" not in env
+    (tmp_path / "surface.env").unlink()
+    assert "HAI_TASKS_FILE" not in plugin._surface_env()
 
 
 # --- code -----------------------------------------------------------------
@@ -176,7 +289,7 @@ def test_learning_hands_the_whole_chain_to_code_and_returns_at_once() -> None:
     import threading
     started, gate = [], threading.Event()
 
-    def run(need: str) -> None:
+    def run(need: str, **_) -> None:
         started.append(need)
         gate.wait(5)
 
@@ -242,7 +355,7 @@ def test_the_levels_run_in_a_worktree_and_the_checkout_is_untouched(tmp_path: Pa
     monkeypatch.setattr(coder, "GOAL_RUNS", tmp_path / "runs")
     seen: list[Path] = []
 
-    def lane(plan, *, session_dir, cwd, ask):
+    def lane(plan, *, session_dir, cwd, ask, runner):
         seen.append(cwd)
         (cwd / "new.txt").write_text("x\n")
         coder.commit(cwd, "level")
@@ -308,3 +421,110 @@ def test_a_learn_run_past_its_timeout_is_killed_with_what_it_started(tmp_path: P
         threading.Event().wait(0.1)
     os.kill(pid, 9)
     pytest.fail("the learn run's child outlived the timeout")
+
+
+# --- a stopped turn stops what it started -----------------------------------
+
+
+def _gone(pid: int) -> bool:
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    os.kill(pid, 9)
+    return False
+
+
+def test_stop_kills_a_running_command_with_what_it_started(tmp_path: Path) -> None:
+    pidfile = tmp_path / "pid"
+    script = (
+        "import subprocess, time\n"
+        f"open({str(pidfile)!r}, 'w').write(str(subprocess.Popen(['sleep', '60']).pid))\n"
+        "print('started', flush=True)\n"
+        "time.sleep(60)\n"
+    )
+    runner = plugin.Stoppable()
+    failure: list[Exception] = []
+
+    def run() -> None:
+        try:
+            runner([sys.executable, "-c", script], capture_output=True, text=True, timeout=30)
+        except coder.CoderError as exc:
+            failure.append(exc)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    while not pidfile.exists() or not pidfile.read_text():
+        time.sleep(0.02)
+    runner.stop()
+    thread.join(5)
+    assert not thread.is_alive(), "the run outlived the stop"
+    assert failure, "a killed command must not read as one that finished"
+    assert _gone(int(pidfile.read_text()))
+
+
+def test_a_command_after_the_stop_never_starts(tmp_path: Path) -> None:
+    runner = plugin.Stoppable()
+    runner.stop()
+    with pytest.raises(coder.CoderError):
+        runner([sys.executable, "-c", f"open({str(tmp_path / 'ran')!r}, 'w')"], timeout=5)
+    assert not (tmp_path / "ran").exists()
+
+
+def test_a_command_takes_what_subprocess_run_takes(tmp_path: Path) -> None:
+    proc = plugin.Stoppable()(
+        [sys.executable, "-c", "import sys; print(sys.stdin.read().upper())"],
+        input="hello", capture_output=True, text=True, cwd=str(tmp_path), timeout=10,
+    )
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "HELLO\n", "")
+
+
+def test_a_timed_out_command_raises_and_is_killed() -> None:
+    with pytest.raises(subprocess.TimeoutExpired):
+        plugin.Stoppable()([sys.executable, "-c", "import time; time.sleep(60)"], timeout=0.5)
+
+
+def test_a_stopped_coding_run_says_stopped(tmp_path: Path) -> None:
+    runner = plugin.Stoppable()
+    runner.stop()
+
+    def lane(plan, *, session_dir, cwd, ask, runner):
+        return runner(["true"])
+
+    told = Recorder()
+    plugin.run_plan(["one"], _git_repo(tmp_path), ask=None, notify=told, lane=lane, runner=runner)
+    assert told.calls[0][0] == "Coding run stopped"
+
+
+@pytest.mark.parametrize("tool", ["code", "learn"])
+def test_a_stopped_turn_cuts_the_run_its_tool_started(tool: str, tmp_path: Path) -> None:
+    turn_id = f"plugin-{tool}"
+    gate, seen = threading.Event(), []
+
+    def run(*args, runner) -> None:
+        seen.append(runner)
+        gate.set()
+
+    def execute() -> None:
+        turn_stop.begin(turn_id)
+        if tool == "code":
+            plugin.CodeTool(run=run).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
+        else:
+            plugin.LearnTool(run=run).execute(need="x")
+
+    contextvars.copy_context().run(execute)
+    assert gate.wait(5)
+    assert not seen[0].stopped
+    turn_stop.stop(turn_id)
+    assert seen[0].stopped
+
+
+def test_a_stopped_learning_run_says_stopped(tmp_path: Path, monkeypatch) -> None:
+    _fake_learn(tmp_path, monkeypatch, "print('{}')\n")
+    runner = plugin.Stoppable()
+    runner.stop()
+    told = Recorder()
+    plugin.run_learn("x", notify=told, runner=runner)
+    assert told.calls[0][0] == "Learning run stopped"

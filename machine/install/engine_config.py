@@ -56,11 +56,19 @@ PROXY = "http://127.0.0.1:18701"
 SEARXNG_URL = "http://127.0.0.1:18711"
 ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",'
-    ' "research_private", "knowledge_search"]'
+    ' "research_private", "knowledge_search", "system_status", "today"]'
 )
 PLUGIN_MODULES = (
     '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
 )
+#: `machine/alignment/config.example.toml`'s budgets: the composed owner persona
+#: fits whole (`test_alignment.py` builds the prompt at these numbers).
+PROMPT_CAPS = {
+    "soul_max_chars": "12000",
+    "memory_max_chars": "2500",
+    "user_max_chars": "3000",
+    "truncation_strategy": '"head_tail"',
+}
 
 
 @dataclass(frozen=True)
@@ -151,6 +159,17 @@ def keys(dial: Dial) -> tuple[Key, ...]:
         Key("identity", "channel.identity",
             {"enabled": "true", "owner": "[]", "trusted": "[]"},
             "a stranger and the owner are the same principal", check="enabled"),
+        Key("persona", "memory_files", {"persona_name": '"owner"'},
+            "the chat agent reads no composed constitution: a fresh box answers as "
+            "plain OpenJarvis, an older one sees the raw drafts' tag headings",
+            check="persona_name", contains="owner"),
+        Key("prompt_caps", "system_prompt", PROMPT_CAPS,
+            "upstream's 4000-character cap cuts the middle out of the constitution",
+            check="soul_max_chars"),
+        Key("context_in_turn", "memory", {"context_in_turn": "true"},
+            "every turn whose retrieved memory differs re-reads the whole system prompt "
+            "and tool list, because the local model caches nothing before the first "
+            "user message (D.112)", check="context_in_turn"),
     )
 
 

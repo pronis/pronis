@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""One short plain-text answer to "is my box up to date, and is anything broken?".
+
+The local chat model's `system_status` tool prints `summary()`. It reads what
+the existing readers already keep on disk (git_sync's fetched refs and its dry
+run, the notice state, setup_state, the other boxes' snapshots) and runs the
+doctor, whose probes only read, to refresh its report. It never fetches or
+restarts, and asking twice changes nothing but the doctor report's time. Nothing is parsed a second time here: each reader is called and
+its answer turned into sentences.
+
+The reader is a 4B model, so the answer is capped at `LIMIT` characters even when
+everything fails: problems come first, parts that are fine collapse to one line,
+long lists end in "and N more". A reader that fails becomes one sentence, so the
+tool always answers.
+
+    EvolveJarvis/.venv/bin/python machine/system/status.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+# None of these directories is a package; the readers are imported the way
+# their other callers do (engine_config.py puts background/ on the path, git_sync.py the root).
+for _dir in (ROOT, ROOT / "machine/sync", ROOT / "machine/install", ROOT / "machine/doctor",
+             ROOT / "background"):
+    if str(_dir) not in sys.path:
+        sys.path.insert(0, str(_dir))
+
+import doctor  # noqa: E402
+import git_sync  # noqa: E402
+import observe  # noqa: E402
+import setup_state  # noqa: E402
+from machine import notify  # noqa: E402
+
+#: What the small model can take in one tool answer.
+LIMIT = 1500
+#: The doctor's launcher (it re-execs under the engine venv) and how long a run may take.
+DOCTOR = ROOT / "machine/doctor/hai-doctor"
+DOCTOR_TIMEOUT_S = 30
+#: Lines per list before "and N more".
+MAX_ITEMS = 4
+#: git_sync's dry-run line for anything stale (units, bridges), as stack.py's refresh reads it.
+WOULD = re.compile(r"^([\w@.-]+): would ")
+#: Slug in a `git_sync:<repo>:<slug>` notice key (git_sync.NOTICE_MARKERS) as a phrase.
+NOTICE_PHRASES = {
+    "conflict": "has a conflict that needs a person",
+    "busy": "is stuck behind an operation or local changes",
+    "fetch-failed": "could not fetch",
+    "push-failed": "could not push",
+    "detached": "is on a detached HEAD",
+    "restart-failed": "could not restart a unit",
+    "deps-failed": "could not sync its dependencies",
+    "asleep": "is not answering (the server is probably asleep)",
+}
+
+
+def _ago(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    for size, unit in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if seconds >= size:
+            n = seconds // size
+            return f"{n} {unit}{'s' if n != 1 else ''} ago"
+    return "just now"
+
+
+def _more(items: list[str], limit: int = MAX_ITEMS) -> list[str]:
+    return items if len(items) <= limit else [*items[:limit], f"and {len(items) - limit} more."]
+
+
+def _count(repo: Path, rng: str) -> int:
+    return int(git_sync.git(repo, "rev-list", "--count", rng))
+
+
+def _repo_state(repo: Path) -> tuple[bool, str]:
+    """(is a problem, sentence) from the refs git_sync fetched; never fetches itself."""
+    name = repo.name
+    try:
+        branch = git_sync.git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+        if branch == "HEAD":
+            return True, f"{name} is on a detached HEAD, so it is not synced."
+        # git_sync compares against `<remote>/<branch>`, not @{u}: no branch here sets an upstream.
+        theirs = f"{git_sync.REMOTE}/{branch}"
+        waiting, unpushed = _count(repo, f"HEAD..{theirs}"), _count(repo, f"{theirs}..HEAD")
+    except git_sync.GitError:
+        return True, f"{name} has no copy of its branch on the server to compare with, so it is not synced."
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        return True, f"{name} could not be read ({type(exc).__name__})."
+    parts = []
+    if waiting:
+        parts.append(f"{waiting} new commit{'s' if waiting != 1 else ''} waiting to arrive")
+    if unpushed:
+        parts.append(f"{unpushed} commit{'s' if unpushed != 1 else ''} not pushed yet")
+    return (True, f"{name} has {' and '.join(parts)}.") if parts else (False, "")
+
+
+def _last_sync() -> str:
+    try:
+        done = git_sync.systemctl("show", "hai-git-sync.service", "-p", "ExecMainExitTimestamp",
+                                  "--value")
+    except (OSError, subprocess.SubprocessError):
+        return "The last git sync run could not be read (systemctl is not available)."
+    stamp = done.stdout.strip()
+    return f"The last git sync run ended {stamp}." if stamp else "The git sync has never run."
+
+
+def _stale_lines() -> list[str]:
+    """git_sync's own dry run, the check the cockpit's restart item uses. With
+    dry_run=True restart_stale only runs `systemctl show`, `git diff` and file
+    reads: every restart, uv sync, build and write sits behind `not dry_run`."""
+    return git_sync.restart_stale(ROOT, dry_run=True)
+
+
+def _updates() -> tuple[list[str], list[str]]:
+    problems: list[str] = []
+    try:
+        repos = git_sync.repos(ROOT)
+    except OSError as exc:
+        return [f"The repositories could not be listed ({type(exc).__name__})."], []
+    states = [_repo_state(r) for r in repos]
+    bad = [line for is_bad, line in states if is_bad]
+    problems += _more(bad)
+    fine = [] if bad or not states else [f"All {len(states)} repositories are level with the server."]
+    if bad and (level := len(states) - len(bad)):
+        fine.append(f"The other {level} repositories are level with the server.")
+    sync = _last_sync()
+    (fine if sync.startswith("The last git sync run ended") else problems).append(sync)
+
+    try:
+        units = [m.group(1) for line in _stale_lines() if (m := WOULD.match(line))]
+    except (OSError, subprocess.SubprocessError, ValueError, git_sync.GitError) as exc:
+        problems.append(f"Which units run old code could not be checked ({type(exc).__name__}).")
+        return problems, fine
+    if units:
+        problems.append(f"{len(units)} running unit{'s' if len(units) != 1 else ''} still use old code "
+                        f"({', '.join(units[:MAX_ITEMS])}{', ...' if len(units) > MAX_ITEMS else ''}); "
+                        "use the circular-arrow button in the cockpit header, 'Restart what changed and reload'.")
+    else:
+        fine.append("Every running unit runs the current code.")
+    return problems, fine
+
+
+def _notices() -> list[str]:
+    try:
+        state = json.loads(Path(notify.STATE_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError):
+        return ["The list of recorded sync problems could not be read."]
+    if not isinstance(state, dict):
+        return ["The list of recorded sync problems could not be read."]
+    lines = []
+    for key in sorted(k for k in state if k.startswith("git_sync:")):
+        _, repo, slug = (key.split(":", 2) + ["", ""])[:3]
+        what = NOTICE_PHRASES.get(slug, f"reported '{slug}'")
+        lines.append(f"The server {what}." if repo == "_server" else f"{repo} {what}.")
+    return _more(lines)
+
+
+def _run_doctor(path: Path) -> None:
+    """A fresh doctor report: nothing else runs the doctor after install, so the one
+    on disk can be days old. Its probes only read (about half a second); a run that
+    fails or hangs leaves the last report, whose age the answer states."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run([str(DOCTOR), "--json", str(path)], capture_output=True, timeout=DOCTOR_TIMEOUT_S,
+                       check=False)
+
+
+def _health() -> tuple[list[str], list[str]]:
+    path = Path(doctor.DEFAULT_JSON)
+    _run_doctor(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        rows = data["parts"]
+    except FileNotFoundError:
+        return ["The doctor has not run, so part health is unknown."], []
+    except (OSError, ValueError, KeyError, TypeError):
+        return ["The doctor's report could not be read."], []
+    try:
+        written = datetime.strptime(data["generated_at"], "%Y-%m-%dT%H:%M:%S%z").timestamp()
+    except (KeyError, ValueError, TypeError):
+        written = path.stat().st_mtime
+    age = _ago(time.time() - written)
+    bad = [r for r in rows if r.get("status") in (doctor.IMPAIRED, doctor.ABSENT)]
+    lines = [f"{r.get('name', '?')} is {r['status']}." for r in bad]
+    if lines:
+        # Only the names here: the detail is one more call away, so it is never
+        # in the model's prompt unless asked for.
+        return _more(lines), [(f"The doctor checked {age}. For why a part is down, call "
+                               "system_status again with `part` set to its name.")]
+    return [], [f"The doctor found all {len(rows)} parts up, {age}."]
+
+
+def _setup() -> tuple[list[str], list[str]]:
+    try:
+        steps = setup_state.read()["steps"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return [f"Setup progress could not be read ({type(exc).__name__})."], []
+    todo = [s for s in steps if not s.get("ok")]
+    lines = []
+    for s in todo:
+        fix = f" To fix: {str(s['fix'])[:100]}." if s.get("fix") else ""
+        lines.append(f"Setup step '{s.get('label')}' is not done.{fix}")
+    return (_more(lines), []) if lines else ([], ["Setup is complete."])
+
+
+def _other_boxes() -> list[str]:
+    # observe.boxes() sums sensors of every kind; an unexpected shape in any
+    # snapshot there must cost only this section.
+    try:
+        hosts = observe.boxes()["hosts"]
+    except Exception:  # noqa: BLE001 - one section's guard, the tool must always answer
+        return ["The other boxes' reports could not be read."]
+    me = os.uname().nodename
+    lines = []
+    for h in hosts:
+        if h["host"] == me:
+            continue
+        try:
+            when = _ago(time.time() - datetime.fromisoformat(h["generated"]).timestamp())
+            lines.append(f"The box {h['host']} last reported {when}.")
+        except (KeyError, ValueError, TypeError):
+            lines.append(f"The box {h['host']} has a report with no readable time.")
+    return _more(lines)
+
+
+def summary() -> str:
+    """The whole answer, at most `LIMIT` characters."""
+    problems: list[str] = []
+    fine: list[str] = []
+    for section in (_updates, _health, _setup):
+        p, f = section()
+        problems += p
+        fine += f
+    problems += _notices()
+    others = _other_boxes()
+    head = f"{len(problems)} thing{'s' if len(problems) != 1 else ''} to look at." if problems \
+        else "Nothing is wrong."
+    text = "\n".join([head, *problems, *fine, *others])
+    if len(text) > LIMIT:
+        text = text[: LIMIT - 20].rsplit("\n", 1)[0] + "\n(more not shown)"
+    return text
+
+
+def part_detail(name: str) -> str:
+    """The doctor's own line for one part, after a fresh run. A name that matches
+    no part (a small model's guess) gets the summary and the names to pick from."""
+    path = Path(doctor.DEFAULT_JSON)
+    _run_doctor(path)
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))["parts"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return "The doctor's report could not be read."
+    wanted = name.strip().lower()
+    hits = [r for r in rows if wanted and wanted in str(r.get("name", "")).lower()]
+    if not hits:
+        names = ", ".join(str(r.get("name")) for r in rows)
+        return f"{summary()}\nNo part is named '{name}'. The parts are: {names}."[:LIMIT]
+    text = "\n".join(f"{r.get('name')}: {r.get('status')}. {r.get('output', '')}"
+                     + (f" Note: {r['note']}" if r.get("note") else "") for r in hits[:MAX_ITEMS])
+    return text[:LIMIT]
+
+
+if __name__ == "__main__":
+    print(part_detail(sys.argv[1]) if len(sys.argv) > 1 else summary())

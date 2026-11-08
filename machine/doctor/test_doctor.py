@@ -414,6 +414,16 @@ def test_port_table_read_from_d4_units():
     assert table["hai-surface.service"] == ("http://127.0.0.1:18700/", "any")
 
 
+def test_model_rows_probe_the_socket_not_the_backend_that_idles_off():
+    """An idle embedder read as `absent` (2026-11-03): its row probed the backend port."""
+    sockets = set(re.findall(r"^ListenStream=(\S+)$", "".join(
+        p.read_text(encoding="utf-8") for p in doctor.UNITS_DIR.glob("*.socket")), re.MULTILINE))
+    assert len(sockets) >= 2
+    parts = {part.name: part for part in doctor.resolve()}
+    for name in ("model endpoint", "embed endpoint"):
+        assert parts[name].target.split("//")[1].split("/")[0] in sockets, parts[name].target
+
+
 def test_port_table_resolves_environment_substitution(tmp_path):
     unit = tmp_path / "hai-llama-server.service"
     unit.write_text(

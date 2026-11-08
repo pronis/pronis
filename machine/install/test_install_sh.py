@@ -129,9 +129,20 @@ def test_a_current_rust_extension_is_not_rebuilt(tmp_path: Path) -> None:
 
 
 def test_missing_cargo_fails_in_step_1_with_the_rustup_line(tmp_path: Path) -> None:
-    path = ":".join(
-        d for d in os.environ["PATH"].split(":") if not (Path(d) / "cargo").exists()
-    )
+    # A distro cargo sits in /usr/bin beside sh itself, so a directory holding cargo
+    # is replaced by links to everything in it but cargo, never dropped.
+    dirs = []
+    for i, d in enumerate(os.environ["PATH"].split(":")):
+        if not (Path(d) / "cargo").exists():
+            dirs.append(d)
+            continue
+        copy = tmp_path / f"path{i}"
+        copy.mkdir()
+        for entry in Path(d).iterdir():
+            if entry.name != "cargo":
+                (copy / entry.name).symlink_to(entry)
+        dirs.append(str(copy))
+    path = ":".join(dirs)
     result = _dry_run(tmp_path, path)
     assert result.returncode == 1, result.stdout
     assert "sh.rustup.rs" in result.stderr

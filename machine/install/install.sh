@@ -508,7 +508,7 @@ PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin", "hai_research
 # tools registered, the engine still answered "I cannot call the notify tool
 # because it is not available in my current toolset" (2026-09-14). This list
 # replaces that default rather than extending it, so the defaults are named again.
-ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "knowledge_search"]'
+ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "knowledge_search", "system_status", "today"]'
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '
@@ -558,6 +558,25 @@ default_channel = \"senses\"
 # diverging the public fork's default. Delete this section for upstream.
 [analytics]
 enabled = false
+
+# The chat agent's constitution: the owner persona machine/alignment/compose.py
+# writes under personas/owner/ (run below, and on every SOUL save in the
+# cockpit). Without it the engine reads a SOUL.md nothing creates, and answers
+# as plain OpenJarvis knowing nothing of this machine. Upstream's caps would
+# cut the composed files head and tail.
+[memory_files]
+persona_name = \"owner\"
+
+[system_prompt]
+soul_max_chars = 12000
+memory_max_chars = 2500
+user_max_chars = 3000
+truncation_strategy = \"head_tail\"
+
+# Retrieved memory goes in a message before the newest turn, not the system
+# prompt, so the local model's prompt cache survives it changing (D.112).
+[memory]
+context_in_turn = true
 TOML"
   # The file is ours, just created — append is completing it, not editing a
   # hand-maintained one, so this is the one case that writes unconditionally.
@@ -598,23 +617,26 @@ fi
 # "omp — through hai-context" terminal both spawn omp with `--profile hai
 # --model hai/hai-local`, and omp routes a turn by the model name its profile
 # carries: with no such profile on disk both fail inside omp on a fresh box.
-# The template is the repo's own, copied verbatim — `hai-local` is the alias
-# hai-llama-server.service serves under, so nothing in it is box-specific.
-# Never overwritten: the file may carry a second provider the owner added.
-OMP_PROFILE="$HOME/.omp/profiles/hai/agent/models.yml"
-echo
-note "omp coding profile — $OMP_PROFILE"
-if [ -f "$OMP_PROFILE" ]; then
-  note "$OMP_PROFILE exists — unchanged"
-  if ! grep -q 'id: hai-local' "$OMP_PROFILE" 2>/dev/null; then
-    note "it does not carry the model id \`hai-local\`, which is what the coding lane"
-    note "and the gated terminal ask for. Compare it with $REPOS/hai-surface/omp-hai-models.yml"
+# `hai-local` is the alias hai-llama-server.service serves under, so nothing in
+# the template is box-specific. Each composition-owned profile file is a link to
+# its template, so a fix there reaches every box on its next pull (D.109); a copy
+# found in its place is kept as `.bak`, as it may carry a provider the owner added.
+link_profile_file() {  # <template> <profile file>
+  if [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then
+    note "$2 links to the template — unchanged"
+  elif [ "$DRY" = 0 ] && [ ! -f "$1" ]; then
+    note "no template at $1 — the profile is not set up"
+  else
+    if [ -e "$2" ] || [ -L "$2" ]; then
+      note "$2 is not a link to $1 — kept as $2.bak"
+      run "mv --backup=numbered $2 $2.bak"
+    fi
+    run "mkdir -p $(dirname "$2") && ln -s $1 $2"
   fi
-elif [ "$DRY" = 0 ] && [ ! -f "$REPOS/hai-surface/omp-hai-models.yml" ]; then
-  note "no template at $REPOS/hai-surface/omp-hai-models.yml — the coding lane has no profile"
-else
-  run "mkdir -p $(dirname "$OMP_PROFILE") && cp $REPOS/hai-surface/omp-hai-models.yml $OMP_PROFILE"
-fi
+}
+echo
+note "omp coding profile — $HOME/.omp/profiles/hai/agent"
+link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/hai/agent/models.yml"
 
 # The guest door (RULES.md) reaches the tailnet only through `tailscale serve`,
 # which adds the Tailscale-User-Login header the door names guests by and strips

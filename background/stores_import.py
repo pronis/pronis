@@ -213,6 +213,13 @@ def main(argv: list[str]) -> int:
                 print(f"stores-import: {path.name}: {exc}", file=sys.stderr)
                 failed = True
         print(f"stores-import: {name} " + ", ".join(f"{t} +{n}" for t, n in added.items()))
+    if stores.STORES["documents"][0].is_file():
+        # After the merge: the other box's dump goes on carrying a row until it next dumps.
+        try:
+            stores.drop_documents(stores.forgotten_documents())
+        except (sqlite3.Error, OSError, UnicodeDecodeError) as exc:
+            print(f"stores-import: forgotten documents: {exc}", file=sys.stderr)
+            failed = True
     decided = {"reviewed": 0, "archived": 0, "restored": 0}
     for path in sorted(stores.OUT.glob("*-facts-decisions.json")):
         if path.name == f"{host}-facts-decisions.json":

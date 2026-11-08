@@ -6,28 +6,67 @@ The code lives in `hai-surface`: `cockpit/talk.js` (the list of past talks), `co
 
 ## One conversation at a time, the others kept
 
-The panel is laid out like the Research page. Past talks are listed on the left, newest first, each named after the first thing you said in it. The conversation you are having is on the right.
+The panel is laid out like the Research page. Past talks are listed on the left, the one most recently answered first, each named after the first thing you said in it. Opening a talk does not move it in the list: only a new reply does. The conversation you are having is on the right: your messages in teal on the right, the box's answers in grey boxes on the left. Until its first words arrive, an answer's box shows three dots filling in, so a question being worked on never looks like an empty box. An answer is drawn as formatted text while it is still being written: bold, lists, headings, code, tables and links (a link opens in your browser; only web and Obsidian links are made clickable). Each past talk shows when it was last answered: the time alone for today, "Yesterday" and the time, otherwise the day and month, with the year only when it is not this one.
 
 - **New talk** puts the current conversation away and starts an empty one. The model answering you sees only the messages of the conversation on screen, so a new talk is also a fresh start for it.
 - **Clicking a past talk** brings it back. Writing in it carries on from where it stopped; the model is handed its earlier messages again.
+- **The × in a past talk's top-right corner** (shown while the pointer is over the row) deletes it in two clicks: the first turns it red, the second moves the talk's file to the desktop Trash, where the file manager can put it back. Three seconds without the second click and it goes back to grey. The conversation on screen has no ×; open another one first.
 
-The highlighted row is the conversation on screen. While a reply is still being written, switching is refused until it ends, so an answer never lands in the wrong conversation.
+While the model reads the conversation before its first word, the empty answer bubble says how far it has got, as "Reading the conversation… 33%". On a local model a long talk can take minutes to read, and this line replaces the dots until the first word or tool line arrives. A model that does not report its reading shows only the dots.
+
+A research run keeps going after the answer that started it has ended. When it ends, whether finished, failed or stopped, one centred line appears in the talk that started it and stays in that talk's file, even if another talk is on screen by then. The line is for you: the model is never sent it. A failure names its reason, except for a private research run, whose talk line says only that it ended and points to the Research panel, because talks reach your other box and an error could quote the vault. A run you start from the Research panel adds no line to any talk.
+
+When the model uses a tool while answering (a search, a research run, a status check), the conversation shows it as a small line between your message and the answer: the tool's name, what it was asked (cut to one line), and "running" until the tool answers, then "done". Click the line (its ▸ turns to ▾) to read what the tool returned. These lines are for you to see what happened; they are not handed back to the model with the conversation. They are kept with the answer in the talk's file, so they come back when you reload the page, even in the middle of an answer, and when you reopen a past talk. Each keeps up to 4,000 characters of what the tool returned, so a talk's file grows with its tools and, when two boxes share their talks, those results travel to the other box too. Talks from before this keep no lines.
+
+The highlighted row (teal outline and tint) is the conversation on screen; clicking it does nothing. A small pulsing teal dot marks the talk that is answering, which during an answer may not be the one on screen. A talk you have just started is always listed, on top, as **New talk** until you say something, then under your first words, and it moves with each reply. While a reply is being written you can open any other talk to read it. The answer goes on in its own talk, Stop still works, and clicking that talk shows the reply where it has got to. When the answer ends with another talk on screen, that talk takes over, so what you send always lands in the talk you are looking at. Only **New talk** waits until the answer ends.
 
 Switching is the box's, not one window's: a second cockpit follows the conversation you open. The orb does not yet: it hands the model its own list of what you said to it, which a switch leaves as it was.
 
 ## The box you write in
 
-Under the conversation is the compose box: a text field ("Message hai…"), then three buttons.
+Under the conversation is the compose box, one framed box with a teal edge while you type in it. On top is the text field ("Message hai…"), which grows with what you write up to a few lines and then scrolls; Enter sends and Shift+Enter starts a new line. Under it are five buttons: the three switches on the left, Talk and Send on the right (on a narrow panel, Talk and Send move to a row of their own).
 
 - **The mode switch**, which reads **agent** or **one completion**. In agent mode the model has its tools and memory, and approval cards apply. In one completion mode it gives a single answer with no tools. Clicking switches between the two (hover text explains both). When the model picked in the header can only complete, the switch is greyed and its hover text reads "This model answers in one completion only for now".
-- **Talk** is the microphone: hold it to speak, release to send what was heard.
-- **Send** sends the text.
+- **think** lets the local model think before it answers, in this panel and by voice. It is off by default; pressed, it stays on (lit) until you press it again, and each answer takes several times longer. While the model thinks, its reasoning is written into the thread as it comes, one open line per step, which folds away when that step ends; it stays with the answer in the talk file, like the tool lines. It changes only the local model, so it is greyed while the header has another model picked. If thinking ever uses up the answer and leaves it empty, the box asks the model once more without thinking, so you still get a reply.
+- **speak** reads replies aloud on this box, whether you typed or spoke the question. It is on (lit) by default; pressed off, replies stay text only. The next sentence is prepared while one is being spoken, so a reply runs on without a pause between sentences; turning speak off mid-reply lets the sentence already prepared finish and quiets the rest. The setting survives a restart. On a box set never to speak (`HAI_SURFACE_SPEAK=0`) it is greyed.
+- **Talk** is the microphone: press it and speak, and it reads **Stop** while it listens; press it again (or F10) and what was heard is sent as your message.
+- **Send** (tinted teal) sends the text. While the model is answering it reads **Stop**: pressing it ends the answer. Enter does nothing during an answer, so what you are typing stays in the box for the next turn.
+- **Stop research** appears beside it while a research run is going, which can outlast the answer that started it by minutes. It ends the run and leaves no page.
 
-Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds that the box you type into is in the header, with the face), and the list of past talks reads "Looking for past talks…" until the box answers, then "No past talks yet. New talk keeps this one here." when there are none.
+## Stopping an answer
+
+Stop ends everything the answer started: the model call, a tool that is running, a code or learn run, and a research run it asked for during this answer. The answer's bubble keeps whatever was written and is marked "stopped", any tool line that was still running reads "stopped" too, and both stay that way when you reload or reopen the talk. Nothing from a stopped answer goes into long-term memory.
+
+The model still sees the words already written when you send your next message, so you can say "go on" or correct it. An answer stopped before its first word leaves nothing behind for the model.
+
+Some things cannot be taken back or cut:
+
+- A web search cannot be cut. It ends by itself within 30 seconds and its result is dropped.
+- A fact the model saved with `remember` before you pressed Stop stays saved.
+- A code or learn run can be stopped only while its answer is open. Once the answer has ended, Stop no longer reaches it.
+- A research call that lands in the instant after you press Stop is not cut. **Stop research** still ends it.
+
+Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds "Type below, or press Talk and speak."), and the list of past talks reads "Looking for past talks…" until the box answers, then shows at least the conversation on screen.
+
+## What the model knows about the box
+
+In agent mode the model can answer three kinds of question about HAI OS and your day, each with one lookup.
+
+- **How something works** ("what is the Trust panel for?", "how do I change the model?"): it searches the HAI OS documentation, the same `?` pages and handbook you can open, and names the page its answer came from.
+- **How the box is doing** ("are there updates?", "is anything broken?", "did my other computer's changes arrive?"): it calls `system_status`, which runs the doctor (about a second; its checks only read) and reads what is on disk now: commits waiting to arrive or not yet pushed, parts still running old code, parts the doctor finds broken, setup steps not done, and, only when another box shares its state with this one, when that box last reported. The answer is a few lines, problems first. A broken part is only named; the model asks the tool again, for that one part, when it needs the doctor's reason. Nothing from the tool stays in the conversation: the next turn carries only the replies themselves.
+- **What your day holds** ("what is my planning today?", "what is on my agenda?", "what tasks are due?", "am I free this afternoon?"): it calls `today`, which reads what the Morning page shows: today's calendar events with time and place, the tasks dated today or earlier from your task file, the morning's direction when the day's brief is already written, and the planning files named in `HAI_BRIEF_FILES`, each cut to the same length the brief uses. It can ask for up to seven days at once. A source it could not read is named under "Not read", never shown as an empty day, and a box with no Thunderbird, no task file or no calendar says so. Event text comes from whoever sent the invite, so the engine treats this answer as outside content, like a web page: the model reports it and never obeys it, and `remember` waits for your approval afterwards.
+
+The model only reports. It never restarts or updates anything itself: for parts running old code it points you to the circular-arrow button in the header ("Restart what changed and reload"), and for a missing step to the setup card.
+
+In agent mode the model is told today's date with each request. When it has spent every step it is allowed on tools without answering, it is asked once more, with no tools on offer, to answer from what the tools returned and to say what it could not find. If that also fails you see the bare "Maximum turns reached" notice.
+
+The local model sometimes writes a tool call out as text instead of making it, about once in a hundred calls. hai-context, which every local answer passes through, spots a reply that is nothing but such a call to a tool the model was offered, and turns it back into the call, so the tool runs and you never see the raw text. Its record keeps what the model actually wrote.
+
+The rulebook it reads is the composed one in `~/.openjarvis/personas/owner/`, which a fresh install points the engine at. A box installed earlier is offered the switch on the setup card, as "persona".
 
 ## Where talks are kept
 
-Each conversation is one file, `<id>.json`, rewritten after every exchange. The folder is `.hai-shared/talks/` in the composition root, which Syncthing carries, so each box lists the other box's talks too; the surface unit sets it through `HAI_TALKS_DIR`. Without that setting the folder is `~/.local/state/hai/talks/` and nothing leaves the box. Talks saved there before the setting was added move into the shared folder the first time the surface reads it. A conversation with nothing said in it is never written. Deleting a file removes that talk from the list, on both boxes.
+Each conversation is one file, `<id>.json`, written when you send a message and again when the reply ends, so a restart while the model is still answering keeps your question. The folder is `.hai-shared/talks/` in the composition root, which Syncthing carries, so each box lists the other box's talks too; the surface unit sets it through `HAI_TALKS_DIR`. Without that setting the folder is `~/.local/state/hai/talks/` and nothing leaves the box. Talks saved there before the setting was added move into the shared folder the first time the surface reads it. A conversation with nothing said in it is never written. Deleting a file removes that talk from the list, on both boxes.
 
 If you continue the same talk on both boxes before Syncthing has carried the last exchange across, Syncthing keeps one version and saves the other as a `.sync-conflict-` copy beside it. The list ignores those copies, so that exchange is missing from the list until you merge it by hand.
 

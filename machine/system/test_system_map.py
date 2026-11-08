@@ -231,3 +231,46 @@ def test_reindexing_rewrites_only_what_changed_and_drops_what_is_gone(tmp_path):
     finally:
         sm.GITHUB = old
         store.close()
+
+
+def test_html_docs_are_indexed_as_text_not_markup(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    page = docs / "page.html"
+    page.write_text(
+        "<html><head><title>Handbook</title><meta name=x content=HEADMETA><style>.a{color:STYLEMARK}</style></head>"
+        "<body><script>var x='SCRIPTMARK';</script><svg><text>SVGMARK</text></svg>"
+        "<h2>Wiring section</h2><p>The zebra gateway listens quietly.</p></body></html>")
+    store = KnowledgeStore(str(tmp_path / "knowledge.db"))
+    old = sm.GITHUB
+    sm.GITHUB = tmp_path
+    try:
+        assert sm.index(store, paths=[page]) > 0
+        # The chunker lifts a `## ` heading out of the body into the row's `section` metadata.
+        rows = store._conn.execute(
+            "select content, json_extract(metadata, '$.section') from knowledge_chunks").fetchall()
+        text = "\n".join(r[0] for r in rows)
+        assert "The zebra gateway listens quietly." in text
+        assert "Wiring section" in {r[1] for r in rows}
+        for marker in ("SCRIPTMARK", "STYLEMARK", "SVGMARK", "HEADMETA", "<p>"):
+            assert marker not in text, marker
+    finally:
+        sm.GITHUB = old
+        store.close()
+
+
+def test_html_outside_a_docs_dir_is_not_a_doc(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "ok.html").write_text("<p>ok</p>")
+    (tmp_path / "cockpit").mkdir()
+    (tmp_path / "cockpit" / "index.html").write_text("<p>shell</p>")
+    assert [p.name for p in sm.doc_paths(tmp_path)] == ["ok.html"]
+
+
+def test_real_html_docs_include_the_handbook_and_no_app_shell():
+    rels = {p.relative_to(sm.GITHUB).as_posix() for p in sm.doc_paths() if p.suffix == ".html"}
+    assert rels, "no html doc found"
+    assert "docs/HAI-OS.html" in rels
+    shells = {"hai-surface/cockpit/index.html", "hai-surface/avatar/index.html",
+              "hai-surface/avatar/rive/index.html", "hai-texting/src/hai_texting/cinny_start.html"}
+    assert not rels & shells and not any(r.startswith("hai-memoryfield") for r in rels)
