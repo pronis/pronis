@@ -54,6 +54,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -248,14 +249,25 @@ def systemctl(*args: str) -> subprocess.CompletedProcess:
 
 
 def unit_started(unit: str) -> int | None:
-    """When `unit` last became active, in unix seconds; None when it is not running."""
-    done = systemctl("show", "--timestamp=unix", "-p", "ActiveState",
-                     "-p", "ActiveEnterTimestamp", unit)
+    """When `unit` last became active, in unix seconds; None when it is not running.
+
+    The earlier of two readings. The wall-clock stamp is as wrong as the clock was then (an
+    hour ahead after one boot, 2026-11-08, so no unit was restarted after a merge); the one
+    rebuilt from the monotonic clock is too late by any suspend since. A start read too early
+    costs a spare restart, one read too late leaves old code running.
+    """
+    done = systemctl("show", "--timestamp=unix", "-p", "ActiveState", "-p", "ActiveEnterTimestamp",
+                     "-p", "ActiveEnterTimestampMonotonic", unit)
     fields = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
     stamp = fields.get("ActiveEnterTimestamp", "")
     if fields.get("ActiveState") != "active" or not stamp.startswith("@"):
         return None
-    return int(stamp[1:])
+    started = int(stamp[1:])
+    mono = fields.get("ActiveEnterTimestampMonotonic", "")
+    if mono.isdigit() and int(mono):
+        awake = time.clock_gettime(time.CLOCK_MONOTONIC) - int(mono) / 1e6
+        started = min(started, int(time.time() - awake))
+    return started
 
 
 def unit_pids(unit: str) -> list[str]:

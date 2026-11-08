@@ -492,6 +492,26 @@ def no_real_units(monkeypatch):
     return calls
 
 
+#: The real one; the fixture above stands a fake in for every other test.
+REAL_UNIT_STARTED = git_sync.unit_started
+
+
+@pytest.mark.parametrize(("stamp", "awake"), [
+    (3600, 1000),  # the clock ran an hour ahead at boot and was pulled back (2026-11-08)
+    (0, 100),      # a suspend: the monotonic clock missed 900 s of it
+])
+def test_a_unit_started_no_later_than_either_clock_says(monkeypatch, stamp, awake):
+    """A unit started at `STARTED`, seen 1000 s later. A start read too late hides every change
+    made in between, so the old code kept running; too early only costs a spare restart."""
+    shown = (f"ActiveState=active\nActiveEnterTimestamp=@{STARTED + stamp}\n"
+             "ActiveEnterTimestampMonotonic=50000000\n")
+    monkeypatch.setattr(git_sync, "systemctl",
+                        lambda *args: subprocess.CompletedProcess(args, 0, shown, ""))
+    monkeypatch.setattr(git_sync.time, "time", lambda: STARTED + 1000.0)
+    monkeypatch.setattr(git_sync.time, "clock_gettime", lambda clock: 50.0 + awake)
+    assert REAL_UNIT_STARTED("hai-surface") == STARTED
+
+
 #: Before the change in every `composition` below, and after its first commit.
 STARTED = 1_500_000_000
 
