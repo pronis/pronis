@@ -21,3 +21,9 @@ server:
   limiter: false
   public_instance: false
   image_proxy: false
+# Bing is off by default. On 2026-11-08 every general search was answered by google cse
+# alone (duckduckgo: CAPTCHA; brave and wikipedia: suspended for too many requests), so one
+# more engine keeps a guest's search and lent research answering when another is blocked.
+engines:
+  - name: bing
+    disabled: false
