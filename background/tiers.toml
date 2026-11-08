@@ -86,6 +86,20 @@ runner = "omp"
 model = "hai/hai-local"
 use_for = "a small task on the local model where the agent genuinely has to look around the repository first; slower and far tighter on context than ctx-local, so prefer that unless the exploring is the point"
 
+# "Whichever local model is loaded": hai-context's `any-local` answers on the chat model
+# running on the owner's inference box (the Tiiny) when one runs there, the larger model,
+# else on this box's own. What a background job picks when it should run free and local and
+# does not mind which model. Off the ladder: the model, and its window, change under it.
+[tiers.ctx-any-local]
+runner = "ctx"
+model = "any-local"
+use_for = "the same as ctx-local, on whichever local model is loaded, the inference box's first; its model and window change with what is loaded, so name small files only"
+
+[tiers.any-local]
+runner = "omp"
+model = "hai/any-local"
+use_for = "the same as local, on whichever local model is loaded, the inference box's first"
+
 [tiers.haiku]
 runner = "claude"
 model = "haiku"

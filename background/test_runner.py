@@ -658,8 +658,18 @@ def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
     job = {j.id: j for j in load_jobs(Path(__file__).with_name("jobs.toml"))}["work-summary"]
     # The start time is the owner's to move from the cockpit, so only its shape is pinned.
     assert re.fullmatch(r"\d\d:\d\d", job.start or "")
-    assert (job.min_interval, job.model) == (timedelta(hours=1), "")
+    # Whichever local model is loaded, the inference box's first (hai-context's `any-local`).
+    assert (job.min_interval, job.model) == (timedelta(hours=1), "ctx-any-local")
     assert job.script.is_file() and job.repo.name == "hai-surface"
+
+
+def test_every_job_model_is_a_tier_the_catalogue_lists():
+    import coder
+
+    picked = {j.id: j.model for j in load_jobs(Path(__file__).with_name("jobs.toml")) if j.model}
+    assert len(picked) >= 5, picked
+    tiers = coder.load_catalogue().tiers
+    assert {job: model for job, model in picked.items() if model not in tiers} == {}
 
 
 def test_bench_slice_gates_like_the_other_idle_jobs():

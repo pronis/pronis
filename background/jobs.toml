@@ -107,8 +107,9 @@ gates = []
 # `Prospects/` folder and the Morning page's suggestions, steered by the notes in
 # `Prospects/Profile/`. `model` is the tier each runs on (tiers.toml), picked in
 # the Background panel and handed over as HAI_JOB_MODEL. Neither browses: plain code
-# fetches and the model only reads, so both run on `ctx-local` (a job is the scheduler
-# to hai-context, which refuses it every cloud `ctx-*` tier).
+# fetches and the model only reads, so both run on `ctx-any-local`, whichever local model
+# is loaded, the inference box's first (a job is the scheduler to hai-context, which
+# refuses it every cloud `ctx-*` tier).
 #
 # Events worth his time, for the Morning page to suggest (cyberspace's Event Radar).
 # Plain code fetches the source list and the model reads one chunk at a time, about
@@ -121,7 +122,7 @@ entrypoint = "background/prospect_event.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 min_interval = "7d"
-model = "ctx-local"
+model = "ctx-any-local"
 
 # The day's reading out of RSS, graded, the best clipped into Prospects/News.
 [jobs.prospect-news]
@@ -132,7 +133,7 @@ entrypoint = "background/prospect_news.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 min_interval = "1d"
-model = "ctx-local"
+model = "ctx-any-local"
 
 # Episodes the client laptop recorded offline into the server's anneal store (the
 # server wraps; the client never does). One entry serves both boxes: the runner
@@ -188,8 +189,8 @@ model = "sonnet"
 # minute, competing with the cockpit while the owner types (2026-10-14); the list waits
 # until he steps away. No `soft-budget`: hai-context's `hai-local` costs no tokens
 # against the cloud caps. `battery`: waking the local model drains a laptop.
-# `model` (the picker; `HAI_JOB_MODEL` in the script) is not set: brief routes `hai-local`
-# through hai-context unless a tier is chosen. Add `model = "ctx-local"` to offer the picker.
+# `model` (the picker; `HAI_JOB_MODEL` in the script) is `ctx-any-local`: whichever local
+# model is loaded, the inference box's first, with the local tuning brief sends.
 [jobs.work-summary]
 description = "From the evening, summarises each repository you committed to today with the local model, for the Morning page's Work list and the journal's day, then has it grade the remembered facts and read the machine's changes for the evening review."
 enabled = true
@@ -199,14 +200,14 @@ trigger = "idle"
 gates = ["afk", "change", "battery"]
 start = "16:55"
 min_interval = "1h"
+model = "ctx-any-local"
 
 # The second way to get the Inbox's reply drafts (docs/inbox.md): the cockpit's
 # "Instant draft" switch drafts the moment a message arrives and is off for an app
 # the owner has not chosen for; this drafts every waiting thread of an app ticked in
 # the Inbox menu, whatever that switch says, then exits. Same gates as work-summary:
-# it wakes the local model, so only while he is away and not on battery. `model` is not
-# set: the script goes through hai-context's `hai-local` unless a tier is chosen
-# (`HAI_JOB_MODEL`); add `model = "ctx-local"` to offer the picker.
+# it wakes the local model, so only while he is away and not on battery. `model` is
+# `ctx-any-local` (`HAI_JOB_MODEL`): whichever local model is loaded, the inference box's first.
 [jobs.inbox-drafts]
 description = "Drafts a reply for every waiting Inbox thread of an app ticked in the Inbox menu, once each, with the local model, whatever the app's Instant draft switch says."
 enabled = false
@@ -215,6 +216,7 @@ entrypoint = "scripts/inbox_drafts.py"
 trigger = "idle"
 gates = ["afk", "battery"]
 min_interval = "15m"
+model = "ctx-any-local"
 
 # Meeting recordings dropped in a meetings folder, transcribed (whisperX, large-v3-turbo,
 # diarized) and drafted through hai-context; the draft and transcript are written beside
