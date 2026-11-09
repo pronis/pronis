@@ -2060,3 +2060,13 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Who:** the owner asked for the Tiiny in the jobs' picker, with a "local model" option that takes the Tiiny over Nemotron when both are up, and for the existing jobs to use it (2026-11-08).
 
 **Amended the same day.** He also wanted the Tiiny's own model by name, in the jobs' and the Morning page's pickers as in the header's. The box's models now reach every picker through the one list (`models.shared`, asked when a menu opens; `shared: "box"` in `model-select.js` keeps the box plugged in here alone). A job or Morning pick saves the `box/<box>/<model>` name itself, not a tier: `coder.Catalogue.tier` answers such a name with a one-completion `ctx` tier, `llm.complete` asks hai-context for it directly, and the pick is checked and loaded by the header's own `Gateway.take_box`. Only completion jobs get them, since omp's `hai` profile lists its models in advance. Morning also offers `ctx-any-local`. A named box model still fails while the box runs another; "any loaded" is the pick that does not.
+
+## D.114 — A browser page on the owner's own machines may use his door; a website may not
+
+**Decision.** The guest door answers a CORS preflight, and opens its answer to the owner (never a guest's) to the page that asked, when that page's origin is code on one of his own machines: an Android app's bundled assets (`https://appassets.androidplatform.net`, WebViewAssetLoader's domain), a server on the machine itself (`http://localhost` or `127.0.0.1`, any port), or `https://<node>.ts.net` for a node Tailscale lists as his, online and untagged, this one included (`OwnerDoor.page`). The owner's door also transcribes (`POST /v1/audio/transcriptions`, the box's speech model), which a guest he lends the box to already could and he could not.
+
+**Why.** A web app he runs (Hypers, its care diary) should reach the Tiiny at home from this laptop's browser and from his phone over the tailnet, with no key in the page: the door already knows him from Tailscale's login header. Every origin allowed is one whose code could reach the door without a browser anyway.
+
+**Rejected.** `Access-Control-Allow-Origin: *`, or any website: opened on any of his tailnet devices, a page would carry his Tailscale identity to his models with no cap. A configured list of origins: the rule above is decidable from Tailscale alone, so there is nothing for the owner to set, and nothing to set on another person's box. Serving the page from the door's own origin: Hypers keeps its data per origin, so moving it would strand what is stored.
+
+**Who:** the owner asked for Hypers to use the Tiiny at home, over his tailnet, first in this laptop's browser and then on his phone (2026-11-09).
