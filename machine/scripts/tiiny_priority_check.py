@@ -4,12 +4,14 @@ Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_priority_check.py GUE
 
 GUEST_URL is the door as a guest reaches it: a loopback proxy adding a guest's identity header
 in front of the door (the door trusts that header only on loopback), or the tailnet URL from a
-guest's machine. Three requests start together:
+guest's machine. Two rounds, each the owner's request plus one guest's (the door runs one
+request per login at a time):
 - the owner's own request to the box (hai-context's box lane on :18701, as `evals`), a prose answer
   long enough to still be running when the guest asks;
-- a guest request for the box's model, sent `--guest-delay` seconds later (5), which must wait for the owner's to
-  end (the box's gate admits a guest only while no owner request is in flight);
-- a guest request for the laptop's model, which must answer meanwhile (a separate gate).
+- round 1: a guest asks for the box's model `--guest-delay` seconds later (5) and must wait for
+  the owner's request to end (the box's gate admits a guest only while no owner request is in
+  flight; within about a second of the owner's request the gate has not seen it yet);
+- round 2: a guest asks for the laptop's model and must answer meanwhile (a separate gate).
 Prints each request's start, end and status, then PASS or FAIL per property.
 """
 
