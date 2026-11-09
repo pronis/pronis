@@ -218,9 +218,10 @@ gates = ["afk", "battery"]
 min_interval = "15m"
 model = "ctx-any-local"
 
-# Meeting recordings dropped in a meetings folder, transcribed and drafted on the owner's
-# inference box (the Tiiny's Qwen3-ASR, then its chat model, both through the owner door:
-# whisperX's scripts/meeting.sh and meeting_inbox.py); the draft and transcript are written
+# Meeting recordings dropped in a meetings folder, transcribed (diarized whisperX on a box
+# with an NVIDIA GPU, else the Tiiny's Qwen3-ASR through the owner door: never a CPU) and
+# drafted on the Tiiny's chat model through the door (whisperX's scripts/meeting.sh and
+# meeting_inbox.py); the draft and transcript are written
 # beside them and the audio is moved to the archive, .hai-shared/recordings/<this host>/<name>/
 # (docs/plans/2026-10-21-meeting-inbox.md). The folder is a per-machine setting,
 # `MEETINGS_INBOX` under `[jobs.meeting-inbox.env]` in jobs.local.toml, which the
@@ -231,8 +232,8 @@ model = "ctx-any-local"
 # `battery`. No `soft-budget`: nothing is metered. `model` (`HAI_JOB_MODEL`) is
 # `ctx-any-local`, whichever chat model the box runs, or a `box/...` model picked in the
 # panel; a box that is off fails the run, never falling back to this machine's CPU, and the
-# transcript resumes from the clip it reached on the next run. No speaker labels: the box
-# has no diarization yet.
+# transcript resumes from the clip it reached on the next run. The Tiiny's transcript has
+# no speaker labels: the box has no diarization.
 [jobs.meeting-inbox]
 description = "Transcribes the recordings dropped in this box's meetings folder (MEETINGS_INBOX), writes the draft and transcript beside them and moves the audio to the archive."
 enabled = true
