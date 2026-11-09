@@ -218,17 +218,21 @@ gates = ["afk", "battery"]
 min_interval = "15m"
 model = "ctx-any-local"
 
-# Meeting recordings dropped in a meetings folder, transcribed (whisperX, large-v3-turbo,
-# diarized) and drafted through hai-context; the draft and transcript are written beside
-# them and the audio is moved to the archive, .hai-shared/recordings/<this host>/<name>/
+# Meeting recordings dropped in a meetings folder, transcribed and drafted on the owner's
+# inference box (the Tiiny's Qwen3-ASR, then its chat model, both through the owner door:
+# whisperX's scripts/meeting.sh and meeting_inbox.py); the draft and transcript are written
+# beside them and the audio is moved to the archive, .hai-shared/recordings/<this host>/<name>/
 # (docs/plans/2026-10-21-meeting-inbox.md). The folder is a per-machine setting,
 # `MEETINGS_INBOX` under `[jobs.meeting-inbox.env]` in jobs.local.toml, which the
 # Background panel's folder box writes (`folder` names that variable): a box without it
-# exits at once, so only the box chosen to do the hour of work takes a recording from a
-# folder every box sees. A box without the whisperX checkout fails this job alone
-# (the runner isolates it). Gates: `afk` and `battery`, because whisper takes the whole
-# CPU or GPU for up to an hour. No `soft-budget`: the local model costs no cloud tokens.
-# No `model`: the script pins hai-context's `hai-local` itself.
+# exits at once, so only one box takes a recording from a folder every box sees. A box
+# without the whisperX checkout fails this job alone (the runner isolates it). Gates: `afk`,
+# because the box serves one request at a time and the owner's own live use comes first, and
+# `battery`. No `soft-budget`: nothing is metered. `model` (`HAI_JOB_MODEL`) is
+# `ctx-any-local`, whichever chat model the box runs, or a `box/...` model picked in the
+# panel; a box that is off fails the run, never falling back to this machine's CPU, and the
+# transcript resumes from the clip it reached on the next run. No speaker labels: the box
+# has no diarization yet.
 [jobs.meeting-inbox]
 description = "Transcribes the recordings dropped in this box's meetings folder (MEETINGS_INBOX), writes the draft and transcript beside them and moves the audio to the archive."
 enabled = true
@@ -238,5 +242,7 @@ folder = "MEETINGS_INBOX"
 trigger = "idle"
 gates = ["afk", "battery"]
 min_interval = "15m"
-# Whisper on a backlog of recordings outruns the 1h default the runner kills at.
+# A backlog of recordings outruns the 1h default the runner kills at (the box transcribes
+# at about half real time, 2026-11-09).
 timeout = "3h"
+model = "ctx-any-local"
