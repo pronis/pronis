@@ -8,7 +8,7 @@ The cockpit side is `hai-surface/src/hai_surface/handlers/sharing.py` and `hai-s
 
 A second, narrow door on `hai-context`, on port 18710 of your tailnet name. It answers two requests only: "which model do you have?" and "answer this conversation". Nothing else on your box can be reached through it: no files, no memory, no terminal, no other service.
 
-A friend's request is rebuilt from a short list of ordinary chat fields before it reaches the model, so settings that are specific to the model server cannot be slipped in.
+A friend's request is rebuilt from a short list of ordinary chat fields before it reaches the model, so settings that are specific to the model server cannot be slipped in. When the request offers the `web_search` tool, the door also adds a short system note saying the model reaches the internet through it, so a model told it runs locally does not deny having internet access.
 
 ## How the pieces fit
 
