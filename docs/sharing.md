@@ -117,6 +117,16 @@ The version is pinned in one place, `SEARXNG_TAG` in `install.sh`. Re-running th
 
 Friends reach it through the door's `GET /v1/search`, under their own daily cap (see "What a friend can and cannot do").
 
+## The phone app
+
+The phone app does not run its own assistant. When someone on the guest list opens it, the assistant starts on your computer, one per person, and the app talks to it through the same Tailscale door as everything else. Everything the assistant asks of the shared model, of web search and of pages goes back through the door as that person, so their daily token cap, the queue and the guest list apply exactly as on a laptop. Each person's assistant keeps its conversations and settings in a folder of its own on your computer (`~/.local/state/hai/guest-engines/`), apart from everyone else's and from yours.
+
+A friend on the phone can chat, answer the assistant's approval requests, use speech, attach a document and run a deep research. Everything else that would change the assistant (its background agents, connectors, MCP servers, models and channels) is yours only: the door refuses it for a guest, because the assistant runs with your computer's permissions. Only the app itself may call the assistant; a web page your friend opens cannot, even though their browser carries their Tailscale identity.
+
+An assistant unused for 30 minutes stops, and the next request starts it again, which takes some seconds. At most 4 run at once; when a fifth person arrives, the one idle longest is stopped, and if all 4 are mid-answer the newcomer is told to try again shortly. Your own phone gets an assistant too, even with sharing off. These are settings of the door: `HAI_GUEST_ENGINE_IDLE_S`, `HAI_GUEST_ENGINES`, `HAI_GUEST_ENGINE_START_S`, `HAI_GUEST_ENGINE_ROOT` and `HAI_GUEST_ENGINE_COMMAND`.
+
+The app installed by default is the simplified staff app, without upstream's "Share your savings" prompt. `scripts/android/build-apk.sh` in EvolveJarvis builds it for your door (`OPENJARVIS_GUEST_DOOR`); `OPENJARVIS_FULL_APP=1` builds the full app for your own phone. The door must be served on your tailnet at its port (`tailscale serve --bg --https=18710 http://127.0.0.1:18710`) for a phone to reach it.
+
 ## Not built yet
 
 - **A chat for people who do not run HAI OS.** For friends who are not technical, the plan is the OpenJarvis desktop app on their own computer: a chat window much like Claude Desktop, made for local models, pointed at your box.
