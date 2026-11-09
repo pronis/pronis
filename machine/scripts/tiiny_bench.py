@@ -5,8 +5,8 @@ Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_bench.py MODEL [MODEL
 For each model: start it (tiiny_probe.load_model, which times it until it answers), then send
 three requests through hai-context's box lane (`box/<box>/<model>` on :18701, as the `evals`
 principal, so no long-term memory is written) the way HAI OS uses the box: a fixed prose prompt
-for tokens per second (llama.cpp's own `timings`), a small coding task (`--samples` answers, each
-run here with pytest), and one tool call. The model is stopped afterwards. At the end every model
+for tokens per second (llama.cpp's own `timings`), a small coding task (`--samples` answers, each graded by its own tests
+and by the spec's fixed cases), and one tool call. The model is stopped afterwards. At the end every model
 that ran before is launched again (a model near 94% of the NPU evicts the small ones), and the
 main chat model must answer, so the box is left as it was found. Every request goes
 with thinking off, as the box lane sends by default. The key is read in this process and never
@@ -39,6 +39,30 @@ CODING = (
     "or malformed input (like '', 'h', '5x', '1m1h'), followed by pytest tests for it in the same "
     "file. Answer with the file in one ```python block and nothing else."
 )
+# The spec's own cases, run against every answer: a model's own tests only show it agrees with itself.
+REFERENCE = {"1h30m": 5400, "45s": 45, "2h": 7200, "1h2m3s": 3723, "10m": 600, "0s": 0}
+REJECTED = ["", "h", "5x", "1m1h", "1h1h", "abc"]
+CHECK = """import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("answer", sys.argv[1])
+module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+cases = json.loads(sys.argv[2]); wrong = []
+for text, seconds in cases["good"].items():
+    try:
+        got = module.parse_duration(text)
+    except Exception as exc:
+        got = type(exc).__name__
+    if got != seconds:
+        wrong.append([text, repr(got)])
+for text in cases["bad"]:
+    try:
+        got = module.parse_duration(text)
+    except ValueError:
+        continue
+    except Exception as exc:
+        got = type(exc).__name__
+    wrong.append([text, repr(got)])
+print(json.dumps(wrong))
+"""
 TOOLS = [{
     "type": "function",
     "function": {
@@ -95,6 +119,8 @@ def coding(model: str) -> dict:
                                     "max_tokens": 2000})
     text = message(payload).get("content") or ""
     blocks = re.findall(r"```(?:python)?\n(.*?)```", text, re.DOTALL)
+    if not blocks and "```python\n" in text:  # fence left open, or a ``` inside a docstring
+        blocks = [text.split("```python\n", 1)[1]]
     result = {"seconds": seconds, "tokens": (payload.get("usage") or {}).get("completion_tokens"),
               "error": payload.get("error"), "code_found": bool(blocks)}
     if not blocks:
@@ -112,8 +138,26 @@ def coding(model: str) -> dict:
                           failed=[x for x in lines if x.startswith("FAILED")][:5])
         except subprocess.TimeoutExpired:
             result.update(pytest_rc=None, pytest="timed out after 60 s")
-        result["own_tests"] = len(re.findall(r"^def test_", path.read_text(), re.MULTILINE))
+        result["own_tests"] = len(re.findall(r"^\s*def test_", path.read_text(), re.MULTILINE))
+        result["reference"] = reference(tmp, path)
+        result["code"] = path.read_text()
     return result
+
+
+def reference(tmp: str, path: Path) -> dict:
+    """Run the spec's cases against the answer's parse_duration, in a child so a hang or crash stays there."""
+    cases = json.dumps({"good": REFERENCE, "bad": REJECTED})
+    try:
+        run = subprocess.run([sys.executable, "-I", "-c", CHECK, str(path), cases], cwd=tmp,
+                             capture_output=True, text=True, timeout=30, check=False)
+    except subprocess.TimeoutExpired:
+        return {"passed": 0, "of": len(REFERENCE) + len(REJECTED), "error": "timed out"}
+    try:
+        wrong = json.loads(run.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"passed": 0, "of": len(REFERENCE) + len(REJECTED), "error": run.stderr[-300:]}
+    total = len(REFERENCE) + len(REJECTED)
+    return {"passed": total - len(wrong), "of": total, "wrong": wrong}
 
 
 def tool_call(model: str) -> dict:
