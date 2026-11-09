@@ -24,10 +24,12 @@ background/jobs_status.json
 # his, not the composition's. Syncthing carries it between his boxes.
 background/dream.local.toml
 background/dream.local.toml.tmp
+background/dream.local.toml.lock
 # The job switches of one machine over the tracked jobs.toml (D.95): unlike the
 # dream overlay, not carried to the owner's other boxes.
 background/jobs.local.toml
 background/jobs.local.toml.tmp
+background/jobs.local.toml.lock
 
 # The sidecar repos live inside this one since 2026-09-08 — one directory, one
 # Syncthing folder, one zip — but each keeps its own `.git` and its own history.
