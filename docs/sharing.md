@@ -62,6 +62,10 @@ You do. The panel's policy chooses what happens when you ask the model for somet
 
 The door sees single model requests, not a friend's whole task, so "finish" means the answer in flight at that moment.
 
+Friends wait in a queue, one answer at a time. They take turns: when two friends both wait, each gets one answer before either gets a second, whoever asked more. Your own requests, from this computer, your other boxes or your phone, never wait in this queue; the model server takes them in the order they arrive. A friend's app that is waiting hears its place in the queue every few seconds, which also keeps its connection open. A friend still waiting after ten minutes is told the shared model stayed busy and to try again later.
+
+The priority setting says how long a friend waits behind you. **Strict** (the default): no friend's request is sent while one of yours is running. **Turns**: after a number of your requests in a row while a friend waits (3 by default), the friend's next request goes, even if you are still working, and your next requests queue behind it. An answer let through on its turn is not cut by the **Stop** policy. Turns keep a long agent task of yours from holding a friend back for many minutes.
+
 The same holds on a box of your own: it answers one request at a time, and your request to it goes before a friend's, by the same policy. A game on the laptop's graphics card does not hold back a friend using the box, since the box has its own chip.
 
 Your other use of the graphics card comes first too, for example a game. While a program other than HAI OS's own model server is drawing or computing on the NVIDIA card, no new answer starts for a friend: their software is told you are using the graphics card and can retry later. The program is not named to them. A friend's answer already running is cut within a few seconds under **Stop**, and allowed to end under **Finish**. Programs that only check whether the card is there when they start do not count (Obsidian, an Electron app, does this). This works on NVIDIA cards only; on any other graphics card nothing holds friends back.
@@ -127,6 +131,8 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 | The longest answer a friend gets, in tokens | **longest answer** in the panel (`max_tokens` in `sharing.json`) | 4096 |
 | The largest request a friend may send | **largest request**, in MB, in the panel (`max_body_bytes`, in bytes) | 4 MB |
 | How many requests one friend may have running or waiting | **requests at once** in the panel (`requests_per_login`) | 1 |
+| How long a friend waits behind you: `strict` or `turns`, and after how many of your requests a friend's turn comes | `priority` and `guest_turn_after` in `sharing.json` | strict, 3 |
+| How long a friend may wait in the queue, in seconds | `queue_wait_s` in `sharing.json` | 600 |
 | How many web searches one friend may run a day | `daily_searches` in `sharing.json` | 200 |
 | Which memoryfield pages friends may search and read | `pages` in `sharing.json`, a list of categories; `[]` lends none | `skills/hai-write`, `skills/hai-think`, `skills/hai-research` |
 | The search service friends search through, or none | `HAI_SEARXNG_URL` on `hai-context` (empty turns friends' search off) | `http://127.0.0.1:18711` |
