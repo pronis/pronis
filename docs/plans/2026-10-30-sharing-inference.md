@@ -450,3 +450,13 @@ The owner asked that staff also get meeting analysis with local AI (his whisperX
 **Owner's answers, 2026-10-30:** SearXNG in Docker (7a, the recommended shape); guests reach it through the door route (7d option (i)), so (ii) is dropped; the Windows test runs from a USB stick on another user's laptop rather than the dual boot, so it can run while this box keeps working. 6e-6 therefore puts the checklist, the script, the installer and the wheel on the stick (the vault does not reach that laptop), with a copy of the checklist in `Work/System Setup/` for the record, and adds a last step that uninstalls the app, Tailscale, Git and uv and removes `~/.openjarvis`, so the laptop is left as it was.
 
 Needs a person: a real guest test needs a second Tailscale account (a friend the box is shared with). Node sharing and the policy grant limiting a shared user to port 18710 are done by the owner in the Tailscale admin console.
+
+### Phone app fixes (2026-11-10)
+
+The owner's notes on the phone app (Android build of the EvolveJarvis frontend, talking to its door-hosted engine through `/agent/`), plus two he named in chat.
+
+- P0, done: copy controls appear only once an answer is complete; the phone status ribbon fits 360 px (EvolveJarvis 6beb1688, merge a224295f; vitest 311, tsc clean; screenshots at 360 and 390 px in headless Chromium only).
+- P1, phone chat transport: the answer streams token by token on the phone, and a chat survives the app going to the background and coming back (no network error after returning; a request cut by the OS is retried or resumed, never shown as a raw error). Files: the frontend chat API and stream code, hai-context `guest_engines.proxy` if the door buffers. Done-check: a streamed answer seen arriving in parts through the real `/agent` route with the test login; a test that simulates a dropped fetch on resume.
+- P2, Android update: the Android app learns of a new version from the door (`/updates/latest.json` gains an `android` entry) and offers to download and install it, as the desktop app does. Files: `scripts/android/build-apk.sh`, the updater UI (`UpdateChecker.tsx`), `scripts/guest-updates.py`, hai-context `update_file` only if needed. Done-check: the APK served by the door, the banner shown in a test, the install intent fired on a device.
+- P3, image generation: waits on the owner (which model, local or paid).
+- P4, error messages showing on the ...: the note is cut off; waits on the owner.
