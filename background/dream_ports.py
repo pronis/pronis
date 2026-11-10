@@ -383,6 +383,11 @@ SESSION_CHUNK_CHARS = 20_000
 #: Shorter than this, a session is a probe ("say ok") and gets no model call; the
 #: local model turned one into a page titled "Session concluded with Ok" (2026-09-28).
 SESSION_MIN_CHARS = 2_000
+#: Findings kept per piece. Asked for "what was learned" with no limit, the Tiiny's
+#: Qwen3.6 wrote 74 pages for one 20,000-character piece, mostly the session's own
+#: progress; asked for at most five it wrote 5 (2026-11-10). The laptop's 4B wrote
+#: 437 for one session under the old prompt, so the cut is also made here.
+SESSION_MAX_FINDINGS = 5
 #: What the owner's harness injects into a user turn; none of it is the owner speaking.
 _INJECTED = re.compile(r"<(system-reminder|local-command-\w+|command-\w+)>.*?</\1>", re.DOTALL)
 
@@ -446,12 +451,18 @@ HARVEST_PROMPT = """\
 Above, between the session tags, is a finished working session between the
 owner of this machine and a coding agent. Do not reply to it or continue it.
 
-Your task: list only what was learned in it that is still true after the
-session and would save a later agent time: a number that was measured, a tool
-or interface that turned out to behave differently from its documentation, a
-decision the owner stated. Leave out what the session did, plans, guesses and
-anything only true for that task. Never write a cause the session did not
-establish.
+Your task: pick out at most {limit} facts from it that a different agent, working
+on a different task next month, would be glad to read. Only three kinds count:
+- a number that was measured (a time, a size, a count), with what it measured;
+- a tool, library or interface that behaved differently from its documentation
+  or from what the agent expected;
+- a rule or preference the owner stated for how work should be done.
+
+Leave out everything else, in particular: what the session built, changed,
+fixed or committed; the state of the work (what passes, what is left, what is
+running); bugs in the code being written and their fixes; plans, guesses and
+anything only true while that task was open. Never write a cause the session
+did not establish. Fewer findings is better than weak ones.
 
 Write each finding as a page:
 
@@ -471,6 +482,7 @@ def harvest(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     chunk_chars: int = SESSION_CHUNK_CHARS,
     min_chars: int = SESSION_MIN_CHARS,
+    max_findings: int = SESSION_MAX_FINDINGS,
 ) -> Callable[[float], list[tuple[str, float, str]]]:
     """`harvest`: candidate memoryfield pages from the owner's finished sessions.
 
@@ -494,9 +506,11 @@ def harvest(
             pages = []
             try:
                 for start in range(0, len(text), chunk_chars):
-                    answer = ask(HARVEST_PROMPT.format(transcript=text[start : start + chunk_chars])).strip()
-                    if answer.upper() != "NONE" and "## " in answer:
-                        pages.append(answer)
+                    piece = text[start : start + chunk_chars]
+                    answer = ask(HARVEST_PROMPT.format(transcript=piece, limit=max_findings)).strip()
+                    found = [f for f in re.split(r"(?m)^(?=## )", answer) if f.startswith("## ")]
+                    if found:
+                        pages.append("".join(found[:max_findings]).strip())
             except Exception as exc:
                 # Stop at the first session the model could not read, without
                 # passing it: the watermark stays before it and the next tick retries.

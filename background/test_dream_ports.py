@@ -390,6 +390,19 @@ def test_a_long_session_is_read_in_chunks_and_every_chunk_is_kept(tmp_path):
     assert read == [(str(path), t - 9000, "## first\n\nA.\n\n## third\n\nC.")]
 
 
+def test_a_piece_keeps_at_most_max_findings_pages_and_the_prompt_says_so(tmp_path):
+    """The laptop's 4B wrote 437 pages for one session; a count in the prompt alone
+    does not hold it, so the pages past the limit are dropped here, with any chatter
+    before the first page."""
+    path = _session(tmp_path, "s", OMP_ROWS, NOW.timestamp() - 9000)
+    answer = "Here are the findings:\n\n" + "\n\n".join(f"## f{i}\n\nBody {i}." for i in range(1, 8))
+    prompts = []
+    read = dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, min_chars=0, max_findings=3,
+                               ask=lambda p: prompts.append(p) or answer)(0)
+    assert read == [(str(path), NOW.timestamp() - 9000, "## f1\n\nBody 1.\n\n## f2\n\nBody 2.\n\n## f3\n\nBody 3.")]
+    assert "at most 3 facts" in prompts[0]
+
+
 def test_a_probe_session_is_passed_without_a_model_call(tmp_path):
     path = _session(tmp_path, "probe", OMP_ROWS, NOW.timestamp() - 9000)
     read = dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, ask=pytest.fail)(0)
