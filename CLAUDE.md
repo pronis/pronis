@@ -44,6 +44,7 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 - Test file basenames are unique repo-wide: pytest collects from the root.
 - A live chat you send to the engine authenticates as `tokens/evals`, never `surface`: only `surface` (the cockpit) writes long-term memory. A live check of a cockpit path calls the deployed function in-process as `evals`, never through the cockpit socket, which saves the owner's pick and mode.
 - A loopback test through the door forges only `test-harness@hai.invalid`, and a subagent brief names it and forbids every real guest login.
+- A hai-context restart waits for 5 minutes with no new `guest_usage` row (`transcripts.sqlite3`) and an idle `/v1/guests/queue`; a "guest app check" line is an open app, not a chat, and the door log names no login per chat.
 - The desktop guest app runs its tools in its own engine and uses the door's `/v1/chat/completions` for the model only; a door test of a guest tool goes through `/agent/`.
 - Launching, stopping or stressing a model on a model box (the Tiiny) waits until neither the owner nor a peer's job is using it; afterwards, every model that ran is running again (a near-full load evicts the small ones silently; `tiiny_bench.put_back`).
 
