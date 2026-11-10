@@ -270,6 +270,26 @@ def _write_atomic(target: Path, text: str) -> None:
 
 #: The job id `runner.py` exports to the job it launches (`runner.GATED_ENV`).
 RUNNER_JOB_ENV = "HAI_RUNNER_JOB"
+#: The tier the Background panel picked for the job (`runner.MODEL_ENV`).
+JOB_MODEL_ENV = "HAI_JOB_MODEL"
+
+
+def job_model(default: str = MODEL) -> str:
+    """The name hai-context routes on for a job's own model calls: the model of the
+    completion tier picked in the Background panel, else `default`. An agent tier names
+    an omp provider/slug, which hai-context cannot route, so it is refused, not sent."""
+    name = os.environ.get(JOB_MODEL_ENV, "").strip()
+    if not name:
+        return default
+    import coder  # coder imports this module, so not at the top
+
+    try:
+        tier = coder.load_catalogue().tier(name)
+    except coder.CoderError as err:
+        raise ValueError(str(err)) from None
+    if tier.runner != "ctx":
+        raise ValueError(f"{name} is an agent tier; this job asks one completion, a ctx tier")
+    return tier.model
 
 
 def ask_model(

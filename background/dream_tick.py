@@ -1252,6 +1252,11 @@ def main(argv: list[str] | None = None) -> int:
                 "signed_in_gate": adapters.signed_in,
             }
         traces = dream_ports.TraceReader()
+        model = dream_ports.job_model()
+
+        def ask(prompt: str) -> str:
+            return dream_ports.ask_model(prompt, model=model)
+
         ports = DreamPorts(
             **gates,
             # hai-context's own meter, through the one reader that already
@@ -1263,13 +1268,13 @@ def main(argv: list[str] | None = None) -> int:
             # refused itself on every single run.
             daily_tokens_spent=read_daily_tokens_spent,
             cost_so_far=dream_ports.CloudSpend(),
-            briefing=dream_ports.briefing(traces, word_budget=DEFAULT_ARTEFACT_WORD_BUDGET),
+            briefing=dream_ports.briefing(traces, word_budget=DEFAULT_ARTEFACT_WORD_BUDGET, ask=ask),
             obsidian=dream_ports.VaultNotes(args.vault),
             traces=traces,
             review=_LazyReviewDir(args.review_dir),
             reviewer=ReviewPass(generator_family="dream-tick-cli"),
             approvals=dream_ports.ApprovalQueue(),
-            harvest=dream_ports.harvest(max_sessions=config.harvest_max_sessions),
+            harvest=dream_ports.harvest(max_sessions=config.harvest_max_sessions, ask=ask),
         )
     except (OSError, KeyError, ValueError, GateConfigError) as bad_config:
         print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)

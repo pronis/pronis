@@ -24,6 +24,7 @@ repo = "~/Documents/GitHub/hai-os"
 entrypoint = "background/dream_tick.py"
 trigger = "idle"
 gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
+model = "ctx-any-local"
 
 # The anneal wrap, hourly and not gated on presence: the engine records episodes
 # while the owner works too. hai-context compresses it under its `wrap` cloud

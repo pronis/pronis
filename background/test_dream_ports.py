@@ -399,3 +399,21 @@ def test_a_probe_session_is_passed_without_a_model_call(tmp_path):
 def test_harvest_with_no_sessions_allowed_reads_nothing(tmp_path):
     _session(tmp_path, "a", OMP_ROWS, NOW.timestamp() - 9000)
     assert dream_ports.harvest([tmp_path], max_sessions=0, now=lambda: NOW, ask=pytest.fail)(0) == []
+
+
+def test_a_dream_job_asks_the_completion_tier_the_panel_picked(monkeypatch):
+    """The Background panel's pick (`HAI_JOB_MODEL`) is a tier name; hai-context routes on
+    that tier's model. No pick keeps `local`; an agent tier names an omp slug hai-context
+    cannot route, so it is refused before any call."""
+    monkeypatch.delenv(dream_ports.JOB_MODEL_ENV, raising=False)
+    assert dream_ports.job_model() == "local"
+    monkeypatch.setenv(dream_ports.JOB_MODEL_ENV, "ctx-any-local")
+    assert dream_ports.job_model() == "any-local"
+    monkeypatch.setenv(dream_ports.JOB_MODEL_ENV, "box/tiiny/Qwen/Qwen3.6-35B-A3B")
+    assert dream_ports.job_model() == "box/tiiny/Qwen/Qwen3.6-35B-A3B"
+    monkeypatch.setenv(dream_ports.JOB_MODEL_ENV, "any-local")
+    with pytest.raises(ValueError, match="agent tier"):
+        dream_ports.job_model()
+    monkeypatch.setenv(dream_ports.JOB_MODEL_ENV, "no-such-tier")
+    with pytest.raises(ValueError, match="no tier"):
+        dream_ports.job_model()
