@@ -124,6 +124,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <nav id="nav"><span class="now">At a glance</span>
 <a href="#flow" lang="en">At a glance</a><a href="#flow" lang="fr">En un coup d'œil</a>
 <a href="#before" lang="en">Before you start</a><a href="#before" lang="fr">Avant de commencer</a>
+<a href="#tailscale" lang="en">Tailscale</a><a href="#tailscale" lang="fr">Tailscale</a>
 <a href="#install" lang="en">Install</a><a href="#install" lang="fr">Installation</a>
 <a href="#start" lang="en">First start</a><a href="#start" lang="fr">Premier démarrage</a>
 <a href="#update" lang="en">New version</a><a href="#update" lang="fr">Nouvelle version</a>
@@ -143,16 +144,16 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <p lang="fr">Quatre étapes, dans cet ordre. Chaque case renvoie à ses détails.</p>
 <ol class="flow">
 <li><b lang="en">Before you start</b><b lang="fr">Avant de commencer</b>
-<ul lang="en"><li>Make a free Tailscale account.</li><li>Send your email address to the host.</li><li>Receive a folder with two files.</li></ul>
-<ul lang="fr"><li>Créez un compte Tailscale gratuit.</li><li>Envoyez votre adresse e-mail à l'hôte.</li><li>Recevez un dossier de deux fichiers.</li></ul>
-<p class="go"><a href="#before" lang="en">details</a><a href="#before" lang="fr">détails</a></p></li>
+<ul lang="en"><li>Make a free Tailscale account.</li><li>Accept the host's sharing link.</li><li>Receive the app from the host.</li></ul>
+<ul lang="fr"><li>Créez un compte Tailscale gratuit.</li><li>Acceptez le lien de partage de l'hôte.</li><li>Recevez l'application de l'hôte.</li></ul>
+<p class="go"><a href="#before" lang="en">details</a><a href="#before" lang="fr">détails</a><a href="#tailscale">Tailscale</a></p></li>
 <li><b lang="en">Install</b><b lang="fr">Installation</b>
-<ul lang="en"><li>Open PowerShell in the folder.</li><li>Paste one command.</li><li>Answer Yes, then sign in to Tailscale.</li></ul>
-<ul lang="fr"><li>Ouvrez PowerShell dans le dossier.</li><li>Collez une commande.</li><li>Répondez Oui, puis connectez-vous à Tailscale.</li></ul>
+<ul lang="en"><li>Windows: one command in PowerShell.</li><li>Linux: four commands in a terminal.</li><li>Sign in to Tailscale.</li></ul>
+<ul lang="fr"><li>Windows&nbsp;: une commande dans PowerShell.</li><li>Linux&nbsp;: quatre commandes dans un terminal.</li><li>Connectez-vous à Tailscale.</li></ul>
 <p class="go"><a href="#install" lang="en">details</a><a href="#install" lang="fr">détails</a></p></li>
 <li><b lang="en">First start</b><b lang="fr">Premier démarrage</b>
-<ul lang="en"><li>Open OpenJarvis from the Start menu.</li><li>Wait a few minutes, once.</li><li>Chat: nothing to set up.</li></ul>
-<ul lang="fr"><li>Ouvrez OpenJarvis depuis le menu Démarrer.</li><li>Patientez quelques minutes, une seule fois.</li><li>Discutez : rien à régler.</li></ul>
+<ul lang="en"><li>Open OpenJarvis.</li><li>Wait a few minutes, once.</li><li>Chat: nothing to set up.</li></ul>
+<ul lang="fr"><li>Ouvrez OpenJarvis.</li><li>Patientez quelques minutes, une seule fois.</li><li>Discutez : rien à régler.</li></ul>
 <p class="go"><a href="#start" lang="en">details</a><a href="#start" lang="fr">détails</a></p></li>
 <li><b lang="en">Everyday use</b><b lang="fr">Usage quotidien</b>
 <ul lang="en"><li>Start from a ready-made prompt.</li><li>Attach a long document or a meeting recording.</li><li>Gmail, Drive, Calendar and Contacts, once the host agrees.</li><li>Never paste private data. Read every draft.</li></ul>
@@ -164,23 +165,68 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <p lang="en">Five things to sort out, once. The host prepares the last one for you.</p>
 <p lang="fr">Cinq choses à régler, une seule fois. L'hôte prépare la dernière pour vous.</p>
 <ol lang="en">
-<li><strong>Use a Windows 11 laptop.</strong></li>
+<li><strong>Use a laptop with Windows 11 or Linux.</strong> This guide covers both.</li>
 <li><strong>Make a free Tailscale account</strong> at <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a>. Use the email address you will keep using.</li>
 <li><strong>Send that email address to the host.</strong> The host adds you to the list and sends you a sharing link.</li>
 <li><strong>Open the sharing link</strong> the host sends you, sign in with that same Tailscale account and choose <strong>Accept</strong>. This is what lets your laptop reach the host's computer, and nothing else of theirs. The link works once.</li>
-<li><strong>Wait for a folder with two files:</strong> <code>setup-guest.ps1</code> and <code>OpenJarvis_&lt;version&gt;_x64-setup.exe</code>. Keep them together. The version number in the second name changes over time.</li>
+<li><strong>Wait for the app from the host.</strong> On Windows it is a folder with two files, <code>setup-guest.ps1</code> and <code>OpenJarvis_&lt;version&gt;_x64-setup.exe</code>: keep them together. On Linux it is one file, <code>OpenJarvis_&lt;version&gt;_amd64.AppImage</code>. The version number changes over time.</li>
 </ol>
+<p lang="en">Steps 2 to 4 are explained one by one in <a href="#tailscale">Tailscale, step by step</a>.</p>
 <ol lang="fr">
-<li><strong>Prenez un portable sous Windows 11.</strong></li>
+<li><strong>Prenez un portable sous Windows 11 ou Linux.</strong> Ce guide couvre les deux.</li>
 <li><strong>Créez un compte Tailscale gratuit</strong> sur <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a>. Utilisez une adresse e-mail que vous garderez.</li>
 <li><strong>Envoyez cette adresse e-mail à l'hôte.</strong> L'hôte vous ajoute à la liste et vous envoie un lien de partage.</li>
 <li><strong>Ouvrez le lien de partage</strong> envoyé par l'hôte, connectez-vous avec ce même compte Tailscale et choisissez <strong>Accept</strong>. C'est ce qui permet à votre portable de joindre l'ordinateur de l'hôte, et rien d'autre chez lui. Le lien ne sert qu'une fois.</li>
-<li><strong>Attendez un dossier de deux fichiers&nbsp;:</strong> <code>setup-guest.ps1</code> et <code>OpenJarvis_&lt;version&gt;_x64-setup.exe</code>. Gardez-les ensemble. Le numéro de version du second nom change avec le temps.</li>
+<li><strong>Attendez l'application envoyée par l'hôte.</strong> Sous Windows, c'est un dossier de deux fichiers, <code>setup-guest.ps1</code> et <code>OpenJarvis_&lt;version&gt;_x64-setup.exe</code>&nbsp;: gardez-les ensemble. Sous Linux, c'est un seul fichier, <code>OpenJarvis_&lt;version&gt;_amd64.AppImage</code>. Le numéro de version change avec le temps.</li>
 </ol>
+<p lang="fr">Les étapes 2 à 4 sont expliquées une par une dans <a href="#tailscale">Tailscale, pas à pas</a>.</p>
+
+<h2 id="tailscale"><span lang="en">Tailscale, step by step</span><span lang="fr">Tailscale, pas à pas</span></h2>
+<p lang="en">Tailscale is a free program that makes a private, encrypted connection between your laptop and the host's computer. Without it the app cannot reach the AI. You need an account of your own; the host never sees your password.</p>
+<p lang="fr">Tailscale est un programme gratuit qui établit une connexion privée et chiffrée entre votre portable et l'ordinateur de l'hôte. Sans lui, l'application ne peut pas joindre l'IA. Il vous faut un compte à vous&nbsp;; l'hôte ne voit jamais votre mot de passe.</p>
+<h3 lang="en">1. Your account</h3>
+<h3 lang="fr">1. Votre compte</h3>
+<p lang="en">Go to <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a> and sign in with an account you already have, such as Google, Microsoft or Apple. There is no new password to invent. Remember which one you chose: every later step uses that same account.</p>
+<p lang="fr">Allez sur <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a> et connectez-vous avec un compte que vous avez déjà, par exemple Google, Microsoft ou Apple. Aucun nouveau mot de passe à inventer. Retenez lequel vous avez choisi&nbsp;: toutes les étapes suivantes utilisent ce même compte.</p>
+<h3 lang="en">2. The sharing link</h3>
+<h3 lang="fr">2. Le lien de partage</h3>
+<p lang="en">The host sends you a link that starts with <code>https://login.tailscale.com/admin/invite/</code>. Open it in the browser where you just signed in, and choose <strong>Accept</strong>. If the page asks you to sign in first, sign in with the same account, then open the link again.</p>
+<p lang="fr">L'hôte vous envoie un lien qui commence par <code>https://login.tailscale.com/admin/invite/</code>. Ouvrez-le dans le navigateur où vous venez de vous connecter, et choisissez <strong>Accept</strong>. Si la page demande d'abord de vous connecter, faites-le avec le même compte, puis rouvrez le lien.</p>
+<p lang="en">Accepting gives your account access to one thing on the host's computer: the AI. It opens nothing else of theirs, and the host's computer cannot start a connection to your laptop. The link works once and for 30 days; if the page says it was already used or has expired, ask the host for a new one.</p>
+<p lang="fr">Accepter donne à votre compte accès à une seule chose sur l'ordinateur de l'hôte&nbsp;: l'IA. Rien d'autre chez lui n'est ouvert, et son ordinateur ne peut pas ouvrir de connexion vers votre portable. Le lien sert une fois et pendant 30 jours&nbsp;; si la page dit qu'il a déjà servi ou qu'il a expiré, demandez-en un nouveau à l'hôte.</p>
+<h3 lang="en">3. Tailscale on your laptop</h3>
+<h3 lang="fr">3. Tailscale sur votre portable</h3>
+<p lang="en">The <a href="#install">install</a> below puts Tailscale on your laptop and asks you to sign in. Use the same account once more. The order of steps 2 and 3 does not matter.</p>
+<p lang="fr">L'<a href="#install">installation</a> ci-dessous met Tailscale sur votre portable et vous demande de vous connecter. Utilisez encore le même compte. L'ordre des étapes 2 et 3 n'a pas d'importance.</p>
+<h3 lang="en">Check that it is connected</h3>
+<h3 lang="fr">Vérifier que c'est connecté</h3>
+<ul lang="en">
+<li><strong>Windows:</strong> click the Tailscale icon near the clock. It shows that you are connected, and the host's computer is in the list of devices.</li>
+<li><strong>Linux:</strong> type <code>tailscale status</code> in a terminal. The host's computer is in the list.</li>
+</ul>
+<ul lang="fr">
+<li><strong>Windows&nbsp;:</strong> cliquez sur l'icône Tailscale près de l'horloge. Elle indique que vous êtes connecté, et l'ordinateur de l'hôte figure dans la liste des appareils.</li>
+<li><strong>Linux&nbsp;:</strong> tapez <code>tailscale status</code> dans un terminal. L'ordinateur de l'hôte figure dans la liste.</li>
+</ul>
+<h3 lang="en">If the host's computer is not in the list</h3>
+<h3 lang="fr">Si l'ordinateur de l'hôte n'est pas dans la liste</h3>
+<ul lang="en">
+<li><strong>Two different accounts.</strong> This is the usual cause: the link was accepted with one account and the laptop is signed in with another. Sign the laptop out of Tailscale and sign in with the account that accepted the link.</li>
+<li><strong>The link was not accepted yet.</strong> Open it again and choose Accept.</li>
+</ul>
+<p lang="en">If the host's computer is in the list and the app is still refused, the host has not yet added your account to the list of people who may use the AI: send the host the email address of the account you used.</p>
+<ul lang="fr">
+<li><strong>Deux comptes différents.</strong> C'est la cause habituelle&nbsp;: le lien a été accepté avec un compte et le portable est connecté avec un autre. Déconnectez le portable de Tailscale et reconnectez-le avec le compte qui a accepté le lien.</li>
+<li><strong>Le lien n'a pas encore été accepté.</strong> Rouvrez-le et choisissez Accept.</li>
+</ul>
+<p lang="fr">Si l'ordinateur de l'hôte est dans la liste et que l'application est encore refusée, l'hôte n'a pas encore ajouté votre compte à la liste des personnes qui peuvent utiliser l'IA&nbsp;: envoyez-lui l'adresse e-mail du compte utilisé.</p>
 
 <h2 id="install"><span lang="en">Install</span><span lang="fr">Installation</span></h2>
-<p lang="en">One command does the whole install. You do it once.</p>
-<p lang="fr">Une seule commande fait toute l'installation. Vous la lancez une fois.</p>
+<p lang="en">You do this once. Follow the part for your system: <a href="#install-windows">Windows</a> or <a href="#install-linux">Linux</a>.</p>
+<p lang="fr">Vous le faites une fois. Suivez la partie de votre système&nbsp;: <a href="#install-windows">Windows</a> ou <a href="#install-linux">Linux</a>.</p>
+<h3 id="install-windows"><span lang="en">On Windows</span><span lang="fr">Sous Windows</span></h3>
+<p lang="en">One command does the whole install.</p>
+<p lang="fr">Une seule commande fait toute l'installation.</p>
 <ol lang="en">
 <li>Open the folder in File Explorer.</li>
 <li>Click the address bar at the top of the window, type <code>powershell</code> and press Enter. A PowerShell window opens in that folder.</li>
@@ -192,8 +238,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <li>Collez cette commande (Ctrl+V, ou clic droit) et appuyez sur Entrée&nbsp;:</li>
 </ol>
 <div class="cmd"><code id="c-install">powershell -ExecutionPolicy Bypass -File .\setup-guest.ps1</code><button class="copy" type="button"></button></div>
-<h3 lang="en">What happens next</h3>
-<h3 lang="fr">Ce qui se passe ensuite</h3>
+<p lang="en"><strong>What happens next:</strong></p>
+<p lang="fr"><strong>Ce qui se passe ensuite&nbsp;:</strong></p>
 <ul lang="en">
 <li>Windows asks <q>Do you want to allow this app to make changes to your device?</q> for Tailscale. Choose <strong>Yes</strong>.</li>
 <li>Windows may show <q>Windows protected your PC</q>. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. The app is not signed by a publisher Microsoft knows. This happens once.</li>
@@ -209,9 +255,27 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <p lang="en">Running the command again is safe. It skips what is already there.</p>
 <p lang="fr">Relancer la commande ne risque rien. Elle saute ce qui est déjà installé.</p>
 
+<h3 id="install-linux"><span lang="en">On Linux</span><span lang="fr">Sous Linux</span></h3>
+<p lang="en">Four commands, typed in a terminal. The first two install Tailscale and sign you in; the last two start the app.</p>
+<p lang="fr">Quatre commandes, à taper dans un terminal. Les deux premières installent Tailscale et vous connectent&nbsp;; les deux dernières lancent l'application.</p>
+<ol lang="en"><li>Install Tailscale with its maker's own installer. It asks for your password, as any install does:</li></ol>
+<ol lang="fr"><li>Installez Tailscale avec l'installeur de son éditeur. Il demande votre mot de passe, comme toute installation&nbsp;:</li></ol>
+<div class="cmd"><code>curl -fsSL https://tailscale.com/install.sh | sh</code><button class="copy" type="button"></button></div>
+<ol start="2" lang="en"><li>Connect. The command prints a web address: open it and sign in with your Tailscale account.</li></ol>
+<ol start="2" lang="fr"><li>Connectez-vous. La commande affiche une adresse web&nbsp;: ouvrez-la et connectez-vous avec votre compte Tailscale.</li></ol>
+<div class="cmd"><code>sudo tailscale up</code><button class="copy" type="button"></button></div>
+<ol start="3" lang="en"><li>Go to the folder that holds the file you received (usually Downloads) and allow it to run:</li></ol>
+<ol start="3" lang="fr"><li>Allez dans le dossier qui contient le fichier reçu (en général Téléchargements) et autorisez-le à s'exécuter&nbsp;:</li></ol>
+<div class="cmd"><code>cd ~/Downloads &amp;&amp; chmod +x OpenJarvis_*.AppImage</code><button class="copy" type="button"></button></div>
+<ol start="4" lang="en"><li>Start the app:</li></ol>
+<ol start="4" lang="fr"><li>Lancez l'application&nbsp;:</li></ol>
+<div class="cmd"><code>./OpenJarvis_*.AppImage</code><button class="copy" type="button"></button></div>
+<p lang="en">If the app refuses to start and the message mentions FUSE, one small system package is missing. Install <code>libfuse2</code> (Ubuntu, Debian) or <code>fuse2</code> (Arch, Omarchy) with your system's installer, then start the app again.</p>
+<p lang="fr">Si l'application refuse de démarrer et que le message parle de FUSE, il manque un petit paquet système. Installez <code>libfuse2</code> (Ubuntu, Debian) ou <code>fuse2</code> (Arch, Omarchy) avec l'installeur de votre système, puis relancez l'application.</p>
+
 <h2 id="start"><span lang="en">First start</span><span lang="fr">Premier démarrage</span></h2>
-<p lang="en">Open the Start menu and choose <strong>OpenJarvis</strong>. The first start sets up the assistant. It takes several minutes, once. Leave it running.</p>
-<p lang="fr">Ouvrez le menu Démarrer et choisissez <strong>OpenJarvis</strong>. Le premier démarrage prépare l'assistant. Cela prend plusieurs minutes, une seule fois. Laissez l'application ouverte.</p>
+<p lang="en">On Windows, open the Start menu and choose <strong>OpenJarvis</strong>. On Linux, start the file as in the last install step. The first start sets up the assistant. It takes several minutes, once. Leave it running.</p>
+<p lang="fr">Sous Windows, ouvrez le menu Démarrer et choisissez <strong>OpenJarvis</strong>. Sous Linux, lancez le fichier comme à la dernière étape de l'installation. Le premier démarrage prépare l'assistant. Cela prend plusieurs minutes, une seule fois. Laissez l'application ouverte.</p>
 <p lang="en">Then the chat opens with the host's model and web search already set up. There is nothing to type in settings. Searches go through a search service on the host's computer. It keeps no record of searches. Each person has a daily number of searches.</p>
 <p lang="fr">Ensuite le chat s'ouvre avec le modèle de l'hôte et la recherche web déjà prêts. Il n'y a rien à saisir dans les réglages. Les recherches passent par un service de recherche sur l'ordinateur de l'hôte. Il ne garde aucune trace des recherches. Chaque personne a un nombre de recherches par jour.</p>
 <p lang="en"><strong>Voice works too.</strong> The microphone button turns what you say into text, and the assistant can read its answers aloud in French. Both run on the host's AI box, not on your laptop, so there is nothing to download. They need the host's computer on, like the chat.</p>
@@ -390,7 +454,11 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <tr><td><span lang="en">The microphone writes nothing, or nothing is read aloud</span><span lang="fr">Le micro n'écrit rien, ou rien n'est lu à voix haute</span></td>
 <td><span lang="en">Voice runs on the host's AI box: the host's computer may be off. Check that Windows lets the app use the microphone (Settings, Privacy, Microphone). Otherwise ask the host.</span><span lang="fr">La voix tourne sur la boîte IA de l'hôte&nbsp;: l'ordinateur de l'hôte est peut-être éteint. Vérifiez que Windows autorise l'application à utiliser le micro (Paramètres, Confidentialité, Microphone). Sinon, demandez à l'hôte.</span></td></tr>
 <tr><td><span lang="en">Tailscale says you are logged out</span><span lang="fr">Tailscale indique que vous êtes déconnecté</span></td>
-<td><span lang="en">Click the Tailscale icon near the clock and log in.</span><span lang="fr">Cliquez sur l'icône Tailscale près de l'horloge et connectez-vous.</span></td></tr>
+<td><span lang="en">On Windows, click the Tailscale icon near the clock and log in. On Linux, type <code>sudo tailscale up</code> in a terminal. Use the account that accepted the sharing link.</span><span lang="fr">Sous Windows, cliquez sur l'icône Tailscale près de l'horloge et connectez-vous. Sous Linux, tapez <code>sudo tailscale up</code> dans un terminal. Utilisez le compte qui a accepté le lien de partage.</span></td></tr>
+<tr><td><span lang="en">The app says it cannot reach the host or the model</span><span lang="fr">L'application dit qu'elle ne peut pas joindre l'hôte ou le modèle</span></td>
+<td><span lang="en">Check the connection as in <a href="#tailscale">Tailscale, step by step</a>. If the host's computer is in your list and it still fails, that computer may be off: try later.</span><span lang="fr">Vérifiez la connexion comme dans <a href="#tailscale">Tailscale, pas à pas</a>. Si l'ordinateur de l'hôte est dans votre liste et que cela échoue encore, il est peut-être éteint&nbsp;: réessayez plus tard.</span></td></tr>
+<tr><td><span lang="en">The sharing link says it was used or has expired</span><span lang="fr">Le lien de partage dit qu'il a déjà servi ou qu'il a expiré</span></td>
+<td><span lang="en">Ask the host for a new link.</span><span lang="fr">Demandez un nouveau lien à l'hôte.</span></td></tr>
 <tr><td><span lang="en">“Windows protected your PC”</span><span lang="fr">«&nbsp;Windows a protégé votre PC&nbsp;»</span></td>
 <td><span lang="en">Choose More info, then Run anyway.</span><span lang="fr">Choisissez Informations complémentaires, puis Exécuter quand même.</span></td></tr>
 <tr><td><span lang="en">Anything else</span><span lang="fr">Tout autre cas</span></td>
@@ -398,11 +466,13 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 </table></div>
 
 <h2 id="remove"><span lang="en">Removing it</span><span lang="fr">Désinstaller</span></h2>
-<p lang="en">Open PowerShell in the same folder, the same way as before. Paste this command and press Enter:</p>
-<p lang="fr">Ouvrez PowerShell dans le même dossier, de la même façon que pour l'installation. Collez cette commande et appuyez sur Entrée&nbsp;:</p>
+<p lang="en"><strong>On Windows</strong>, open PowerShell in the same folder, the same way as before. Paste this command and press Enter:</p>
+<p lang="fr"><strong>Sous Windows</strong>, ouvrez PowerShell dans le même dossier, de la même façon que pour l'installation. Collez cette commande et appuyez sur Entrée&nbsp;:</p>
 <div class="cmd"><code id="c-remove">powershell -ExecutionPolicy Bypass -File .\setup-guest.ps1 -Uninstall</code><button class="copy" type="button"></button></div>
 <p lang="en">It removes the app, its data, and what the script installed. Tailscale is signed out first. Programs that were on your laptop before are left alone.</p>
+<p lang="en"><strong>On Linux</strong>, delete the <code>.AppImage</code> file. The app's data is in a folder named <code>.openjarvis</code> in your home folder, or <code>openjarvis</code> inside <code>.local/share</code> on some systems: delete it too. To disconnect from the host, type <code>sudo tailscale logout</code>.</p>
 <p lang="fr">Elle supprime l'application, ses données et ce que le script a installé. Tailscale est d'abord déconnecté. Les programmes qui étaient déjà sur votre portable ne sont pas touchés.</p>
+<p lang="fr"><strong>Sous Linux</strong>, supprimez le fichier <code>.AppImage</code>. Les données de l'application sont dans un dossier nommé <code>.openjarvis</code> dans votre dossier personnel, ou <code>openjarvis</code> dans <code>.local/share</code> sur certains systèmes&nbsp;: supprimez-le aussi. Pour vous déconnecter de l'hôte, tapez <code>sudo tailscale logout</code>.</p>
 
 <h2 id="words"><span lang="en">Words you will hear</span><span lang="fr">Les mots que vous entendrez</span></h2>
 <dl>
