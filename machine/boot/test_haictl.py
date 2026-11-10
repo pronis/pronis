@@ -200,6 +200,7 @@ def test_every_registered_unit_check_covers_all_real_services():
         "surface gateway",
         "senses daemon",
         "cockpit page",
+        "window",
         "senses: activitywatch",
         "senses: watchdog",
         "senses: machine",
@@ -352,6 +353,29 @@ def test_wait_healthy_gives_up_after_bounded_attempts(monkeypatch):
     assert ok is False
     assert len(sleeps) == 2  # bounded: attempts - 1, never an unbounded poll
     assert rows[0]["ok"] is False
+
+
+def test_wait_healthy_does_not_wait_on_the_activity_sync(monkeypatch):
+    """a friend's `up` waited out every attempt on hai-aw-sync, which sits in
+    "activating" (Restart=on-failure, 60 s) while ActivityWatch is down, and
+    ended in "gave up waiting" with everything else already up."""
+    rows = [
+        {"name": "gateway", "state": "active", "detail": "ok", "ok": True},
+        {"name": "activitywatch sync", "state": "activating", "detail": "-", "ok": False},
+    ]
+    monkeypatch.setattr(haictl, "collect", lambda **kwargs: rows)
+    sleeps: list[float] = []
+    ok, _ = haictl.wait_healthy(sleep=sleeps.append, attempts=5, interval=0.01)
+    assert ok is True
+    assert sleeps == []
+    assert haictl.degraded(rows)  # still reported, never hidden
+
+
+def test_wait_healthy_still_waits_on_the_window(monkeypatch):
+    rows = [{"name": "window", "state": "activating", "detail": "-", "ok": False}]
+    monkeypatch.setattr(haictl, "collect", lambda **kwargs: rows)
+    ok, _ = haictl.wait_healthy(sleep=lambda s: None, attempts=3, interval=0.01)
+    assert ok is False
 
 
 def test_main_routes_start_and_passes_dry_run(monkeypatch):

@@ -214,7 +214,7 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
     "hai-window": tuple(("hai-surface", f"window/{m}.py") for m in (
-        "hai_window", "cards", "hypr", "kwin", "messages", "music", "pages", "placement",
+        "hai_window", "cards", "cinnamon", "hypr", "kwin", "messages", "music", "pages", "placement",
         "shared", "tray")) + (("hai-surface", "cockpit/snapshot.js"),),
     # The server process, not the files it serves: those are read per request.
     "hai-cockpit": ((".", "machine/boot/cockpit_server.py"),),

@@ -56,6 +56,10 @@ class ServiceCheck:
     unit: str | None  # None: no systemd unit exists for this service yet
     health_url: str | None = None  # None: systemd state is the only signal
     gap: str = ""  # why there's no unit, when unit is None
+    # False: `up` reports it but never waits on it. The activity sync retries
+    # every minute while ActivityWatch is not up, so waiting on it only delays
+    # the table and ends in "gave up".
+    wait: bool = True
 
 
 SERVICES: tuple[ServiceCheck, ...] = (
@@ -69,11 +73,12 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("surface gateway", "hai-surface.service", "http://127.0.0.1:18700/"),
     ServiceCheck("senses daemon", "hai-senses.service", "http://127.0.0.1:18702/healthz"),
     ServiceCheck("cockpit page", "hai-cockpit.service", "http://127.0.0.1:18704/"),
+    ServiceCheck("window", "hai-window.service"),
     ServiceCheck("senses: activitywatch", "hai-senses-activitywatch.service"),
     ServiceCheck("senses: watchdog", "hai-senses-watchdog.service"),
     ServiceCheck("senses: machine", "hai-senses-machine.service"),
     ServiceCheck("senses: dbus notify", "hai-senses-dbus-notify.service"),
-    ServiceCheck("activitywatch sync", "hai-aw-sync.service"),
+    ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False),
     ServiceCheck("scheduler", "hai-scheduler.timer"),
     ServiceCheck(
         "voice",
@@ -236,9 +241,10 @@ def wait_healthy(
     poll `collect()` a few times rather than printing a table that's wrong a
     second later. Bounded: a genuinely dead service must still return control."""
     rows: list[dict] = []
+    unwaited = {svc.name for svc in SERVICES if not svc.wait}
     for attempt in range(attempts):
         rows = collect(run=run, urlopen=urlopen)
-        if all(row["ok"] or row["state"] == "n/a" for row in rows):
+        if all(row["ok"] or row["state"] == "n/a" or row["name"] in unwaited for row in rows):
             return True, rows
         if attempt < attempts - 1:
             sleep(interval)
