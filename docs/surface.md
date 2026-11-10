@@ -79,7 +79,7 @@ The contract is Spec 1 (`machine/SPEC1-OPEN-ITEMS.md`). The surface's own design
 
 ## Shutting down and turning on by the clock
 
-The power button in the cockpit's header has two daily times, shown when you hover or focus it.
+The power button in the cockpit's header has two daily times, in a drawer that the small arrow beside the button slides open. It stays open until you press the arrow again, also across a reload, and while it is open the shutdown countdown is shown at its top instead of under the button.
 
 - **Shut down at** is empty, so off, until you set a time on this box. When the time passes, the gateway arms the same watch as "Shut down after last activity": an agent that is working, waiting on you or running background work holds the shutdown, and so does anyone using the desktop: a key, the mouse or a gamepad in the last minute, a Moonlight stream's input included, or a playing video. The box powers off once all of that has been quiet for the idle minutes. The desktop is read from the compositor's idle clock (Wayland `ext-idle-notify-v1`, KWin and Hyprland); where none answers, the terminals alone decide. A box switched on after that time stays up for the evening, and the time fires once a day.
 - Each time shows **on** beside it while set and **off** in orange while empty; **Turn off** empties it.
