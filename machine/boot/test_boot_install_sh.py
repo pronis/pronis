@@ -168,6 +168,18 @@ def test_the_bridge_waits_for_global_connectivity_not_a_local_link(tmp_path: Pat
     assert _bridge_wait(tmp_path, "connected") == 0
 
 
+def test_every_socket_starts_a_proxy_not_the_server_behind_it() -> None:
+    """A socket starts the service it names, else the one of its own name; a server there
+    cannot take the socket and, StopWhenUnneeded, is stopped as soon as it starts."""
+    units = ROOT / "machine/boot/units"
+    sockets = sorted(units.glob("*.socket"))
+    assert sockets
+    for socket in sockets:
+        named = re.search(r"^Service=(\S+)$", socket.read_text(), re.M)
+        started = named[1] if named else socket.stem + ".service"
+        assert "systemd-socket-proxyd" in (units / started).read_text(), socket.name
+
+
 def test_the_whisper_chain_is_socket_then_proxy_then_a_stop_when_unneeded_worker() -> None:
     units = ROOT / "machine/boot/units"
     socket = (units / "hai-whisper.socket").read_text()

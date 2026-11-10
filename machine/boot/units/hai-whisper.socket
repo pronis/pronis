@@ -8,6 +8,9 @@ PartOf=hai.target
 # VRAM it takes, exists only while something is being transcribed (same shape as
 # hai-llama-proxy.socket, D.65).
 ListenStream=127.0.0.1:18714
+# Named, since a socket otherwise starts the service of its own name: that is the worker, which
+# cannot take the socket and, needed by nothing, StopWhenUnneeded stops at once.
+Service=hai-whisper-proxy.service
 
 [Install]
 WantedBy=hai.target
