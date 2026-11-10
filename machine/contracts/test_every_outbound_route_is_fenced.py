@@ -151,6 +151,11 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             OWN_BOX,
             "the one-token chat that proves a model started on the box",
         ),
+        ("hai_context/boxes.py", "BoxLane._describe"): (
+            OWN_BOX,
+            "an image in the owner's or a lent guest's chat sent to the box's vision model"
+            " for a text note, with that box's own key; nothing leaves the USB link",
+        ),
         ("hai_context/boxes.py", "BoxLane.speak"): (
             OWN_BOX,
             "text sent to the box's voice model for the owner's services or a guest he lends"
@@ -179,9 +184,10 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             LOCAL,
             "the owner's chat from another of his nodes, to this box's own llama-server",
         ),
-        ("hai_context/own.py", "OwnerDoor.models"): (
+        ("hai_context/own.py", "OwnerDoor._card_name"): (
             LOCAL,
-            "GET /props on this box's own llama-server, to name the loaded model",
+            "GET /props on this box's own llama-server, only while it is awake, to name the"
+            " loaded model in the owner's model list and footer",
         ),
         ("hai_context/remotes.py", "RemoteLane._ask"): (
             PEER_LISTING,
@@ -198,16 +204,16 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "the double shot's POST to OpenRouter — T08 itself; reached only from"
             " refine_outgoing_prompt since 2026-09-06",
         ),
-        ("hai_context/app.py", "create_app.proxy"): (
+        ("hai_context/app.py", "create_app.forward"): (
             LOCAL,
             "forwards to config.upstream, the local model server; a non-loopback"
             " upstream is refused at construction under HAI_CONTEXT_LOCAL_ONLY=1"
             " (app.py:336-339)",
         ),
-        ("hai_context/app.py", "create_app.proxy.answer_without_thinking"): (
+        ("hai_context/app.py", "create_app.forward.answer_without_thinking"): (
             LOCAL,
             "the same reply asked once more without thinking, to config.upstream"
-            " under the same refusal as create_app.proxy",
+            " under the same refusal as create_app.forward",
         ),
         ("hai_context/tokens.py", "TokenCounter._upstream_count"): (
             LOCAL,
@@ -227,11 +233,25 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "the guest door's GET /v1/models and /props on the same local upstream —"
             " reads which weights are loaded, sends no body",
         ),
-        ("hai_context/guests.py", "create_guest_app.door"): (
+        ("hai_context/guests.py", "create_guest_app.door.answer"): (
             LOCAL,
-            "a guest's chat forwarded to the same local upstream. The body is the"
-            " guest's own, rebuilt from an allowlist; nothing of the owner's is added"
-            " and nothing leaves the box — the guest reached it over tailscale serve",
+            "a guest's chat sent once it holds the model: to the same local upstream, or to"
+            " a box the owner lends through BoxLane.request (own-usb-box above). The body is"
+            " the guest's own, rebuilt from an allowlist",
+        ),
+        ("hai_context/guest_engines.py", "GuestEngines.proxy"): (
+            LOCAL,
+            "a guest's or the owner's app request on /agent forwarded to that login's own"
+            " engine on 127.0.0.1, with the door's bearer in place of the phone's headers",
+        ),
+        ("hai_context/guest_engines.py", "_free_port"): (
+            LOCAL,
+            "binds 127.0.0.1:0 to pick a port for a login's engine; sends nothing",
+        ),
+        ("hai_context/gpu_speech.py", "GpuSpeech._post"): (
+            LOCAL,
+            "a voice clip sent to the hai-whisper worker on this card (127.0.0.1:18714 by"
+            " default, HAI_SPEECH_GPU_URL); the text comes back, nothing leaves the box",
         ),
         ("hai_context/guests.py", "create_guest_app.search"): (
             LOCAL,
