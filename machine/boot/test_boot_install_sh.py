@@ -165,3 +165,18 @@ def test_the_bridge_waits_for_global_connectivity_not_a_local_link(tmp_path: Pat
     assert _bridge_wait(tmp_path, "connected (local only)") == 124
     assert _bridge_wait(tmp_path, "connected (site only)") == 124
     assert _bridge_wait(tmp_path, "connected") == 0
+
+
+def test_the_whisper_chain_is_socket_then_proxy_then_a_stop_when_unneeded_worker() -> None:
+    units = ROOT / "machine/boot/units"
+    socket = (units / "hai-whisper.socket").read_text()
+    proxy = (units / "hai-whisper-proxy.service").read_text()
+    worker = (units / "hai-whisper.service").read_text()
+    assert "ListenStream=127.0.0.1:18714" in socket and "WantedBy=hai.target" in socket
+    assert "Requires=hai-whisper.service" in proxy and "After=hai-whisper.service" in proxy
+    assert "systemd-socket-proxyd --exit-idle-time=300 127.0.0.1:18715" in proxy
+    assert "StopWhenUnneeded=yes" in worker and "Type=exec" in worker
+    assert "hai-voice/.venv/bin/hai-whisper serve-transcribe" in worker
+    assert "wait-healthy.sh http://127.0.0.1:18715/health" in worker
+    # The worker's own idle exit must match the proxy's, or the chain stops unevenly.
+    assert "HAI_WHISPER_IDLE_S=300" in worker

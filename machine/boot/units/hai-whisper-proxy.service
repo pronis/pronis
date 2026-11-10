@@ -1,0 +1,12 @@
+[Unit]
+Description=HAI OS GPU transcription proxy (:18714 -> hai-whisper)
+# As hai-llama-proxy.service: Requires pulls the worker up when the socket's first
+# connection starts this, and nothing starts this unit but the socket.
+Requires=hai-whisper.service
+After=hai-whisper.service
+PartOf=hai.target
+
+[Service]
+# Exits after as many idle seconds as the worker's own HAI_WHISPER_IDLE_S (hai-whisper.service),
+# so the chain stops together: this goes, then the worker, StopWhenUnneeded, with it.
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=300 127.0.0.1:18715

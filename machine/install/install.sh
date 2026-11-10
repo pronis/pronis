@@ -44,6 +44,11 @@ PYTHON_PIN="${HAI_PYTHON:-3.12}"
 REPO_LIST="EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main
 hai-voice:main hai-texting:main hai-research:main hai-hands:main"
 
+# GPU transcription (hai-whisper.socket) exists only where an NVIDIA GPU does; its CUDA
+# wheels are hai-voice's `gpu` group, which a plain sync would prune.
+HAS_GPU=0
+if nvidia-smi -L 2>/dev/null | grep -q '^GPU'; then HAS_GPU=1; fi
+
 # Extras a repo needs beyond its default dependency set. EvolveJarvis without
 # `server` installs, imports and tests fine — and then `jarvis serve` exits 1
 # with "Server dependencies not installed", so hai-gateway.service crash-loops
@@ -54,7 +59,7 @@ hai-voice:main hai-texting:main hai-research:main hai-hands:main"
 extras_for() {
   case "$1" in
     EvolveJarvis) echo "--extra server --extra dev" ;;
-    hai-voice) echo "" ;;
+    hai-voice) [ "$HAS_GPU" = 1 ] && echo "--group gpu" || echo "" ;;
     *) echo "--extra dev" ;;
   esac
 }
@@ -423,6 +428,14 @@ fi
 # --------------------------------------------------------------------------
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
+
+# The units are linked on every box and inert until enabled; the socket is enabled only
+# where the worker can run. Not --now: hai.target starts it, like the llama sockets.
+if [ "$HAS_GPU" = 1 ]; then
+  run "systemctl --user enable hai-whisper.socket"
+else
+  note "no NVIDIA GPU listed by nvidia-smi -L: GPU transcription is skipped"
+fi
 
 # One command on PATH, matching the header's "one command" promise — a
 # two-line wrapper rather than a symlink because haictl.py's own shebang is

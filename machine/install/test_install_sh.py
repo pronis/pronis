@@ -147,3 +147,33 @@ def test_missing_cargo_fails_in_step_1_with_the_rustup_line(tmp_path: Path) -> N
     assert result.returncode == 1, result.stdout
     assert "sh.rustup.rs" in result.stderr
     assert "2/6" not in result.stdout
+
+
+def _with_nvidia_smi(tmp_path: Path, listing: str) -> str:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    smi = bin_dir / "nvidia-smi"
+    smi.write_text(f"#!/bin/sh\n{listing}\n")
+    smi.chmod(0o755)
+    cargo = bin_dir / "cargo"
+    cargo.write_text("#!/bin/sh\necho cargo 1.94.1\n")
+    cargo.chmod(0o755)
+    return f"{bin_dir}:{os.environ['PATH']}"
+
+
+def test_a_gpu_box_syncs_hai_voice_with_the_gpu_group_and_enables_the_socket(tmp_path: Path) -> None:
+    result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, "echo 'GPU 0: NVIDIA RTX (UUID: x)'"))
+    assert result.returncode == 0, result.stderr
+    voice = [l for l in result.stdout.splitlines() if "hai-voice" in l and "sync --locked" in l]
+    assert len(voice) == 1 and "--group gpu" in voice[0], voice
+    assert "systemctl --user enable hai-whisper.socket" in result.stdout
+    assert "GPU transcription is skipped" not in result.stdout
+
+
+def test_a_box_without_a_gpu_skips_gpu_transcription_in_one_line(tmp_path: Path) -> None:
+    result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, "echo 'No devices were found'"))
+    assert result.returncode == 0, result.stderr
+    voice = [l for l in result.stdout.splitlines() if "hai-voice" in l and "sync --locked" in l]
+    assert len(voice) == 1 and "--group gpu" not in voice[0], voice
+    assert "hai-whisper" not in result.stdout.replace("GPU transcription is skipped", "")
+    assert result.stdout.count("GPU transcription is skipped") == 1
