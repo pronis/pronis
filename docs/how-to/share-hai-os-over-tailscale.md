@@ -114,7 +114,9 @@ Admin console → **Access controls**. This replaces the file entirely.
   "groups": {
     "group:owner": ["owner@github"],
     "group:collab": ["friend-login@github"],
-    // Staff who borrow the model through the desktop app: the door only.
+    // Only for a guest who was invited as a member before guests moved to
+    // share links (2026-11-10). Empty it as each one moves; new guests
+    // never go here.
     "group:staff": ["staff-login@example.com"]
   },
 
@@ -130,10 +132,13 @@ Admin console → **Access controls**. This replaces the file entirely.
 
     // Collaborators: the git server over HTTPS. Nothing else, nowhere else.
     { "src": ["group:collab"], "dst": ["forgejo"], "ip": ["tcp:443"] },
-    { "src": ["autogroup:shared"], "dst": ["forgejo"], "ip": ["tcp:443"] },
 
-    // Collaborators: the model-sharing door (docs/sharing.md). Only friends
+    // Guests: everyone who accepted a share link of this machine reaches the
+    // model-sharing door (docs/sharing.md) and no other port. Only logins
     // listed in the Sharing panel get an answer; everyone else gets 403.
+    { "src": ["autogroup:shared"], "dst": ["forgejo"], "ip": ["tcp:18710"] },
+
+    // Members who also borrow the model.
     { "src": ["group:collab"], "dst": ["forgejo"], "ip": ["tcp:18710"] },
     { "src": ["group:staff"], "dst": ["forgejo"], "ip": ["tcp:18710"] }
   ],
@@ -144,7 +149,24 @@ Admin console → **Access controls**. This replaces the file entirely.
 }
 ```
 
-Tailscale denies by default, so there is no rule to write for everything that is not listed. Both collaborator grants are present because a tailnet user invite and a node-share link produce different sources: people who accept a share link become `autogroup:shared` and are admitted at once, while invited users land in `autogroup:member` and reach nothing of yours until their login is added to `group:collab` by hand. Accepting the invite does not add it. Whichever route was used, one grant applies and the other is inert. Staff are invited, never sent a share link: a share link lands them in `autogroup:shared`, which the Forgejo grant admits on 443. Their login goes in `group:staff`, which reaches the door on 18710 and nothing else, and in the Sharing panel's guest list.
+Tailscale denies by default, so there is no rule to write for everything that is not listed. The two ways of letting a person in produce different sources, and the policy gives each one job. A tailnet user invite makes a member: they take one of the plan's user seats, land in `autogroup:member`, and reach nothing of yours until their login is added to `group:collab` by hand (accepting the invite does not add it). That route is for collaborators, who need the git server. A node-share link makes a guest: they stay on their own free tailnet, take no seat, see this one machine, and become `autogroup:shared`, which the policy admits on the door's port 18710 and nowhere else. That route is for everyone who only borrows the model. So a collaborator is never sent a share link (it would not open the git server to them), and a guest is never invited (it would spend a seat for nothing).
+
+#### Adding a guest
+
+1. In the admin console, open **Machines**, find this machine, open its menu and choose **Share**. Either send the invitation by email from that dialog, or copy an invite link and send it yourself. A link works once unless you make it reusable, and an unused one expires after 30 days. Treat it like a password.
+2. The guest opens the link, signs in to their own Tailscale account (creating a free one there if they have none) and accepts. They can accept from any account, not only the address you mailed.
+3. The **Share** dialog now shows the login they accepted with. Add exactly that login to the Sharing panel's guest list (`docs/sharing.md`), with their daily limit. The panel then reads "admitted" beside them once one of their devices is online.
+
+To take the access back, remove them from the Sharing panel (the door refuses their next request) and revoke the share from the same **Share** dialog (their devices can no longer reach the machine at all).
+
+#### Moving an invited guest to a share link
+
+A guest who was invited as a member before 2026-11-10 holds a seat. Tailscale lets only the owner or an admin of a tailnet accept a share, so a member of yours cannot accept one while they are still a member. The steps below follow from that rule and have not been run here yet; do the first move with the person beside you.
+
+1. Remove them on the **Users** page of the admin console. Their devices leave your tailnet and the seat is free.
+2. On their device they sign in to Tailscale again with the same account, which now opens a tailnet of their own.
+3. Send them a share link and continue as in "Adding a guest". Their login is unchanged, so their row in the Sharing panel and their usage stay as they were.
+4. Take their login out of `group:staff`.
 
 Two notes on what is deliberately absent:
 
@@ -554,4 +576,4 @@ A dump that has never been restored is a hypothesis. Restore one into a throwawa
 
 **Port 443 is contested on both machines.** Each box carries a `tailscale serve` entry proxying 443 to `127.0.0.1:8471` — that is `hyperscope`'s dev server (`hyperscope/serve.sh`, `.conductor-check`), published to the tailnet on purpose, not leftover junk. Renaming this node to `hai` orphaned its entry here, since a serve entry is keyed to the DNS name it was created under. Forgejo needs the same slot. Resolving it means one of the two moves to another HTTPS port (`tailscale serve --bg --https=8443 localhost:8471`), which gives that service a new origin and so a cold service-worker cache.
 
-**Seat count.** Adding collaborators as tailnet users consumes user seats, which the free Personal plan limits. Check the **Users** page in the admin console before assuming four invitations will land. Node sharing, the alternative, has no such cost and scopes guests to a single machine automatically — it was considered and not chosen.
+**Seat count.** Adding collaborators as tailnet users consumes user seats, which the free Personal plan limits. Check the **Users** page in the admin console before assuming four invitations will land. Node sharing has no such cost and scopes a person to a single machine automatically. Since 2026-11-10 it is the route for guests who only borrow the model (Part 1.2, "Adding a guest"); collaborators are still invited, because they need the git server and a share link no longer opens it.

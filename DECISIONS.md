@@ -2072,3 +2072,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** `Access-Control-Allow-Origin: *`, or any website: opened on any of his tailnet devices, a page would carry his Tailscale identity to his models with no cap. A configured list of origins: the rule above is decidable from Tailscale alone, so there is nothing for the owner to set, and nothing to set on another person's box. Serving the page from the door's own origin: Hypers keeps its data per origin, so moving it would strand what is stored.
 
 **Who:** the owner asked for Hypers to use the Tiiny at home, over his tailnet, first in this laptop's browser and then on his phone (2026-11-09).
+
+## D.115 — A guest gets a share link of the machine; only a collaborator is invited into the tailnet
+
+**Decision.** A person who only borrows the model is sent a Tailscale share link of the machine and stays on their own tailnet. The access policy admits everyone who holds such a share (`autogroup:shared`) on the door's port 18710 and on nothing else. A collaborator, who needs the git server, is invited as a member and added to `group:collab` as before.
+
+**Why.** An invited member takes one of the plan's user seats (6 on the free Personal plan, a price per user above it); a share takes none, and scopes the person to one machine without a rule naming them. The door already refuses any login that is not on the Sharing panel's list, so admitting the whole shared group on its port opens nothing.
+
+**Tradeoff.** A share link no longer opens the git server, so a collaborator cannot be onboarded with one. A guest who was invited earlier must leave the tailnet and sign in again before they can accept a share.
+
+**Rejected.** Running our own control server (Headscale) for guests: every guest device re-enrols, the machine's name and its certificate change, and HTTPS for `tailscale serve` exists only in its unreleased 0.30. A plain WireGuard tunnel: the door would need a second way to know who is asking, a port opened on the home router, and its own certificate. Naming each guest's login in the policy: one more place to edit per guest, for a check the door already makes.
+
+**Who:** the owner, on seeing the per-user price, asked for guests to reach the door without taking seats (2026-11-10).

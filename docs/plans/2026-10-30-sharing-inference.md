@@ -91,6 +91,12 @@ What Ingram Cloud would need to be the access manager: a raw inference route wit
 - Pricing comes later, through Ingram Cloud once it has more models (#390).
 - Added later the same day: the trust panel also shows what the owner shares and with whom, and the model picker lists the models other people share with the owner as a "Shared" group directly below the local models. People will rarely change the model they share, so only the edge cases need handling (the host switched model, the host is offline, sharing turned off), not live synchronisation.
 
+### Guests come in by share link, 2026-11-10
+
+The first guests were invited as tailnet members instead, because the access policy admitted everyone with a share link to the git server's port. Tailscale's Personal plan allows 6 users and its paid tier is priced per user, so the owner asked for guests to stop taking seats. Guests are now sent a share link of the machine, and the policy admits `autogroup:shared` on the door's port 18710 only (`docs/how-to/share-hai-os-over-tailscale.md`, Part 1.2; D.115). A self-hosted control server (Headscale) and a plain WireGuard tunnel were weighed and dropped: both lose the login header the door identifies a guest by, and the first has HTTPS for `tailscale serve` only in an unreleased version.
+
+Left for the owner: paste the policy into the Tailscale admin console; share the machine with the two new guests; move the one guest invited earlier. Not yet seen on this box: a request from a shared-in user arriving at the door with that user's login in `Tailscale-User-Login` (Tailscale's documentation says it does; the tailnet had no shared-in device on 2026-11-10), and the Sharing panel reading "admitted" for such a user.
+
 ## Design (suggested by Claude)
 
 **The owner's box (sharing).** A second listener inside hai-context, the guest door, on `127.0.0.1:18710`, published to the tailnet by `tailscale serve --https=18710`. It shares hai-context's process so it can see the owner's own requests to the local model.
