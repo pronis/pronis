@@ -27,12 +27,13 @@ A pull only changes files. A running service keeps executing the code it started
 
 The check is stateless. `systemctl` gives the time the unit last became active, and the reflog gives what was checked out at that moment (`HEAD@{@<time>}`). A diff from there to `HEAD`, limited to the paths the unit executes, answers the question. Those paths are listed in `RUNS` in `git_sync.py`, together with each unit's own file under `machine/boot/units/`. Changes to docs and tests never count. The window's own checks live in `window/` beside its code, so `hai-window` lists its runtime files one by one rather than the folder.
 
-Five things can hold a restart back:
+Six things can hold a restart back:
 
 - A unit that is not running stays stopped. It uses `try-restart`, never `start`.
 - A changed `uv.lock` first runs `uv sync --locked --inexact` in that checkout. If the sync fails, the unit stays on its old code, which is still consistent, and a notice goes out.
 - The engine's compiled Rust extension is rebuilt (`maturin develop --uv --release`) whenever `EvolveJarvis/.venv/.hai-rust-build` does not name the checked-out `rust/` tree, so a box catches up even when the Rust change arrived before this check existed. A failed build blocks the restart the same way.
 - When a coding run (`omp` or `claude`) is live inside the unit's cgroup, the restart waits for a later tick, because restarting would kill that run.
+- hai-context also waits while a guest is chatting: a chat queued or running on `/v1/guests/queue` (the surface token), or a `guest_usage` row under 5 minutes old in the transcripts database (opened read-only). A stop would otherwise cancel a guest's answer in flight. When the queue cannot be read (hai-context down), only the usage row counts.
 - When a process in the unit has a playback stream that is not paused, the restart waits for a later tick. The avatar window (`hai-window`) plays the music and the voice itself, so restarting it would cut them off mid-track.
 
 A new unit, or a new path an existing unit runs, needs a line in `RUNS`.
