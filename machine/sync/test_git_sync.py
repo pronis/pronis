@@ -8,10 +8,15 @@ progress — because those are the ones that lose work when they go wrong.
 
 from __future__ import annotations
 
+import http.server
+import json
 import os
 import re
+import sqlite3
 import subprocess
+import threading
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -489,6 +494,7 @@ def no_real_units(monkeypatch):
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
     monkeypatch.setattr(git_sync, "unit_busy", lambda unit: False)
     monkeypatch.setattr(git_sync, "sink_inputs", lambda: [])
+    monkeypatch.setattr(git_sync, "guest_chatting", lambda: False)
     return calls
 
 
@@ -1092,3 +1098,95 @@ def test_every_module_the_window_loads_restarts_it():
     assert {"hai_window", "pages", "shared"} <= loaded
     listed = {prefix for repo, prefix in git_sync.RUNS["hai-window"] if repo == "hai-surface"}
     assert {f"window/{m}.py" for m in loaded} - listed == set()
+
+
+def test_a_guest_chatting_defers_the_restart_of_hai_context(composition, no_real_units, monkeypatch):
+    monkeypatch.setattr(git_sync, "guest_chatting", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert "hai-context.service" not in restarted(no_real_units)
+    assert "hai-context: hai-context changed, restart deferred — a guest is chatting" in reports
+
+
+@pytest.fixture
+def door(tmp_path, monkeypatch):
+    """A stand-in for the owner's `/v1/guests/queue` (answer in `served`) and the transcripts
+    database, with the surface token in a throwaway token directory."""
+    served: dict = {"lanes": {"card": {"owner_requests": 0, "running": None, "waiting": []},
+                              "boxes": {}}, "auth": []}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            served["auth"].append(self.headers.get("Authorization"))
+            body = json.dumps(served["lanes"]).encode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    (tmp_path / "tokens").mkdir()
+    (tmp_path / "tokens" / "surface").write_text("surface-secret\n")
+    monkeypatch.setenv("HAI_TOKEN_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("HAI_CONTEXT_DB", str(tmp_path / "transcripts.sqlite3"))
+    monkeypatch.setattr(git_sync, "GUEST_QUEUE_URL",
+                        f"http://127.0.0.1:{server.server_port}/v1/guests/queue")
+    monkeypatch.setattr(git_sync, "guest_chatting", REAL_GUEST_CHATTING)
+    served["db"] = tmp_path / "transcripts.sqlite3"
+    yield served
+    server.shutdown()
+
+
+REAL_GUEST_CHATTING = git_sync.guest_chatting
+
+
+def _usage_row(path, age: timedelta) -> None:
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE IF NOT EXISTS guest_usage (day TEXT, at TEXT, login TEXT,"
+               " model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER)")
+    at = datetime.now(UTC) - age
+    db.execute("INSERT INTO guest_usage VALUES (?, ?, 'g', 'm', 1, 1)",
+               (at.date().isoformat(), at.isoformat()))
+    db.commit()
+    db.close()
+
+
+def test_guest_chatting_reads_the_queue_with_the_surface_token(door):
+    assert git_sync.guest_chatting() is False
+    assert door["auth"] == ["Bearer surface-secret"]
+
+
+@pytest.mark.parametrize("lane", [{"running": "g"}, {"waiting": ["g"]}])
+def test_guest_chatting_sees_a_chat_queued_or_running_on_any_model(door, lane):
+    door["lanes"]["boxes"] = {"tiiny": {"owner_requests": 0, "running": None, "waiting": [],
+                                        **lane}}
+    assert git_sync.guest_chatting() is True
+
+
+def test_guest_chatting_ignores_the_owners_own_requests(door):
+    door["lanes"]["card"]["owner_requests"] = 2
+    assert git_sync.guest_chatting() is False
+
+
+@pytest.mark.parametrize(("age", "expected"), [(timedelta(minutes=2), True),
+                                                (timedelta(minutes=6), False)])
+def test_guest_chatting_reads_the_newest_usage_row_when_the_queue_is_empty(door, age, expected):
+    _usage_row(door["db"], timedelta(days=1))  # the newest row decides, not an old one
+    _usage_row(door["db"], age)
+    assert git_sync.guest_chatting() is expected
+
+
+def test_guest_chatting_is_false_with_hai_context_down_and_no_database(door, monkeypatch):
+    monkeypatch.setattr(git_sync, "GUEST_QUEUE_URL", "http://127.0.0.1:9/v1/guests/queue")
+    assert git_sync.guest_chatting() is False
+
+
+def test_guest_chatting_falls_back_to_the_database_when_the_queue_is_down(door, monkeypatch):
+    monkeypatch.setattr(git_sync, "GUEST_QUEUE_URL", "http://127.0.0.1:9/v1/guests/queue")
+    _usage_row(door["db"], timedelta(minutes=1))
+    assert git_sync.guest_chatting() is True

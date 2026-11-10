@@ -33,6 +33,7 @@ Five things can hold a restart back:
 - A changed `uv.lock` first runs `uv sync --locked --inexact` in that checkout. If the sync fails, the unit stays on its old code, which is still consistent, and a notice goes out.
 - The engine's compiled Rust extension is rebuilt (`maturin develop --uv --release`) whenever `EvolveJarvis/.venv/.hai-rust-build` does not name the checked-out `rust/` tree, so a box catches up even when the Rust change arrived before this check existed. A failed build blocks the restart the same way.
 - When a coding run (`omp` or `claude`) is live inside the unit's cgroup, the restart waits for a later tick, because restarting would kill that run.
+- hai-context also waits while a guest is chatting: a chat queued or running on `/v1/guests/queue` (the surface token), or a `guest_usage` row under 5 minutes old in the transcripts database (opened read-only). A stop would otherwise cancel a guest's answer in flight. A queue that cannot be read does not defer.
 - When a process in the unit has a playback stream that is not paused, the restart waits for a later tick. The avatar window (`hai-window`) plays the music and the voice itself, so restarting it would cut them off mid-track.
 
 A new unit, or a new path an existing unit runs, needs a line in `RUNS`.

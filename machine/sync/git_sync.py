@@ -52,10 +52,13 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
 import tomllib
+import urllib.request
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 #: The composition root, then every sidecar checkout inside it. Discovered
@@ -242,6 +245,10 @@ RUST_STAMP = ".venv/.hai-rust-build"
 #: a coding run the gateway's `code` tool started. The restart waits a tick.
 BUSY_PROGRAMS = ("omp", "claude")
 
+#: How long after a guest's last answer hai-context counts as in use (`guest_chatting`).
+GUEST_QUIET = timedelta(minutes=5)
+GUEST_QUEUE_URL = "http://127.0.0.1:18701/v1/guests/queue"
+
 
 def systemctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["systemctl", "--user", *args],
@@ -310,6 +317,36 @@ def unit_sounding(unit: str) -> bool:
     pids = set(unit_pids(unit))
     return any(not s.get("corked") and s.get("properties", {}).get("application.process.id") in pids
                for s in sink_inputs())
+
+
+def guest_chatting() -> bool:
+    """Whether a guest is chatting through hai-context's door: a chat queued or running on any
+    model (the owner-only `/v1/guests/queue`), or a `guest_usage` row under `GUEST_QUIET` old
+    (read-only; a chat that just ended, or one on a path the queue does not show). A queue that
+    cannot be read (hai-context down) does not count: the unit is not serving anyone then."""
+    token_dir = Path(os.environ.get("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
+    try:
+        request = urllib.request.Request(
+            GUEST_QUEUE_URL,
+            headers={"Authorization": f"Bearer {(token_dir / 'surface').read_text().strip()}"})
+        with urllib.request.urlopen(request, timeout=5) as answer:
+            lanes = json.load(answer)
+        queue = [lanes["card"], *lanes["boxes"].values()]
+        if any(lane.get("running") or lane.get("waiting") for lane in queue):
+            return True
+    except (OSError, ValueError, KeyError, AttributeError):  # urllib errors are OSErrors
+        pass
+    path = Path(os.environ.get("HAI_CONTEXT_DB",
+                               "~/.local/share/hai/context/transcripts.sqlite3")).expanduser()
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        try:
+            (last,) = db.execute("SELECT max(at) FROM guest_usage").fetchone()
+        finally:
+            db.close()
+        return last is not None and datetime.now(UTC) - datetime.fromisoformat(last) < GUEST_QUIET
+    except (sqlite3.Error, ValueError):
+        return False
 
 
 def changed_since(repo: Path, when: int, prefixes: list[str]) -> list[str]:
@@ -528,6 +565,9 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             continue
         if unit_sounding(unit):
             reports.append(f"{unit}: {what} changed, restart deferred — sound is playing")
+            continue
+        if unit == "hai-context" and guest_chatting():
+            reports.append(f"{unit}: {what} changed, restart deferred — a guest is chatting")
             continue
         for name, paths in by_repo.items():
             if name in synced:
