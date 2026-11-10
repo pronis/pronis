@@ -157,6 +157,23 @@ def test_a_prompt_from_a_cockpit_tab_names_it(token_file: Path) -> None:
     assert engine.hits[0][2]["terminal"] == "hai-claude-2"
 
 
+def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path) -> None:
+    """The card would otherwise show `matrix_send.py <room> <file>`: a path, not the message."""
+    note = tmp_path / "msg.txt"
+    note.write_text("Hello Nelson, here is the guide.\n")
+    send = {**PROMPT, "cwd": str(tmp_path), "tool_input": {
+        "command": f"python scripts/matrix_send.py '!room:hai' {note.name} guide.html"}}
+    # HOME has no Matrix token, so the room name stays unresolved and nothing live is asked.
+    _, engine = run([{"status": "approved"}], token_file, prompt=send,
+                    tmux={"HOME": str(tmp_path)})
+    said = engine.hits[0][2]["preview"]
+    assert "!room:hai" in said and "Hello Nelson, here is the guide." in said
+    assert "guide.html" in said
+
+    _, plain = run([{"status": "approved"}], token_file)
+    assert "preview" not in plain.hits[0][2]
+
+
 def test_a_denial_tells_claude_the_owners_message(token_file: Path) -> None:
     row = {"status": "denied", "payload": {"message": "use mkdir instead"}}
     output, _ = run([row], token_file)

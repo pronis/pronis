@@ -42,6 +42,7 @@ Environment:
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -84,6 +85,10 @@ STATE_DIR = Path(
 #: Notification hook (`~/.claude/hooks/notify.sh`) reads it to drop Claude Code's
 #: generic "Claude needs your permission" popup for that same dialog.
 ANNOUNCED_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "claude-notified"
+#: The owner's chat-send gate (a PreToolUse hook in hai-memoryfield): its `describe`
+#: turns a send command into who gets what, which the card shows instead of a file path.
+SEND_GATE = Path(os.environ.get("HAI_SEND_GATE") or (
+    Path(__file__).resolve().parents[2] / "hai-memoryfield/claude/hooks/matrix-send-gate.py"))
 
 
 def _safe(value: object) -> str:
@@ -152,6 +157,26 @@ def point_at_terminal(event: dict) -> None:
             (ANNOUNCED_DIR / session).touch()
     except OSError:
         pass  # unmarked, the generic popup shows too: one extra notice, nothing lost
+
+
+def preview(event: dict) -> dict:
+    """`{"preview": <who gets what>}` for a Bash call that sends a chat message, else `{}`.
+
+    The card shows the call's arguments, and a send's arguments name a text file:
+    without this the owner would approve a message he cannot read. A gate that is
+    missing or broken previews nothing, and the card falls back to the command."""
+    tool_input = event.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if event.get("tool_name") != "Bash" or not isinstance(command, str):
+        return {}
+    try:
+        spec = importlib.util.spec_from_file_location("matrix_send_gate", SEND_GATE)
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        said = gate.describe(command, event.get("cwd"))
+    except (OSError, ImportError, SyntaxError, AttributeError):
+        return {}
+    return {"preview": said} if isinstance(said, str) and said else {}
 
 
 def cockpit_tab() -> dict:
@@ -237,7 +262,7 @@ def main() -> int:
     try:
         parked = call("POST", "/v1/approvals", token,
                       {"tool": event["tool_name"], "input": event.get("tool_input") or {},
-                       **cockpit_tab()})
+                       **cockpit_tab(), **preview(event)})
         action_id = str(parked["action_id"])
     except (OSError, ValueError, KeyError, urllib.error.URLError):
         return 0
