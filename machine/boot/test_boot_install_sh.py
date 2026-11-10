@@ -6,6 +6,7 @@ user manager.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -178,5 +179,8 @@ def test_the_whisper_chain_is_socket_then_proxy_then_a_stop_when_unneeded_worker
     assert "StopWhenUnneeded=yes" in worker and "Type=exec" in worker
     assert "hai-voice/.venv/bin/hai-whisper serve-transcribe" in worker
     assert "wait-healthy.sh http://127.0.0.1:18715/health" in worker
-    # The worker's own idle exit must match the proxy's, or the chain stops unevenly.
-    assert "HAI_WHISPER_IDLE_S=300" in worker
+    # The proxy idles out first and takes the worker with it; a worker gone first would strand
+    # a live proxy with no backend.
+    proxy_idle = int(re.search(r"--exit-idle-time=(\d+)", proxy)[1])
+    worker_idle = int(re.search(r"HAI_WHISPER_IDLE_S=(\d+)", worker)[1])
+    assert worker_idle > proxy_idle
