@@ -21,6 +21,11 @@ value = "3600"
 # same shape of cheap local read (upower/loginctl) and run beside change_gate,
 # before the AFK round trip.
 change_gate = "hai-senses:adapters/dream_gate.sh"
+# The senses queue moves only while the owner works, so on it alone the coding
+# sessions waiting to be harvested sat through his absences (19 through an hour
+# away, 2026-11-10). With this on, a finished session past the harvest's
+# watermark also counts as a change.
+change_on_sessions = true
 battery_gate = "upower"
 signed_in_gate = "loginctl"
 afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"

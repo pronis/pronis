@@ -334,6 +334,30 @@ def change_gate_from_spec(spec: str, repos_base: Path) -> Callable[[], bool]:
     return gate
 
 
+def sessions_waiting_gate(
+    state_path: Path, *, max_sessions: int, roots: Sequence[Path] | None = None
+) -> Callable[[], bool]:
+    """Yes while a finished coding session waits past the harvest's watermark in
+    `state_path`. A state file that cannot be read answers no, as any gate that
+    cannot answer does; the tick reading it fails loudly on its own."""
+
+    def gate() -> bool:
+        if max_sessions < 1:
+            return False
+        import dream_ports  # imported where called: it is a sibling this module's callers load
+
+        try:
+            since = state_from_json(state_path.read_text()).harvested_through if state_path.exists() else None
+        except (OSError, ValueError):
+            return False
+        now = datetime.now(UTC)
+        since = since or (now - timedelta(days=1)).timestamp()
+        found = dream_ports.finished_sessions(roots or dream_ports.SESSION_ROOTS, since, now.timestamp())
+        return bool(found)
+
+    return gate
+
+
 def afk_gate_from_spec(spec: str, repos_base: Path, minutes: float) -> Callable[[], bool | None]:
     """`afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"`.
 
@@ -424,7 +448,9 @@ class GateAdapters:
     max_coding_sessions: int | None = None
 
 
-def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapters:
+def load_gate_adapters(
+    dream_toml_path: Path, *, repos_base: Path, state_path: Path | None = None
+) -> GateAdapters:
     """Read `[operator.gates]` and build the real callables it names.
 
     A missing key or a spec this module doesn't recognise raises
@@ -459,8 +485,23 @@ def load_gate_adapters(dream_toml_path: Path, *, repos_base: Path) -> GateAdapte
         raise GateConfigError(f"unrecognised battery gate spec {battery_spec!r}")
     if signed_in_spec != "loginctl":
         raise GateConfigError(f"unrecognised signed-in gate spec {signed_in_spec!r}")
+    queue = change_gate_from_spec(change_spec, repos_base)
+    change = queue
+    if gates.get("change_on_sessions") is True:
+        waiting = sessions_waiting_gate(
+            state_path or DEFAULT_REVIEW_DIR.with_name("dream-state.json"),
+            max_sessions=int(raw["operator"].get("harvest", {}).get("max_sessions", TickConfig.harvest_max_sessions)),
+        )
+
+        # The queue first: its yes stamps its marker, so a change it saw is spent here
+        # rather than waking one more tick after the backlog is drained.
+        def queue_or_waiting() -> bool:
+            return queue() or waiting()
+
+        change = queue_or_waiting
+
     return GateAdapters(
-        change=change_gate_from_spec(change_spec, repos_base),
+        change=change,
         afk=afk_gate_from_spec(afk_spec, repos_base, afk_minutes),
         battery=upower_battery_gate(),
         signed_in=loginctl_signed_in_gate(),
@@ -1218,7 +1259,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         raw = load_dream(args.dream_toml)
         gate_cfg = raw["operator"]["gates"]
-        adapters = load_gate_adapters(args.dream_toml, repos_base=args.repos_base)
+        adapters = load_gate_adapters(args.dream_toml, repos_base=args.repos_base, state_path=state_path)
         dial = Dial(gate_cfg["dial"])
         config = TickConfig.from_dial(
             dial,

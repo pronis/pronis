@@ -45,7 +45,7 @@ Before any step runs, every gate must say yes. They are asked cheapest first, an
 
 | Gate (chip) | Asks | A no means |
 | --- | --- | --- |
-| `change` | has anything changed since the last tick? | nothing new to dream about |
+| `change` | has anything changed since the last tick, or does a finished coding session wait to be read by the harvest? | nothing new to dream about |
 | `battery` | is the machine on mains power? | it is on battery, or the battery state is unknown |
 | `signed-in` | is a session logged in? | nobody is signed in, or it cannot tell |
 | `afk` | has the owner been idle for at least 10 minutes (ActivityWatch)? | he is at the machine, or ActivityWatch cannot answer |

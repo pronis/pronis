@@ -1226,3 +1226,56 @@ def test_a_tick_stopped_before_reflection_leaves_its_window_for_the_next(tmp_pat
     # A tick that gets past reflection moves it on.
     run_tick(make_config(tmp_path), make_ports(tmp_path), state)
     assert state.last_tick_at == NOW
+
+
+def _waiting_session(root: Path, mtime: float) -> Path:
+    path = root / "project" / "s.jsonl"  # finished_sessions reads <root>/<project>/<id>.jsonl
+    path.parent.mkdir(parents=True)
+    path.write_text("{}\n")
+    import os
+
+    os.utime(path, (mtime, mtime))
+    return path
+
+
+def test_a_session_past_the_watermark_counts_as_a_change(tmp_path):
+    """The senses queue moves only while the owner works, so a harvest backlog
+    waited for his next absence (19 sessions through an hour away, 2026-11-10)."""
+    roots = [tmp_path / "sessions"]
+    roots[0].mkdir()
+    state = tmp_path / "dream-state.json"
+    now = datetime.now(UTC).timestamp()
+    _waiting_session(roots[0], now - 3600)  # quiet past the settle time
+    state.write_text(json.dumps({"harvested_through": now - 7200}))
+    assert dream_tick.sessions_waiting_gate(state, max_sessions=3, roots=roots)() is True
+    state.write_text(json.dumps({"harvested_through": now - 1800}))  # already read
+    assert dream_tick.sessions_waiting_gate(state, max_sessions=3, roots=roots)() is False
+    state.write_text(json.dumps({"harvested_through": now - 7200}))
+    assert dream_tick.sessions_waiting_gate(state, max_sessions=0, roots=roots)() is False  # harvest off
+    state.write_text("{not json")
+    assert dream_tick.sessions_waiting_gate(state, max_sessions=3, roots=roots)() is False  # cannot answer
+
+
+def test_change_on_sessions_wakes_the_tick_only_when_the_dream_toml_asks(tmp_path, monkeypatch):
+    repo = tmp_path / "fakerepo" / "adapters"
+    repo.mkdir(parents=True)
+    (repo / "change_gate.sh").write_text('#!/bin/sh\necho \'{"wakeAgent": false}\'\n')
+    (repo / "change_gate.sh").chmod(0o755)
+    monkeypatch.setattr(dream_tick, "sessions_waiting_gate", lambda *a, **k: lambda: True)
+    base = (
+        "[operator.gates]\n"
+        'change_gate = "fakerepo:adapters/change_gate.sh"\n'
+        'battery_gate = "upower"\nsigned_in_gate = "loginctl"\n'
+        'afk_gate = "fakerepo:adapters.dream_gate.away_for_at_least"\n'
+        'dial = "assistant"\n'
+    )
+    toml = tmp_path / "dream.toml"
+    toml.write_text(base)
+    assert dream_tick.load_gate_adapters(toml, repos_base=tmp_path).change() is False
+    toml.write_text(base + "change_on_sessions = true\n")
+    assert dream_tick.load_gate_adapters(toml, repos_base=tmp_path).change() is True
+
+
+def test_the_shipped_dream_toml_wakes_the_tick_on_waiting_sessions():
+    raw = tomllib.loads(Path(__file__).with_name("dream.toml").read_text())
+    assert raw["operator"]["gates"]["change_on_sessions"] is True
