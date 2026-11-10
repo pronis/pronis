@@ -181,6 +181,12 @@ if [ -n "$MISSING" ]; then
 else
   note "window   xvfb-run, xdotool, a window manager — the window checks can run"
 fi
+# The cockpit's "Turn on at" writes the RTC alarm just before powering off; the kernel makes
+# the file root-only, and there is no sudo here, so this only warns. Setting the time is the owner's.
+if [ ! -w /sys/class/rtc/rtc0/wakealarm ]; then
+  note "WARNING: the scheduled turn-on cannot be set; once, as root:"
+  note "  sudo install -m644 $ROOT/machine/install/90-hai-wakealarm.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=rtc"
+fi
 # A sandbox with internet (the scout's install step, the bench candidates) runs
 # in pasta's network namespace so the host's loopback services are out of its
 # reach; without pasta machine/bench/sandbox.py refuses to start one.

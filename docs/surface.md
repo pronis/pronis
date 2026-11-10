@@ -76,3 +76,12 @@ Reading is done in one overlay, the reader (`reader.js`), for past coding sessio
 ## Decisions
 
 The contract is Spec 1 (`machine/SPEC1-OPEN-ITEMS.md`). The surface's own design calls are in `hai-surface/cockpit/PAGE_FORMAT.md`, `hai-surface/avatar/BODY-PLAN.md` and `hai-surface/BATCH.md`; the composition's are in `DECISIONS.md` (for example D.65 for the local model unit, D.81 for the Messages view).
+
+## Shutting down and turning on by the clock
+
+The power button in the cockpit's header has two daily times, shown when you hover or focus it.
+
+- **Shut down at** is 20:00 until you change it; empty turns it off. When the time passes, the gateway arms the same watch as "Shut down after last activity": an agent that is working, waiting on you or running background work holds the shutdown, and the box powers off once every terminal has been quiet for the idle minutes. A box switched on after that time stays up for the evening, and the time fires once a day.
+- **Turn on at** is empty until you set it. The box is woken by the clock's RTC alarm, which the gateway writes just before the shutdown and which only root may write by default. The field says so while the one-time setup is missing; `machine/install/install.sh` prints the exact command.
+
+Both times are kept per machine in `~/.config/hai/shutdown.json`. Every automatic shutdown, idle or scheduled, first powers off an inference box plugged in by USB (the Tiiny) and waits for it to go down, then powers off the machine. On a machine with the `poweroff-whatsapp-family` unit, both also send its one message, only when the charger is plugged in and no battery is discharging; a manual or battery poweroff sends nothing.
