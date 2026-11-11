@@ -27,6 +27,8 @@ def test_the_gateway_creates_a_store_the_dream_may_wrap(tmp_path):
     binary = shutil.which("anneal-memory")
     if binary is None:
         pytest.skip("anneal-memory is not installed")
+    if subprocess.run([binary, "baton", "--help"], capture_output=True).returncode:
+        pytest.skip("anneal-memory before 1.0 has no baton: any session may wrap its store")
     (tmp_path / ".local" / "bin").mkdir(parents=True)
     (tmp_path / ".local" / "bin" / "anneal-memory").symlink_to(binary)
     command = _store_init_line().replace("%h", str(tmp_path))
