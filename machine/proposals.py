@@ -2,13 +2,13 @@
 
 A proposal is one JSON file in ``.hai-shared/proposals/``. It is one of two kinds:
 
-- **applied**: already live (a drafted skill, a learned memoryfield page).
+- **applied**: already live (a learned memoryfield page). *Keep* closes it as it is;
   *Cancel* puts back what was there before.
 - **pending**: not live (a repository page, any ``code/`` page, a coding-lane
   branch). *Approve* brings it in; *reject* drops it.
 
-A closed proposal keeps its file with its final state (``cancelled``, ``approved``
-or ``rejected``), so the review can show what was decided and nothing is lost.
+A closed proposal keeps its file with its final state (``kept``, ``cancelled``,
+``approved`` or ``rejected``), so the review can show what was decided and nothing is lost.
 
 What a change is, by ``change["type"]``:
 
@@ -27,7 +27,7 @@ What a change is, by ``change["type"]``:
 box may.
 
 The surface reads and acts on proposals by running this file as a command
-(``list``, ``show``, ``approve``, ``cancel``, ``reject``); it prints one JSON object.
+(``list``, ``show``, ``approve``, ``keep``, ``keep-applied``, ``cancel``, ``reject``); it prints one JSON object.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APPLIED, PENDING = "applied", "pending"
-APPROVED, REJECTED, CANCELLED = "approved", "rejected", "cancelled"
+APPROVED, REJECTED, CANCELLED, KEPT = "approved", "rejected", "cancelled", "kept"
 OPEN = (APPLIED, PENDING)
 KINDS = ("skill", "page", "repo", "code")
 #: A diff past this is cut, with a line saying so: the review shows it, nobody reads more.
@@ -240,6 +240,19 @@ def approve(proposal_id: str) -> dict:
     return _close(record, APPROVED)
 
 
+def keep(proposal_id: str) -> dict:
+    """Close an applied change as it stands. Nothing is written, so any box may keep it."""
+    record = load(proposal_id)
+    if record["state"] != APPLIED:
+        raise ValueError(f"{proposal_id} is {record['state']}, and only an applied proposal is kept")
+    return _close(record, KEPT)
+
+
+def keep_applied() -> list[dict]:
+    """Keep every applied change at once: the review's way to clear what it has read."""
+    return [_close(r, KEPT) for r in listing() if r["state"] == APPLIED]
+
+
 def cancel(proposal_id: str) -> dict:
     record = load(proposal_id)
     if record["state"] != APPLIED:
@@ -266,14 +279,18 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     shown = sub.add_parser("list", help="open proposals, oldest first")
     shown.add_argument("--all", action="store_true", help="closed ones too")
-    for name in ("show", "approve", "cancel", "reject"):
+    for name in ("show", "approve", "keep", "cancel", "reject"):
         sub.add_parser(name).add_argument("id")
+    sub.add_parser("keep-applied", help="keep every applied proposal")
     args = parser.parse_args(argv)
     try:
         if args.command == "list":
             out: dict = {"host": socket.gethostname(), "proposals": listing(every=args.all)}
+        elif args.command == "keep-applied":
+            out = {"kept": [r["id"] for r in keep_applied()]}
         else:
-            action = {"show": load, "approve": approve, "cancel": cancel, "reject": reject}[args.command]
+            action = {"show": load, "approve": approve, "keep": keep, "cancel": cancel,
+                      "reject": reject}[args.command]
             out = {"proposal": action(args.id)}
     except (OSError, ValueError, RuntimeError, PermissionError, json.JSONDecodeError) as exc:
         print(json.dumps({"error": str(exc)}))

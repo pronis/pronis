@@ -176,3 +176,25 @@ def test_the_command_prints_one_json_object(tmp_path, capsys):
     assert len(out["proposals"]) == 1
     assert proposals.main(["approve", "../etc"]) == 1
     assert "error" in json.loads(capsys.readouterr().out)
+
+
+def test_keep_closes_an_applied_change_and_leaves_it_live(tmp_path):
+    skill = tmp_path / "SKILL.md"
+    one = proposals.add("skill", "a", "w", "src", skill_change(skill, None, "new\n"))
+    two = proposals.add("skill", "b", "w", "src", skill_change(tmp_path / "B.md", None, "b\n"))
+    waiting = proposals.add("repo", "r", "w", "src", skill_change(tmp_path / "r.md", None, "r\n"))
+
+    proposals.keep(one["id"])
+
+    assert skill.read_text() == "new\n", "keeping writes nothing"
+    assert proposals.load(one["id"])["state"] == proposals.KEPT
+    with pytest.raises(ValueError):
+        proposals.keep(waiting["id"])  # a pending change is approved or rejected, never kept
+    assert [r["id"] for r in proposals.keep_applied()] == [two["id"]]
+    assert [r["id"] for r in proposals.listing()] == [waiting["id"]]
+
+
+def test_keep_works_from_another_box(tmp_path, monkeypatch):
+    record = proposals.add("skill", "s", "w", "src", skill_change(tmp_path / "f", None, "x"))
+    monkeypatch.setattr(proposals.socket, "gethostname", lambda: "elsewhere")
+    assert proposals.keep(record["id"])["state"] == proposals.KEPT

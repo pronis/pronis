@@ -23,7 +23,7 @@ Every change is a proposal in `.hai-shared/proposals/`, listed in the evening re
 | Change | State when you see it | What the buttons do |
 | --- | --- | --- |
 | A drafted skill | waiting | **Approve** installs it in the agents' library; **Reject** drops it |
-| A memoryfield page an agent wrote | already written | **Cancel** deletes it on every machine |
+| A memoryfield page an agent wrote | already written | **Keep** closes the card; **Cancel** deletes it on every machine |
 | A repository that passed (a `code/github-repo` page) | waiting | **Approve** writes the page; **Reject** drops it |
 | A branch from the coding lane | waiting | **Approve** fast-forwards the base branch; **Reject** leaves the branch alone |
 
@@ -46,7 +46,8 @@ To act on proposals without the cockpit:
 
 ```sh
 EvolveJarvis/.venv/bin/python machine/proposals.py list
-EvolveJarvis/.venv/bin/python machine/proposals.py approve|cancel|reject <id>
+EvolveJarvis/.venv/bin/python machine/proposals.py approve|keep|cancel|reject <id>
+EvolveJarvis/.venv/bin/python machine/proposals.py keep-applied   # every applied one
 ```
 
 ## Limits
