@@ -27,14 +27,14 @@ Already landed (2026-11-11): a launcher whose program is missing is refused with
 - `machine/install/install.sh` omp check: the same directories.
 - Done when: `companions.py` lists omp with the right detect; a tab test finds a program placed in a fake mise shims directory; install tests green.
 
-### 2. The cockpit offers to install omp — written 2026-11-11, uncommitted in hai-surface until its cockpit leg passes
+### 2. The cockpit offers to install omp — done 2026-11-11 (hai-surface `2e40ae4`; its cockpit leg passed with audio output faked, this box's PipeWire being wedged)
 
 - `hai-surface/src/hai_surface/terminals/tmux.py`: the missing-program refusal names the companion that provides it (`omp` for the omp launchers), and the tab's error frame carries it as `install`.
 - `hai-surface/cockpit/terminal.js`: an error frame with `install` shows an "Install omp" button in the tab; a click ticks the companion through the existing `setup.companions` message (keeping the ids already ticked) and the existing flow opens the `companions` tab.
 - `docs/terminal.md` describes the button.
 - Done when: a unit test sees `install: "omp"` on the refusal frame; a cockpit check clicks the button and sees `setup.companions` sent with omp added; the gate passes.
 
-### 3. The root link, everywhere (lands before chunk 4)
+### 3. The root link, everywhere — done 2026-11-11 (hai-os `3ab8290`; the link exists on this box, made by the unit's `ExecStartPre`)
 
 - `machine/install/install.sh` and `machine/sync/git_sync.py` (at the start of `main`) create or repoint `~/.local/share/hai/root` to their own checkout, atomically (temp link, then rename).
 - `machine/boot/units/hai-git-sync.service`: `ExecStartPre` creates the link from the unit file's own resolved path, so a box whose git_sync is stuck on old code still gets it.
@@ -42,6 +42,8 @@ Already landed (2026-11-11): a launcher whose program is missing is refused with
 - Done when: a test runs `git_sync.ensure_root_link` against a temp home and sees the link point at the root, also over a stale one; the link exists on this box; the gate passes.
 
 ### 4. Every tracked path names the link (after chunk 3 is on the owner's boxes)
+
+- Before starting: `ls -l ~/.local/share/hai/root` on each of the owner's boxes shows the link to its checkout. In the sweep, the git-sync unit's `WorkingDirectory` stays `%h`, so its `ExecStartPre` still runs on a box without the link.
 
 - Sweep `%h/Documents/GitHub/hai-os`, `${HOME}/Documents/GitHub/hai-os` and `~/Documents/GitHub/hai-os` to the link in units, `.mcp.json`, `terminals.toml`, hai-surface config defaults, scripts, tests and docs. Paths to other repositories (`llama.cpp`, `nexus`) are not part of it.
 - git_sync heals a box that pulled 3 and 4 in one pass: after creating a missing link it reloads systemd and starts the `hai-*` units that failed.
