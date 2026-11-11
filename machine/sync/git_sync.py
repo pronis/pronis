@@ -84,7 +84,7 @@ def ensure_root_link(root: Path = ROOT) -> str | None:
     """Point the root link at `root`; a report line when it changed.
 
     Run at the start of every pass, before any unit restarts, so a box has the
-    link before a pull lands units that name it (docs/plans/2026-11-11-root-link-and-omp-install.md).
+    link before a pull lands units that name it (DECISIONS D.122).
     Swapped in by rename, so a unit starting meanwhile never sees it missing."""
     link = root_link()
     target = str(root.resolve())

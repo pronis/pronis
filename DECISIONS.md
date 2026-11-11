@@ -2161,3 +2161,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** Telling background from interactive by principal: the `surface` token carries both the cockpit's and the jobs' calls. Cutting a running background answer when the owner asks: the job would fail mid-run.
 
 **Who:** the owner, 2026-11-11 ("let's make a priority, the background jobs should yield yes", then "also yield to guests and other ppl's request for now but make that a setting of how much it yields").
+
+## D.122 — HAI OS runs from any checkout, through one link at `~/.local/share/hai/root`
+
+**Decision.** Every unit, `.mcp.json`, the Claude hook settings, `terminals.toml`, the job manifest and the docs name `~/.local/share/hai/root`, a symlink to the checkout wherever it is. Three things make it, each by an atomic rename: every `git_sync` pass, the git-sync unit's `ExecStartPre` (from its own unit file's resolved path), and `machine/boot/install.sh`. Unit files stay symlinks into the checkout. Tab cwds, job repos and installer roots are resolved to the physical path. The git-sync unit keeps `WorkingDirectory=%h`, so it starts on a box without the link and makes it. Each pass starts again a failed `hai-*` unit that failed before the link was made (oneshots excepted), which heals a box that pulled the link and the units in one pass.
+
+**Why.** A second box (hai-vm) could not run from another location, and the owner asked for HAI OS not to be tied to `~/Documents/GitHub/hai-os`; a box that missed a change must heal by the next sync tick or an install rerun, never by hand.
+
+**Tradeoff.** The link arrived a few hours before the paths that use it (hai-os `3ab8290`, then `0048ab3`), and a box offline across both still has its units restarted onto a missing path once, until the next tick. A failed unit that failed for an unrelated reason before the link existed gets one extra start. The heal reads unix timestamps, which need systemd 251; an older box heals by an install rerun. A box that only runs `git pull`, with no timer, also needs the install rerun.
+
+**Rejected.** Rendering units from templates: they become copies git_sync must re-render. A link at the old `~/Documents/GitHub/hai-os` place: it keeps the old path as the one everything names. Healing only when git_sync itself made the link: the unit's `ExecStartPre` makes it first, so it would never fire. Reading the failed unit's `ExecMainStatus` (200/203): a pre or post step failing on the missing path leaves none.
+
+**Who:** the owner, 2026-11-11 ("make hai os not hardcoded to be in doc/github", "One stable link", "we can't break things for anyone without it being fixed by a simple install rerun").
