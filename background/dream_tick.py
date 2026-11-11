@@ -173,6 +173,10 @@ class TickState:
     #: The last-written time of the newest session harvest has read, so a
     #: session is read once and a backlog drains across ticks.
     harvested_through: float | None = None
+    #: How many characters of each session's conversation harvest has read, so
+    #: a session resumed after it was read is read from there on.
+    # shortcut: never pruned (one short entry per session); prune by file age if it grows past use.
+    harvested_chars: dict[str, int] = field(default_factory=dict)
 
     @property
     def approval_rate(self) -> float | None:
@@ -803,8 +807,9 @@ class DreamPorts:
     decisions_since_last_tick: Callable[[], Sequence[bool]] = tuple
     #: Repo-touching work this tick wants queued: (repo, title, instruction).
     repo_work: Callable[[], Sequence[tuple[str, str, str]]] = tuple
-    #: Sessions read since a timestamp: (source, last written, candidate pages or "").
-    harvest: Callable[[float], Sequence[tuple[str, float, str]]] = lambda since: ()
+    #: Sessions read since a timestamp, past what `read_to` says was read (updated
+    #: in place): (source, last written, candidate pages or "").
+    harvest: Callable[[float, dict[str, int]], Sequence[tuple[str, float, str]]] = lambda since, read_to: ()
     now: Callable[[], datetime] = _utcnow
     #: upower, faked in tests. True = on AC (or no battery); see check_gates.
     battery_gate: Callable[[], bool | None] = _default_true
@@ -1005,7 +1010,8 @@ def _harvest_step(
     """
     ledger.check("harvest")
     since = state.harvested_through or (now - timedelta(days=1)).timestamp()
-    for source, written_at, pages in ports.harvest(since):
+    read_before = dict(state.harvested_chars)
+    for source, written_at, pages in ports.harvest(since, state.harvested_chars):
         state.harvested_through = max(written_at, state.harvested_through or 0.0)
         if not pages:
             continue
@@ -1019,7 +1025,8 @@ def _harvest_step(
         result.page_candidates.append(
             ports.review.write(
                 "pages",
-                f"{Path(source).stem}.md",
+                # A resumed session's new part gets its own file: the first one may still await review.
+                f"{Path(source).stem}+{read_before[source]}.md" if read_before.get(source) else f"{Path(source).stem}.md",
                 header + pages + "\n",
                 note=f"page candidates from {Path(source).name} — staged, not written",
             )
@@ -1156,6 +1163,7 @@ def state_to_json(state: TickState) -> str:
                 [text, when.isoformat()] for text, when in state.graduated_principles
             ],
             "harvested_through": state.harvested_through,
+            "harvested_chars": state.harvested_chars,
         },
         indent=2,
     )
@@ -1192,6 +1200,7 @@ def state_from_json(text: str) -> TickState:
         approvals_seen=raw.get("approvals_seen", 0),
         approvals_approved=raw.get("approvals_approved", 0),
         harvested_through=raw.get("harvested_through"),
+        harvested_chars=dict(raw.get("harvested_chars", {})),
     )
 
 
