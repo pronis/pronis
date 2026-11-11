@@ -521,3 +521,11 @@ The owner wants a friend's research to use his model but the friend's IP (2026-1
 - Options to weigh before building (suggested by Claude): (a) run hai-research's method inside the desktop app's engine, its searches through the app's own `web_search` backend and page reads on the laptop, its model calls through the door; one method, not a second one, as D.107 required; (b) have the app's Deep Research drive its existing `web_search` and page reading tools in an agent loop, simpler but a second research mechanism beside hai-research, which D.107 rejected.
 - Either way: the app stops setting `[deep_research] tool` (with a one-time migration for installed configs, like `guest_v109_config`), drops `research` from `GUEST_TOOLS`, and D.107 gets a superseding entry. The door keeps the tool for the phone app.
 - Done when a desktop-shaped engine on this box (the W3 simulation) answers a Deep Research question whose searches leave from the engine's own process (no `/mcp` research call in the door log) and whose model calls show in `guest_usage` as the guest.
+
+### Errors logged automatically (written 2026-11-11 by Claude, owner asked, parked for later)
+
+The owner wants every error logged automatically (2026-11-11: "any error we're gonna have to log automatically"), after a lent research run failed on an empty presenter reply that nobody could read back (hai-research b61e75f now asks twice).
+
+- Today: the door's journal keeps the error line (`lent research failed: <reason>`), never the failing reply, and the door stores no guest model call in `exchanges`; a shared review (1.0.11+) keeps only the question and the final answer.
+- To weigh before building (suggested by Claude): an error row per failure (what failed, the error, the model, the hour) for every caller; the failing model reply only for a friend who agreed to share reviews, since `docs/sharing.md` promises no copy of a conversation otherwise; one store and one reader for the owner, not a log per component. The change to what a friend agrees to share is the owner's to word.
+- Done when a forced failure (a fake model answering the presenter with an empty reply) leaves a row the owner can read, and a guest who declined sharing leaves no words of theirs in it.
