@@ -21,6 +21,11 @@ Asked by the owner on 2026-11-11. Two requests for the HAI OS guest app (phone a
 - Chunk 4 done in code: EvolveJarvis `672970da` (tool via `[speech] api_base`, PNG saved under the engine's `images/`, `GET /v1/images/<32hex>.png`, `GeneratedImage` blob fetch), hai-context `b3ebea3` (TOOLS), hai-os `6580a9d` (eval pin). Unverified live: the phone `/agent/` image fetch, and whether `sink_policy_asks` prompts before each image.
 - 1.0.15 building (background); hai-context restart waits for 5 idle minutes, then a live guest check (images off: the tool must answer "the owner does not lend images").
 
+## State on 2026-11-11 16:00
+
+- Live guest check passed after the hai-context restart (15:51): as test-harness through `/agent/`, "draw a small red bicycle" made the guest engine call `image_generate` with no approval prompt; the door answered "the owner does not lend images" in 36 ms (guest images off) and the model told the user the service is unavailable.
+- 1.0.15 not published: Linux and Android built, Windows failed in `tsc` on a peer session's uncommitted picture-analysis work in the same checkout (`attachments.ts` `shrink`). The app bundles the working tree, so the Linux and Android builds may carry that unfinished work too and are discarded. Next: once that peer commits with `tsc` clean, rebuild from a clean tree, verify signatures, publish. 1.0.13 and 1.0.14 stay in the updates folder.
+
 ## Chunk 1: real model names in the app
 
 Why: the phone's picker showed the id `local`, a chat answered by the laptop card showed `local` in its footer, and a Deep Research answer was labelled "Deep Research" with no model.
