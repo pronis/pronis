@@ -15,6 +15,12 @@ Asked by the owner on 2026-11-11. Two requests for the HAI OS guest app (phone a
 - Chunk 2 done: contract on the memoryfield page "Tiiny image generation and throughput". `POST /v1/image/generate` (Host `p8800.api.tiiny`) returns raw PNG; 512x512 9.4 s, 1024x1024 52.5 s; the box runs one request at a time (chat about 25 tokens/s total at any concurrency) and an image blocks every chat until done. Z-Image stopped again afterwards; Qwen3.6 and ASR running and answering.
 - Chunk 3 follows from that: the door route goes through the same gate queue as chat, defaults to 512x512, caps the size, launches Z-Image on demand (about 30 s) and returns the PNG as a data URL or door file.
 
+## State on 2026-11-11 15:50
+
+- Chunk 3 done and live: hai-context `b6b8843` (door `POST /v1/images/generations`, gate held, guests behind `images`, off by default), hai-os `dd70ff0`. A real 512x512 image through `BoxLane.image` in 19.9 s cold; Z-Image stopped again after.
+- Chunk 4 done in code: EvolveJarvis `672970da` (tool via `[speech] api_base`, PNG saved under the engine's `images/`, `GET /v1/images/<32hex>.png`, `GeneratedImage` blob fetch), hai-context `b3ebea3` (TOOLS), hai-os `6580a9d` (eval pin). Unverified live: the phone `/agent/` image fetch, and whether `sink_policy_asks` prompts before each image.
+- 1.0.15 building (background); hai-context restart waits for 5 idle minutes, then a live guest check (images off: the tool must answer "the owner does not lend images").
+
 ## Chunk 1: real model names in the app
 
 Why: the phone's picker showed the id `local`, a chat answered by the laptop card showed `local` in its footer, and a Deep Research answer was labelled "Deep Research" with no model.
