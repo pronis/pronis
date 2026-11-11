@@ -22,21 +22,29 @@ What a change is, by ``change["type"]``:
   branch in that checkout, and refuses when that is not a fast-forward. Rejecting leaves
   the branch where it is, so nothing the lane produced is deleted on a click.
 
+A pending skill may also be *approved and shared*: installed here like any approve,
+and copied into the ``hai-learned`` package of the ``hai-kit`` marketplace
+(``hai-memoryfield/plugins/``), committed there, so git_sync publishes it to every
+box and to anyone who installs ``hai-learned@hai-kit``.
+
 ``files`` and ``branch`` changes name paths on the box that made them: only that box
 (``host``) may act on them. A ``page`` change crosses boxes with the memoryfield, so any
 box may.
 
 The surface reads and acts on proposals by running this file as a command
-(``list``, ``show``, ``approve``, ``keep``, ``keep-applied``, ``cancel``, ``reject``); it prints one JSON object.
+(``list``, ``show``, ``approve``, ``approve-share``, ``keep``, ``keep-applied``, ``cancel``,
+``reject``); it prints one JSON object.
 """
 
 from __future__ import annotations
 
 import argparse
 import difflib
+import getpass
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -48,12 +56,20 @@ APPLIED, PENDING = "applied", "pending"
 APPROVED, REJECTED, CANCELLED, KEPT = "approved", "rejected", "cancelled", "kept"
 OPEN = (APPLIED, PENDING)
 KINDS = ("skill", "page", "repo", "code")
+#: The marketplace package a shared skill goes into, and how hai-kit describes it.
+SHARED_PACKAGE = "hai-learned"
+SHARED_DESCRIPTION = "Skills the HAI OS learning chain drafted and an owner reviewed and chose to share."
 #: A diff past this is cut, with a line saying so: the review shows it, nobody reads more.
 MAX_DIFF = 200_000
 
 
 def proposals_dir() -> Path:
     return Path(os.environ.get("HAI_PROPOSALS_DIR") or ROOT / ".hai-shared" / "proposals")
+
+
+def memoryfield_repo() -> Path:
+    """The ``hai-memoryfield`` checkout the ``hai-kit`` marketplace lives in."""
+    return Path(os.environ.get("HAI_MEMORYFIELD_REPO") or ROOT / "hai-memoryfield")
 
 
 def memory_cli() -> list[str]:
@@ -124,8 +140,27 @@ def _apply_files(files: list[dict], side: str) -> None:
         tmp.replace(path)
 
 
+def memory_env() -> dict[str, str]:
+    """hai-memory opens only the field it is named. The cockpit runs this file with none
+    set, so the default is the one every unit names (as `coder.PAGES` defaults too)."""
+    root = os.environ.get("HAI_MEMORYFIELD_ROOT") or str(ROOT / ".hai-shared" / "memoryfield")
+    return {**os.environ, "HAI_MEMORYFIELD_ROOT": root}
+
+
+def _reseed() -> None:
+    """Rewrite the memoryfield's skill pages, so a skill just installed has one and the
+    learning chain's first look finds it. Detached: the review's click never waits on it,
+    and a seed that cannot start leaves the approve standing."""
+    try:
+        subprocess.Popen(memory_cli() + ["seed"], env=memory_env(), stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as exc:
+        print(f"memoryfield reseed did not start: {exc}", file=sys.stderr)
+
+
 def _run_memory(args: list[str], stdin: str | None = None) -> dict:
-    done = subprocess.run(memory_cli() + args, input=stdin, capture_output=True, text=True, check=False)
+    done = subprocess.run(memory_cli() + args, input=stdin, capture_output=True, text=True, check=False,
+                          env=memory_env())
     if done.returncode != 0:
         raise RuntimeError(f"hai-memory {args[0]} failed: {(done.stderr or done.stdout).strip()[-400:]}")
     try:
@@ -219,6 +254,8 @@ def approve(proposal_id: str) -> dict:
     change = record["change"]
     if change["type"] == "files":
         _apply_files(change["files"], "after")
+        if record["kind"] == "skill":
+            _reseed()
     elif change["type"] == "page":
         change["page_id"] = _write_page(change)
     elif change["type"] == "branch":
@@ -238,6 +275,86 @@ def approve(proposal_id: str) -> dict:
         if done.returncode != 0:
             raise RuntimeError(f"not a fast-forward of {change['base']}: {done.stderr.strip()[-300:]}")
     return _close(record, APPROVED)
+
+
+def _personal(text: str) -> str | None:
+    """What in `text` names this box or its owner, which a shared skill must not carry."""
+    home = str(Path.home())
+    if home and home in text:
+        return "a home path"
+    for label, word in (("the hostname", socket.gethostname()), ("the username", getpass.getuser())):
+        if word and re.search(rf"(?<![\w.-]){re.escape(word)}(?![\w-])", text, re.IGNORECASE):
+            return label
+    return None
+
+
+def _listed(market: Path) -> str:
+    """marketplace.json with the shared package listed once, after the other local packages.
+    Only that entry is added: refresh.py would re-list *this* box's enabled plugins, and
+    on anyone else's box that replaces the owner's list with theirs."""
+    path = market / ".claude-plugin" / "marketplace.json"
+    listing = json.loads(path.read_text(encoding="utf-8"))
+    plugins = listing["plugins"]
+    if not any(p.get("name") == SHARED_PACKAGE for p in plugins):
+        local = [i for i, p in enumerate(plugins) if str(p.get("source", "")).startswith("./plugins/")]
+        entry = {"name": SHARED_PACKAGE, "description": SHARED_DESCRIPTION, "source": f"./plugins/{SHARED_PACKAGE}"}
+        plugins.insert(local[-1] + 1 if local else 0, entry)
+    return json.dumps(listing, indent=2, ensure_ascii=False) + "\n"
+
+
+def approve_share(proposal_id: str) -> dict:
+    """Approve a pending skill and publish it in hai-kit's ``hai-learned`` package.
+    Everything that could refuse is checked before anything is written; the share is
+    committed before the install, and a commit that fails takes its files back out."""
+    record = load(proposal_id)
+    change = record["change"]
+    if record["state"] != PENDING or record["kind"] != "skill" or change["type"] != "files":
+        raise ValueError(f"{proposal_id} is a {record['state']} {record['kind']}, and only a pending skill is shared")
+    _local(record)
+    skill_md = min((Path(f["path"]) for f in change["files"] if Path(f["path"]).name == "SKILL.md"),
+                   key=lambda p: len(p.parts), default=None)
+    if skill_md is None:
+        raise ValueError(f"{proposal_id} carries no SKILL.md")
+    folder = skill_md.parent
+    for entry in change["files"]:
+        if entry.get("after") is not None and (found := _personal(entry["after"])):
+            raise ValueError(f"{Path(entry['path']).name} holds {found}: personal data is never shared")
+    market = memoryfield_repo()
+    if not (market / ".claude-plugin" / "marketplace.json").is_file():
+        raise RuntimeError(f"no hai-kit marketplace at {market}")
+    if subprocess.run(["git", "-C", str(market), "config", "--bool", "--get", "hai.push"],
+                      capture_output=True, text=True, check=False).stdout.strip() == "false":
+        raise RuntimeError("this box may not publish to hai-memoryfield (hai.push is false)")
+
+    shared = f"plugins/{SHARED_PACKAGE}/skills/{folder.name}"
+    target = market / shared
+    after = {str(Path(e["path"]).relative_to(folder)): e["after"] for e in change["files"] if e.get("after") is not None}
+    old = {str(p.relative_to(target)) for p in target.rglob("*") if p.is_file()} if target.is_dir() else set()
+    manifest = market / "plugins" / SHARED_PACKAGE / ".claude-plugin" / "plugin.json"
+    writes = [{"path": str(target / rel), "after": after.get(rel)} for rel in sorted(old | set(after))]
+    writes.append({"path": str(market / ".claude-plugin" / "marketplace.json"), "after": _listed(market)})
+    if not manifest.exists():
+        writes.append({"path": str(manifest), "after": json.dumps(
+            {"name": SHARED_PACKAGE, "description": SHARED_DESCRIPTION}, indent=2) + "\n"})
+    for w in writes:
+        path = Path(w["path"])
+        w["before"] = path.read_text(encoding="utf-8") if path.is_file() else None
+    _apply_files(writes, "after")
+    paths = [str(Path(w["path"]).relative_to(market)) for w in writes]
+    try:
+        for args in (["add", "-A", "--", *paths],
+                     ["commit", "-q", "-m", f"share({SHARED_PACKAGE}): {folder.name}", "--", *paths]):
+            done = subprocess.run(["git", "-C", str(market), *args], capture_output=True, text=True, check=False)
+            if done.returncode != 0:
+                raise RuntimeError(f"git {args[0]} in hai-memoryfield failed: {(done.stderr or done.stdout).strip()[-300:]}")
+    except RuntimeError:
+        _apply_files(writes, "before")
+        subprocess.run(["git", "-C", str(market), "reset", "-q", "--", *paths], capture_output=True, check=False)
+        raise
+    record = approve(proposal_id)
+    record["shared"] = shared
+    _write(record)
+    return record
 
 
 def keep(proposal_id: str) -> dict:
@@ -279,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     shown = sub.add_parser("list", help="open proposals, oldest first")
     shown.add_argument("--all", action="store_true", help="closed ones too")
-    for name in ("show", "approve", "keep", "cancel", "reject"):
+    for name in ("show", "approve", "approve-share", "keep", "cancel", "reject"):
         sub.add_parser(name).add_argument("id")
     sub.add_parser("keep-applied", help="keep every applied proposal")
     args = parser.parse_args(argv)
@@ -289,8 +406,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "keep-applied":
             out = {"kept": [r["id"] for r in keep_applied()]}
         else:
-            action = {"show": load, "approve": approve, "keep": keep, "cancel": cancel,
-                      "reject": reject}[args.command]
+            action = {"show": load, "approve": approve, "approve-share": approve_share, "keep": keep,
+                      "cancel": cancel, "reject": reject}[args.command]
             out = {"proposal": action(args.id)}
     except (OSError, ValueError, RuntimeError, PermissionError, json.JSONDecodeError) as exc:
         print(json.dumps({"error": str(exc)}))

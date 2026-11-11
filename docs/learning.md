@@ -24,7 +24,7 @@ Every change is a proposal in `.hai-shared/proposals/`, listed in the evening re
 
 | Change | State when you see it | What the buttons do |
 | --- | --- | --- |
-| A drafted skill | waiting | **Approve** installs it in the agents' library; **Reject** drops it |
+| A drafted skill | waiting | **Approve** installs it in the agents' library; **Approve and share** also publishes it in hai-kit's `hai-learned` package; **Reject** drops it |
 | A memoryfield page an agent wrote | already written | **Keep** closes the card; **Cancel** deletes it on every machine |
 | A repository that passed (a `code/github-repo` page) | waiting | **Approve** writes the page; **Reject** drops it |
 | A branch from the coding lane | waiting | **Approve** fast-forwards the base branch; **Reject** leaves the branch alone |

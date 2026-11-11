@@ -32,6 +32,8 @@ def runs_elsewhere(tmp_path, monkeypatch):
     # are the owner's own: a test sees none of them unless it puts them there.
     monkeypatch.setattr(coder, "USAGE", tmp_path / "usage")
     monkeypatch.setenv("HAI_PROPOSALS_DIR", str(tmp_path / "proposals"))
+    # proposals.approve reseeds the memoryfield through hai-memory after an approved skill.
+    monkeypatch.setenv("HAI_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
     monkeypatch.delenv("HAI_CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.setattr(coder, "SKILL_ROOTS", ())
     monkeypatch.setattr(coder, "INSTALLED_PLUGINS", tmp_path / "no-plugins.json")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,9 @@ import proposals  # noqa: E402
 @pytest.fixture(autouse=True)
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv("HAI_PROPOSALS_DIR", str(tmp_path / "proposals"))
+    monkeypatch.setenv("HAI_MEMORYFIELD_REPO", str(tmp_path / "no-memoryfield"))
+    # An approved skill is reseeded through hai-memory: never the real one on the live field.
+    monkeypatch.setenv("HAI_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
     return tmp_path / "proposals"
 
 
@@ -89,15 +93,45 @@ def fake_memory(tmp_path, monkeypatch) -> Path:
     script = tmp_path / "hai-memory"
     script.write_text(
         "#!/usr/bin/env python3\n"
-        "import json, sys\n"
+        "import json, os, sys\n"
         f"log = open({str(log)!r}, 'a')\n"
         "stdin = sys.stdin.read() if sys.argv[1:2] == ['write'] else ''\n"
-        "log.write(json.dumps({'argv': sys.argv[1:], 'stdin': stdin}) + '\\n')\n"
-        "print(json.dumps({'page_id': 'page-123'} if sys.argv[1] == 'write' else {'deleted': sys.argv[2]}))\n"
+        "root = os.environ.get('HAI_MEMORYFIELD_ROOT')\n"
+        "log.write(json.dumps({'argv': sys.argv[1:], 'stdin': stdin, 'root': root}) + '\\n')\n"
+        "print(json.dumps({'page_id': 'page-123'} if sys.argv[1] == 'write' else {'done': sys.argv[1:]}))\n"
     )
     script.chmod(0o755)
     monkeypatch.setenv("HAI_MEMORY_CLI", str(script))
     return log
+
+
+def test_the_page_commands_open_the_shared_field_when_the_caller_names_none(tmp_path, monkeypatch):
+    """The cockpit runs this file with no HAI_MEMORYFIELD_ROOT, and hai-memory refuses to
+    open a field it was not named: every Approve and Cancel of a page failed there."""
+    log = fake_memory(tmp_path, monkeypatch)
+    monkeypatch.delenv("HAI_MEMORYFIELD_ROOT", raising=False)
+    proposals.add("page", "fact", "w", "s", {"type": "page", "page": {"title": "f", "body": "b", "category": "learned"}})
+    monkeypatch.setenv("HAI_MEMORYFIELD_ROOT", str(tmp_path / "field"))
+    proposals.add("page", "fact 2", "w", "s", {"type": "page", "page": {"title": "g", "body": "b", "category": "learned"}})
+
+    roots = [json.loads(line)["root"] for line in log.read_text().splitlines()]
+    assert roots == [str(proposals.ROOT / ".hai-shared" / "memoryfield"), str(tmp_path / "field")]
+
+
+def test_an_approved_skill_is_seeded_into_the_memoryfield(tmp_path, monkeypatch):
+    """So the learning chain's first look finds it, and never drafts it again."""
+    log = fake_memory(tmp_path, monkeypatch)
+    skill = tmp_path / "skills" / "html-to-md" / "SKILL.md"
+    record = proposals.add("skill", "html-to-md", "w", "learn-1", skill_change(skill, None, "x\n"),
+                           state=proposals.PENDING)
+
+    proposals.approve(record["id"])
+
+    for _ in range(100):  # the seed runs detached, so the review's click never waits on it
+        if log.exists() and log.read_text():
+            break
+        time.sleep(0.05)
+    assert [json.loads(line)["argv"] for line in log.read_text().splitlines()] == [["seed"]]
 
 
 def test_a_code_page_waits_and_any_other_page_is_written_then_cancellable(tmp_path, monkeypatch):
@@ -198,3 +232,117 @@ def test_keep_works_from_another_box(tmp_path, monkeypatch):
     record = proposals.add("skill", "s", "w", "src", skill_change(tmp_path / "f", None, "x"))
     monkeypatch.setattr(proposals.socket, "gethostname", lambda: "elsewhere")
     assert proposals.keep(record["id"])["state"] == proposals.KEPT
+
+
+# --- approve and share -------------------------------------------------------
+
+
+@pytest.fixture
+def market(tmp_path, monkeypatch) -> Path:
+    """A hai-memoryfield checkout with one local package and one upstream plugin listed."""
+    repo = tmp_path / "hai-memoryfield"
+    (repo / ".claude-plugin").mkdir(parents=True)
+    listing = {"name": "hai-kit", "owner": {"name": "hai"}, "description": "d", "plugins": [
+        {"name": "hai-dev", "description": "code", "source": "./plugins/hai-dev"},
+        {"name": "batman", "source": {"source": "url", "url": "https://example.invalid/batman.git"}},
+    ]}
+    (repo / ".claude-plugin" / "marketplace.json").write_text(json.dumps(listing, indent=2) + "\n")
+    git(repo.parent, "init", "-q", str(repo))
+    git(repo, "config", "user.email", "t@example.invalid")
+    git(repo, "config", "user.name", "t")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "start")
+    monkeypatch.setenv("HAI_MEMORYFIELD_REPO", str(repo))
+    return repo
+
+
+def drafted(tmp_path: Path, name: str = "html-to-md", text: str = "---\nname: html-to-md\n---\nsteps\n") -> dict:
+    folder = tmp_path / "skills" / name
+    change = {"type": "files", "files": [
+        {"path": str(folder / "SKILL.md"), "before": None, "after": text},
+        {"path": str(folder / ".hai-drafted"), "before": None, "after": "drafted by the learning chain, run r1\n"},
+        {"path": str(folder / "scripts" / "run.sh"), "before": None, "after": "echo hi\n"},
+    ]}
+    return proposals.add("skill", name, "drafted for: a need", "learn-r1", change, state=proposals.PENDING)
+
+
+def test_approve_and_share_installs_here_and_publishes_to_hai_kit(tmp_path, market):
+    record = drafted(tmp_path)
+
+    done = proposals.approve_share(record["id"])
+
+    assert done["state"] == proposals.APPROVED and done["shared"] == "plugins/hai-learned/skills/html-to-md"
+    assert (tmp_path / "skills" / "html-to-md" / "SKILL.md").read_text().endswith("steps\n")
+    package = market / "plugins" / "hai-learned"
+    assert (package / "skills" / "html-to-md" / "scripts" / "run.sh").read_text() == "echo hi\n"
+    assert (package / "skills" / "html-to-md" / ".hai-drafted").is_file(), "the drafted mark travels"
+    assert json.loads((package / ".claude-plugin" / "plugin.json").read_text())["name"] == "hai-learned"
+    listed = json.loads((market / ".claude-plugin" / "marketplace.json").read_text())["plugins"]
+    assert [p["name"] for p in listed] == ["hai-dev", "hai-learned", "batman"]
+    assert listed[1]["source"] == "./plugins/hai-learned"
+    assert git(market, "log", "-1", "--format=%s") == "share(hai-learned): html-to-md\n"
+    committed = git(market, "show", "--name-only", "--format=", "HEAD").split()
+    assert sorted(committed) == sorted([
+        ".claude-plugin/marketplace.json", "plugins/hai-learned/.claude-plugin/plugin.json",
+        "plugins/hai-learned/skills/html-to-md/.hai-drafted", "plugins/hai-learned/skills/html-to-md/SKILL.md",
+        "plugins/hai-learned/skills/html-to-md/scripts/run.sh",
+    ])
+    assert git(market, "status", "--porcelain") == ""
+
+
+def test_a_second_share_lists_the_package_once(tmp_path, market):
+    proposals.approve_share(drafted(tmp_path)["id"])
+    proposals.approve_share(drafted(tmp_path, "pdf-tables", "---\nname: pdf-tables\n---\nx\n")["id"])
+
+    listed = json.loads((market / ".claude-plugin" / "marketplace.json").read_text())["plugins"]
+    assert [p["name"] for p in listed].count("hai-learned") == 1
+    assert (market / "plugins" / "hai-learned" / "skills" / "pdf-tables" / "SKILL.md").is_file()
+
+
+@pytest.mark.parametrize("leak", ["home", "host", "user"])
+def test_a_skill_naming_this_box_or_its_owner_is_never_shared(tmp_path, market, leak):
+    import getpass
+    import socket
+
+    word = {"home": str(Path.home()), "host": socket.gethostname(), "user": getpass.getuser()}[leak]
+    record = drafted(tmp_path, text=f"---\nname: html-to-md\n---\nsee {word}/notes\n")
+
+    with pytest.raises(ValueError, match="personal"):
+        proposals.approve_share(record["id"])
+
+    assert proposals.load(record["id"])["state"] == proposals.PENDING
+    assert not (tmp_path / "skills" / "html-to-md").exists(), "nothing installed either"
+    assert not (market / "plugins" / "hai-learned").exists()
+
+
+def test_a_box_that_may_not_publish_refuses_to_share(tmp_path, market):
+    git(market, "config", "hai.push", "false")
+    record = drafted(tmp_path)
+
+    with pytest.raises(RuntimeError, match="hai.push"):
+        proposals.approve_share(record["id"])
+
+    assert proposals.load(record["id"])["state"] == proposals.PENDING
+
+
+def test_only_a_pending_skill_is_shared(tmp_path, market):
+    page = proposals.add("repo", "x", "w", "s", {"type": "files", "files": []})
+
+    with pytest.raises(ValueError, match="only a pending skill"):
+        proposals.approve_share(page["id"])
+
+
+def test_a_share_whose_commit_fails_leaves_the_marketplace_as_it_was(tmp_path, market):
+    hook = market / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n")
+    hook.chmod(0o755)
+    before = (market / ".claude-plugin" / "marketplace.json").read_text()
+    record = drafted(tmp_path)
+
+    with pytest.raises(RuntimeError, match="refused"):
+        proposals.approve_share(record["id"])
+
+    assert git(market, "status", "--porcelain") == "", "a dirty checkout would stop git_sync"
+    assert (market / ".claude-plugin" / "marketplace.json").read_text() == before
+    assert proposals.load(record["id"])["state"] == proposals.PENDING
+    assert not (tmp_path / "skills" / "html-to-md").exists()
