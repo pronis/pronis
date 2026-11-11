@@ -8,6 +8,13 @@ Asked by the owner on 2026-11-11. Two requests for the HAI OS guest app (phone a
 - hai-context `398bf82`: the owner's phone engine now gets `/mcp` (pages, research), `/v1/search` and `/v1/audio/speech`; before, Deep Research said "the tool 'research' is not available". Live check pending the owner's next phone research.
 - The Tiiny is plugged into this laptop and lists `Tongyi-MAI/Z-Image-Turbo` (Text-to-Image, 10B, 10.2 GB, `capabilities: ["image"]`, `load_time` 30 s), downloaded, not running. Running: Qwen3.6-35B-A3B and Qwen3-ASR-1.7B.
 
+## State on 2026-11-11 15:25
+
+- 1.0.14 published 15:01: signatures verified (Linux, Windows), `*_latest*` links serve 1.0.14 sizes, 1.0.13 files still answer 206 through the door.
+- Chunk 1 done in code: EvolveJarvis `2b93feae` (pushed); 80 engine tests, 408 vitest, tsc clean. Not yet seen on a phone: ships in 1.0.15.
+- Chunk 2 done: contract on the memoryfield page "Tiiny image generation and throughput". `POST /v1/image/generate` (Host `p8800.api.tiiny`) returns raw PNG; 512x512 9.4 s, 1024x1024 52.5 s; the box runs one request at a time (chat about 25 tokens/s total at any concurrency) and an image blocks every chat until done. Z-Image stopped again afterwards; Qwen3.6 and ASR running and answering.
+- Chunk 3 follows from that: the door route goes through the same gate queue as chat, defaults to 512x512, caps the size, launches Z-Image on demand (about 30 s) and returns the PNG as a data URL or door file.
+
 ## Chunk 1: real model names in the app
 
 Why: the phone's picker showed the id `local`, a chat answered by the laptop card showed `local` in its footer, and a Deep Research answer was labelled "Deep Research" with no model.
