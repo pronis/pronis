@@ -665,6 +665,14 @@ link_profile_file() {  # <template> <profile file>
 echo
 note "omp coding profile — $HOME/.omp/profiles/hai/agent"
 link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/hai/agent/models.yml"
+# The cockpit's tabs search only these directories (hai-surface's USER_BIN plus a
+# systemd unit's PATH), so an omp found elsewhere by this shell still opens no tab.
+if PATH="$HOME/.bun/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" command -v omp >/dev/null 2>&1; then
+  note "omp      present — the omp, omp-hai and omp-cloud tabs can start"
+else
+  note "WARNING: omp is not in ~/.bun/bin or ~/.local/bin; the omp tabs refuse to start"
+  note "  curl -fsSL https://bun.sh/install | bash && ~/.bun/bin/bun install -g @oh-my-pi/pi-coding-agent"
+fi
 
 # The guest door (RULES.md) reaches the tailnet only through `tailscale serve`,
 # which adds the Tailscale-User-Login header the door names guests by and strips

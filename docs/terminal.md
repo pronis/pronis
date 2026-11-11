@@ -110,7 +110,8 @@ The **▶**, first of the three, turns teal under the pointer and (hover text "R
 
 ## When it looks wrong
 
-- **A tab opens blank and ends at once.** The launcher's program is not where its entry says. Check the path in `terminals.toml`, or the command of your own launcher.
+- **A tab says "… is not installed on this computer".** The launcher's program is not on this computer, or not where the cockpit looks: `~/.bun/bin`, `~/.local/bin` and the system directories. For omp, omp-hai and omp-cloud, install omp with `bun install -g @oh-my-pi/pi-coding-agent`; `machine/install/install.sh` prints the same line when omp is missing. For your own launcher, check its command.
+- **A tab opens blank and ends at once.** The program started and exited without printing anything. Run the launcher's command in a terminal to see why.
 - **omp-hai or omp-cloud blocks every tool call.** The engine is down, so the permission gate cannot answer. Start it, or use `omp`.
 - **omp-cloud says no model is selected.** Its ChatGPT login has not been done on this computer: run `omp --profile cloud login openai-codex` once.
 - **Tabs did not come back after a reboot.** Restore happens only when the page first opens on an empty tmux server; if something was started before the page was opened, nothing is restored. A tab whose directory exists only on the other box is skipped and tried again next time.
