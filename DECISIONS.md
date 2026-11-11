@@ -1959,6 +1959,7 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 - The source stays the secret iCal address, fetched by `calendars.fetch`: the feed carries the owner's `PARTSTAT`, so no Google sign-in is needed.
 - The login is the engine's IMAP connector file: one password for mail and calendar.
 - `ORGANIZER` and `ATTENDEE` never reach the target. GMX does RFC 6638 scheduling (it has an Inbox and an Outbox), so a copied meeting could email every guest, Ingram's clients included, from the owner's personal address.
+- Amended 2026-11-11, at the owner's request ("put them in the description"): the description is rebuilt as plain text headed by the meeting link, the organizer and each participant with their answer. A description is never acted on by scheduling, so no mail can leave. The `X-GOOGLE-CONFERENCE` link had been stripped with the other `X-GOOGLE-` lines and survived only inside Google's own text; Google's HTML descriptions (43 of 178 in the feed) reached GMX as raw tags, and `X-ALT-DESC`/`X-MOZ-GOOGLE-HTML-DESCRIPTION` are dropped so no client prefers an HTML twin over the rebuilt text.
 - An unanswered invitation is titled `(?) ` and `STATUS:TENTATIVE`; declined or cancelled ones are left out.
 - The job writes and deletes only `hai-mirror-<sha1(uid)>.ics` resources its own state lists.
 - The change check ignores `DTSTAMP` and the order of a series' overrides: Google moves both on every fetch, which made each run rewrite every event.
