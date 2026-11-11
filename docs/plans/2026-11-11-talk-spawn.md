@@ -1,6 +1,6 @@
 # Talk starts a coding session, on the owner's yes
 
-Status: asked by the owner 2026-10-23, narrowed and parked 2026-11-11, resumed the same day in a wider shape: Talk's existing `code` tool gains a choice of runner. Chunk 1 landed on its own (D.116); chunks 2 to 5 are this shape and landed the same day (D.118), seen working on the running system.
+Status: asked by the owner 2026-10-23, narrowed and parked 2026-11-11, resumed the same day in a wider shape: Talk's existing `code` tool gains a choice of runner. Chunk 1 landed on its own (D.116); chunks 2 to 5 are this shape and landed the same day (D.118), seen working on the running system; chunk 6 moved omp-hai onto the Tiiny (D.120).
 
 ## The ask
 
@@ -64,3 +64,9 @@ Done 2026-11-11 on omarchy, through `/v1/chat/completions` as `evals` with the l
 
 - Restart the engine and hai-surface (the tabs survive a surface restart since the tmux scope fix; check no Talk turn is running first).
 - In-process as `evals`: a `code` call with `runner=omp-hai` parks a card naming the runner, folder and task; approved from the cockpit, a tab `hai-omp-hai-<n>` opens working on it. A denial opens nothing. The same for `lane`.
+
+### 6. The omp runner reaches the Tiiny (after the live check)
+
+The first three Talk-started omp-hai tabs got their task and did nothing: this box's small model never made a tool call. On the owner's pick, `any-local` now reaches a model box on another of his boxes and omp-hai runs on it (D.120; hai-context `c3b432e`, hai-surface `47025fb`, hai-os `c6d688a`). hai-context restarted 13:33; `any-local` answers on the Tiiny's Qwen3.6-35B-A3B with tool calls.
+
+Done 2026-11-11 on omarchy. A `code` call with `runner=omp-hai`, sent as `evals` and approved from the cockpit, opened `hai-omp-hai-1` at 13:35; its session log shows `model_change` to `hai/any-local`, a `bash` call `ls -1` on the folder 16 s after the task, and a one-sentence answer 31 s in. hai-surface restarted 13:36 (the tabs survived, the tmux server sits in its own scope) so the spend panel counts `any-local` as local. hai-context gate at `c3b432e`: `OK: ruff pytest` (958 passed). hai-surface gate at `47025fb`: `OK: ./cockpit/check.sh ./integration/check.sh ./window/check.sh ruff pytest ./avatar/check.sh(unchanged) ./avatar/rive/check.sh(unchanged)`. Not recorded anywhere: which box served an `any-local` call (hai-context's `turns` ledger keeps the requested name only).
