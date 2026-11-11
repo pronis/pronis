@@ -132,9 +132,9 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("hai_context/boxes.py", "BoxLane.request"): (
             OWN_BOX,
             "builds the chat POST to the owner's box at its boxes.json URL, with that"
-            " box's own key; sent by BoxLane.chat and the guest door",
+            " box's own key; sent by BoxLane._chat_once and the guest door",
         ),
-        ("hai_context/boxes.py", "BoxLane.chat"): (
+        ("hai_context/boxes.py", "BoxLane._chat_once"): (
             OWN_BOX,
             "sends the owner's chat on `box/<name>/<model>` to the box: local, so not"
             " redacted, described or ledgered",
