@@ -607,6 +607,30 @@ def test_a_machines_env_table_reaches_the_entrypoint(tmp_path):
         load_jobs(manifest)
 
 
+def test_a_jobs_args_follow_its_entrypoint(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    seen = tmp_path / "seen"
+    (repo / "entry.py").write_text(f"import sys\nopen({str(seen)!r}, 'w').write(' '.join(sys.argv[1:]))\n")
+    manifest = _write_manifest(
+        tmp_path,
+        f"""
+        [jobs.a]
+        repo = "{repo}"
+        entrypoint = "entry.py"
+        args = ["offer-shared", "--quiet"]
+        trigger = "idle"
+        """,
+    )
+    [job] = load_jobs(manifest)
+    run_all([job], GatePorts(), store_path=tmp_path / "last.json")
+    assert seen.read_text() == "offer-shared --quiet"
+
+    (tmp_path / "jobs.toml").write_text(manifest.read_text().replace('["offer-shared", "--quiet"]', '"offer-shared"'))
+    with pytest.raises(JobManifestError, match="args must be a list of strings"):
+        load_jobs(manifest)
+
+
 def test_run_all_recovers_from_a_torn_last_run_store(tmp_path):
     job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
     job = Job(**{**job.__dict__, "min_interval": timedelta(days=7)})

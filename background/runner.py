@@ -138,6 +138,9 @@ class Job:
     #: its `count` key names, to a whole number: the rest
     #: of an environment can choose what the child loads, like `entrypoint`.
     env: tuple[tuple[str, str], ...] = ()
+    #: Arguments after the entrypoint, for a job that is one verb of a command
+    #: (`offer-shared-skills` runs `machine/proposals.py offer-shared`).
+    args: tuple[str, ...] = ()
 
     @property
     def script(self) -> Path:
@@ -202,6 +205,9 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                 isinstance(k, str) and isinstance(v, str) for k, v in env.items()
             ):
                 raise JobManifestError(f"{job_id}: env must be a table of strings, got {env!r}")
+            args = entry.get("args", [])
+            if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+                raise JobManifestError(f"{job_id}: args must be a list of strings, got {args!r}")
             jobs.append(
                 Job(
                     id=job_id,
@@ -216,6 +222,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     priority=priority,
                     model=str(entry.get("model") or ""),
                     env=tuple(sorted(env.items())),
+                    args=tuple(args),
                 )
             )
         except KeyError as missing:
@@ -550,7 +557,7 @@ def _launch(job: Job) -> None:
     if job.model:
         env[MODEL_ENV] = job.model
     status = "failed"
-    argv = [str(python), str(job.script)]
+    argv = [str(python), str(job.script), *job.args]
     try:
         try:
             child = subprocess.Popen(argv, cwd=job.repo, env=env,  # noqa: S603

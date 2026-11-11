@@ -104,6 +104,20 @@ entrypoint = "background/stores_import.py"
 trigger = "idle"
 gates = []
 
+# Shared skills (docs/learning.md): a skill another box's owner chose to share
+# reaches this box's hai-memoryfield through git_sync, and this offers it as a
+# pending card in the evening review. It installs nothing, so it ships on; turning
+# it off in the Background panel is this box's way to stop the offers.
+[jobs.offer-shared-skills]
+description = "Offers each skill another HAI OS box shared through hai-kit as a pending card in your evening review; nothing is installed until you approve it. Costs no tokens."
+enabled = true
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "machine/proposals.py"
+args = ["offer-shared"]
+trigger = "idle"
+gates = []
+min_interval = "1h"
+
 # Prospecting (docs/prospects.md): two jobs that write into the vault's
 # `Prospects/` folder and the Morning page's suggestions, steered by the notes in
 # `Prospects/Profile/`. `model` is the tier each runs on (tiers.toml), picked in

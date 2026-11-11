@@ -25,7 +25,9 @@ What a change is, by ``change["type"]``:
 A pending skill may also be *approved and shared*: installed here like any approve,
 and copied into the ``hai-learned`` package of the ``hai-kit`` marketplace
 (``hai-memoryfield/plugins/``), committed there, so git_sync publishes it to every
-box and to anyone who installs ``hai-learned@hai-kit``.
+box and to anyone who installs ``hai-learned@hai-kit``. On every other box, ``offer-shared``
+(the ``offer-shared-skills`` job) turns each skill in that package which the box has neither
+installed nor been offered into a pending skill proposal: offered, never installed unasked.
 
 ``files`` and ``branch`` changes name paths on the box that made them: only that box
 (``host``) may act on them. A ``page`` change crosses boxes with the memoryfield, so any
@@ -310,6 +312,8 @@ def approve_share(proposal_id: str) -> dict:
     change = record["change"]
     if record["state"] != PENDING or record["kind"] != "skill" or change["type"] != "files":
         raise ValueError(f"{proposal_id} is a {record['state']} {record['kind']}, and only a pending skill is shared")
+    if record.get("offered"):
+        raise ValueError(f"{proposal_id} came from hai-kit: it is shared already")
     _local(record)
     skill_md = min((Path(f["path"]) for f in change["files"] if Path(f["path"]).name == "SKILL.md"),
                    key=lambda p: len(p.parts), default=None)
@@ -357,6 +361,40 @@ def approve_share(proposal_id: str) -> dict:
     return record
 
 
+def agent_skills() -> Path:
+    """Where this box's agents read skills, the folder an approved drafted skill lands in."""
+    return Path(os.environ.get("HAI_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
+
+
+def offer_shared() -> list[dict]:
+    """Offer each skill in ``hai-learned`` that this box lacks as a pending skill proposal.
+    A skill already installed, or offered or shared on this host before in any state, is
+    left alone, so a rejected offer never comes back. Offering writes no skill file."""
+    package = memoryfield_repo() / "plugins" / SHARED_PACKAGE / "skills"
+    if not package.is_dir():
+        return []
+    host = socket.gethostname()
+    seen = {r.get("offered") or r.get("shared") for r in listing(every=True) if r["host"] == host}
+    offered = []
+    for folder in sorted(p.parent for p in package.glob("*/SKILL.md")):
+        shared, installed = f"plugins/{SHARED_PACKAGE}/skills/{folder.name}", agent_skills() / folder.name
+        if shared in seen or installed.exists():
+            continue
+        try:
+            files = [{"path": str(installed / p.relative_to(folder)), "before": None,
+                      "after": p.read_text(encoding="utf-8")}
+                     for p in sorted(folder.rglob("*")) if p.is_file()]
+        except UnicodeDecodeError:
+            print(f"{folder.name}: holds a file that is not text, not offered", file=sys.stderr)
+            continue
+        record = add("skill", folder.name, "shared through hai-kit", "hai-kit",
+                     {"type": "files", "files": files}, state=PENDING)
+        record["offered"] = shared
+        _write(record)
+        offered.append(record)
+    return offered
+
+
 def keep(proposal_id: str) -> dict:
     """Close an applied change as it stands. Nothing is written, so any box may keep it."""
     record = load(proposal_id)
@@ -399,12 +437,15 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("show", "approve", "approve-share", "keep", "cancel", "reject"):
         sub.add_parser(name).add_argument("id")
     sub.add_parser("keep-applied", help="keep every applied proposal")
+    sub.add_parser("offer-shared", help="offer the hai-learned skills this box lacks")
     args = parser.parse_args(argv)
     try:
         if args.command == "list":
             out: dict = {"host": socket.gethostname(), "proposals": listing(every=args.all)}
         elif args.command == "keep-applied":
             out = {"kept": [r["id"] for r in keep_applied()]}
+        elif args.command == "offer-shared":
+            out = {"offered": [r["id"] for r in offer_shared()]}
         else:
             action = {"show": load, "approve": approve, "approve-share": approve_share, "keep": keep,
                       "cancel": cancel, "reject": reject}[args.command]

@@ -25,11 +25,23 @@ Every change is a proposal in `.hai-shared/proposals/`, listed in the evening re
 | Change | State when you see it | What the buttons do |
 | --- | --- | --- |
 | A drafted skill | waiting | **Approve** installs it in the agents' library; **Approve and share** also publishes it in hai-kit's `hai-learned` package; **Reject** drops it |
+| A skill another box shared | waiting | **Approve** installs it here; **Reject** drops it and it is not offered again |
 | A memoryfield page an agent wrote | already written | **Keep** closes the card; **Cancel** deletes it on every machine |
 | A repository that passed (a `code/github-repo` page) | waiting | **Approve** writes the page; **Reject** drops it |
 | A branch from the coding lane | waiting | **Approve** fast-forwards the base branch; **Reject** leaves the branch alone |
 
 A drafted skill is not live before you review it: a model wrote it from web pages, and its text steers the agents that read it. Nothing the learning chain produces is installed until you approve it.
+
+## Sharing a skill with other boxes
+
+**Approve and share** installs a drafted skill here and publishes it in the `hai-learned` package of the `hai-kit` marketplace, which lives in the memoryfield repository (`hai-memoryfield/plugins/hai-learned/`). The share is a commit there, and `git_sync` pushes it like any other. It refuses a skill whose text names this computer, its user or its home folder, because the marketplace reaches other people, and it refuses on a computer whose memoryfield checkout may not publish (`hai.push` set to false).
+
+A shared skill then reaches other people in two ways:
+
+- **Another HAI OS box** pulls the memoryfield through `git_sync`. Its `offer-shared-skills` background job, which runs at most once an hour and costs no tokens, turns each skill in `hai-learned` that the box has not installed in its agents' library, and has not been offered before, into a pending card in that box's evening review. The card's reason reads "shared through hai-kit" and it offers **Approve** and **Reject** only, since the skill is shared already. Nothing is installed until that box's owner approves it, and a rejected skill is not offered again. The job is on by default; turning it off in that box's Background panel stops the offers there.
+- **Someone using Claude Code** without HAI OS runs `claude plugin install hai-learned@hai-kit` once the marketplace is added (`hai-memoryfield/README.md`).
+
+The drafted mark (`.hai-drafted`) travels with the skill, so a receiving box's coding lane holds it to the same threshold as a skill drafted there.
 
 ## Running it
 
