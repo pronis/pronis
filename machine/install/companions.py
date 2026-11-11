@@ -143,6 +143,28 @@ TABLE: list[dict] = [
         " | sudo tee /etc/udev/rules.d/70-rapl-psys-readable.rules\n"
         "sudo udevadm trigger --action=add --subsystem-match=powercap",
     },
+    {
+        "id": "gliner-pii",
+        "label": "GLiNER PII (texting)",
+        "why": "A local model that finds personal data (names, phones, addresses, IBANs…) in en/fr/de/es/pt/it text, for masking texting history; weights only (1.16 GB), nothing calls it yet.",
+        # Hugging Face revision of urchade/gliner_multi_pii-v1 (Apache-2.0); the sha256 is the file's LFS oid.
+        "version": "1fcf13e",
+        "detect": [".local/share/hai/models/gliner_multi_pii-v1/pytorch_model.bin"],
+        "release": [
+            {
+                "url": "https://huggingface.co/urchade/gliner_multi_pii-v1/resolve/1fcf13e85f4eef5394e1fcd406cf2ca9ea82351d/gliner_config.json",
+                "sha256": "2088bee85f50849dea2ab4cf411ab5cf3aaaf7c8a45c23412035978b2bc02801",
+                "dest": ".local/share/hai/models/gliner_multi_pii-v1/gliner_config.json",
+                "unpack": "file",
+            },
+            {
+                "url": "https://huggingface.co/urchade/gliner_multi_pii-v1/resolve/1fcf13e85f4eef5394e1fcd406cf2ca9ea82351d/pytorch_model.bin",
+                "sha256": "3003753fba99e40645cf088c7367a2c6211fc174897dc64f1f9c147c29d18d2d",
+                "dest": ".local/share/hai/models/gliner_multi_pii-v1/pytorch_model.bin",
+                "unpack": "file",
+            },
+        ],
+    },
 ]
 
 
