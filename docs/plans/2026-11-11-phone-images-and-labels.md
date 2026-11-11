@@ -26,6 +26,11 @@ Asked by the owner on 2026-11-11. Two requests for the HAI OS guest app (phone a
 - Live guest check passed after the hai-context restart (15:51): as test-harness through `/agent/`, "draw a small red bicycle" made the guest engine call `image_generate` with no approval prompt; the door answered "the owner does not lend images" in 36 ms (guest images off) and the model told the user the service is unavailable.
 - 1.0.15 not published: Linux and Android built, Windows failed in `tsc` on a peer session's uncommitted picture-analysis work in the same checkout (`attachments.ts` `shrink`). The app bundles the working tree, so the Linux and Android builds may carry that unfinished work too and are discarded. Next: once that peer commits with `tsc` clean, rebuild from a clean tree, verify signatures, publish. 1.0.13 and 1.0.14 stay in the updates folder.
 
+## State on 2026-11-11 16:16
+
+- 1.0.15 published, built from EvolveJarvis `7ee37114` (model names, image tool, and the peer's picture attachments and phone Data Sources fix). Linux and Windows signatures verified; through the door `latest.json` and `android.json` read 1.0.15, the three `*_latest*` links serve the 1.0.15 sizes, the APK embeds the new frontend bundle, and the 1.0.13 AppImage, exe and APK still answer 206.
+- Left for the owner: his first image from the phone (the picker shows the Qwen name, the picture appears in the chat). Unverified: the image after a conversation reload.
+
 ## Chunk 1: real model names in the app
 
 Why: the phone's picker showed the id `local`, a chat answered by the laptop card showed `local` in its footer, and a Deep Research answer was labelled "Deep Research" with no model.
