@@ -165,3 +165,4 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 | The folder the guest app's updates are served from | `HAI_GUEST_UPDATES` on `hai-context` | `~/.local/share/hai/context/guest-updates` |
 | The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | none |
 | Which of your own boxes are lent | `boxes` in `sharing.json`, a list of the names in `~/.config/hai/boxes.json`; written by the panel's tick | none until sharing is switched on |
+| Whether friends may have images drawn on your box (`POST /v1/images/generations`, Z-Image-Turbo on the Tiiny only, never a cloud model) | `images` in `sharing.json` (`true` turns it on; also needs the box in `boxes`); an image holds the box for seconds, so chats wait for it | off |
