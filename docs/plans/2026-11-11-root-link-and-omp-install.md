@@ -41,10 +41,10 @@ Already landed (2026-11-11): a launcher whose program is missing is refused with
 - `machine/boot/install.sh`: the location warning goes; it creates the link instead.
 - Done when: a test runs `git_sync.ensure_root_link` against a temp home and sees the link point at the root, also over a stale one; the link exists on this box; the gate passes.
 
-### 4. Every tracked path names the link (after chunk 3 is on the owner's boxes)
+### 4. Every tracked path names the link (any time after chunk 3)
 
-- Before starting: `ls -l ~/.local/share/hai/root` on each of the owner's boxes shows the link to its checkout. In the sweep, the git-sync unit's `WorkingDirectory` stays `%h`, so its `ExecStartPre` still runs on a box without the link.
+- No box needs a manual step. A box that pulls chunks 3 and 4 in one pass has its units restarted onto a missing link by the old git_sync code. On the next tick (at most 15 min), the git-sync unit's `ExecStartPre` makes the link, and the heal step below restarts the failed units. Re-running `install.sh` fixes it at once. For this to work, the git-sync unit's `WorkingDirectory` stays `%h` in the sweep.
 
 - Sweep `%h/Documents/GitHub/hai-os`, `${HOME}/Documents/GitHub/hai-os` and `~/Documents/GitHub/hai-os` to the link in units, `.mcp.json`, `terminals.toml`, hai-surface config defaults, scripts, tests and docs. Paths to other repositories (`llama.cpp`, `nexus`) are not part of it.
 - git_sync heals a box that pulled 3 and 4 in one pass: after creating a missing link it reloads systemd and starts the `hai-*` units that failed.
-- Done when: `git grep "Documents/GitHub/hai-os"` finds only history (DECISIONS, PROGRESS, plans); every repo's gate passes; the running units on this box are restarted onto the link and healthy.
+- Done when: a test runs one pass that pulls both chunks with no link present, then the next tick, and sees the units healthy; `git grep "Documents/GitHub/hai-os"` finds only history (DECISIONS, PROGRESS, plans); every repo's gate passes; the running units on this box are restarted onto the link and healthy.
