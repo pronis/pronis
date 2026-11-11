@@ -59,6 +59,8 @@ Each situation an agent can be in has a **bar**: the highest class it may run wi
 
 **Installing software always asks**, whatever the bar and whatever you allowed before, except inside a sandboxed coding run.
 
+**Writing a mail draft always asks.** Each draft the engine writes into a mailbox's Drafts folder (`imap_draft`) puts an approval card in the cockpit showing the recipients, subject and body, and nothing is written until you approve it. Neither the dial nor an earlier "always allow" answers that card, only the cockpit can approve it (the engine's `always_ask_approvers`), and no answer within the wait counts as no.
+
 ### Exceptions for one tool: the Agent gate panel
 
 The **Agent gate** panel shows the autonomous bar and the rules you have added on top of it. To always allow or always refuse something, type the tool name (`bash`, `write`, …), optionally pick a command class, and press Allow or Deny. A rule applies to the coding terminal and every autonomous agent. Changing the bar or removing a rule takes two clicks: the first arms it, the second sends it.
