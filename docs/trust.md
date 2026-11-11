@@ -61,6 +61,8 @@ Each situation an agent can be in has a **bar**: the highest class it may run wi
 
 **Writing a mail draft always asks.** Each draft the engine writes into a mailbox's Drafts folder (`imap_draft`) puts an approval card in the cockpit showing the recipients, subject and body, and nothing is written until you approve it. Neither the dial nor an earlier "always allow" answers that card, only the cockpit can approve it (the engine's `always_ask_approvers`), and no answer within the wait counts as no.
 
+**Touching a secret folder always asks**, in every context, sandboxed runs included. A tool call whose command or file path names something under `~/.config/hai` asks you first. That folder holds the tokens agents use to reach the engine, and the cockpit's token can approve cards. The engine's `security.secret_paths` setting adds more folders, such as a private notes vault; it is empty by default. Neither the dial nor an earlier "always allow" answers the card, though an "always refuse" still refuses the call. Only the cockpit can approve it, and only once: it offers no "always". The check reads the path as written, so an agent that reaches the file another way (a wildcard, a script) is not caught. It stops mistakes and injected instructions, not an agent determined to get round the dial.
+
 ### Exceptions for one tool: the Agent gate panel
 
 The **Agent gate** panel shows the autonomous bar and the rules you have added on top of it. To always allow or always refuse something, type the tool name (`bash`, `write`, …), optionally pick a command class, and press Allow or Deny. A rule applies to the coding terminal and every autonomous agent. Changing the bar or removing a rule takes two clicks: the first arms it, the second sends it.

@@ -1,6 +1,6 @@
 # Talk starts a coding session, on the owner's yes
 
-Status: asked by the owner 2026-10-23 and narrowed 2026-11-11. Parked by the owner on 2026-11-11 ("not that useful at this stage"), before any code was written. Chunk 1's gap does not depend on spawning: it exists today for every gated omp tab and stays open until chunk 1 lands on its own.
+Status: asked by the owner 2026-10-23 and narrowed 2026-11-11. Parked by the owner on 2026-11-11 ("not that useful at this stage"), before any code was written. Chunk 1's gap did not depend on spawning, so it landed on its own on 2026-11-11.
 
 ## The ask
 
@@ -15,6 +15,8 @@ A gap made that untrue on 2026-11-11: the policy classed `cat ~/.config/hai/toke
 ## Chunks
 
 ### 1. Secret paths always ask (EvolveJarvis, branch `evolve`)
+
+Done 2026-11-11, EvolveJarvis `8ce371bd` (D.116), checked on the running engine: `/v1/policy/decide` asks for both the `cat` and the `read` of the cockpit token and allows `cat README.md`. Beyond the plan: only `always_ask_approvers` approve a secret card, an "always" on one is refused, and a remembered deny still refuses the call.
 
 - Files: `src/openjarvis/security/approval_policy.py`, `src/openjarvis/security/approval_gate.py`, `src/openjarvis/server/approval_routes.py` (`decide_tool_call`), `src/openjarvis/core/config.py` (`SecurityConfig`), their tests.
 - A tool call whose input names a path under a secret root asks the owner in every context: no bar and no remembered "always" answers it, as `install` and `ALWAYS_ASK` already work. The roots are `~/.config/hai` (the composition's tokens and settings) plus `security.secret_paths`, a list in the engine config, empty by default (the owner's private vault goes there in his own config, never in code).
