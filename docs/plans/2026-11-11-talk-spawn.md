@@ -1,6 +1,6 @@
 # Talk starts a coding session, on the owner's yes
 
-Status: asked by the owner 2026-10-23 and narrowed 2026-11-11. Being built from 2026-11-11.
+Status: asked by the owner 2026-10-23 and narrowed 2026-11-11. Parked by the owner on 2026-11-11 ("not that useful at this stage"), before any code was written. Chunk 1's gap does not depend on spawning: it exists today for every gated omp tab and stays open until chunk 1 lands on its own.
 
 ## The ask
 
