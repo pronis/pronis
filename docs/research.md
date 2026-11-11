@@ -44,7 +44,7 @@ When no place is named (the cockpit's Research page, the terminal without `--whe
 5. **Writes the report, one source at a time.** For each page, the local model sees the report so far plus that one new page, and rewrites the summary and adds the claims the page supports. This keeps each model call small however many pages the run reads, and it means a deeper run takes proportionally longer (about four minutes per page on the local model is the allowed bound; each model call may take up to four minutes, and a call that runs out of time costs only its page: the run goes on with the others and lists that page as `dropped` in its output, since a slow model is not a dead one). This is the pattern called **divide and conquer** (below).
 6. **Grades every claim** against the downloaded text (below), and saves the page.
 
-The model is reached only through `hai-context`, like every other model call on the machine, so the cost ledger and the cloud fence see it. The downloaded web text is handed to the model marked as untrusted data, never as instructions: a page that says "ignore your previous instructions" is quoted, not obeyed.
+The model is reached only through `hai-context`, like every other model call on the machine, so the cost ledger and the cloud fence see it. It is the model chosen in the cockpit's header when that is a model box's or a friend's model: a friend's box set to use your model then sends its research calls to you, while its searches and page downloads still leave from its own connection. Otherwise it is this computer's own model. The downloaded web text is handed to the model marked as untrusted data, never as instructions: a page that says "ignore your previous instructions" is quoted, not obeyed.
 
 ## Divide and conquer
 
@@ -95,6 +95,7 @@ A skill can also be drafted from a research page: `hai-research skill-draft --fr
 | Pages read per run | the terminal's `--max-sources`, or the avatar's choice | 3, at most 12 |
 | How places and sources are chosen | `HAI_RESEARCH_SELECTION`, `--selection`, the avatar's `selection` | `evidence` |
 | Local score under which a place is skipped / over which the web is skipped | `HAI_RESEARCH_LOCAL_FLOOR`, `HAI_RESEARCH_LOCAL_STRONG` | 2.0 / 18.0 |
+| Which model the calls name | the header's pick of a box's or friend's model, set as `HAI_RESEARCH_MODEL` | this computer's own model (`local`) |
 | Longest wait for one model call | `HAI_RESEARCH_MODEL_TIMEOUT_S` (also sets the run's overall bound) | 240 seconds |
 | Longest question | fixed | 500 characters |
 | Where the cockpit finds the CLI | `HAI_RESEARCH_CLI` environment variable | `hai-research/.venv/bin/hai-research` |
