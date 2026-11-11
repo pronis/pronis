@@ -57,6 +57,8 @@ The always-on window is one GTK window at three sizes: the orb with its dock (cl
 
 The window carries the desktop knowledge the pages cannot have: which compositor is running (Hyprland natively, KDE through XWayland), how to place and float itself, how to stay above other windows without stealing a fullscreen video's focus, and how to draw the notification stack and the approval cards as native cards beside the orb. A card's answer goes back through the page, so the window itself never holds a token.
 
+**Zoom.** With the cockpit open, Ctrl + and Ctrl − make it larger or smaller in steps, as in a browser (50% to 300%), and Ctrl 0 goes back to the default. This works over a terminal too. The level you pick is saved for this computer only, in `~/.local/state/hai/window.json`, so each machine keeps its own, and it applies to F11 fullscreen as well. Until you pick one, the cockpit chooses a default from the window's width and the screen's density: a window more than 1280 CSS pixels wide is scaled up to fill it instead of laying out more columns, never past 150%, and a narrower window stays at 100%.
+
 ## The cockpit page
 
 The cockpit is a grid of panels the owner arranges (`layout.js`, saved through `layout.save`), grouped into pages such as Morning, Inbox, Coding and Research (`cockpit/layout-default.json` ships them). The header dock survives every mode switch: the avatar, a line saying what is running now, the last thing the box said, and the only compose box on the page. That line narrates itself from the AG-UI run, step and tool events, so nothing has to report progress to it.
