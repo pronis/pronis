@@ -63,6 +63,22 @@ STATE_FILE = Path(os.environ.get("HAI_NOTICE_STATE") or "~/.local/state/hai/noti
 ESCALATE_S = 6 * 3600.0
 
 
+@contextlib.contextmanager
+def surface_socket(*, token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL):
+    """An open socket to hai-surface, authenticated as this composition's own
+    principal, with the snapshot every accepted caller is sent first already
+    read. Raises when there is no token or no surface to take it: a refused
+    token gets a close instead of a snapshot, which raises here."""
+    from websockets.sync.client import connect
+
+    token = next((f.read_text().strip() for f in token_files if f.is_file()), None)
+    if token is None:
+        raise OSError("no gateway token on this box")
+    with connect(url, additional_headers={"x-hai-token": token}, open_timeout=3) as ws:
+        ws.recv(timeout=3)
+        yield ws
+
+
 def to_surface(
     title: str, body: str, urgency: str = "normal", *, app_name: str = APP_NAME,
     token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL, quiet: bool = False,
@@ -72,13 +88,7 @@ def to_surface(
     token or no surface to take it, which `send` answers with the fallback.
     ``key`` is `notice`'s: it names the job to the Claude the cockpit opens on
     a double-click of a notice that leads nowhere else."""
-    from websockets.sync.client import connect
-
-    token = next(f.read_text().strip() for f in token_files if f.is_file())
-    with connect(url, additional_headers={"x-hai-token": token}, open_timeout=3) as ws:
-        # An accepted caller is sent the snapshot first; a refused token gets a
-        # close instead, which raises here rather than dropping the notice.
-        ws.recv(timeout=3)
+    with surface_socket(token_files=token_files, url=url) as ws:
         ws.send(json.dumps({
             "type": "notify", "summary": title, "body": body,
             "urgency": URGENCY.get(urgency, 1), "app_name": app_name, "quiet": quiet,

@@ -44,6 +44,8 @@ The run never touches the checkout it is pointed at. It cuts a git worktree from
 
 The engine's `code` tool, which hands the lane a list of levels rather than a goal, follows the same rule: it refuses a directory that is not inside a git repository, runs the levels in a worktree on `hai-coder/<run>`, and its notice names that branch. Unlike a goal run, it files no pending proposal; the branch is reviewed by hand.
 
+That tool can also start a cockpit tab instead of the lane, when it is given a `runner` that is a terminal launcher: the tab opens in the folder with its agent already working on the task, and the lane, its worktree and its branch are not involved. Either way the start puts an approval card in the cockpit, showing the runner, the folder and the task, and nothing runs until you approve it. Talk's page describes the card.
+
 The omp executor reaches its model through hai-context and asks the engine's gate before each tool call, so the command needs a credential in `HAI_TOKEN`. From a shell, that is the gateway principal's token, read inside the command so the secret never lands on a command line. A transient unit also keeps the run alive if the shell goes away:
 
 ```sh

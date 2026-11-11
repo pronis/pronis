@@ -314,27 +314,115 @@ class SystemStatusTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
+#: A tab's first reply comes after the surface has built the terminal, not after the
+#: agent has done anything, so this is for tmux and a record, not for the work.
+SPAWN_TIMEOUT_S = 20.0
+LAUNCHERS_TIMEOUT_S = 15
+#: A failed listing is tried again after this long, so a surface that was restarting is
+#: found again without a turn paying the timeout each time it asks for the spec.
+LAUNCHERS_RETRY_S = 60.0
+#: (the table files' mtimes, listing, when it was read); None until the first read.
+_launchers_cache: tuple[tuple, list[dict[str, str]], float] | None = None
+
+
+def _terminal_tables() -> tuple[Path, ...]:
+    """The launcher table and the owner's custom one beside it (hai-surface's `table.py`)."""
+    main = Path(os.environ.get("HAI_SURFACE_TERMINALS") or SURFACE / "terminals.toml")
+    return main, main.with_name("user_terminals.toml")
+
+
+def launchers() -> list[dict[str, str]]:
+    """The cockpit launchers a Talk start may use, `[{key, title}]`, read from hai-surface.
+
+    The rule for which launcher takes a task lives in hai-surface (`records.takes_prefill`),
+    so this asks it rather than restating it; a launcher added to either table joins on
+    its own. Empty when the listing cannot be read, which leaves `lane` the only option.
+    """
+    global _launchers_cache
+    stamp = tuple(t.stat().st_mtime_ns if t.is_file() else None for t in _terminal_tables())
+    now = time.monotonic()
+    if _launchers_cache and _launchers_cache[0] == stamp and (
+        _launchers_cache[1] or now - _launchers_cache[2] < LAUNCHERS_RETRY_S
+    ):
+        return _launchers_cache[1]
+    python = SURFACE / ".venv" / "bin" / "python"
+    found: list[dict[str, str]] = []
+    try:
+        done = subprocess.run(
+            [str(python), "-m", "hai_surface.terminals.records", "--launchers"], capture_output=True,
+            text=True, timeout=LAUNCHERS_TIMEOUT_S, env=_surface_env(), cwd=str(SURFACE), check=False,
+        )
+        listing = json.loads(done.stdout)
+        if done.returncode != 0 or not isinstance(listing, list):
+            raise ValueError(f"exit {done.returncode}")
+        found = [{"key": str(x["key"]), "title": str(x["title"])} for x in listing]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
+        if _launchers_cache is None or _launchers_cache[1]:
+            logger.warning("code: the cockpit launchers could not be listed (%s); only `lane` is offered", exc)
+    _launchers_cache = (stamp, found, now)
+    return found
+
+
+def spawn_tab(
+    launcher: str, cwd: str, task: str, *, timeout: float = SPAWN_TIMEOUT_S, **socket: Any,
+) -> dict[str, Any]:
+    """Ask the surface to open a tab on `launcher` working on `task`; its reply frame.
+
+    The socket sends a snapshot and stream events around the reply, so frames are read
+    until one carries `spawned` or `spawn_error`. Raises when there is no surface, no
+    token or no reply in time.
+    """
+    deadline = time.monotonic() + timeout
+    with notify.surface_socket(**socket) as ws:
+        ws.send(json.dumps({"type": "terminal.spawn", "launcher": launcher, "cwd": cwd, "task": task}))
+        while (left := deadline - time.monotonic()) > 0:
+            try:
+                frame = json.loads(ws.recv(timeout=left))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(frame, dict) and ("spawned" in frame or "spawn_error" in frame):
+                return frame
+    raise TimeoutError("the surface did not answer the spawn")
+
+
 @ToolRegistry.register("code")
 class CodeTool(BaseTool):
     """Start a coding run: one omp process per level, graded as each lands."""
 
     tool_id = "code"
 
-    def __init__(self, *, run: Callable[..., None] = run_plan) -> None:
+    def __init__(
+        self, *, run: Callable[..., None] = run_plan,
+        list_launchers: Callable[[], list[dict[str, str]]] = launchers,
+        spawn: Callable[..., dict[str, Any]] = spawn_tab,
+    ) -> None:
         self._run = run
+        self._launchers = list_launchers
+        self._spawn = spawn
 
     @property
     def spec(self) -> ToolSpec:
+        options = self._launchers()
+        tabs = "".join(f" `{o['key']}` ({o['title']})," for o in options)
         return ToolSpec(
             name="code",
             description=(
                 "Do coding work in a repository, one level at a time. Each level runs"
                 " in its own agent with its own fresh context and is graded before the"
                 " next starts, so split the work into ordered, self-contained steps."
-                " Works in a worktree of the repository's HEAD on its own branch, never in"
-                " the checkout itself; the directory must be inside a git repository."
-                " Returns immediately: the run takes minutes and announces itself when"
-                " it is done. One run at a time."
+                " The owner is asked to approve every start, seeing the runner, the folder"
+                " and the whole task, and nothing starts before he says yes."
+                " `runner` picks who does it: `lane` (the default) works in a worktree of"
+                " the repository's HEAD on its own branch, never in the checkout itself,"
+                " level by level, and notifies when done; the directory must be inside a git"
+                " repository, and one run goes at a time."
+                + (
+                    f" Or{tabs} each of which opens a terminal tab in the cockpit, in the"
+                    " directory itself, whose agent starts on the task at once, where the"
+                    " owner can watch it and talk to it."
+                    if options else ""
+                )
+                + " Returns immediately: the work takes minutes."
             ),
             parameters={
                 "type": "object",
@@ -352,10 +440,16 @@ class CodeTool(BaseTool):
                         "type": "string",
                         "description": "Absolute path of the repository to work in.",
                     },
+                    "runner": {
+                        "type": "string",
+                        "enum": ["lane", *(o["key"] for o in options)],
+                        "description": "Who does the work; `lane` when omitted.",
+                    },
                 },
                 "required": ["levels", "cwd"],
             },
             category="system",
+            requires_confirmation=True,
         )
 
     def execute(self, **params: Any) -> ToolResult:
@@ -363,9 +457,16 @@ class CodeTool(BaseTool):
         levels = [str(x).strip() for x in raw if str(x).strip()] if isinstance(raw, list) else []
         if not levels:
             return _fail(self.tool_id, "no levels given: a run needs at least one instruction")
+        runner_key = str(params.get("runner") or "lane").strip()
+        # The lane never asks the surface for anything, so it works with hai-surface down.
+        options = self._launchers() if runner_key != "lane" else []
+        if runner_key != "lane" and runner_key not in (o["key"] for o in options):
+            return _fail(self.tool_id, f"unknown runner {runner_key!r}; the options are {_runner_names(options)}")
         cwd = Path(str(params.get("cwd") or "")).expanduser()
         if not cwd.is_dir():
             return _fail(self.tool_id, f"{cwd} is not a directory on this box")
+        if runner_key != "lane":
+            return self._open_tab(runner_key, levels, cwd, options)
         try:
             coder.git(cwd, "rev-parse", "--show-toplevel")
         except coder.CoderError:
@@ -395,6 +496,30 @@ class CodeTool(BaseTool):
             ),
             success=True,
         )
+
+    def _open_tab(self, launcher: str, levels: list[str], cwd: Path, options: list[dict[str, str]]) -> ToolResult:
+        task = levels[0] if len(levels) == 1 else "Do these steps in order: " + " ".join(
+            f"{i}. {level}" for i, level in enumerate(levels, 1)
+        )
+        try:
+            reply = self._spawn(launcher, os.path.abspath(cwd), task)
+        except Exception as exc:  # noqa: BLE001 - no token, no surface, a closed socket: the model must know nothing opened
+            return _fail(self.tool_id, f"no tab opened: the cockpit could not be reached ({exc.__class__.__name__})")
+        if "spawn_error" in reply:
+            allowed = reply.get("allowed") or [o["key"] for o in options]
+            return _fail(self.tool_id, f"no tab opened: {reply['spawn_error']}. Allowed runners: {', '.join(map(str, allowed))}")
+        return ToolResult(
+            tool_name=self.tool_id,
+            content=(
+                f"Opened the tab {reply['spawned']} ({reply.get('title') or launcher}) in {cwd}; its agent is working"
+                " on the task now. The owner can watch it and talk to it in the cockpit's terminal panel."
+            ),
+            success=True,
+        )
+
+
+def _runner_names(options: list[dict[str, str]]) -> str:
+    return ", ".join(["lane", *(o["key"] for o in options)])
 
 
 #: The learning chain (D.83), run as its own process: it takes up to an hour and
@@ -578,4 +703,4 @@ def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["CodeTool", "LearnTool", "NotifyTool", "TodayTool", "Stoppable", "ask_proxy", "run_learn", "run_plan", "send"]
+__all__ = ["CodeTool", "LearnTool", "NotifyTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]

@@ -45,6 +45,7 @@ Some things cannot be taken back or cut:
 - A web search cannot be cut. It ends by itself within 30 seconds and its result is dropped.
 - A fact the model saved with `remember` before you pressed Stop stays saved.
 - A code or learn run can be stopped only while its answer is open. Once the answer has ended, Stop no longer reaches it.
+- A tab opened on a cockpit launcher is not a run Stop can cut: close it in the Terminal panel.
 - A research call that lands in the instant after you press Stop is not cut. **Stop research** still ends it.
 
 Before anything has been said, the conversation reads "Nothing said yet." (the page shows that line first, and the box then adds "Type below, or press Talk and speak."), and the list of past talks reads "Looking for past talks…" until the box answers, then shows at least the conversation on screen.
@@ -64,6 +65,19 @@ In agent mode the model is told today's date with each request. When it has spen
 The local model sometimes writes a tool call out as text instead of making it, about once in a hundred calls. hai-context, which every local answer passes through, spots a reply that is nothing but such a call to a tool the model was offered, and turns it back into the call, so the tool runs and you never see the raw text. Its record keeps what the model actually wrote.
 
 The rulebook it reads is the composed one in `~/.openjarvis/personas/owner/`, which a fresh install points the engine at. A box installed earlier is offered the switch on the setup card, as "persona".
+
+## Starting coding work
+
+In agent mode the model can start coding work with its `code` tool, on the runner it judges fits the task. Every start asks you first: an approval card appears in the cockpit showing the runner, the folder and the whole task, and nothing starts until you approve it. The card is there so you see the box doing something that makes sense, so read the task on it; it is not a fence round what the work may do afterwards. Neither the dial nor an earlier "always allow" answers it, only the cockpit can approve it, and it offers no "always".
+
+There are two kinds of runner.
+
+- **The coding lane** (`lane`, used when the model names no runner) cuts a worktree from the folder's repository on its own branch and works through the steps one level at a time, grading each before the next, then notifies you when it is done. The folder must be inside a git repository, and one run goes at a time.
+- **A cockpit launcher** (Claude Code, omp and the other agents the Terminal panel can start with a question) opens a terminal tab in the folder itself, whose agent starts working on the task at once. You can watch it in the Terminal panel and talk to it like any tab you opened yourself. It is the same tab your own click would open, with the same flags for the current dial, so a Claude Code tab at the experimental dial runs without asking for permissions, as it does from the button. When there are several steps they reach the agent as one message ("Do these steps in order: 1. … 2. …"). The task is not stored with the tab, so a restart of the box reopens the agent without sending it again. A launcher added to the Terminal panel later joins the choices on its own.
+
+If the cockpit refuses the start (a folder outside your home directory, a launcher that does not take a task), the model is told why and which runners are allowed, and no tab opens. If the list of launchers cannot be read, the model is offered the lane alone.
+
+The task text comes from the model, which also reads web pages and mail, so a page could try to slip an instruction into a task. Reading the card before you approve it is the check.
 
 ## Where talks are kept
 

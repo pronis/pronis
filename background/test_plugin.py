@@ -8,6 +8,7 @@ touched only by importing the module, which is what the plugin loader does.
 from __future__ import annotations
 
 import contextvars
+import json
 import os
 import subprocess
 import sys
@@ -226,6 +227,173 @@ def test_a_run_in_a_directory_that_is_not_there_never_starts(tmp_path: Path) -> 
 
 def test_an_empty_plan_is_refused(tmp_path: Path) -> None:
     assert not plugin.CodeTool(run=Recorder()).execute(levels=[], cwd=str(_git_repo(tmp_path))).success
+
+
+# --- code: runners ---------------------------------------------------------
+
+OPTIONS = [{"key": "omp-hai", "title": "omp on the local model"}, {"key": "claude", "title": "Claude Code"}]
+
+
+def _no_socket(*a, **k):
+    raise AssertionError("the surface was called")
+
+
+def test_the_spec_offers_the_lane_and_every_launcher_in_the_listing() -> None:
+    spec = plugin.CodeTool(list_launchers=lambda: OPTIONS).spec
+    assert spec.parameters["properties"]["runner"]["enum"] == ["lane", "omp-hai", "claude"]
+    assert "omp on the local model" in spec.description and "Claude Code" in spec.description
+    assert spec.parameters["required"] == ["levels", "cwd"]
+
+
+def test_every_start_asks_the_owner() -> None:
+    assert plugin.CodeTool(list_launchers=lambda: OPTIONS).spec.requires_confirmation is True
+
+
+def _listing(tmp_path: Path, monkeypatch, body: str) -> Path:
+    """A stand-in hai-surface whose python prints `body` and counts its runs."""
+    (tmp_path / ".venv" / "bin").mkdir(parents=True)
+    python = tmp_path / ".venv" / "bin" / "python"
+    python.write_text(f"#!/bin/sh\necho x >> '{tmp_path}/runs'\n{body}\n")
+    python.chmod(0o755)
+    (tmp_path / "terminals.toml").write_text("")
+    monkeypatch.setattr(plugin, "SURFACE", tmp_path)
+    monkeypatch.setattr(plugin, "SURFACE_ENV", tmp_path / "surface.env")
+    monkeypatch.setattr(plugin, "_launchers_cache", None)
+    monkeypatch.delenv("HAI_SURFACE_TERMINALS", raising=False)
+    return tmp_path
+
+
+def test_a_listing_that_fails_leaves_the_lane_alone(tmp_path: Path, monkeypatch) -> None:
+    _listing(tmp_path, monkeypatch, "exit 1")
+    spec = plugin.CodeTool().spec
+    assert spec.parameters["properties"]["runner"]["enum"] == ["lane"]
+    assert "terminal tab" not in spec.description
+
+
+def test_the_listing_is_read_once_until_a_launcher_table_changes(tmp_path: Path, monkeypatch) -> None:
+    _listing(tmp_path, monkeypatch, """echo '[{"key": "omp", "title": "omp"}]'""")
+    assert plugin.launchers() == [{"key": "omp", "title": "omp"}]
+    assert plugin.launchers() == [{"key": "omp", "title": "omp"}]
+    assert (tmp_path / "runs").read_text().count("x") == 1
+    (tmp_path / "user_terminals.toml").write_text("")
+    plugin.launchers()
+    assert (tmp_path / "runs").read_text().count("x") == 2
+
+
+def _fake_surface(replies: list[dict], before: list[dict] = ()):
+    """A gateway socket: a snapshot first, then, once asked, `before` and `replies`."""
+    from websockets.sync.server import serve
+
+    got: list = []
+
+    def handler(ws) -> None:
+        ws.send(json.dumps({"snapshot": {}}))
+        got.append({"token": ws.request.headers["x-hai-token"], "frame": json.loads(ws.recv(timeout=5))})
+        for frame in [*before, *replies]:
+            ws.send(json.dumps(frame))
+        time.sleep(0.2)
+
+    server = serve(handler, "127.0.0.1", 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"ws://127.0.0.1:{server.socket.getsockname()[1]}", got
+
+
+def _token(tmp_path: Path) -> tuple[Path, ...]:
+    path = tmp_path / "gateway-token"
+    path.write_text("secret\n")
+    return (path,)
+
+
+def test_a_spawn_sends_the_frame_the_surface_expects_and_returns_its_reply(tmp_path: Path) -> None:
+    server, url, got = _fake_surface([{"spawned": "hai-omp-hai-3", "title": "omp"}])
+    try:
+        reply = plugin.spawn_tab("omp-hai", "/work/proj", "do it", url=url, token_files=_token(tmp_path))
+    finally:
+        server.shutdown()
+    assert reply == {"spawned": "hai-omp-hai-3", "title": "omp"}
+    assert got == [{"token": "secret", "frame": {
+        "type": "terminal.spawn", "launcher": "omp-hai", "cwd": "/work/proj", "task": "do it"}}]
+
+
+def test_frames_before_the_reply_are_skipped(tmp_path: Path) -> None:
+    noise = [{"type": "stream", "n": 1}, {"snapshot": {"tabs": []}}, {"event": "x"}]
+    server, url, _ = _fake_surface([{"spawn_error": "not a launcher", "allowed": ["omp"]}], before=noise)
+    try:
+        reply = plugin.spawn_tab("nope", "/w", "t", url=url, token_files=_token(tmp_path))
+    finally:
+        server.shutdown()
+    assert reply == {"spawn_error": "not a launcher", "allowed": ["omp"]}
+
+
+def test_a_surface_that_never_answers_times_out(tmp_path: Path) -> None:
+    server, url, _ = _fake_surface([])
+    try:
+        with pytest.raises(TimeoutError):
+            plugin.spawn_tab("omp", "/w", "t", timeout=0.1, url=url, token_files=_token(tmp_path))
+    finally:
+        server.shutdown()
+
+
+def _tool(spawn) -> plugin.CodeTool:
+    return plugin.CodeTool(run=Recorder(), list_launchers=lambda: OPTIONS, spawn=spawn)
+
+
+def test_a_launcher_run_opens_a_tab_in_a_plain_directory_and_names_it(tmp_path: Path) -> None:
+    sent = Recorder()
+
+    def spawn(*args):
+        sent(*args)
+        return {"spawned": "hai-omp-hai-3", "title": "omp (local)"}
+
+    result = _tool(spawn).execute(levels=["fix the bug"], cwd=str(tmp_path), runner="omp-hai")
+    assert result.success
+    assert sent.calls == [("omp-hai", str(tmp_path), "fix the bug")]
+    assert "hai-omp-hai-3" in result.content and "omp (local)" in result.content
+    assert "terminal panel" in result.content
+    assert not plugin._running.locked(), "a tab is not a lane run"
+
+
+def test_several_levels_become_one_numbered_task(tmp_path: Path) -> None:
+    sent = Recorder()
+    _tool(lambda *a: sent(*a) or {"spawned": "s", "title": "t"}).execute(
+        levels=["one", " two "], cwd=str(tmp_path), runner="claude")
+    assert sent.calls[0][2] == "Do these steps in order: 1. one 2. two"
+
+
+def test_a_refused_spawn_fails_and_names_the_allowed_runners(tmp_path: Path) -> None:
+    refused = {"spawn_error": "cwd is outside the home directory", "allowed": ["omp-hai", "claude"]}
+    result = _tool(lambda *a: refused).execute(levels=["x"], cwd=str(tmp_path), runner="claude")
+    assert not result.success
+    assert "outside the home directory" in result.content and "omp-hai, claude" in result.content
+
+
+def test_no_surface_is_a_failed_run_never_a_started_one(tmp_path: Path) -> None:
+    def down(*a):
+        raise ConnectionRefusedError
+
+    result = _tool(down).execute(levels=["x"], cwd=str(tmp_path), runner="claude")
+    assert not result.success and "no tab opened" in result.content
+
+
+def test_an_unknown_runner_fails_before_any_call_and_lists_the_options(tmp_path: Path) -> None:
+    result = _tool(_no_socket).execute(levels=["x"], cwd=str(tmp_path), runner="codex")
+    assert not result.success
+    assert "lane, omp-hai, claude" in result.content
+
+
+def test_a_launcher_run_needs_a_directory_that_exists(tmp_path: Path) -> None:
+    result = _tool(_no_socket).execute(levels=["x"], cwd=str(tmp_path / "nope"), runner="claude")
+    assert not result.success
+
+
+def test_the_lane_never_asks_the_surface_for_anything(tmp_path: Path) -> None:
+    started = Recorder()
+
+    def listing():
+        raise AssertionError("the lane read the listing")
+
+    tool = plugin.CodeTool(run=started, list_launchers=listing, spawn=_no_socket)
+    assert tool.execute(levels=["one"], cwd=str(_git_repo(tmp_path)), runner="lane").success
 
 
 # --- what the finished run says -------------------------------------------
