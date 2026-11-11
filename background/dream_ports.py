@@ -272,6 +272,9 @@ def _write_atomic(target: Path, text: str) -> None:
 RUNNER_JOB_ENV = "HAI_RUNNER_JOB"
 #: The tier the Background panel picked for the job (`runner.MODEL_ENV`).
 JOB_MODEL_ENV = "HAI_JOB_MODEL"
+#: Sent by a call made inside a scheduled job: the model's gate holds it behind the
+#: owner's own requests and, as `sharing.json` `background_yield` says, guests'.
+PRIORITY_HEADER = "x-hai-priority"
 
 
 def job_model(default: str = MODEL) -> str:
@@ -316,6 +319,8 @@ def ask_model(
         headers["x-hai-task"] = job
     if session:
         headers["x-hai-session"] = session
+    if os.environ.get(RUNNER_JOB_ENV, "").strip():
+        headers[PRIORITY_HEADER] = "background"
     answer = context_call(
         "/v1/chat/completions",
         {

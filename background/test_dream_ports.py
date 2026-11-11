@@ -154,10 +154,12 @@ def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch)
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
     assert sent[0].get_header("X-hai-task") == "work-summary"
+    assert sent[0].get_header("X-hai-priority") == "background"
     monkeypatch.delenv(dream_ports.RUNNER_JOB_ENV)
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
     assert sent[0].get_header("X-hai-task") is None
+    assert sent[0].get_header("X-hai-priority") is None
 
 
 def test_an_empty_answer_is_a_failure_not_an_empty_briefing(monkeypatch):
