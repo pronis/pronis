@@ -2121,3 +2121,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** A separate `spawn_session` tool: a second tool, a second card and a second list of runners beside `code`. The Terminal panel's ask setting choosing the runner: the owner prefers Talk to pick per task, and that setting stays for notices. Allowing only the gated omp launchers, the earlier rule of this plan, so that a started tab never had more rights than the lane: superseded by the owner on 2026-11-11, who wants the approval to be oversight rather than a fence.
 
 **Who:** the owner asked that Talk's coding tool offer every runner, each start approved by him, and that the approval be oversight, not a permission (2026-11-11).
+
+## D.119 — The mail rating reads the engine's IMAP mail first and counts the newest unread
+
+**Decision.** The `morning-brief` job's mail rating (hai-surface `mail_rank`) reads the accounts connected to the engine first, through `/v1/mail/recent?unseen=true`, which searches IMAP `UNSEEN` and allows up to 2000 messages per account (the plain route stays capped at 50). Thunderbird's offline copy is read only for an address the engine does not hold, the same rule as the Morning page's list. Its count (**reads**, 30 by default) is the newest N unread messages of each inbox, however many read ones sit above them; for Thunderbird the job reads four times further back until it holds N unread. An engine pick leaves Important when it is opened on the page, when the page's newest-twelve answer reads it read, or at the next run when its UID sits inside the unread window the engine returned and is no longer listed; an account the engine could not reach keeps its picks.
+
+**Why.** The rating read only Thunderbird, so the engine's IMAP accounts were never rated, and the count meant the newest N messages read or not. Read state from the mail server counts mail read on any device.
+
+**Tradeoff.** A pick read on another device and older than the newest twelve leaves only at the next run (every 30 minutes). The page's memory of picks opened in it is held by the gateway process, so a restart forgets it until the next run.
+
+**Rejected.** The engine only: a box whose accounts live only in Thunderbird would rate nothing until they are connected to the engine. No engine change: only the unread among the newest 50, and no deep pass.
+
+**Who:** the owner asked for the engine's IMAP mail and for the count to mean unread, and chose "engine first, Thunderbird for the rest" (2026-11-11).

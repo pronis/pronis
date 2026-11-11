@@ -223,8 +223,8 @@ model = "ctx-any-local"
 # Runs from `start` every `min_interval`, so mail arriving during the day is rated within
 # half an hour; most runs rate nothing new and ask the model nothing. Gate: `battery` only,
 # not `afk`: on the inference box the model costs this laptop nothing, and new mail should not
-# wait for him to step away. `count` names the variable the panel's count sets: the newest
-# messages of each inbox it reads (30 when unset); a few hundred, then Run now, rates a backlog
+# wait for him to step away. `count` names the variable the panel's count sets: how many of
+# the newest unread messages of each inbox it rates (30 when unset); a few hundred, then Run now, rates a backlog
 # once. `model` (`HAI_JOB_MODEL`) is `ctx-any-local`: the inference box's model first.
 [jobs.morning-brief]
 description = "Rates the unread mail for the Morning page's Important list with the model, against your note What mail matters, and writes the morning text before you open the page."
