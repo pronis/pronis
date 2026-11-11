@@ -74,6 +74,29 @@ from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 #: somebody else's repository that happens to live here.
 REMOTE = "forgejo"
 
+
+def root_link() -> Path:
+    """The one stable path every unit and config names, wherever the checkout is."""
+    return Path.home() / ".local" / "share" / "hai" / "root"
+
+
+def ensure_root_link(root: Path = ROOT) -> str | None:
+    """Point the root link at `root`; a report line when it changed.
+
+    Run at the start of every pass, before any unit restarts, so a box has the
+    link before a pull lands units that name it (docs/plans/2026-11-11-root-link-and-omp-install.md).
+    Swapped in by rename, so a unit starting meanwhile never sees it missing."""
+    link = root_link()
+    target = str(root.resolve())
+    if link.is_symlink() and os.readlink(link) == target:
+        return None
+    link.parent.mkdir(parents=True, exist_ok=True)
+    temp = link.with_name(f".{link.name}.{os.getpid()}")
+    temp.unlink(missing_ok=True)
+    temp.symlink_to(target)
+    temp.replace(link)
+    return f"root link: {link} now points at {target}"
+
 #: Held under the root's `.git` for a whole pass, and by install.sh for its
 #: repositories step: two fetches into one checkout at once fail with
 #: `cannot lock ref` (2026-10-31, an install run during a timer pass).
@@ -787,6 +810,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
     reports: list[str] = []
+    if not args.dry_run and (linked := ensure_root_link(args.root)):
+        print(linked, flush=True)
     synced = False
     found = repos(args.root)
     probe = next((r for r in found

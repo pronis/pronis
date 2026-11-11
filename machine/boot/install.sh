@@ -6,14 +6,13 @@
 set -eu
 UNITS_DIR="$(cd "$(dirname "$0")/units" && pwd)"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-# The units say %h/Documents/GitHub/hai-os — systemd expands %h, not a
-# checkout location — so a composition root anywhere else installs units
-# that point at a directory which does not exist, and every one of them
-# fails at start with no hint of why. Said here, once, while it is cheap.
-if [ "$ROOT" != "$HOME/Documents/GitHub/hai-os" ]; then
-  echo "warning: this checkout is $ROOT, but every unit names" >&2
-  echo "         \$HOME/Documents/GitHub/hai-os. They will not start from here." >&2
-fi
+# The root link: one stable path to this checkout, wherever it sits, for the
+# units and configs to name (machine/sync/git_sync.py ensure_root_link does the
+# same each sync pass). Swapped in by rename, so it is never missing meanwhile.
+LINK="$HOME/.local/share/hai/root"
+mkdir -p "$(dirname "$LINK")"
+ln -sfn "$ROOT" "$LINK.$$"
+mv -Tf "$LINK.$$" "$LINK"
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$DEST"
 for unit in "$UNITS_DIR"/*; do

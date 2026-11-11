@@ -11,4 +11,8 @@ WorkingDirectory=%h/Documents/GitHub/hai-os
 # before the loop and exits when it is asleep, so this ceiling is for a server
 # that answers and then stalls, not for the common offline case.
 TimeoutStartSec=600
+# The root link (machine/sync/git_sync.py ensure_root_link) made from this unit's
+# own resolved path, before the script runs: the units name the link, and this
+# unit is the one that must still start on a box that does not have it yet.
+ExecStartPre=-/bin/sh -c 'unit=$$(readlink -f "%E/systemd/user/%n") && root=$${unit%%/machine/boot/units/*} && mkdir -p "%h/.local/share/hai" && ln -sfn "$$root" "%h/.local/share/hai/.root.unit" && mv -Tf "%h/.local/share/hai/.root.unit" "%h/.local/share/hai/root"'
 ExecStart=%h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python %h/Documents/GitHub/hai-os/machine/sync/git_sync.py

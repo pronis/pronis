@@ -21,6 +21,8 @@ Two details worth knowing before changing it. It only ever touches the current b
 
 A pass and `machine/install/install.sh` never fetch at the same time. Two fetches into one checkout fail with `cannot lock ref`, so both take `.git/hai-git-sync.lock` in the composition root. A pass that finds the lock held skips its tick and catches up on the next one. The installer waits up to five minutes for a running pass, then holds the lock for its repositories step only.
 
+Every pass first points `~/.local/share/hai/root` at the checkout it runs from. That link is the one path units and configs can name wherever the checkout sits. The unit's `ExecStartPre` makes the same link from the unit file's own resolved path, so the link also appears on a box whose `git_sync.py` is too old to make it or fails before reaching that step. `machine/boot/install.sh` makes it too. Each swaps the link in by rename, so it is never missing while a unit starts.
+
 ## Restarting what changed
 
 A pull only changes files. A running service keeps executing the code it started with. So after the pulls, every tick restarts each running unit whose code changed after the unit started. The same happens when the server is asleep, because a local commit makes a unit just as stale as a pull does. `install.sh` runs the same step with `--restart-only`.

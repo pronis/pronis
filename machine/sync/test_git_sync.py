@@ -486,8 +486,9 @@ def test_dry_run_clones_nothing(forge):
 
 
 @pytest.fixture(autouse=True)
-def no_real_units(monkeypatch):
-    """No test reads or restarts this box's own systemd units, or reads its sound streams."""
+def no_real_units(monkeypatch, tmp_path):
+    """No test reads or restarts this box's own systemd units, reads its sound streams, or moves its root link."""
+    monkeypatch.setattr(git_sync, "root_link", lambda: tmp_path / "share" / "hai" / "root")
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(git_sync, "systemctl", lambda *args: calls.append(args)
                         or subprocess.CompletedProcess(args, 0, "", ""))
@@ -1190,3 +1191,30 @@ def test_guest_chatting_falls_back_to_the_database_when_the_queue_is_down(door, 
     monkeypatch.setattr(git_sync, "GUEST_QUEUE_URL", "http://127.0.0.1:9/v1/guests/queue")
     _usage_row(door["db"], timedelta(minutes=1))
     assert git_sync.guest_chatting() is True
+
+
+def test_root_link_points_at_the_checkout_and_replaces_a_stale_one(tmp_path):
+    root = tmp_path / "checkout"
+    root.mkdir()
+    link = git_sync.root_link()
+    assert not link.exists()
+
+    assert git_sync.ensure_root_link(root) == f"root link: {link} now points at {root}"
+    assert link.resolve() == root
+
+    # A checkout moved elsewhere leaves the link naming the old place.
+    moved = tmp_path / "moved"
+    moved.mkdir()
+    assert git_sync.ensure_root_link(moved) is not None
+    assert link.resolve() == moved
+    assert sorted(p.name for p in link.parent.iterdir()) == ["root"]
+
+    assert git_sync.ensure_root_link(moved) is None
+
+
+def test_main_makes_the_root_link_before_anything_else(pair):
+    _, clone = pair
+    assert git_sync.main(["--root", str(clone), "--dry-run"]) == 0
+    assert not git_sync.root_link().exists()
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert git_sync.root_link().resolve() == clone.resolve()
