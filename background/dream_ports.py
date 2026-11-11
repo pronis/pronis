@@ -492,20 +492,30 @@ def harvest(
     because a page pushes to every instance (D.52) and this is the local model
     reading a transcript. The oldest `max_sessions` are read per tick, so a
     backlog drains over later ticks instead of being skipped.
+
+    `read_to` maps a session's path to how many characters of its conversation
+    were read, and is updated in place: a session resumed after a harvest is
+    read from there on, never again from the start (a resumed 1,000,000-character
+    session cost 49 model calls each time, 2026-11-11). A new part shorter than
+    `min_chars` waits until the session grows again.
     """
 
-    def run(since: float) -> list[tuple[str, float, str]]:
+    def run(since: float, read_to: dict[str, int] | None = None) -> list[tuple[str, float, str]]:
         read: list[tuple[str, float, str]] = []
         if max_sessions < 1:
             return read
+        read_to = {} if read_to is None else read_to
         for path in finished_sessions(roots, since, now().timestamp())[:max_sessions]:
             mtime = path.stat().st_mtime
             text = transcript_text(path)
-            if len(text) < min_chars:
-                text = ""
+            done = read_to.get(str(path), 0)
+            if done > len(text):
+                done = 0  # the file was rewritten, not continued
+            if len(text) - done < min_chars:
+                done = len(text)
             pages = []
             try:
-                for start in range(0, len(text), chunk_chars):
+                for start in range(done, len(text), chunk_chars):
                     piece = text[start : start + chunk_chars]
                     answer = ask(HARVEST_PROMPT.format(transcript=piece, limit=max_findings)).strip()
                     found = [f for f in re.split(r"(?m)^(?=## )", answer) if f.startswith("## ")]
@@ -516,6 +526,8 @@ def harvest(
                 # passing it: the watermark stays before it and the next tick retries.
                 print(f"harvest: {path} not read ({type(exc).__name__}: {exc})", file=sys.stderr)
                 break
+            if done < len(text):
+                read_to[str(path)] = len(text)
             read.append((str(path), mtime, "\n\n".join(pages)))
         return read
 

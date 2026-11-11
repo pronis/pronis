@@ -68,7 +68,7 @@ A tick that passes the gates runs these steps in order. The briefing and the har
 
 **2. Reflection.** The engine's failed turns since the last tick are turned into proposals. A proposal names the files that were loaded when the failure happened and asks the owner which one caused it. It never names a cause itself: the model cannot observe its own generation, and a guessed cause is worse than an open question. The memory policy (`memory/memory_policy.py`) refuses to let such a finding become an instruction, so it can only ever be a proposal. Proposals and the owner's refusals both expire on their own after 30 days, and a listing page shows every one with its dates.
 
-**3. Harvest.** The owner's finished coding sessions (Claude Code and omp transcripts, quiet for at least 30 minutes) are read for things worth remembering: a number that was measured, a tool that behaved differently from its documentation, a decision he stated. Only what was said is read, never tool calls, tool results or the model's thinking. Each long session is read in pieces of 20,000 characters with one model call per piece, because the local model reading one long window answered the session instead of the task. Each piece gives at most five findings, and only three kinds count: a measured number, a tool that behaved differently from its documentation or from what was expected, and a rule the owner stated; what the session built or fixed, and the state of its work, are left out. At most three sessions are read per tick, oldest first, so a busy day drains over later ticks. Sessions under 2,000 characters are skipped.
+**3. Harvest.** The owner's finished coding sessions (Claude Code and omp transcripts, quiet for at least 30 minutes) are read for things worth remembering: a number that was measured, a tool that behaved differently from its documentation, a decision he stated. Only what was said is read, never tool calls, tool results or the model's thinking. Each long session is read in pieces of 20,000 characters with one model call per piece, because the local model reading one long window answered the session instead of the task. Each piece gives at most five findings, and only three kinds count: a measured number, a tool that behaved differently from its documentation or from what was expected, and a rule the owner stated; what the session built or fixed, and the state of its work, are left out. At most three sessions are read per tick, oldest first, so a busy day drains over later ticks. Sessions under 2,000 characters are skipped. A session the owner resumes after it was read is read again only from where the harvest stopped, once the new part is at least 2,000 characters, and its new candidates go in a file of their own (`<session>+<characters already read>.md`) so the first file can still be reviewed.
 
 What comes back is a set of candidate pages for the memoryfield, the knowledge base that every HAI OS instance shares. They are not written there. A page reaches every instance the moment it is written, and these drafts mix real findings with noise, so each one waits for the owner, or a session he is in, to check it against the transcript it came from.
 
@@ -80,7 +80,7 @@ What comes back is a set of candidate pages for the memoryfield, the knowledge b
 | --- | --- |
 | The briefing | the private vault, `Briefings/dream-briefing.md` |
 | Proposals from reflection | `~/.local/state/hai-os/dream-review/proposals/` |
-| Candidate pages from harvest | `~/.local/state/hai-os/dream-review/pages/`, one file per session |
+| Candidate pages from harvest | `~/.local/state/hai-os/dream-review/pages/`, one file per session, plus one per later part of a resumed session |
 | The listing of proposals and refusals | `~/.local/state/hai-os/dream-review/listing/SUPPRESSED.md` |
 | What carries across ticks | `~/.local/state/hai-os/dream-state.json` |
 
@@ -129,6 +129,5 @@ The owner's own values live in `background/dream.local.toml`, which is not track
 - Both jobs have been switched off since 2026-09-16, until the owner has seen enough of their output to trust it.
 - The briefing reads the engine's turns only, not the coding sessions the harvest reads.
 - Two steps exist in `dream_tick.py` but have nothing connected to them when the job runs: the spec search (suggested configuration edits, meant for every sixth tick) and parked lines for `Conductor.md` (work that would change a repository, meant to be queued rather than done).
-- A session the owner resumes after it was harvested is read again in full.
 - `~/.claude/projects` is shared between the owner's two machines, so with dreaming on in both, each stages the same candidates in its own review directory.
 - There is no command that promotes a candidate; a session does it.

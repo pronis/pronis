@@ -409,6 +409,29 @@ def test_a_probe_session_is_passed_without_a_model_call(tmp_path):
     assert read == [(str(path), NOW.timestamp() - 9000, "")]  # the watermark still moves past it
 
 
+def test_a_resumed_session_is_read_from_where_harvest_stopped(tmp_path):
+    """A resumed 1,000,000-character session was read whole again each time it
+    went quiet (2026-11-11). The new part alone is read, and a new part shorter
+    than min_chars waits without moving the offset."""
+    t = NOW.timestamp()
+    turn = lambda text: {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+    path = _session(tmp_path, "s", [turn("a" * 50), turn("b" * 50)], t - 9000)
+    whole = dream_ports.transcript_text(path)
+    prompts = []
+    read_to = {str(path): len(whole)}
+    _session(tmp_path, "s", [turn("a" * 50), turn("b" * 50), turn("c" * 50)], t - 9000)
+    run = dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, min_chars=0,
+                              ask=lambda p: prompts.append(p) or "NONE")
+    run(0, read_to)
+    assert len(prompts) == 1 and "c" * 50 in prompts[0] and "a" * 50 not in prompts[0]
+    assert read_to[str(path)] == len(dream_ports.transcript_text(path))
+
+    _session(tmp_path, "s", [turn("a" * 50), turn("b" * 50), turn("c" * 50), turn("ok")], t - 9000)
+    before = dict(read_to)
+    dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, min_chars=100, ask=pytest.fail)(0, read_to)
+    assert read_to == before  # "ok" alone is no model call, and waits for more
+
+
 def test_harvest_with_no_sessions_allowed_reads_nothing(tmp_path):
     _session(tmp_path, "a", OMP_ROWS, NOW.timestamp() - 9000)
     assert dream_ports.harvest([tmp_path], max_sessions=0, now=lambda: NOW, ask=pytest.fail)(0) == []

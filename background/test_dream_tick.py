@@ -1176,7 +1176,7 @@ def test_the_cli_wires_a_real_adapter_behind_every_port(tmp_path, monkeypatch):
 def test_harvest_stages_page_candidates_in_the_review_dir_and_moves_the_watermark(tmp_path):
     asked = []
 
-    def harvest(since):
+    def harvest(since, read_to):
         asked.append(since)
         return [
             ("/s/quiet.jsonl", NOW.timestamp() - 7200, ""),
@@ -1203,7 +1203,7 @@ def test_harvest_stages_page_candidates_in_the_review_dir_and_moves_the_watermar
 
 def test_a_tick_with_nothing_harvested_keeps_its_watermark(tmp_path):
     state = TickState(harvested_through=123.0)
-    run_tick(make_config(tmp_path), make_ports(tmp_path, harvest=lambda since: ()), state)
+    run_tick(make_config(tmp_path), make_ports(tmp_path, harvest=lambda since, read_to: ()), state)
     assert state.harvested_through == 123.0
 
 
@@ -1212,6 +1212,27 @@ def test_the_harvest_watermark_survives_serialisation():
     again = state_from_json(state_to_json(state))
     assert (again.tick_index, again.harvested_through) == (4, 1_790_000_000.5)
     assert state_from_json("{}").harvested_through is None  # a state file from before harvest
+
+
+def test_a_resumed_session_is_staged_beside_its_first_candidates_and_its_offset_is_kept(tmp_path):
+    """A session read once and resumed later is read only from where harvest
+    stopped; its new candidates go in their own file, since the first may still
+    wait for review, and the offset survives the state file."""
+
+    def harvest(since, read_to):
+        read_to["/s/long.jsonl"] = 9000
+        return [("/s/long.jsonl", NOW.timestamp() - 3600, "## later\n\nB.")]
+
+    review = tmp_path / "review" / "pages"
+    review.mkdir(parents=True)
+    (review / "long.md").write_text("## first\n\nA.\n")
+    state = TickState(harvested_chars={"/s/long.jsonl": 4000})
+    run_tick(make_config(tmp_path), make_ports(tmp_path, harvest=harvest, traces=FakeTraceStore([])), state)
+
+    assert (review / "long.md").read_text() == "## first\n\nA.\n"  # untouched
+    assert "## later" in (review / "long+4000.md").read_text()
+    assert state_from_json(state_to_json(state)).harvested_chars == {"/s/long.jsonl": 9000}
+    assert state_from_json("{}").harvested_chars == {}
 
 
 def test_a_tick_stopped_before_reflection_leaves_its_window_for_the_next(tmp_path):
