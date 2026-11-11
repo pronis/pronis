@@ -1959,6 +1959,7 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 - The source stays the secret iCal address, fetched by `calendars.fetch`: the feed carries the owner's `PARTSTAT`, so no Google sign-in is needed.
 - The login is the engine's IMAP connector file: one password for mail and calendar.
 - `ORGANIZER` and `ATTENDEE` never reach the target. GMX does RFC 6638 scheduling (it has an Inbox and an Outbox), so a copied meeting could email every guest, Ingram's clients included, from the owner's personal address.
+- Amended 2026-11-11, at the owner's request ("put them in the description"): the description is rebuilt as plain text headed by the meeting link, the organizer and each participant with their answer. A description is never acted on by scheduling, so no mail can leave. The `X-GOOGLE-CONFERENCE` link had been stripped with the other `X-GOOGLE-` lines and survived only inside Google's own text; Google's HTML descriptions (43 of 178 in the feed) reached GMX as raw tags, and `X-ALT-DESC`/`X-MOZ-GOOGLE-HTML-DESCRIPTION` are dropped so no client prefers an HTML twin over the rebuilt text.
 - An unanswered invitation is titled `(?) ` and `STATUS:TENTATIVE`; declined or cancelled ones are left out.
 - The job writes and deletes only `hai-mirror-<sha1(uid)>.ics` resources its own state lists.
 - The change check ignores `DTSTAMP` and the order of a series' overrides: Google moves both on every fetch, which made each run rewrite every event.
@@ -2084,3 +2085,51 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** Running our own control server (Headscale) for guests: every guest device re-enrols, the machine's name and its certificate change, and HTTPS for `tailscale serve` exists only in its unreleased 0.30. A plain WireGuard tunnel: the door would need a second way to know who is asking, a port opened on the home router, and its own certificate. Naming each guest's login in the policy: one more place to edit per guest, for a check the door already makes.
 
 **Who:** the owner, on seeing the per-user price, asked for guests to reach the door without taking seats (2026-11-10).
+
+## D.116 — A tool call that names a secret path asks the owner, whatever the bar
+
+**Decision.** The engine's approval policy asks the owner about any tool call whose input names a path under `~/.config/hai` (the composition's tokens and settings) or under a root listed in `security.secret_paths`, in every context, `sandboxed` included. No bar and no remembered "always" allows it; a remembered deny still refuses it. Only a principal in `always_ask_approvers` may approve the card, and it is approved once: an "always" is refused, because the rule it would write is the plain one for the tool and class and would allow every other call of that kind. Both deciders do it, the `/v1/policy/decide` route the gated omp tabs call and the engine's own approval gate (EvolveJarvis `8ce371bd`). `spawn_session` joined `ALWAYS_ASK` in the same change, ahead of the parked Talk spawn tool (`docs/plans/2026-11-11-talk-spawn.md`).
+
+**Why.** A gated tab could read the cockpit token without being asked: `cat ~/.config/hai/tokens/cockpit` classed as `read`, which runs at the owner's `write` bar, and omp's file `read` tool fell to `write`, also unasked. Whoever holds the cockpit token approves their own cards and moves the dial, so the gate answered nothing for a call aimed at the gate itself. The owner's private notes were exposed the same way, though the Talk agent may only reach them through the always-ask `research_private`.
+
+**Tradeoff.** Paths are matched by their spelling, after `~`, `$HOME` and `..` are resolved. A glob, `$XDG_CONFIG_HOME`, a relative path after a `cd` in an earlier call, or an interpreter (`python -c "open(...)"`) at a `write` bar is not seen. The check stops the ordinary path, a mistake, or an injected instruction that takes it, not an agent set on getting round the bar. `security.secret_paths` is empty by default and not offered by the setup card, because the folder worth listing (a private vault) differs per person and box; the owner's goes in his own engine config.
+
+**Rejected.** Sandboxing every agent tab so it cannot open those files at all: the stronger wall, but a change to how every launcher starts, and the engine's own tools would still need this check. Recording a separate `:secret` rule key so an "always" there would be inert: a button that looks like it remembers and does not is worse than one that is refused.
+
+**Who:** the owner asked for a security assessment of agents starting sessions (2026-10-23); the gap turned up while designing the Talk spawn tool and was fixed on its own when that tool was parked (2026-11-11).
+
+## D.117 — The learning chain looks before it drafts; a learned skill is shared through hai-kit and offered, never installed, elsewhere
+
+**Decision.** Before drafting a skill, the learning chain searches the memoryfield ("skill for: <need>") and stops when a page scores at least 0.72 (`HAI_LEARN_EXISTS_SCORE`), naming what already covers the need; `--draft-anyway` skips the look. A pending drafted skill gains **Approve and share**: it installs the skill here and commits it into the `hai-learned` package of the `hai-kit` marketplace (`hai-memoryfield/plugins/`), which `git_sync` publishes. On every other HAI OS box the `offer-shared-skills` job, on by default and turned off per box in the Background panel, turns each shared skill that box lacks into a pending card; nothing is installed until that box's owner approves it, and a rejected offer is not made again.
+
+**Why.** The chain drafted `html-to-markdown-python` while hai-research already ships `web-to-markdown`: it never looked at what the setup has. And a skill one owner reviewed was useful to the other people running HAI OS, with no way to reach them.
+
+**Tradeoff.** The 0.72 bar was set from 13 needs on the owner's laptop (covered 0.74–0.91, uncovered 0.59–0.70); two uncovered needs scored 0.70, so the margin is thin and the bar is a setting. The share adds only the `hai-learned` entry to `marketplace.json` and never runs `refresh.py`, which rebuilds the list from the local user's enabled plugins and would overwrite the owner's list from anyone else's box. The personal-data check is a match on this box's hostname, username and home path, not on every name a skill could carry. The offer job runs at most once an hour, so a shared skill shows up to an hour after the pull rather than on it; the per-box switch is that job's own toggle rather than an engine-config key, because the engine never reads it and the Background panel already writes a per-machine `enabled`.
+
+**Rejected.** Packing a learned skill into a memoryfield page: a second sharing path beside the marketplace that Claude Code users already install from. A lexical scan of the `hai-kit` SKILL.md files beside the memoryfield search: every installed skill already has a page, and the embedder ranks them better than a word match. Installing a shared skill on arrival: its text steers agents, so it waits for the receiving owner like a skill drafted there.
+
+**Who:** the owner asked that learned skills reach other people's boxes through the memoryfield, chose the hai-kit package and "stop, name what exists" (2026-11-11).
+
+## D.118 — Talk's `code` tool takes a runner, and every start asks the owner
+
+**Decision.** `code` gains `runner`: `lane` (the default, today's worktree run, unchanged) or the key of a cockpit launcher, which opens a terminal tab whose agent starts on the task at once; the levels become one task ("Do these steps in order: 1. … 2. …"). The launcher options are read from hai-surface (`records --launchers`, the launchers for which `takes_prefill` holds), the same list as the Terminal panel's ask setting, so a launcher added later joins on its own; the list is cached on the launcher tables' mtimes, and when it cannot be read the tool offers `lane` alone. Talk picks the runner per task. Every `code` call is `requires_confirmation` and always asks: an approval card in the cockpit shows the runner, the folder and the whole task, and only `always_ask_approvers` approve it, with no "always". The approval is oversight, not a permission: a tab Talk starts is the tab the owner's click would start, argv and the dial's flags included, so a Claude Code tab at the experimental dial runs with skip-permissions.
+
+**Why.** The owner wanted the AI to start coding work on whatever agent the box has, not only the lane, and to see it do something that makes sense before it happens. Options of the one tool keep a single place to ask and a single card; deriving them from `takes_prefill` keeps the rule in hai-surface, where the Terminal panel already uses it.
+
+**Tradeoff.** The task text comes from Talk, which reads web pages and mail, so an injected instruction can reach an unfenced agent tab through a task. The card showing the whole task before anything runs is the only check; a tired approval defeats it. The engine reads the options through a subprocess in hai-surface's interpreter (as `today` does), so a spec read can wait on it up to 15 s the first time and again a minute after a failure. A started tab is not a run Stop can cut.
+
+**Rejected.** A separate `spawn_session` tool: a second tool, a second card and a second list of runners beside `code`. The Terminal panel's ask setting choosing the runner: the owner prefers Talk to pick per task, and that setting stays for notices. Allowing only the gated omp launchers, the earlier rule of this plan, so that a started tab never had more rights than the lane: superseded by the owner on 2026-11-11, who wants the approval to be oversight rather than a fence.
+
+**Who:** the owner asked that Talk's coding tool offer every runner, each start approved by him, and that the approval be oversight, not a permission (2026-11-11).
+
+## D.119 — The mail rating reads the engine's IMAP mail first and counts the newest unread
+
+**Decision.** The `morning-brief` job's mail rating (hai-surface `mail_rank`) reads the accounts connected to the engine first, through `/v1/mail/recent?unseen=true`, which searches IMAP `UNSEEN` and allows up to 2000 messages per account (the plain route stays capped at 50). Thunderbird's offline copy is read only for an address the engine does not hold, the same rule as the Morning page's list. Its count (**reads**, 30 by default) is the newest N unread messages of each inbox, however many read ones sit above them; for Thunderbird the job reads four times further back until it holds N unread. An engine pick leaves Important when it is opened on the page, when the page's newest-twelve answer reads it read, or at the next run when its UID sits inside the unread window the engine returned and is no longer listed; an account the engine could not reach keeps its picks.
+
+**Why.** The rating read only Thunderbird, so the engine's IMAP accounts were never rated, and the count meant the newest N messages read or not. Read state from the mail server counts mail read on any device.
+
+**Tradeoff.** A pick read on another device and older than the newest twelve leaves only at the next run (every 30 minutes). The page's memory of picks opened in it is held by the gateway process, so a restart forgets it until the next run.
+
+**Rejected.** The engine only: a box whose accounts live only in Thunderbird would rate nothing until they are connected to the engine. No engine change: only the unread among the newest 50, and no deep pass.
+
+**Who:** the owner asked for the engine's IMAP mail and for the count to mean unread, and chose "engine first, Thunderbird for the rest" (2026-11-11).

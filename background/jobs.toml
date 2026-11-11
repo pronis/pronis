@@ -104,6 +104,20 @@ entrypoint = "background/stores_import.py"
 trigger = "idle"
 gates = []
 
+# Shared skills (docs/learning.md): a skill another box's owner chose to share
+# reaches this box's hai-memoryfield through git_sync, and this offers it as a
+# pending card in the evening review. It installs nothing, so it ships on; turning
+# it off in the Background panel is this box's way to stop the offers.
+[jobs.offer-shared-skills]
+description = "Offers each skill another HAI OS box shared through hai-kit as a pending card in your evening review; nothing is installed until you approve it. Costs no tokens."
+enabled = true
+repo = "~/Documents/GitHub/hai-os"
+entrypoint = "machine/proposals.py"
+args = ["offer-shared"]
+trigger = "idle"
+gates = []
+min_interval = "1h"
+
 # Prospecting (docs/prospects.md): two jobs that write into the vault's
 # `Prospects/` folder and the Morning page's suggestions, steered by the notes in
 # `Prospects/Profile/`. `model` is the tier each runs on (tiers.toml), picked in
@@ -202,6 +216,27 @@ gates = ["afk", "change", "battery"]
 start = "16:55"
 min_interval = "1h"
 model = "ctx-any-local"
+
+# The Morning page's Important mail and its dawn text (hai-surface `scripts/morning_brief.py`):
+# rates the unread mail not rated yet against the owner's note `Profile/mail.md`, then writes
+# the dawn text once a day, so the page reads both and never wakes a model on a refresh.
+# Runs from `start` every `min_interval`, so mail arriving during the day is rated within
+# half an hour; most runs rate nothing new and ask the model nothing. Gate: `battery` only,
+# not `afk`: on the inference box the model costs this laptop nothing, and new mail should not
+# wait for him to step away. `count` names the variable the panel's count sets: how many of
+# the newest unread messages of each inbox it rates (30 when unset); a few hundred, then Run now, rates a backlog
+# once. `model` (`HAI_JOB_MODEL`) is `ctx-any-local`: the inference box's model first.
+[jobs.morning-brief]
+description = "Rates the unread mail for the Morning page's Important list with the model, against your note What mail matters, and writes the morning text before you open the page."
+enabled = true
+repo = "~/Documents/GitHub/hai-os/hai-surface"
+entrypoint = "scripts/morning_brief.py"
+trigger = "idle"
+gates = ["battery"]
+start = "06:00"
+min_interval = "30m"
+model = "ctx-any-local"
+count = "HAI_MAIL_ROWS"
 
 # The second way to get the Inbox's reply drafts (docs/inbox.md): the cockpit's
 # "Instant draft" switch drafts the moment a message arrives and is off for an app
