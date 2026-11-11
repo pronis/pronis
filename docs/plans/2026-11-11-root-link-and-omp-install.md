@@ -20,14 +20,14 @@ Already landed (2026-11-11): a launcher whose program is missing is refused with
 
 ## Chunks
 
-### 1. omp as a companion, found in more places
+### 1. omp as a companion, found in more places — done 2026-11-11 (hai-os `6a8b249`; hai-surface `USER_BIN` lands with chunk 2)
 
 - `machine/install/companions.py`: an `omp` row (release `v18.18.1`, `omp-linux-x64`, sha256 `2a75e16550676783b3bc8be0e06513478dd5881efc647954642ab30db8f9be06`, dest `.local/bin/omp`, unpack `file`); detect `which:omp`, `.bun/bin/omp`, `.local/bin/omp`, `.local/share/mise/shims/omp`, `.npm-global/bin/omp`.
 - `hai-surface/src/hai_surface/terminals/tmux.py` `USER_BIN`: add `~/.local/share/mise/shims` and `~/.npm-global/bin`.
 - `machine/install/install.sh` omp check: the same directories.
 - Done when: `companions.py` lists omp with the right detect; a tab test finds a program placed in a fake mise shims directory; install tests green.
 
-### 2. The cockpit offers to install omp
+### 2. The cockpit offers to install omp — written 2026-11-11, uncommitted in hai-surface until its cockpit leg passes
 
 - `hai-surface/src/hai_surface/terminals/tmux.py`: the missing-program refusal names the companion that provides it (`omp` for the omp launchers), and the tab's error frame carries it as `install`.
 - `hai-surface/cockpit/terminal.js`: an error frame with `install` shows an "Install omp" button in the tab; a click ticks the companion through the existing `setup.companions` message (keeping the ids already ticked) and the existing flow opens the `companions` tab.
