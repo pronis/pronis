@@ -28,6 +28,8 @@ Each chunk is verified before the next one starts.
 - Refuse to share a skill whose text contains a hostname, username or home path. The rule against personal data in a tracked file applies: the marketplace reaches other people.
 - The cockpit shows the button "Approve and share" beside Approve on a pending skill card.
 - Done when: the unit tests cover the copy, the commit and the refusal; the cockpit check presses the button; and a real share is pushed and seen in `marketplace.json`.
+- **Landed 2026-11-11** (hai-os 066f22f, hai-surface 68491ba, hai-context bc5eb61): unit tests and the cockpit check pass, each mutation-checked. Changed from the plan: `refresh.py` is not run, because it rebuilds the marketplace from the local user's enabled plugins and would overwrite the owner's list from anyone else's box; only the `hai-learned` entry is added. A box whose hai-memoryfield has `hai.push false` refuses to share. An approved skill now reseeds the memoryfield (detached `hai-memory seed`, which reads `~/.agents/skills` since bc5eb61). Found on the way and fixed: the cockpit ran proposals.py with no `HAI_MEMORYFIELD_ROOT`, so every Approve or Cancel of a page card failed.
+- **Still open:** a real share pushed and seen in `marketplace.json`. It needs a real pending skill and the owner's choice to publish it.
 
 ### 3. Offered on other boxes (`hai-os` git_sync, `machine/install/engine_config.py`)
 
