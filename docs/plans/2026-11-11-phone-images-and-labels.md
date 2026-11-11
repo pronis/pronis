@@ -1,0 +1,34 @@
+# Phone app: model labels and Tiiny image generation
+
+Asked by the owner on 2026-11-11. Two requests for the HAI OS guest app (phone and desktop): the model shown should be the real one, and the phone should generate images, on the Tiiny only, never in the cloud.
+
+## State on 2026-11-11 15:05
+
+- Guest app 1.0.14 (microphone on by default, EvolveJarvis `033b9f6a`) builds for Linux, Windows and Android in the background; publish follows once all three exit 0 and the signatures verify. 1.0.13 stays downloadable (nothing prunes the updates folder); the `*_latest*` links (hai-context `62d289c`) move to 1.0.14 by themselves.
+- hai-context `398bf82`: the owner's phone engine now gets `/mcp` (pages, research), `/v1/search` and `/v1/audio/speech`; before, Deep Research said "the tool 'research' is not available". Live check pending the owner's next phone research.
+- The Tiiny is plugged into this laptop and lists `Tongyi-MAI/Z-Image-Turbo` (Text-to-Image, 10B, 10.2 GB, `capabilities: ["image"]`, `load_time` 30 s), downloaded, not running. Running: Qwen3.6-35B-A3B and Qwen3-ASR-1.7B.
+
+## Chunk 1: real model names in the app
+
+Why: the phone's picker showed the id `local`, a chat answered by the laptop card showed `local` in its footer, and a Deep Research answer was labelled "Deep Research" with no model.
+
+- EvolveJarvis `src/openjarvis/server/routes.py` `list_models`: carry the backend's display name (`engine.model_name(mid)`, the door's `hai_own.name`) on each `ModelObject`.
+- Frontend `types/index.ts` `ModelInfo`, the model picker, `XRayFooter.tsx` (research shows "Deep Research · <model>"), `InputArea.tsx` telemetry fallback to the picker's name rather than the id.
+- `_openai_compat.model_name` lists once and caches; a box that changes model or a card that wakes leaves a stale or empty name: re-list when the name is missing.
+- Done when: vitest and the engine's server tests pass, a test shows `local` displayed as its `hai_own.name`, and a phone build shows the Qwen name in the picker and footers.
+
+## Chunk 2: the Tiiny's image contract
+
+- Find the endpoint the Tiiny serves Z-Image on (OpenAI `/v1/images/generations` first; the catalogue says "Use it in Chat", so maybe chat completions returning an image). Load it only while no request is active on the box (`active_request_count` 0, nobody on the phone) and put every model that ran back afterwards (`tiiny_bench.put_back`).
+- Record the contract (path, body, response shape, seconds per image, whether the other models stay loaded) on the memoryfield page "Tiiny HTTP contract" via `memory_write`.
+
+## Chunk 3: the door route
+
+- hai-context: `POST /v1/images/generations` on the owner's path (`OWNER_LENT`-style) to the Tiiny box lane, under the gate; for guests behind a `sharing.json` `images` switch, off by default. No cloud fallback.
+- Tests on the real handler; ARCHITECTURE.md row.
+
+## Chunk 4: the tool and the picture in the chat
+
+- The phone engine's `image_generate` points at the door (no OpenAI key, `provider` the door), added to `guest_engines.TOOLS` and EvolveJarvis `GUEST_TOOLS` (`frontend/src-tauri/src/lib.rs`) and `machine/evals/test_tool_choice_eval.py` together.
+- The image reaches the chat as something the WebView renders (a data URL or a door URL the app may read); check the markdown sanitiser allows it.
+- Release 1.0.15 with chunks 1 and 4; the owner generates one image from his phone.
