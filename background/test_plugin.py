@@ -328,6 +328,16 @@ def test_the_announcement_says_what_waits_in_the_review() -> None:
     assert "No skill: research no page" in failed and "No repository passed" in failed
 
 
+def test_a_need_already_covered_is_announced_with_what_covers_it() -> None:
+    title, body = plugin._learned("html to md", {"stage": "exists", "found": [
+        {"title": "skill: web-to-markdown", "where": "skill:hai-research@hai-kit:web-to-markdown", "score": 0.788},
+        {"title": "skill: defuddle", "where": "skill:defuddle", "score": 0.74},
+    ]})
+    assert title == "Already here: html to md"
+    assert body == ("Nothing drafted: this setup already has skill: web-to-markdown"
+                    " (skill:hai-research@hai-kit:web-to-markdown), skill: defuddle (skill:defuddle).")
+
+
 # --- the code tool works in a worktree -------------------------------------
 
 

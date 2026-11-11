@@ -428,6 +428,9 @@ def run_learn(need: str, *, notify: Callable[..., None] = send, runner: Stoppabl
 def _learned(need: str, result: dict) -> tuple[str, str]:
     if "error" in result:
         return "Learning run failed", str(result["error"])
+    if result.get("stage") == "exists":
+        found = ", ".join(f"{f['title']} ({f['where']})" for f in result.get("found") or [])
+        return f"Already here: {need[:60]}", f"Nothing drafted: this setup already has {found}."
     skill = result.get("skill") or {}
     repos = result.get("repos") or {}
     nxt = result.get("next") or {}
@@ -457,7 +460,8 @@ class LearnTool(BaseTool):
             name="learn",
             description=(
                 "Teach the machine a capability it lacks. One call runs the whole chain"
-                " in code: research from primary sources, a drafted skill, a search for"
+                " in code: a look in the memoryfield, which ends the run when a skill"
+                " already covers the need, then research from primary sources, a drafted skill, a search for"
                 " an existing repository, which is cloned and tested in a sandbox. Every"
                 " change it makes lands in the owner's evening review. Returns at once;"
                 " the run takes up to an hour and notifies when done. One run at a time."

@@ -15,6 +15,8 @@ Each chunk is verified before the next one starts.
 - On a match, the run ends with `{"stage": "exists", "found": [{"title", "where"}]}`. Neither the skill run nor the repository run starts, and the notice names what was found.
 - Every threshold is a setting with a safe default, never a constant.
 - Done when: a test with a fake memoryfield hit and a fake hai-kit skill ends the run without calling `hai-research`, a test with no hit drafts as before, and both are seen to fail once.
+- **Landed 2026-11-11, one change from the plan:** the look is the memoryfield search alone (`coder._memory_search`, query "skill for: <need>"), with no separate scan of the `hai-kit` SKILL.md files. Every installed `hai-kit` skill already has a memoryfield page, and a word match on descriptions is weaker than the embedder that ranks those pages. The bar is 0.72 (`HAI_LEARN_EXISTS_SCORE`), set from 13 needs measured on the owner's laptop; `--draft-anyway` skips the look.
+- **Gap found, carried into chunk 2:** `hai-memory seed` reads `~/.claude/skills` and the installed plugins, never `~/.agents/skills`, and it runs only from `install.sh`. A drafted skill the owner approved is therefore invisible to the look, and a second request for the same need drafts it again. Chunk 2 adds `~/.agents/skills` to the seed and reseeds after an approve.
 
 ### 2. Approve and share (`machine/proposals.py`, `hai-surface/cockpit/proposals.js`)
 

@@ -104,3 +104,82 @@ def test_no_passing_repository_hands_the_lane_a_build_goal():
 
     assert step["kind"] == "build" and "parse widgets" in step["goal"]
     assert learn.next_step("x", {"verdict": "adopt", "adopted": "a/b"}) == {"kind": "adopt", "repo": "a/b"}
+
+
+def fake_memory(tmp_path: Path, monkeypatch, hits: list[dict]) -> None:
+    """The memoryfield search answering `hits` for any query (coder runs it)."""
+    import coder
+
+    script = tmp_path / "hai-memory"
+    script.write_text(f"#!/usr/bin/env python3\nimport json\nprint(json.dumps({hits!r}))\n")
+    script.chmod(0o755)
+    monkeypatch.setattr(coder, "HAI_MEMORY", script)
+
+
+WEB_TO_MARKDOWN = {"score": 0.788, "skill_name": "web-to-markdown", "title": "skill: web-to-markdown",
+                   "source": "skill:hai-research@hai-kit:web-to-markdown", "id": "skill-web-to-markdown"}
+
+
+def no_repo_run(monkeypatch) -> list:
+    started: list = []
+    monkeypatch.setattr(learn, "repo_run", lambda *a: started.append(a) or {"verdict": "none"})
+    monkeypatch.setattr(learn, "next_step", lambda need, repos: {"kind": "build"})
+    return started
+
+
+def test_a_need_the_setup_already_covers_stops_and_names_what_exists(tmp_path, monkeypatch, capsys):
+    log = fake_research(tmp_path, monkeypatch, ask={"slug": "p"})
+    fake_memory(tmp_path, monkeypatch, [WEB_TO_MARKDOWN, {"score": 0.55, "skill_name": "remotion-maps"}])
+    repos = no_repo_run(monkeypatch)
+
+    assert learn.main(["--need", "convert an HTML page to Markdown in Python"]) == 0
+
+    result = json.loads(capsys.readouterr().out)
+    assert result["stage"] == "exists"
+    assert result["found"] == [{"title": "skill: web-to-markdown", "where": WEB_TO_MARKDOWN["source"],
+                                "score": 0.788}]
+    assert not log.exists(), "nothing is researched for a need that is covered"
+    assert repos == [] and proposals.listing() == []
+
+
+def test_a_need_nothing_covers_drafts_as_before(tmp_path, monkeypatch, capsys):
+    log = fake_research(tmp_path, monkeypatch, ask={"slug": "p"})
+    fake_memory(tmp_path, monkeypatch, [{"score": 0.703, "skill_name": "ghost-scan-secrets", "title": "t"}])
+    repos = no_repo_run(monkeypatch)
+
+    learn.main(["--need", "design a PCB layout"])
+
+    result = json.loads(capsys.readouterr().out)
+    assert "stage" not in result and result["skill"]["stage"] == "staged"
+    assert len(log.read_text().splitlines()) == 2 and len(repos) == 1
+
+
+def test_the_bar_for_already_covered_is_a_setting(tmp_path, monkeypatch, capsys):
+    fake_research(tmp_path, monkeypatch, ask={"slug": "p"})
+    fake_memory(tmp_path, monkeypatch, [WEB_TO_MARKDOWN])
+    no_repo_run(monkeypatch)
+    monkeypatch.setenv("HAI_LEARN_EXISTS_SCORE", "0.9")
+
+    learn.main(["--need", "convert HTML to Markdown"])
+
+    assert json.loads(capsys.readouterr().out)["skill"]["stage"] == "staged"
+
+
+def test_draft_anyway_skips_the_look(tmp_path, monkeypatch, capsys):
+    fake_research(tmp_path, monkeypatch, ask={"slug": "p"})
+    fake_memory(tmp_path, monkeypatch, [WEB_TO_MARKDOWN])
+    no_repo_run(monkeypatch)
+
+    learn.main(["--need", "convert HTML to Markdown", "--draft-anyway"])
+
+    assert json.loads(capsys.readouterr().out)["skill"]["stage"] == "staged"
+
+
+def test_a_memoryfield_that_cannot_answer_never_stops_the_run(tmp_path, monkeypatch, capsys):
+    fake_research(tmp_path, monkeypatch, ask={"slug": "p"})
+    no_repo_run(monkeypatch)  # conftest points coder.HAI_MEMORY at a path that does not exist
+
+    learn.main(["--need", "convert HTML to Markdown"])
+
+    result = json.loads(capsys.readouterr().out)
+    assert result["skill"]["stage"] == "staged" and result["looked"] == {"available": False}

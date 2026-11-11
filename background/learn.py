@@ -15,6 +15,11 @@ Two runs, each its own process with an empty context, that share only files:
    with the network and runs its own tests without. A passing one becomes a
    *pending* proposal: nothing about it reaches the memoryfield until approved.
 
+Before either run, the chain looks: the memoryfield is searched for a skill that
+already covers the need (every installed skill, the ``hai-kit`` packages among them,
+has a page there). One that comes close enough ends the chain with what it found,
+and nothing is drafted; ``--draft-anyway`` skips the look.
+
 When no repository passes, the chain ends with what the coding lane needs to build
 it: a goal and the tier ``coder.choose_tier`` sets as the floor for new code.
 
@@ -47,6 +52,10 @@ DRAFTED_MARK = ".hai-drafted"
 #: installs and tests up to three projects.
 SKILL_TIMEOUT_S = 1800
 REPO_TIMEOUT_S = 3600
+#: How close a skill's page must come to "skill for: <need>" to count as already covering
+#: it; ``HAI_LEARN_EXISTS_SCORE`` overrides. Measured 2026-11-11 on one box's memoryfield
+#: over 13 needs: the covered ones scored 0.739 to 0.91, the uncovered 0.593 to 0.703.
+EXISTS_SCORE = 0.72
 
 
 def state_root() -> Path:
@@ -59,6 +68,31 @@ def research_cli() -> str:
 
 def agent_skills() -> Path:
     return Path(os.environ.get("HAI_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
+
+
+def exists_score() -> float:
+    return float(os.environ.get("HAI_LEARN_EXISTS_SCORE") or EXISTS_SCORE)
+
+
+def look_first(need: str) -> dict:
+    """What the memoryfield already holds for the need: ``found`` is every hit at or
+    above the bar, ``best`` the top three whatever their score, kept to tune the bar.
+    A search that cannot run reports itself unavailable and the chain drafts."""
+    import coder  # deferred, as in `next_step`: its search is the lane's own
+
+    try:
+        hits = coder._memory_search(f"skill for: {need}", 5)
+    except (OSError, TypeError, ValueError, subprocess.TimeoutExpired) as err:
+        print(f"memory search unavailable: {err}", file=sys.stderr)
+        return {"available": False}
+    bar = exists_score()
+    scored = [
+        {"title": str(h.get("title") or h.get("skill_name") or h.get("id")),
+         "where": str(h.get("source") or h.get("id") or ""),
+         "score": round(float(h.get("score") or 0), 3)}
+        for h in sorted(hits, key=lambda h: -float(h.get("score") or 0))
+    ]
+    return {"available": True, "found": [h for h in scored if h["score"] >= bar], "best": scored[:3]}
 
 
 def _json_run(argv: list[str], timeout: int) -> dict:
@@ -171,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-repos", type=int, default=3)
     parser.add_argument("--skip-skill", action="store_true")
     parser.add_argument("--skip-repos", action="store_true")
+    parser.add_argument("--draft-anyway", action="store_true",
+                        help="research and draft even when the memoryfield already covers the need")
     args = parser.parse_args(argv)
     need = " ".join(args.need.split())
     if not need or len(need) > 300:
@@ -181,11 +217,17 @@ def main(argv: list[str] | None = None) -> int:
     run_dir.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     result: dict = {"run": run_id, "need": need}
-    if not args.skip_skill:
-        result["skill"] = skill_run(need, run_id, args.max_sources, run_dir)
-    if not args.skip_repos:
-        result["repos"] = repo_run(need, args.max_repos, run_dir)
-        result["next"] = next_step(need, result["repos"])
+    looked = {} if args.draft_anyway else look_first(need)
+    if looked.get("found"):
+        result.update(stage="exists", found=looked["found"])
+    else:
+        if looked:
+            result["looked"] = looked
+        if not args.skip_skill:
+            result["skill"] = skill_run(need, run_id, args.max_sources, run_dir)
+        if not args.skip_repos:
+            result["repos"] = repo_run(need, args.max_repos, run_dir)
+            result["next"] = next_step(need, result["repos"])
     result["seconds"] = round(time.monotonic() - started, 1)
     (run_dir / "result.json").write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(result))
