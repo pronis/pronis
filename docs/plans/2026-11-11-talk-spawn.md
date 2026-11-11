@@ -1,6 +1,6 @@
 # Talk starts a coding session, on the owner's yes
 
-Status: asked by the owner 2026-10-23, narrowed and parked 2026-11-11, resumed the same day in a wider shape: Talk's existing `code` tool gains a choice of runner. Chunk 1 landed on its own (D.116); chunks 2 to 5 are this shape.
+Status: asked by the owner 2026-10-23, narrowed and parked 2026-11-11, resumed the same day in a wider shape: Talk's existing `code` tool gains a choice of runner. Chunk 1 landed on its own (D.116); chunks 2 to 5 are this shape and landed the same day (D.118), seen working on the running system.
 
 ## The ask
 
@@ -32,11 +32,15 @@ Done 2026-11-11, EvolveJarvis `8ce371bd` (D.116), checked on the running engine:
 
 ### 2. Every `code` call asks (EvolveJarvis, branch `evolve`)
 
+Done 2026-11-11, EvolveJarvis `4e18ac51`: full gate 10305 passed, committed right after chunk 4 so the engine never refused `code` for lack of `requires_confirmation`.
+
 - Files: `src/openjarvis/security/approval_policy.py` (`ALWAYS_ASK`), its tests.
 - `code` joins `ALWAYS_ASK` and `spawn_session` leaves it (no tool of that name will exist). Approved only by `always_ask_approvers`, never by a bar or a remembered "always", as `imap_draft` and `research_private`.
 - Done-check: the invariant gate, which iterates `ALWAYS_ASK`, passes with `code` in it; full gate green.
 
 ### 3. The surface starts a tab working on a task (hai-surface)
+
+Done 2026-11-11, hai-surface merge `94e88a2` (branch commit `6df7f68`): one `records.launch_session` for both starts, a `GATEWAY_OR_COCKPIT` principal rule, `terminals/spawn.py`; the reply is a bare frame on the asking connection. Full suite 1845 passed on the checkout; the gate was not run because a peer's cockpit files were uncommitted.
 
 - Files: `src/hai_surface/terminals/serve.py` (the `launch` block), `src/hai_surface/terminals/records.py`, `src/hai_surface/terminals/tmux.py`, a handler under `src/hai_surface/handlers/`, `handlers/__init__.py` and `gateway.py` (`_dispatch`) for the principal rule, `tests/support/message_kinds.txt` if it lists engine-sent kinds, tests.
 - One copy of the start: the steps of a `launch` (name, record, create, remember, broadcast) move into one function that the socket's `launch` and the new message both use.
@@ -47,12 +51,16 @@ Done 2026-11-11, EvolveJarvis `8ce371bd` (D.116), checked on the running engine:
 
 ### 4. `code` takes a runner (hai-os)
 
+Done 2026-11-11, hai-os `f9c24b3` (D.118, the Talk, coding-lane and trust pages): `notify.surface_socket` is the one connect path for notices and the spawn. Imported with the engine's interpreter, the spec lists `lane, claude, claude-hai, omp, omp-hai, omp-cloud` from the live surface.
+
 - Files: `background/plugin.py` (`CodeTool`), `background/test_plugin.py`, `docs/talk.md` and `docs/coding-lane.md` (the pages the panels' `?` open), `docs/trust.md` (the always-ask list), `DECISIONS.md`.
 - `code` gets `runner`: `lane` (default) or a launcher key. The spec lists the options with their titles, read from chunk 3's listing through hai-surface's interpreter (as `today` already calls hai-surface), cached on `terminals.toml`'s mtime; if the listing fails, the tool offers `lane` alone.
 - `requires_confirmation=True`. For `lane`, nothing else changes. For a launcher, the levels become one task ("Do these steps in order: 1. … 2. …") and the tool sends `terminal.spawn` with the gateway token as `machine/notify.py` does, waits for the reply, and returns the tab's session name, or the error.
 - Done-check: unit tests against a fake socket and a fake listing; the module imported with the engine's interpreter; the tool listed by the running engine after a restart, its schema showing the runners.
 
 ### 5. Seen on the running system
+
+Done 2026-11-11 on omarchy, through `/v1/chat/completions` as `evals` with the local model: each `code` call parked a card naming the runner, folder and task. Approved from the cockpit, `runner=omp-hai` opened `hai-omp-hai-1` whose omp started on "Task from the Talk panel, approved by the owner: List the files in this folder, then stop. Change nothing."; a denied card returned "execution denied by user" and opened no tab; `runner=lane` started a run on `hai-coder/20261111T114724-581385`. With two agent tabs on the same local model, the model took about five minutes to make the call.
 
 - Restart the engine and hai-surface (the tabs survive a surface restart since the tmux scope fix; check no Talk turn is running first).
 - In-process as `evals`: a `code` call with `runner=omp-hai` parks a card naming the runner, folder and task; approved from the cockpit, a tab `hai-omp-hai-<n>` opens working on it. A denial opens nothing. The same for `lane`.
