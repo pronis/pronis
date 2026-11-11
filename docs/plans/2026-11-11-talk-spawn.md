@@ -40,7 +40,7 @@ Done 2026-11-11, EvolveJarvis `4e18ac51`: full gate 10305 passed, committed righ
 
 ### 3. The surface starts a tab working on a task (hai-surface)
 
-Done 2026-11-11, hai-surface merge `94e88a2` (branch commit `6df7f68`): one `records.launch_session` for both starts, a `GATEWAY_OR_COCKPIT` principal rule, `terminals/spawn.py`; the reply is a bare frame on the asking connection. Full suite 1845 passed on the checkout; the gate was not run because a peer's cockpit files were uncommitted.
+Done 2026-11-11, hai-surface merge `94e88a2` (branch commit `6df7f68`): one `records.launch_session` for both starts, a `GATEWAY_OR_COCKPIT` principal rule, `terminals/spawn.py`; the reply is a bare frame on the asking connection. Gate at `96bb749`: `OK: ./cockpit/check.sh ./integration/check.sh ruff pytest ./avatar/check.sh(unchanged) ./avatar/rive/check.sh(unchanged) ./window/check.sh(unchanged)` (the window leg failed once with every leg at once and passed alone).
 
 - Files: `src/hai_surface/terminals/serve.py` (the `launch` block), `src/hai_surface/terminals/records.py`, `src/hai_surface/terminals/tmux.py`, a handler under `src/hai_surface/handlers/`, `handlers/__init__.py` and `gateway.py` (`_dispatch`) for the principal rule, `tests/support/message_kinds.txt` if it lists engine-sent kinds, tests.
 - One copy of the start: the steps of a `launch` (name, record, create, remember, broadcast) move into one function that the socket's `launch` and the new message both use.
