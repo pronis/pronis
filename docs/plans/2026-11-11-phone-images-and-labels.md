@@ -50,3 +50,12 @@ Why: the phone's picker showed the id `local`, a chat answered by the laptop car
 - The phone engine's `image_generate` points at the door (no OpenAI key, `provider` the door), added to `guest_engines.TOOLS` and EvolveJarvis `GUEST_TOOLS` (`frontend/src-tauri/src/lib.rs`) and `machine/evals/test_tool_choice_eval.py` together.
 - The image reaches the chat as something the WebView renders (a data URL or a door URL the app may read); check the markdown sanitiser allows it.
 - Release 1.0.15 with chunks 1 and 4; the owner generates one image from his phone.
+
+## Pictures in, and feature parity (owner, 2026-11-11 15:48)
+
+Asked: the guest app on Linux, Windows and the phone analyses pictures, and the three builds share features.
+
+- Done in code: EvolveJarvis `7f213ba4` (the paperclip and drag-and-drop take JPEG, PNG, WebP, GIF, BMP, up to four a message, shrunk to 1280 px JPEG in the app, sent as an `images` field the engine turns into `image_url` parts; kept in memory only, resent each turn within 3 MB) and `7ee37114` (a guest's phone hides Data Sources, which the door refuses). hai-os `b432bc7` (guest guide, `docs/sharing.md`).
+- Parity audit (a Sonnet agent, read-only): tools and config match across the three builds; Google tools are desktop-only by design; the only accidental gap was the phone's Data Sources page, now hidden for a guest.
+- Verified: engine suite 10312 passed, vitest 420, a live receipt picture through the door to the Tiiny's Qwen3.6 (total right in 8 s, the follow-up still saw the picture), headless phone and desktop screenshots of the chip and the bubble (`frontend/scripts/phone-check/picture.mjs`; harness box-local in `~/.local/state/hai/guest-pictures-2026-11-11/`).
+- Phone engines run from this EvolveJarvis tree, so they take the engine half at their next start; the app half reaches people only in a release. Next: release 1.0.16 from `evolve` once 1.0.15 is published (or 1.0.15 itself if not yet built), then attach a photo from the owner's phone; the Android file picker offering photos is not yet seen on a device.
