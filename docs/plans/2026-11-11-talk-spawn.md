@@ -1,16 +1,23 @@
 # Talk starts a coding session, on the owner's yes
 
-Status: asked by the owner 2026-10-23 and narrowed 2026-11-11. Parked by the owner on 2026-11-11 ("not that useful at this stage"), before any code was written. Chunk 1's gap did not depend on spawning, so it landed on its own on 2026-11-11.
+Status: asked by the owner 2026-10-23, narrowed and parked 2026-11-11, resumed the same day in a wider shape: Talk's existing `code` tool gains a choice of runner. Chunk 1 landed on its own (D.116); chunks 2 to 5 are this shape.
 
 ## The ask
 
-The Talk panel's AI gets a tool that starts a new coding session in a cockpit tab. Two conditions from the owner: the new session may never have more permissions than Talk itself has, and nothing runs until he approves it. After he approves, the tab starts working on the ask at once, with no second step (owner, 2026-11-11). Out of scope, by the owner's word: a session started from outside HAI OS (he judged it too risky), agents inside tabs starting sessions (later, on the same path), and a Codex launcher (omp-cloud covers that plan).
+The Talk panel's AI can start coding work on any of the runners the box has, each one an option of the same tool (owner, 2026-11-11): the coding lane it already calls (`code`: a planner, then a coder per level, through hai-context), Claude Code, omp, and the other agent launchers in the cockpit. A launcher added later joins the options on its own. Talk picks the runner per task (owner's pick over a fixed setting); the Terminal panel's ask setting stays as it is, for notices. Every start asks the owner first, and once he approves, the runner starts working on the task at once, with no second step.
 
-## What "the same permissions" means here
+Out of scope, by the owner's word: a session started from outside HAI OS, agents inside tabs starting sessions, and a Codex launcher (omp-cloud covers that plan).
 
-Talk's own tool calls are judged by the engine's approval policy, at the bars the dial sets. The only launchers whose every tool call goes through that same policy are the gated omp entries in `hai-surface/terminals.toml`: those whose argv carries `machine/policy/omp_hook.js` (today `omp-hai` and `omp-cloud`). `claude` and plain `omp` are judged by their own prompts, not by the engine, so Talk may not start them. The gated set is read from the table, never kept as a second list.
+## The approval is oversight, not a permission
 
-A gap made that untrue on 2026-11-11: the policy classed `cat ~/.config/hai/tokens/cockpit` as `read`, which runs unasked at a `write` bar, and the gated omp's file `read` tool fell to `write`, also unasked. A gated tab could read the cockpit token and then approve its own cards, and it could read the owner's private vault, which Talk itself may only reach through the always-ask `research_private`. Chunk 1 closes the plain path. What stays true after it: at a `write` bar an interpreter (`python -c "open(...)"`) still runs unasked, so the gate stops mistakes and injected instructions that take the ordinary path, not an agent set on escaping it. That is the strength of the bar the owner chose, not something spawning adds.
+The owner put it this way: the approval is there so he sees the AI doing something that makes sense, not to fence what the started session may do. So a tab Talk starts is the same tab his own click would start, with the same argv, the dial's flags included: a Claude Code tab at the experimental dial runs with skip-permissions as it would from the button. The card is what he judges, and it shows the runner, the folder and the whole task.
+
+This replaces the earlier "same permissions" rule, which allowed only the gated omp launchers. What follows from the wider shape, written down so it is chosen rather than found: the task text comes from Talk, which reads web pages and mail, so an injected instruction could reach an unfenced Claude Code tab through a task. The card showing the whole task before anything runs is the check against that.
+
+## What the options are
+
+- `lane`: today's `code` behaviour, unchanged (levels, a worktree on `hai-coder/<run>`, one run at a time, a notification when done).
+- Every launcher in `hai-surface/terminals.toml` for which `records.takes_prefill` holds: the same list the Terminal panel's ask setting offers (today `claude`, `claude-hai`, `omp`, `omp-hai`, `omp-cloud`). The rule lives in hai-surface only; the engine's plugin asks hai-surface for the list rather than repeating it.
 
 ## Chunks
 
@@ -21,24 +28,31 @@ Done 2026-11-11, EvolveJarvis `8ce371bd` (D.116), checked on the running engine:
 - Files: `src/openjarvis/security/approval_policy.py`, `src/openjarvis/security/approval_gate.py`, `src/openjarvis/server/approval_routes.py` (`decide_tool_call`), `src/openjarvis/core/config.py` (`SecurityConfig`), their tests.
 - A tool call whose input names a path under a secret root asks the owner in every context: no bar and no remembered "always" answers it, as `install` and `ALWAYS_ASK` already work. The roots are `~/.config/hai` (the composition's tokens and settings) plus `security.secret_paths`, a list in the engine config, empty by default (the owner's private vault goes there in his own config, never in code).
 - Every string in the input is looked at (a shell `command`'s words and redirect targets, a file tool's `path`), after `~` and `$HOME` expansion.
-- `spawn_session` joins `ALWAYS_ASK`.
 - Done-check: tests show `cat ~/.config/hai/tokens/cockpit` through `/v1/policy/decide` at a `write` bar returns `ask`, the same for omp's `read` tool with that `path`, a remembered `always` on `bash` does not cover it, an ordinary `cat README.md` is still `allow`; seen failing with the check removed. Suite green.
 
-### 2. The surface starts a session for the engine (hai-surface)
+### 2. Every `code` call asks (EvolveJarvis, branch `evolve`)
 
-- Files: `src/hai_surface/terminals/serve.py` (the `launch` block), `src/hai_surface/terminals/records.py`, a handler module under `src/hai_surface/handlers/`, `src/hai_surface/handlers/__init__.py` / `gateway.py` (`_dispatch`), tests.
-- One copy of the start: the steps of a `launch` (name, record, create, remember, log `terminal.launched`, broadcast) move into one function both `launch` and the new message use.
-- New message `terminal.spawn` `{launcher, cwd?, task}`, accepted only from the engine's principal (`gateway`) or the owner. Refused with the allowed list when the launcher is not a gated one. `cwd` is pinned under the browse root as `cd` is, defaulting to the launcher's own. The task is cleaned like a prefill (one line, capped) and passed to omp as its first message, behind a fixed lead-in so it can never start with `-` or `@` (omp reads `@x` as a file). It is not stored in the record, so a restore after a reboot never sends it twice. The dial's skip-permissions flag is never added (it only ever applies to Claude keys, which are refused here anyway).
-- Reply on the same socket: `{"spawned": "<session>"}` or `{"spawn_error": "..."}`.
-- Done-check: tests with a fake tmux for refused launcher, refused principal, cwd outside home, the argv ending in the lead-in plus task, the record without the task; suite green; gate closing line quoted.
+- Files: `src/openjarvis/security/approval_policy.py` (`ALWAYS_ASK`), its tests.
+- `code` joins `ALWAYS_ASK` and `spawn_session` leaves it (no tool of that name will exist). Approved only by `always_ask_approvers`, never by a bar or a remembered "always", as `imap_draft` and `research_private`.
+- Done-check: the invariant gate, which iterates `ALWAYS_ASK`, passes with `code` in it; full gate green.
 
-### 3. The `spawn_session` tool (hai-os)
+### 3. The surface starts a tab working on a task (hai-surface)
 
-- Files: `background/plugin.py`, `background/test_plugin.py`, `machine/install/engine_config.py` and `install.sh` (`ENABLED_TOOLS`), `docs/talk.md` (the panel's page), `docs/HAI-OS.html` if it lists Talk's tools, `DECISIONS.md`.
-- The tool sends `terminal.spawn` with the gateway token (as `machine/notify.py` does) and waits for the reply, so Talk can say which tab opened. `requires_confirmation=True`; the approval itself is the engine's always-ask gate from chunk 1, answered only by `always_ask_approvers`.
-- Done-check: unit tests against a fake socket; the module imported with the engine's interpreter; the tool listed by the running engine after a restart.
+- Files: `src/hai_surface/terminals/serve.py` (the `launch` block), `src/hai_surface/terminals/records.py`, `src/hai_surface/terminals/tmux.py`, a handler under `src/hai_surface/handlers/`, `handlers/__init__.py` and `gateway.py` (`_dispatch`) for the principal rule, `tests/support/message_kinds.txt` if it lists engine-sent kinds, tests.
+- One copy of the start: the steps of a `launch` (name, record, create, remember, broadcast) move into one function that the socket's `launch` and the new message both use.
+- New gateway-socket message `terminal.spawn` `{launcher, cwd, task}`, accepted from the `gateway` principal (the engine's plugin, which sends notices the same way) and the cockpit; any other token is refused. Refused with the allowed list when `takes_prefill` does not hold for the launcher. `cwd` must be an existing directory under the home directory. The task is cleaned as a prefill is (control characters out) with its own larger cap, and passed as the agent's first message: the last positional argument, behind a fixed lead-in naming it as a task the owner approved from Talk, so it never starts with `-` or `@` (omp reads `@x` as a file). It is never stored in the record, so a restore after a reboot never sends it again. The argv is otherwise the one a click builds.
+- Reply on the same socket: `{"spawned": "<session>", "title": ...}` or `{"spawn_error": "...", "allowed": [...]}`; the tab row updates as for any launch.
+- A way for the engine to read the options: `python -m hai_surface.terminals.records --launchers` (or the module that owns `load_table`) prints the `takes_prefill` launchers as JSON `[{key, title}]`.
+- Done-check: tests with the fake tmux for a refused launcher, a refused principal, a `cwd` outside home, the argv ending in lead-in plus task for one Claude and one omp key, the record without the task, the launcher listing; suite green; gate closing line quoted.
 
-### 4. Seen on the running system
+### 4. `code` takes a runner (hai-os)
 
-- Restart the engine and hai-surface (the tabs survive a surface restart since the tmux cgroup fix; check before restarting).
-- A Talk turn asking for a session parks a card; the owner approves; a tab `hai-omp-hai-<n>` opens working on the ask, gated. A denial opens nothing.
+- Files: `background/plugin.py` (`CodeTool`), `background/test_plugin.py`, `docs/talk.md` and `docs/coding-lane.md` (the pages the panels' `?` open), `docs/trust.md` (the always-ask list), `DECISIONS.md`.
+- `code` gets `runner`: `lane` (default) or a launcher key. The spec lists the options with their titles, read from chunk 3's listing through hai-surface's interpreter (as `today` already calls hai-surface), cached on `terminals.toml`'s mtime; if the listing fails, the tool offers `lane` alone.
+- `requires_confirmation=True`. For `lane`, nothing else changes. For a launcher, the levels become one task ("Do these steps in order: 1. … 2. …") and the tool sends `terminal.spawn` with the gateway token as `machine/notify.py` does, waits for the reply, and returns the tab's session name, or the error.
+- Done-check: unit tests against a fake socket and a fake listing; the module imported with the engine's interpreter; the tool listed by the running engine after a restart, its schema showing the runners.
+
+### 5. Seen on the running system
+
+- Restart the engine and hai-surface (the tabs survive a surface restart since the tmux scope fix; check no Talk turn is running first).
+- In-process as `evals`: a `code` call with `runner=omp-hai` parks a card naming the runner, folder and task; approved from the cockpit, a tab `hai-omp-hai-<n>` opens working on it. A denial opens nothing. The same for `lane`.
