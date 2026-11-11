@@ -22,7 +22,7 @@
 set -eu
 unset DISPLAY WAYLAND_DISPLAY
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 DREAM_TOML="${HAI_DREAM_TOML:-$ROOT/background/dream.toml}"
 # The owner's overlay beside it (D.59): gitignored, synced by Syncthing, and

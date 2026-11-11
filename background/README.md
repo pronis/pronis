@@ -81,7 +81,7 @@ Every job that names at least one gate is also held, as `skipped (sessions)`, wh
 
 ```toml
 [jobs.dream-tick]
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/dream_tick.py"
 trigger = "idle"
 gates = ["afk", "change", "soft-budget"]
@@ -93,7 +93,7 @@ trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
 
 [jobs.bench-slice]
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "machine/bench/bench_slice.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]

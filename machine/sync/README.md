@@ -21,7 +21,9 @@ Two details worth knowing before changing it. It only ever touches the current b
 
 A pass and `machine/install/install.sh` never fetch at the same time. Two fetches into one checkout fail with `cannot lock ref`, so both take `.git/hai-git-sync.lock` in the composition root. A pass that finds the lock held skips its tick and catches up on the next one. The installer waits up to five minutes for a running pass, then holds the lock for its repositories step only.
 
-Every pass first points `~/.local/share/hai/root` at the checkout it runs from. That link is the one path units and configs can name wherever the checkout sits. The unit's `ExecStartPre` makes the same link from the unit file's own resolved path, so the link also appears on a box whose `git_sync.py` is too old to make it or fails before reaching that step. `machine/boot/install.sh` makes it too. Each swaps the link in by rename, so it is never missing while a unit starts.
+Every pass first points `~/.local/share/hai/root` at the checkout it runs from. That link is the one path units and configs can name wherever the checkout sits. The unit's `ExecStartPre` makes the same link from the unit file's own resolved path, so the link also appears on a box whose `git_sync.py` is too old to make it or fails before reaching that step. `machine/boot/install.sh` makes it too. Each swaps the link in by rename, so it is never missing while a unit starts, and each moves a real directory found there aside (`root.stale.<pid>`) rather than failing on it. The unit's step leaves a link that is already right untouched, because the link's own time is what the heal below reads.
+
+A box that pulled the link and the units naming it in one pass had those units restarted onto a missing path by the old code. Each pass therefore starts again every failed `hai-*` unit that failed before the link was made, except a oneshot, which its timer runs. A unit that fails with the link in place stays failed for a person to read. The heal reads systemd's unix timestamps, which need systemd 251 or newer; on an older box, and on a box that only runs `git pull` with no timer, rerunning `machine/install/install.sh` makes the link and the units start on the next boot or `systemctl --user start hai.target`.
 
 ## Restarting what changed
 
@@ -42,7 +44,7 @@ A new unit, or a new path an existing unit runs, needs a line in `RUNS`.
 
 ## Installing it on a box
 
-`machine/install/install.sh` does this for you on any box whose checkouts have a `forgejo` remote: step 5 enables the timer, and re-running the script is safe. By hand:
+`machine/install/install.sh` does this for you on any box whose checkouts have a `forgejo` remote: step 5 enables the timer, and re-running the script is safe. By hand, from the checkout (here `~/Documents/GitHub/hai-os`; any location works):
 
 ```sh
 ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.service \
@@ -59,7 +61,7 @@ The box needs to be able to authenticate to Forgejo without a person present, wh
 
 ```sh
 git config --global credential.helper store
-cd ~/Documents/GitHub/hai-os
+cd ~/.local/share/hai/root
 git fetch forgejo
 chmod 600 ~/.git-credentials
 ```
@@ -83,7 +85,7 @@ Syncthing used to carry this whole tree, `.git` included. Two boxes each writing
 Syncthing never syncs `.stignore` itself, so each box installs its own copy:
 
 ```sh
-cd ~/Documents/GitHub/hai-os && cp machine/sync/hai-os.stignore .stignore
+cd ~/.local/share/hai/root && cp machine/sync/hai-os.stignore .stignore
 syncthing cli config folders hai-os paused set false
 ```
 

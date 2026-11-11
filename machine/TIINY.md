@@ -29,8 +29,8 @@ The owner plans to plug the Tiiny into his other box. Everything above runs ther
 The contract HAI OS was built against, and the points still open, are on the memoryfield page "Tiiny HTTP contract". Once the unit is plugged in, unlocked and its key saved (§1), run on the box it is plugged into:
 
 ```sh
-~/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python \
-  ~/Documents/GitHub/hai-os/machine/scripts/tiiny_probe.py --box tiiny
+~/.local/share/hai/root/EvolveJarvis/.venv/bin/python \
+  ~/.local/share/hai/root/machine/scripts/tiiny_probe.py --box tiiny
 ```
 
 It reads the box's address from `boxes.json` and its key from the key file (never printing it), then reports, for each open point, what the box answered: whether chat needs a `Host` header, which load verb it knows, the bodies for a model that is not running and for a locked box, whether a stream carries `usage`, the busy answer, and tokens per second. Each finding goes onto the memoryfield page, and each point that differs from what `hai-context/src/hai_context/boxes.py` assumes (its `tiiny:` comments) is a fix there with a test.

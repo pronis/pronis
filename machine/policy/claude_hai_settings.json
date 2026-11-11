@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" session",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" session",
             "timeout": 5
           }
         ]
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" working",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" working",
             "timeout": 5
           }
         ]
@@ -31,12 +31,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "exec \"$HOME/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python\" \"$HOME/Documents/GitHub/hai-os/machine/policy/claude_permission_hook.py\"",
+            "command": "exec \"$HOME/.local/share/hai/root/EvolveJarvis/.venv/bin/python\" \"$HOME/.local/share/hai/root/machine/policy/claude_permission_hook.py\"",
             "timeout": 3600
           },
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" waiting",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" waiting",
             "timeout": 5
           }
         ]
@@ -47,12 +47,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" working",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" working",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "exec \"$HOME/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python\" \"$HOME/Documents/GitHub/hai-os/machine/policy/claude_permission_hook.py\" --sweep",
+            "command": "exec \"$HOME/.local/share/hai/root/EvolveJarvis/.venv/bin/python\" \"$HOME/.local/share/hai/root/machine/policy/claude_permission_hook.py\" --sweep",
             "timeout": 10
           }
         ]
@@ -63,12 +63,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" working",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" working",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "exec \"$HOME/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python\" \"$HOME/Documents/GitHub/hai-os/machine/policy/claude_permission_hook.py\" --sweep",
+            "command": "exec \"$HOME/.local/share/hai/root/EvolveJarvis/.venv/bin/python\" \"$HOME/.local/share/hai/root/machine/policy/claude_permission_hook.py\" --sweep",
             "timeout": 10
           }
         ]
@@ -79,12 +79,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" done",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" done",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "exec \"$HOME/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python\" \"$HOME/Documents/GitHub/hai-os/machine/policy/claude_permission_hook.py\" --sweep",
+            "command": "exec \"$HOME/.local/share/hai/root/EvolveJarvis/.venv/bin/python\" \"$HOME/.local/share/hai/root/machine/policy/claude_permission_hook.py\" --sweep",
             "timeout": 10
           }
         ]
@@ -95,12 +95,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" done",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" done",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "exec \"$HOME/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python\" \"$HOME/Documents/GitHub/hai-os/machine/policy/claude_permission_hook.py\" --sweep",
+            "command": "exec \"$HOME/.local/share/hai/root/EvolveJarvis/.venv/bin/python\" \"$HOME/.local/share/hai/root/machine/policy/claude_permission_hook.py\" --sweep",
             "timeout": 10
           }
         ]
@@ -111,7 +111,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" subagent-start",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" subagent-start",
             "timeout": 5
           }
         ]
@@ -122,7 +122,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$HOME/Documents/GitHub/hai-os/machine/policy/pane_state.sh\" subagent-stop",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" subagent-stop",
             "timeout": 5
           }
         ]

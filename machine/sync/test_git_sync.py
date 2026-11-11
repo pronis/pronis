@@ -1218,3 +1218,119 @@ def test_main_makes_the_root_link_before_anything_else(pair):
     assert not git_sync.root_link().exists()
     assert git_sync.main(["--root", str(clone)]) == 0
     assert git_sync.root_link().resolve() == clone.resolve()
+
+
+def _failed_units(monkeypatch, failed_at: dict[str, int]) -> list[tuple[str, ...]]:
+    """A systemctl that lists `failed_at`'s units as failed, each at its given unix time."""
+    calls: list[tuple[str, ...]] = []
+
+    def fake(*args):
+        calls.append(args)
+        out = ""
+        if args[0] == "list-units":
+            out = "".join(f"{u} loaded failed failed HAI\n" for u in failed_at)
+        elif args[0] == "show":
+            out = f"InactiveEnterTimestamp=@{failed_at[args[-1]]}\n"
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    monkeypatch.setattr(git_sync, "systemctl", fake)
+    return calls
+
+
+def test_a_unit_that_failed_before_the_link_existed_is_started_again(monkeypatch, pair):
+    """One pass pulled the link and the units naming it: the old code restarted the units
+    onto a missing path. The next pass makes the link and starts them again; a unit that
+    failed with the link already in place stays failed for a person to read."""
+    _, clone = pair
+    calls = _failed_units(monkeypatch, {"hai-surface.service": 1000, "hai-context.service": 0})
+    assert git_sync.main(["--root", str(clone)]) == 0
+    os.utime(git_sync.root_link(), (500, 500), follow_symlinks=False)
+    calls.clear()
+    assert git_sync.heal_link_failures() == [
+        "hai-context.service: failed before the root link existed; started again"]
+    assert ("daemon-reload",) in calls
+    assert ("reset-failed", "hai-context.service") in calls
+    assert ("start", "--no-block", "hai-context.service") in calls
+    assert not any("hai-surface.service" in c and c[0] in ("start", "reset-failed") for c in calls)
+
+
+def test_no_link_or_no_early_failure_starts_nothing(monkeypatch, pair):
+    calls = _failed_units(monkeypatch, {"hai-surface.service": 10**10})
+    assert git_sync.heal_link_failures() == []  # no link yet: nothing to tell failures apart by
+    git_sync.ensure_root_link(pair[1])
+    assert git_sync.heal_link_failures() == []
+    assert not any(c[0] in ("daemon-reload", "start", "reset-failed") for c in calls)
+
+
+def _link_step(home: Path, unit_file: Path) -> list[str]:
+    """The git-sync unit's `ExecStartPre` as systemd would run it, for a unit file at `unit_file`."""
+    text = (Path(__file__).resolve().parents[2] / "machine/boot/units/hai-git-sync.service").read_text()
+    line = next(l for l in text.splitlines() if l.startswith("ExecStartPre=-/bin/sh -c "))
+    script = line.removeprefix("ExecStartPre=-/bin/sh -c ")[1:-1]
+    subst = {"h": str(home), "E": str(home / ".config"), "n": "hai-git-sync.service", "%": "%"}
+    script = re.sub(r"%(.)", lambda m: subst[m.group(1)], script).replace("$$", "$")
+    units = home / ".config" / "systemd" / "user"
+    units.mkdir(parents=True, exist_ok=True)
+    (units / "hai-git-sync.service").unlink(missing_ok=True)
+    if unit_file.is_relative_to(home / ".config"):
+        unit_file.write_text("copied\n")
+    else:
+        (units / "hai-git-sync.service").symlink_to(unit_file)
+    done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, timeout=10)
+    assert done.returncode == 0, done.stderr
+    return sorted(p.name for p in (home / ".local" / "share" / "hai").iterdir())
+
+
+def test_the_unit_makes_the_link_once_and_repairs_a_directory(tmp_path):
+    """The unit's own link maker: it makes a missing link, leaves a right one alone (its
+    time is what the heal step reads), moves a directory a unit wrote there aside, and
+    never points the link at a copied unit file."""
+    home, checkout = tmp_path / "home", tmp_path / "hai-os"
+    (checkout / "machine" / "sync").mkdir(parents=True)
+    unit = checkout / "machine" / "boot" / "units" / "hai-git-sync.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("")
+    link = home / ".local" / "share" / "hai" / "root"
+    assert _link_step(home, unit) == ["root"]
+    assert os.readlink(link) == str(checkout)
+    os.utime(link, (500, 500), follow_symlinks=False)
+    _link_step(home, unit)
+    assert link.lstat().st_mtime == 500, "a right link is remade, so every failure reads as older"
+    link.unlink()
+    (link / "hai-surface").mkdir(parents=True)
+    names = _link_step(home, unit)
+    assert os.readlink(link) == str(checkout)
+    assert [n for n in names if n.startswith("root.stale.")], names
+    link.unlink()
+    assert _link_step(home, home / ".config" / "systemd" / "user" / "hai-git-sync.service") == [
+        n for n in names if n != "root"]
+    assert not link.exists() and not link.is_symlink()
+
+
+def test_a_directory_where_the_link_belongs_is_moved_aside(tmp_path, pair):
+    link = git_sync.root_link()
+    (link / "hai-surface" / "cockpit").mkdir(parents=True)
+    assert git_sync.ensure_root_link(pair[1])
+    assert link.resolve() == pair[1].resolve()
+    assert any(p.name.startswith("root.stale.") for p in link.parent.iterdir())
+
+
+def test_a_oneshot_that_failed_before_the_link_is_left_to_its_timer(monkeypatch, pair):
+    calls = _failed_units(monkeypatch, {"hai-scheduler.service": 0})
+    real = git_sync.systemctl
+    monkeypatch.setattr(git_sync, "systemctl", lambda *a: subprocess.CompletedProcess(
+        a, 0, "Type=oneshot\nInactiveEnterTimestamp=@0\n", "") if a[0] == "show" else real(*a))
+    git_sync.ensure_root_link(pair[1])
+    assert git_sync.heal_link_failures() == []
+    assert not any(c[0] == "start" for c in calls)
+
+
+def test_no_unit_creates_a_directory_through_a_missing_link():
+    """`mkdir -p` through the link on a box without it makes a real directory there,
+    which every link maker then has to move aside (the cockpit's data folder did)."""
+    units = sorted((Path(__file__).resolve().parents[2] / "machine/boot/units").glob("*.service"))
+    assert units
+    for unit in units:
+        for line in unit.read_text().splitlines():
+            if "mkdir" in line and ".local/share/hai/root/" in line:
+                assert "test -L %h/.local/share/hai/root &&" in line, f"{unit.name}: {line}"

@@ -35,7 +35,7 @@ def test_every_llama_unit_mints_and_asks_for_the_same_key():
     for name in KEYED:
         unit = (UNITS / name).read_text(encoding="utf-8")
         files |= set(re.findall(r"^Environment=HAI_LLAMA_KEY_FILE=(.+)$", unit, re.M))
-        assert "ExecStartPre=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/llama-key.sh" in unit, name
+        assert "ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh" in unit, name
     assert files == {"%h/.config/hai/credentials/llama"}
     server = (UNITS / "hai-llama-server.service").read_text(encoding="utf-8")
     assert '--api-key-file "$HAI_LLAMA_KEY_FILE"' in re.search(r"^ExecStart=.*$", server, re.M).group(0)

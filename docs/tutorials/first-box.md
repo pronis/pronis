@@ -19,7 +19,7 @@ git clone <your hai-os remote> ~/Documents/GitHub/hai-os
 cd ~/Documents/GitHub/hai-os
 ```
 
-Everything below is run from that directory. The other nine repos are not cloned by hand — the installer does it in step 3.
+Any directory works; `~/Documents/GitHub/hai-os` is only an example. The installer links `~/.local/share/hai/root` to wherever you cloned it, and everything else names that link. Everything below is run from that directory. The other nine repos are not cloned by hand — the installer does it in step 3.
 
 ### If the repositories are hosted on someone else's machine
 

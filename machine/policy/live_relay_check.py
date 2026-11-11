@@ -25,7 +25,7 @@ import time
 import urllib.error
 import urllib.request
 
-ROOT = pathlib.Path.home() / "Documents/GitHub/hai-os"
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 HOOK = ROOT / "machine/policy/claude_permission_hook.py"
 PY = ROOT / "EvolveJarvis/.venv/bin/python"
 ENGINE = "http://127.0.0.1:8000"

@@ -22,13 +22,13 @@ Environment=HAI_CONTEXT_UPSTREAM=http://127.0.0.1:18703
 LoadCredential=openrouter:%h/.config/hai/credentials/openrouter
 # The guest door lends the pages `sharing.json` `pages` lists, read-only, at
 # POST /mcp (guest_pages.py): the same pages and checkout as hai-gateway's.
-Environment=HAI_MEMORYFIELD_ROOT=%h/Documents/GitHub/hai-os/.hai-shared/memoryfield
-Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/Documents/GitHub/hai-os/hai-memoryfield
-ExecStart=%h/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-context
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18701/healthz 20 strict
+Environment=HAI_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
+Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/.local/share/hai/root/hai-memoryfield
+ExecStart=%h/.local/share/hai/root/hai-context/.venv/bin/hai-context
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18701/healthz 20 strict
 # The guest door (RULES.md ports) has no health route a guest could probe; it
 # answers 401 to a request with no Tailscale identity, which "any" accepts.
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18710/v1/models 20 any
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18710/v1/models 20 any
 # A stop waits up to HAI_GUEST_DRAIN_S (60 s) for guest chats in flight (__main__.door_config).
 TimeoutStopSec=90
 Restart=on-failure

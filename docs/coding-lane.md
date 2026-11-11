@@ -49,7 +49,7 @@ That tool can also start a cockpit tab instead of the lane, when it is given a `
 The omp executor reaches its model through hai-context and asks the engine's gate before each tool call, so the command needs a credential in `HAI_TOKEN`. From a shell, that is the gateway principal's token, read inside the command so the secret never lands on a command line. A transient unit also keeps the run alive if the shell goes away:
 
 ```sh
-systemd-run --user --wait --pipe --quiet --working-directory="$HOME/Documents/GitHub/hai-os" \
+systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share/hai/root" \
   /bin/sh -c 'HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec \
   EvolveJarvis/.venv/bin/python background/coder.py --goal="…" --cwd … --check="…"' </dev/null
 ```

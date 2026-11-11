@@ -6,7 +6,7 @@
 # answers 404 there, so this builds it once. Backs the cockpit's `openjarvis`
 # terminal entry (hai-surface/terminals.toml).
 set -eu
-ENGINE="$HOME/Documents/GitHub/hai-os/EvolveJarvis"
+ENGINE="$(cd "$(dirname "$0")/../.." && pwd)/EvolveJarvis"
 URL="${HAI_OPENJARVIS_URL:-http://127.0.0.1:8000}"
 
 if ! curl -fs "$URL/health" >/dev/null 2>&1; then

@@ -20,7 +20,7 @@
 [jobs.dream-tick]
 description = "Runs the dream: the idle-time pass that works on the anneal memory and the repo with every gate in front, writing notes to the vault and review files for you."
 enabled = false
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/dream_tick.py"
 trigger = "idle"
 gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
@@ -32,7 +32,7 @@ model = "ctx-any-local"
 [jobs.dream-wrap]
 description = "Closes the anneal-memory session every hour with a compressed wrap, on the free OpenRouter model, writing into the composition's anneal store."
 enabled = false
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/dream_wrap.py"
 trigger = "idle"
 gates = ["soft-budget"]
@@ -50,7 +50,7 @@ min_interval = "1h"
 [jobs.bench-slice]
 description = "Runs one cell of the bench plan's matrix per tick, writing its result to the plan's results file so the next tick resumes where it stopped."
 enabled = false
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "machine/bench/bench_slice.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
@@ -62,7 +62,7 @@ gates = ["afk", "battery", "soft-budget"]
 [jobs.observe]
 description = "Writes one read-only JSON snapshot of what this box holds, which the cockpit's status page reads; costs no tokens."
 enabled = true
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/observe.py"
 trigger = "idle"
 gates = []
@@ -75,7 +75,7 @@ gates = []
 [jobs.docs-index]
 description = "Indexes every HAI OS doc into the engine's knowledge store so the cockpit can search them; rewrites only what changed and costs no tokens."
 enabled = true
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "machine/system/system_map.py"
 trigger = "idle"
 gates = []
@@ -88,7 +88,7 @@ min_interval = "1h"
 [jobs.stores]
 description = "Writes dumps of the engine's knowledge, document and chat-session stores and its facts into .hai-shared/stores so the other box can read them; costs no tokens."
 enabled = true
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/stores.py"
 trigger = "idle"
 gates = []
@@ -99,7 +99,7 @@ gates = []
 [jobs.stores-import]
 description = "Merges the other box's store dumps (knowledge, documents, chat sessions, facts) from .hai-shared/stores into this box's engine stores; costs no tokens."
 enabled = true
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/stores_import.py"
 trigger = "idle"
 gates = []
@@ -111,7 +111,7 @@ gates = []
 [jobs.offer-shared-skills]
 description = "Offers each skill another HAI OS box shared through hai-kit as a pending card in your evening review; nothing is installed until you approve it. Costs no tokens."
 enabled = true
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "machine/proposals.py"
 args = ["offer-shared"]
 trigger = "idle"
@@ -132,7 +132,7 @@ min_interval = "1h"
 [jobs.prospect-event]
 description = "Weekly, finds events worth your time and leaves them as suggestions on the Morning page, learning from the ones you accepted or refused."
 enabled = false
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/prospect_event.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
@@ -143,7 +143,7 @@ model = "ctx-any-local"
 [jobs.prospect-news]
 description = "Daily, reads your RSS feeds, grades the new items against your interests and clips the best into the vault's Prospects/News."
 enabled = false
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/prospect_news.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
@@ -159,7 +159,7 @@ model = "ctx-any-local"
 [jobs.anneal-sync]
 description = "Moves the client laptop's offline anneal episodes into the server's store through the dot-levain Syncthing folder; costs no tokens."
 enabled = true
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/anneal_sync.py"
 trigger = "idle"
 gates = ["afk", "battery"]
@@ -174,7 +174,7 @@ min_interval = "15m"
 [jobs.calendar-mirror]
 description = "For a Google calendar that is not your main one (a work account): every 15 minutes, copies it from Home into a calendar of your main mail account, so it shows in that provider's calendar app and on your phone. Unanswered invitations show (?) and tentative, declined ones and guest lists are left out. Does nothing until set up in jobs.local.toml: HAI_CALENDAR_MIRROR_SOURCE (the calendar's name on Home), HAI_CALENDAR_MIRROR_ACCOUNT (the mail address connected on Home), HAI_CALENDAR_MIRROR_SERVER (its CalDAV server, e.g. https://caldav.gmx.com), optional HAI_CALENDAR_MIRROR_CALENDAR (target calendar name, made if missing). Any CalDAV provider that takes the mail login should work; tested with GMX only."
 enabled = false
-repo = "~/Documents/GitHub/hai-os/hai-surface"
+repo = "~/.local/share/hai/root/hai-surface"
 entrypoint = "scripts/calendar_mirror.py"
 trigger = "idle"
 min_interval = "15m"
@@ -190,7 +190,7 @@ min_interval = "15m"
 [jobs.bridges-update]
 description = "Weekly, checks the pinned Matrix bridges for a new release, audits and has a model review it, then commits the bump to hai-texting and rolls back if the bridge is unhealthy."
 enabled = false
-repo = "~/Documents/GitHub/hai-os"
+repo = "~/.local/share/hai/root"
 entrypoint = "background/bridges_update.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
@@ -209,7 +209,7 @@ model = "sonnet"
 [jobs.work-summary]
 description = "From the evening, summarises each repository you committed to today with the local model, for the Morning page's Work list and the journal's day, then has it grade the remembered facts and read the machine's changes for the evening review."
 enabled = true
-repo = "~/Documents/GitHub/hai-os/hai-surface"
+repo = "~/.local/share/hai/root/hai-surface"
 entrypoint = "scripts/work_summary.py"
 trigger = "idle"
 gates = ["afk", "change", "battery"]
@@ -229,7 +229,7 @@ model = "ctx-any-local"
 [jobs.morning-brief]
 description = "Rates the unread mail for the Morning page's Important list with the model, against your note What mail matters, and writes the morning text before you open the page."
 enabled = true
-repo = "~/Documents/GitHub/hai-os/hai-surface"
+repo = "~/.local/share/hai/root/hai-surface"
 entrypoint = "scripts/morning_brief.py"
 trigger = "idle"
 gates = ["battery"]
@@ -247,7 +247,7 @@ count = "HAI_MAIL_ROWS"
 [jobs.inbox-drafts]
 description = "Drafts a reply for every waiting Inbox thread of an app ticked in the Inbox menu, once each, with the local model, whatever the app's Instant draft switch says."
 enabled = false
-repo = "~/Documents/GitHub/hai-os/hai-surface"
+repo = "~/.local/share/hai/root/hai-surface"
 entrypoint = "scripts/inbox_drafts.py"
 trigger = "idle"
 gates = ["afk", "battery"]

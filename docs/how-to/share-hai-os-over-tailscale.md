@@ -454,7 +454,7 @@ The whole tree is 7.6 GB on disk, but that is virtual environments and model wei
 `ENABLE_PUSH_CREATE_*` is off, so each repository is created deliberately first — through the web interface, or with the admin's token against the API. Then, from `omarchy`:
 
 ```sh
-cd ~/Documents/GitHub/hai-os
+cd ~/.local/share/hai/root
 for r in . EvolveJarvis hai-context hai-hands hai-research \
          hai-senses hai-surface hai-texting hai-voice; do
   name=$([ "$r" = "." ] && echo hai-os || echo "$r")
@@ -491,7 +491,7 @@ Two of those folders sync only a sliver of the directory they point at, through 
 **A `.stignore` is not itself synced.** Each box needs its own copy, and a box that accepts the `dot-omp` folder offer without one will send its whole `~/.omp` — credential vault included — to the other machine. The file to copy is kept in this repository, which does sync:
 
 ```bash
-cp ~/Documents/GitHub/hai-os/machine/boot/omp.stignore ~/.omp/.stignore
+cp ~/.local/share/hai/root/machine/boot/omp.stignore ~/.omp/.stignore
 ```
 
 Do that _before_ accepting the folder in the Syncthing GUI. Afterwards, check that the allowlist held: `syncthing cli debug file dot-omp config.yml` should report an empty record with `size` 0, while a real transcript under `agent/sessions/` reports its true size.

@@ -9,7 +9,7 @@
 // Syncthing does not sync .stignore itself, so both boxes must hold the same
 // copy. Install, on each box:
 //
-//     cd ~/Documents/GitHub/hai-os && cp machine/sync/hai-os.stignore .stignore
+//     cd ~/.local/share/hai/root && cp machine/sync/hai-os.stignore .stignore
 //
 // Negations come first: a `**` above them ignores everything and is never
 // reached. Each directory needs both its own line and a `/**` line — the bare

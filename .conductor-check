@@ -8,10 +8,10 @@ set -eu
 [ "${GATE_NICED:-}" ] || GATE_NICED=1 exec nice -n 19 ionice -c 2 -n 7 /bin/sh "$0" "$@"
 unset DISPLAY WAYLAND_DISPLAY
 cd "$(dirname "$0")"
-PY="$HOME/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/python"
+PY="$PWD/EvolveJarvis/.venv/bin/python"
 [ -x "$PY" ] || { echo "FAIL: evolve venv missing at $PY"; exit 1; }
 "$PY" -c 'import pytest' 2>/dev/null || { echo "FAIL: $PY has no pytest — repair with: uv pip install --python \"$PY\" 'pytest>=8' 'pytest-asyncio>=0.24'"; exit 1; }
-"$PY" -c 'import openjarvis' 2>/dev/null || { echo "FAIL: $PY has no openjarvis — repair with: uv pip install --python \"$PY\" -e \"$HOME/Documents/GitHub/hai-os/EvolveJarvis\""; exit 1; }
+"$PY" -c 'import openjarvis' 2>/dev/null || { echo "FAIL: $PY has no openjarvis — repair with: uv pip install --python \"$PY\" -e \"$PWD/EvolveJarvis\""; exit 1; }
 # Prose is one line per paragraph, never hard-wrapped: prettier owns Markdown layout (.prettierrc.json).
 # A task sandbox mounts ~/.npm read-only; npx then caches under $TMPDIR.
 [ -w "$HOME/.npm/_cacache" ] || export npm_config_cache="${TMPDIR:-/tmp}/npm"

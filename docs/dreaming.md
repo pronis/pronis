@@ -93,7 +93,7 @@ To keep a candidate page, open a coding session and ask it to promote the dream 
 To judge dreaming before switching it on, run one tick by hand with every output sent to a scratch directory:
 
 ```
-cd ~/Documents/GitHub/hai-os/background
+cd ~/.local/share/hai/root/background
 S=$(mktemp -d)
 HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
   --vault "$S/vault" --conductor-path "$S/Conductor.md" --review-dir "$S/review"

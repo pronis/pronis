@@ -13,7 +13,7 @@ Type=exec
 # (`hai-texting matrix federation`), never by this unit. 18707 continues the HAI
 # range and is not a port OpenJarvis's engine registry probes (RULES.md).
 ExecStart=%h/.local/share/hai-texting/tuwunel/bin/tuwunel -c %h/.config/hai/tuwunel/tuwunel.toml
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18707/_matrix/client/versions 30 strict
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18707/_matrix/client/versions 30 strict
 Restart=on-failure
 RestartSec=2
 

@@ -91,11 +91,44 @@ def ensure_root_link(root: Path = ROOT) -> str | None:
     if link.is_symlink() and os.readlink(link) == target:
         return None
     link.parent.mkdir(parents=True, exist_ok=True)
+    if link.exists() and not link.is_symlink():
+        # A unit wrote into the missing link and made it a directory; kept, not deleted.
+        link.rename(link.with_name(f"{link.name}.stale.{os.getpid()}"))
     temp = link.with_name(f".{link.name}.{os.getpid()}")
     temp.unlink(missing_ok=True)
     temp.symlink_to(target)
     temp.replace(link)
     return f"root link: {link} now points at {target}"
+
+
+def heal_link_failures() -> list[str]:
+    """Start again each failed `hai-*` unit that failed before the root link existed.
+
+    A box that pulled the link and the units naming it in one pass had those units
+    restarted by the old code onto a missing path. The unit's `ExecStartPre` or this
+    pass made the link since, so the link's own time tells those failures apart from
+    one that happened with the link in place, which is left for a person.
+    """
+    try:
+        made = root_link().lstat().st_mtime
+    except FileNotFoundError:
+        return []
+    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*")
+    failed = [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
+    healed = []
+    for unit in failed:
+        shown = systemctl("show", "--timestamp=unix", "-p", "Type", "-p", "InactiveEnterTimestamp", unit)
+        fields = dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
+        stamp = fields.get("InactiveEnterTimestamp", "")
+        # A oneshot (the scheduler) runs on its timer; started here it would run a job off schedule.
+        if fields.get("Type") != "oneshot" and stamp.startswith("@") and int(stamp[1:]) <= made:
+            healed.append(unit)
+    if healed:
+        systemctl("daemon-reload")
+        for unit in healed:
+            systemctl("reset-failed", unit)
+            systemctl("start", "--no-block", unit)
+    return [f"{unit}: failed before the root link existed; started again" for unit in healed]
 
 #: Held under the root's `.git` for a whole pass, and by install.sh for its
 #: repositories step: two fetches into one checkout at once fail with
@@ -810,8 +843,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
     reports: list[str] = []
-    if not args.dry_run and (linked := ensure_root_link(args.root)):
-        print(linked, flush=True)
+    if not args.dry_run:
+        try:
+            if linked := ensure_root_link(args.root):
+                print(linked, flush=True)
+        except OSError as exc:  # the pass still syncs; the link is retried next tick
+            print(f"root link: {exc}", flush=True)
+        for report in heal_link_failures():
+            print(report, flush=True)
     synced = False
     found = repos(args.root)
     probe = next((r for r in found

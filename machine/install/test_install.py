@@ -783,3 +783,20 @@ def test_a_box_without_a_reachable_docker_warns_and_installs_on(box: dict):
     assert missing.returncode == 0, missing.stdout + missing.stderr
     assert "docker is missing" in missing.stdout
     assert "pacman -S docker" in missing.stdout and "apt install docker.io" in missing.stdout
+
+
+def test_units_installed_through_the_root_link_point_the_link_at_the_checkout(box, tmp_path):
+    """The cockpit's install tab runs the script by the root link's path. A root read
+    as that logical path would point the link at itself and every unit would fail."""
+    via = tmp_path / "via-link"
+    via.symlink_to(ROOT)
+    # A unit wrote into the missing link before: a real directory sits where the link goes.
+    (box["home"] / ".local" / "share" / "hai" / "root" / "hai-surface").mkdir(parents=True)
+    done = subprocess.run(["sh", str(via / "machine" / "boot" / "install.sh")], env=box["env"],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    link = box["home"] / ".local" / "share" / "hai" / "root"
+    assert os.readlink(link) == str(ROOT)
+    assert [p for p in link.parent.iterdir() if p.name.startswith("root.stale.")]
+    unit = box["home"] / ".config" / "systemd" / "user" / "hai-surface.service"
+    assert os.readlink(unit) == str(ROOT / "machine" / "boot" / "units" / "hai-surface.service")

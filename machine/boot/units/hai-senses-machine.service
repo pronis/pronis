@@ -6,8 +6,8 @@ PartOf=hai-senses.service hai.target
 
 [Service]
 Type=exec
-WorkingDirectory=%h/Documents/GitHub/hai-os/hai-senses
-ExecStart=%h/Documents/GitHub/hai-os/hai-senses/.venv/bin/python -m adapters.machine
+WorkingDirectory=%h/.local/share/hai/root/hai-senses
+ExecStart=%h/.local/share/hai/root/hai-senses/.venv/bin/python -m adapters.machine
 Restart=on-failure
 RestartSec=5
 

@@ -170,9 +170,12 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     f"expected one of {sorted(KNOWN_TRIGGERS)}"
                 )
             repo_field = entry["repo"]
+            # Resolved: the manifest names the root link; a job keyed by the link
+            # would be a second project beside the checkout it points at.
             repo = Path(repo_field).expanduser()
             if not repo.is_absolute():
                 repo = repos_base / repo_field
+            repo = repo.resolve()
             min_interval_raw = entry.get("min_interval")
             min_interval = None
             if min_interval_raw is not None:

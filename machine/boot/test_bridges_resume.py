@@ -37,5 +37,5 @@ def test_going_to_sleep_or_other_signals_restart_nothing(tmp_path):
 def test_the_unit_pipes_logind_into_the_script():
     unit = UNIT.read_text(encoding="utf-8")
     assert "gdbus monitor --system --dest org.freedesktop.login1" in unit
-    assert "%h/Documents/GitHub/hai-os/machine/boot/bridges-resume.sh" in unit
+    assert "%h/.local/share/hai/root/machine/boot/bridges-resume.sh" in unit
     assert "Restart=always" in unit and "WantedBy=hai.target" in unit

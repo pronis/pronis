@@ -28,11 +28,11 @@ Both paths in the file are written from `${HOME}`, which Claude Code expands, so
 
 | what | path |
 | --- | --- |
-| the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `${HOME}/Documents/GitHub/hai-os/hai-context/.venv/bin/hai-memory` |
-| the pages directory, synced across boxes (D.35), passed as `HAI_MEMORYFIELD_ROOT` | `${HOME}/Documents/GitHub/hai-os/.hai-shared/memoryfield` |
-| the shared learned pages, a git checkout of `hai-memoryfield` (D.52), passed as `HAI_MEMORYFIELD_SHARED_ROOT` | `${HOME}/Documents/GitHub/hai-os/hai-memoryfield` |
+| the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `${HOME}/.local/share/hai/root/hai-context/.venv/bin/hai-memory` |
+| the pages directory, synced across boxes (D.35), passed as `HAI_MEMORYFIELD_ROOT` | `${HOME}/.local/share/hai/root/.hai-shared/memoryfield` |
+| the shared learned pages, a git checkout of `hai-memoryfield` (D.52), passed as `HAI_MEMORYFIELD_SHARED_ROOT` | `${HOME}/.local/share/hai/root/hai-memoryfield` |
 
-That assumes the composition root is `~/Documents/GitHub/hai-os`, which every systemd unit already does (`%h/Documents/GitHub/hai-os`), so it is no new constraint. There used to be a `HAI_MEMORY_BIN` override in front of the command, with one author's home as its default; it cannot be kept alongside `${HOME}`, because Claude Code does not expand a variable nested in a `:-` default — `${X:-${HOME}/y}` reaches the spawn as `${X}/y}` and the server never connects. `claude mcp list` is where to look when one does not.
+`~/.local/share/hai/root` is a link to the composition root wherever it is checked out, made by `install.sh` and by every sync pass; every systemd unit names the same link (`%h/.local/share/hai/root`). There used to be a `HAI_MEMORY_BIN` override in front of the command, with one author's home as its default; it cannot be kept alongside `${HOME}`, because Claude Code does not expand a variable nested in a `:-` default — `${X:-${HOME}/y}` reaches the spawn as `${X}/y}` and the server never connects. `claude mcp list` is where to look when one does not.
 
 The disposable vector index is a separate, per-box setting the code itself defaults (`HAI_MEMORYFIELD_INDEX_ROOT`, unset by default, falling back to `~/.local/state/hai/memoryfield`) rather than a path in this file — it must never sync, so nothing here names it.
 

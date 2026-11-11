@@ -9,7 +9,7 @@ ConditionPathExists=%h/.config/hai/token
 
 [Service]
 Type=exec
-WorkingDirectory=%h/Documents/GitHub/hai-os/EvolveJarvis
+WorkingDirectory=%h/.local/share/hai/root/EvolveJarvis
 # Both sidecars' plugin modules live in their own checkouts, never installed
 # into this venv — it has silently lost packages before. This line replaces the
 # hand-applied hai-gateway.service.d/sidecars.conf drop-in of 2026-09-07, which
@@ -18,7 +18,7 @@ WorkingDirectory=%h/Documents/GitHub/hai-os/EvolveJarvis
 # actuation tools (`research`, `notify`, `code`); the root rather than
 # `background/` because the plugin module is `background.plugin` and imports its
 # sibling `coder` as a package member.
-Environment=PYTHONPATH=%h/Documents/GitHub/hai-os/hai-senses/src:%h/Documents/GitHub/hai-os/hai-context/src:%h/Documents/GitHub/hai-os/hai-research/src:%h/Documents/GitHub/hai-os
+Environment=PYTHONPATH=%h/.local/share/hai/root/hai-senses/src:%h/.local/share/hai/root/hai-context/src:%h/.local/share/hai/root/hai-research/src:%h/.local/share/hai/root
 # The composition's own anneal store, never the one the owner's editor holds
 # open: two `serve` processes on one SQLite file unlink each other's WAL and
 # both keep reporting success. Under XDG state, so it is per-box and outside
@@ -29,11 +29,11 @@ Environment=HAI_ANNEAL_OPERATOR=hai
 # folder, so pages live under its gitignored `.hai-shared/`. The index stays
 # per-box at HAI_MEMORYFIELD_INDEX_ROOT's default (unset here on purpose —
 # `~/.local/state/hai/memoryfield`, never synced, is a live SQLite file).
-Environment=HAI_MEMORYFIELD_ROOT=%h/Documents/GitHub/hai-os/.hai-shared/memoryfield
+Environment=HAI_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
 # Learned pages (no `generated_by:`) go to the `hai-memoryfield` checkout instead,
 # committed and pushed on write so every instance on the Forgejo remote reads
 # them (D.52). Until it is cloned they stay under the root above.
-Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/Documents/GitHub/hai-os/hai-memoryfield
+Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/.local/share/hai/root/hai-memoryfield
 # `serve` on a store that was never initialised answers nothing, and the plugin
 # import then fails as a startup warning — silently, since load_plugins never
 # treats one as fatal. Creating it here costs one stat on every other start.
@@ -62,7 +62,7 @@ Environment=OPENJARVIS_TOKEN_DIR=%h/.config/hai/tokens
 # be authenticated to"). It was the gateway's until 2026-10-21, which let an
 # agent answer its own parked calls; empty until install.sh mints the file, and
 # then the gate blocks rather than borrowing the gateway's secret.
-ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$(cat %h/.config/hai/tokens/omp 2>/dev/null)"; exec %h/Documents/GitHub/hai-os/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
+ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$(cat %h/.config/hai/tokens/omp 2>/dev/null)"; exec %h/.local/share/hai/root/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
 # /livez, not /health: /health asks the engine, and the engine's first connection
 # starts the chat model (D.63), so the gate would load it at every login (D.66).
 # 195 s: jarvis waits up to 180 s for the pinned engine's cold load before it
@@ -71,7 +71,7 @@ ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/nul
 # such start, leaving the retry to succeed.
 Environment=OPENJARVIS_ENGINE_WAIT_S=180
 TimeoutStartSec=240
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:8000/livez 195 strict
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:8000/livez 195 strict
 Restart=on-failure
 RestartSec=2
 

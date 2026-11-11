@@ -110,6 +110,23 @@ def test_manifest_resolves_absolute_repo_paths_as_is(tmp_path):
     assert jobs[0].gates == ()
 
 
+def test_a_repo_named_through_the_root_link_is_the_checkout(tmp_path):
+    """jobs.toml names `~/.local/share/hai/root`; a job keyed by the link would be a
+    second project beside the checkout it points at."""
+    (tmp_path / "hai-os").mkdir()
+    (tmp_path / "root").symlink_to(tmp_path / "hai-os")
+    manifest = _write_manifest(
+        tmp_path,
+        f"""
+        [jobs.solo]
+        repo = "{tmp_path.as_posix()}/root"
+        entrypoint = "run.py"
+        trigger = "event"
+        """,
+    )
+    assert load_jobs(manifest, repos_base=tmp_path)[0].repo == tmp_path / "hai-os"
+
+
 def test_unknown_trigger_is_rejected(tmp_path):
     manifest = _write_manifest(
         tmp_path,

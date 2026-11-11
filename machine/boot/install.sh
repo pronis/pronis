@@ -4,13 +4,15 @@
 # Does not enable or start anything by itself — that's the owner's call, made
 # explicit below rather than folded into "install".
 set -eu
-UNITS_DIR="$(cd "$(dirname "$0")/units" && pwd)"
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+UNITS_DIR="$(cd "$(dirname "$0")/units" && pwd -P)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 # The root link: one stable path to this checkout, wherever it sits, for the
 # units and configs to name (machine/sync/git_sync.py ensure_root_link does the
 # same each sync pass). Swapped in by rename, so it is never missing meanwhile.
 LINK="$HOME/.local/share/hai/root"
 mkdir -p "$(dirname "$LINK")"
+# A real directory there (a unit once wrote into the missing link) is moved aside, never deleted.
+if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then mv "$LINK" "$LINK.stale.$$"; fi
 ln -sfn "$ROOT" "$LINK.$$"
 mv -Tf "$LINK.$$" "$LINK"
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"

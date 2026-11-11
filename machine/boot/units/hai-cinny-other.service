@@ -10,8 +10,8 @@ PartOf=hai.target
 Type=exec
 # A second origin, so the other account's storage never mixes with the HAI account's
 # (Cinny at :18708). 18709 follows it in the HAI range (RULES.md).
-ExecStart=/usr/bin/python3 %h/Documents/GitHub/hai-os/machine/boot/cockpit_server.py 18709 %h/.local/share/hai-texting/cinny-other
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:18709/ 20 strict
+ExecStart=/usr/bin/python3 %h/.local/share/hai/root/machine/boot/cockpit_server.py 18709 %h/.local/share/hai-texting/cinny-other
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18709/ 20 strict
 Restart=on-failure
 RestartSec=2
 

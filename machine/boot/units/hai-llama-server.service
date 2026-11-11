@@ -62,12 +62,12 @@ Environment=LLAMA_SLEEP_ARGS=
 # Every caller but /health and /v1/models presents this key (machine/boot/llama-key.sh,
 # which mints it on a box that has none yet). hai-context sends it on each forward.
 Environment=HAI_LLAMA_KEY_FILE=%h/.config/hai/credentials/llama
-ExecStartPre=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/llama-key.sh
+ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh
 ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_BACKEND_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" --api-key-file "$HAI_LLAMA_KEY_FILE" $LLAMA_SLEEP_ARGS'
 # 180 s: loading the model took over 60 s on a busy box (2026-10-07). The
 # start timeout must outlast this wait, or systemd kills the start first.
 TimeoutStartSec=210
-ExecStartPost=/bin/sh %h/Documents/GitHub/hai-os/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_BACKEND_PORT}/health 180 strict
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_BACKEND_PORT}/health 180 strict
 Restart=on-failure
 RestartSec=2
 
