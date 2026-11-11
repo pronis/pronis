@@ -21,6 +21,8 @@ Each job's row is two lines. The first has the **up and down arrows**, the switc
 
 A job that works on a folder of yours (`meeting-inbox`, which takes the recordings dropped in a meetings folder) has a **folder** line: the full path of that folder on this machine, such as `~/Documents/meetings`. It is saved in this machine's `background/jobs.local.toml`, so another box sharing the folder through sync does not take the same files; an empty box means the job does nothing here. A path that is not a folder on this machine is refused, and the refusal shows under the panel's title.
 
+A job that reads a number of items (`morning-brief`, which rates the newest messages of each inbox for the Morning page) has a **reads** line: how many it reads per inbox on this machine, from 1 to 2000, saved in `background/jobs.local.toml` like the folder. Empty is the job's own default, shown greyed in the box (30). Raise it for one deep **Run now** and clear it after.
+
 The runner's last pass is the grey text on the first line:
 
 - `ran · 3m ago` is a pass that ran the job, three minutes ago.
