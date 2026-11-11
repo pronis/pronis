@@ -2133,3 +2133,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** The engine only: a box whose accounts live only in Thunderbird would rate nothing until they are connected to the engine. No engine change: only the unread among the newest 50, and no deep pass.
 
 **Who:** the owner asked for the engine's IMAP mail and for the count to mean unread, and chose "engine first, Thunderbird for the rest" (2026-11-11).
+
+## D.120 — `any-local` reaches a model box on another of the owner's boxes, and omp-hai runs on it
+
+**Decision.** hai-context's `any-local` goes, in order, to a chat model a model box keyed on this box runs, then to one a model box on another of the owner's boxes runs (`OwnLane.running`, read from each own node's door listing, remembered for 30 s), then to this box's own llama-server. The cockpit's omp-hai launcher, and so Talk's `omp-hai` runner, use `hai/any-local` instead of `hai/hai-local`; the spend panel counts `any-local` as local tokens.
+
+**Why.** The first Talk-started omp tabs got their task and did nothing: this box's small model answered "reading folder contents" four times without a tool call. The owner's Tiiny hangs off his other box, which `any-local` never looked at, and it answered the same tool request with a real call in about 2 s, streaming included.
+
+**Tradeoff.** Every `any-local` caller on a box without its own model box (the dream tick, the mail rating, the prospect jobs) now runs on the other box's Tiiny over the tailnet while it has a chat model loaded, and shares it with that box's own use. A request whose other box goes offline inside the 30 s it is remembered fails rather than falling back. Only a model box's model is taken, never the other box's own llama-server.
+
+**Rejected.** A separate `omp-tiiny` launcher beside omp-hai: a box-specific model name, an entry in omp's model list and a new launcher key hai-surface does not yet accept. Loading Qwen3-Coder-Next first: it stops what runs on the Tiiny.
+
+**Who:** the owner, after the test tabs did nothing, asked to try the Tiiny and chose "any-local reaches it" (2026-11-11).
