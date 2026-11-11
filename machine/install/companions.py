@@ -7,6 +7,7 @@ what is ticked and missing. Unticking never uninstalls anything.
 
     machine/install/companions.py                 # {"companions": [...]}
     machine/install/companions.py choose a,b      # stores the ids ("" for none), prints the same
+    machine/install/companions.py add a           # adds the ids to those stored, prints the same
     machine/install/companions.py plan            # tab lines for companions.sh, ticked apps only
 
 The table below is the only place a pin or a sudo command is written; `companions.sh`
@@ -88,6 +89,24 @@ TABLE: list[dict] = [
                 "url": f"{GITHUB}/obsidianmd/obsidian-releases/releases/download/v1.14.4/Obsidian-1.14.4.AppImage",
                 "sha256": "6362ddbeeeebb7bbccb48fae009572cf2284ef92f5c919c1332aba48de6ffeaa",
                 "dest": ".local/bin/Obsidian.AppImage",
+                "unpack": "file",
+            },
+        ],
+    },
+    {
+        "id": "omp",
+        "label": "oh-my-pi (omp)",
+        "why": "The coding agent behind the cockpit's omp, omp-hai and omp-cloud tabs, and the Coder panel's runs.",
+        "version": "18.18.1",
+        # Where omp lands when installed by hand (bun, mise, npm), and where the cockpit's tabs look.
+        "detect": ["which:omp", ".bun/bin/omp", ".local/bin/omp", ".local/share/mise/shims/omp",
+                   ".npm-global/bin/omp"],
+        "release": [
+            {
+                # A single static binary with bun inside; no runtime to install.
+                "url": f"{GITHUB}/can1357/oh-my-pi/releases/download/v18.18.1/omp-linux-x64",
+                "sha256": "2a75e16550676783b3bc8be0e06513478dd5881efc647954642ab30db8f9be06",
+                "dest": ".local/bin/omp",
                 "unpack": "file",
             },
         ],
@@ -359,11 +378,14 @@ def main(argv: list[str]) -> int:
     try:
         if argv[:1] == ["choose"] and len(argv) == 2:
             choose(argv[1])
+        elif argv[:1] == ["add"] and len(argv) == 2:
+            # A tab missing its program ticks that one app, keeping the others ticked.
+            choose(" ".join([*chosen(), *parse(argv[1])]))
         elif argv[:1] == ["plan"] and len(argv) == 1:
             print("\n".join(plan()))
             return 0
         elif argv and argv != ["read"]:
-            print("usage: companions.py [read | choose LIST | plan]", file=sys.stderr)
+            print("usage: companions.py [read | choose LIST | add LIST | plan]", file=sys.stderr)
             return 2
     except ValueError as exc:
         print(exc, file=sys.stderr)

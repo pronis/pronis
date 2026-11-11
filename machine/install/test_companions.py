@@ -74,6 +74,23 @@ def test_activitywatch_detected_by_its_aw_sync(home):
     assert next(r for r in companions.read() if r["id"] == "activitywatch")["installed"] is True
 
 
+def test_omp_detected_where_the_cockpit_tabs_look(home, monkeypatch):
+    # A mise install on a second box: the shim, not ~/.bun/bin, holds omp.
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    assert next(r for r in companions.read() if r["id"] == "omp")["installed"] is False
+    (home / ".local/share/mise/shims").mkdir(parents=True)
+    (home / ".local/share/mise/shims/omp").write_text("")
+    assert next(r for r in companions.read() if r["id"] == "omp")["installed"] is True
+
+
+def test_add_keeps_the_apps_already_ticked(home):
+    companions.choose("syncthing")
+    out = subprocess.run([sys.executable, str(SCRIPT), "add", "omp"],
+                         capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+    assert out.returncode == 0, out.stderr
+    assert (home / ".config/hai/companions").read_text() == "syncthing omp\n"
+
+
 def test_command_picks_the_package_manager_on_path(home, monkeypatch):
     row = {"command": {"apt": "sudo apt install x", "pacman": "yay -S x"}}
     monkeypatch.setattr(companions.shutil, "which", lambda c: "/usr/bin/pacman" if c == "pacman" else None)
