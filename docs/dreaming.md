@@ -62,7 +62,7 @@ The coding-sessions gate holds every background job that names any gate, not onl
 
 ## What a tick does
 
-A tick that passes the gates runs these steps in order. The briefing and the harvest ask the model picked on the dream tick's row in the Background panel, by default `ctx-any-local`: the inference box's chat model when one is loaded, on this computer or another of yours, otherwise this computer's own. Only a model that answers in one completion can be picked there (a `ctx-` tier or a box's model); an agent tier stops the tick before any call, saying why.
+A tick that passes the gates runs these steps in order. The briefing and the harvest ask the model picked on the dream tick's row in the Background panel, by default `ctx-any-local`: the inference box's chat model when one is loaded, on this computer or another of yours; when none is, the model the box last ran, started first; otherwise this computer's own. Only a model that answers in one completion can be picked there (a `ctx-` tier or a box's model); an agent tier stops the tick before any call, saying why.
 
 **1. Briefing.** The local model reads the last day of the engine's own turns (its conversations and tool runs) and writes a short note into the owner's private vault at `Briefings/dream-briefing.md`. A day with no turns becomes one line and costs no model call. The note carries `generated-*` frontmatter so it is always recognisable as machine-written.
 
