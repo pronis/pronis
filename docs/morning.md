@@ -82,6 +82,8 @@ Under the greeting sits a row of links: your Prospects clippings in Obsidian, th
 
 ## In the evening
 
+The small moon above the clock's digits turns the page to the evening at any hour, for a review before 17:00; in the evening it is a sun that turns the page back to the morning. Either choice holds until the clock reaches that half of the day itself, at 17:00 or at 04:00, so an evening opened in the afternoon is not still there the next morning. The clock's own click stays the morning sequence.
+
 | Panel | What it shows | Where it comes from |
 | --- | --- | --- |
 | **Today** | a short reflection on the day and the journal form | the local model, given the day below |
