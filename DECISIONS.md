@@ -2235,3 +2235,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** A rest only between owner requests, leaving guests and speech out: the box heats on all of it. Shutting the box down when it is hot: it has no power-on command, so that needs a hand on the plug. Leaving the code default at no rest and setting only the owner's file: every other box with a Tiiny would keep the load that dropped this one.
 
 **Who:** the owner, 2026-11-12.
+
+## D.128 — The owner's phone app answers approvals, once each
+
+**Decision.** The owner's own phone build (plan `docs/plans/2026-11-12-owner-phone-talk.md`) may answer a pending approval from its Talk page with Approve or Deny. hai-surface's `approval` kind moves under the `TALK` rule, so the `phone` principal may send it; hai-context's door adds `approval` to the kinds its `/talk` route relays. The answer is one-off: a phone frame's `always` is dropped to `false` in `handlers/chat.py`, so a standing "always allow" rule is still written only from the cockpit (D.21). A held peer message (`held.answer`) stays cockpit-only. hai-surface posts the answer to the engine as the cockpit, as it does for the desk, so an always-ask tool (`code`, D.125) can now be approved from the phone.
+
+**Why.** The owner asked (2026-11-12): "yes I want approvals to work from my phone too!" With his own app reaching Talk, a turn asked from the phone often stops on a card he could only answer at his desk.
+
+**Tradeoff.** Cockpit-only approvals were the protection against someone who had taken over one of his chats (D.125): a hijacked WhatsApp or Signal account can start a `@jarvis` turn but not approve its tool calls. That still holds: the phone path is not a chat. It is guarded by his Tailscale login (the door's `OwnerDoor.is_owner`) and the APK's WebView origin, never by a message's text, and the APK holds no secret. What it adds: whoever holds his unlocked phone, or his Tailscale identity, can approve what the agents ask. Any process of his user that reads `~/.config/hai/tokens/phone` could already chat in Talk and can now also answer a card once; that file sits beside `tokens/cockpit`, which approves everything, so this is no new exposure on the box.
+
+**Rejected.** A second factor on the phone (a PIN or biometric per approval): not asked for, and the phone's own lock already gates the app. Letting the phone write `always` rules: a standing rule outlives the moment and belongs to the desk where the policy page shows it.
+
+**Who:** the owner, 2026-11-12.
