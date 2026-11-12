@@ -136,3 +136,43 @@ Claude's suggestion: 1 now, and (c) for the phone until a friend asks, then (a).
 - Objective 3 live check (09:40): the door serves `guide-guest-app` through `pages_read` as test-harness; this box lends no model, so the guest chat line waits for the home laptop's door; the owner's line is watched on his next chat.
 - For guest build 1.0.18: EvolveJarvis f576b36b, 069cc95f, 759a77b1, 3a45b0eb, a8231309, f272c6db (on `evolve`).
 - Owner's choices (2026-11-12, 09:50): memory, option 1 on by default (desktop app: `remember` and `memory_manage` in `GUEST_TOOLS`, `[memory] enabled = true` in the guest seed with a Settings switch to turn it off, and a Settings list to see and delete the facts; the facts stay on the friend's computer). The phone gets no memory for now. Objective 1: the owner's phone app will be routed to his main engine; another session is doing that, so it comes after.
+
+## Documents in the chat (owner, 2026-11-12; plan by Claude)
+
+The owner asked that the app make a document in the chat when the need calls for it, on every platform (desktop guest app, phone app), as an extra tool, tested sufficiently. Format (owner's choice, 2026-11-12): the person can save it as Word, PDF or Markdown.
+
+Shape, modelled on `image_generate` (a tool whose result the chat shows from `tool_call_end` metadata, served by the engine under `/v1/images/{name}`):
+
+- The model writes Markdown (what a small model writes best). The engine keeps that source (`<config>/documents/<32 hex>.md`, a title beside it) and renders Word and PDF from it on request, so the source stays the one copy.
+- The chat shows a document card: title, the rendered preview, and three buttons, "Save as Word", "Save as PDF", "Save as Markdown".
+- The desktop app runs the tool in its own engine; the phone's engine is the per-login engine on the owner's box behind the door's `/agent/*`, which already proxies every path, so `/v1/documents/...` reaches it with no door change.
+
+### Chunk D1: the renderer (EvolveJarvis)
+
+- Files: `src/openjarvis/documents/render.py` (new), its test, `pyproject.toml` (a `documents` extra: `python-docx`, `fpdf2`; `fpdf2` also in `desktop`), `uv.lock`, a bundled Unicode font (DejaVu Sans regular and bold, with its licence) as package data.
+- Markdown parsed with `markdown_it` (already installed); headings 1-3, paragraphs, bold, italic, bullet and numbered lists (one level of nesting), tables, horizontal rules, inline code. Anything else becomes plain text, never an error.
+- Done-check: tests render one sample with French and German accents, a table and lists to all three formats; the Word file read back with python-docx and the PDF with pdfplumber hold every heading, cell and accent; a broken input (unclosed table, 200 KB of text) still renders.
+
+### Chunk D2: the tool and the route (EvolveJarvis)
+
+- Files: `src/openjarvis/tools/document_tool.py` (`document_write(title, markdown)`), `src/openjarvis/server/routes.py` (`GET /v1/documents/{name}?format=md|docx|pdf`, name regex like `IMAGE_NAME`, `Content-Disposition` with a file name made from the title), tests.
+- The tool's description tells the model to use it only when the person asks for a document, letter, report, CV, form or anything to save, print or send, never for an ordinary answer; it returns "The document is made and shown to the user" and metadata `{document, title}`.
+- Limits: 200 KB of Markdown; a name that is not 32 hex is a 404; the route sits behind the same auth as `/v1/images`.
+- Done-check: tool and route tests, including a path-traversal name and each format's content type.
+
+### Chunk D3: the desktop app (EvolveJarvis frontend)
+
+- Files: `frontend/src-tauri/src/lib.rs` (`document_write` in `GUEST_TOOLS`), hai-context `guest_engines.TOOLS` and hai-os `machine/evals/test_tool_choice_eval.py` together (CLAUDE.md: change all three), a `DocumentCard` component beside `GeneratedImage.tsx`, wired where `tool_call_end` metadata is read.
+- Saving: the same route as a picture's Save (a browser download in the desktop webview), checked in the real desktop app; if the webview drops downloads, a small Tauri command with the save dialog (`plugin-dialog` is installed).
+- Done-check: vitest for the card (preview, three buttons, a failed fetch), Rust list test, `tsc`; a tool-choice eval case each way ("write me a cover letter I can send" calls it, "what is 17 times 23" does not), run on the guest's model.
+
+### Chunk D4: the phone (EvolveJarvis Android, hai-context, hai-os install)
+
+- Files: `frontend/src-tauri-android/.../MainActivity.kt` (a `save` for any file into Downloads/HAI OS through `MediaStore.Downloads`, beside `HaiGallery`), the card's save path, `machine/install/install.sh` `extras_for` and `machine/sync/git_sync.py` `EXTRAS` (`--extra documents`, so the owner's engine, which serves the phone's engines, has python-docx and fpdf2).
+- Done-check: `frontend/scripts/phone-check/` gains a document check like `image.mjs`; a document made from the phone app through the door as `test-harness@hai.invalid`, saved in all three formats on the device or the emulator.
+
+### Chunk D5: docs
+
+- `docs/guest-guide.html` (EN and FR: asking for a document, saving it), `docs/sharing.md` (the tool, where the file is kept: on the friend's computer for the desktop app, in the per-login folder on the owner's box for the phone).
+
+Order: D1, D2, then D3 and D4 (disjoint files), then D5. Each chunk lands with its tests run and committed before the next; desktop and phone builds 1.0.18 carry it.
