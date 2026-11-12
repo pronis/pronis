@@ -26,6 +26,19 @@ Asked by the owner on 2026-11-12, evening; not started. Builds on `vault_find` a
 - The card says so: "Approving lets Talk read other notes in this talk without asking again."
 - Done when tests show: a second read in a granted talk runs with no card; the same read from another talk, from a `jarvis` or `evals` principal, or after a restart asks; and a forged header from a non-surface principal grants nothing (probed with no token and a wrong one).
 
+### Chunk 1b: a talk that read a vault is tainted secret (owner's idea, 2026-11-12)
+
+Today (read 2026-11-12): `taint_tracking` and `sink_policy_asks` are on in the owner's engine config, but a tool's output is labelled only by pattern (`auto_detect_taint`: emails, phone numbers, keys, the owner's sensitive-terms list), so a journal note usually carries no label. `SINK_POLICY` (`security/taint.py`) lists `web_search` and `http_request` but not the `research` tool, whose question goes to the web. The taint lives one turn: the next turn is seeded from the history text by pattern only.
+
+- A successful `vault_read` or `research_private` result is labelled `secret` whole, not by pattern.
+- The talk that read it stays `secret` for the rest of the talk: the engine keeps the mark beside the grant (same talk id) and seeds every later turn with it.
+- Every tool that sends text off the box takes `secret` as a sink: `research`, `web_search`, `http_request` and any other non-local tool. With `sink_policy_asks` on, that is a card naming the taint, not a refusal.
+- `code` keeps its own card, which already shows the exact task text Claude would get.
+- To decide with the owner: a later cloud-picked turn in a secret talk. Either it is forced local, as an `@jarvis` talk is (`local_only`), or it asks first.
+- Done when tests show: after a vault read, a `research` call in the same turn and in a later turn of that talk asks with `[taint: secret]`; the same call in another talk does not; a refusal from the card leaves nothing sent.
+
+This also closes the main risk of chunk 1: notes read without a card can still not leave the box without one.
+
 ### Chunk 2: the team vault
 
 - The vault tools take the list of vaults from the owner's config (a name and a path each), never a path in code; `vault_find` says which vault each note is in, and `vault_read` takes the vault name with the path.
