@@ -23,7 +23,8 @@ system beside the working one.
 `code` hands a plan to ``coder.run_levels`` on a thread and returns at once. The
 run takes minutes and outlives the turn that started it, which is why the
 finished lane announces itself through `notify` rather than through a return
-value nobody is still waiting for. One run at a time, because two omp processes
+value nobody is still waiting for, and its report goes back into the talk that
+started it through the surface (`code.started`, `code.ended`). One run at a time, because two omp processes
 editing one checkout is not a concurrency problem worth solving.
 
 `learn` hands a need to ``background/learn.py`` (D.83) the same way. Code runs the
@@ -433,8 +434,12 @@ LAUNCHERS_TIMEOUT_S = 15
 #: A failed listing is tried again after this long, so a surface that was restarting is
 #: found again without a turn paying the timeout each time it asks for the spec.
 LAUNCHERS_RETRY_S = 60.0
+#: Where agents ran moves slowly; the folder list is read again after this long.
+PLACES_TTL_S = 600.0
 #: (the table files' mtimes, listing, when it was read); None until the first read.
 _launchers_cache: tuple[tuple, list[dict[str, str]], float] | None = None
+#: (listing, when it was read); None until the first read.
+_places_cache: tuple[list[str], float] | None = None
 
 
 def _terminal_tables() -> tuple[Path, ...]:
@@ -457,21 +462,42 @@ def launchers() -> list[dict[str, str]]:
         _launchers_cache[1] or now - _launchers_cache[2] < LAUNCHERS_RETRY_S
     ):
         return _launchers_cache[1]
-    python = SURFACE / ".venv" / "bin" / "python"
     found: list[dict[str, str]] = []
     try:
-        done = subprocess.run(
-            [str(python), "-m", "hai_surface.terminals.records", "--launchers"], capture_output=True,
-            text=True, timeout=LAUNCHERS_TIMEOUT_S, env=_surface_env(), cwd=str(SURFACE), check=False,
-        )
-        listing = json.loads(done.stdout)
-        if done.returncode != 0 or not isinstance(listing, list):
-            raise ValueError(f"exit {done.returncode}")
-        found = [{"key": str(x["key"]), "title": str(x["title"])} for x in listing]
+        found = [{"key": str(x["key"]), "title": str(x["title"])} for x in _records("--launchers")]
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
         if _launchers_cache is None or _launchers_cache[1]:
             logger.warning("code: the cockpit launchers could not be listed (%s); only `lane` is offered", exc)
     _launchers_cache = (stamp, found, now)
+    return found
+
+
+def _records(flag: str) -> list:
+    """The JSON list hai-surface's terminal records print for `flag`; raises when it cannot."""
+    python = SURFACE / ".venv" / "bin" / "python"
+    done = subprocess.run(
+        [str(python), "-m", "hai_surface.terminals.records", flag], capture_output=True,
+        text=True, timeout=LAUNCHERS_TIMEOUT_S, env=_surface_env(), cwd=str(SURFACE), check=False,
+    )
+    listing = json.loads(done.stdout)
+    if done.returncode != 0 or not isinstance(listing, list):
+        raise ValueError(f"exit {done.returncode}")
+    return listing
+
+
+def places() -> list[str]:
+    """The folders the cockpit's folder row pins (the owner's favourite places, then where
+    agents ran most), for a tab: the same list, asked of hai-surface. Empty when unreadable."""
+    global _places_cache
+    now = time.monotonic()
+    if _places_cache and now - _places_cache[1] < PLACES_TTL_S:
+        return _places_cache[0]
+    try:
+        found = [str(x) for x in _records("--places")]
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError) as exc:
+        logger.warning("code: the cockpit's folders could not be listed (%s)", exc)
+        found = []
+    _places_cache = (found, now)
     return found
 
 
@@ -511,6 +537,16 @@ def spawn_tab(
     raise TimeoutError("the surface did not answer the spawn")
 
 
+def talk_link(kind: str, **fields: Any) -> None:
+    """One `code.*` frame to the surface, which brings a lane run's report back into the talk
+    that started it. Best effort: with no surface the desktop notice still reports the run."""
+    try:
+        with notify.surface_socket() as ws:
+            ws.send(json.dumps({"type": kind, **fields}))
+    except Exception as exc:  # noqa: BLE001 - no token, no surface: the notice is the fallback
+        logger.info("the surface did not take %s: %s", kind, exc.__class__.__name__)
+
+
 @ToolRegistry.register("code")
 class CodeTool(BaseTool):
     """Start a coding run: one omp process per level, graded as each lands."""
@@ -521,10 +557,23 @@ class CodeTool(BaseTool):
         self, *, run: Callable[..., None] = run_plan,
         list_launchers: Callable[[], list[dict[str, str]]] = launchers,
         spawn: Callable[..., dict[str, Any]] = spawn_tab,
+        link: Callable[..., None] | None = None,
+        list_places: Callable[[], list[str]] | None = None,
     ) -> None:
         self._run = run
         self._launchers = list_launchers
         self._spawn = spawn
+        self._link = link
+        self._places = list_places
+
+    def _places_line(self) -> str:
+        """The folders a tab may open in besides the repositories; empty with no tab runner."""
+        if not self._launchers():
+            return ""
+        # Read per call, not bound as a default: the suite swaps it so no test reads the home.
+        found = (self._places or places)()
+        return (f" A tab (not the lane) may also open in a folder the owner works in: {', '.join(found)}."
+                if found else "")
 
     @property
     def spec(self) -> ToolSpec:
@@ -566,7 +615,7 @@ class CodeTool(BaseTool):
                     },
                     "cwd": {
                         "type": "string",
-                        "description": "Absolute path of the repository to work in. " + _repositories_line(),
+                        "description": "Absolute path of the repository to work in. " + _repositories_line() + self._places_line(),
                     },
                     "runner": {
                         "type": "string",
@@ -598,7 +647,7 @@ class CodeTool(BaseTool):
         elif runner_key != "lane" and runner_key not in (o["key"] for o in options):
             why = f"unknown runner {runner_key!r}; the options are {_runner_names(options)}"
         elif not cwd.is_dir():
-            why = f"{cwd} is not a directory on this box. {_repositories_line()}"
+            why = f"{cwd} is not a directory on this box. {_repositories_line()}{self._places_line()}"
         elif runner_key == "lane":
             try:
                 coder.git(cwd, "rev-parse", "--show-toplevel")
@@ -620,10 +669,19 @@ class CodeTool(BaseTool):
 
         runner = Stoppable()
         turn_stop.on_stop(runner.stop)
+        # Read per call, not bound as a default: the suite swaps it so no test reaches the live surface.
+        link = self._link or talk_link
+        run = uuid.uuid4().hex[:12]
+        # Sent while the turn is still running, so the surface knows which talk asked.
+        link("code.started", run=run)
+
+        def report(title: str, body: str, urgency: str = "normal") -> None:
+            send(title, body, urgency)
+            link("code.ended", run=run, title=title, body=body)
 
         def lane() -> None:
             try:
-                self._run(levels, cwd, runner=runner)
+                self._run(levels, cwd, runner=runner, notify=report)
             finally:
                 # The slot is this thread's to give back: `run_plan` swallows its
                 # own failures, so nothing else will ever reach here.
@@ -634,9 +692,10 @@ class CodeTool(BaseTool):
             tool_name=self.tool_id,
             content=(
                 f"Started a {len(levels)}-level coding run in a worktree of {cwd} (branch"
-                f" {coder.BRANCH_PREFIX}<run>, named when it finishes). It takes minutes. Its"
-                " result arrives as a desktop notification and does not come back into this"
-                " conversation, so do not promise to report it here; its transcripts land in"
+                f" {coder.BRANCH_PREFIX}<run>, named when it finishes). It takes minutes. When it"
+                " ends, its report (the judges' verdicts and the branch it left in the"
+                " repository) is added to this talk as a message and shown as a desktop notice;"
+                " do not wait for it or guess what it will say. Its transcripts land in"
                 f" {SESSION_DIR}."
             ),
             success=True,
@@ -654,7 +713,7 @@ class CodeTool(BaseTool):
             allowed = reply.get("allowed") or [o["key"] for o in options]
             return _fail(self.tool_id, (
                 f"no tab opened: {reply['spawn_error']}. Allowed runners: {', '.join(map(str, allowed))}."
-                f" {_repositories_line()}"
+                f" {_repositories_line()}{self._places_line()}"
             ))
         return ToolResult(
             tool_name=self.tool_id,

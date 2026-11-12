@@ -33,6 +33,20 @@ def _slot_free():
             slot.release()
 
 
+@pytest.fixture(autouse=True)
+def links(monkeypatch) -> list[tuple]:
+    """Every `code.*` frame a test's run would have sent the live surface, kept here instead."""
+    sent: list[tuple] = []
+    monkeypatch.setattr(plugin, "talk_link", lambda kind, **fields: sent.append((kind, fields)))
+    return sent
+
+
+@pytest.fixture(autouse=True)
+def _no_home_places(monkeypatch) -> None:
+    """The cockpit's folders come from the owner's home; a test that wants some names them."""
+    monkeypatch.setattr(plugin, "places", list)
+
+
 class Recorder:
     def __init__(self, boom: Exception | None = None) -> None:
         self.calls: list[tuple] = []
@@ -273,6 +287,24 @@ def test_a_refused_folder_names_the_repositories_to_pick_from(tmp_path: Path, mo
         assert f"{root}/hai-a" in result.content, result.content
 
 
+def test_a_tab_is_offered_the_cockpits_folders_and_the_lane_only_repositories(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    # A Talk tab opened in a guessed folder when the work sat outside hai-os (2026-11-12).
+    root = _composition(tmp_path, monkeypatch)
+    folders = lambda: ["/home/someone/work/app", "/home/someone/notes"]
+    cwd = plugin.CodeTool(list_launchers=lambda: OPTIONS, list_places=folders).spec.parameters[
+        "properties"]["cwd"]["description"]
+    assert f"{root}/hai-a" in cwd and "/home/someone/work/app, /home/someone/notes" in cwd
+    alone = plugin.CodeTool(list_launchers=list, list_places=folders).spec.parameters[
+        "properties"]["cwd"]["description"]
+    assert "/home/someone" not in alone, "the lane alone cannot use a folder outside a repository"
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=lambda: OPTIONS, list_places=folders,
+                           spawn=_no_socket)
+    refused = tool.execute(levels=["look"], cwd="/nowhere/at/all", runner="claude")
+    assert not refused.success and "/home/someone/work/app" in refused.content
+
+
 def test_the_talk_lane_runs_on_whichever_local_model_is_loaded() -> None:
     # Pinned to this box's own model, a run spun 5 minutes on refused calls while the owner
     # had switched it off for the Tiiny (2026-11-12).
@@ -284,9 +316,29 @@ def test_the_talk_lane_runs_on_whichever_local_model_is_loaded() -> None:
     assert plugin.JUDGE_MODEL == "any-local"
 
 
-def test_the_start_reply_never_lets_the_model_promise_a_report_in_the_chat(tmp_path: Path) -> None:
+def test_the_start_reply_says_the_report_comes_back_into_the_talk(tmp_path: Path) -> None:
     result = plugin.CodeTool(run=Recorder()).execute(levels=["look"], cwd=str(_git_repo(tmp_path)))
-    assert result.success and "does not come back into this conversation" in result.content
+    assert result.success and "added to this talk as a message" in result.content
+    assert "do not wait for it" in result.content
+
+
+def test_a_run_tells_the_surface_it_started_then_hands_it_the_report(
+    tmp_path: Path, links: list[tuple], monkeypatch,
+) -> None:
+    notices: list[tuple] = []
+    monkeypatch.setattr(plugin, "send", lambda *a: notices.append(a))
+
+    def finished(levels, cwd, *, runner, notify) -> None:
+        notify("Coding run finished — 1/1 levels", "Fixed.", "normal")
+
+    plugin.CodeTool(run=finished).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
+    for thread in __import__("threading").enumerate():
+        if thread.name == "hai-coder":
+            thread.join(timeout=5)
+    assert [kind for kind, _ in links] == ["code.started", "code.ended"]
+    run = links[0][1]["run"]
+    assert run and links[1][1] == {"run": run, "title": "Coding run finished — 1/1 levels", "body": "Fixed."}
+    assert notices == [("Coding run finished — 1/1 levels", "Fixed.", "normal")]
 
 
 def test_the_precheck_refuses_a_doomed_call_before_any_card(tmp_path: Path, monkeypatch) -> None:
@@ -734,7 +786,7 @@ def test_a_stopped_turn_cuts_the_run_its_tool_started(tool: str, tmp_path: Path)
     turn_id = f"plugin-{tool}"
     gate, seen = threading.Event(), []
 
-    def run(*args, runner) -> None:
+    def run(*args, runner, **_) -> None:
         seen.append(runner)
         gate.set()
 
