@@ -56,7 +56,7 @@ from tool_choice_eval import (  # noqa: E402
 
 LIVE_CONFIG = Path.home() / ".openjarvis/config.toml"
 #: Read-only lookups that run for real; every other tool is stubbed.
-REAL = ("knowledge_search", "system_status")
+REAL = ("knowledge_search", "docs", "system_status")
 #: The plugin checkouts `hai-gateway.service` puts on PYTHONPATH.
 PLUGIN_PATHS = ("hai-senses/src", "hai-context/src", "hai-research/src", ".")
 
@@ -72,7 +72,7 @@ class Case:
     words: tuple[str, ...] = ()
 
 
-DOCS = ("knowledge_search",)
+DOCS = ("docs", "knowledge_search")
 STATUS = ("system_status",)
 DAY = ("today",)
 

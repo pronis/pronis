@@ -16,6 +16,7 @@ A single memory that holds everything is a memory where a web page, a stranger's
 | **Continuity** (anneal) | episodes from past sessions, compressed each hour into one continuity note | `~/.local/state/hai/anneal/` | the continuity note, once per session; episodes when recalled |
 | **Memoryfield** | pages agents write for themselves: facts learned, what each skill and tool is, measured numbers | shared pages in `hai-memoryfield/pages`, per-machine pages in `.hai-shared/memoryfield/pages` | only when searched |
 | **Knowledge store** | text someone else wrote (documentation, imported messages, indexed notes), each piece tagged with its source | the engine's database | only matching excerpts, when searched |
+| **HAI OS pages** | the `?` pages, guides and handbook that explain this system | `docs/` in the checkout, read as they are on disk | the three best-matching sections, before every answer in Talk (see [Talk](talk.md)) |
 | **Your vault** | your own notes | your Obsidian vault | when an agent reads a note |
 | **Conversation scroll** | every turn of every conversation, word for word | `hai-context`'s database | the recent turns of the current conversation |
 

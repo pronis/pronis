@@ -37,6 +37,7 @@ import json
 import logging
 import os
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -52,6 +53,7 @@ from openjarvis.core.types import ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from machine import notify
+from machine.system import docs
 
 from . import coder
 
@@ -312,6 +314,56 @@ class SystemStatusTool(BaseTool):
         except Exception as exc:  # noqa: BLE001 - the model must know it did not read
             return _fail(self.tool_id, f"the state could not be read: {exc}")
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
+
+
+# The pages a person reads, handed in before every answer through the `hai` composite.
+docs.register_tier()
+
+
+@ToolRegistry.register("docs")
+class DocsTool(BaseTool):
+    """HAI OS's own pages (`machine/system/docs.py`): a search, or one page whole.
+
+    Matching passages already reach every turn through the `docs` memory tier;
+    this is for a closer look when they do not answer (owner, 2026-11-12: "make
+    sure it has a straightforward way to access the docs").
+    """
+
+    tool_id = "docs"
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="docs",
+            description=(
+                "Search this system's own documentation (HAI OS, built on OpenJarvis): the"
+                " `?` page of every cockpit panel, the guides and the handbook. Use it for how"
+                " anything here works (Talk, terminals, Claude Code, omp, models, memory,"
+                " research, sharing, setup). Give `query`; to read one page whole, give"
+                " `page` with a page name a result showed, such as docs/terminal.md."
+            ),
+            parameters={"type": "object", "properties": {
+                "query": {"type": "string", "description": "What to look for, in plain words."},
+                "page": {"type": "string", "description": "Optional: one page to read whole."}}},
+            category="knowledge",
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        query = str(params.get("query") or "").strip()
+        page = str(params.get("page") or "").strip()
+        if page:
+            return ToolResult(tool_name=self.tool_id, content=docs.page_text(page), success=True)
+        if not query:
+            return _fail(self.tool_id, "Give `query`, or `page` to read one page.")
+        try:
+            hits = docs.search(query, top_k=3)
+        except (OSError, sqlite3.Error) as exc:
+            return _fail(self.tool_id, f"the documentation could not be read: {exc}")
+        if not hits:
+            return ToolResult(tool_name=self.tool_id, success=True, content=(
+                "No page matches. The pages: " + ", ".join(docs.pages())))
+        return ToolResult(tool_name=self.tool_id, success=True, content="\n\n".join(
+            f"[{hit['page']}, {hit['heading']}]\n{hit['text'][:docs.SECTION_LIMIT]}" for hit in hits))
 
 
 #: A tab's first reply comes after the surface has built the terminal, not after the
@@ -703,4 +755,4 @@ def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["CodeTool", "LearnTool", "NotifyTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
+__all__ = ["CodeTool", "DocsTool", "LearnTool", "NotifyTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]

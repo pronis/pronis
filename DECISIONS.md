@@ -2174,6 +2174,18 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 
 **Who:** the owner, 2026-11-11 ("make hai os not hardcoded to be in doc/github", "One stable link", "we can't break things for anyone without it being fixed by a simple install rerun").
 
+## D.123 — Talk reads the HAI OS pages before every answer, by section, and has a `docs` tool
+
+**Decision.** The engine's `hai` memory backend gains a fourth tier, `docs` (`machine/system/docs.py`, registered by `background/plugin.py`, listed in hai-context's `composite.TIERS` after memoryfield). On every chat turn it searches the pages under `docs/` (plans and `superpowers/` left out) and hands in one item holding the three best sections, each named by page and heading and cut to the lines that carry the question's words. The search reads the pages from disk, splits them at `#` to `###` headings outside code fences, and ranks sections with BM25 in an in-memory FTS5 table (headings weighted 2, rebuilt when a page's mtime changes, about 80 ms for 460 sections), after dropping a fixed list of English and French filler words. It is under the composite's word floor, like the sqlite tier. A `docs` tool (query, or `page` to read one page whole, capped at 12,000 characters) is enabled for a closer look, and the persona tells the model the pages are the truth, not its training. `knowledge_search` stays for the owner's own material.
+
+**Why.** The owner asked (2026-11-12) that Talk check the docs before answering anything about the system, with a straightforward way to read them; asked "How does omp work in this interface?", the agent answered from memoryfield pages about omp's internals and never looked (D.108's open line: interface questions mostly answered from memory, since the model rarely chooses `knowledge_search`). Retrieval in plain code does not depend on that choice.
+
+**Tradeoff.** Matching is by words, not meaning: of nine owner-style questions, eight had the right page in the top three; "how do I change the model?" did not, because "model" is in most pages. The tier spends one of the composite's five slots and up to about 500 words of the 2,048-token context budget on any question sharing two real words with a page. The 4B model still blends sections (it gave omp the coding lane's per-step approval, seen live 2026-11-12), so grounded is not the same as right.
+
+**Rejected.** The KnowledgeStore's `hai-os-docs` rows: its 1,200-character chunks cut across sections, and by chunk the omp launcher list never ranked in the top three (a short Syncthing chunk naming omp three times won). Embeddings with the memoryfield's own embedder (nomic-embed-text on :18706): measured worse on the same questions (omp, self-compact, ChatGPT all missed) and 300 s to embed the 461 sections. Dropping words by their share of passages: in the pages it dropped "model" and "restart". Writing the pages into the memoryfield: a second copy of files git already carries.
+
+**Who:** the owner, 2026-11-12 ("make jarvis in talk check the docs before answering on anything for openjarvis, and make sure it has a straightforward way to access the docs").
+
 ## D.124 — The owner's OpenJarvis page writes long-term memory, beside the cockpit's chat
 
 **Decision.** `security.memory_write_principals` is `["surface", "cockpit"]`. The cockpit's `openjarvis` launcher opens the engine's own page signed in with the `cockpit` token (hai-os `06882e2`, EvolveJarvis `5ed9ee04`), and the owner chats there as he does in the cockpit, so those chats become facts too. A fresh install writes both (`trust.security_toml`); an older config is offered the missing `cockpit` by the setup card, through the key's `includes`, which appends to the list and keeps whatever else the owner put there.
