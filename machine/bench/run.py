@@ -95,6 +95,16 @@ def _interpreter_roots(exe: str) -> list[Path]:
     return [r for r in dict.fromkeys(roots) if not r.is_relative_to("/usr")]
 
 
+def _uv() -> Path | None:
+    """The first `uv` on PATH that is uv itself. `/snap/bin/uv` is a link to `snap`, which
+    runs nothing in a sandbox, and the systemd user PATH lists it before ~/.local/bin."""
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = Path(directory or ".") / "uv"
+        if candidate.is_file() and os.access(candidate, os.X_OK) and candidate.resolve().name == "uv":
+            return candidate.resolve()
+    return None
+
+
 def _check(
     argv: list[str],
     cwd: Path,
@@ -113,9 +123,10 @@ def _check(
     argv = [os.path.normpath(argv[0]) if os.path.isabs(argv[0]) else argv[0], *argv[1:]]
     binds = [copy.parent, *_link_targets(copy), *(r for a in argv[:1] for r in _interpreter_roots(a))]
     ro = [(b, str(b)) for b in dict.fromkeys(b for b in binds if copy not in b.parents)]
-    uv = shutil.which("uv")
+    uv = _uv()
     if uv:
-        ro.append((Path(uv).resolve(), f"{SANDBOX_BIN}/uv"))
+        # Also where the sidecars' gates call it, `$HOME/.local/bin/uv`, with HOME the tmpfs below.
+        ro += [(uv, f"{SANDBOX_BIN}/uv"), (uv, "/tmp/.local/bin/uv")]
     sandbox_env = {"PATH": f"{SANDBOX_BIN}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "/tmp", **(env or {})}
     inside = ["/bin/sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", str(copy), *argv]
     try:
