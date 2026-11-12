@@ -140,8 +140,10 @@ PROFILE = "hai"
 
 #: omp routes a turn by the model name its profile owns, never by a base URL
 #: (measured, `hai-surface/src/hai_surface/terminal.py:24-27`), so the name has
-#: to be the one `models.yml` carries.
-MODEL = "hai/hai-local"
+#: to be the one `models.yml` carries. `any-local` is whichever local model is loaded, the
+#: inference box's first: `hai-local` alone is this box's own model, which the owner can
+#: switch off, and a run pointed at it then spun on refused calls (2026-11-12).
+MODEL = "hai/any-local"
 
 #: A level that has not finished in this long is not going to. Generous, because
 #: a 4B model on this box runs a real turn in tens of seconds and a level is many

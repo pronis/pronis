@@ -68,8 +68,9 @@ SESSION_DIR = Path.home() / ".local" / "state" / "hai" / "coder"
 #: The context proxy the gateway already talks to, and this composition's own
 #: principal file. The judge is a model call like any other and is metered there.
 PROXY = "http://127.0.0.1:18701"
-#: The proxy routes on this name, not on the GGUF path omp's profile names.
-JUDGE_MODEL = "local"
+#: The proxy routes on this name, not on the GGUF path omp's profile names: whichever local
+#: model is loaded, like `coder.MODEL`, never this box's own alone.
+JUDGE_MODEL = "any-local"
 #: This composition's own principal, with the pre-migration shared file behind
 #: it — the same pair `hai-gateway.service` falls back through.
 TOKEN_FILE = Path.home() / ".config" / "hai" / "tokens" / "gateway"
@@ -633,8 +634,9 @@ class CodeTool(BaseTool):
             tool_name=self.tool_id,
             content=(
                 f"Started a {len(levels)}-level coding run in a worktree of {cwd} (branch"
-                f" {coder.BRANCH_PREFIX}<run>, named when it finishes). It takes minutes and"
-                " will notify when it finishes; its transcripts land in"
+                f" {coder.BRANCH_PREFIX}<run>, named when it finishes). It takes minutes. Its"
+                " result arrives as a desktop notification and does not come back into this"
+                " conversation, so do not promise to report it here; its transcripts land in"
                 f" {SESSION_DIR}."
             ),
             success=True,

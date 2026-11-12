@@ -273,6 +273,22 @@ def test_a_refused_folder_names_the_repositories_to_pick_from(tmp_path: Path, mo
         assert f"{root}/hai-a" in result.content, result.content
 
 
+def test_the_talk_lane_runs_on_whichever_local_model_is_loaded() -> None:
+    # Pinned to this box's own model, a run spun 5 minutes on refused calls while the owner
+    # had switched it off for the Tiiny (2026-11-12).
+    import yaml
+
+    models = yaml.safe_load((plugin.SURFACE / "omp-hai-models.yml").read_text())
+    ids = {m["id"] for m in models["providers"]["hai"]["models"]}
+    assert coder.MODEL == "hai/any-local" and coder.MODEL.split("/", 1)[1] in ids
+    assert plugin.JUDGE_MODEL == "any-local"
+
+
+def test_the_start_reply_never_lets_the_model_promise_a_report_in_the_chat(tmp_path: Path) -> None:
+    result = plugin.CodeTool(run=Recorder()).execute(levels=["look"], cwd=str(_git_repo(tmp_path)))
+    assert result.success and "does not come back into this conversation" in result.content
+
+
 def test_the_precheck_refuses_a_doomed_call_before_any_card(tmp_path: Path, monkeypatch) -> None:
     # The engine asks `precheck` before the owner's approval: a guessed folder never reaches him.
     _composition(tmp_path, monkeypatch)
