@@ -2,7 +2,7 @@
 Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_bench.py MODEL [MODEL ...]
        [--box tiiny] [--samples 3] [--out FILE]   (unsandboxed, on the Tiiny's box)
 
-For each model: start it (tiiny_probe.load_model, which times it until it answers), then send
+For each model: start it (`load`, which times it until it answers through hai-context), then send
 three requests through hai-context's box lane (`box/<box>/<model>` on :18701, as the `evals`
 principal, so no long-term memory is written) the way HAI OS uses the box: a fixed prose prompt
 for tokens per second (llama.cpp's own `timings`), a small coding task (`--samples` answers, each graded by its own tests
@@ -185,7 +185,7 @@ def running(box: tiiny_probe.Box) -> list[dict]:
     return [r for r in rows if isinstance(r, dict) and r.get("model_id")]
 
 
-def put_back(box: tiiny_probe.Box, found: list[dict]) -> dict:
+def put_back(box: tiiny_probe.Box, found: list[dict], box_name: str = "tiiny") -> dict:
     """Relaunch every model that ran before the bench (a big load evicts the small ones), wait
     until all run, then check the main chat model answers."""
     missing = [r["model_id"] for r in found if r["model_id"] not in
@@ -205,14 +205,37 @@ def put_back(box: tiiny_probe.Box, found: list[dict]) -> dict:
               "seconds": round(time.monotonic() - started, 1)}
     for row in found:
         if "main" in (row.get("capabilities") or []):
-            report["main_answers"] = tiiny_probe.answered(box.call(
-                "POST", "/v1/chat/completions", tiiny_probe._chat(row["model_id"], 8)))
+            payload, _ = chat(f"box/{box_name}/{row['model_id']}", {"max_tokens": 8,
+                              "messages": [{"role": "user", "content": "Say hi."}]})  # fmt: skip
+            report["main_answers"] = "choices" in payload
     return report
+
+
+def load(box: tiiny_probe.Box, box_name: str, model: str) -> dict:
+    """Start `model` on the box, then time it until it answers through hai-context. The start
+    is the box's own API (hai-context's load is the cockpit's alone); every answer, the probes
+    included, waits its turn in hai-context's queue for the box and the rest after each one
+    (D.127), so `seconds_to_answer` includes that waiting."""
+    quoted = urllib.parse.quote(model, safe="")
+    tried = {}
+    for verb, body in (("launch", {"model_id": model}), ("start", {})):
+        answer = box.call("POST", f"/api/v1/models/{quoted}/{verb}", body)
+        tried[verb] = tiiny_probe.shown(answer)
+        if answer["status"] not in (404, 405):
+            break
+    started = time.monotonic()
+    probe = {"max_tokens": 1, "messages": [{"role": "user", "content": "Say hi."}]}
+    while time.monotonic() - started < LOAD_SECONDS:
+        if "choices" in chat(f"box/{box_name}/{model}", probe, timeout=120)[0]:
+            return {"verbs": tried, "loaded": True,
+                    "seconds_to_answer": round(time.monotonic() - started, 1)}
+        time.sleep(2)
+    return {"verbs": tried, "loaded": False, "gave_up_after": LOAD_SECONDS}
 
 
 def bench(box: tiiny_probe.Box, box_name: str, model: str, samples: int = 1) -> dict:
     started = time.monotonic()
-    loaded = tiiny_probe.load_model(box, model)
+    loaded = load(box, box_name, model)
     report = {"model": model, "load": loaded}
     if not loaded.get("loaded"):
         report["running"] = tiiny_probe.shown(box.call("GET", "/api/v1/models/running"))
@@ -246,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         reports = [bench(box, args.box, model, args.samples) for model in args.models]
     finally:
-        print(json.dumps({"put_back": put_back(box, found)}), flush=True)
+        print(json.dumps({"put_back": put_back(box, found, args.box)}), flush=True)
     if args.out:
         args.out.write_text(json.dumps(reports, indent=2, ensure_ascii=False) + "\n")
     return 0

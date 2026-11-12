@@ -45,10 +45,19 @@ It reads the box's address from `boxes.json` and its key from the key file (neve
 | not answering; is it plugged in? | Check the cable; `ip -4 addr` should show an address in 172.16.0.0/12. |
 | busy with another request | The Tiiny answers one request at a time; retry. |
 | did not start | The model does not fit beside what already runs there; pick a smaller one. |
+| (nothing: the box is gone from the USB list) | It dropped off the link, which happened twice on 2026-11-12 after about 15 minutes of back-to-back work, with the box hot. Let it cool for a while, then unplug its power and plug it back in. No command brings it back. |
+
+## 5. How hard HAI OS works it
+
+The Tiiny works on one request at a time, and after each one it rests before the next starts. This holds whoever asks: your chats, the background jobs, a benchmark, an `@jarvis` call, a guest you lend it to, speech and images. Requests that arrive meanwhile wait in hai-context, in the order they came, instead of piling onto the box. Reading what the box runs and listing its models do not count as work. Two hand-run scripts still talk to the box's own API: `machine/scripts/tiiny_probe.py`, whose purpose is to test that API as it is, and `tiiny_bench.py`'s model start and stop, which hai-context leaves to the cockpit; every answer the bench asks for, including its "is it loaded yet" checks, goes through the queue.
+
+The rest is set per box in `boxes.json`: `pause_s` is the shortest rest in seconds, and `rest_ratio` makes the rest grow with how long the box just worked. With the values written into every Tiiny the cockpit finds (`pause_s` 5, `rest_ratio` 1.0), a request that kept the box busy for 40 seconds is followed by 40 seconds of rest, so the box works at most half the time. A value you set yourself is kept. A value that is not a number in range (`pause_s` from 0 to 600, `rest_ratio` from 0 to 10) removes the box from the list until it is fixed, so a typo never runs it without a rest. An edit applies from the next request; nothing needs restarting.
+
+Why: on 2026-11-12 the box dropped off USB twice, each time after about 15 minutes of two to four requests at once with no gap between them (hai-context's exchange log). Only the Qwen3.6-35B-A3B chat model was asked for, with no image, speech or guest request. The owner found it hot afterwards. Heat is the leading suspect, not a measured fact: the box reports no temperature. The values are a guess at a safe duty cycle, to be loosened once a long run at them passes without a drop.
 
 ## Files
 
-- `~/.config/hai/boxes.json`: `{"boxes": {"<name>": {"url", "serial", "host"?}}}`, written by the cockpit; `host` is set by hand only if the probe shows the box needs one.
+- `~/.config/hai/boxes.json`: `{"boxes": {"<name>": {"url", "serial", "host"?, "pause_s", "rest_ratio"}}}`, written by the cockpit; `host` is set by hand only if the probe shows the box needs one; the two rest settings are §5.
 - `~/.config/hai/credentials/box-<name>`: the box's key, mode 0600.
 - `~/.config/hai/sharing.json` `boxes`: the boxes whose running model is lent.
 - Code: `hai-context/src/hai_context/boxes.py` (the lane), hai-surface `src/hai_surface/boxes.py` (discovery and the key).

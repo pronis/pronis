@@ -2221,3 +2221,17 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** A new IMAP reader in the engine: a second mail reader beside Thunderbird's cache, and the engine's connectors hold only some of the accounts. Answering from the knowledge store's indexed mail: as stale as the last connector sync, which was 2 November.
 
 **Who:** the owner, 2026-11-12.
+
+## D.127 — A box answers one request at a time, then rests, whoever sends it
+
+**Context.** The Tiiny dropped off the laptop's USB twice on 2026-11-12 (11:00:32 and 15:18:53), each time after about 15 minutes of an agentic bench, and the owner found it hot. hai-context's exchange log for both windows shows only Qwen3.6-35B-A3B chats (no image, speech or guest request): up to 3 and 4 requests in flight, the box busy 115 to 225 percent of each five minutes, and a median gap of 0.08 s between one request ending and the next starting. The gate (`gate.py`) queued only guests; owner requests went to the box as they came, on the assumption that the box queues them itself.
+
+**Decision.** Each box's gate holds a `Pace` (`hai-context/src/hai_context/gate.py`): one request at a time on the box, in arrival order, then a rest of `max(pause_s, rest_ratio × the time it worked)`. Every request that makes the box work takes it (`BoxLane.slot`): the owner's and background chats, model loads, speech, images, and guests' chats; status reads do not. The two settings live per box in `boxes.json` (bad values remove the box); hai-surface writes `pause_s` 5 and `rest_ratio` 1.0 into every Tiiny it finds unless the file names its own, so the box is busy at most half the time. Page: `machine/TIINY.md` §5.
+
+**Why.** The owner asked (2026-11-12) for the queue to be fixed as the top priority and for "a pause between any usage" until the cause is known. Heat under sustained concurrent load is the leading suspect; the box reports no temperature, so the guard limits its duty cycle instead of reading it.
+
+**Tradeoff.** Throughput on the box halves at these values: an agent turn of several steps waits as long again between them, and a long bench takes about twice as long. Requests queued in hai-context still count against their callers' timeouts. The values are a guess, unmeasured, until a long run at them passes without a drop.
+
+**Rejected.** A rest only between owner requests, leaving guests and speech out: the box heats on all of it. Shutting the box down when it is hot: it has no power-on command, so that needs a hand on the plug. Leaving the code default at no rest and setting only the owner's file: every other box with a Tiiny would keep the load that dropped this one.
+
+**Who:** the owner, 2026-11-12.
