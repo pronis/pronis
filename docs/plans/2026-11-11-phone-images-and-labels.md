@@ -120,3 +120,12 @@ Proposal (suggested by Claude):
 2. **Phone: choose one.** (a) Memory in the friend's per-login folder on the owner's box, beside the conversations already kept there: the same two tools added to `TOOLS`, small, but the facts sit on the owner's disk and `docs/sharing.md` must say so. (b) Memory on the phone: the app keeps the facts and sends them with each chat; real on-device memory, but a new mechanism in the app, the door and the engine (several days). (c) No memory on the phone for now.
 
 Claude's suggestion: 1 now, and (c) for the phone until a friend asks, then (a).
+
+### Progress 2026-11-12 (Claude)
+
+- Objective 6 done: EvolveJarvis f576b36b (a friend's in-app notices are only "the engine is unreachable" unless advanced pages are on; × on each row and on the pop-up; a closed notice stays closed). Docs: `docs/sharing.md`.
+- Objective 5 done: hai-context 00f6596 (the door keeps a whole chat as one review, `conversation` column; the old four-string shape still accepted), EvolveJarvis 069cc95f and 759a77b1 (share button in the chat's top bar, confirmation dialog in English and French, the popup, Settings switch, history button and per-answer send removed). Docs: `docs/sharing.md`, `docs/guest-guide.html`. Not seen on a phone yet: the top bar now shows on a phone when the button does.
+- Objective 2 done: hai-research e494c91 (a prose presenter reply citing claims is the digest; on the real reply of exchange 9522 it keeps 17 cited claims), hai-context 735ef1d (every failed-run message tells the agent to report it and not run again). The research CLI change is live at once; the door's message waits for git_sync's hai-context restart.
+- Memory on the device: findings and proposal above, waiting for the owner's choice.
+- Objective 1 (the owner's phone): waiting for the owner's choice between his phone reaching his own engine and his guest engine getting more tools.
+- For guest build 1.0.18: EvolveJarvis f576b36b, 069cc95f, 759a77b1 (on `evolve`).
