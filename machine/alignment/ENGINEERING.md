@@ -13,6 +13,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - Nothing personal in a tracked file: no hostname, username, home path, key or real name. A list of people or their ids is the owner's config, read when needed; the code holds only the mechanism.
 - A change to the machine lands in `machine/install/install.sh`, idempotent, so another box gets it by re-running it.
 - Model calls and agent runs go through hai-context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
+- A tool reply a local model reads states each negative outright ("none waiting", "no match does not mean it is absent") and labels every field; a small model fills an unstated one with a guess.
 - Never work around a rule, a gate or a check; blocked means report blocked.
 
 ## Plan and verify
