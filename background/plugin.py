@@ -296,8 +296,10 @@ class SystemStatusTool(BaseTool):
             description=(
                 "The state of this machine now: updates waiting or not pushed, parts"
                 " running old code, broken parts, setup steps not done, and when the"
-                " owner's other box last reported. Read only. Call it with no arguments;"
-                " add `part` only to ask why one part it named is down."
+                " owner's other box last reported, and whether each agent tab's program"
+                " starts. Read only. Call it first whenever the owner says something is"
+                " broken. Call it with no arguments; add `part` only to ask why one part it"
+                " named is down."
             ),
             parameters={"type": "object", "properties": {"part": {
                 "type": "string", "description": "Optional: the name of one part from its answer."}}},
@@ -474,7 +476,9 @@ class CodeTool(BaseTool):
                     " owner can watch it and talk to it."
                     if options else ""
                 )
-                + " Returns immediately: the work takes minutes."
+                + " To find why something is broken when `system_status` does not say, give"
+                " one level asking the agent to find the cause and report it, changing"
+                " nothing. Returns immediately: the work takes minutes."
             ),
             parameters={
                 "type": "object",
