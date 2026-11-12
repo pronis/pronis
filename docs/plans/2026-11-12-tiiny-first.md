@@ -1,0 +1,24 @@
+# Tiiny first: no Nemotron on the owner's laptop, and how well HAI OS uses the Tiiny's Qwen
+
+The owner, 2026-11-12: "move the system to using [the Tiiny] instead of nemotron and then run some benchmarks with it comparing our use of the qwen with other tools like bare omp and fixing everything"; "make nemotron not even get loaded on this pc".
+
+## Done so far (2026-11-12)
+
+- Box-local drop-in `~/.config/systemd/user/hai-llama-server.service.d/off.conf` (`ConditionPathExists=/nonexistent/hai-local-model-off`): systemd skips llama-server, seen live ("skipped, unmet condition"). Documented in `docs/models.md`.
+- `~/.openjarvis/config.toml` `[intelligence] default_model` and `fallback_model` = `any-local` (were the Nemotron GGUF; an engine turn woke it at 10:03:45).
+- hai-surface 89839b9: `llm.complete` with no pick asks `any-local` (Morning text, reply drafts).
+- hai-os a632eb1: the tier ladder and selection order start at `ctx-any-local` / `any-local`.
+- hai-context 393956e: plain `/v1/models` answers 200 `any-local` when the card is down and a box is configured, so the engine's health probe passes. Gate OK. **Needs a hai-context restart to go live** (wait 5 min with no new `guest_usage` row and an idle `/v1/guests/queue`); until then `hai-gateway` loops "Requested engine 'llamacpp' is unavailable for model 'any-local'".
+
+## Chunks
+
+1. **Live check.** hai-context restarted on 393956e; `hai-gateway` active; no `Nemotron` process; a cockpit-path chat as `evals` on `any-local` answers from the Tiiny (exchange row upstream = the box); the header lists the Tiiny group. Done when all four are seen.
+2. **Micro-bench, rerun.** `EvolveJarvis/.venv/bin/python machine/scripts/tiiny_bench.py Qwen/Qwen3.6-35B-A3B --out ~/.local/state/hai/tiiny-bench/run4.json` (unsandboxed; it puts back what ran). Compare with run3 (2026-11-09: 26.2 tok/s generated, 54 prompt/s, 12/12 reference, tool call 2.9 s). Done when run4 is written and compared.
+3. **Agentic comparison** on the same Qwen on the Tiiny, through `machine/bench/plan.py` (README "The coding lane as a variant"): `lane = {planner = "any-local", coder = "any-local", setup = true}` against `setup = false`, plus **bare omp** (one `omp -p` with the task prompt and the `hai` provider's `any-local`, no lane, no skills). If plan.py has no bare-omp variant kind, adding one is its own sub-chunk with a test. Small first: 2-3 tasks from `taskset.py --from-commits`, `repeats = 1`, then scale if the numbers are readable. Done when `report.md` exists for all three variants.
+4. **Fix what the runs show**, each with a test that fails before, committed separately.
+
+## Constraints
+
+- Before loading or stopping a Tiiny model: no owner or peer job using it (`/v1/guests/queue`, exchanges in the last minutes); afterwards what ran is running again.
+- Live checks authenticate as `tokens/evals`, never `surface`.
+- Commit with pathspecs; peers are active in hai-os.
