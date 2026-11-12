@@ -57,7 +57,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "knowledge_search", "docs", "system_status", "today", "imap_draft"]
+           "research_private", "knowledge_search", "docs", "system_status", "today", "imap_draft", "document_write"]
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"
@@ -295,3 +295,5 @@ def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
     assert tools and "today" in tools
     # install.sh's copy is pinned equal by test_the_values_are_install_sh_s_own.
     assert "imap_draft" in tools
+    # The owner asked for documents in the chat on every platform (2026-11-12).
+    assert "document_write" in tools

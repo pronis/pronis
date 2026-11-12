@@ -541,7 +541,7 @@ PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin", "hai_research
 # tools registered, the engine still answered "I cannot call the notify tool
 # because it is not available in my current toolset" (2026-09-14). This list
 # replaces that default rather than extending it, so the defaults are named again.
-ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "knowledge_search", "docs", "system_status", "today", "imap_draft"]'
+ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "knowledge_search", "docs", "system_status", "today", "imap_draft", "document_write"]'
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '
