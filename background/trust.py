@@ -366,8 +366,9 @@ def security_toml(dial: Dial) -> str:
     `memory_wrap_principals` is its sibling for the anneal wrap: only the dream
     tick (`scheduler`) may land one through the engine (D.10).
     `memory_write_principals` names whose chats may write long-term facts:
-    only the cockpit's (`surface`), so a smoke test or an eval run under its
-    own token never becomes a standing prompt line (D.72).
+    the cockpit's (`surface`) and the owner's OpenJarvis page (`cockpit`), so a
+    smoke test or an eval run under its own token never becomes a standing
+    prompt line (D.72, D.124).
     `mail_read_principals` names who may read the mail accounts connected to
     the engine (`/v1/mail/recent`): only the cockpit, for the Morning page (D.77).
     `connectors_write_principals` names who may connect, disconnect or sync an
@@ -394,7 +395,7 @@ def security_toml(dial: Dial) -> str:
         "policy_decide_endpoint = true\n"
         'policy_write_principals = ["cockpit"]\n'
         'memory_wrap_principals = ["scheduler"]\n'
-        'memory_write_principals = ["surface"]\n'
+        'memory_write_principals = ["surface", "cockpit"]\n'
         'mail_read_principals = ["cockpit"]\n'
         'connectors_write_principals = ["cockpit"]\n'
         'always_ask_approvers = ["cockpit"]\n'

@@ -2173,3 +2173,13 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** Rendering units from templates: they become copies git_sync must re-render. A link at the old `~/Documents/GitHub/hai-os` place: it keeps the old path as the one everything names. Healing only when git_sync itself made the link: the unit's `ExecStartPre` makes it first, so it would never fire. Reading the failed unit's `ExecMainStatus` (200/203): a pre or post step failing on the missing path leaves none.
 
 **Who:** the owner, 2026-11-11 ("make hai os not hardcoded to be in doc/github", "One stable link", "we can't break things for anyone without it being fixed by a simple install rerun").
+
+## D.124 — The owner's OpenJarvis page writes long-term memory, beside the cockpit's chat
+
+**Decision.** `security.memory_write_principals` is `["surface", "cockpit"]`. The cockpit's `openjarvis` launcher opens the engine's own page signed in with the `cockpit` token (hai-os `06882e2`, EvolveJarvis `5ed9ee04`), and the owner chats there as he does in the cockpit, so those chats become facts too. A fresh install writes both (`trust.security_toml`); an older config is offered the missing `cockpit` by the setup card, through the key's `includes`, which appends to the list and keeps whatever else the owner put there.
+
+**Tradeoff.** `cockpit` is also the principal of the cockpit page's own calls (approvals, mail, connectors). None of them sends a chat today; a future one that does would write facts, which D.72 kept for the owner's own words only. Smoke tests and evals keep their own tokens, so D.72's reason still holds.
+
+**Rejected.** A new principal for the page: one more token to mint and seed on every box for the same person in the same browser. Handing the page the `surface` token: that secret is the gateway sidecar's, and a browser's localStorage would then hold it.
+
+**Who:** the owner, 2026-11-12 ("yeah they should").

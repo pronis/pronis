@@ -101,7 +101,7 @@ From the phone-conversation items above and the HAI OS lines of the owner's Focu
 4. **Answers without narration** (item 6).
 5. **Feedback per chat** (Focus point): a share button with a confirmation dialog on each chat sends that whole chat as a review; the old app-wide sharing option is removed.
 6. **The guest app's notifications** (Focus point): in-app notifications only for what matters to a guest, and each one closable.
-7. **The OpenJarvis window opened from HAI OS is the guest version** (Focus point): same defaults, in complex mode. Done 2026-11-12: `openjarvis-open.sh` builds the web page with `VITE_GUEST_MODE=1` (guest view, advanced pages on), rebuilds it when the frontend source changed, and hands it the cockpit token through `?token=` (EvolveJarvis 5ed9ee04). Open: whether chats there should write long-term memory (the `cockpit` principal does not).
+7. **The OpenJarvis window opened from HAI OS is the guest version** (Focus point): same defaults, in complex mode. Done 2026-11-12: `openjarvis-open.sh` builds the web page with `VITE_GUEST_MODE=1` (guest view, advanced pages on), rebuilds it when the frontend source changed, and hands it the cockpit token through `?token=` (EvolveJarvis 5ed9ee04). Its chats write long-term memory too (D.124).
 8. **Deep research reads beyond the project's own site** (item 2).
 9. Later, each needing its own plan first: a memory backend on the device (Focus point), the desktop app's research from the friend's IP and automatic error logging (`2026-10-30-sharing-inference.md`), and the Focus point ideas (temperature and power for the local model, the encrypted @jarvis detector, a Matrix bot for a collaborator on the shared pod, what to copy from Hermes).
 

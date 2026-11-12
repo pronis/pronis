@@ -39,7 +39,7 @@ require_auth = true
 policy_decide_endpoint = true
 policy_write_principals = ["cockpit"]
 memory_wrap_principals = ["scheduler"]
-memory_write_principals = ["surface"]
+memory_write_principals = ["surface", "cockpit"]
 mail_read_principals = ["cockpit"]
 connectors_write_principals = ["cockpit"]
 always_ask_approvers = ["cockpit"]
@@ -57,7 +57,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "knowledge_search", "system_status", "today", "imap_draft"]
+           "research_private", "knowledge_search", "docs", "system_status", "today", "imap_draft"]
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"
@@ -187,8 +187,18 @@ def test_a_tool_introduced_later_is_missing_and_merged_in(tmp_path):
     assert "tools" not in [k.id for k in engine_config.missing(config.read_text(), Dial.PARTNER)]
 
 
+def test_a_box_from_before_the_openjarvis_page_is_offered_its_memory_writes():
+    old = BEFORE_SANDBOXED.replace('memory_write_principals = ["surface", "cockpit"]\n',
+                                   'memory_write_principals = ["surface"]\n')
+    assert "memory_write_principals" in [k.id for k in engine_config.missing(old, Dial.PARTNER)]
+    key = next(k for k in engine_config.keys(Dial.PARTNER) if k.id == "memory_write_principals")
+    upgraded = engine_config.add(old, key, "test")
+    assert tomllib.loads(upgraded)["security"]["memory_write_principals"] == ["surface", "cockpit"]
+    assert "memory_write_principals" not in [k.id for k in engine_config.missing(upgraded, Dial.PARTNER)]
+
+
 def test_memory_writes_are_limited_to_the_cockpit():
-    text = BEFORE_SANDBOXED.replace('memory_write_principals = ["surface"]\n', "")
+    text = BEFORE_SANDBOXED.replace('memory_write_principals = ["surface", "cockpit"]\n', "")
     assert "memory_write_principals" in [k.id for k in engine_config.missing(text, Dial.PARTNER)]
 
 
