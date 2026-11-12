@@ -30,8 +30,10 @@ nothing is researched, sent, remembered or coded. Goes through hai-context
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -297,6 +299,8 @@ def knowledge_copy() -> Path:
     src = Path.home() / ".openjarvis/knowledge.db"
     assert src.is_file(), f"no live knowledge store at {src}"
     dst = Path(tempfile.mkdtemp(prefix="self-knowledge-kb-")) / "knowledge.db"
+    # A whole store's size per run: left behind, a day of runs filled the /tmp tmpfs.
+    atexit.register(shutil.rmtree, dst.parent, True)
     with sqlite3.connect(f"file:{src}?mode=ro", uri=True) as live, sqlite3.connect(dst) as copy:
         live.backup(copy)
     rows = sqlite3.connect(dst).execute(
@@ -422,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Before openjarvis is imported: the engine home is read at import.
     os.environ["OPENJARVIS_HOME"] = tempfile.mkdtemp(prefix="self-knowledge-eval-")
+    atexit.register(shutil.rmtree, os.environ["OPENJARVIS_HOME"], True)
     began = now_iso()
     results, summary = run(args)
     for row in summary:

@@ -48,3 +48,25 @@ def test_scorers():
 def test_the_owners_own_wordings_are_day_cases():
     texts = {case.text for case in sk.CASES if case.kind == "day"}
     assert {"What is my planning today?", "look at my agenda what is my planning today?"} <= texts
+
+
+def test_the_knowledge_copy_is_gone_when_the_run_ends(tmp_path):
+    # Each run left a 316 MB copy in /tmp: 17 of them filled the tmpfs (2026-11-12).
+    import sqlite3
+    import subprocess
+
+    live = tmp_path / "home/.openjarvis/knowledge.db"
+    live.parent.mkdir(parents=True)
+    with sqlite3.connect(live) as db:
+        db.execute("create table knowledge_chunks (source text)")
+        db.execute("insert into knowledge_chunks values ('hai-os-docs')")
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    env = {"HOME": str(tmp_path / "home"), "TMPDIR": str(temp), "PATH": "/usr/bin:/bin"}
+    code = "import self_knowledge_eval as sk; p = sk.knowledge_copy(); assert p.is_file(); print(p)"
+    run = subprocess.run([sys.executable, "-c", code], cwd=Path(sk.__file__).parent, env=env,
+                         capture_output=True, text=True, check=True)
+    copy = Path(run.stdout.strip())
+    assert copy.is_relative_to(temp), copy
+    assert not copy.parent.exists()
+    assert list(temp.iterdir()) == []
