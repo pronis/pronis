@@ -598,6 +598,28 @@ def test_absent_unwired_part_is_not_a_failure():
     assert doctor.failures(rows) == []
 
 
+def test_part_switched_off_on_this_box_is_never_probed_nor_red(tmp_path):
+    # The laptop's model, turned off for the Tiiny (docs/models.md): the doctor
+    # showed "model endpoint absent" in red, and probing :18703 would start it.
+    switch = tmp_path / "off.conf"
+    switch.write_text("[Unit]\n", encoding="utf-8")
+    part = doctor.Part("model endpoint", "http", "http://127.0.0.1:18703/health",
+                       off_switch=str(switch))
+    row = doctor.check(part, urlopen=urlopen_raising(AssertionError("probed")))
+    assert row["status"] == doctor.ABSENT
+    assert row["wired"] is False
+    assert row["output"] == f"turned off on this box: {switch} exists"
+    assert doctor.failures([row]) == []
+    switch.unlink()
+    row = doctor.check(part, urlopen=urlopen_raising(urllib.error.URLError("refused")))
+    assert row["wired"] is True and doctor.failures([row]) == [row]
+
+
+def test_model_endpoint_reads_the_documented_off_switch():
+    part = next(p for p in doctor.PARTS if p.name == "model endpoint")
+    assert part.off_switch == "~/.config/systemd/user/hai-llama-server.service.d/off.conf"
+
+
 def test_wired_part_down_is_the_first_red_line():
     rows = doctor.collect(
         fake_parts(), urlopen=urlopen_raising(urllib.error.URLError("refused"))

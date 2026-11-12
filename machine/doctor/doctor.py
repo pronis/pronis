@@ -86,6 +86,7 @@ class Part:
     timeout: float = 5.0  # command: seconds before it counts as hung
     module: str = ""  # import: dotted module imported with target on sys.path
     call: Callable[[object], str] | None = None  # import: run against the module
+    off_switch: str = ""  # a file whose presence means the owner turned this part off on this box
 
 
 def _check_voice(mod) -> str:
@@ -120,7 +121,9 @@ PARTS: tuple[Part, ...] = (
     # No unit: the server's own health URL is its internal port, and this row is
     # the public :18703 through hai-llama-proxy.socket — which starts the model,
     # so a doctor run loads it (the price of asking it for a real answer).
-    Part("model endpoint", "http", "http://127.0.0.1:18703/health"),
+    # Its documented off switch (docs/models.md) makes it expected-absent, and unprobed.
+    Part("model endpoint", "http", "http://127.0.0.1:18703/health",
+         off_switch="~/.config/systemd/user/hai-llama-server.service.d/off.conf"),
     # No unit either, since the embedder became socket-activated (D.67): its unit's
     # health URL is the backend port, closed whenever the embedder idles off.
     Part("embed endpoint", "http", "http://127.0.0.1:18706/health"),
@@ -426,6 +429,11 @@ def probe_messages(target: str, *, urlopen: Callable | None = None) -> Result:
 
 
 def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
+    switch = Path(part.off_switch).expanduser() if part.off_switch else None
+    if switch is not None and switch.exists():
+        # Probing would start what the owner turned off (a socket-activated model).
+        return {"name": part.name, "status": ABSENT, "wired": False, "probe": part.target,
+                "output": f"turned off on this box: {switch} exists", "note": part.note}
     if part.kind == "http":
         result = probe_http(
             part.target, strict=part.strict, token=token if part.auth else None, urlopen=urlopen
