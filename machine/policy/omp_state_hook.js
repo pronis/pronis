@@ -40,6 +40,9 @@ export default function (pi) {
   pi.on("agent_start", () => { markPane("working"); });
   // A retry the session already scheduled is not the agent settling.
   pi.on("agent_end", (event) => { if (!event.willContinue) markPane("done"); });
+  // A compaction keeps the agent busy even after its turn ended (/compact).
+  pi.on("session_before_compact", () => { markPane("compact-start"); });
+  pi.on("session_compact", () => { markPane("compact-end"); });
   pi.on("tool_approval_requested", () => { markPane("waiting"); });
   pi.on("tool_approval_resolved", () => { markPane("working"); });
   // `ask` is the agent putting a question to the owner, which waits on him

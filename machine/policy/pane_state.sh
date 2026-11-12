@@ -48,6 +48,27 @@ case "$state" in
   # tab was launched with goes stale. terminal.py reads `@hai_session` back and
   # rewrites sessions-<hostname>.json with it, which is what keeps the tab resumable after
   # a reboot.
+  # A compaction is the agent busy outside a turn (a /compact after Stop), so
+  # the tab reads working until it ends, then gets back the dot and stamp it
+  # had: a finish already seen stays seen. One inside a turn finds the tab
+  # working and saves nothing. Restored only if nothing marked it since.
+  compact-start)
+    cur=$(tmux show-option -pqv -t "$TMUX_PANE" @hai_state 2>/dev/null)
+    [ "$cur" = working ] && exit 0
+    tmux set-option -p -t "$TMUX_PANE" @hai_compact \
+      "$cur $(tmux show-option -pqv -t "$TMUX_PANE" @hai_state_at 2>/dev/null)" 2>/dev/null
+    tmux set-option -p -t "$TMUX_PANE" @hai_state_at "$(date +%s%N)" 2>/dev/null
+    tmux set-option -p -t "$TMUX_PANE" @hai_state working 2>/dev/null
+    ;;
+  compact-end)
+    saved=$(tmux show-option -pqv -t "$TMUX_PANE" @hai_compact 2>/dev/null)
+    tmux set-option -pu -t "$TMUX_PANE" @hai_compact 2>/dev/null
+    [ -n "$saved" ] && [ "$(tmux show-option -pqv -t "$TMUX_PANE" @hai_state 2>/dev/null)" = working ] || exit 0
+    for opt in "@hai_state ${saved%% *}" "@hai_state_at ${saved#* }"; do
+      if [ -n "${opt#* }" ]; then tmux set-option -p -t "$TMUX_PANE" ${opt%% *} "${opt#* }" 2>/dev/null
+      else tmux set-option -pu -t "$TMUX_PANE" ${opt%% *} 2>/dev/null; fi
+    done
+    ;;
   subagent-start|subagent-stop)
     id=$(sed -n 's/.*"agent_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
     [ -n "$id" ] || exit 0

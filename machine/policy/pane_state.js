@@ -11,7 +11,7 @@ const SCRIPT = new URL("./pane_state.sh", import.meta.url).pathname;
  * Synchronous on purpose: two marks in a row must land in order, and an
  * asynchronous `working` could overtake the `done` that followed it.
  *
- * @param state {"working"|"waiting"|"done"}
+ * @param state {"working"|"waiting"|"done"|"compact-start"|"compact-end"}
  * @param env   the environment to find the pane in; a test hands one without
  *              `TMUX_PANE`, so nothing it runs can mark a real pane.
  */

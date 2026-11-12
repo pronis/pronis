@@ -127,6 +127,28 @@
           }
         ]
       }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" compact-start",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$HOME/.local/share/hai/root/machine/policy/pane_state.sh\" compact-end",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

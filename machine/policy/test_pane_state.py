@@ -88,7 +88,7 @@ def test_each_claude_code_hook_marks_its_moment(pane: Pane) -> None:
     # SessionStart carries the same script but not a state: it records which
     # conversation the pane is in (`test_session_start_records_the_conversation`).
     assert {e: len(c) for e, c in marking.items() if c} == {
-        e: 1 for e in [*CLAUDE_STATES, "SessionStart", "SubagentStart", "SubagentStop"]
+        e: 1 for e in [*CLAUDE_STATES, "SessionStart", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact"]
     }
     for event, want in CLAUDE_STATES.items():
         pane.clear()
@@ -172,6 +172,56 @@ def test_a_turn_that_ends_under_a_background_subagent_stays_working(pane: Pane, 
     assert pane.state() == "done"
 
 
+def test_a_compaction_reads_working_and_hands_back_the_dot_it_found(pane: Pane) -> None:
+    """A /compact after the turn ended keeps the agent busy, so the tab is
+    violet until it ends; then the finish it had comes back with its own
+    stamp, so a finish already seen is not lit again. One inside a turn, or
+    one that something else re-marked meanwhile, is left alone."""
+    hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
+
+    def run(event: str) -> None:
+        [command] = [h["command"] for g in hooks[event] for h in g["hooks"] if "pane_state.sh" in h["command"]]
+        subprocess.run(["sh", "-c", command], input="{}", text=True, env=pane.env, check=True, timeout=5)
+
+    def stamp() -> str:
+        return subprocess.run(
+            [*pane.tmux, "show-options", "-pqv", "-t", pane.id, "@hai_state_at"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+
+    run("UserPromptSubmit")
+    run("Stop")
+    finished = stamp()
+    assert pane.state() == "done" and finished
+    run("PreCompact")
+    assert pane.state() == "working"
+    assert stamp() != finished
+    run("PostCompact")
+    assert (pane.state(), stamp()) == ("done", finished)
+
+    # Inside a turn: working throughout, and the turn's own Stop finishes it.
+    run("UserPromptSubmit")
+    during = stamp()
+    run("PreCompact")
+    run("PostCompact")
+    assert (pane.state(), stamp()) == ("working", during)
+
+    # Re-marked while compacting: that mark stands.
+    run("Stop")
+    run("PreCompact")
+    run("PermissionRequest")
+    run("PostCompact")
+    assert pane.state() == "waiting"
+
+    # A pane never marked before goes back to no dot at all.
+    pane.clear()
+    subprocess.run([*pane.tmux, "set-option", "-pu", "-t", pane.id, "@hai_state_at"], timeout=5)
+    run("PreCompact")
+    assert pane.state() == "working"
+    run("PostCompact")
+    assert (pane.state(), stamp()) == ("", "")
+
+
 def test_an_event_with_no_id_in_it_writes_nothing(pane: Pane) -> None:
     """A hook that exits non-zero interrupts the agent, so a payload this cannot
     read is silence, not a failure — and never an empty id in the record."""
@@ -231,6 +281,8 @@ def test_the_omp_state_hook_follows_the_agent(pane: Pane, tmp_path: Path) -> Non
         ("agent_end", {"willContinue": True}, "working"),
         ("tool_call", {"toolName": "bash"}, "working"),
         ("agent_end", {}, "done"),
+        ("session_before_compact", {}, "working"),
+        ("session_compact", {}, "done"),
     ]
     for name, event, want in steps:
         subprocess.run(

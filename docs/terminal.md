@@ -43,7 +43,7 @@ A tab's label shows what the program inside says it is doing (Claude Code writes
 
 The marker is a small dot before the label, and it comes from the agent's own hooks. A tab with no state has no dot.
 
-- **Violet** is working. A turn that ends while a background subagent is still running stays violet; the tab turns done when the last subagent stops.
+- **Violet** is working. A turn that ends while a background subagent is still running stays violet; the tab turns done when the last subagent stops. A conversation being compacted is violet too, even after its turn ended; when the compaction ends, the tab goes back to the dot it had, so a finish you already looked at stays dim.
 - **Amber with a glow** is waiting for you. It is the only dot that glows, because it is the only state that wants you.
 - **Green** is done. Once you have looked at the tab, the green dims, so the bright green dots left on the row are the finished agents you have not yet read. The cockpit remembers which finish you saw in the browser, so a reload does not light every tab again.
 - **Pale green with a ring** is done, but a command the agent started is still running in the background, such as a test suite. It never dims; once the command ends, the dot turns into the plain green of a finished tab.
