@@ -129,3 +129,4 @@ Claude's suggestion: 1 now, and (c) for the phone until a friend asks, then (a).
 - Memory on the device: findings and proposal above, waiting for the owner's choice.
 - Objective 1 (the owner's phone): waiting for the owner's choice between his phone reaching his own engine and his guest engine getting more tools.
 - For guest build 1.0.18: EvolveJarvis f576b36b, 069cc95f, 759a77b1 (on `evolve`).
+- Owner's choices (2026-11-12, 09:50): memory, option 1 on by default (desktop app: `remember` and `memory_manage` in `GUEST_TOOLS`, `[memory] enabled = true` in the guest seed with a Settings switch to turn it off, and a Settings list to see and delete the facts; the facts stay on the friend's computer). The phone gets no memory for now. Objective 1: the owner's phone app will be routed to his main engine; another session is doing that, so it comes after.
