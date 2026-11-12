@@ -93,7 +93,7 @@ Read from the door's stored model calls (principal `tailnet:hurleveur@github`, 1
 
 ### Objectives for 2026-11-12 (set by Claude at the owner's go, 08:30)
 
-From the phone-conversation items above and the HAI OS lines of the owner's Focus point. In order; each lands with a test that failed first, its docs page and a live check.
+From the phone-conversation items above and the HAI OS lines of the owner's Focus point. The owner put three first (08:35): objective 6 (relevant, closable in-app notifications), the on-device memory backend from item 9 (looked into today, a findings note and a proposal, not built), and objective 5 (per-chat feedback button with confirmation, old option removed); then the rest in order; each lands with a test that failed first, its docs page and a live check.
 
 1. **The owner's phone is the owner's** (item 4 above): his login gets his own tools and memory, friends keep the guest set.
 2. **A failed research reports, never restarts** (item 1): the failed-run message, and a prose presenter reply kept as the digest.
