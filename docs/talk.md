@@ -91,6 +91,18 @@ Your own build of the phone app (built with `VITE_OWNER_TALK=1`, installed from 
 
 When an agent waits on an approval, the phone shows the same card as the cockpit, with Approve and Deny. An answer from the phone counts for that one call only: "always allow" can be set only here, in the cockpit. A message another session holds for your approval is answered only here. Only your own Tailscale login, through the app, can open this page; a friend's app has no Talk page and the door refuses it.
 
+### Being told when an approval waits
+
+When a new approval appears while the app is in the background, the phone shows one notification, "Approval waiting", with the tool and the agent that asked. This works only while the app is still running in the background with its Talk page open: Android suspends a backgrounded app after a while, and from then on the app cannot notify.
+
+For that case there is a mail fallback, off unless you turn it on. When an approval has waited a minute and the desk is idle (no keyboard, mouse or Moonlight input for a minute, by the compositor's own clock), the surface runs a command you choose, once per approval. It passes a subject and a short body naming the tool and the agent, never the call's arguments. Set it in `~/.config/hai/away.toml`:
+
+```toml
+approval_command = ["/path/to/your/mail-script.sh"]
+```
+
+The file is read every ten seconds, so a change takes effect without a restart. Which approvals were already sent is kept in `~/.local/state/hai/away-mailed.json`, so a restart of the surface does not send one twice. The same idle verdict is written to `$XDG_RUNTIME_DIR/hai/desk.json` every ten seconds, so other tools on the box can use the same clock: a Claude Code notify hook, for example, can mail a question while the desk is idle.
+
 ## Where talks are kept
 
 Each conversation is one file, `<id>.json`, written when you send a message and again when the reply ends, so a restart while the model is still answering keeps your question. The folder is `.hai-shared/talks/` in the composition root, which Syncthing carries, so each box lists the other box's talks too; the surface unit sets it through `HAI_TALKS_DIR`. Without that setting the folder is `~/.local/state/hai/talks/` and nothing leaves the box. Talks saved there before the setting was added move into the shared folder the first time the surface reads it. A conversation with nothing said in it is never written. Deleting a file removes that talk from the list, on both boxes.
