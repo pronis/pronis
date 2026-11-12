@@ -104,3 +104,19 @@ From the phone-conversation items above and the HAI OS lines of the owner's Focu
 7. **The OpenJarvis window opened from HAI OS is the guest version** (Focus point): same defaults, in complex mode.
 8. **Deep research reads beyond the project's own site** (item 2).
 9. Later, each needing its own plan first: a memory backend on the device (Focus point), the desktop app's research from the friend's IP and automatic error logging (`2026-10-30-sharing-inference.md`), and the Focus point ideas (temperature and power for the local model, the encrypted @jarvis detector, a Matrix bot for a collaborator on the shared pod, what to copy from Hermes).
+
+### Memory on a friend's device: findings and a proposal (Claude, 2026-11-12, for the owner to choose)
+
+What exists, read in the code on 2026-11-12:
+
+- **The engine already has three kinds of memory, all stored in its own folder.** The automatic long-term memory (`[memory] enabled`, off by default) extracts facts from each exchange in the background and keeps them in `memory_facts.jsonl`, capped at 1000. The `remember` and `memory_manage` tools let the model write a fact or edit `MEMORY.md` when asked. The `memory_store` / `memory_search` tools keep documents in a SQLite store (`memory.db`). `security.memory_write_principals` decides which callers may write (empty means everyone).
+- **The desktop guest app runs its own engine on the friend's computer**, so any of these would already be "on the device": the facts stay in the friend's own folder, as `docs/sharing.md` promises ("a friend's tools, connectors, files and memory stay on their own machine"). Today the guest build leaves memory out: `GUEST_TOOLS` in `frontend/src-tauri/src/lib.rs` names no memory tool and the seed never sets `[memory] enabled`.
+- **The phone app has no engine on the phone.** The door starts one engine per login on the owner's box (`hai-context/guest_engines.py`), each in its own folder, and it already keeps that login's conversations there. Its tool list (`TOOLS`) has no memory tool either. Running the Python engine on Android is not realistic, so on the phone "memory" can only live either in that per-login folder on the owner's box, or in the app's own storage on the phone and sent with each chat (new code: nothing does that today).
+- **Cost.** The automatic extraction makes one extra model call per exchange. For a friend that call goes through the door, so it uses the owner's model and counts against the friend's daily limit. The `remember` tool costs nothing extra: the model calls it only when something is worth keeping.
+
+Proposal (suggested by Claude):
+
+1. **Desktop: turn on what exists.** Add `remember` and `memory_manage` to `GUEST_TOOLS`, and a Settings switch "Remember things about me" (off by default) that sets `[memory] enabled` for the automatic extraction. Nothing new is built, the facts never leave the friend's computer, and Settings → Memory already shows and clears them. About a day's work with tests and docs.
+2. **Phone: choose one.** (a) Memory in the friend's per-login folder on the owner's box, beside the conversations already kept there: the same two tools added to `TOOLS`, small, but the facts sit on the owner's disk and `docs/sharing.md` must say so. (b) Memory on the phone: the app keeps the facts and sends them with each chat; real on-device memory, but a new mechanism in the app, the door and the engine (several days). (c) No memory on the phone for now.
+
+Claude's suggestion: 1 now, and (c) for the phone until a friend asks, then (a).
