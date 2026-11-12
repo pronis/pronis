@@ -428,6 +428,44 @@ class LaneCandidate:
         return CandidateResult(cost_usd=cost, turns=steps, stdout=result.reason)
 
 
+@dataclass(frozen=True)
+class AgentCandidate:
+    """One agent run on one tier of `background/tiers.toml`, with no lane around it: no
+    planner, judge, clean-up, skills, memory hits or ENGINEERING rules. On an omp tier
+    (`any-local`) this is bare omp on the model hai-context answers with, the control
+    that says what the lane adds over the plain agent on the same model.
+
+    It goes through `coder.run_tier`, so the run is fenced, monitored and recorded in
+    `coder.RUNS` like any lane step. Cost is the ledger's growth, as for `LaneCandidate`."""
+
+    tier: str
+    label: str = "agent"
+    max_time_s: int | None = None
+    runner: Callable[..., subprocess.CompletedProcess] = subprocess.run
+    spent: Callable[[], float | None] = field(default=lambda: ledger_spent())
+
+    @property
+    def name(self) -> str:
+        return f"agent/{self.label}@{self.tier}"
+
+    def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
+        coder = _coder()
+        catalogue = coder.load_catalogue()
+        kwargs = {} if self.max_time_s is None else {"max_time_s": self.max_time_s}
+        before = self.spent()
+        step = coder.run_tier(
+            catalogue.tier(self.tier), prompt, cwd=repo_copy, session_dir=repo_copy.parent / "agent-sessions",
+            runner=self.runner, monitor=catalogue.monitor, **kwargs,
+        )
+        after = self.spent()
+        if before is None or after is None or after < before:
+            print(f"bench: {self.name}: no ledger figure, using the agent's own estimate", file=sys.stderr)
+            cost = step.cost_usd
+        else:
+            cost = after - before
+        return CandidateResult(cost_usd=cost, turns=1, stdout=step.text)
+
+
 LEDGER_URL = "http://127.0.0.1:18701/v1/cloud/ledger"
 
 

@@ -10,6 +10,10 @@ The owner, 2026-11-12: "move the system to using [the Tiiny] instead of nemotron
 - hai-os a632eb1: the tier ladder and selection order start at `ctx-any-local` / `any-local`.
 - hai-context 393956e: plain `/v1/models` answers 200 `any-local` when the card is down and a box is configured, so the engine's health probe passes. Gate OK. **Needs a hai-context restart to go live** (wait 5 min with no new `guest_usage` row and an idle `/v1/guests/queue`); until then `hai-gateway` loops "Requested engine 'llamacpp' is unavailable for model 'any-local'".
 
+- Chunk 1 seen live (10:31-10:33 local): hai-gateway active once a peer's guest-app test engine freed :8000; no Nemotron process (only the nomic embedding server on :18716); an `evals` chat on `any-local` answered "ready" in 0.7 s straight through hai-context and "17*23 = 391." in 15.7 s through the engine, both with exchange upstream `http://172.16.242.13/...#Qwen/Qwen3.6-35B-A3B`; `/v1/models?shared=boxes` lists the Tiiny's 4 models. The engine's `/v1/models` probes still start `hai-llama-proxy.service`, which logs "Connection refused" and exits; llama-server itself is skipped.
+- Chunk 2 done (`run4.json`, measured from this laptop through hai-context to the Tiiny over USB, 10:34-10:37): Qwen3.6-35B-A3B 23.6 tok/s generated and 56.8 prompt tok/s (run3: 26.2 and 54.0, one speed sample each), reference cases 35/36 over 3 samples (run3: 55/60 over 5), tool call 3.0 s (run3 2.9 s); it was already running, and `put_back` relaunched it in 12.1 s. No regression from routing everything through `any-local`.
+- Chunk 3 needed a bare-omp variant kind: `agent = "<tier>"` in a plan (`machine/bench/candidate.py` `AgentCandidate`, test `test_agent_variant.py`). Plan and 3-task set in `~/.local/state/hai/tiiny-bench/agentic/` (hai-texting commits 44ace2d, b62a081, 8c1713c: the smallest with 2-3 files and 20-30 diff lines).
+
 ## Chunks
 
 1. **Live check.** hai-context restarted on 393956e; `hai-gateway` active; no `Nemotron` process; a cockpit-path chat as `evals` on `any-local` answers from the Tiiny (exchange row upstream = the box); the header lists the Tiiny group. Done when all four are seen.

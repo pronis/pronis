@@ -41,7 +41,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Sequence
 
-from candidate import Candidate, HarnessCandidate, StubCandidate, HarnessVariant, Lane, LaneCandidate, pinned_catalogue
+from candidate import (
+    AgentCandidate, Candidate, HarnessCandidate, StubCandidate, HarnessVariant, Lane, LaneCandidate, _coder,
+    pinned_catalogue,
+)
 from reconstruct import reconstruct_task
 from run import RESULTS, bench, golden_patch
 
@@ -92,6 +95,8 @@ class Variant:
     twin_of: str | None = None
     #: The coding lane (`coder.orchestrate`) instead of `claude -p`; excludes the fields above.
     lane: Lane | None = None
+    #: One agent on this tier of `tiers.toml` with no lane around it (bare omp); excludes the fields above.
+    agent: str = ""
     #: The variant the per-task flips compare this one with; None means the first variant.
     baseline: str | None = None
 
@@ -154,12 +159,24 @@ def _lane(name: str, table: object) -> Lane:
 
 
 def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
-    unknown = set(table) - {*HARNESS_KEYS, "lane", "baseline"}
+    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "baseline"}
     if unknown:
         raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
     baseline = table.get("baseline")
     if baseline is not None and (not isinstance(baseline, str) or baseline == name):
         raise PlanError(f"variant {name!r}: `baseline` must name another variant")
+    if "agent" in table:
+        clash = sorted(set(table) & {*HARNESS_KEYS, "lane"})
+        if clash:
+            raise PlanError(f"variant {name!r} sets `agent` and also {clash}: it runs that one tier alone")
+        agent = table["agent"]
+        if not isinstance(agent, str) or not agent:
+            raise PlanError(f"variant {name!r}: `agent` is a tier name")
+        try:
+            _coder().load_catalogue().tier(agent)
+        except Exception as exc:  # noqa: BLE001 - CoderError lives in a module imported late
+            raise PlanError(f"variant {name!r}: {exc}") from exc
+        return Variant(name=name, agent=agent, baseline=baseline)
     if "lane" in table:
         clash = sorted(set(table) & set(HARNESS_KEYS))
         if clash:
@@ -235,6 +252,7 @@ def load_plan(path: Path) -> Plan:
                 settings=first.settings,
                 config_dir=first.config_dir,
                 lane=first.lane,
+                agent=first.agent,
                 twin_of=first.name,
             )
         )
@@ -304,6 +322,8 @@ def harness_candidate(variant: Variant) -> Candidate:
     tiers fence themselves, and the claude login is never copied for it."""
     if variant.lane is not None:
         return LaneCandidate(variant.lane, label=variant.name)
+    if variant.agent:
+        return AgentCandidate(variant.agent, label=variant.name)
     return HarnessCandidate(variant.as_harness_variant())
 
 
