@@ -50,7 +50,7 @@ REPOS = (
 #: install.sh's PRINCIPALS: one token file per caller under ~/.config/hai/tokens.
 PRINCIPALS = (
     "gateway", "surface", "senses", "scheduler", "doctor",
-    "evals", "cockpit", "research", "claude-code", "omp",
+    "evals", "cockpit", "research", "claude-code", "omp", "jarvis",
 )
 
 #: What the button starts: the key of `terminals.toml`'s installer entry.

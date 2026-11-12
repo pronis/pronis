@@ -74,8 +74,12 @@ TOKEN_DIR="$HOME/.config/hai/tokens"
 # questions onto the approvals queue and may withdraw its own rows, never
 # answer them (approval_routes.py's `_refuse_own_row`). `omp` is the same for the
 # omp agents (the omp-hai tab, a Coder panel run, the engine's `code` tool): their
-# HAI_TOKEN, which raises its own rows and may never answer them.
-PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp"
+# HAI_TOKEN, which raises its own rows and may never answer them. `jarvis` runs the
+# local agent turns an owner's `@jarvis` in a bridged chat starts (hai-surface
+# jarvis_turn.py): it writes no long-term memory (only `surface` is in
+# memory_write_principals) and cannot approve `code`, an always-ask tool only
+# `cockpit` approves.
+PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp jarvis"
 # The name after the colon in hai-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
 CLOUD_CRED_DIR="$HOME/.config/hai/credentials"
