@@ -35,6 +35,8 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 
 ## Checks
 
+- A check of a chat feature (Messages, `@jarvis`, the Morning Chats part) reads statuses, counts, ids and hashes only, never a message's text, a room's name or a model's summary of them; the owner looks at the content himself.
+
 - `./.conductor-check` is each repo's gate: quote its closing line. It fails any uncommitted change, so run the suite first, commit, then run the gate once.
 - Run the gate only while no sandboxed agent works in the checkout: its stub dotfiles show up untracked and fail the gate as a dirty tree.
 - Its hai-os install tests need `~/.cargo/bin` on PATH; without it 17 fail on "cargo is not installed".
