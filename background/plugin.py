@@ -324,6 +324,55 @@ class SystemStatusTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
+@ToolRegistry.register("recent_commits")
+class RecentCommitsTool(BaseTool):
+    """What changed lately across hai-os, its sidecars and the engine (`machine/system/commits.py`).
+
+    Read only (owner, 2026-11-12): so Talk can trace something broken to the change behind it.
+    """
+
+    tool_id = "recent_commits"
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="recent_commits",
+            description=(
+                "The latest commits in HAI OS's repositories (hai-os, each hai-* part,"
+                " EvolveJarvis), newest first: date, repo, commit id, files changed, subject."
+                " Read only. Use it when something broke, to find the change that may have"
+                " caused it: list first, then ask for one `commit` (with its `repo`) to read"
+                " its message, changed files and diff."
+            ),
+            parameters={"type": "object", "properties": {
+                "repo": {"type": "string",
+                         "description": "Optional: one repository, e.g. hai-surface or hai-os."},
+                "days": {"type": "integer", "description": "Optional: how far back, 1 to 90. Default 7."},
+                "count": {"type": "integer", "description": "Optional: at most this many, 1 to 50. Default 15."},
+                "path": {"type": "string",
+                         "description": "Optional: only commits touching a file whose path contains this."},
+                "commit": {"type": "string",
+                           "description": "Optional: one commit id from the list, to read it whole."},
+            }},
+            category="system",
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        from machine.system import commits
+
+        repo = str(params.get("repo") or "").strip()
+        try:
+            if sha := str(params.get("commit") or "").strip():
+                text = commits.show(sha, repo)
+            else:
+                text = commits.recent(repo, params.get("days", commits.DEFAULT_DAYS),
+                                      params.get("count", commits.DEFAULT_COUNT),
+                                      str(params.get("path") or "").strip())
+        except Exception as exc:  # noqa: BLE001 - the model must know it did not read
+            return _fail(self.tool_id, f"the commits could not be read: {exc}")
+        return ToolResult(tool_name=self.tool_id, content=text, success=True)
+
+
 # The pages a person reads, handed in before every answer through the `hai` composite.
 docs.register_tier()
 
