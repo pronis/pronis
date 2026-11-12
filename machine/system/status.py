@@ -49,6 +49,8 @@ DOCTOR = ROOT / "machine/doctor/hai-doctor"
 DOCTOR_TIMEOUT_S = 30
 #: Lines per list before "and N more".
 MAX_ITEMS = 4
+#: Words in a `part` guess that name no program ("the omp tab" looks for omp).
+_FILLER = {"the", "tab", "tabs", "panel", "part", "not", "and", "open", "broken", "will", "won"}
 #: git_sync's dry-run line for anything stale (units, bridges), as stack.py's refresh reads it.
 WOULD = re.compile(r"^([\w@.-]+): would ")
 #: Slug in a `git_sync:<repo>:<slug>` notice key (git_sync.NOTICE_MARKERS) as a phrase.
@@ -263,8 +265,14 @@ def part_detail(name: str) -> str:
     wanted = name.strip().lower()
     hits = [r for r in rows if wanted and wanted in str(r.get("name", "")).lower()]
     if not hits:
+        # A program or tab ("omp") is named inside a part's line, not as the part.
+        words = set(re.findall(r"[a-z0-9][a-z0-9-]{2,}", wanted)) - _FILLER
+        hits = [r for r in rows if words & set(re.findall(r"[a-z0-9][a-z0-9-]*",
+                                                          f"{r.get('name', '')} {r.get('output', '')}".lower()))]
+    if not hits:
         names = ", ".join(str(r.get("name")) for r in rows)
-        return f"{summary()}\nNo part is named '{name}'. The parts are: {names}."[:LIMIT]
+        return (f"{summary()}\nThe doctor has no part named '{name}'; that does not mean it is missing from "
+                f"HAI OS, so look it up with `docs`. The parts are: {names}.")[:LIMIT]
     text = "\n".join(f"{r.get('name')}: {r.get('status')}. {r.get('output', '')}"
                      + (f" Note: {r['note']}" if r.get("note") else "") for r in hits[:MAX_ITEMS])
     return text[:LIMIT]

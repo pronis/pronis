@@ -182,9 +182,23 @@ def test_part_detail_gives_the_doctors_own_line(box):
     out = status.part_detail("Embed")
     assert out == "embed endpoint: absent. GET :18716 -> refused Note: idles off"
     guess = status.part_detail("the gpu")
-    assert "No part is named 'the gpu'" in guess and "embed endpoint, context :18701" in guess
+    assert "no part named 'the gpu'" in guess and "embed endpoint, context :18701" in guess
     assert guess.startswith("1 thing to look at.")
     assert len(guess) <= status.LIMIT
+
+
+def test_part_detail_finds_a_thing_named_inside_a_parts_line(box):
+    """Live 2026-11-12: Talk asked for part 'omp', read "No part is named 'omp'" and told
+    the owner omp is not part of HAI OS, while the agent launchers row named omp."""
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+    (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
+        {"name": "agent launchers", "status": "up",
+         "output": "claude 2.1 (claude, claude-hai); omp omp/18.18.1 (omp, omp-hai, omp-cloud)", "note": ""},
+        {"name": "context :18701", "status": "up", "output": "200 ok", "note": ""}]}))
+    for asked in ("omp", "the omp tab", "OMP-cloud"):
+        assert status.part_detail(asked).startswith("agent launchers: up."), asked
+    guess = status.part_detail("the gpu")
+    assert "does not mean" in guess and "`docs`" in guess
 
 
 def test_setup_step_with_fix(box, monkeypatch):

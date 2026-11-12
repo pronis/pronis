@@ -164,8 +164,8 @@ PARTS: tuple[Part, ...] = (
     # `--version`. hai-surface runs the check, since its table and PATH are the tabs' own.
     Part("agent launchers", "command", "~/.local/share/hai/root/hai-surface/.venv/bin/python",
          args=("-m", "hai_surface.terminals.records", "--check"), timeout=15.0,
-         note="a program missing or failing names the tabs that cannot open; their own "
-              "setup (an omp profile, a login) is not checked"),
+         note="up only means each program starts; a tab that still fails has a cause this "
+              "check cannot see (an omp profile, a login), still unknown until a `code` run finds it"),
     Part("vault", "path", "~/Documents/vault", require="AGENTS.md"),
 )
 
