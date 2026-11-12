@@ -285,7 +285,7 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
-EXTRAS = {"EvolveJarvis": ("--extra", "server")}
+EXTRAS = {"EvolveJarvis": ("--extra", "server", "--extra", "documents")}
 
 #: The engine's compiled extension, restated from install.sh's step 3. `uv sync`
 #: never rebuilds it, so a change under `rust/` would otherwise leave the old

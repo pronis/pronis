@@ -58,7 +58,8 @@ if nvidia-smi -L 2>/dev/null | grep -q '^GPU'; then HAS_GPU=1; fi
 # dependency group, which `uv sync` installs by default, so it names no extra.
 extras_for() {
   case "$1" in
-    EvolveJarvis) echo "--extra server --extra dev" ;;
+    # documents: Word and PDF for document_write, which the phone's engines run here.
+    EvolveJarvis) echo "--extra server --extra dev --extra documents" ;;
     hai-voice) [ "$HAS_GPU" = 1 ] && echo "--group gpu" || echo "" ;;
     *) echo "--extra dev" ;;
   esac

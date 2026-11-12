@@ -134,7 +134,7 @@ Claude's suggestion: 1 now, and (c) for the phone until a friend asks, then (a).
 - Objective 7 verified: the bundle the engine serves (`server/static`, built 08:41) carries `VITE_GUEST_MODE=1`, and `openjarvis-open.sh` rebuilds it whenever the frontend source changes. Not looked at in a window.
 - Objective 8 done: hai-research 364b13d (an extended run's angles ask, for a product, what others say: reviews, comparisons, criticism; every web pass moves a site's pages past its second behind every other site's, `HAI_RESEARCH_PER_SITE`, nothing dropped). Docs: hai-research `README.md`.
 - Objective 3 live check (09:40): the door serves `guide-guest-app` through `pages_read` as test-harness; this box lends no model, so the guest chat line waits for the home laptop's door; the owner's line is watched on his next chat.
-- For guest build 1.0.18: EvolveJarvis f576b36b, 069cc95f, 759a77b1, 3a45b0eb, a8231309, f272c6db (on `evolve`).
+- For guest build 1.0.18: EvolveJarvis f576b36b, 069cc95f, 759a77b1, 3a45b0eb, a8231309, f272c6db, 943dd5f0, 1394d2f7 (on `evolve`), and the D3/D4 card commits once they land.
 - Owner's choices (2026-11-12, 09:50): memory, option 1 on by default (desktop app: `remember` and `memory_manage` in `GUEST_TOOLS`, `[memory] enabled = true` in the guest seed with a Settings switch to turn it off, and a Settings list to see and delete the facts; the facts stay on the friend's computer). The phone gets no memory for now. Objective 1: the owner's phone app will be routed to his main engine; another session is doing that, so it comes after.
 
 ## Documents in the chat (owner, 2026-11-12; plan by Claude)
@@ -175,4 +175,6 @@ Shape, modelled on `image_generate` (a tool whose result the chat shows from `to
 
 - `docs/guest-guide.html` (EN and FR: asking for a document, saving it), `docs/sharing.md` (the tool, where the file is kept: on the friend's computer for the desktop app, in the per-login folder on the owner's box for the phone).
 
-Order: D1, D2, then D3 and D4 (disjoint files), then D5. Each chunk lands with its tests run and committed before the next; desktop and phone builds 1.0.18 carry it.
+Order: D1, D2, then D3 and D4 (disjoint files), then D5.
+
+Progress (2026-11-12): D1 done (EvolveJarvis 943dd5f0: `openjarvis.documents.render`, DejaVu fonts bundled; limits: emoji print as `?` in the PDF, bold-italic is bold, PDF table cells plain). D2 done (1394d2f7: the tool, `GET /v1/documents/{name}?format=`, capability entry). D3 lists done (1394d2f7 `GUEST_TOOLS` plus `lend_tool_once` with `[guest] documents_lent`; hai-os eval pin and two cases); the card is not built yet. D4: hai-context `guest_engines.TOOLS` done; `install.sh` and `git_sync.EXTRAS` sync `--extra documents` on the owner's engine; the Android save bridge and the phone check are not built yet. D5 not started. Each chunk lands with its tests run and committed before the next; desktop and phone builds 1.0.18 carry it.

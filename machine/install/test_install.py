@@ -275,7 +275,8 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # gap only shows on a box nobody ever ran the extra on by hand.
     syncs = [c for c in calls if c.startswith("uv sync")]
     assert len(syncs) == len(REPO_NAMES)
-    assert syncs[0] == "uv sync --locked --inexact --python 3.12 --extra server --extra dev"
+    assert syncs[0] == ("uv sync --locked --inexact --python 3.12 --extra server --extra dev"
+                        " --extra documents")
     assert "systemctl --user daemon-reload" in calls
     # No checkout had a remote, so nothing was fetched and nothing was cloned.
     assert "no remote" in first.stdout
