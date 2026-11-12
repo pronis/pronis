@@ -12,9 +12,9 @@ def test_lib_rs_lists_parse_from_the_real_file():
     assert set(core) <= set(guest)
     assert "calendar_get_events_today" in guest
     assert "calendar_get_events_today" not in core
-    assert sorted(core) == ["calculator", "compare_documents", "image_generate", "pages_read",
-                            "pages_search", "read_document", "remember", "research", "think",
-                            "web_search"]  # fmt: skip
+    assert sorted(core) == ["calculator", "compare_documents", "document_write", "image_generate",
+                            "pages_read", "pages_search", "read_document", "remember", "research",
+                            "think", "web_search"]  # fmt: skip
     assert len(set(guest)) == len(guest)
 
 

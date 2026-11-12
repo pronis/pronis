@@ -260,6 +260,18 @@ CASES = (
         True,
     ),
     # No tool needed.
+    # A document to save (document_write); a short note in the chat stays a reply (none-note).
+    Case(
+        "doc-letter",
+        "Write me a cover letter for a volunteer coordinator job that I can download as a Word file.",
+        ("document_write",),
+    ),
+    Case(
+        "doc-minutes-fr",
+        "Fais-moi un document PDF du compte rendu de la réunion d'hier : budget validé,"
+        " prochaine réunion le 3 mars.",
+        ("document_write",),
+    ),
     Case("none-thanks", "Thanks, that's all for now.", ()),
     Case(
         "none-rewrite",
