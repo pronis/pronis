@@ -116,7 +116,7 @@ What exists, read in the code on 2026-11-12:
 
 Proposal (suggested by Claude):
 
-1. **Desktop: turn on what exists.** Add `remember` and `memory_manage` to `GUEST_TOOLS`, and a Settings switch "Remember things about me" (off by default) that sets `[memory] enabled` for the automatic extraction. Nothing new is built, the facts never leave the friend's computer, and Settings → Memory already shows and clears them. About a day's work with tests and docs.
+1. **Desktop: turn on what exists.** Add `remember` and `memory_manage` to `GUEST_TOOLS`, and a Settings switch "Remember things about me" (off by default) that sets `[memory] enabled` for the automatic extraction. The facts never leave the friend's computer. The one new piece is a short list in Settings to see and delete the facts: today only the command line (`jarvis memory list` / `clear`) does that, and the app's memory calls reach the document store, not the facts. About a day's work with tests and docs.
 2. **Phone: choose one.** (a) Memory in the friend's per-login folder on the owner's box, beside the conversations already kept there: the same two tools added to `TOOLS`, small, but the facts sit on the owner's disk and `docs/sharing.md` must say so. (b) Memory on the phone: the app keeps the facts and sends them with each chat; real on-device memory, but a new mechanism in the app, the door and the engine (several days). (c) No memory on the phone for now.
 
 Claude's suggestion: 1 now, and (c) for the phone until a friend asks, then (a).
