@@ -189,7 +189,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             LOCAL,
             "the owner's chat from another of his nodes, to this box's own llama-server",
         ),
-        ("hai_context/own.py", "OwnerDoor._card_name"): (
+        ("hai_context/own.py", "card_name"): (
             LOCAL,
             "GET /props on this box's own llama-server, only while it is awake, to name the"
             " loaded model in the owner's model list and footer",
@@ -252,6 +252,12 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("hai_context/guest_engines.py", "_free_port"): (
             LOCAL,
             "binds 127.0.0.1:0 to pick a port for a login's engine; sends nothing",
+        ),
+        ("hai_context/guests.py", "create_guest_app.talk"): (
+            LOCAL,
+            "the owner's phone on /talk relayed to hai-surface's socket on this box"
+            " (HAI_SURFACE_URL, ws://127.0.0.1:18700/ by default) with the phone token;"
+            " only the Talk kinds cross, nothing leaves the box",
         ),
         ("hai_context/gpu_speech.py", "GpuSpeech._post"): (
             LOCAL,
