@@ -74,7 +74,7 @@ The rulebook it reads is the composed one in `~/.openjarvis/personas/owner/`, wh
 
 ## Starting coding work
 
-In agent mode the model can start coding work with its `code` tool, on the runner it judges fits the task. Every start asks you first: an approval card appears in the cockpit showing the runner, the folder and the whole task, and nothing starts until you approve it. The card is there so you see the box doing something that makes sense, so read the task on it; it is not a fence round what the work may do afterwards. Neither the dial nor an earlier "always allow" answers it, only the cockpit can approve it, and it offers no "always".
+In agent mode the model can start coding work with its `code` tool, on the runner it judges fits the task. Every start asks you first: an approval card appears in the cockpit showing the runner, the folder and the whole task, and nothing starts until you approve it. The card is there so you see the box doing something that makes sense, so read the task on it; it is not a fence round what the work may do afterwards. Neither the dial nor an earlier "always allow" answers it, only you can approve it, from the cockpit or from your own phone app (below), and it offers no "always".
 
 There are two kinds of runner.
 
@@ -84,6 +84,12 @@ There are two kinds of runner.
 If the cockpit refuses the start (a folder outside your home directory, a launcher that does not take a task), the model is told why and which runners are allowed, and no tab opens. If the list of launchers cannot be read, the model is offered the lane alone.
 
 The task text comes from the model, which also reads web pages and mail, so a page could try to slip an instruction into a task. Reading the card before you approve it is the check.
+
+## From your phone
+
+Your own build of the phone app (built with `VITE_OWNER_TALK=1`, installed from the door's `android-owner.json`) has a Talk page in its menu. It is this same conversation: what you ask on the phone shows here, and the reverse. Opening another talk or starting a new one from the phone switches the one shown here too.
+
+When an agent waits on an approval, the phone shows the same card as the cockpit, with Approve and Deny. An answer from the phone counts for that one call only: "always allow" can be set only here, in the cockpit. A message another session holds for your approval is answered only here. Only your own Tailscale login, through the app, can open this page; a friend's app has no Talk page and the door refuses it.
 
 ## Where talks are kept
 
