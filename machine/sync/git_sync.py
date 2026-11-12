@@ -305,6 +305,13 @@ BUSY_PROGRAMS = ("omp", "claude")
 GUEST_QUIET = timedelta(minutes=5)
 GUEST_QUEUE_URL = "http://127.0.0.1:18701/v1/guests/queue"
 
+#: The units an `@jarvis` turn runs through: hai-surface runs it, the engine streams it and
+#: hai-context carries its model calls. A restart of any of them cuts the turn off.
+JARVIS_UNITS = ("hai-surface", "hai-gateway", "hai-context")
+#: A hit seen longer ago than this no longer defers a restart, so a row a crash left `running`
+#: cannot hold the units on old code forever.
+JARVIS_TURN_MAX = timedelta(minutes=15)
+
 
 def systemctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["systemctl", "--user", *args],
@@ -402,6 +409,24 @@ def guest_chatting() -> bool:
             db.close()
         return last is not None and datetime.now(UTC) - datetime.fromisoformat(last) < GUEST_QUIET
     except (sqlite3.Error, ValueError):
+        return False
+
+
+def jarvis_turn_running() -> bool:
+    """Whether an `@jarvis` hit is waiting or running: a `new` or `running` row of hai-surface's
+    `hits.db` (read-only) seen under `JARVIS_TURN_MAX` ago. No store, or one that cannot be read,
+    is no turn."""
+    base = os.environ.get("XDG_STATE_HOME") or "~/.local/state"
+    path = Path(base).expanduser() / "hai" / "jarvis" / "hits.db"
+    since = int((datetime.now(UTC) - JARVIS_TURN_MAX).timestamp() * 1000)
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        try:
+            return db.execute("SELECT 1 FROM hits WHERE status IN ('new', 'running') "
+                              "AND seen_at >= ? LIMIT 1", (since,)).fetchone() is not None
+        finally:
+            db.close()
+    except sqlite3.Error:
         return False
 
 
@@ -624,6 +649,9 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             continue
         if unit == "hai-context" and guest_chatting():
             reports.append(f"{unit}: {what} changed, restart deferred — a guest is chatting")
+            continue
+        if unit in JARVIS_UNITS and jarvis_turn_running():
+            reports.append(f"{unit}: {what} changed, restart deferred — an @jarvis turn is running")
             continue
         for name, paths in by_repo.items():
             if name in synced:
