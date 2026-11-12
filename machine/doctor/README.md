@@ -45,6 +45,8 @@ A broken import, a raised exception, or a call that returns the wrong answer is 
 
 `anneal mcp` is `kind: "command"`: `probe_command` runs `anneal-memory --version` and reads the exit status (`RULES.md` still forbids touching the store — `--version` never opens it). A present-but-broken binary is `impaired` instead of the old "present, not invoked" `up`.
 
+`agent launchers` is `kind: "command"` too, but the command is hai-surface's own check, run by its interpreter: `python -m hai_surface.terminals.records --check`. For every launcher that takes a task (Claude Code, omp and their variants, the tabs Talk's `code` tool can open), it looks the program up on the PATH a cockpit tab gets and runs it with `--version`, and prints one line, problems first, each naming the tabs it breaks. A program that is not installed is `impaired`, not `absent`: its button is still in the Terminal panel and fails on click. Only the program is checked, not its own setup (an omp profile, a login). omp is a bun script whose start took 3 to 6 seconds cold, so the row's timeout is 15 seconds and the programs run at once.
+
 Verified 2026-09-07, `machine/doctor/doctor.py` run directly (not `hai-smoke` — that loads a 639 MB model and starts five services), sandboxed, no HAI services running on this box (the five HTTP rows are correctly `absent` — connection refused — not the point of this excerpt):
 
 ```

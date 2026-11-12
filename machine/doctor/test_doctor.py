@@ -542,6 +542,25 @@ def test_anneal_mcp_row_flips_to_impaired_on_a_broken_binary(tmp_path):
     assert "boom" in result["output"]
 
 
+def test_agent_launchers_row_names_the_program_a_tab_cannot_start(tmp_path, monkeypatch):
+    """The real row, run by hai-surface's own interpreter against a table of our own."""
+    part = _real_part("agent launchers")
+    _skip_unless_present(part.target)
+    table = tmp_path / "terminals.toml"
+    monkeypatch.setenv("HAI_SURFACE_TERMINALS", str(table))
+    good = tmp_path / "claude"
+    good.write_text("#!/bin/sh\necho 'claude 9.9'\n")
+    good.chmod(0o700)
+    table.write_text(f'[terminals.claude]\ntitle = "c"\nargv = ["{good}"]\ncwd = "/tmp"\n')
+    result = doctor.check(part)
+    assert result["status"] == doctor.UP, result["output"]
+    assert "claude 9.9 (claude)" in result["output"]
+    good.unlink()
+    result = doctor.check(part)
+    assert result["status"] == doctor.IMPAIRED
+    assert "not installed where the cockpit looks, so the claude tabs cannot open" in result["output"]
+
+
 def system_md_components() -> dict[str, str]:
     """The repo/port table SYSTEM.md carries by hand, parsed the same way a
     reader does: name -> port column, `—` for anything with no daemon port."""

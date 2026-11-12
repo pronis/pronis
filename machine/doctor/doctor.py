@@ -83,6 +83,7 @@ class Part:
     note: str = ""
     require: str = ""  # path: a name that must exist directly under target
     args: tuple[str, ...] = ("--version",)  # command: invoked, exit status read
+    timeout: float = 5.0  # command: seconds before it counts as hung
     module: str = ""  # import: dotted module imported with target on sys.path
     call: Callable[[object], str] | None = None  # import: run against the module
 
@@ -158,6 +159,13 @@ PARTS: tuple[Part, ...] = (
     Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
          note="version only — RULES.md forbids touching the store, and no part of the "
               "composition calls it yet"),
+    # The cockpit's agent tabs (Claude Code, omp and their variants), which Talk's `code`
+    # tool also opens: each program found on the PATH a tab gets and answering
+    # `--version`. hai-surface runs the check, since its table and PATH are the tabs' own.
+    Part("agent launchers", "command", "~/.local/share/hai/root/hai-surface/.venv/bin/python",
+         args=("-m", "hai_surface.terminals.records", "--check"), timeout=15.0,
+         note="a program missing or failing names the tabs that cannot open; their own "
+              "setup (an omp profile, a login) is not checked"),
     Part("vault", "path", "~/Documents/vault", require="AGENTS.md"),
 )
 
@@ -429,7 +437,7 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
     elif part.kind == "messages":
         result = probe_messages(part.target, urlopen=urlopen)
     elif part.kind == "command":
-        result = probe_command(part.target, args=part.args)
+        result = probe_command(part.target, args=part.args, timeout=part.timeout)
     elif part.kind == "import":
         result = probe_import(part.target, part.module, part.call)
     else:
