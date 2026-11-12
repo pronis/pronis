@@ -246,6 +246,42 @@ def test_the_spec_offers_the_lane_and_every_launcher_in_the_listing() -> None:
     assert spec.parameters["required"] == ["levels", "cwd"]
 
 
+def _composition(tmp_path: Path, monkeypatch) -> Path:
+    """A stand-in composition root holding two repositories and a plain folder."""
+    root = tmp_path / "root"
+    for name in ("", "hai-a", "zeta"):
+        (root / name / ".git").mkdir(parents=True)
+    (root / "docs").mkdir()
+    monkeypatch.setattr(plugin, "ROOT", root)
+    return root
+
+
+def test_the_spec_names_this_boxs_repositories(tmp_path: Path, monkeypatch) -> None:
+    # A local model given only "absolute path" guessed /, /root, /home/<a name> (2026-11-12).
+    root = _composition(tmp_path, monkeypatch)
+    cwd = plugin.CodeTool(list_launchers=list).spec.parameters["properties"]["cwd"]["description"]
+    assert f"{root}, {root}/hai-a, {root}/zeta" in cwd
+    assert f"{root}/docs" not in cwd
+
+
+def test_a_refused_folder_names_the_repositories_to_pick_from(tmp_path: Path, monkeypatch) -> None:
+    root = _composition(tmp_path, monkeypatch)
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=list)
+    for guess in ("/nowhere/at/all", str(tmp_path)):
+        result = tool.execute(levels=["look"], cwd=guess)
+        assert not result.success
+        assert f"{root}/hai-a" in result.content, result.content
+
+
+def test_the_precheck_refuses_a_doomed_call_before_any_card(tmp_path: Path, monkeypatch) -> None:
+    # The engine asks `precheck` before the owner's approval: a guessed folder never reaches him.
+    _composition(tmp_path, monkeypatch)
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=lambda: OPTIONS, spawn=_no_socket)
+    assert "not a directory" in tool.precheck({"levels": ["look"], "cwd": "/home/nobody-here"})
+    assert "not inside a git repository" in tool.precheck({"levels": ["look"], "cwd": str(tmp_path)})
+    assert tool.precheck({"levels": ["look"], "cwd": str(_git_repo(tmp_path))}) is None
+
+
 def test_every_start_asks_the_owner() -> None:
     assert plugin.CodeTool(list_launchers=lambda: OPTIONS).spec.requires_confirmation is True
 

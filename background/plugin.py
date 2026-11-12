@@ -82,8 +82,10 @@ _running = threading.Lock()
 
 send = notify.send
 
+#: The composition root: the repository holding this file, and the sidecars and engine inside it.
+ROOT = Path(__file__).resolve().parents[1]
 #: The sidecar that owns the agenda readers, and its venv: the engine's has no `hai_surface`.
-SURFACE = Path(__file__).resolve().parents[1] / "hai-surface"
+SURFACE = ROOT / "hai-surface"
 #: Where the surface unit's settings live, and the only ones `today` takes from it.
 SURFACE_ENV = Path.home() / ".config" / "hai" / "surface.env"
 SURFACE_KEYS = ("HAI_TASKS_FILE", "HAI_BRIEF_FILES", "HAI_THUNDERBIRD_PROFILE")
@@ -472,6 +474,20 @@ def launchers() -> list[dict[str, str]]:
     return found
 
 
+def repositories() -> list[str]:
+    """The git repositories on this box a coding run can name: the composition root and
+    the repositories directly inside it, read per call so a new sidecar joins on its own."""
+    try:
+        inside = sorted(p for p in ROOT.iterdir() if not p.name.startswith(".") and (p / ".git").exists())
+    except OSError:
+        inside = []
+    return [str(p) for p in [ROOT, *inside]]
+
+
+def _repositories_line() -> str:
+    return f"The repositories on this box: {', '.join(repositories())}. Use one of them; never guess a path."
+
+
 def spawn_tab(
     launcher: str, cwd: str, task: str, *, timeout: float = SPAWN_TIMEOUT_S, **socket: Any,
 ) -> dict[str, Any]:
@@ -549,7 +565,7 @@ class CodeTool(BaseTool):
                     },
                     "cwd": {
                         "type": "string",
-                        "description": "Absolute path of the repository to work in.",
+                        "description": "Absolute path of the repository to work in. " + _repositories_line(),
                     },
                     "runner": {
                         "type": "string",
@@ -563,25 +579,41 @@ class CodeTool(BaseTool):
             requires_confirmation=True,
         )
 
-    def execute(self, **params: Any) -> ToolResult:
+    def precheck(self, params: dict[str, Any]) -> str | None:
+        """What dooms this call before the owner is asked to approve it (the engine calls it)."""
+        return self._refusal(params)[0]
+
+    def _refusal(self, params: dict[str, Any]) -> tuple[str | None, list[str], str, Path, list[dict[str, str]]]:
+        """`(why it cannot run or None, levels, runner, cwd, launchers)` from the arguments."""
         raw = params.get("levels")
         levels = [str(x).strip() for x in raw if str(x).strip()] if isinstance(raw, list) else []
-        if not levels:
-            return _fail(self.tool_id, "no levels given: a run needs at least one instruction")
         runner_key = str(params.get("runner") or "lane").strip()
+        cwd = Path(str(params.get("cwd") or "")).expanduser()
         # The lane never asks the surface for anything, so it works with hai-surface down.
         options = self._launchers() if runner_key != "lane" else []
-        if runner_key != "lane" and runner_key not in (o["key"] for o in options):
-            return _fail(self.tool_id, f"unknown runner {runner_key!r}; the options are {_runner_names(options)}")
-        cwd = Path(str(params.get("cwd") or "")).expanduser()
-        if not cwd.is_dir():
-            return _fail(self.tool_id, f"{cwd} is not a directory on this box")
+        why = None
+        if not levels:
+            why = "no levels given: a run needs at least one instruction"
+        elif runner_key != "lane" and runner_key not in (o["key"] for o in options):
+            why = f"unknown runner {runner_key!r}; the options are {_runner_names(options)}"
+        elif not cwd.is_dir():
+            why = f"{cwd} is not a directory on this box. {_repositories_line()}"
+        elif runner_key == "lane":
+            try:
+                coder.git(cwd, "rev-parse", "--show-toplevel")
+            except coder.CoderError:
+                why = (
+                    f"{cwd} is not inside a git repository; the code tool only works in a worktree"
+                    f" of one. {_repositories_line()}"
+                )
+        return why, levels, runner_key, cwd, options
+
+    def execute(self, **params: Any) -> ToolResult:
+        why, levels, runner_key, cwd, options = self._refusal(params)
+        if why:
+            return _fail(self.tool_id, why)
         if runner_key != "lane":
             return self._open_tab(runner_key, levels, cwd, options)
-        try:
-            coder.git(cwd, "rev-parse", "--show-toplevel")
-        except coder.CoderError:
-            return _fail(self.tool_id, f"{cwd} is not inside a git repository; the code tool only works in a worktree of one")
         if not _running.acquire(blocking=False):
             return _fail(self.tool_id, "a coding run is already going; wait for it to announce itself")
 
@@ -618,7 +650,10 @@ class CodeTool(BaseTool):
             return _fail(self.tool_id, f"no tab opened: the cockpit could not be reached ({exc.__class__.__name__})")
         if "spawn_error" in reply:
             allowed = reply.get("allowed") or [o["key"] for o in options]
-            return _fail(self.tool_id, f"no tab opened: {reply['spawn_error']}. Allowed runners: {', '.join(map(str, allowed))}")
+            return _fail(self.tool_id, (
+                f"no tab opened: {reply['spawn_error']}. Allowed runners: {', '.join(map(str, allowed))}."
+                f" {_repositories_line()}"
+            ))
         return ToolResult(
             tool_name=self.tool_id,
             content=(
