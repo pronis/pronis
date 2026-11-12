@@ -1770,3 +1770,25 @@ def test_the_cli_says_no_judge_is_wired_only_when_no_judge_was_not_asked_for(tmp
     coder.main(["one", "--no-judge", "--cwd", str(tmp_path), "--session-dir", str(tmp_path)])
     assert capsys.readouterr().err == ""
     assert seen == [None, None]
+
+
+def test_a_planner_run_that_failed_is_reported_as_such_and_not_asked_again(tmp_path: Path) -> None:
+    # The Tiiny dropped off USB mid-benchmark (2026-11-12): every planner run ended on
+    # "502 upstream unreachable", the lane asked it a second time with "your previous plan
+    # was rejected", and reported "the reply holds no JSON object" — 27 minutes per cell.
+    root = repo(tmp_path)
+    plans: list[str] = []
+
+    def runner(argv, **kwargs):
+        if "You are the planner" in kwargs["input"]:
+            plans.append(kwargs["input"])
+            return subprocess.CompletedProcess(
+                argv, 1, stream("502 upstream http://127.0.0.1:18703 unreachable", is_error=True), ""
+            )
+        return subprocess.CompletedProcess(argv, 0, stream(json.dumps({"kinds": ["python work"]})), "")
+
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    assert len(plans) == 1
+    assert not result.tasks and not result.ok
+    assert result.reason.startswith("the planner run failed: ")
+    assert "502 upstream http://127.0.0.1:18703 unreachable" in result.reason

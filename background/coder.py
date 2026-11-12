@@ -2254,6 +2254,11 @@ def orchestrate(
             _undo(cwd, result.base)
             rejected = "the planner changed the repository"
             continue
+        if not step.ok:
+            # A run that crashed (model unreachable, out of budget) wrote no plan to reject,
+            # and asking again only waits out the same failure.
+            result.reason = f"the planner run failed: {' '.join(step.text.split())[-300:] or f'exit {step.exit_code}'}"
+            return result
         try:
             result.tasks = parse_plan(step.text, catalogue, offered)
             break
