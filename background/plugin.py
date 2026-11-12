@@ -297,12 +297,16 @@ class SystemStatusTool(BaseTool):
                 "The state of this machine now: updates waiting or not pushed, parts"
                 " running old code, broken parts, setup steps not done, and when the"
                 " owner's other box last reported, and whether each agent tab's program"
-                " starts. Read only. Call it first whenever the owner says something is"
-                " broken. Call it with no arguments; add `part` only to ask why one part it"
-                " named is down."
+                " starts; then what the machine is doing: CPU temperature and load, whether"
+                " the GPU is on, who holds it and for how long, and the open agent tabs"
+                " (Claude Code, omp) with those waiting for the owner. Read only. Call it"
+                " first whenever the owner says something is broken. Call it with no"
+                " arguments; add `part` only to ask why one part it named is down, or"
+                " `tabs` for every tab's title, state and how long."
             ),
             parameters={"type": "object", "properties": {"part": {
-                "type": "string", "description": "Optional: the name of one part from its answer."}}},
+                "type": "string",
+                "description": "Optional: the name of one part from its answer, or `tabs`."}}},
             category="system",
         )
 

@@ -62,6 +62,8 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(status, "_last_sync", lambda: "The last git sync run ended just now.")
     monkeypatch.setattr(status, "_stale_lines", lambda: [])
     monkeypatch.setattr(status, "_run_doctor", lambda path: None)
+    # Never the live tab row or card: each test that wants them hands its own.
+    monkeypatch.setattr(status, "_surface", lambda *args: None)
     monkeypatch.setattr(status.setup_state, "read", lambda: {"steps": [
         {"id": "x", "label": "checkouts", "ok": True, "fix": None}]})
     return tmp_path
@@ -260,3 +262,71 @@ def test_reader_failures_become_sentences(box, monkeypatch):
     assert "Setup progress could not be read" in out
     assert "recorded sync problems could not be read" in out
     assert "doctor's report could not be read" in out
+
+
+TABS = [
+    {"name": "hai-claude-2", "key": "claude", "title": "Claude Code — the agent this is built with",
+     "task": "✳ Soft shutdown option", "state": "waiting", "since": str((1_000_000 - 720) * 10**9)},
+    {"name": "hai-omp-1", "key": "omp", "title": "omp", "task": "", "state": "working",
+     "since": str((1_000_000 - 30) * 10**9)},
+    {"name": "hai-claude-4", "key": "claude", "title": "Claude Code — the agent this is built with",
+     "task": "⠐ Fix the tab row", "state": "done", "since": ""},
+]
+
+
+def now_box(box, monkeypatch, gpu, tabs=TABS):
+    monkeypatch.setattr(status.time, "time", lambda: 1_000_000.0)
+    context = box / "context"
+    context.mkdir(exist_ok=True)
+    monkeypatch.setenv("HAI_CONTEXT_DIR", str(context))
+    (context / "machine.json").write_text(json.dumps({
+        "cpu_temp_c": 85, "cpu_pct": 99, "ram_pct": 72, "on_mains": True, "battery_pct": 89,
+        "battery": "Charging", "gpu_awake": gpu["card"] == "active", "written_at": 1_000_000 - 3}))
+    answers = {"hai_surface.gpu": gpu, "hai_surface.terminals.records": tabs}
+    monkeypatch.setattr(status, "_surface", lambda module, flag: answers[module])
+
+
+def test_the_summary_says_what_the_machine_and_the_agent_tabs_are_doing(box, monkeypatch):
+    """Owner, 2026-11-12: Claude Code sessions with their title and whether they wait, the
+    PC's temperature, whether the GPU is busy and for how long, without overwhelming the agent."""
+    write_doctor(box, ["up"])
+    now_box(box, monkeypatch, {"card": "active", "busy": True, "holders": [
+        {"name": "llama-server (local model)", "kind": "model", "for_s": 750},
+        {"name": "obsidian", "kind": "other", "for_s": 4 * 3600}]})
+    out = status.summary()
+    assert "The CPU is at 85 °C and 99% busy, memory 72% used." in out
+    assert ("The GPU is on, held by llama-server (local model) for 12 minutes and obsidian for "
+            "4 hours; the local model is generating now.") in out
+    assert ("3 agent tabs are open: 1 waiting for the owner (Claude Code: Soft shutdown option), "
+            "1 working, 1 done.") in out
+    # Titles of every tab are one call away, not in every answer.
+    assert "Fix the tab row" not in out and "`part` set to `tabs`" in out
+
+
+def test_a_sleeping_card_and_no_tab_are_one_short_line_each(box, monkeypatch):
+    write_doctor(box, ["up"])
+    now_box(box, monkeypatch, {"card": "suspended", "busy": False, "holders": []}, tabs=[])
+    out = status.summary()
+    assert "The GPU is asleep." in out and "No agent tab is open." in out
+    assert "`tabs`" not in out
+    now_box(box, monkeypatch, {"card": "suspended", "busy": False, "holders": []}, tabs=TABS[1:])
+    assert "2 agent tabs are open: none waiting for the owner, 1 working, 1 done." in status.summary()
+
+
+def test_readings_that_cannot_be_had_say_so(box, monkeypatch):
+    write_doctor(box, ["up"])
+    monkeypatch.setenv("HAI_CONTEXT_DIR", str(box / "nowhere"))
+    out = status.summary()
+    assert "The machine's readings (temperature, load) are not available." in out
+    assert "The GPU could not be read." in out and "The agent tabs could not be read." in out
+
+
+def test_part_tabs_lists_every_tab_with_its_title_state_and_how_long(box, monkeypatch):
+    write_doctor(box, ["up"])
+    now_box(box, monkeypatch, {"card": "suspended", "busy": False, "holders": []})
+    assert status.part_detail("tabs").splitlines() == [
+        "3 agent tabs are open: 1 waiting for the owner (Claude Code: Soft shutdown option), 1 working, 1 done.",
+        "Claude Code (hai-claude-2), waiting for the owner for 12 minutes: Soft shutdown option.",
+        "omp (hai-omp-1), working for under a minute.",
+        "Claude Code (hai-claude-4), done: Fix the tab row.",
+    ]

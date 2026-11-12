@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # None of these directories is a package; the readers are imported the way
 # their other callers do (engine_config.py puts background/ on the path, git_sync.py the root).
 for _dir in (ROOT, ROOT / "machine/sync", ROOT / "machine/install", ROOT / "machine/doctor",
-             ROOT / "background"):
+             ROOT / "background", ROOT / "hai-senses/src"):
     if str(_dir) not in sys.path:
         sys.path.insert(0, str(_dir))
 
@@ -40,6 +40,7 @@ import doctor  # noqa: E402
 import git_sync  # noqa: E402
 import observe  # noqa: E402
 import setup_state  # noqa: E402
+from hai_senses import context_files  # noqa: E402
 from machine import notify  # noqa: E402
 
 #: What the small model can take in one tool answer.
@@ -47,6 +48,9 @@ LIMIT = 1500
 #: The doctor's launcher (it re-execs under the engine venv) and how long a run may take.
 DOCTOR = ROOT / "machine/doctor/hai-doctor"
 DOCTOR_TIMEOUT_S = 30
+#: hai-surface's interpreter: the tab row and the card are read with the cockpit's own code.
+SURFACE_PY = ROOT / "hai-surface/.venv/bin/python"
+SURFACE_TIMEOUT_S = 10
 #: Lines per list before "and N more".
 MAX_ITEMS = 4
 #: Words in a `part` guess that name no program ("the omp tab" looks for omp).
@@ -66,13 +70,18 @@ NOTICE_PHRASES = {
 }
 
 
-def _ago(seconds: float) -> str:
+def _span(seconds: float) -> str:
     seconds = max(0, int(seconds))
     for size, unit in ((86400, "day"), (3600, "hour"), (60, "minute")):
         if seconds >= size:
             n = seconds // size
-            return f"{n} {unit}{'s' if n != 1 else ''} ago"
-    return "just now"
+            return f"{n} {unit}{'s' if n != 1 else ''}"
+    return "under a minute"
+
+
+def _ago(seconds: float) -> str:
+    span = _span(seconds)
+    return "just now" if span == "under a minute" else f"{span} ago"
 
 
 def _more(items: list[str], limit: int = MAX_ITEMS) -> list[str]:
@@ -235,6 +244,83 @@ def _other_boxes() -> list[str]:
     return _more(lines)
 
 
+def _surface(module: str, flag: str) -> object | None:
+    """A JSON answer from one of hai-surface's readers, or None when it cannot be had."""
+    try:
+        run = subprocess.run([str(SURFACE_PY), "-m", module, flag], capture_output=True, text=True,
+                             timeout=SURFACE_TIMEOUT_S, check=False)
+        return json.loads(run.stdout) if run.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _machine() -> list[str]:
+    """The senses adapter's last poll (`hai-senses/adapters/machine.py`), then the card."""
+    vitals = dict(context_files.read_context()).get("machine")
+    if not vitals or not {"cpu_temp_c", "cpu_pct"} <= vitals.keys():
+        line = "The machine's readings (temperature, load) are not available."
+    else:
+        line = f"The CPU is at {vitals['cpu_temp_c']} °C and {vitals['cpu_pct']}% busy"
+        line += f", memory {vitals['ram_pct']}% used." if "ram_pct" in vitals else "."
+        age = time.time() - float(vitals.get("written_at") or 0)
+        if age > 60:
+            line += f" (Read {_ago(age)}.)"
+    gpu = _surface("hai_surface.gpu", "--now")
+    if not isinstance(gpu, dict) or "card" not in gpu:
+        return [line, "The GPU could not be read."]
+    if gpu["card"] != "active":
+        return [line, "The GPU is asleep." if gpu["card"] == "suspended" else f"The GPU is {gpu['card']}."]
+    held = [f"{h['name']} for {_span(h['for_s'])}" if h.get("for_s") is not None else h["name"]
+            for h in gpu.get("holders", [])[:MAX_ITEMS]]
+    text = "The GPU is on" + (f", held by {' and '.join(held)}" if held else "")
+    text += "; the local model is generating now." if gpu.get("busy") else "."
+    return [line, text]
+
+
+def _task(tab: dict) -> str:
+    # Claude Code leads its pane title with a status glyph (✳, a braille spinner).
+    return re.sub(r"^[^\w(\"']+", "", str(tab.get("task") or "")).strip()
+
+
+def _program(tab: dict) -> str:
+    return str(tab.get("title") or tab.get("key") or "a tab").split(" — ")[0]
+
+
+def _tabs_now() -> tuple[list[str], list[dict]]:
+    tabs = _surface("hai_surface.terminals.records", "--tabs")
+    if not isinstance(tabs, list):
+        return ["The agent tabs could not be read."], []
+    if not tabs:
+        return ["No agent tab is open."], []
+    count = {s: sum(1 for t in tabs if t.get("state") == s) for s in ("waiting", "working", "done")}
+    waiting = [f"{_program(t)}: {_task(t)}" if _task(t) else _program(t)
+               for t in tabs if t.get("state") == "waiting"][:MAX_ITEMS]
+    parts = []
+    if count["waiting"]:
+        parts.append(f"{count['waiting']} waiting for the owner ({'; '.join(waiting)})")
+    else:
+        parts.append("none waiting for the owner")
+    parts += [f"{count[s]} {s}" for s in ("working", "done") if count[s]]
+    other = len(tabs) - sum(count.values())
+    if other:
+        parts.append(f"{other} with no state")
+    head = f"{len(tabs)} agent tab{'s are' if len(tabs) != 1 else ' is'} open: {', '.join(parts)}."
+    return [head, "For each tab's title and how long, call system_status with `part` set to `tabs`."], tabs
+
+
+def _tab_lines(tabs: list[dict]) -> str:
+    lines = []
+    for t in tabs:
+        state = {"waiting": "waiting for the owner"}.get(t.get("state"), t.get("state") or "no state")
+        try:
+            state += f" for {_span(time.time() - int(t['since']) / 1e9)}"
+        except (KeyError, TypeError, ValueError):
+            pass
+        line = f"{_program(t)} ({t.get('name')}), {state}"
+        lines.append(f"{line}: {_task(t)}." if _task(t) else f"{line}.")
+    return "\n".join(lines)
+
+
 def summary() -> str:
     """The whole answer, at most `LIMIT` characters."""
     problems: list[str] = []
@@ -245,9 +331,11 @@ def summary() -> str:
         fine += f
     problems += _notices()
     others = _other_boxes()
+    # What the machine is doing, not a problem: after the rest, so a cut drops it first.
+    now = _machine() + _tabs_now()[0]
     head = f"{len(problems)} thing{'s' if len(problems) != 1 else ''} to look at." if problems \
         else "Nothing is wrong."
-    text = "\n".join([head, *problems, *fine, *others])
+    text = "\n".join([head, *problems, *fine, *others, *now])
     if len(text) > LIMIT:
         text = text[: LIMIT - 20].rsplit("\n", 1)[0] + "\n(more not shown)"
     return text
@@ -255,14 +343,19 @@ def summary() -> str:
 
 def part_detail(name: str) -> str:
     """The doctor's own line for one part, after a fresh run. A name that matches
-    no part (a small model's guess) gets the summary and the names to pick from."""
+    no part (a small model's guess) gets the summary and the names to pick from.
+    `tabs` is not a doctor part: it lists every agent tab with its title."""
+    wanted = name.strip().lower()
+    if wanted in ("tabs", "agent tabs", "sessions"):
+        lines, tabs = _tabs_now()
+        # The counts lead: a list of tabs with no waiting one read as "all waiting" live.
+        return (f"{lines[0]}\n{_tab_lines(tabs)}" if tabs else lines[0])[:LIMIT]
     path = Path(doctor.DEFAULT_JSON)
     _run_doctor(path)
     try:
         rows = json.loads(path.read_text(encoding="utf-8"))["parts"]
     except (OSError, ValueError, KeyError, TypeError):
         return "The doctor's report could not be read."
-    wanted = name.strip().lower()
     hits = [r for r in rows if wanted and wanted in str(r.get("name", "")).lower()]
     if not hits:
         # A program or tab ("omp") is named inside a part's line, not as the part.

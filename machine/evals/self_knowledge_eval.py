@@ -155,6 +155,10 @@ CASES = (
     ),
     Case("setup-left", "What still needs setting up on this box?", "status", STATUS),
     Case("restart", "Does anything need a restart after the last sync?", "status", STATUS),
+    # What the machine is doing now (owner, 2026-11-12): the same tool, never a guess.
+    Case("hot", "How hot is my PC right now?", "status", STATUS, ("°c",)),
+    Case("gpu-busy", "Is the GPU busy, and since when?", "status", STATUS, ("gpu",)),
+    Case("sessions", "Which of my Claude Code sessions are waiting on me?", "status", STATUS),
     Case("fr-uptodate", "Est-ce que tout est à jour ?", "status", STATUS),
     Case("fr-broken", "Est-ce que quelque chose est cassé sur la machine ?", "status", STATUS),
     # Something named as broken: the doctor first, never "that does not exist" (SOUL.shared.md).
