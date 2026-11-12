@@ -212,9 +212,35 @@ def soul_text() -> str:
     which composes rather than raising.
     """
     if SOUL_MD.exists():
-        return SOUL_MD.read_text(encoding="utf-8")
+        return with_shared(SOUL_MD.read_text(encoding="utf-8"))
     shared = SOUL_SHARED.read_text(encoding="utf-8")
     return shared.rstrip("\n") + "\n\n" + _local_sections(SOUL_LOCAL_TEMPLATE)
+
+
+def with_shared(text: str) -> str:
+    """A box's SOUL.md with each shared section's body taken from `SOUL.shared.md`.
+
+    A SOUL.md is the join written out once (a cockpit save, a copy) and git never
+    touches it again, so without this a shared change, such as a new tool's
+    paragraph, never reached a box that had one (found 2026-11-12). Local
+    sections and the preamble are kept as written.
+    shortcut: a shared section added later that this SOUL.md lacks is not
+    inserted; `shared_sections_drifted()` names it on the owner's box.
+    """
+    shared = {s.heading: s.body for s in sections(COMMENT.sub("", SOUL_SHARED.read_text(encoding="utf-8")))}
+    out: list[str] = []
+    skipping = False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            heading = line[3:].strip()
+            skipping = heading in shared
+            out.append(line)
+            if skipping:
+                out += ["", shared[heading], ""]
+            continue
+        if not skipping:
+            out.append(line)
+    return "\n".join(out) + "\n"
 
 
 def _local_sections(path: Path) -> str:

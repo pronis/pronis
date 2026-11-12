@@ -261,3 +261,20 @@ def test_check_surfaces_an_unclosed_fence():
 
     with pytest.raises(ComposeError, match="fence"):
         check(STRAY_FENCE)
+
+
+def test_a_box_soul_md_takes_every_shared_section_from_the_tracked_file(monkeypatch, tmp_path):
+    """A SOUL.md written out once kept its shared sections frozen, so a new shared
+    paragraph never reached that box's persona; local sections stay as written."""
+    import compose as c
+
+    shared = c.sections(c.COMMENT.sub("", c.SOUL_SHARED.read_text(encoding="utf-8")))
+    assert len(shared) >= 2, "the template has shared sections"
+    stale = "\n\n".join(f"## {s.heading}\n\nold words" for s in shared)
+    soul = tmp_path / "SOUL.md"
+    soul.write_text(f"# SOUL.md\n\nPreamble.\n\n{stale}\n\n## Mine\n\nmy own words\n", encoding="utf-8")
+    monkeypatch.setattr(c, "SOUL_MD", soul)
+    text = c.soul_text()
+    assert "old words" not in text
+    assert all(s.body in text for s in shared)
+    assert "Preamble." in text and "## Mine\n\nmy own words" in text
