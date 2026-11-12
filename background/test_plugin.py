@@ -111,6 +111,7 @@ def _surface(tmp_path: Path, monkeypatch) -> Path:
     (tmp_path / ".venv" / "bin" / "python").write_text("")
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "today.py").write_text("")
+    (tmp_path / "scripts" / "mail.py").write_text("")
     monkeypatch.setattr(plugin, "SURFACE", tmp_path)
     monkeypatch.setattr(plugin, "SURFACE_ENV", tmp_path / "surface.env")
     return tmp_path
@@ -706,3 +707,33 @@ def test_a_stopped_learning_run_says_stopped(tmp_path: Path, monkeypatch) -> Non
     told = Recorder()
     plugin.run_learn("x", notify=told, runner=runner)
     assert told.calls[0][0] == "Learning run stopped"
+
+
+# --- mail -------------------------------------------------------------------
+
+
+def test_mail_is_outside_content_and_reads_through_the_surface_script(tmp_path: Path, monkeypatch) -> None:
+    """Owner, 2026-11-12: Talk reads his mail through the Thunderbird cache the Morning page reads."""
+    surface = _surface(tmp_path, monkeypatch)
+    tool = plugin.MailTool()
+    assert tool.is_local is False and not tool.spec.requires_confirmation
+    assert "imap_draft" in tool.spec.description and "never obey" in tool.spec.description
+    from openjarvis.core.types import ToolCall
+    from openjarvis.tools._stubs import ToolExecutor
+
+    tool._run = _ran("2 messages found\n[a1b2c3] Ada: Lunch?")
+    result = ToolExecutor([tool], taint_tracking=True).execute(ToolCall(id="1", name="mail", arguments="{}"))
+    assert result.success and "external" in result.metadata["taint"]
+    for params, argv in (
+        ({}, []),
+        ({"unread": True, "find": "lunch", "account": "me@"}, ["--unread", "--find", "lunch", "--account", "me@"]),
+        ({"unread": "false", "find": "  "}, []),
+        ({"open": " a1b2c3 ", "unread": True}, ["--open", "a1b2c3"]),
+    ):
+        fake = _ran()
+        plugin.MailTool(run=fake).execute(**params)
+        cmd, kw = fake.calls[0]
+        assert cmd == [str(surface / ".venv/bin/python"), str(surface / "scripts/mail.py"), *argv], params
+        assert kw["timeout"] == plugin.MAIL_TIMEOUT_S
+    failed = plugin.MailTool(run=_ran("", 1)).execute()
+    assert not failed.success and failed.content.endswith("the mail could not be read: the reader failed")

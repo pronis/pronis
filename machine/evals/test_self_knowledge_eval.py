@@ -22,13 +22,15 @@ def test_every_expected_tool_is_one_the_engine_is_given():
 
 def test_each_kind_is_present_and_documentation_cases_check_their_answer():
     kinds = {case.kind for case in sk.CASES}
-    assert kinds == {"interface", "status", "day", "owner-tool", "none"}
+    assert kinds == {"interface", "status", "day", "mail", "owner-tool", "none"}
     assert len({case.name for case in sk.CASES}) == len(sk.CASES)
     for case in sk.CASES:
         if case.kind == "interface":
             assert case.words, case.name
         if case.kind == "day":
             assert case.expect == ("today",) and not case.words, case.name
+        if case.kind == "mail":
+            assert case.expect == ("mail",), case.name
         if case.kind == "none":
             assert not case.expect, case.name
 

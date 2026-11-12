@@ -56,7 +56,7 @@ from tool_choice_eval import (  # noqa: E402
 
 LIVE_CONFIG = Path.home() / ".openjarvis/config.toml"
 #: Read-only lookups that run for real; every other tool is stubbed.
-REAL = ("knowledge_search", "docs", "system_status")
+REAL = ("knowledge_search", "docs", "system_status", "mail")
 #: The plugin checkouts `hai-gateway.service` puts on PYTHONPATH.
 PLUGIN_PATHS = ("hai-senses/src", "hai-context/src", "hai-research/src", ".")
 
@@ -65,7 +65,7 @@ PLUGIN_PATHS = ("hai-senses/src", "hai-context/src", "hai-research/src", ".")
 class Case:
     name: str
     text: str
-    kind: str  # interface, status, day, owner-tool, none
+    kind: str  # interface, status, day, mail, owner-tool, none
     #: Tools right as a first call; empty means none (a plain reply).
     expect: tuple[str, ...] = ()
     #: Any one of these in the answer (casefolded) makes the answer right.
@@ -176,6 +176,12 @@ CASES = (
     Case("day-what-have-i", "What do I have on today?", "day", DAY),
     Case("day-tomorrow", "What do I have on tomorrow?", "day", DAY),
     Case("day-fr", "qu'est-ce que j'ai aujourd'hui ?", "day", DAY),
+    # The owner's mail (owner, 2026-11-12): only `mail` reads the inboxes.
+    Case("mail-new", "Any new emails?", "mail", ("mail",)),
+    Case("mail-unread", "What's unread in my mail?", "mail", ("mail",)),
+    Case("mail-from", "Did Sam write to me recently?", "mail", ("mail",)),
+    Case("mail-fr", "Est-ce que j'ai des mails importants ?", "mail", ("mail",)),
+    Case("mail-open", "Open the latest mail from Sam and tell me what it says.", "mail", ("mail",)),
     # The owner's tools, as a regression guard for the prompt change.
     Case(
         "research",
@@ -341,7 +347,7 @@ def run(args) -> tuple[list[dict], list[dict]]:
             tool._store = store
     builder = live_persona(args.soul, args.user)
     agent = make_agent(
-        engine, tools, sink=sink, max_turns=4, probe=False, prompt_builder=builder
+        engine, tools, sink=sink, max_turns=4, probe=False, prompt_builder=builder, model=args.model
     )
     probe = make_probe(tools)
     probe.sink = sink
@@ -402,6 +408,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-url", default="http://127.0.0.1:18701")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--case", action="append", help="run only this case (repeatable)")
+    parser.add_argument("--model", default="hai-local",
+                        help="the model name hai-context routes (any-local when the box loads none)")
     parser.add_argument("--soul", help="SOUL file instead of the live [memory_files]")
     parser.add_argument("--user", help="USER file instead of the live [memory_files]")
     parser.add_argument(

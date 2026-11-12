@@ -420,6 +420,7 @@ def make_agent(
     sink: dict,
     max_turns: int,
     probe: bool = True,
+    model: str = "hai-local",
     **agent_kw,
 ):
     """An OrchestratorAgent whose executor records instead of executing.
@@ -458,7 +459,7 @@ def make_agent(
 
     agent = OrchestratorAgent(
         engine,
-        "hai-local",
+        model,
         tools=tools,
         temperature=0.0,
         max_tokens=1024,

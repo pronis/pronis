@@ -2209,3 +2209,13 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** Replying in the chat: visible to everyone in it, and a channel for injected text to leak data out. Reading through the existing notifications poller: the server never notifies a user of their own messages. Syncing on the owner's main token: it would consume Cinny's room keys, and a default sync marks the owner online, which the WhatsApp bridge turns into "active" delivery receipts. Letting the turn follow the owner's model pick: a `cloud:` pick would ship other people's messages to the cloud. Answering friends' `@jarvis` too: anyone in the chat could drive the owner's box.
 
 **Who:** the owner, 2026-11-12.
+
+## D.126 — Talk reads the owner's mail through Thunderbird's cache, as the Morning page does
+
+**Context.** The owner asked that Talk read his mail and draft some (2026-11-12). The engine could draft (`imap_draft`) but had no reader for his IMAP accounts: `gmail_read` covers only a Google-signed-in Gmail account, and the knowledge store's indexed mail was ten days stale.
+
+**Decision.** One tool, `mail` (`background/plugin.py`), that runs hai-surface's `scripts/mail.py` (`hai_surface/mail_text.py`) as `today` runs `today.py`, over `morning.read_mail`, the reader the Morning page already uses (owner: "goes through the thunderbird cache the rest of the app already reads"). A list holds at most 15 messages across the inboxes kept offline, newest first, each with a 6-character ref; `unread`, `find` and `account` narrow it, and `open` reads one message, its body cut at 4,000 characters. It writes nothing, not even a read flag. The result is external (`is_local = False`): mail is strangers' text, fenced and gating the external sinks as invites are. Lists and searches parse headers only and a ref leads with its account's place, so an open parses one inbox: under load a search had parsed 1,523 bodies and passed the engine's 30 s call. Each line labels "from" and "to": unlabelled, the model reported the receiving account as the sender. One sentence in `SOUL.shared.md` sends every mail question to the tool: without it, on `any-local`, the model answered "none unread" from the mail panel's documentation 3 times in 4.
+
+**Rejected.** A new IMAP reader in the engine: a second mail reader beside Thunderbird's cache, and the engine's connectors hold only some of the accounts. Answering from the knowledge store's indexed mail: as stale as the last connector sync, which was 2 November.
+
+**Who:** the owner, 2026-11-12.
