@@ -40,3 +40,6 @@ Each chunk is verified before the next. Chunks 2 and 3 share one contract: the f
 - Voice, pictures and documents on the Talk page: not in this first version.
 
 ## Progress
+- Chunk 1 done (2026-11-12): hai-surface 80328f2 (merge of e9e5a88), the `phone` principal and the `TALK` rule; hai-os 0fd47b9, install.sh and setup_state mint `tokens/phone`. Not live until the token exists and hai-surface and hai-context restart after it.
+- Chunk 2 built, not committed yet: hai-context `/talk` in `guests.py`, `surface_url`, `websockets` 17.4 in the lock, `tests/test_guest_talk.py` (8 tests; full suite 1044 passed). Still to check: the refusal under real uvicorn (TestClient only so far).
+- Chunk 3 built, not committed yet: EvolveJarvis `lib/talk.ts`, `pages/TalkPage.tsx`, sidebar and route behind `VITE_OWNER_TALK`, `android-owner.json` in the owner build; vitest 457 passed, tsc clean; the guest bundle has no Talk code, the owner bundle has it; the headless phone check against a fake socket drew the thread, streamed a reply and sent the chat frame.
