@@ -80,7 +80,7 @@ TOKEN_DIR="$HOME/.config/hai/tokens"
 # jarvis_turn.py): it writes no long-term memory (only `surface` is in
 # memory_write_principals) and cannot approve `code`, an always-ask tool only
 # `cockpit` approves.
-PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp jarvis"
+PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp jarvis phone"
 # The name after the colon in hai-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
 CLOUD_CRED_DIR="$HOME/.config/hai/credentials"
