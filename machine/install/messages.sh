@@ -13,6 +13,13 @@ messages_resolve() {
   if [ "${BRIDGES_SET:-0}" = 1 ]; then BRIDGES="$BRIDGES_FLAG"; else BRIDGES="$(cat "$BRIDGES_FILE" 2>/dev/null || true)"; fi
 }
 
+# @jarvis (hai-surface jarvis_watch.py) is on only where the owner wrote `enabled = true`
+# in jarvis.toml; a missing or unreadable file is off.
+jarvis_enabled() {
+  python3 -c 'import sys, tomllib; sys.exit(0 if tomllib.load(open(sys.argv[1], "rb")).get("enabled") is True else 1)' \
+    "$HOME/.config/hai/jarvis.toml" 2>/dev/null
+}
+
 # Only under *own*, after the server is up. One that fails is told, never fatal.
 bridges_install() {
   if [ "${BRIDGES_SET:-0}" = 1 ] && [ "$(cat "$BRIDGES_FILE" 2>/dev/null || true)" != "$BRIDGES" ]; then
@@ -50,6 +57,8 @@ messages_install() {
   run "$matrix init"
   run "systemctl --user enable --now hai-tuwunel.service"
   run "$matrix owner"
+  # The @jarvis reader syncs on a device of its own, so it never takes Cinny's room keys.
+  if jarvis_enabled; then run "$matrix watch-token"; fi
   # Not run(): exit 3 means the one root step is still the owner's, which is a
   # note and not a failure; anything else is told the same way, never fatal.
   if [ "$DRY" = 1 ]; then

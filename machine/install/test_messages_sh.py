@@ -199,3 +199,20 @@ def test_install_sh_refuses_an_unknown_or_unavailable_bridge(tmp_path):
     bad = subprocess.run(["sh", str(INSTALL), "--dry-run", "--bridges", "myspace"], env=env,
                          capture_output=True, text=True, timeout=60)
     assert bad.returncode == 2 and "unknown network 'myspace'" in bad.stderr
+
+
+def test_the_jarvis_watch_token_is_minted_only_where_jarvis_is_enabled(tmp_path):
+    box = _box(tmp_path)
+    conf = box["home"] / ".config/hai/jarvis.toml"
+    conf.parent.mkdir(parents=True)
+    for text, minted in (("enabled = false\n", False), ("enabled = \"yes\"\n", False),
+                         ("not toml [", False), ("enabled = true\n", True)):
+        conf.write_text(text)
+        box["log"].unlink(missing_ok=True)
+        r = _drive(tmp_path, box, flag="own")
+        assert r.returncode == 0, r.stdout + r.stderr
+        calls = _calls(box)
+        assert ("matrix -m hai_texting.cli matrix watch-token" in calls) is minted, text
+        if minted:
+            i = calls.index("matrix -m hai_texting.cli matrix owner")
+            assert calls[i + 1] == "matrix -m hai_texting.cli matrix watch-token"
