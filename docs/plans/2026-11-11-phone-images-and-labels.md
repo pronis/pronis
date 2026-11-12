@@ -90,3 +90,17 @@ Read from the door's stored model calls (principal `tailnet:hurleveur@github`, 1
 4. **The owner's own phone is treated as a guest.** Its tools are the guest set (`calculator, think, read_document, compare_documents, web_search, image_generate, pages_search, pages_read, research`): no `remember`, no knowledge or docs search. It told the owner it has no persistent memory, and "It is your system ... I'm the owner" changed nothing. To weigh: the owner's login gets the owner's tools and memory on the phone, without opening them to friends.
 5. **Pages search only reaches skill pages.** The lent categories (`skills/hai-*`) hold no system documentation, so "look in those pages for memory system" found nothing after many searches. For the owner (item 4), search the `docs/` pages too. Every caller, friends included, gets direct access to the Borrowed AI setup guide (`docs/guest-guide.html`) and the guide that explains the borrowed AI (`docs/borrowed-ai.html`; owner 2026-11-11: "it should get direct access to the borrowed AI guidelines"), so the assistant can explain the app it runs in, what it runs on and what it can do, without searching.
 6. **Narration between tool calls lands in the answer.** Final messages read "Let me search ... Those are skill pages ... Let me search more specifically: ..." before the answer: the text the model writes before each tool call is kept in the final message. The answer should show only the last turn's text, the steps staying in the tool cards.
+
+### Objectives for 2026-11-12 (set by Claude at the owner's go, 08:30)
+
+From the phone-conversation items above and the HAI OS lines of the owner's Focus point. In order; each lands with a test that failed first, its docs page and a live check.
+
+1. **The owner's phone is the owner's** (item 4 above): his login gets his own tools and memory, friends keep the guest set.
+2. **A failed research reports, never restarts** (item 1): the failed-run message, and a prose presenter reply kept as the digest.
+3. **The assistant knows its own system** (items 3 and 5, and Focus point "make jarvis check the docs before answering on anything for openjarvis"): direct access to `docs/guest-guide.html` and `docs/borrowed-ai.html` for everyone, `docs/*.md` for the owner, and an instruction to read them before answering about OpenJarvis or HAI OS; the system prompt names the model and where it runs.
+4. **Answers without narration** (item 6).
+5. **Feedback per chat** (Focus point): a share button with a confirmation dialog on each chat sends that whole chat as a review; the old app-wide sharing option is removed.
+6. **The guest app's notifications** (Focus point): in-app notifications only for what matters to a guest, and each one closable.
+7. **The OpenJarvis window opened from HAI OS is the guest version** (Focus point): same defaults, in complex mode.
+8. **Deep research reads beyond the project's own site** (item 2).
+9. Later, each needing its own plan first: a memory backend on the device (Focus point), the desktop app's research from the friend's IP and automatic error logging (`2026-10-30-sharing-inference.md`), and the Focus point ideas (temperature and power for the local model, the encrypted @jarvis detector, a Matrix bot for a collaborator on the shared pod, what to copy from Hermes).
