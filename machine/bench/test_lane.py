@@ -178,3 +178,25 @@ def test_with_no_ledger_answer_a_lane_cell_falls_back_to_its_estimate(repo, monk
     monkeypatch.delenv("HAI_TOKEN", raising=False)
     assert LaneCandidate(Lane(coder="sonnet")).run(repo, "g").cost_usd == 1.5
     assert "no ledger figure" in capsys.readouterr().err
+
+
+def test_a_lane_cell_keeps_every_attempts_verdict_and_a_failed_clean_up(repo, monkeypatch):
+    # The cell's sessions and result.json are deleted with it; split7's rejections and
+    # its 6-second clean-up failure could not be read back afterwards.
+    def orchestrate(goal, **_):
+        task = coder.TaskRecord("Verify tests", "any-local", "i", status="failed", attempts=[
+            coder.Attempt("any-local", False, True, "fail", "the agent did not finish (124): timed out", 0, 1800, ""),
+            coder.Attempt("any-local", True, True, "fail", "no change at all", 0, 940, ""),
+        ])
+        return coder.OrchestraResult(
+            tasks=[task], reason="task 1 (Verify tests) was rejected on every tier it tried",
+            cleanup={"step": {"tier": "sonnet", "ok": False, "exit_code": 1, "seconds": 6.1,
+                              "error": "API Error: overloaded"}, "kept": False, "check_ok": True},
+        )
+
+    monkeypatch.setattr(coder, "orchestrate", orchestrate)
+    out = LaneCandidate(Lane(coder="any-local"), spent=lambda: None).run(repo, "g").stdout
+    assert "task 1 attempt 1 [any-local] fail, 1800 s: the agent did not finish (124): timed out" in out
+    assert "task 1 attempt 2 [any-local] fail, 940 s: no change at all" in out
+    assert "clean-up [sonnet] failed (exit 1), 6 s: API Error: overloaded" in out
+    assert out.endswith("task 1 (Verify tests) was rejected on every tier it tried")

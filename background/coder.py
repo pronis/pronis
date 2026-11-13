@@ -1671,6 +1671,8 @@ def step_dict(step: StepResult) -> dict:
         "session": str(step.session_path) if step.session_path else None,
         "handover": step.handover[:1000],
         "trigger": step.trigger,
+        # A failed run's handover is often empty; its own output is the only why.
+        **({} if step.ok else {"error": step.text[-500:]}),
     }
 
 
