@@ -97,13 +97,14 @@ When an agent waits on an approval, the phone shows the same card as the cockpit
 
 When a new approval appears while the app is in the background, the phone shows one notification, "Approval waiting", with the tool and the agent that asked. This works from any page of the app, but only while the app is still running in the background: Android suspends a backgrounded app after a while, and from then on the app cannot notify.
 
-For that case there is a mail fallback, off unless you turn it on. When an approval has waited a minute and the desk is idle (no keyboard, mouse or Moonlight input for a minute, by the compositor's own clock), the surface runs a command you choose, once per approval. It passes a subject and a short body naming the tool and the agent, never the call's arguments. Set it in `~/.config/hai/away.toml`:
+For that case there is a mail fallback, off unless you turn it on. When an approval has waited a minute and you are away from the desk (no keyboard, mouse or Moonlight input for ten minutes, by the compositor's own clock), the surface runs a command you choose, once per approval. It passes a subject and a short body naming the tool and the agent, never the call's arguments. Set it in `~/.config/hai/away.toml`:
 
 ```toml
 approval_command = ["/path/to/your/mail-script.sh"]
+away_after_s = 600   # optional: how long without input counts as away
 ```
 
-The file is read every ten seconds, so a change takes effect without a restart. Which approvals were already sent is kept in `~/.local/state/hai/away-mailed.json`, so a restart of the surface does not send one twice. The same idle verdict is written to `$XDG_RUNTIME_DIR/hai/desk.json` every ten seconds, so other tools on the box can use the same clock: a Claude Code notify hook, for example, can mail a question while the desk is idle.
+The file is read every ten seconds, so a change takes effect without a restart. Which approvals were already sent is kept in `~/.local/state/hai/away-mailed.json`, so a restart of the surface does not send one twice. Ten minutes, not one, because someone reading the cockpit or a page can go minutes without touching anything. The same away verdict is written to `$XDG_RUNTIME_DIR/hai/desk.json` every ten seconds, so other tools on the box can use the same clock: a Claude Code notify hook, for example, can mail a question while the desk is idle.
 
 ## Where talks are kept
 
