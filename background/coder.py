@@ -2074,6 +2074,9 @@ Rules for the plan:
 - An instruction is self-contained: name the files and functions to change, the exact
   behaviour and output formats (quote the goal's formats, never paraphrase them), and
   the tests to add.
+- Every task changes files. Never plan a task that only runs or checks tests: each
+  task's change is tested and judged as it lands, so a task that changes nothing is
+  rejected. Put the tests a change needs in the same task as the change.
 - Do not plan a clean-up or review task; one runs after all of yours.
 - Give every task a `class`: a short kebab-case label for the kind of work
   (`cockpit-ui`, `python-cli`, `test-fix`), reused across tasks of the same kind.

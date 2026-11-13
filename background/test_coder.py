@@ -2072,3 +2072,20 @@ def test_the_tests_flag_overrides_the_catalogue_for_one_goal(tmp_path: Path, cap
     code = coder.main(["--goal", "g", "--cwd", str(root), "--tests", "after"])
     assert code == 2
     assert "this run has none" in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_the_planner_is_told_a_task_that_only_verifies_is_rejected(tmp_path: Path) -> None:
+    # The Tiiny's Qwen planned "Verify tests pass" as its own task; with no change to judge,
+    # every attempt was rejected and the run lost 45 minutes after the fix had landed (split7).
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    planner = dict(zip((role for role, _ in runner.calls), runner.prompts))["plan"]
+    assert "Every task changes files" in planner
+    assert "only runs or checks tests" in planner
