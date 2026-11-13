@@ -131,7 +131,6 @@ def test_tab_messages_reads_every_tab_or_the_named_one(monkeypatch) -> None:
     asked = []
     monkeypatch.setattr(plugin, "_records", lambda *args: asked.append(args) or TABS)
     tool = plugin.TabMessagesTool()
-    assert set(tool.spec.parameters["properties"]) == {"tab"}
     assert not tool.spec.parameters.get("required") and not tool.spec.requires_confirmation
     text = tool.execute().content
     assert asked == [("--replies", "")]
@@ -144,6 +143,65 @@ def test_tab_messages_reads_every_tab_or_the_named_one(monkeypatch) -> None:
     ]
     tool.execute(tab=" hai-omp-4 ")
     assert asked[-1] == ("--replies", "hai-omp-4")
+
+
+def _clock(monkeypatch, polls: list) -> list:
+    """A fake clock: each sleep advances it, so a wait runs without waiting."""
+    now = [0.0]
+    monkeypatch.setattr(plugin.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(plugin, "_sleep", lambda s: (polls.append(s), now.__setitem__(0, now[0] + s)))
+    return now
+
+
+def test_wait_holds_until_the_named_tab_is_done(monkeypatch) -> None:
+    # Owner, 2026-11-13: the tab's answer, once Claude Code is done, as an option.
+    states = iter(["working", "working", "done"])
+    asked = []
+
+    def records(*args):
+        asked.append(args)
+        return [{**TABS[0], "state": next(states) if args == ("--tabs",) else "done"}]
+
+    monkeypatch.setattr(plugin, "_records", records)
+    polls: list = []
+    _clock(monkeypatch, polls)
+    tool = plugin.TabMessagesTool()
+    assert set(tool.spec.parameters["properties"]) == {"tab", "wait"}
+    assert tool.spec.timeout_seconds > plugin.TAB_WAIT_S
+    text = tool.execute(tab="hai-claude-3", wait=True).content
+    assert polls == [plugin.TAB_POLL_S, plugin.TAB_POLL_S]
+    # The cheap row is polled; the transcripts are read once, at the end.
+    assert asked == [("--tabs",)] * 3 + [("--replies", "hai-claude-3")]
+    assert "done" in text and "Found 3 TODOs." in text and "may not be" not in text
+
+
+def test_wait_gives_up_at_the_cap_and_says_so(monkeypatch) -> None:
+    monkeypatch.setattr(plugin, "_records", lambda *a: [{**TABS[0], "state": "working"}])
+    polls: list = []
+    _clock(monkeypatch, polls)
+    text = plugin.TabMessagesTool().execute(tab="hai-claude-3", wait=True).content
+    assert sum(polls) == plugin.TAB_WAIT_S
+    assert text.startswith(f"Tab hai-claude-3 is still working after {plugin.TAB_WAIT_S // 60} minutes")
+    assert "may not be its final answer" in text
+
+
+def test_wait_returns_at_once_for_a_tab_waiting_on_the_owner_or_with_no_tab_named(monkeypatch) -> None:
+    asked = []
+    monkeypatch.setattr(plugin, "_records", lambda *a: asked.append(a) or [{**TABS[0], "state": "waiting"}])
+    polls: list = []
+    _clock(monkeypatch, polls)
+    plugin.TabMessagesTool().execute(tab="hai-claude-3", wait=True)
+    plugin.TabMessagesTool().execute(wait=True)  # every tab: never held
+    assert polls == [] and ("--replies", "") in asked
+
+
+def test_a_stopped_turn_ends_the_wait(monkeypatch) -> None:
+    monkeypatch.setattr(plugin, "_records", lambda *a: [{**TABS[0], "state": "working"}])
+    polls: list = []
+    _clock(monkeypatch, polls)
+    monkeypatch.setattr(plugin.turn_stop, "stopped", lambda: len(polls) >= 2)
+    plugin.TabMessagesTool().execute(tab="hai-claude-3", wait=True)
+    assert len(polls) == 2
 
 
 def test_tab_messages_says_when_a_working_tab_may_not_be_done() -> None:
@@ -509,6 +567,7 @@ def test_a_launcher_run_opens_a_tab_in_a_plain_directory_and_names_it(tmp_path: 
     assert "terminal panel" in result.content
     # 2026-11-13: a tab's answer never comes back on its own; the model must know where to read it.
     assert "do not come back" in result.content and "tab_messages" in result.content
+    assert "wait" in result.content
     assert not plugin._running.locked(), "a tab is not a lane run"
 
 

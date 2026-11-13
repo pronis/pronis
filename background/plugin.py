@@ -330,6 +330,11 @@ class SystemStatusTool(BaseTool):
 
 #: A tab's last message past this is cut: the local model reads every tab's at once.
 TAB_TEXT_CAP = 1500
+#: The longest `wait` holds a call for a working tab. Under git_sync's 15 minutes
+#: (`JARVIS_TURN_MAX`), past which a restart may cut off the @jarvis turn waiting here.
+TAB_WAIT_S = 600
+TAB_POLL_S = 10
+_sleep = time.sleep
 
 
 def _tab_line(tab: dict[str, Any]) -> str:
@@ -368,20 +373,37 @@ class TabMessagesTool(BaseTool):
                 "The last message the agent in each open cockpit tab (Claude Code, omp) wrote,"
                 " with the tab's name, state, folder and task. A tab started with `code` never"
                 " sends its answer back by itself: call this to read it. Read only. Call it with"
-                " no arguments for every tab, or with `tab` for one."
+                " no arguments for every tab, or with `tab` for one. With `tab` and `wait` set to"
+                f" true, the answer comes once that tab has finished working, at most {TAB_WAIT_S // 60}"
+                " minutes later: use it when the owner wants the tab's result, not its progress."
             ),
-            parameters={"type": "object", "properties": {"tab": {
-                "type": "string",
-                "description": "Optional: one tab's name, like hai-claude-3, as `code` or this tool gave it."}}},
+            parameters={"type": "object", "properties": {
+                "tab": {"type": "string",
+                        "description": "Optional: one tab's name, like hai-claude-3, as `code` or this tool gave it."},
+                "wait": {"type": "boolean",
+                         "description": "Optional, with `tab` only: true holds the answer until that tab is done."},
+            }},
             category="system",
+            timeout_seconds=TAB_WAIT_S + 60,
         )
 
     def execute(self, **params: Any) -> ToolResult:
         name = str(params.get("tab") or "").strip()
+        wait = name and params.get("wait") is True
+        deadline = time.monotonic() + TAB_WAIT_S
         try:
+            # Polled on the tab row alone (0.7 s), the reply read once at the end: reading
+            # every transcript took 3 s of CPU a poll.
+            while wait and time.monotonic() < deadline and not turn_stop.stopped() and any(
+                    t.get("name") == name and t.get("state") == "working" for t in _records("--tabs")):
+                _sleep(TAB_POLL_S)
             tabs = _records("--replies", name)
         except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
             return _fail(self.tool_id, f"the tabs could not be read: {exc}")
+        if wait and tabs and tabs[0]["state"] == "working" and time.monotonic() >= deadline:
+            return ToolResult(tool_name=self.tool_id, success=True, content=(
+                f"Tab {name} is still working after {TAB_WAIT_S // 60} minutes; this is not its"
+                f" finished answer. {_tab_line(tabs[0])}"))
         if not tabs:
             text = (f"No tab named {name} is open. Call tab_messages with no arguments for the open tabs."
                     if name else "No agent tab is open.")
@@ -784,7 +806,8 @@ class CodeTool(BaseTool):
                 f"Opened the tab {reply['spawned']} ({reply.get('title') or launcher}) in {cwd}; its agent is working"
                 " on the task now. The owner can watch it and talk to it in the cockpit's terminal panel."
                 " Its answers do not come back here by themselves: to read what it said, call"
-                f" tab_messages with tab set to {reply['spawned']}."
+                f" tab_messages with tab set to {reply['spawned']}, and wait set to true to get"
+                " its answer once it has finished."
             ),
             success=True,
         )
