@@ -63,7 +63,9 @@ from __future__ import annotations
 import argparse
 import contextlib
 import dataclasses
+import functools
 import json
+import mmap
 import os
 import re
 import shlex
@@ -208,10 +210,10 @@ INSTALLED_PLUGINS = Path.home() / ".claude" / "plugins" / "installed_plugins.jso
 #: `hai-memory seed` reads too; read when called. `claude_settings` ignores it: the headless
 #: child runs on the default ~/.claude config, so its plugin-disable list stays `INSTALLED_PLUGINS`.
 CLAUDE_CONFIG_DIR_ENV = "HAI_CLAUDE_CONFIG_DIR"
-#: Plugins Claude Code ships itself, which `installed_plugins.json` never lists
-#: (2.1.283 loads these two into every run; plugin-authoring was first seen 2026-10-12).
-#: A new one still fails the run by name in `read_stream`; add it here once seen.
-BUILTIN_PLUGINS = ("agents-md@builtin", "telemetry@builtin", "cc-plugin-plugin-authoring@builtin")
+#: A plugin Claude Code ships itself, which `installed_plugins.json` never lists: its
+#: binary names each one, and a release adds them (`cc-plugin-privacy`, 2.1.323), so the
+#: list is read from the binary a run starts, never kept here.
+BUILTIN_PLUGIN = re.compile(rb"cc-plugin-[a-z][a-z-]*[a-z]")
 #: A whitelist, never a blacklist: a tool Claude Code adds next release is not handed
 #: to an unattended run by default. `Skill`, `Task` and the web tools stay out.
 EXECUTOR_TOOLS = "Read,Edit,Write,Bash,Grep,Glob"
@@ -1090,7 +1092,24 @@ def _reopened_paths(cwd: Path) -> list[str]:
     return list(dict.fromkeys(str(p) for p in paths))
 
 
-def claude_settings(cwd: Path, plugins_file: Path | None = None, *, web: bool = False) -> dict:
+@functools.lru_cache(maxsize=4)
+def builtin_plugins(binary: str) -> tuple[str, ...]:
+    """The `@builtin` plugin ids a `claude` binary can load, read from the binary itself.
+
+    shortcut: assumes Claude Code keeps naming builtins `cc-plugin-<name>`; a builtin named
+    otherwise still fails its run by name in `read_stream`."""
+    try:
+        # Mapped, not read: the binary is some 360 MB.
+        with open(binary, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            names = set(BUILTIN_PLUGIN.findall(data))
+    except (OSError, ValueError):
+        return ()
+    return tuple(sorted(f"{name.decode()}@builtin" for name in names))
+
+
+def claude_settings(
+    cwd: Path, plugins_file: Path | None = None, *, web: bool = False, binary: str | None = None
+) -> dict:
     """The settings a `claude` tier runs under: the owner's configuration switched off.
 
     Hooks, plugins, auto-memory and the owner's global instructions all load into a
@@ -1105,7 +1124,7 @@ def claude_settings(cwd: Path, plugins_file: Path | None = None, *, web: bool = 
     home_claude = Path.home() / ".claude"
     return {
         "disableAllHooks": True,
-        "enabledPlugins": {name: False for name in (*installed, *BUILTIN_PLUGINS)},
+        "enabledPlugins": {name: False for name in (*installed, *(builtin_plugins(binary) if binary else ()))},
         "claudeMdExcludes": [str(home_claude / "CLAUDE.md"), str(home_claude / "rules" / "**")],
         "autoMemoryEnabled": False,
         # The sandbox holds Bash only; Read, Grep and Glob answer to this instead.
@@ -1147,8 +1166,9 @@ def claude_argv(
     as a flag and none shows up in `ps`. `tools` replaces the tool list outright ("" is
     none at all): `read_only` still leaves Read, Grep and Glob, which a reviewer of
     untrusted text does not need."""
+    binary = _claude_binary()
     return [
-        _claude_binary(),
+        binary,
         "-p",
         "--model",
         tier.model,
@@ -1156,7 +1176,7 @@ def claude_argv(
         "stream-json",
         "--verbose",
         "--settings",
-        json.dumps(claude_settings(cwd, web=web)),
+        json.dumps(claude_settings(cwd, web=web, binary=binary)),
         # The owner's user settings carry an `env` block that Claude Code injects into
         # the child whatever this process strips: it handed a probe run
         # CONTEXT7_API_KEY (2026-09-15). Plugins still load without user settings,
