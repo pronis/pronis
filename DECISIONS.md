@@ -2273,3 +2273,29 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** Adding `today` to `ALWAYS_ASK` (a card on every agenda question from the owner himself). A new calendar tool with a wider date range (the owner judged `today` enough). Leaving friends the calendar with a card, until the gate can tell a friend's call apart (not built; offered to the owner).
 
 **Who:** the owner, 2026-11-13; dropping `today` from the trusted set rather than a card was Claude's choice, pending his word.
+
+## D.131 — A trusted @jarvis caller may read the owner's calendar, each time after his approval
+
+**Decision.** `today` is back in hai-surface's `TRUSTED_TOOLS`, and a trusted caller's read of it parks an approval card for the owner every time. The engine names who a managed-agent run answers (EvolveJarvis `talk_scope.begin_agent`, set on every run from the record's `config.private` and `config.asker`, both on the SSE path and the tick path). While a private agent runs, the tool executor sends any tool whose output is secret (`output_taint` SECRET: `today`, `vault_read`) to the gate even though it does not require confirmation, and the gate raises every such row as `secret` and `private`: neither the trust dial's bar nor a remembered "always" answers it, only `security.always_ask_approvers` (the cockpit, and the phone through hai-surface) may approve it, its permission key carries `#private` so an answer about a friend's call is never remembered as one about the owner's, and a typed "yes" on a channel never answers it (`answer_from_channel`). The card's `agent` reads "@jarvis for <chat> (<network>)", from the label hai-surface puts in the agent's config. hai-surface saves `private` in the talk and refuses a turn whose agent's `private` mark no longer matches (`jarvis_turn.check_agent`), since any token holder can edit a managed agent.
+
+**Why.** The owner asked (2026-11-13): "make my friends able to ask for stuff like my calendar but have it need an approval from me". D.130 had removed `today` from friends because a flag alone could not raise a card: with the owner's dial at `write`, the bar approves a `today` call (class `write` by default) that `requires_confirmation` puts to the gate, and `ALWAYS_ASK` would also ask the owner in his own talks.
+
+**Tradeoff.** The card names the chat, which the friend controls (a group's title), so it is a label, not proof of who typed. A friend's turn waits up to the gate's timeout (600 s) for the owner, and the reply goes into their chat only after it. The rule covers the `@jarvis` managed agents; the engine's own channel bridge marks only strangers private and was left as it is. An approved read is one call: the next request asks again.
+
+**Rejected.** `today` in `ALWAYS_ASK` (cards on every agenda question of the owner's own). A wrapper tool for private agents that sets `requires_confirmation` (the bar would still answer it). Marking the friend's row secret through the taint prompt (a taint ask on a covered tool still meets the bar).
+
+**Who:** the owner, 2026-11-13; mechanism by Claude.
+
+## D.132 — The dream harvest drops a finding that is already written down
+
+**Date:** 2026-11-13 · **Files:** `background/dream_ports.py` (`Known`, `known_files`, `embed`, `harvest(covered=)`), `background/dream_tick.py` (`main`), `background/prune_staged.py`, `docs/dreaming.md`
+
+**What.** By 2026-11-12 the harvest (D.60) had staged 1,586 candidate pages in 41 files and none had been promoted; reading them, many restated a CLAUDE.md rule or a memory note that a session had already written. Each finding is now compared with every paragraph of the owner's CLAUDE.md files and rules, Claude Code's memory notes, the memoryfield pages and the candidates already staged, by cosine with the box's embedding server (nomic-embed-text-v1.5, the memoryfield's own embedder). One at 0.75 or above is dropped; one kept joins the set, so its repeat later in the run is dropped too. Paragraph vectors are cached by hash in `dream-known.sqlite3` beside the review directory, so a tick embeds only what changed. `[operator.harvest] covered_score` sets the bar; 0 turns the check off.
+
+**Measured.** 200 random staged candidates against 3,898 paragraphs: 100 scored 0.75 or more; of 28 of those read beside their nearest paragraph, about 25 stated the same fact (the secret-copy rule, the pathspec commit rule, the Tiiny PTY note) and the rest were only near it; 0.70-0.75 held mostly new facts. Plain word overlap could not separate them: at a threshold precise enough to trust it caught 25 of 1,586 and missed paraphrases of the same rule. Embedding the 3,898 paragraphs took 947 s on the laptop's CPU embedder, once; a finding costs one call after that.
+
+**Rejected.** Switching the harvest off: the owner chose to keep it and drop what is covered. Handing the local model the rules in its prompt: they run to tens of thousands of characters on top of a 20,000-character piece. Dropping the "rule the owner stated" kind from the prompt: a rule stated but never written down would then be lost, and the check removes the written ones anyway. Going through hai-context: it has no embeddings route, and the memoryfield already calls this server directly.
+
+**Tradeoff.** The check judges meaning, so a finding that sharpens a written rule with a new number can be dropped as the same fact. A dead embedding server stops the harvest at that session (the watermark holds), as a dead model does, rather than staging unfiltered candidates. The threshold belongs to the embedder; a different model needs it measured again.
+
+**Who:** the owner, 2026-11-13: "definitely drop those covered already"; mechanism and threshold by Claude.
