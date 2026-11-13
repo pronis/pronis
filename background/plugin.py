@@ -328,6 +328,69 @@ class SystemStatusTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
+#: A tab's last message past this is cut: the local model reads every tab's at once.
+TAB_TEXT_CAP = 1500
+
+
+def _tab_line(tab: dict[str, Any]) -> str:
+    """One tab and what its agent said last, every field labelled, a missing one said."""
+    from machine.system import status  # its glyph strip for Claude Code's pane title
+
+    state = tab.get("state") or "no state"
+    task = status._task(tab) or "none shown"
+    head = f"Tab {tab['name']} ({tab.get('title') or 'a tab'}, {state}, in {tab.get('cwd') or '?'}), task: {task}."
+    reply = tab.get("reply")
+    if not reply:
+        return f"{head} It has not written a message yet."
+    text = " ".join(str(reply.get("text") or "").split())
+    if len(text) > TAB_TEXT_CAP:
+        text = text[:TAB_TEXT_CAP] + " [cut]"
+    note = " It is still working, so this may not be its final answer." if state == "working" else ""
+    return f"{head}{note} Its last message, at {reply.get('at') or 'an unknown time'}: {text}"
+
+
+@ToolRegistry.register("tab_messages")
+class TabMessagesTool(BaseTool):
+    """What each open cockpit tab's agent said last (owner, 2026-11-13).
+
+    A tab started by `code` never reports back into the talk or chat that started it; this
+    reads its answer on demand from its transcript, through hai-surface, which knows the tabs.
+    Read only, and owner only: `jarvis_live.TRUSTED_TOOLS` never lists it.
+    """
+
+    tool_id = "tab_messages"
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="tab_messages",
+            description=(
+                "The last message the agent in each open cockpit tab (Claude Code, omp) wrote,"
+                " with the tab's name, state, folder and task. A tab started with `code` never"
+                " sends its answer back by itself: call this to read it. Read only. Call it with"
+                " no arguments for every tab, or with `tab` for one."
+            ),
+            parameters={"type": "object", "properties": {"tab": {
+                "type": "string",
+                "description": "Optional: one tab's name, like hai-claude-3, as `code` or this tool gave it."}}},
+            category="system",
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        name = str(params.get("tab") or "").strip()
+        try:
+            tabs = _records("--replies", name)
+        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+            return _fail(self.tool_id, f"the tabs could not be read: {exc}")
+        if not tabs:
+            text = (f"No tab named {name} is open. Call tab_messages with no arguments for the open tabs."
+                    if name else "No agent tab is open.")
+        else:
+            count = f"{len(tabs)} agent tab{'s are' if len(tabs) != 1 else ' is'} open."
+            text = "\n".join(([] if name else [count]) + [_tab_line(t) for t in tabs])
+        return ToolResult(tool_name=self.tool_id, content=text, success=True)
+
+
 @ToolRegistry.register("recent_commits")
 class RecentCommitsTool(BaseTool):
     """What changed lately across hai-os, its sidecars and the engine (`machine/system/commits.py`).
@@ -472,11 +535,11 @@ def launchers() -> list[dict[str, str]]:
     return found
 
 
-def _records(flag: str) -> list:
-    """The JSON list hai-surface's terminal records print for `flag`; raises when it cannot."""
+def _records(*args: str) -> list:
+    """The JSON list hai-surface's terminal records print for `args`; raises when it cannot."""
     python = SURFACE / ".venv" / "bin" / "python"
     done = subprocess.run(
-        [str(python), "-m", "hai_surface.terminals.records", flag], capture_output=True,
+        [str(python), "-m", "hai_surface.terminals.records", *args], capture_output=True,
         text=True, timeout=LAUNCHERS_TIMEOUT_S, env=_surface_env(), cwd=str(SURFACE), check=False,
     )
     listing = json.loads(done.stdout)
@@ -720,6 +783,8 @@ class CodeTool(BaseTool):
             content=(
                 f"Opened the tab {reply['spawned']} ({reply.get('title') or launcher}) in {cwd}; its agent is working"
                 " on the task now. The owner can watch it and talk to it in the cockpit's terminal panel."
+                " Its answers do not come back here by themselves: to read what it said, call"
+                f" tab_messages with tab set to {reply['spawned']}."
             ),
             success=True,
         )
@@ -965,4 +1030,4 @@ def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["CodeTool", "DocsTool", "LearnTool", "NotifyTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
+__all__ = ["CodeTool", "DocsTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]

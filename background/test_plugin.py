@@ -116,6 +116,58 @@ def test_a_status_that_could_not_be_read_is_reported_as_a_failure(monkeypatch) -
     assert not result.success and "could not be read" in result.content
 
 
+# --- tab_messages -----------------------------------------------------------
+
+TABS = [
+    {"name": "hai-claude-3", "title": "Claude Code", "task": "\u2733 List the TODOs", "state": "done",
+     "cwd": "/home/someone/code", "reply": {"agent": "claude-code", "text": "Found 3 TODOs.",
+                                            "at": "2026-11-13T09:00:00Z"}},
+    {"name": "hai-omp-4", "title": "omp (local)", "task": "", "state": "working",
+     "cwd": "/home/someone/code", "reply": None},
+]
+
+
+def test_tab_messages_reads_every_tab_or_the_named_one(monkeypatch) -> None:
+    asked = []
+    monkeypatch.setattr(plugin, "_records", lambda *args: asked.append(args) or TABS)
+    tool = plugin.TabMessagesTool()
+    assert set(tool.spec.parameters["properties"]) == {"tab"}
+    assert not tool.spec.parameters.get("required") and not tool.spec.requires_confirmation
+    text = tool.execute().content
+    assert asked == [("--replies", "")]
+    assert text.splitlines() == [
+        "2 agent tabs are open.",
+        "Tab hai-claude-3 (Claude Code, done, in /home/someone/code), task: List the TODOs."
+        " Its last message, at 2026-11-13T09:00:00Z: Found 3 TODOs.",
+        "Tab hai-omp-4 (omp (local), working, in /home/someone/code), task: none shown."
+        " It has not written a message yet.",
+    ]
+    tool.execute(tab=" hai-omp-4 ")
+    assert asked[-1] == ("--replies", "hai-omp-4")
+
+
+def test_tab_messages_says_when_a_working_tab_may_not_be_done() -> None:
+    working = {**TABS[0], "state": "working"}
+    line = plugin._tab_line(working)
+    assert "still working, so this may not be its final answer" in line
+
+
+def test_tab_messages_states_no_tab_outright(monkeypatch) -> None:
+    monkeypatch.setattr(plugin, "_records", lambda *args: [])
+    assert plugin.TabMessagesTool().execute().content == "No agent tab is open."
+    named = plugin.TabMessagesTool().execute(tab="hai-claude-9").content
+    assert named.startswith("No tab named hai-claude-9 is open.")
+    monkeypatch.setattr(plugin, "_records", lambda *args: (_ for _ in ()).throw(ValueError("exit 1")))
+    failed = plugin.TabMessagesTool().execute()
+    assert not failed.success and "could not be read" in failed.content
+
+
+def test_a_long_message_is_cut_and_says_so() -> None:
+    long = {**TABS[0], "reply": {**TABS[0]["reply"], "text": "x" * 5000}}
+    line = plugin._tab_line(long)
+    assert line.endswith("[cut]") and len(line) < plugin.TAB_TEXT_CAP + 300
+
+
 # --- today ------------------------------------------------------------------
 
 
@@ -455,6 +507,8 @@ def test_a_launcher_run_opens_a_tab_in_a_plain_directory_and_names_it(tmp_path: 
     assert sent.calls == [("omp-hai", str(tmp_path), "fix the bug")]
     assert "hai-omp-hai-3" in result.content and "omp (local)" in result.content
     assert "terminal panel" in result.content
+    # 2026-11-13: a tab's answer never comes back on its own; the model must know where to read it.
+    assert "do not come back" in result.content and "tab_messages" in result.content
     assert not plugin._running.locked(), "a tab is not a lane run"
 
 

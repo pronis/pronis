@@ -56,7 +56,7 @@ PROXY = "http://127.0.0.1:18701"
 SEARXNG_URL = "http://127.0.0.1:18711"
 ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",'
-    ' "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "today", "mail", "imap_draft",'
+    ' "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "tab_messages", "today", "mail", "imap_draft",'
     ' "document_write"]'
 )
 PLUGIN_MODULES = (
