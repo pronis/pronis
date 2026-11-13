@@ -40,6 +40,7 @@ Each chunk is verified before the next. Chunks 2 and 3 share one contract: the f
 - Voice, pictures and documents on the Talk page: not in this first version.
 
 ## Progress
+
 - Chunk 1 done (2026-11-12): hai-surface 80328f2 (merge of e9e5a88), the `phone` principal and the `TALK` rule; hai-os 0fd47b9, install.sh and setup_state mint `tokens/phone`. Not live until the token exists and hai-surface and hai-context restart after it.
 - Chunk 2 done (2026-11-12): hai-context b5147a2, `/talk` in `guests.py`. Under real uvicorn (`scripts/check_talk_door.py`) no login, a guest and a foreign origin get HTTP 403, the owner gets the snapshot, and an approval frame never reaches hai-surface. hai-os 3b5a025 records the socket in `machine/contracts`. git_sync restarted hai-context at 15:45 with it.
 - Chunk 3 done (2026-11-12): EvolveJarvis 1c7b172c, plus a fix found in review: a chat carries the last 40 lines, as the cockpit does (sent whole, a long thread would pass the door's 256 KiB cap and close the socket). The drawer asks for a fresh talk list each time it opens.
