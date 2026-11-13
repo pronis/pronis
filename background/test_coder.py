@@ -1792,3 +1792,116 @@ def test_a_planner_run_that_failed_is_reported_as_such_and_not_asked_again(tmp_p
     assert not result.tasks and not result.ok
     assert result.reason.startswith("the planner run failed: ")
     assert "502 upstream http://127.0.0.1:18703 unreachable" in result.reason
+
+
+def omp_planner_session(*, read: str | None) -> list[dict]:
+    """An omp planner's session the way the Tiiny's Qwen left one: a grep that failed on
+    empty arguments, then (when `read` is given) a read that came back, then its drift."""
+    rows: list[dict] = [{"type": "session", "version": 3, "id": "p1"}]
+
+    def call(i: str, name: str, args: dict, got: str, error: bool) -> None:
+        rows.append({"type": "message", "message": {"role": "assistant", "content": [
+            {"type": "toolCall", "id": i, "name": name, "arguments": args}]}})
+        rows.append({"type": "message", "message": {"role": "toolResult", "toolCallId": i, "toolName": name,
+                                                    "content": [{"type": "text", "text": got}], "isError": error}})
+
+    call("c1", "grep", {}, "pattern is required", True)
+    if read is not None:
+        call("c2", "read", {"path": "src/server.py"}, read, False)
+    rows.append({"type": "message", "message": {"role": "assistant", "content": [
+        {"type": "text", "text": "Since `read` is the only tool, I need to use bash to write."}]}})
+    return rows
+
+
+def omp_planner_lane(tmp_path: Path, monkeypatch, *, read: str | None, answer):
+    """An omp planner that reads and then runs out its time without a plan (exit 1), claude
+    for everything after it, and `answer(prompt)` as the tool-less writer's reply."""
+    plan = {"tasks": [{"title": "swap", "tier": "haiku", "instruction": "swap lines 284 and 285"}]}
+    claude = fake_claude(plan, act=lambda model, prompt, cwd: (cwd / "done.txt").write_text("x") and "done")
+    planned: list[list[str]] = []
+    asked: list[tuple[str, str]] = []
+
+    def runner(argv, **kwargs):
+        if "--session-dir" not in argv:
+            return claude(argv, **kwargs)
+        planned.append(list(argv))
+        session_dir = host_side(argv, argv[argv.index("--session-dir") + 1])
+        session_dir.mkdir(parents=True, exist_ok=True)
+        (session_dir / f"plan-{len(planned)}.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in omp_planner_session(read=read)), encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    def ask(prompt, *, model, timeout):
+        asked.append((model, prompt))
+        return answer(json.dumps(plan))
+
+    monkeypatch.setattr(coder, "ask_model", ask)
+    tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/any-local", "x")}
+    lane = dataclasses.replace(catalogue(), tiers=tiers, planner="omp-x")
+    result = coder.orchestrate("swap them", cwd=repo(tmp_path), session_dir=tmp_path / "s", catalogue=lane,
+                               runner=runner)
+    return result, planned, asked
+
+
+FOUND = "284: skip_note = refuse()\n285: focus(window)"
+
+
+def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_its_reading(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # The Tiiny's Qwen read 32-40 files, set out to make the edit itself, and hit the planner's
+    # 15-minute limit with no plan, though it had found the fix (2026-11-12).
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
+    assert len(planned) == 1 and len(asked) == 1
+    model, prompt = asked[0]
+    # The same model, through hai-context with no tool loop, shown what it read and said.
+    assert model == "any-local"
+    assert prompt.startswith("You are the planner")
+    assert f'read {{"path": "src/server.py"}}:\n{FOUND}' in prompt
+    assert "grep {} failed:\npattern is required" in prompt
+    assert "I need to use bash to write" in prompt
+    assert [t.title for t in result.tasks] == ["swap"]
+    assert result.ok, result.as_dict()
+    assert [p.get("role") for p in result.planning] == [None, "plan-from-notes"]
+
+
+def test_an_omp_planner_that_read_nothing_still_ends_the_lane_at_once(tmp_path: Path, monkeypatch) -> None:
+    # Only failed calls: the box was unreachable, and there is no reading to plan from.
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=None, answer=lambda plan: plan)
+    assert len(planned) == 1 and asked == []
+    assert not result.tasks and result.reason.startswith("the planner run failed: ")
+
+
+def test_a_plan_the_writer_cannot_reach_its_model_for_ends_the_lane_with_why(tmp_path: Path, monkeypatch) -> None:
+    def unreachable(plan):
+        raise RuntimeError("502 no local model answers")
+
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=unreachable)
+    assert len(planned) == 1 and len(asked) == 1
+    assert not result.tasks
+    assert result.reason == (
+        "the plan could not be written from the planner's reading: "
+        "the model could not be asked: 502 no local model answers"
+    )
+
+
+def test_the_planner_step_budget_reaches_only_an_omp_planner(tmp_path: Path, monkeypatch) -> None:
+    seen: list[tuple[str, object]] = []
+    real = coder.run_tier
+
+    def spy(tier, prompt, **kw):
+        seen.append((tier.name, kw.get("monitor")))
+        return real(tier, prompt, **kw)
+
+    monkeypatch.setattr(coder, "run_tier", spy)
+    omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
+    limits = coder.MonitorLimits()
+    # The planner counted; the tool-less writer after it and the judge have nothing to count.
+    assert [m for name, m in seen if name == "omp-x"] == [
+        dataclasses.replace(limits, step_budget=limits.planner_step_budget), None]
+    assert ("haiku", None) in seen
+    seen.clear()
+    (tmp_path / "c").mkdir()
+    coder.orchestrate("g", cwd=repo(tmp_path / "c"), session_dir=tmp_path / "c" / "s", catalogue=catalogue(),
+                      runner=fake_claude({"tasks": []}, act=lambda *a: ""))
+    assert ("opus", None) in seen

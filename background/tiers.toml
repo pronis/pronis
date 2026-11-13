@@ -74,6 +74,10 @@ consecutive_failures = 5
 step_budget = 150
 # the same tool with the same arguments twice in a row stops the agent
 repeated_call = true
+# an omp planner (a local or open model) stops past this many tool calls, and one call with
+# no tools writes the plan from what it read; the Tiiny's Qwen read 32-40 files and never
+# wrote one (2026-11-12). A claude planner is not counted.
+planner_step_budget = 30
 
 [tiers.ctx-local]
 runner = "ctx"

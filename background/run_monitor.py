@@ -47,6 +47,8 @@ class MonitorLimits:
     step_budget: int = 150
     #: the same tool with the same arguments twice running stops the agent
     repeated_call: bool = True
+    #: an omp planner's own step budget: past it, what it read is written into a plan
+    planner_step_budget: int = 30
 
 
 class RunMonitor:
@@ -254,7 +256,8 @@ def parse_limits(raw: dict) -> MonitorLimits:
         consecutive_failures=int(raw.get("consecutive_failures", default.consecutive_failures)),
         step_budget=int(raw.get("step_budget", default.step_budget)),
         repeated_call=bool(raw.get("repeated_call", default.repeated_call)),
+        planner_step_budget=int(raw.get("planner_step_budget", default.planner_step_budget)),
     )
-    if limits.consecutive_failures < 1 or limits.step_budget < 1:
-        raise ValueError("[monitor] consecutive_failures and step_budget are 1 or more")
+    if min(limits.consecutive_failures, limits.step_budget, limits.planner_step_budget) < 1:
+        raise ValueError("[monitor] consecutive_failures, step_budget and planner_step_budget are 1 or more")
     return limits
