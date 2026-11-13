@@ -105,16 +105,17 @@ class OmpEvents:
     (`id`, `name`, `arguments`), and a `message` row with `role: toolResult`
     (`toolCallId`, `toolName`, `isError`).
 
-    Arguments come from the start row, else the assistant's `toolCall` part. The
-    September omp wrote neither: a call whose arguments the log lacks is keyed by its
+    Arguments come from the assistant's `toolCall` part, else the start row: the start
+    row's `args` are a display subset (a grep's lacked its pattern), so calls differing
+    only in what it leaves out would read as one repeated. The September omp wrote neither: a call whose arguments the log lacks is keyed by its
     id, so two of them are never mistaken for one repeated call."""
 
     def __init__(self) -> None:
         self._calls: dict[str, tuple[str, dict]] = {}
 
-    def _note(self, call_id: str, name: str, args: object) -> None:
+    def _note(self, call_id: str, name: str, args: object, *, whole: bool = False) -> None:
         old = self._calls.get(call_id)
-        if isinstance(args, dict) and args:
+        if isinstance(args, dict) and args and (whole or old is None or not old[1]):
             self._calls[call_id] = (name, args)
         elif old is None:
             self._calls[call_id] = (name, {})
@@ -130,7 +131,7 @@ class OmpEvents:
         if message.get("role") == "assistant":
             for part in message.get("content") or ():
                 if isinstance(part, dict) and part.get("type") == "toolCall":
-                    self._note(str(part.get("id")), str(part.get("name")), part.get("arguments"))
+                    self._note(str(part.get("id")), str(part.get("name")), part.get("arguments"), whole=True)
             return []
         if message.get("role") == "toolResult":
             call_id = str(message.get("toolCallId"))
