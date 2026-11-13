@@ -73,7 +73,7 @@ Reading is done in one overlay, the reader (`reader.js`), for past coding sessio
 
 ## Checks
 
-`hai-surface/.conductor-check` is the gate. It runs every leg in parallel: the Python tests and lint, and a headless-browser check for the avatar, the cockpit, the cross-surface integration and the window (the window under a virtual X display, never the real desktop). A leg whose inputs have not changed since its last pass is not run again.
+`hai-surface/.conductor-check` is the gate. It runs every leg in parallel: the Python tests and lint, and a headless-browser check for the avatar, the cockpit, the cross-surface integration and the window (the window under a virtual X display, never the real desktop). A leg whose inputs have not changed since its last pass is not run again. When other work keeps the computer busy, the gate waits for free processor time, and if a browser check still fails while it was starved, it ends with `BUSY` instead of `FAIL`: the result says nothing about the code, so run it again when the computer is quieter.
 
 ## Decisions
 
