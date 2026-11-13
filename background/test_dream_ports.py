@@ -11,6 +11,7 @@ import io
 import json
 import math
 import os
+import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -455,3 +456,52 @@ def test_a_dream_job_asks_the_completion_tier_the_panel_picked(monkeypatch):
     monkeypatch.setenv(dream_ports.JOB_MODEL_ENV, "no-such-tier")
     with pytest.raises(ValueError, match="no tier"):
         dream_ports.job_model()
+
+
+def _word_embed(calls):
+    """Stand-in embedder: one axis per word, so shared words make texts close."""
+    vocab = {}
+
+    def embed(texts):
+        calls.append(list(texts))
+        out = []
+        for text in texts:
+            words = re.findall(r"[a-z]+", text.lower())
+            for w in words:
+                vocab.setdefault(w, len(vocab))
+            out.append([float(words.count(w)) for w in sorted(vocab, key=vocab.get)] + [0.0] * 64)
+        width = max(len(v) for v in out)
+        return [v + [0.0] * (width - len(v)) for v in out]
+
+    return embed
+
+
+def test_known_drops_a_finding_already_written_and_a_repeat_within_the_run(tmp_path):
+    rules = tmp_path / "CLAUDE.md"
+    rules.write_text("# Rules\n\n- never copy a live secret out of the file that holds it, not into a scratch file\n")
+    calls = []
+    embed = _word_embed(calls)  # one vocabulary, so cached vectors stay comparable
+    known = dream_ports.Known(lambda: [rules], tmp_path / "known.sqlite3", embed=embed, score=0.75)
+    assert known.covers("## never copy a live secret out of the file that holds it into a scratch file")
+    fresh = "## the tiiny serves one request at a time in arrival order measured over twelve runs"
+    assert not known.covers(fresh)
+    assert known.covers(fresh)  # its repeat later in the same run
+    assert len(calls[0]) == 1  # the one rule paragraph; the heading is too short to carry a fact
+
+    calls.clear()
+    again = dream_ports.Known(lambda: [rules], tmp_path / "known.sqlite3", embed=embed, score=0.75)
+    assert not again.covers("## a different fact about bluetooth codecs and their bitrates measured today")
+    assert calls[0] == ["## a different fact about bluetooth codecs and their bitrates measured today"]  # cached
+
+
+def test_known_with_score_zero_keeps_everything_without_embedding(tmp_path):
+    known = dream_ports.Known(lambda: pytest.fail("read"), tmp_path / "k.sqlite3", embed=pytest.fail, score=0)
+    assert not known.covers("## anything")
+
+
+def test_harvest_drops_the_findings_covered_says_are_already_written(tmp_path):
+    path = _session(tmp_path, "s", OMP_ROWS, NOW.timestamp() - 9000)
+    answer = "## old rule\n\nAlready in CLAUDE.md.\n\n## new fact\n\nNot written anywhere."
+    read = dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, min_chars=0, ask=lambda p: answer,
+                               covered=lambda f: f.startswith("## old"))(0)
+    assert read == [(str(path), NOW.timestamp() - 9000, "## new fact\n\nNot written anywhere.")]

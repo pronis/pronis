@@ -1324,7 +1324,17 @@ def main(argv: list[str] | None = None) -> int:
             review=_LazyReviewDir(args.review_dir),
             reviewer=ReviewPass(generator_family="dream-tick-cli"),
             approvals=dream_ports.ApprovalQueue(),
-            harvest=dream_ports.harvest(max_sessions=config.harvest_max_sessions, ask=ask),
+            harvest=dream_ports.harvest(
+                max_sessions=config.harvest_max_sessions,
+                ask=ask,
+                covered=dream_ports.Known(
+                    lambda: dream_ports.known_files(args.review_dir / "pages"),
+                    args.review_dir.with_name("dream-known.sqlite3"),
+                    score=float(
+                        raw["operator"].get("harvest", {}).get("covered_score", dream_ports.COVERED_SCORE)
+                    ),
+                ).covers,
+            ),
         )
     except (OSError, KeyError, ValueError, GateConfigError) as bad_config:
         print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)

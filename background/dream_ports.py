@@ -479,11 +479,127 @@ If nothing qualifies, answer exactly NONE.
 """
 
 
+#: Where the owner's agents already have their knowledge in writing: his
+#: CLAUDE.md files and rules, Claude Code's memory notes, the memoryfield pages.
+#: A box without one of these simply matches nothing there.
+_ROOT = Path(__file__).resolve().parent.parent
+KNOWN_GLOBS = (
+    (Path.home() / ".claude", "CLAUDE.md"),
+    (Path.home() / ".claude", "rules/*.md"),
+    (Path.home() / ".claude", "projects/*/memory/*.md"),
+    (_ROOT, "CLAUDE.md"),
+    (_ROOT, "*/CLAUDE.md"),
+    (_ROOT, "*/*/CLAUDE.md"),
+    (_ROOT, "machine/alignment/*.md"),
+    (_ROOT, "hai-memoryfield/pages/**/*.md"),
+)
+#: A finding at least this close (cosine, nomic-embed-text-v1.5) to a paragraph
+#: already written is dropped. Measured 2026-11-13 on 200 of the 1,586 staged
+#: candidates against 3,898 paragraphs: 100 scored 0.75 or more and nearly all
+#: restated a rule or a memory note; the 0.70-0.75 band held mostly new facts.
+#: It is a property of the embedder, so another model needs it measured again.
+COVERED_SCORE = 0.75
+#: The box's embedding server, the one the memoryfield index uses (hai-context
+#: `llamacpp_embedder`). Local and unmetered, so it is called directly.
+EMBED_URL = "http://127.0.0.1:18706"
+EMBED_KEY_FILE = Path.home() / ".config" / "hai" / "credentials" / "llama"
+#: Text past this is not embedded; the threshold above was measured with it.
+EMBED_CHARS = 1_500
+
+
+def known_files(*extra_dirs: Path) -> list[Path]:
+    """Every file `KNOWN_GLOBS` names, plus the `.md` files in `extra_dirs`."""
+    found = [p for base, pattern in KNOWN_GLOBS for p in base.glob(pattern) if p.name != "MEMORY.md"]
+    return found + [p for d in extra_dirs for p in d.glob("*.md")]
+
+
+def embed(texts: Sequence[str], *, url: str | None = None, key_file: Path = EMBED_KEY_FILE,
+          urlopen: Callable | None = None) -> list[list[float]]:
+    """One vector per text from the box's llama-server `/v1/embeddings` (`HAI_LLAMACPP_EMBED_URL` moves it)."""
+    url = url or os.environ.get("HAI_LLAMACPP_EMBED_URL", EMBED_URL)
+    try:
+        key = key_file.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        key = ""
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), 64):
+        body = {"model": "nomic-embed-text", "input": [t[:EMBED_CHARS] for t in texts[start : start + 64]]}
+        request = urllib.request.Request(f"{url}/v1/embeddings", data=json.dumps(body).encode(), method="POST")
+        request.add_header("Content-Type", "application/json")
+        if key:
+            request.add_header("Authorization", f"Bearer {key}")
+        with (urlopen or urllib.request.urlopen)(request, timeout=600) as response:
+            rows = json.loads(response.read())["data"]
+        vectors += [row["embedding"] for row in sorted(rows, key=lambda row: row["index"])]
+    return vectors
+
+
+def _unit(vector: Sequence[float]) -> list[float]:
+    norm = math.sqrt(sum(x * x for x in vector)) or 1.0
+    return [x / norm for x in vector]
+
+
+class Known:
+    """What is already written down, so `harvest` can drop a finding that restates it.
+
+    Of 1,586 candidates staged by 2026-11-12, none was promoted and many repeated a
+    CLAUDE.md rule or a memory note. Each paragraph of `files()` is embedded once and
+    kept in `cache` by its hash, so a tick embeds only what changed since the last one
+    (the first fill took 16 minutes on the laptop's CPU for 3,898 paragraphs). A
+    finding that is kept joins the known set, so its repeat later in the run is dropped.
+    """
+
+    def __init__(self, files: Callable[[], Sequence[Path]], cache: Path, *,
+                 embed: Callable[[Sequence[str]], list[list[float]]] = embed,
+                 score: float = COVERED_SCORE) -> None:
+        self._files, self._cache, self._embed, self.score = files, cache, embed, score
+        self._vectors: list[list[float]] | None = None
+
+    def _load(self) -> list[list[float]]:
+        import array
+        import hashlib
+        import sqlite3
+
+        paragraphs = {}
+        for path in self._files():
+            for part in re.split(r"\n\s*\n|\n(?=- )", path.read_text(encoding="utf-8", errors="replace")):
+                part = part.strip()[:EMBED_CHARS]
+                if len(part) >= 60:  # a heading or a bare link carries no fact
+                    paragraphs[hashlib.sha256(part.encode()).hexdigest()] = part
+        self._cache.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self._cache) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS known (hash TEXT PRIMARY KEY, vector BLOB NOT NULL)")
+            have = {h: v for h, v in db.execute("SELECT hash, vector FROM known")}
+            missing = [h for h in paragraphs if h not in have]
+            # Committed a batch at a time, so a first fill cut off midway keeps what it embedded.
+            for start in range(0, len(missing), 64):
+                batch = missing[start : start + 64]
+                for h, vector in zip(batch, self._embed([paragraphs[h] for h in batch]), strict=True):
+                    have[h] = array.array("f", _unit(vector)).tobytes()
+                    db.execute("INSERT INTO known VALUES (?, ?)", (h, have[h]))
+                db.commit()
+            db.executemany("DELETE FROM known WHERE hash = ?", [(h,) for h in have if h not in paragraphs])
+        return [array.array("f", have[h]).tolist() for h in paragraphs]
+
+    def covers(self, finding: str) -> bool:
+        if self.score <= 0:
+            return False
+        if self._vectors is None:
+            self._vectors = self._load()
+        [vector] = self._embed([finding])
+        vector = _unit(vector)
+        if any(sum(a * b for a, b in zip(vector, known)) >= self.score for known in self._vectors):
+            return True
+        self._vectors.append(vector)
+        return False
+
+
 def harvest(
     roots: Sequence[Path] = SESSION_ROOTS,
     *,
     max_sessions: int,
     ask: Callable[[str], str] = ask_model,
+    covered: Callable[[str], bool] = lambda finding: False,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     chunk_chars: int = SESSION_CHUNK_CHARS,
     min_chars: int = SESSION_MIN_CHARS,
@@ -503,6 +619,8 @@ def harvest(
     read from there on, never again from the start (a resumed 1,000,000-character
     session cost 49 model calls each time, 2026-11-11). A new part shorter than
     `min_chars` waits until the session grows again.
+
+    A finding `covered` says is already written down is dropped (`Known.covers`).
     """
 
     def run(since: float, read_to: dict[str, int] | None = None) -> list[tuple[str, float, str]]:
@@ -524,8 +642,9 @@ def harvest(
                     piece = text[start : start + chunk_chars]
                     answer = ask(HARVEST_PROMPT.format(transcript=piece, limit=max_findings)).strip()
                     found = [f for f in re.split(r"(?m)^(?=## )", answer) if f.startswith("## ")]
+                    found = [f for f in found[:max_findings] if not covered(f.strip())]
                     if found:
-                        pages.append("".join(found[:max_findings]).strip())
+                        pages.append("".join(found).strip())
             except Exception as exc:
                 # Stop at the first session the model could not read, without
                 # passing it: the watermark stays before it and the next tick retries.
@@ -544,6 +663,7 @@ __all__ = [
     "ApprovalQueue",
     "CloudSpend",
     "EngineAnneal",
+    "Known",
     "TraceReader",
     "VaultNotes",
     "ask_model",
