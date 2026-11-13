@@ -548,3 +548,12 @@ def test_a_commit_task_set_runs_end_to_end_with_the_commit_message_as_prompt(ben
         sha = record["turn_id"]
         assert (by[sha, GOLDEN], by[sha, START], by[sha, "alpha"], by[sha, "beta"]) == (True, False, True, False)
     assert stubs["alpha"].calls == ["the rest", "half of it"], "newest first, message as prompt"
+
+
+def test_a_bench_run_is_marked_as_a_background_job_so_its_model_calls_yield(bench_fixture, monkeypatch):
+    # It authenticates as the owner, so unmarked its calls were the owner's and a guest who
+    # opened the Tiiny mid-run waited about 3 minutes behind them (2026-11-13).
+    monkeypatch.delenv("HAI_RUNNER_JOB", raising=False)
+    _plan(bench_fixture, variants=TWO_VARIANTS, name="tiiny")
+    assert plan_mod.main([str(bench_fixture["tmp"] / "plan.toml"), "--report-only"]) == 0
+    assert os.environ["HAI_RUNNER_JOB"] == "bench-tiiny"

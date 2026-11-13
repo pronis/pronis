@@ -692,6 +692,18 @@ def test_an_omp_tier_carries_its_edit_mode_into_the_runs_omp_settings(tmp_path: 
     assert coder.load_catalogue().tiers["any-local"].edit == "replace"
 
 
+def test_a_scheduled_omp_run_asks_hai_context_to_wait_as_background(tmp_path: Path, monkeypatch) -> None:
+    # Its ctx calls already did (`ask_model`); its omp calls reached the Tiiny as the
+    # owner's, ahead of a guest who opened it (2026-11-13).
+    models = lambda root: (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
+    monkeypatch.delenv("HAI_RUNNER_JOB", raising=False)
+    assert "x-hai-priority" not in models(coder.sandbox_profile(tmp_path / "attended"))
+    monkeypatch.setenv("HAI_RUNNER_JOB", "bench-x")
+    text = models(coder.sandbox_profile(tmp_path / "job"))
+    assert "  hai:\n    baseUrl: http://127.0.0.1:18701/v1\n" in text
+    assert "    headers:\n      x-hai-priority: background\n" in text.split("  hai:\n", 1)[1].split("    models:", 1)[0]
+
+
 @pytest.mark.parametrize(("runner", "edit"), [("claude", "replace"), ("omp", "sed")])
 def test_an_edit_mode_omp_does_not_have_or_on_another_runner_fails_at_load(
     tmp_path: Path, runner: str, edit: str

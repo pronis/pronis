@@ -140,6 +140,8 @@ Qwen3.8 reasons at its highest effort by default and keeps its reasoning across 
 
 An `omp` tier can also carry an `edit` field, omp's edit tool (`replace`, `patch`, `apply_patch`, `hashline` or `sloppy`), which the runner writes into the run's omp settings. omp picks the tool by model name, and a name it does not recognise, such as `any-local`, gets its `hashline` patch syntax. Qwen3.6 on the Tiiny wrote that syntax wrong four times in a row until the run monitor stopped it (2026-11-13), so `any-local` sets `replace`: the plain old text and new text form, which omp itself picks for Qwen3.8.
 
+A lane run started as a scheduled job (`HAI_RUNNER_JOB` set, as `runner.py` and the bench do) sends every omp request with `x-hai-priority: background`, as its `ctx` calls already did, so hai-context holds it while the owner or a guest is using the model. The wait counts in a bench cell's wall-clock time.
+
 A small model sometimes ends a turn by announcing what it will do next ("I will now run the tests") without calling a tool. omp already retries an empty reply; the sandbox profile also turns on its `unexpectedStopDetection`, which asks a classifier model (the profile's `smol` role, set to the run's own model) whether the turn stopped mid-promise and, if so, prompts it to continue, at most three times.
 
 ### The run monitor

@@ -99,7 +99,7 @@ sys.path.insert(0, str(ENGINEERING.parent))
 from compose import ComposeError, select  # noqa: E402
 from bridge import port_bridge  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
-from dream_ports import ask_model  # noqa: E402
+from dream_ports import PRIORITY_HEADER, RUNNER_JOB_ENV, ask_model  # noqa: E402
 import track_record  # noqa: E402
 import tier_selection  # noqa: E402
 from run_monitor import (  # noqa: E402
@@ -433,7 +433,15 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "") -> Path:
     models = REPO / "hai-surface" / "omp-hai-models.yml"
     if not models.exists():
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
-    shutil.copy(models, agent / "models.yml")
+    text = models.read_text(encoding="utf-8")
+    if os.environ.get(RUNNER_JOB_ENV, "").strip():
+        # A scheduled run waits behind the owner and his guests at the model's gate, as its
+        # ctx calls do (`ask_model`); omp sends a provider's `headers` on every request.
+        anchor = "    authHeader: true\n"
+        if text.count(anchor) != 1:
+            raise CoderError(f"{models} has no single `hai` provider block to mark as background")
+        text = text.replace(anchor, f"{anchor}    headers:\n      {PRIORITY_HEADER}: background\n")
+    (agent / "models.yml").write_text(text, encoding="utf-8")
     (agent / "config.yml").write_text(
         f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n"
         + (f"edit:\n  mode: {edit}\n" if edit else ""),
