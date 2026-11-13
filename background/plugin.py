@@ -51,6 +51,7 @@ from typing import Any, Callable, Sequence
 from openjarvis.agents import turn_stop
 from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
+from openjarvis.security.taint import TaintLabel
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from machine import notify
@@ -936,6 +937,9 @@ class TodayTool(BaseTool):
 
     tool_id = "today"
     is_local = False
+    # The owner's agenda, tasks and planning files are his, like a note: the talk that read
+    # them asks before anything leaves the box and stays on the local model (D.130).
+    output_taint = frozenset({TaintLabel.SECRET})
 
     def __init__(self, *, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
         self._run = run

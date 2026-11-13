@@ -268,6 +268,9 @@ def test_today_is_picked_for_planning_words_and_marked_as_outside_content(tmp_pa
     tool._run = fake
     result = ToolExecutor([tool], taint_tracking=True).execute(ToolCall(id="1", name="today", arguments="{}"))
     assert result.success and "external" in result.metadata["taint"]
+    # The owner's day is secret whatever it says: the talk that read it stays home (D.130).
+    from openjarvis.security.taint import TaintLabel
+    assert TaintLabel.SECRET in result.metadata["_taint"].labels
 
 
 def test_today_runs_the_surface_reader_and_returns_its_text(tmp_path: Path, monkeypatch) -> None:
