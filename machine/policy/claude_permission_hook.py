@@ -176,7 +176,15 @@ def preview(event: dict) -> dict:
         said = gate.describe(command, event.get("cwd"))
     except (OSError, ImportError, SyntaxError, AttributeError):
         return {}
-    return {"preview": said} if isinstance(said, str) and said else {}
+    if isinstance(said, str) and said:
+        return {"preview": said}
+    # Not a send: say so, with the agent's own one-line purpose, so a card about a
+    # lookup never reads like a message going out.
+    assert isinstance(tool_input, dict)  # a str command came out of it above
+    what = tool_input.get("description")
+    what = what.strip().rstrip(".") + "." if isinstance(what, str) and what.strip() else ""
+    outside = " Runs outside the sandbox." if tool_input.get("dangerouslyDisableSandbox") else ""
+    return {"preview": f"No chat message is sent. {what or 'Runs a shell command.'}{outside}".strip()}
 
 
 def cockpit_tab() -> dict:

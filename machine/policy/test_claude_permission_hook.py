@@ -133,7 +133,8 @@ def test_an_approval_on_the_orb_allows_the_call(token_file: Path) -> None:
     output, engine = run([{"status": "pending"}, {"status": "approved"}], token_file)
     assert behaviour(output) == {"behavior": "allow"}
     assert engine.hits[0] == ("POST", "/v1/approvals",
-                              {"tool": "Bash", "input": {"command": "touch hello.txt"}})
+                              {"tool": "Bash", "input": {"command": "touch hello.txt"},
+                               "preview": "No chat message is sent. Runs a shell command."})
     assert engine.auth == {f"Bearer {TOKEN}"}
 
 
@@ -170,8 +171,13 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
     assert "!room:hai" in said and "Hello Nelson, here is the guide." in said
     assert "guide.html" in said
 
-    _, plain = run([{"status": "approved"}], token_file)
-    assert "preview" not in plain.hits[0][2]
+    # A command that only reads the script is no send, and the card says what it does instead.
+    look = {**PROMPT, "cwd": str(tmp_path), "tool_input": {
+        "command": "grep -n upload hai-texting/scripts/matrix_send.py",
+        "description": "Check send script for file support", "dangerouslyDisableSandbox": True}}
+    _, read = run([{"status": "approved"}], token_file, prompt=look, tmux={"HOME": str(tmp_path)})
+    assert read.hits[0][2]["preview"] == (
+        "No chat message is sent. Check send script for file support. Runs outside the sandbox.")
 
 
 def test_a_denial_tells_claude_the_owners_message(token_file: Path) -> None:
