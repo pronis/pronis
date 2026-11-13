@@ -469,6 +469,11 @@ running); bugs in the code being written and their fixes; plans, guesses and
 anything only true while that task was open. Never write a cause the session
 did not establish. Fewer findings is better than weak ones.
 
+Before keeping a finding, ask: would an agent working on something else next
+month act differently because it read this? If not, drop it. These are dropped:
+a count of tests that went up, an issue's number or length, a check that
+passed, a value set in one file of the code, which command the session ran.
+
 Write each finding as a page:
 
 ## <one-line title that states the finding>
@@ -539,33 +544,80 @@ def _unit(vector: Sequence[float]) -> list[float]:
     return [x / norm for x in vector]
 
 
+#: The line under a staged candidate's heading naming every session it was found
+#: in, kept by `mark_seen` so a reviewer can start with what recurs.
+_SEEN = re.compile(r"^<!-- seen in \d+ sessions: (.*) -->$", re.MULTILINE)
+
+
+def staged_findings(text: str) -> list[tuple[str, str, set[str]]]:
+    """`(heading, finding, sessions)` for each candidate in a staged file.
+
+    `sessions` is the file's own source session plus any its seen line names.
+    """
+    source = re.search(r"<!-- source: (.*?) -->", text)
+    own = {Path(source.group(1)).stem} if source else set()
+    found = []
+    for part in re.split(r"(?m)^(?=## )", text):
+        if part.startswith("## "):
+            seen = _SEEN.search(part)
+            sessions = own | ({s.strip() for s in seen.group(1).split(",")} if seen else set())
+            found.append((part.splitlines()[0], re.sub(r"(?m)^<!-- seen in \d+ sessions: .* -->\n", "", part).strip(), sessions))
+    return found
+
+
+def mark_seen(text: str, heading: str, sessions: set[str]) -> str:
+    """`text` with the seen line under `heading` saying `sessions`."""
+    line = f"<!-- seen in {len(sessions)} sessions: {', '.join(sorted(sessions))} -->"
+    pattern = re.compile(rf"^{re.escape(heading)}\n(?:<!-- seen in \d+ sessions: .* -->\n)?", re.MULTILINE)
+    return pattern.sub(lambda _: f"{heading}\n{line}\n", text)
+
+
 class Known:
     """What is already written down, so `harvest` can drop a finding that restates it.
 
     Of 1,586 candidates staged by 2026-11-12, none was promoted and many repeated a
     CLAUDE.md rule or a memory note. Each paragraph of `files()` is embedded once and
     kept in `cache` by its hash, so a tick embeds only what changed since the last one
-    (the first fill took 16 minutes on the laptop's CPU for 3,898 paragraphs). A
-    finding that is kept joins the known set, so its repeat later in the run is dropped.
+    (the first fill took 16 minutes on the laptop's CPU for 3,898 paragraphs).
+
+    A finding that repeats a staged candidate (in `staged`, or kept earlier this run)
+    is dropped too, but the session it came from is added to that candidate's
+    sightings: a fact found in several sessions is the one worth reviewing first,
+    where trivia turns up once. `seen_again()` names the candidates that gained one.
     """
 
     def __init__(self, files: Callable[[], Sequence[Path]], cache: Path, *,
+                 staged: Path | None = None,
                  embed: Callable[[Sequence[str]], list[list[float]]] = embed,
                  score: float = COVERED_SCORE) -> None:
-        self._files, self._cache, self._embed, self.score = files, cache, embed, score
+        self._files, self._cache, self._staged, self._embed, self.score = files, cache, staged, embed, score
         self._vectors: list[list[float]] | None = None
+        #: For each vector, the staged candidate's heading it came from, or None for written knowledge.
+        self._origins: list[str | None] = []
+        self._sightings: dict[str, set[str]] = {}
+        self._grown: set[str] = set()
 
     def _load(self) -> list[list[float]]:
         import array
         import hashlib
         import sqlite3
 
-        paragraphs = {}
+        paragraphs: dict[str, str] = {}
+        origins: dict[str, str | None] = {}
         for path in self._files():
-            for part in re.split(r"\n\s*\n|\n(?=- )", path.read_text(encoding="utf-8", errors="replace")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if self._staged is not None and path.parent == self._staged:
+                for heading, finding, sessions in staged_findings(text):
+                    key = hashlib.sha256(finding[:EMBED_CHARS].encode()).hexdigest()
+                    paragraphs[key], origins[key] = finding[:EMBED_CHARS], heading
+                    self._sightings.setdefault(heading, set()).update(sessions)
+                continue
+            for part in re.split(r"\n\s*\n|\n(?=- )", text):
                 part = part.strip()[:EMBED_CHARS]
                 if len(part) >= 60:  # a heading or a bare link carries no fact
-                    paragraphs[hashlib.sha256(part.encode()).hexdigest()] = part
+                    key = hashlib.sha256(part.encode()).hexdigest()
+                    paragraphs[key] = part
+                    origins.setdefault(key, None)
         self._cache.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(self._cache) as db:
             db.execute("CREATE TABLE IF NOT EXISTS known (hash TEXT PRIMARY KEY, vector BLOB NOT NULL)")
@@ -579,19 +631,34 @@ class Known:
                     db.execute("INSERT INTO known VALUES (?, ?)", (h, have[h]))
                 db.commit()
             db.executemany("DELETE FROM known WHERE hash = ?", [(h,) for h in have if h not in paragraphs])
+        self._origins = [origins[h] for h in paragraphs]
         return [array.array("f", have[h]).tolist() for h in paragraphs]
 
-    def covers(self, finding: str) -> bool:
+    def covers(self, finding: str, source: str = "") -> bool:
         if self.score <= 0:
             return False
         if self._vectors is None:
             self._vectors = self._load()
         [vector] = self._embed([finding])
         vector = _unit(vector)
-        if any(sum(a * b for a, b in zip(vector, known)) >= self.score for known in self._vectors):
+        scores = [sum(a * b for a, b in zip(vector, known)) for known in self._vectors]
+        best = max(range(len(scores)), key=scores.__getitem__, default=None)
+        session = Path(source).stem
+        if best is not None and scores[best] >= self.score:
+            heading = self._origins[best]
+            if heading is not None and session and session not in self._sightings[heading]:
+                self._sightings[heading].add(session)
+                self._grown.add(heading)
             return True
+        heading = finding.splitlines()[0]
         self._vectors.append(vector)
+        self._origins.append(heading)
+        self._sightings.setdefault(heading, set()).update({session} - {""})
         return False
+
+    def seen_again(self) -> dict[str, set[str]]:
+        """Each staged candidate found again this run, with every session it was found in."""
+        return {heading: self._sightings[heading] for heading in self._grown}
 
 
 def harvest(
@@ -599,7 +666,7 @@ def harvest(
     *,
     max_sessions: int,
     ask: Callable[[str], str] = ask_model,
-    covered: Callable[[str], bool] = lambda finding: False,
+    covered: Callable[[str, str], bool] = lambda finding, source: False,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     chunk_chars: int = SESSION_CHUNK_CHARS,
     min_chars: int = SESSION_MIN_CHARS,
@@ -642,7 +709,7 @@ def harvest(
                     piece = text[start : start + chunk_chars]
                     answer = ask(HARVEST_PROMPT.format(transcript=piece, limit=max_findings)).strip()
                     found = [f for f in re.split(r"(?m)^(?=## )", answer) if f.startswith("## ")]
-                    found = [f for f in found[:max_findings] if not covered(f.strip())]
+                    found = [f for f in found[:max_findings] if not covered(f.strip(), str(path))]
                     if found:
                         pages.append("".join(found).strip())
             except Exception as exc:
@@ -664,6 +731,8 @@ __all__ = [
     "CloudSpend",
     "EngineAnneal",
     "Known",
+    "mark_seen",
+    "staged_findings",
     "TraceReader",
     "VaultNotes",
     "ask_model",

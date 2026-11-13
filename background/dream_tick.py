@@ -810,6 +810,8 @@ class DreamPorts:
     #: Sessions read since a timestamp, past what `read_to` says was read (updated
     #: in place): (source, last written, candidate pages or "").
     harvest: Callable[[float, dict[str, int]], Sequence[tuple[str, float, str]]] = lambda since, read_to: ()
+    #: Staged candidates the harvest found again, each with every session it was found in.
+    seen_again: Callable[[], dict[str, set[str]]] = dict
     now: Callable[[], datetime] = _utcnow
     #: upower, faked in tests. True = on AC (or no battery); see check_gates.
     battery_gate: Callable[[], bool | None] = _default_true
@@ -1031,6 +1033,16 @@ def _harvest_step(
                 note=f"page candidates from {Path(source).name} — staged, not written",
             )
         )
+    # A fact found again in another session is marked, not staged twice: the
+    # reviewer starts with what recurs, since trivia turns up once.
+    import dream_ports  # imported where called, as in sessions_waiting_gate
+
+    for heading, sessions in ports.seen_again().items():
+        for path in sorted((ports.review.root / "pages").glob("*.md")):
+            text = path.read_text()
+            marked = dream_ports.mark_seen(text, heading, sessions)
+            if marked != text:
+                ports.review.write("pages", path.name, marked, note=f"seen in {len(sessions)} sessions")
 
 
 def _spec_search_step(
@@ -1307,6 +1319,12 @@ def main(argv: list[str] | None = None) -> int:
         def ask(prompt: str) -> str:
             return dream_ports.ask_model(prompt, model=model)
 
+        known = dream_ports.Known(
+            lambda: dream_ports.known_files(args.review_dir / "pages"),
+            args.review_dir.with_name("dream-known.sqlite3"),
+            staged=args.review_dir / "pages",
+            score=float(raw["operator"].get("harvest", {}).get("covered_score", dream_ports.COVERED_SCORE)),
+        )
         ports = DreamPorts(
             **gates,
             # hai-context's own meter, through the one reader that already
@@ -1327,14 +1345,9 @@ def main(argv: list[str] | None = None) -> int:
             harvest=dream_ports.harvest(
                 max_sessions=config.harvest_max_sessions,
                 ask=ask,
-                covered=dream_ports.Known(
-                    lambda: dream_ports.known_files(args.review_dir / "pages"),
-                    args.review_dir.with_name("dream-known.sqlite3"),
-                    score=float(
-                        raw["operator"].get("harvest", {}).get("covered_score", dream_ports.COVERED_SCORE)
-                    ),
-                ).covers,
+                covered=known.covers,
             ),
+            seen_again=known.seen_again,
         )
     except (OSError, KeyError, ValueError, GateConfigError) as bad_config:
         print(f"dream-tick could not build its ports: {bad_config}", file=sys.stderr)

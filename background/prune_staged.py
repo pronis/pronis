@@ -8,7 +8,8 @@ are pruned by running this by hand:
 
 Each staged file is rewritten with only its uncovered findings, or removed when none is
 left, one commit in the review directory's git, so `git revert` there undoes it. A
-finding kept from an earlier file covers its repeat in a later one.
+finding kept from an earlier file covers its repeat in a later one, and gains a line naming
+every session it was found in.
 """
 
 from __future__ import annotations
@@ -35,7 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     for path in sorted(pages.glob("*.md"), key=lambda p: p.stat().st_mtime):
         text = path.read_text(encoding="utf-8")
         header, *findings = re.split(r"(?m)^(?=## )", text)
-        kept = [f for f in findings if not known.covers(f.strip())]
+        source = re.search(r"<!-- source: (.*?) -->", header)
+        kept = [f for f in findings if not known.covers(f.strip(), source.group(1) if source else "")]
         before, after = before + len(findings), after + len(kept)
         print(f"{path.name}: {len(findings)} -> {len(kept)}", file=sys.stderr)
         if args.dry_run or len(kept) == len(findings):
@@ -46,7 +48,15 @@ def main(argv: list[str] | None = None) -> int:
         else:
             review._git("rm", "-q", "--", f"pages/{path.name}")
             review._git("commit", "-q", "-m", f"pages: drop {path.name}, every candidate already written down")
-    print(f"{before} candidates, {after} kept", file=sys.stderr)
+    seen = known.seen_again()
+    for path in sorted(pages.glob("*.md")) if not args.dry_run else ():
+        text = path.read_text(encoding="utf-8")
+        marked = text
+        for heading, sessions in seen.items():
+            marked = dream_ports.mark_seen(marked, heading, sessions)
+        if marked != text:
+            review.write("pages", path.name, marked, note="mark candidates seen in several sessions")
+    print(f"{before} candidates, {after} kept, {len(seen)} seen in more than one session", file=sys.stderr)
     return 0
 
 

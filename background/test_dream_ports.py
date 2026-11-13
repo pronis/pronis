@@ -503,5 +503,37 @@ def test_harvest_drops_the_findings_covered_says_are_already_written(tmp_path):
     path = _session(tmp_path, "s", OMP_ROWS, NOW.timestamp() - 9000)
     answer = "## old rule\n\nAlready in CLAUDE.md.\n\n## new fact\n\nNot written anywhere."
     read = dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, min_chars=0, ask=lambda p: answer,
-                               covered=lambda f: f.startswith("## old"))(0)
+                               covered=lambda f, source: f.startswith("## old"))(0)
     assert read == [(str(path), NOW.timestamp() - 9000, "## new fact\n\nNot written anywhere.")]
+
+
+def test_a_repeat_of_a_staged_candidate_is_dropped_and_counted_once_per_session(tmp_path):
+    staged = tmp_path / "pages"
+    staged.mkdir()
+    (staged / "a.md").write_text(
+        "<!-- source: /p/a.jsonl -->\n\n## the tiiny serves one request at a time in arrival order\n\nTwelve runs.\n"
+    )
+    known = dream_ports.Known(lambda: list(staged.glob("*.md")), tmp_path / "k.sqlite3", staged=staged,
+                              embed=_word_embed([]), score=0.75)
+    repeat = "## the tiiny serves one request at a time in arrival order\n\nTwelve runs."
+    assert known.covers(repeat, "/p/b.jsonl")
+    assert known.covers(repeat, "/p/b.jsonl")  # the same session again is no new sighting
+    assert known.covers(repeat, "/p/a.jsonl")  # nor is the candidate's own session
+    heading = "## the tiiny serves one request at a time in arrival order"
+    assert known.seen_again() == {heading: {"a", "b"}}
+
+    fresh = "## bluetooth aptx drops at forty percent volume on the fairbuds measured twice"
+    assert not known.covers(fresh, "/p/c.jsonl")
+    assert known.covers(fresh, "/p/d.jsonl")  # kept earlier this run, so counted too
+    assert known.seen_again()[fresh] == {"c", "d"}
+
+
+def test_mark_seen_adds_then_replaces_the_seen_line_and_staged_findings_reads_it_back():
+    text = "<!-- source: /p/a.jsonl -->\n\n## fact one\n\nBody.\n\n## fact two\n\nOther.\n"
+    once = dream_ports.mark_seen(text, "## fact one", {"a", "b"})
+    twice = dream_ports.mark_seen(once, "## fact one", {"a", "b", "c"})
+    assert twice == "<!-- source: /p/a.jsonl -->\n\n## fact one\n<!-- seen in 3 sessions: a, b, c -->\n\nBody.\n\n## fact two\n\nOther.\n"
+    assert dream_ports.staged_findings(twice) == [
+        ("## fact one", "## fact one\n\nBody.", {"a", "b", "c"}),  # the seen line is not part of the fact
+        ("## fact two", "## fact two\n\nOther.", {"a"}),
+    ]

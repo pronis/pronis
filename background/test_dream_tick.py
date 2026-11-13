@@ -1201,6 +1201,19 @@ def test_harvest_stages_page_candidates_in_the_review_dir_and_moves_the_watermar
     assert asked == [NOW.timestamp() - 3600]  # the next tick starts where this one stopped
 
 
+def test_a_candidate_found_again_is_marked_with_every_session_it_was_found_in(tmp_path):
+    pages = tmp_path / "review" / "pages"
+    pages.mkdir(parents=True)
+    (pages / "old.md").write_text("<!-- source: /s/old.jsonl -->\n\n## omp moved to mise\n\nThe bun copy is gone.\n")
+    ports = make_ports(tmp_path, harvest=lambda since, read_to: [("/s/new.jsonl", NOW.timestamp() - 3600, "")],
+                       seen_again=lambda: {"## omp moved to mise": {"old", "new"}},
+                       traces=FakeTraceStore([]), trigger=TriggerKind.HEARTBEAT)
+    run_tick(make_config(tmp_path), ports, TickState())
+    assert (pages / "old.md").read_text() == (
+        "<!-- source: /s/old.jsonl -->\n\n## omp moved to mise\n<!-- seen in 2 sessions: new, old -->\n\nThe bun copy is gone.\n"
+    )
+
+
 def test_a_tick_with_nothing_harvested_keeps_its_watermark(tmp_path):
     state = TickState(harvested_through=123.0)
     run_tick(make_config(tmp_path), make_ports(tmp_path, harvest=lambda since, read_to: ()), state)

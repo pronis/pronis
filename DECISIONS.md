@@ -2299,3 +2299,17 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Tradeoff.** The check judges meaning, so a finding that sharpens a written rule with a new number can be dropped as the same fact. A dead embedding server stops the harvest at that session (the watermark holds), as a dead model does, rather than staging unfiltered candidates. The threshold belongs to the embedder; a different model needs it measured again.
 
 **Who:** the owner, 2026-11-13: "definitely drop those covered already"; mechanism and threshold by Claude.
+
+## D.133 — A harvested fact found again is counted, and the prompt names the trivia to drop
+
+**Date:** 2026-11-13 · **Files:** `background/dream_ports.py` (`Known` sightings, `staged_findings`, `mark_seen`, `HARVEST_PROMPT`), `background/dream_tick.py` (`_harvest_step`, `DreamPorts.seen_again`), `background/prune_staged.py`, `docs/dreaming.md`
+
+**What.** After D.132, the 551 candidates left still held trivia ("Test count increase from 310 to 311", "Issue #401 description length"): nothing written covers it, so the coverage check cannot catch it. Two changes. A finding that repeats a staged candidate is still not staged twice, but the session it came from is added to a `<!-- seen in N sessions: … -->` line under that candidate's title, so the reviewer starts with what recurs; a gotcha that keeps biting turns up in several sessions, trivia once. And the harvest prompt now asks, before keeping a finding, whether an agent on something else next month would act differently for reading it, and names the trivia to drop (test counts, issue numbers, checks that passed, a value in one file, which command ran).
+
+**Measured.** Recounting the original 1,586 with `prune_staged.py`: 550 kept, 67 of them found in two or more sessions (48 in 2, 15 in 3, 3 in 4, 1 in 5). The top twelve read as a mix: real gotchas (Headscale has no HTTPS serve, the owner's data-sharing terms) beside long-lived state that kept coming up (a pre-existing test failure). Recurrence orders the review; it does not replace reading it.
+
+**Rejected.** A second model pass judging each finding (weighed in D.60's follow-up, cf. 2026-11-10): double the calls, and a small model judges no better than it extracts; the owner chose the prompt line instead. Expiring unreviewed one-off candidates, and harvesting only sessions that wrote no memory: offered, not chosen this time.
+
+**Tradeoff.** The prompt line is unmeasured: this box runs no chat model (the owner moved inference to the Tiiny on his other box, and the laptop's model must not load), so its effect on the trivia rate is seen only on the next live tick there. Sightings count sessions by transcript name, so the two parts of a resumed session count once.
+
+**Who:** the owner, 2026-11-13: "let's do 1 and also tell the model to only keep relevant things instead of 4"; mechanism by Claude.
