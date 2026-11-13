@@ -140,6 +140,20 @@ def test_doctor_impaired_named_and_missing_file(box):
     assert "all 2 parts up" in status.summary()
 
 
+def test_a_part_the_owner_turned_off_is_not_reported_down(box):
+    """Jarvis answered "say hi" (2026-11-13) by telling the owner to re-enable the
+    laptop model he had switched off on purpose: the summary listed it as absent."""
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+    (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
+        {"name": "model endpoint", "status": "absent", "off": True},
+        {"name": "embeddings", "status": "up"}]}))
+    out = status.summary()
+    assert "model endpoint is absent." not in out
+    assert "model endpoint is turned off on this box on purpose" in out
+    assert "not a fault" in out
+    assert "all 2 parts up" not in out
+
+
 def fake_doctor(box: Path, body: str) -> Path:
     script = box / "hai-doctor"
     script.write_text(f"#!/bin/sh\n{body}\n")

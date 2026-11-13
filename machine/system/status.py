@@ -201,9 +201,16 @@ def _health() -> tuple[list[str], list[str]]:
     except (KeyError, ValueError, TypeError):
         written = path.stat().st_mtime
     age = _ago(time.time() - written)
-    bad = [r for r in rows if r.get("status") in (doctor.IMPAIRED, doctor.ABSENT)]
+    # A part the owner switched off reads as a fault otherwise, and the model then
+    # tells him to turn it back on (2026-11-13).
+    off = [f"{r.get('name', '?')} is turned off on this box on purpose: the owner's choice, "
+           "not a fault. Do not suggest turning it on unless he asks." for r in rows if r.get("off")]
+    bad = [r for r in rows if r.get("status") in (doctor.IMPAIRED, doctor.ABSENT) and not r.get("off")]
     lines = [f"{r.get('name', '?')} is {r['status']}." for r in bad]
+    if off and not lines:
+        return [], [f"The doctor checked {age}."] + off
     if lines:
+        lines += off
         # Only the names here: the detail is one more call away, so it is never
         # in the model's prompt unless asked for.
         return _more(lines), [(f"The doctor checked {age}. For why a part is down, call "

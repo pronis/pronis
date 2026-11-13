@@ -608,6 +608,7 @@ def test_part_switched_off_on_this_box_is_never_probed_nor_red(tmp_path):
     row = doctor.check(part, urlopen=urlopen_raising(AssertionError("probed")))
     assert row["status"] == doctor.ABSENT
     assert row["wired"] is False
+    assert row["off"] is True
     assert row["output"] == f"turned off on this box: {switch} exists"
     assert doctor.failures([row]) == []
     switch.unlink()
