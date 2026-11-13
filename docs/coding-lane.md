@@ -142,6 +142,10 @@ An `omp` tier can also carry an `edit` field, omp's edit tool (`replace`, `patch
 
 A lane run started as a scheduled job (`HAI_RUNNER_JOB` set, as `runner.py` and the bench do) sends every omp request with `x-hai-priority: background`, as its `ctx` calls already did, so hai-context holds it while the owner or a guest is using the model. The wait counts in a bench cell's wall-clock time.
 
+Every agent the lane runs is told where it runs and what it cannot do, in its prompt, so it never spends a run finding a limit by failing. Before the first agent starts, the lane installs a uv repository's locked dependencies into its `.venv` (`uv sync --locked --all-extras`, on the host, which has network), and tells the agents whether that worked. An `omp` agent is told it has no network and cannot install anything: on 2026-11-13 Qwen spent a whole attempt on `pip install` before this existed. Its sandbox mounts the `.venv`'s Python read-only, plus a test command, `python3 /opt/hai-tests.py <test files>` (`background/run_tests.py`), which prints one line when the tests pass and only the failures, cut to 4,000 characters, when they do not. A `ctx` agent is told it cannot run anything.
+
+Who runs a task's tests is a setting, `[roles] tests` in `tiers.toml`, or `--tests` for one goal. `during` (the default) has the agent run the tests it touched before it stops. `after` tells it not to run them, so their output never enters its context, and leaves them to the lane's `--check` after it stops; a run with `after` and no check is refused before anything starts.
+
 A small model sometimes ends a turn by announcing what it will do next ("I will now run the tests") without calling a tool. omp already retries an empty reply; the sandbox profile also turns on its `unexpectedStopDetection`, which asks a classifier model (the profile's `smol` role, set to the run's own model) whether the turn stopped mid-promise and, if so, prompts it to continue, at most three times.
 
 ### The run monitor

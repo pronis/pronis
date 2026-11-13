@@ -512,7 +512,8 @@ def sandbox_argv(
         env=passed,
         # The hook imports `pane_state.js` from beside it, so the directory is
         # the unit that gets mounted, not the one file.
-        ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY)),
+        ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY), (RUN_TESTS, SANDBOX_TESTS),
+                  *((base, base) for base in [_venv_base(cwd)] if base)),
         rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
         repo_read_only=read_only,
         bridge=bridge,
@@ -850,6 +851,14 @@ class Tier:
 
 
 RUNNERS = ("ctx", "omp", "claude")
+#: When a task's tests run: `during`, by the agent itself before it stops; `after`, only
+#: by the lane's `check` once it has stopped, which keeps their output out of its context.
+TEST_MODES = ("during", "after")
+#: The agent's test command (`run_tests.py`), and where an omp sandbox mounts it.
+RUN_TESTS = Path(__file__).resolve().parent / "run_tests.py"
+SANDBOX_TESTS = "/opt/hai-tests.py"
+#: A locked install from a warm uv cache takes seconds; a cold one downloads.
+UV_SYNC_TIMEOUT_S = 600
 #: omp 18's edit tool variants.
 OMP_EDIT_MODES = ("apply_patch", "hashline", "patch", "replace", "sloppy")
 
@@ -934,6 +943,8 @@ class Catalogue:
     selection: Selection = field(default_factory=Selection)
     #: `[monitor]`: the counts that stop a running agent (run_monitor.py).
     monitor: MonitorLimits = field(default_factory=MonitorLimits)
+    #: `[roles] tests`, out of TEST_MODES.
+    tests: str = "during"
 
     def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -1010,7 +1021,10 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
         skills=_skill_rules(data.get("skills") or {}),
         selection=_selection(data.get("selection") or {}),
         monitor=_monitor_limits(data.get("monitor") or {}),
+        tests=str(roles.get("tests", "during")),
     )
+    if catalogue.tests not in TEST_MODES:
+        raise CoderError(f"[roles] tests = {catalogue.tests!r}; it is one of {TEST_MODES}")
     # A role or rung naming a missing or blocked tier fails here, at load, rather than
     # an hour into a run when the first task climbs onto it.
     for name in (catalogue.planner, catalogue.judge, catalogue.cleanup, *catalogue.ladder):
@@ -1045,6 +1059,20 @@ def _secret_env_names() -> list[str]:
     # CLAUDE_CODE_* is Claude Code's own reserved prefix, which the sandbox refuses to mask.
     seen = [n for n in os.environ if SECRET_NAME.search(n) and not n.startswith("CLAUDE_CODE_")]
     return sorted(set(seen) | set(KNOWN_SECRET_ENV))
+
+
+def _venv_base(repo: Path) -> str | None:
+    """The uv `python` root the repo's `.venv` links into, when it lies in home: without
+    it mounted, `.venv/bin/python` dangles inside the sandbox. `/usr` is mounted anyway."""
+    cfg = Path(repo) / ".venv" / "pyvenv.cfg"
+    try:
+        lines = cfg.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    home = next((line.split("=", 1)[1].strip() for line in lines if line.split("=", 1)[0].strip() == "home"), "")
+    # `home` is `.../uv/python/cpython-3.12-<platform>/bin`; the link chain spans the whole root.
+    root = Path(home).parent.parent
+    return str(root) if home and root.is_relative_to(Path.home()) else None
 
 
 def _reopened_paths(cwd: Path) -> list[str]:
@@ -1694,6 +1722,53 @@ def check_lines(check: Sequence[str] | None) -> dict[str, str]:
     }
 
 
+def prepare_repo(cwd: Path, *, uv: str | None = None) -> str:
+    """Install a uv repository's locked dependencies into its `.venv` before any agent
+    runs, and say how it went, in a sentence the agents are given.
+
+    No agent can do it: an omp run has no network, and Qwen spent a whole attempt on
+    `pip install` before this existed (2026-11-13). `.venv` is gitignored in every
+    sidecar, so undoing an attempt (`git clean -fd`) keeps it."""
+    if not (Path(cwd) / "uv.lock").is_file():
+        return "The repository has no uv.lock, so no dependencies were installed for you."
+    uv = uv or shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
+    try:
+        proc = subprocess.run([uv, "sync", "--locked", "--all-extras", "-q"], cwd=cwd, capture_output=True,
+                              text=True, timeout=UV_SYNC_TIMEOUT_S, check=False)
+    except (OSError, subprocess.TimeoutExpired) as err:
+        why = str(err)
+    else:
+        if proc.returncode == 0:
+            return "The lane installed the repository's locked dependencies into `.venv` before you started."
+        why = (proc.stderr or proc.stdout).strip()[-600:]
+    return (f"Installing the repository's dependencies failed before you started, so tests that import"
+            f" them cannot run; do not try to install them yourself. uv said: {why}")
+
+
+def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared: str) -> str:
+    """What an agent is told about where it runs and what it cannot do, so it never
+    spends its budget finding a limit by failing (ENGINEERING.md)."""
+    after = (f"The lane runs `{shlex.join(check)}` after you stop, and if it fails the next attempt"
+             " is shown why." if check else "")
+    if runner == "ctx":
+        return f"You cannot run anything: you answer once, with whole files. {after}".strip()
+    lines = []
+    if runner == "omp":
+        lines.append("You run in a sandbox: the repository is the only thing you can change, and you have"
+                     " no network, so nothing can be downloaded or installed (pip, uv, npm and curl all"
+                     " fail). Do not try.")
+    lines.append(prepared)
+    if tests == "after":
+        lines.append(f"Do not run the tests. {after}".strip())
+    else:
+        command = (f"python3 {SANDBOX_TESTS}" if runner == "omp"
+                   else "python -m pytest -q --no-header --tb=short -rfE -p no:cacheprovider")
+        lines.append(f"Before you stop, run the tests this task touches with `{command} <test files>` and"
+                     " make them pass. It shows only the failures, so run the files you touched, not the"
+                     f" whole suite. {after}".strip())
+    return "\n".join(line for line in lines if line)
+
+
 def run_check(check: Sequence[str] | None, cwd: Path) -> CheckResult:
     """The mechanical half of accepting a task. Its exit code is the answer; its
     output is what a judge and a retry are shown."""
@@ -2287,7 +2362,10 @@ def orchestrate(
             f"{cwd} has uncommitted changes; the lane undoes a rejected attempt with "
             "`git reset --hard` and `git clean`, which would take them too"
         )
+    if catalogue.tests == "after" and not check:
+        raise CoderError("tests = \"after\" leaves the tests to the lane's check, and this run has none")
     result = OrchestraResult(base=git(cwd, "rev-parse", "HEAD").strip())
+    prepared = prepare_repo(cwd)
 
     def run(
         tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False,
@@ -2394,7 +2472,7 @@ def orchestrate(
 
     for index, task in enumerate(result.tasks, 1):
         _run_task(task, index, result, goal=goal, cwd=cwd, catalogue=catalogue, check=check, run=run,
-                  tier_records=tier_records)
+                  tier_records=tier_records, prepared=prepared)
         if task.status == "blocked":
             result.reason = f"task {index} ({task.title}) stopped: {task.attempts[-1].why[:200]}"
             break
@@ -2407,8 +2485,9 @@ def orchestrate(
         head = git(cwd, "rev-parse", "HEAD").strip()
         listing = "\n".join(f"{n}. [{t.tier}, {t.status}] {t.title}: {t.handover[:600]}"
                             for n, t in enumerate(result.tasks, 1))
+        context = agent_context(catalogue.tier(catalogue.cleanup).runner, catalogue.tests, check, prepared)
         step = run(catalogue.cleanup, CLEANUP_PROMPT.format(
-            base=result.base, tasks=listing, **check_lines(check), goal=goal, rules=engineering("Build")))
+            base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build")))
         checked = run_check(check, cwd)
         # A clean-up that breaks the check is undone whole: the tasks' own work was
         # already accepted, and tidying is not worth losing it.
@@ -2464,6 +2543,7 @@ def _run_task(
     check: Sequence[str] | None,
     run: Callable[..., StepResult],
     tier_records: dict | None = None,
+    prepared: str = "",
 ) -> None:
     check_text = shlex.join(check) if check else "(no check)"
     outline = "\n".join(
@@ -2480,7 +2560,10 @@ def _run_task(
         head = git(cwd, "rev-parse", "HEAD").strip()
         prompt = TASK_PROMPT.format(
             outline=outline, index=index, title=task.title, instruction=task.instruction,
-            skill=skill_block, **check_lines(check), rules=engineering("Build"),
+            skill=skill_block,
+            **{**check_lines(check),
+               "check_stop": agent_context(catalogue.tier(tier_name).runner, catalogue.tests, check, prepared)},
+            rules=engineering("Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
             retry=f"\nAn earlier attempt at this task was rejected and undone, because: {retry}\n" if retry else "",
             goal=goal,
@@ -2705,6 +2788,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tiers", type=Path, default=TIERS, help="the tier catalogue to plan against")
     parser.add_argument("--planner", default="", help="the tier that plans this goal, instead of [roles] planner")
     parser.add_argument("--coder", default="", help="the one tier every task of this goal runs on; no ladder")
+    parser.add_argument("--tests", choices=TEST_MODES, default="",
+                        help="who runs a task's tests: the agent before it stops (during), or only --check after"
+                             " it (after); instead of [roles] tests")
     parser.add_argument("--ask", metavar="TIER", default="",
                         help="answer the prompt on stdin once on this tier, no tools; prints one JSON object")
     parser.add_argument("--list-tiers", action="store_true", help="print the tiers a goal may be given, as JSON")
@@ -2741,10 +2827,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if answer["ok"] else 1
     if args.goal_file or args.goal:
         try:
+            catalogue = load_catalogue(args.tiers).pin(planner=args.planner, coder=args.coder)
+            if args.tests:
+                catalogue = dataclasses.replace(catalogue, tests=args.tests)
             outcome = run_goal(
                 args.goal or args.goal_file.read_text(encoding="utf-8"),
                 args.cwd,
-                catalogue=load_catalogue(args.tiers).pin(planner=args.planner, coder=args.coder),
+                catalogue=catalogue,
                 check=shlex.split(args.check) if args.check else None,
                 max_time_s=args.max_time,
             )

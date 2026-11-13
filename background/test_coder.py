@@ -1941,3 +1941,107 @@ def test_the_planner_step_budget_reaches_only_an_omp_planner(tmp_path: Path, mon
     coder.orchestrate("g", cwd=repo(tmp_path / "c"), session_dir=tmp_path / "c" / "s", catalogue=catalogue(),
                       runner=fake_claude({"tasks": []}, act=lambda *a: ""))
     assert ("opus", None) in seen
+
+
+# --- what a running agent is told about where it is (ENGINEERING.md, "told its limits") ---
+
+
+def _fake_uv(tmp_path: Path, code: int, said: str = "") -> str:
+    uv = tmp_path / "uv"
+    uv.write_text(f"#!/bin/sh\necho \"$@\" > {tmp_path / 'uv-args'}\necho '{said}' >&2\nexit {code}\n")
+    uv.chmod(0o755)
+    return str(uv)
+
+
+def test_the_lane_installs_a_uv_repos_locked_dependencies_before_any_agent_runs(tmp_path: Path) -> None:
+    # Inside its sandbox no agent can: Qwen spent its 15 minutes on `pip install` (2026-11-13).
+    (tmp_path / "uv.lock").write_text("")
+    said = coder.prepare_repo(tmp_path, uv=_fake_uv(tmp_path, 0))
+    assert (tmp_path / "uv-args").read_text().split() == ["sync", "--locked", "--all-extras", "-q"]
+    assert "installed" in said and ".venv" in said
+
+
+def test_a_failed_install_is_told_to_the_agent_with_its_reason(tmp_path: Path) -> None:
+    (tmp_path / "uv.lock").write_text("")
+    said = coder.prepare_repo(tmp_path, uv=_fake_uv(tmp_path, 2, "path dependency ../EvolveJarvis missing"))
+    assert "failed" in said and "../EvolveJarvis missing" in said
+
+
+def test_a_repo_without_uv_lock_is_left_alone_and_says_so(tmp_path: Path) -> None:
+    said = coder.prepare_repo(tmp_path, uv=_fake_uv(tmp_path, 0))
+    assert not (tmp_path / "uv-args").exists()
+    assert "no uv.lock" in said
+
+
+def test_an_omp_agent_is_told_it_has_no_network_and_how_to_run_its_tests() -> None:
+    said = coder.agent_context("omp", "during", None, "The lane installed the locked dependencies into `.venv`.")
+    assert "no network" in said and "pip" in said
+    assert f"python3 {coder.SANDBOX_TESTS}" in said
+    assert "only the failures" in said
+    assert "installed the locked dependencies" in said
+
+
+def test_a_ctx_agent_is_told_it_can_run_nothing() -> None:
+    said = coder.agent_context("ctx", "during", ["make", "check"], "")
+    assert "cannot run anything" in said and "`make check`" in said
+    assert "Before you stop, run" not in said
+
+
+def test_with_tests_after_the_agent_is_told_not_to_run_them() -> None:
+    said = coder.agent_context("omp", "after", ["make", "check"], "")
+    assert "Do not run the tests" in said and "`make check`" in said
+    assert coder.SANDBOX_TESTS not in said
+
+
+def test_tests_after_with_no_check_is_refused_before_anything_runs(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    runner = fake_claude({"tasks": []}, act=lambda *a: "")
+    cat = dataclasses.replace(catalogue(), tests="after")
+    with pytest.raises(coder.CoderError, match="after"):
+        coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=cat, runner=runner)
+    assert runner.calls == []
+
+
+def test_when_tests_run_is_a_setting_of_the_catalogue(tmp_path: Path) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES.replace("[roles]\n", '[roles]\ntests = "after"\n'))
+    assert coder.load_catalogue(path).tests == "after"
+    assert coder.load_catalogue().tests == "during"
+    path.write_text(MINIMAL_ROLES.replace("[roles]\n", '[roles]\ntests = "never"\n'))
+    with pytest.raises(coder.CoderError, match="tests"):
+        coder.load_catalogue(path)
+
+
+def test_the_executor_prompt_carries_the_agents_context(tmp_path: Path, monkeypatch) -> None:
+    root = repo(tmp_path)
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd: "PREPARED-NOTE")
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text("a")
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    task = next(p for p in runner.prompts if "Your task, number 1" in p)
+    assert "PREPARED-NOTE" in task
+    assert "only the failures" in task
+
+
+def test_an_omp_sandbox_carries_the_test_command_and_the_repos_python(tmp_path: Path) -> None:
+    base = Path.home() / ".local" / "share" / "uv" / "python" / "cpython-3.12-x" / "bin"
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "pyvenv.cfg").write_text(f"home = {base}\nversion_info = 3.12\n")
+    argv = coder.sandbox_argv("x", session_dir=tmp_path / "s", cwd=tmp_path, max_time_s=60, model=coder.MODEL,
+                              profile_root=coder.sandbox_profile(tmp_path / "home"))
+    pairs = list(zip(argv, argv[1:], argv[2:]))
+    assert ("--ro-bind", str(coder.RUN_TESTS), coder.SANDBOX_TESTS) in pairs
+    root = str(base.parent.parent)
+    assert ("--ro-bind", root, root) in pairs
+
+
+def test_the_tests_flag_overrides_the_catalogue_for_one_goal(tmp_path: Path, capsys) -> None:
+    root = repo(tmp_path)
+    code = coder.main(["--goal", "g", "--cwd", str(root), "--tests", "after"])
+    assert code == 2
+    assert "this run has none" in json.loads(capsys.readouterr().out)["error"]

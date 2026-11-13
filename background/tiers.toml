@@ -32,6 +32,10 @@ cleanup = "sonnet"
 # the tier its plan gave it, retries there `same_tier_retries` times with the judge's reason, then climbs.
 ladder = ["ctx-any-local", "haiku", "sonnet", "opus"]
 same_tier_retries = 1
+# Who runs a task's tests: "during", the agent itself before it stops (it is given a command
+# that prints only the failures); "after", only the lane's --check once the agent has stopped,
+# which keeps test output out of a small model's window but needs a check. `--tests` overrides it.
+tests = "during"
 
 # How a skill earns trust (docs/coding-lane.md §7). Change these here, nowhere else.
 [skills]
