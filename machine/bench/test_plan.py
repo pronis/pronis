@@ -553,7 +553,10 @@ def test_a_commit_task_set_runs_end_to_end_with_the_commit_message_as_prompt(ben
 def test_a_bench_run_is_marked_as_a_background_job_so_its_model_calls_yield(bench_fixture, monkeypatch):
     # It authenticates as the owner, so unmarked its calls were the owner's and a guest who
     # opened the Tiiny mid-run waited about 3 minutes behind them (2026-11-13).
-    monkeypatch.delenv("HAI_RUNNER_JOB", raising=False)
+    # setenv first so monkeypatch records the variable and removes what main() sets: a bare
+    # delenv of an absent one records nothing, and the leak gated later background tests open.
+    monkeypatch.setenv("HAI_RUNNER_JOB", "")
+    monkeypatch.delenv("HAI_RUNNER_JOB")
     _plan(bench_fixture, variants=TWO_VARIANTS, name="tiiny")
     assert plan_mod.main([str(bench_fixture["tmp"] / "plan.toml"), "--report-only"]) == 0
     assert os.environ["HAI_RUNNER_JOB"] == "bench-tiiny"
