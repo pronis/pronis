@@ -147,7 +147,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             OWN_BOX,
             "POST that stops or starts a model on the box, with its key",
         ),
-        ("hai_context/boxes.py", "BoxLane.load"): (
+        ("hai_context/boxes.py", "BoxLane._load"): (
             OWN_BOX,
             "the one-token chat that proves a model started on the box",
         ),
@@ -238,7 +238,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "the guest door's GET /v1/models and /props on the same local upstream —"
             " reads which weights are loaded, sends no body",
         ),
-        ("hai_context/guests.py", "create_guest_app.door.answer"): (
+        ("hai_context/guests.py", "create_guest_app.door.answer_held"): (
             LOCAL,
             "a guest's chat sent once it holds the model: to the same local upstream, or to"
             " a box the owner lends through BoxLane.request (own-usb-box above). The body is"
