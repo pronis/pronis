@@ -1,6 +1,8 @@
 # Vault reads: one approval per talk, and the team vault treated the same way
 
-Asked by the owner on 2026-11-12, evening; not started. Builds on `vault_find` and `vault_read` (hai-research `plugin.py`, hai-os f73c632).
+Asked by the owner on 2026-11-12, evening; he said "go ahead" on 2026-11-13. A cloud turn in a secret talk is forced local (the safer option offered; he did not pick).
+
+Status 2026-11-13: built and tested in EvolveJarvis (`security/talk_scope.py`, the gate's grant, `chat_taint` keyed by talk and seeded secret, `output_taint` on tools, `research` a secret sink, the route taking `x-hai-talk` from memory writers only), hai-research (`local.vaults()` from `~/.config/hai/vaults.toml`, a `vault` parameter, `vault_read.output_taint`) and hai-surface (the talk headers, the saved secret mark, forced local with a talk line). Recorded as D.129; `docs/talk.md` explains it. Deviation: an auto-approved read writes no approval row, only a log line and the tool row in Talk. Builds on `vault_find` and `vault_read` (hai-research `plugin.py`, hai-os f73c632).
 
 ## What he asked
 
