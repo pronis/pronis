@@ -406,7 +406,7 @@ def argv_for(
     ]
 
 
-def sandbox_profile(root: Path, model: str = MODEL) -> Path:
+def sandbox_profile(root: Path, model: str = MODEL, edit: str = "") -> Path:
     """A throwaway `~/.omp` for one run, carrying the model catalogue and one setting.
 
     omp's profile directory holds auth, sessions and caches as well as the
@@ -421,7 +421,10 @@ def sandbox_profile(root: Path, model: str = MODEL) -> Path:
     `unexpectedStopDetection` it also has its `smol` model classify a stop with
     text and re-prompts one that promised an action, three times at most
     (probed in print mode against a fake model, 2026-09-27). The classifier is
-    the run's own model: the one model this run is known to reach."""
+    the run's own model: the one model this run is known to reach.
+
+    `edit` is the tier's omp edit tool. omp picks one by model name and hands a name
+    it does not know its hashline patch syntax; `any-local` names no model."""
     agent = root / "profiles" / PROFILE / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     # The shipped template, not `~/.omp`'s copy: install.sh never overwrites that one,
@@ -432,7 +435,9 @@ def sandbox_profile(root: Path, model: str = MODEL) -> Path:
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     shutil.copy(models, agent / "models.yml")
     (agent / "config.yml").write_text(
-        f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n", encoding="utf-8"
+        f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n"
+        + (f"edit:\n  mode: {edit}\n" if edit else ""),
+        encoding="utf-8",
     )
     return root
 
@@ -527,6 +532,7 @@ def run_step(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     model: str = MODEL,
     thinking: str = "",
+    edit: str = "",
     read_only: bool = False,
     monitor: RunMonitor | None = None,
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
@@ -543,7 +549,7 @@ def run_step(
     # The profile copy lives exactly as long as the run that writes into it.
     with contextlib.ExitStack() as scope:
         profile_root = sandbox_profile(Path(scope.enter_context(
-            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model)
+            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit)
         ports = bridged_ports(profile_root)
         argv = sandbox_argv(
             instruction,
@@ -830,9 +836,14 @@ class Tier:
     #: omp's default, `high` — which Qwen3.8's chat template raises on (it takes only
     #: `low`, `medium` and `xhigh`; probed 2026-09-27).
     thinking: str = ""
+    #: omp's edit tool (`edit.mode`). Empty leaves omp to pick by model name, which
+    #: gives a name it does not know, like `any-local`, the hashline patch syntax.
+    edit: str = ""
 
 
 RUNNERS = ("ctx", "omp", "claude")
+#: omp 18's edit tool variants.
+OMP_EDIT_MODES = ("apply_patch", "hashline", "patch", "replace", "sloppy")
 
 #: Where a skill came from, which sets how many passes it needs (docs/coding-lane.md §7).
 SKILL_SOURCES = ("published", "curated", "drafted")
@@ -971,11 +982,14 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             max_usd=float(raw.get("max_usd", 0.0)),
             blocked=str(raw.get("blocked", "")),
             thinking=str(raw.get("thinking", "")),
+            edit=str(raw.get("edit", "")),
         )
         if tier.runner not in RUNNERS or not tier.model:
             raise CoderError(f"tier {name!r} needs a model and a runner out of {RUNNERS}")
         if tier.thinking and tier.runner != "omp":
             raise CoderError(f"tier {name!r} sets thinking, which only an omp tier sends")
+        if tier.edit and (tier.runner != "omp" or tier.edit not in OMP_EDIT_MODES):
+            raise CoderError(f"tier {name!r} sets edit = {tier.edit!r}; only an omp tier has one, out of {OMP_EDIT_MODES}")
         tiers[name] = tier
     roles = data.get("roles") or {}
     catalogue = Catalogue(
@@ -1566,7 +1580,7 @@ def run_tier(
         started = time.monotonic()
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
-            thinking=tier.thinking, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
+            thinking=tier.thinking, edit=tier.edit, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(

@@ -106,6 +106,9 @@ use_for = "the same as ctx-local, on whichever local model is loaded, the infere
 runner = "omp"
 model = "hai/any-local"
 use_for = "the same as local, on whichever local model is loaded, the inference box's first"
+# omp hands a model name it does not know its hashline patch syntax, which Qwen3.6 on the
+# Tiiny wrote wrong four times running (2026-11-13); omp itself switches Qwen3.8 to replace.
+edit = "replace"
 
 [tiers.haiku]
 runner = "claude"

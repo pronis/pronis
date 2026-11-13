@@ -678,6 +678,30 @@ def test_an_omp_tier_carries_its_thinking_level_onto_omps_command_line(tmp_path:
     assert not [a for a in coder.argv_for("x", tmp_path, 60, tmp_path, binary="omp") if a.startswith("--thinking")]
 
 
+def test_an_omp_tier_carries_its_edit_mode_into_the_runs_omp_settings(tmp_path: Path) -> None:
+    # omp picks its edit tool by model name and gives an unknown one its hashline patch
+    # syntax; `any-local` names no model, and Qwen3.6 on the Tiiny wrote `PUT 284,285.=284,285`
+    # four times until the run monitor stopped it (2026-11-13).
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/q"\nuse_for = "x"\nedit = "replace"\n')
+    assert coder.load_catalogue(path).tiers["q"].edit == "replace"
+    root = coder.sandbox_profile(tmp_path / "home", edit="replace")
+    assert "edit:\n  mode: replace\n" in (root / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
+    plain = coder.sandbox_profile(tmp_path / "plain")
+    assert "edit:" not in (plain / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
+    assert coder.load_catalogue().tiers["any-local"].edit == "replace"
+
+
+@pytest.mark.parametrize(("runner", "edit"), [("claude", "replace"), ("omp", "sed")])
+def test_an_edit_mode_omp_does_not_have_or_on_another_runner_fails_at_load(
+    tmp_path: Path, runner: str, edit: str
+) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + f'[tiers.q]\nrunner = "{runner}"\nmodel = "m"\nuse_for = "x"\nedit = "{edit}"\n')
+    with pytest.raises(coder.CoderError, match="edit"):
+        coder.load_catalogue(path)
+
+
 @pytest.mark.parametrize("runner", ["claude", "ctx"])
 def test_a_thinking_level_on_a_runner_that_cannot_send_it_fails_at_load(tmp_path: Path, runner: str) -> None:
     path = tmp_path / "tiers.toml"

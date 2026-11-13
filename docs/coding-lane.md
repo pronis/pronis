@@ -138,6 +138,8 @@ Every task runs in a new process on its tier. The three runners, from lightest t
 
 Qwen3.8 reasons at its highest effort by default and keeps its reasoning across turns, which can cost ten times the tokens of Qwen3.6 on the same task. An `omp` tier therefore carries a `thinking` field, which the runner passes to omp as `--thinking=<level>`; `openrouter-selfhost` sets `medium` (see "Measured"). Left unset, omp sends its own default, `high`, which Qwen3.8's chat template refuses on llama-server.
 
+An `omp` tier can also carry an `edit` field, omp's edit tool (`replace`, `patch`, `apply_patch`, `hashline` or `sloppy`), which the runner writes into the run's omp settings. omp picks the tool by model name, and a name it does not recognise, such as `any-local`, gets its `hashline` patch syntax. Qwen3.6 on the Tiiny wrote that syntax wrong four times in a row until the run monitor stopped it (2026-11-13), so `any-local` sets `replace`: the plain old text and new text form, which omp itself picks for Qwen3.8.
+
 A small model sometimes ends a turn by announcing what it will do next ("I will now run the tests") without calling a tool. omp already retries an empty reply; the sandbox profile also turns on its `unexpectedStopDetection`, which asks a classifier model (the profile's `smol` role, set to the run's own model) whether the turn stopped mid-promise and, if so, prompts it to continue, at most three times.
 
 ### The run monitor
