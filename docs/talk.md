@@ -89,13 +89,13 @@ The task text comes from the model, which also reads web pages and mail, so a pa
 
 ## From your phone
 
-Your own build of the phone app (built with `VITE_OWNER_TALK=1`, installed from the door's `android-owner.json`) has a Talk page in its menu. It is this same conversation: what you ask on the phone shows here, and the reverse. Opening another talk or starting a new one from the phone switches the one shown here too.
+Your own build of the phone app (built with `VITE_OWNER_TALK=1`, installed from the door's `android-owner.json`) has a Talk page in its menu. It is this same conversation: what you ask on the phone shows here, and the reverse. Opening another talk or starting a new one from the phone switches the one shown here too, except during an answer: then the talk you open is shown on the phone to read, and becomes the live one when the answer ends, as it does here. A reply that writes, calls a tool and goes on is drawn in pieces, each tool between the text written before it and the text after, as here. The talk list (the button left of the title) deletes a past talk with two taps on its bin: the first arms it for three seconds. The talk on screen cannot be deleted, and a deleted talk goes to the Trash, like one deleted here.
 
-When an agent waits on an approval, the phone shows the same card as the cockpit, with Approve and Deny. An answer from the phone counts for that one call only: "always allow" can be set only here, in the cockpit. A message another session holds for your approval is answered only here. Only your own Tailscale login, through the app, can open this page; a friend's app has no Talk page and the door refuses it.
+When an agent waits on an approval, the phone shows the same card as the cockpit, with Approve and Deny, on the Talk page and in the approvals list behind the bell at the top of every page, whose number counts them. An answer from the phone counts for that one call only: "always allow" can be set only here, in the cockpit. A message another session holds for your approval is answered only here. Only your own Tailscale login, through the app, can open this page; a friend's app has no Talk page and the door refuses it.
 
 ### Being told when an approval waits
 
-When a new approval appears while the app is in the background, the phone shows one notification, "Approval waiting", with the tool and the agent that asked. This works only while the app is still running in the background with its Talk page open: Android suspends a backgrounded app after a while, and from then on the app cannot notify.
+When a new approval appears while the app is in the background, the phone shows one notification, "Approval waiting", with the tool and the agent that asked. This works from any page of the app, but only while the app is still running in the background: Android suspends a backgrounded app after a while, and from then on the app cannot notify.
 
 For that case there is a mail fallback, off unless you turn it on. When an approval has waited a minute and the desk is idle (no keyboard, mouse or Moonlight input for a minute, by the compositor's own clock), the surface runs a command you choose, once per approval. It passes a subject and a short body naming the tool and the agent, never the call's arguments. Set it in `~/.config/hai/away.toml`:
 
