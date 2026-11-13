@@ -29,4 +29,5 @@ Asked by the owner on 2026-11-13 after using 1.0.18. Ships as guest app 1.0.19 o
 
 ## State
 
+- 2026-11-13 12:45: chunk 1 + 4b in hai-context `555edfd` (setting `card_reads_images` in `sharing.json`, `no_vision` is 400), not yet live (hai-context restart waits for an idle door). Chunk 2 EvolveJarvis `7c2b70b7` + `dd7079e7` (note box first). Chunk 3 `f7aa4edf`. Chunk 4 running. Added: the `.deb` updates itself (EvolveJarvis `7efdc57e`, manifest key `linux-x86_64-deb`; hai-context `2fb895a` stable link `OpenJarvis_latest_amd64.deb`); the live 1.0.18 `latest.json` got its `.deb` entry by hand, both Linux signatures verified with the updater key.
 - 2026-11-13: plan written; chunk 1 started. Separately, a subagent diagnoses the picture chat the owner sent from his family's app.
