@@ -850,6 +850,9 @@ class Tier:
     #: omp's edit tool (`edit.mode`). Empty leaves omp to pick by model name, which
     #: gives a name it does not know, like `any-local`, the hashline patch syntax.
     edit: str = ""
+    #: This tier's own time limit for one editing run, in seconds; 0 leaves the run's. A box model
+    #: answers slower than a cloud one, and a scheduled run waits behind the owner's calls.
+    max_time_s: int = 0
 
 
 RUNNERS = ("ctx", "omp", "claude")
@@ -1004,6 +1007,7 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             blocked=str(raw.get("blocked", "")),
             thinking=str(raw.get("thinking", "")),
             edit=str(raw.get("edit", "")),
+            max_time_s=int(raw.get("max_time_s", 0)),
         )
         if tier.runner not in RUNNERS or not tier.model:
             raise CoderError(f"tier {name!r} needs a model and a runner out of {RUNNERS}")
@@ -1011,6 +1015,8 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             raise CoderError(f"tier {name!r} sets thinking, which only an omp tier sends")
         if tier.edit and (tier.runner != "omp" or tier.edit not in OMP_EDIT_MODES):
             raise CoderError(f"tier {name!r} sets edit = {tier.edit!r}; only an omp tier has one, out of {OMP_EDIT_MODES}")
+        if tier.max_time_s < 0:
+            raise CoderError(f"tier {name!r} sets max_time_s = {tier.max_time_s}; it is seconds, or 0 for the run's own")
         tiers[name] = tier
     roles = data.get("roles") or {}
     catalogue = Catalogue(
@@ -1606,6 +1612,9 @@ def run_tier(
     The `ctx` runner makes one completion and calls no tool, so there is nothing to count."""
     if tier.blocked:
         raise CoderError(f"tier {tier.name!r} is blocked: {tier.blocked}")
+    if not read_only:
+        # A planner or judge reads and keeps the run's limit; only an editing run is the slow one.
+        max_time_s = tier.max_time_s or max_time_s
     if tier.runner == "ctx":
         return record_run(
             run_ctx(

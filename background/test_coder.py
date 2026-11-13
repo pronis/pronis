@@ -714,6 +714,28 @@ def test_an_edit_mode_omp_does_not_have_or_on_another_runner_fails_at_load(
         coder.load_catalogue(path)
 
 
+def test_a_tiers_own_time_limit_replaces_the_runs(tmp_path: Path, monkeypatch) -> None:
+    """The Tiiny's Qwen finished a task (27 passed) as the lane's 900 s ran out, waiting as
+    background behind the owner's own calls (2026-11-13); a slow tier gets its own limit."""
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "ctx"\nmodel = "m"\nuse_for = "x"\nmax_time_s = 1800\n'
+                    '[tiers.r]\nrunner = "ctx"\nmodel = "m"\nuse_for = "x"\n')
+    catalogue = coder.load_catalogue(path)
+    seen = []
+    monkeypatch.setattr(coder, "run_ctx", lambda tier, prompt, **kw: seen.append(kw["max_time_s"]) or coder.StepResult(
+        instruction=prompt, ok=True, session_id="", session_path=tmp_path / "s", text="", exit_code=0, tier=tier.name))
+    monkeypatch.setattr(coder, "record_run", lambda step, tier, path=None: step)
+    for name in ("q", "r"):
+        coder.run_tier(catalogue.tier(name), "p", cwd=tmp_path, session_dir=tmp_path, max_time_s=900)
+    # A planner or judge only reads: it keeps the run's limit.
+    coder.run_tier(catalogue.tier("q"), "p", cwd=tmp_path, session_dir=tmp_path, max_time_s=900, read_only=True)
+    assert seen == [1800, 900, 900]
+    assert coder.load_catalogue().tier("any-local").max_time_s == 1800
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "ctx"\nmodel = "m"\nuse_for = "x"\nmax_time_s = -5\n')
+    with pytest.raises(coder.CoderError, match="max_time_s"):
+        coder.load_catalogue(path)
+
+
 @pytest.mark.parametrize("runner", ["claude", "ctx"])
 def test_a_thinking_level_on_a_runner_that_cannot_send_it_fails_at_load(tmp_path: Path, runner: str) -> None:
     path = tmp_path / "tiers.toml"

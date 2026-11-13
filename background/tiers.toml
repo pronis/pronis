@@ -113,6 +113,9 @@ use_for = "the same as local, on whichever local model is loaded, the inference 
 # omp hands a model name it does not know its hashline patch syntax, which Qwen3.6 on the
 # Tiiny wrote wrong four times running (2026-11-13); omp itself switches Qwen3.8 to replace.
 edit = "replace"
+# A whole task took the Tiiny's Qwen past 900 s, most of it waiting as background behind
+# the owner's own calls (2026-11-13: done, 27 passed, as the limit ran out).
+max_time_s = 1800
 
 [tiers.haiku]
 runner = "claude"
