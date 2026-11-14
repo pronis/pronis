@@ -97,9 +97,9 @@ When an agent waits on an approval, the phone shows the same card as the cockpit
 
 ### Being told when an approval waits
 
-When a new approval appears while the app is in the background, the phone shows one notification, "Approval waiting", with the tool and the agent that asked. This works from any page of the app, but only while the app is still running in the background: Android suspends a backgrounded app after a while, and from then on the app cannot notify.
+When a new approval appears while the app is in the background, the phone shows one notification, "Approval waiting", with the tool and the agent that asked (never what the call would do); tapping it opens the app, and it disappears once the approval is answered anywhere. From version 1.0.23 the app keeps its own small connection to this box running in the background for this, even after Android has frozen the app's page, so the notification still comes when the app has been out of sight for a long time. That connection is why the phone shows a quiet "HAI OS connected" notification while the app runs: Android requires one, and you can hide it in the phone's settings for the app. It starts when you open the app and lasts until the phone restarts or Android stops the app; after a restart, open the app once. On first start the app asks for permission to show notifications; without it, approvals still wait in the app but nothing rings.
 
-For that case there is a mail fallback, off unless you turn it on. When an approval has waited a minute and you are away from the desk (no keyboard, mouse or Moonlight input for ten minutes, by the compositor's own clock), the surface runs a command you choose, once per approval. It passes a subject and a short body naming the tool and the agent, never the call's arguments. Set it in `~/.config/hai/away.toml`:
+There is also a mail fallback, off unless you turn it on; with the 1.0.23 app it would tell you twice. When an approval has waited a minute and you are away from the desk (no keyboard, mouse or Moonlight input for ten minutes, by the compositor's own clock), the surface runs a command you choose, once per approval. It passes a subject and a short body naming the tool and the agent, never the call's arguments. Set it in `~/.config/hai/away.toml`:
 
 ```toml
 approval_command = ["/path/to/your/mail-script.sh"]
@@ -110,7 +110,7 @@ The file is read every ten seconds, so a change takes effect without a restart. 
 
 #### A real phone notification, with ntfy
 
-The app's own notification stops once Android suspends it, so a backgrounded app misses most approvals. Push closes that gap: a small ntfy server on this box sends each alert to the ntfy app on your phone, which keeps one battery-cheap connection open by itself. It is off unless you turn it on:
+Push is for alerts the app does not carry, such as a Claude Code session asking you something: a small ntfy server on this box sends each alert to the ntfy app on your phone, which keeps one battery-cheap connection open by itself. It is off unless you turn it on:
 
 ```sh
 machine/install/install.sh --push on
