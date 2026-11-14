@@ -137,6 +137,10 @@ A notification about a message in Messages opens the cockpit's Messages on that 
 
 When the click goes to an application that offers to open on a click (Thunderbird opening the mail), its window is also brought to the front. On Wayland an application may raise its own window only with a permission the notification service hands it, which the cockpit cannot give, so it asks the desktop to bring that window forward instead: KDE Plasma through a small KWin script, Hyprland directly. An application with several windows may come forward on a different one than the notification is about.
 
+## New issues and pull requests on Forgejo
+
+When someone opens an issue or a pull request on the Forgejo server this box syncs with, a notice from "Forgejo" says which one, in which repository, with its link. The `forgejo-notify` background job (`background/forgejo_notify.py`) asks Forgejo for your unread notifications every five minutes, so a notice can arrive up to five minutes late. Forgejo decides what counts: only repositories you watch, and never what you opened yourself. Each one is announced once on each box, even if a later comment makes it unread again. It signs in as the account git pushes with on this box; if Forgejo refuses that login, a notice says so. A box without a Forgejo login stays silent, and turning the job off in the Background panel stops the notices.
+
 ## What only the cockpit may do
 
 Marking notifications as seen and clicking them are allowed only from the cockpit's own connection. A coding agent working in a terminal holds a different key and is refused, so it cannot clear a notification you have not seen or act on one in your name. The cockpit shows the application's name and text and nothing else; a notification's content is never sent to a model.
