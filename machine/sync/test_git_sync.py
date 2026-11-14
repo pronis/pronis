@@ -498,7 +498,7 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "sink_inputs", lambda: [])
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: False)
     monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: False)
-    monkeypatch.setattr(git_sync, "owner_requesting", lambda: False)
+    monkeypatch.setattr(git_sync, "model_in_flight", lambda: False)
     monkeypatch.setattr(git_sync, "research_running", lambda: False)
     return calls
 
@@ -1118,7 +1118,7 @@ def test_a_guest_chatting_defers_the_restart_of_hai_context(composition, no_real
 def test_an_owner_model_call_in_flight_defers_the_restart_of_hai_context(
         composition, no_real_units, monkeypatch):
     # 2026-11-14: a sync restart answered a research run's model call with a 500, 14 min in.
-    monkeypatch.setattr(git_sync, "owner_requesting", lambda: True)
+    monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
     change(composition / "hai-context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
@@ -1136,7 +1136,44 @@ def test_a_live_research_run_defers_the_units_it_runs_through(composition, no_re
 
     assert "hai-context.service" not in restarted(no_real_units)
     assert "hai-context: hai-context changed, restart deferred — a research run is live" in reports
-    assert "hai-surface" in git_sync.RESEARCH_UNITS  # the CLI is a child of hai-surface
+    assert ("research_running", "a research run is live") in git_sync.UNIT_HOLDERS["hai-surface"]
+
+
+def test_every_unit_git_sync_restarts_has_a_holders_entry():
+    # A new unit needs a decision on what in it a restart would cut off, even "nothing".
+    assert git_sync.RUNS
+    assert set(git_sync.UNIT_HOLDERS) == set(git_sync.RUNS)
+    for probes in git_sync.UNIT_HOLDERS.values():
+        assert all(callable(getattr(git_sync, probe)) for probe, _ in probes)
+
+
+def test_a_deferral_names_every_holder(composition, no_real_units, monkeypatch):
+    monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
+    monkeypatch.setattr(git_sync, "guest_chatting", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert ("hai-context: hai-context changed, restart deferred — a model call is in flight;"
+            " a guest is chatting") in reports
+
+
+def test_force_restarts_a_held_unit_and_names_what_it_cut(composition, no_real_units,
+                                                          monkeypatch):
+    monkeypatch.setattr(git_sync, "research_running", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition, force=True)
+
+    assert "hai-context.service" in restarted(no_real_units)
+    assert ("hai-context: restarted — hai-context changed since it started;"
+            " cut off: a research run is live") in reports
+
+
+def test_a_deferral_is_heard_only_after_the_grace():
+    assert git_sync.notice_reason("hai-context: x changed, restart deferred — a guest is chatting") == "held"
+    assert "held" in git_sync.TRANSIENT
+    assert git_sync.GRACE_S == 3600.0
 
 
 REAL_RESEARCH_RUNNING = git_sync.research_running
@@ -1147,6 +1184,11 @@ def test_research_running_needs_a_running_row_whose_pid_is_still_the_cli(tmp_pat
     log = tmp_path / "hai" / "research" / "runs.jsonl"
     log.parent.mkdir(parents=True)
     cli = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "hai-research"])
+    # Right after Popen returns, /proc/<pid>/cmdline can still read empty (184 of 300 here).
+    deadline = time.monotonic() + 10
+    while (b"hai-research" not in Path(f"/proc/{cli.pid}/cmdline").read_bytes()
+           and time.monotonic() < deadline):
+        time.sleep(0.01)
     try:
         rows = [{"id": "a", "status": "running", "pid": cli.pid},
                 {"id": "b", "status": "running", "pid": os.getpid()},  # pid reused by a non-CLI
@@ -1184,8 +1226,8 @@ def test_a_sync_asked_from_a_chat_leaves_the_units_it_runs_through(composition, 
 
     assert restarted(no_real_units) == []
     assert reports == [
-        "hai-gateway: hai-context changed, restart deferred — the chat that asked for this sync runs on it",
-        "hai-context: hai-context changed, restart deferred — the chat that asked for this sync runs on it"]
+        "hai-gateway: hai-context changed, restart left to the next tick — the chat that asked for this sync runs on it",
+        "hai-context: hai-context changed, restart left to the next tick — the chat that asked for this sync runs on it"]
     assert all(git_sync.notice_reason(r) is None for r in reports)
 
 
@@ -1241,14 +1283,14 @@ def door(tmp_path, monkeypatch):
     monkeypatch.setattr(git_sync, "GUEST_QUEUE_URL",
                         f"http://127.0.0.1:{server.server_port}/v1/guests/queue")
     monkeypatch.setattr(git_sync, "guest_chatting", REAL_GUEST_CHATTING)
-    monkeypatch.setattr(git_sync, "owner_requesting", REAL_OWNER_REQUESTING)
+    monkeypatch.setattr(git_sync, "model_in_flight", REAL_MODEL_IN_FLIGHT)
     served["db"] = tmp_path / "transcripts.sqlite3"
     yield served
     server.shutdown()
 
 
 REAL_GUEST_CHATTING = git_sync.guest_chatting
-REAL_OWNER_REQUESTING = git_sync.owner_requesting
+REAL_MODEL_IN_FLIGHT = git_sync.model_in_flight
 
 
 def _usage_row(path, age: timedelta) -> None:
@@ -1274,10 +1316,23 @@ def test_guest_chatting_sees_a_chat_queued_or_running_on_any_model(door, lane):
     assert git_sync.guest_chatting() is True
 
 
-def test_owner_requesting_sees_an_owner_call_on_any_model(door):
-    assert git_sync.owner_requesting() is False
+def test_model_in_flight_sees_an_owner_call_on_any_model(door):
+    assert git_sync.model_in_flight() is False
     door["lanes"]["boxes"] = {"tiiny": {"owner_requests": 1, "running": None, "waiting": []}}
-    assert git_sync.owner_requesting() is True
+    assert git_sync.model_in_flight() is True
+
+
+@pytest.mark.parametrize("held", [{"card": {"background": True}}, {"cloud_in_flight": 1}])
+def test_model_in_flight_sees_a_scheduled_job_or_a_cloud_call(door, held):
+    door["lanes"]["card"]["background"] = False
+    door["lanes"]["cloud_in_flight"] = 0
+    assert git_sync.model_in_flight() is False
+    for key, value in held.items():
+        if isinstance(value, dict):
+            door["lanes"][key].update(value)
+        else:
+            door["lanes"][key] = value
+    assert git_sync.model_in_flight() is True
 
 
 def test_guest_chatting_ignores_the_owners_own_requests(door):

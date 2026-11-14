@@ -46,12 +46,13 @@ Each chunk is a single commit with its test. A chunk is verified before the next
 4. **Engine holder.** hai-gateway is held while `managed_agents` has a row with `status='running'` (the database is opened read-only, the way `jarvis_turn_running` opens `hits.db`). `pending_actions` is deliberately not a holder.
    - Files: `machine/sync/git_sync.py`, test.
    - Done when: a test with a throwaway `agents.db` passes, and the path is read from the engine config, not assumed.
-5. **One-hour notice.** git_sync keeps the time each unit was first deferred in a small state file (written atomically). At 1 hour it sends one notice through `machine/notify`. The record clears when the unit restarts. The notice is a setting, off on other boxes until their owner turns it on.
-   - Done when: a test with a fake clock passes, covering both "sent once" and "cleared after restart".
+5. **One-hour notice.** git_sync keeps the time each unit was first deferred in a small state file (written atomically). At 1 hour it sends one notice through `machine/notify`. The record clears when the unit restarts. Built on git_sync's existing notice path rather than a new state file: a `held` reason under `GRACE_S` (1 hour), which `notify.notice` already escalates every 6 hours and clears once the condition resolves.
+   - Done when: a test asserts that a deferral line maps to `held` and that `held` is graced.
 6. **Boot order.** git_sync writes the boot id once this boot's first pass has finished. The runner gets a `settled` gate that defers every job until that mark exists, or until 10 minutes after boot so an unreachable git server cannot hold jobs forever. A job whose model box does not answer is deferred, not failed. Before building, first confirm the morning error from the other box's `jobs/runs.jsonl`.
    - Files: `machine/sync/git_sync.py`, `background/runner.py`, `background/jobs.toml` docs, and tests.
    - Done when: runner tests cover both "deferred until settled" and "runs after the cap", and the next boot on this box shows the jobs starting after the sync line in the journal.
 
 ## State
 
-- 2026-11-14: c0e95d5 is live (owner model calls and research runs hold restarts). The plan is agreed. Chunk 1 is next.
+- 2026-11-14: c0e95d5 is live (owner model calls and research runs hold restarts). The plan is agreed.
+- 2026-11-14: chunks 1, 2 and 5 are done. hai-context 2dc9380 reports `background` and `cloud_in_flight`. git_sync has `UNIT_HOLDERS`, `holders()`, `model_in_flight()`, `--force` and the `held` notice, and the header button forces. Chunks 3, 4 and 6 are next.

@@ -464,9 +464,31 @@ def fake_parts() -> list[doctor.Part]:
 def test_render_is_one_line_per_part_with_the_probe_output():
     rows = doctor.collect(fake_parts(), urlopen=urlopen_returning(200, b"ok"))
     lines = doctor.render(rows).splitlines()
-    assert lines[0].startswith("context :18701")
-    assert "up" in lines[0] and "-> 200 ok" in lines[0]
-    assert lines[1].split("—")[0].strip().endswith("absent")
+    assert lines[0] == "hai-doctor  2 parts: 1 up, 1 absent"
+    assert lines[2].split() == ["●", "context", ":18701", "up", "GET", "http://127.0.0.1:18701/healthz", "->", "200", "ok"]
+    assert lines[3].split()[:3] == ["○", "voice", "absent"]
+    assert "\033[" not in doctor.render(rows)
+
+
+def test_render_wraps_long_output_under_its_column_and_keeps_every_word():
+    output = " ".join(f"word{i}" for i in range(60))
+    rows = [{"name": "cockpit", "status": doctor.UP, "wired": True, "output": output}]
+    lines = doctor.render(rows, width=80).splitlines()[2:]
+    assert len(lines) > 1 and all(len(line) <= 80 for line in lines)
+    column = lines[0].index("word0")
+    assert all(line[:column].strip() == "" and line[column] != " " for line in lines[1:])
+    assert " ".join(line[column:] for line in lines).split() == output.split()
+
+
+def test_render_shows_home_as_tilde_and_paints_only_when_asked(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    rows = [{"name": "vault", "status": doctor.IMPAIRED, "wired": True, "output": f"{tmp_path}/v: no AGENTS.md"},
+            {"name": "voice", "status": doctor.ABSENT, "wired": False, "output": "missing"}]
+    plain = doctor.render(rows)
+    assert "~/v: no AGENTS.md" in plain and str(tmp_path) not in plain
+    painted = doctor.render(rows, color=True)
+    assert "\033[33m◐\033[0m" in painted  # impaired and wired: yellow
+    assert "\033[2m○\033[0m" in painted  # unwired and absent cannot fail the run: dimmed
 
 
 def test_twin_carries_wired_false_for_parts_with_no_call_site():
