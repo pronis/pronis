@@ -2342,7 +2342,7 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 
 **Rejected.** A spotter on the owner's box fed by each device's audio: every armed guest device would stream its room continuously to the owner's laptop over the tailnet, and the owner's box would pay 3% of a core per listener. The Python spotter alone, for the cockpit only: it would have shipped sooner but left every other device without the feature the owner asked for, and been a second mechanism once the browser one existed. Silero VAD for the end of speech: a second WebAssembly module and model for a decision a 4-second window makes robust with plain energy.
 
-**Defaults.** Off on every device until the person turns it on there, because an always-listening microphone acts on its own (hai-os `CLAUDE.md`); the choice is stored per device, since it is that device's microphone. The cockpit also takes a box default from `HAI_SURFACE_WAKE=1`, set in the owner's own environment, never in code.
+**Defaults.** Off on every device until the person turns it on there, because an always-listening microphone acts on its own (hai-os `CLAUDE.md`); the choice is stored per device, since it is that device's microphone. In the cockpit the choice is the box's pick `wake` (the seconds of quiet, absent means off), kept by the gateway in the box's choices file like the speak switch, so it is set from the compose box on that box and never by a code default.
 
 **Known limits.** Recall was measured on synthetic voices (91%); on the owner's real microphone it woke 1 time in 3 (2026-11-14), cause unmeasured; `hai-voice/scripts/wake_sweep.py` tunes it from a recording. Words said straight after the phrase, with no pause, can lose their first word (D.3).
 

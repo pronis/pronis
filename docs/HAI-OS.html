@@ -1097,6 +1097,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
         <table>
           <thead><tr><th>Stage</th><th>Engine</th><th>Notes</th></tr></thead>
           <tbody>
+            <tr><td><strong>Wake word</strong></td><td><code>sherpa-onnx</code> keyword spotter</td><td style="color:var(--text-muted)">"hey jarvis" from a phrase written as text, not a trained model (D.3). Also built to WebAssembly so a page hears it on the device itself: the cockpit's Talk box and the guest app on desktop, Android and a phone browser press their microphone button on the phrase and send after a chosen few seconds of quiet (D.135). Off until turned on, per box or per device</td></tr>
             <tr><td><strong>Voice activity</strong></td><td><code>silero-vad</code></td><td style="color:var(--text-muted)">Decides where a turn begins and ends</td></tr>
             <tr><td><strong>Speech to text</strong></td><td><code>sherpa-onnx</code></td><td style="color:var(--text-muted)">Chosen 2026-09-08 on a measured 54&nbsp;ms first partial against Vosk's 282&nbsp;ms. <code>faster-whisper</code> and <code>onnx-asr</code> stay installed as the batch alternatives</td></tr>
             <tr><td><strong>Text to speech</strong></td><td><code>kokoro</code></td><td style="color:var(--text-muted)">Chunked, so a reply can be interrupted partway through</td></tr>
