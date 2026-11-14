@@ -180,6 +180,11 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             OWN_PEER,
             "POST /v1/load on the owner's own node's door: start a model on a box there",
         ),
+        ("hai_context/own.py", "OwnLane.image"): (
+            OWN_PEER,
+            "POST /v1/images/generations on the owner's own node's door: a picture his engine"
+            " asked for, drawn by the box there, carrying no credential",
+        ),
         ("hai_context/own.py", "OwnLane._listing"): (
             PEER_LISTING,
             "GET /v1/models on the owner's own node's door: no body, no header, no"
