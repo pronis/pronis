@@ -83,7 +83,7 @@ class Part:
     note: str = ""
     require: str = ""  # path: a name that must exist directly under target
     args: tuple[str, ...] = ("--version",)  # command: invoked, exit status read
-    timeout: float = 5.0  # command: seconds before it counts as hung
+    timeout: float = 5.0  # command, http: seconds before it counts as hung
     module: str = ""  # import: dotted module imported with target on sys.path
     call: Callable[[object], str] | None = None  # import: run against the module
     off_switch: str = ""  # a file whose presence means the owner turned this part off on this box
@@ -122,7 +122,8 @@ PARTS: tuple[Part, ...] = (
     # the public :18703 through hai-llama-proxy.socket — which starts the model,
     # so a doctor run loads it (the price of asking it for a real answer).
     # Its documented off switch (docs/models.md) makes it expected-absent, and unprobed.
-    Part("model endpoint", "http", "http://127.0.0.1:18703/health",
+    # The wait outlasts that load (up to 40 s cold, D.63), or a healthy model reads absent.
+    Part("model endpoint", "http", "http://127.0.0.1:18703/health", timeout=60.0,
          off_switch="~/.config/systemd/user/hai-llama-server.service.d/off.conf"),
     # No unit either, since the embedder became socket-activated (D.67): its unit's
     # health URL is the backend port, closed whenever the embedder idles off.
@@ -436,7 +437,8 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
                 "output": f"turned off on this box: {switch} exists", "note": part.note}
     if part.kind == "http":
         result = probe_http(
-            part.target, strict=part.strict, token=token if part.auth else None, urlopen=urlopen
+            part.target, strict=part.strict, token=token if part.auth else None, urlopen=urlopen,
+            timeout=part.timeout,
         )
     elif part.kind == "token":
         result = probe_token(part.target)

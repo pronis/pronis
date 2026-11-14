@@ -25,7 +25,7 @@ Exit code: `0` when every **wired** part is up. `--require context,senses` narro
 
 ## The port table is D4's
 
-`load_port_table()` reads `machine/boot/units/*.service`: each unit's `ExecStartPost=… wait-healthy.sh <url> <timeout> <mode>` is the URL that unit already blocks its own start on, and `${LLAMA_PORT}` resolves from that unit's own `Environment=` lines. The table in `doctor.py` is the fallback used verbatim when `machine/boot/units/` is absent — one port table, D4's, not two that drift. The two model rows (`model endpoint`, `embed endpoint`) name no unit: they probe the public socket ports (:18703, :18706), which start the model on demand, because each unit's own health URL is a backend port that is closed whenever the model idles off.
+`load_port_table()` reads `machine/boot/units/*.service`: each unit's `ExecStartPost=… wait-healthy.sh <url> <timeout> <mode>` is the URL that unit already blocks its own start on, and `${LLAMA_PORT}` resolves from that unit's own `Environment=` lines. The table in `doctor.py` is the fallback used verbatim when `machine/boot/units/` is absent — one port table, D4's, not two that drift. The two model rows (`model endpoint`, `embed endpoint`) name no unit: they probe the public socket ports (:18703, :18706), which start the model on demand, because each unit's own health URL is a backend port that is closed whenever the model idles off. The `model endpoint` row therefore waits up to 60 seconds, since its own probe can start a cold load (7 seconds measured on 2026-11-14, up to 40 in D.63); every other http row waits 5.
 
 Besides `install.sh`, the chat agent's `system_status` tool (`machine/system/status.py`) runs the doctor on every ask, so the report it reads is fresh (D.108).
 

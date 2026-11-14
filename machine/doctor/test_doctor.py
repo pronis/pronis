@@ -621,6 +621,20 @@ def test_model_endpoint_reads_the_documented_off_switch():
     assert part.off_switch == "~/.config/systemd/user/hai-llama-server.service.d/off.conf"
 
 
+def test_model_endpoint_waits_out_a_cold_load():
+    # 2026-11-14: the probe's socket started llama-server, which answered 7 s later;
+    # a 2 s probe had already written "absent" and the cockpit read IMPAIRED.
+    part = next(p for p in doctor.PARTS if p.name == "model endpoint")
+    waited = []
+
+    def _urlopen(request, timeout=None):
+        waited.append(timeout)
+        return FakeResponse(200, b"ok")
+
+    doctor.check(part, urlopen=_urlopen)
+    assert waited == [60.0]
+
+
 def test_wired_part_down_is_the_first_red_line():
     rows = doctor.collect(
         fake_parts(), urlopen=urlopen_raising(urllib.error.URLError("refused"))
