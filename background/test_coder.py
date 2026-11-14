@@ -1717,6 +1717,50 @@ def test_a_goal_run_commits_on_its_own_branch_and_leaves_the_checkout_alone(tmp_
     assert json.loads((Path(out["run_dir"]) / "result.json").read_text())["branch"] == out["branch"]
 
 
+def _goal_rows() -> list[dict]:
+    return [json.loads(line) for line in coder.GOALS.read_text().splitlines()]
+
+
+def test_a_goal_run_is_a_running_row_while_it_lives_and_closes_done(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+    seen: list[dict] = []
+
+    def act(model, prompt, cwd):
+        seen.extend(_goal_rows())
+        (cwd / "a.txt").write_text(model)
+        return "did it"
+
+    out = coder.run_goal("  \n write a.txt\nmore", root, catalogue=catalogue(),
+                         runner=fake_claude(plan, act=act), check=[sys.executable, "-c", "pass"])
+    assert out["ok"]
+    live = seen[0]
+    assert live["status"] == "running" and live["pid"] == os.getpid() and live["argv"] == sys.orig_argv
+    assert live["goal"] == "write a.txt" and live["id"] == Path(out["run_dir"]).name
+    last = _goal_rows()[-1]
+    assert last["id"] == live["id"] and last["status"] == "done" and last["seconds"] >= 0
+    # Not the spend record: agent_spend sums `RUNS`, one row per agent step.
+    assert all(r.get("status") != "running" for r in map(json.loads, coder.RUNS.read_text().splitlines()))
+
+
+def test_a_goal_run_that_fails_or_raises_closes_failed(tmp_path: Path, monkeypatch) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+    out = coder.run_goal("write a.txt", root, catalogue=catalogue(),
+                         runner=fake_claude(plan, act=lambda m, p, c: "did nothing"),
+                         check=[sys.executable, "-c", "raise SystemExit(1)"])
+    assert not out["ok"] and _goal_rows()[-1]["status"] == "failed"
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(coder, "orchestrate", boom)
+    with pytest.raises(RuntimeError):
+        coder.run_goal("write b.txt", root, catalogue=catalogue())
+    rows = _goal_rows()
+    assert [r["status"] for r in rows[-2:]] == ["running", "failed"] and rows[-1]["id"] == rows[-2]["id"]
+
+
 def test_a_goal_run_that_keeps_nothing_leaves_no_branch(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}

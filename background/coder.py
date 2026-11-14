@@ -169,6 +169,10 @@ USER_BIN = (Path.home() / ".bun" / "bin", Path.home() / ".local" / "bin")
 #: record of what the composition spent driving agents. `hai-surface` reads it for
 #: the trust panel and has the path written out again, being another repo.
 RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs.jsonl"
+#: One `running` row per goal run, closed when it ends, so hai-surface's run ledger and
+#: the sync job can see a goal that is live between agent steps. Not `RUNS`: that file
+#: is one row per agent step and hai-surface's agent_spend sums it as spend.
+GOALS = Path.home() / ".local" / "state" / "hai" / "coder" / "goals.jsonl"
 
 #: The model catalogue `orchestrate` plans against.
 TIERS = Path(__file__).resolve().parent / "tiers.toml"
@@ -2750,6 +2754,17 @@ def remove_worktree(wt: Worktree) -> str | None:
     return wt.branch
 
 
+def _record_goal(row: dict) -> None:
+    """Append one line to `GOALS`; best effort like `record_run`. Read off the module
+    at call time so a suite that redirects it never writes the owner's record."""
+    try:
+        GOALS.parent.mkdir(parents=True, exist_ok=True)
+        with GOALS.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+    except OSError as err:
+        print(f"coder: could not record goal run: {err}", file=sys.stderr)
+
+
 def run_goal(
     goal: str,
     repo: Path,
@@ -2770,10 +2785,19 @@ def run_goal(
     no file (the lane can leave an empty commit), in which case it goes too."""
     wt = add_worktree(repo, (runs or GOAL_RUNS) / f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}")
     run_dir, top, base_branch = wt.run_dir, wt.top, wt.base_branch
+    started, ok = time.monotonic(), False
+    row = {
+        "id": run_dir.name, "at": datetime.now(UTC).isoformat(), "status": "running",
+        "goal": next((ln.strip() for ln in goal.splitlines() if ln.strip()), "")[:120],
+        "parent": os.environ.get("HAI_RUN_PARENT"), "pid": os.getpid(), "argv": sys.orig_argv,
+    }
+    _record_goal(row)
     try:
         outcome = orchestrate(goal, cwd=wt.path, session_dir=run_dir / "sessions", catalogue=catalogue,
                               check=check, max_time_s=max_time_s, runner=runner)
+        ok = outcome.ok
     finally:
+        _record_goal({**row, "status": "done" if ok else "failed", "seconds": round(time.monotonic() - started, 1)})
         branch = remove_worktree(wt)
     out = {**outcome.as_dict(), "goal": goal, "repo": str(top), "branch": branch, "run_dir": str(run_dir),
            "planner": catalogue.planner, "coder": catalogue.pinned}

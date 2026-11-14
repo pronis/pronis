@@ -54,7 +54,7 @@ systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share
   EvolveJarvis/.venv/bin/python background/coder.py --goal="…" --cwd … --check="…"' </dev/null
 ```
 
-A run takes tens of minutes (the ledger fixture took 25–30), so a Claude Code session launches it in the background and reads `result.json` when it lands. That is today's main way to start a run.
+A run takes tens of minutes (the ledger fixture took 25–30), so a Claude Code session launches it in the background and reads `result.json` when it lands. While it lives the run also keeps a `running` row in `~/.local/state/hai/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps; that file is separate from `runs.jsonl`, which holds one spend row per agent step. That is today's main way to start a run.
 
 The cockpit's **Coder** panel (`hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`) starts the same command from a goal, a repository and a check typed into it. The gateway refuses a run before any process exists when:
 

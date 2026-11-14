@@ -7,8 +7,9 @@ the account watches, and never for the account's own actions.
 The server's admin (the owner) hears of each issue or pull request opened, once per thread,
 ever: the id goes into a per-box state file and is never pruned, so a later comment that makes
 an old thread unread again does not read as a new one. Anyone else (owner, 2026-11-14: "I don't
-want them to get notified, except if I was to comment on their PRs") hears only of a comment
-someone else left on a pull request they opened, once per comment. Forgejo shows no one else's
+want them to get notified, except if I was to comment on their PRs", then "comments on issues
+they opened too") hears only of a comment
+someone else left on an issue or pull request they opened, once per comment. Forgejo shows no one else's
 admin flag, so "someone else" cannot be narrowed to the owner. Each box keeps its own file.
 
 The server is the `forgejo` remote of this checkout (git_sync's), and the login is the one git
@@ -143,12 +144,13 @@ def announce(threads: list[dict], seen: set[int | str], send: Callable[..., None
 def announce_replies(threads: list[dict], seen: set[int | str], send: Callable[..., None], me: str,
                      get: Callable[[str], dict | list]) -> set[int | str]:
     """Anyone else's box: no notice for what is opened, only for a comment someone else left on a
-    pull request `me` opened. Keyed by the comment's URL, so each new comment is heard once."""
+    issue or pull request `me` opened. Keyed by the comment's URL, so each new comment is heard once."""
     sent: set[int | str] = set()
     for t in threads:
         subject = t.get("subject") or {}
         comment_url = subject.get("latest_comment_url") or ""
-        if subject.get("type") != "Pull" or not comment_url or comment_url in seen:
+        kind = KINDS.get(subject.get("type", ""))
+        if kind is None or not comment_url or comment_url in seen:
             continue
         pull, comment = get(subject["url"]), get(comment_url)
         assert isinstance(pull, dict) and isinstance(comment, dict)
@@ -156,7 +158,7 @@ def announce_replies(threads: list[dict], seen: set[int | str], send: Callable[.
         if (pull.get("user") or {}).get("login") != me or author == me:
             continue
         repo = (t.get("repository") or {}).get("full_name", "")
-        if _send(send, f"{author} commented on your pull request: {subject.get('title', '')}",
+        if _send(send, f"{author} commented on your {kind}: {subject.get('title', '')}",
                  f"{repo} · {subject.get('latest_comment_html_url') or subject.get('html_url', '')}",
                  comment_url):
             sent.add(comment_url)

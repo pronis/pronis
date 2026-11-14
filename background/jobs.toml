@@ -285,11 +285,11 @@ timeout = "3h"
 model = "ctx-any-local"
 
 # Forgejo activity as notices: every issue or pull request opened on the admin's box, a comment on
-# your own pull request on anyone else's
+# your own issue or pull request on anyone else's
 # (background/forgejo_notify.py). Every scheduler pass, no gates: one small read of the
 # notifications API, no tokens, no model. A box with no stored Forgejo login exits at once.
 [jobs.forgejo-notify]
-description = "Shows a notice when an issue or pull request is opened on Forgejo (the server admin's box), or when someone comments on your pull request (anyone else's); reads Forgejo's notifications, costs no tokens."
+description = "Shows a notice when an issue or pull request is opened on Forgejo (the server admin's box), or when someone comments on your issue or pull request (anyone else's); reads Forgejo's notifications, costs no tokens."
 enabled = true
 repo = "~/.local/share/hai/root"
 entrypoint = "background/forgejo_notify.py"

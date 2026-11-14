@@ -313,18 +313,43 @@ JARVIS_UNITS = ("hai-surface", "hai-gateway", "hai-context")
 #: A hit seen longer ago than this no longer defers a restart, so a row a crash left `running`
 #: cannot hold the units on old code forever.
 JARVIS_TURN_MAX = timedelta(minutes=15)
+#: The engine's own bound on a `running` agent (`AgentManager._STALE_TICK_SECONDS`, restated): a
+#: row not updated for this long is a tick that died, which the next tick takes over.
+AGENT_TICK_STALE = timedelta(minutes=10)
+
+#: The run ledgers git_sync reads, under `$XDG_STATE_HOME/hai` (hai-surface's `runs.SOURCES`,
+#: restated: this file imports nothing from a sidecar). A `running` row whose process is still
+#: the one it recorded is work in flight.
+LEDGERS = {
+    "research": "research/runs.jsonl",
+    "goal": "coder/goals.jsonl",
+    "bridge": "bridges/runs.jsonl",
+    "job": "jobs/runs.jsonl",
+    # hai-surface's `runs.TALK_TURNS`: kept for this file alone, not one of `SOURCES`.
+    "talk": "talk/turns.jsonl",
+}
 
 #: Work inside each unit that a restart would cut off, beyond `unit_busy` and `unit_sounding`,
-#: which every unit gets: (probe, reason). Every unit in `RUNS` is listed, so a new unit
-#: needs a decision here (test_git_sync checks both sets are the same).
-UNIT_HOLDERS: dict[str, tuple[tuple[str, str], ...]] = {
-    "hai-surface": (("research_running", "a research run is live"),
+#: which every unit gets: (probe, reason, *probe arguments). Every unit in `RUNS` is listed, so
+#: a new unit needs a decision here (test_git_sync checks both sets are the same).
+UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
+    # A research run, a coding goal and a bridge install run in hai-surface's cgroup; the first
+    # two call hai-context between steps, as a scheduled job does.
+    "hai-surface": (("ledger_running", "a research run is live", "research"),
+                    ("ledger_running", "a coding goal is running", "goal"),
+                    ("ledger_running", "a bridge install is running", "bridge"),
+                    ("talk_turn_running", "a Talk turn is running"),
                     ("jarvis_turn_running", "an @jarvis turn is running")),
     "hai-context": (("model_in_flight", "a model call is in flight"),
-                    ("research_running", "a research run is live"),
+                    ("ledger_running", "a research run is live", "research"),
+                    ("ledger_running", "a coding goal is running", "goal"),
+                    ("ledger_running", "a scheduled job is running", "job"),
+                    ("talk_turn_running", "a Talk turn is running"),
                     ("guest_chatting", "a guest is chatting"),
                     ("jarvis_turn_running", "an @jarvis turn is running")),
-    "hai-gateway": (("jarvis_turn_running", "an @jarvis turn is running"),),
+    "hai-gateway": (("agent_ticking", "a managed agent is running"),
+                    ("talk_turn_running", "a Talk turn is running"),
+                    ("jarvis_turn_running", "an @jarvis turn is running")),
     # Playback is `unit_sounding`; nothing else in the window outlasts a click.
     "hai-window": (),
     # The sense queue is durable and re-delivers; the adapters only poll.
@@ -442,12 +467,13 @@ def model_in_flight() -> bool:
         lane.get("owner_requests") or lane.get("background") for lane in model_lanes(queue))
 
 
-def research_running() -> bool:
-    """Whether a research run is live: its newest `runs.jsonl` row says `running` and its pid
-    is still a `hai-research` process. The CLI runs in hai-surface and calls hai-context
-    between web reads, so a run holds both units even while no model call is in flight."""
+def ledger_running(lane: str) -> bool:
+    """Whether `lane`'s ledger (`LEDGERS`) has a run in flight: the newest row for its id says
+    `running` and its pid still runs the argv it recorded. A row without an argv predates the
+    field and holds nothing, so a pid reused since cannot hold a unit forever. A recorded
+    `<question>` stands for a guest's question research kept out of the record."""
     base = os.environ.get("XDG_STATE_HOME") or "~/.local/state"
-    path = Path(base).expanduser() / "hai" / "research" / "runs.jsonl"
+    path = Path(base).expanduser() / "hai" / LEDGERS[lane]
     last: dict[str, dict] = {}
     try:
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -458,13 +484,15 @@ def research_running() -> bool:
     except OSError:
         return False
     for row in last.values():
-        if row.get("status") != "running" or not isinstance(row.get("pid"), int):
+        pid, argv = row.get("pid"), row.get("argv")
+        if row.get("status") != "running" or type(pid) is not int or not isinstance(argv, list):
             continue
-        try:  # a reused pid is some other program: the run that left the row is gone
-            if b"hai-research" in Path(f"/proc/{row['pid']}/cmdline").read_bytes():
-                return True
+        try:
+            live = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")[:-1]
         except OSError:
             continue
+        if len(live) == len(argv) and all(want in (got, "<question>") for want, got in zip(argv, live)):
+            return True
     return False
 
 
@@ -495,7 +523,8 @@ def holders(unit: str) -> list[str]:
     found = [reason for probe, reason in (("unit_busy", "a coding run is live"),
                                           ("unit_sounding", "sound is playing"))
              if globals()[probe](unit)]
-    return found + [reason for probe, reason in UNIT_HOLDERS.get(unit, ()) if globals()[probe]()]
+    return found + [reason for probe, reason, *args in UNIT_HOLDERS.get(unit, ())
+                    if globals()[probe](*args)]
 
 
 def jarvis_turn_running() -> bool:
@@ -510,6 +539,65 @@ def jarvis_turn_running() -> bool:
         try:
             return db.execute("SELECT 1 FROM hits WHERE status IN ('new', 'running') "
                               "AND seen_at >= ? LIMIT 1", (since,)).fetchone() is not None
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return False
+
+
+def engine_home() -> Path:
+    """The engine's root directory, as `openjarvis.core.paths.get_config_dir` resolves it."""
+    if os.environ.get("OPENJARVIS_HOME"):
+        return Path(os.environ["OPENJARVIS_HOME"]).expanduser()
+    if os.environ.get("XDG_DATA_HOME"):
+        return Path(os.environ["XDG_DATA_HOME"]).expanduser() / "openjarvis"
+    return Path.home() / ".openjarvis"
+
+
+def approval_pending() -> bool:
+    """Whether the engine is waiting on the owner: a `pending` row not yet expired in its
+    approval store (`approvals.db` in its home, opened read-only). The owner ruled that a turn
+    parked on an approval does not hold a restart (2026-11-14). The store does not say which
+    turn waits, so any pending approval releases every turn holder."""
+    now = datetime.now(UTC).isoformat()
+    try:
+        db = sqlite3.connect(f"file:{engine_home() / 'approvals.db'}?mode=ro", uri=True, timeout=5)
+        try:
+            return db.execute("SELECT 1 FROM pending_actions WHERE status = 'pending' "
+                              "AND expires_at > ? LIMIT 1", (now,)).fetchone() is not None
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return False
+
+
+def talk_turn_running() -> bool:
+    """Whether a cockpit Talk turn is in flight and not parked on an approval. It runs in
+    hai-surface, streams from the engine and calls hai-context between tool runs."""
+    return ledger_running("talk") and not approval_pending()
+
+
+def agent_ticking() -> bool:
+    """Whether one of the engine's managed agents is mid-tick: a `managed_agents` row `running`
+    and updated under `AGENT_TICK_STALE` ago, in the store `[agent_manager] db_path` names in the
+    engine's config (default `agents.db` in its home), opened read-only, while no approval is
+    pending (`approval_pending`). No store is no tick."""
+    if approval_pending():
+        return False
+    home = engine_home()
+    try:
+        config = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        config = {}
+    section = config.get("agent_manager")
+    named = section.get("db_path") if isinstance(section, dict) else None
+    path = Path(named).expanduser() if isinstance(named, str) and named else home / "agents.db"
+    since = (datetime.now(UTC) - AGENT_TICK_STALE).timestamp()
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        try:
+            return db.execute("SELECT 1 FROM managed_agents WHERE status = 'running' "
+                              "AND updated_at > ? LIMIT 1", (since,)).fetchone() is not None
         finally:
             db.close()
     except sqlite3.Error:
@@ -731,7 +819,10 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     for unit, by_repo in stale.items():
         what = ", ".join(root.name if name == "." else name for name in by_repo)
         if dry_run:
-            reports.append(f"{unit}: would restart — {what} changed since it started")
+            # The cockpit's restart button forces, so it reads what it would cut off here.
+            held = holders(unit)
+            cut = f"; would cut off: {'; '.join(held)}" if held else ""
+            reports.append(f"{unit}: would restart — {what} changed since it started{cut}")
             continue
         held = holders(unit)
         if held and not force:

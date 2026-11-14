@@ -9,6 +9,7 @@ progress — because those are the ones that lose work when they go wrong.
 from __future__ import annotations
 
 import http.server
+import importlib.util
 import json
 import os
 import re
@@ -499,7 +500,9 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: False)
     monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: False)
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: False)
-    monkeypatch.setattr(git_sync, "research_running", lambda: False)
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: False)
+    monkeypatch.setattr(git_sync, "agent_ticking", lambda: False)
+    monkeypatch.setattr(git_sync, "approval_pending", lambda: False)
     return calls
 
 
@@ -729,8 +732,18 @@ def test_dry_run_restarts_nothing(composition, no_real_units):
 
     reports = git_sync.restart_stale(composition, dry_run=True)
 
-    assert no_real_units == []
+    assert restarted(no_real_units) == []  # reading a unit's holders is not restarting it
     assert any("would restart" in r for r in reports)
+
+
+def test_a_dry_run_names_what_the_forced_button_would_cut(composition, no_real_units, monkeypatch):
+    monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition, dry_run=True)
+
+    assert ("hai-context: would restart — hai-context changed since it started;"
+            " would cut off: a model call is in flight") in reports
 
 
 def test_a_change_the_unit_already_started_on_restarts_nothing(composition, no_real_units):
@@ -1129,14 +1142,14 @@ def test_an_owner_model_call_in_flight_defers_the_restart_of_hai_context(
 
 def test_a_live_research_run_defers_the_units_it_runs_through(composition, no_real_units,
                                                               monkeypatch):
-    monkeypatch.setattr(git_sync, "research_running", lambda: True)
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "research")
     change(composition / "hai-context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert "hai-context.service" not in restarted(no_real_units)
     assert "hai-context: hai-context changed, restart deferred — a research run is live" in reports
-    assert ("research_running", "a research run is live") in git_sync.UNIT_HOLDERS["hai-surface"]
+    assert ("ledger_running", "a research run is live", "research") in git_sync.UNIT_HOLDERS["hai-surface"]
 
 
 def test_every_unit_git_sync_restarts_has_a_holders_entry():
@@ -1144,7 +1157,24 @@ def test_every_unit_git_sync_restarts_has_a_holders_entry():
     assert git_sync.RUNS
     assert set(git_sync.UNIT_HOLDERS) == set(git_sync.RUNS)
     for probes in git_sync.UNIT_HOLDERS.values():
-        assert all(callable(getattr(git_sync, probe)) for probe, _ in probes)
+        assert all(callable(getattr(git_sync, probe)) for probe, *_ in probes)
+
+
+def test_every_ledger_lane_with_a_pid_is_read_and_held_on():
+    # The lanes are restated from hai-surface's runs.SOURCES; a new lane needs a decision here.
+    spec = importlib.util.spec_from_file_location(
+        "surface_runs", git_sync.ROOT / "hai-surface" / "src" / "hai_surface" / "runs.py")
+    runs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runs)
+    state = Path.home() / ".local" / "state" / "hai"
+    assert git_sync.LEDGERS
+    # `coder` is one row per finished agent step: no pid, nothing in flight to see.
+    assert {lane: state / rel for lane, rel in git_sync.LEDGERS.items()} == {
+        **{lane: path for lane, path in runs.SOURCES.items() if lane != "coder"},
+        "talk": runs.TALK_TURNS}
+    held = {args[0] for probes in git_sync.UNIT_HOLDERS.values()
+            for probe, _, *args in probes if probe == "ledger_running"}
+    assert held | {"talk"} == set(git_sync.LEDGERS)  # `talk_turn_running` reads the talk lane
 
 
 def test_a_deferral_names_every_holder(composition, no_real_units, monkeypatch):
@@ -1160,7 +1190,7 @@ def test_a_deferral_names_every_holder(composition, no_real_units, monkeypatch):
 
 def test_force_restarts_a_held_unit_and_names_what_it_cut(composition, no_real_units,
                                                           monkeypatch):
-    monkeypatch.setattr(git_sync, "research_running", lambda: True)
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "research")
     change(composition / "hai-context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, force=True)
@@ -1170,38 +1200,118 @@ def test_force_restarts_a_held_unit_and_names_what_it_cut(composition, no_real_u
             " cut off: a research run is live") in reports
 
 
+def test_dry_run_names_what_a_forced_restart_would_cut(composition, no_real_units, monkeypatch):
+    # The cockpit's restart button forces; it reads this line to warn before the press.
+    monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition, dry_run=True)
+
+    assert ("hai-context: would restart — hai-context changed since it started;"
+            " would cut off: a model call is in flight") in reports
+
+
 def test_a_deferral_is_heard_only_after_the_grace():
     assert git_sync.notice_reason("hai-context: x changed, restart deferred — a guest is chatting") == "held"
     assert "held" in git_sync.TRANSIENT
     assert git_sync.GRACE_S == 3600.0
 
 
-REAL_RESEARCH_RUNNING = git_sync.research_running
+REAL_LEDGER_RUNNING = git_sync.ledger_running
 
 
-def test_research_running_needs_a_running_row_whose_pid_is_still_the_cli(tmp_path, monkeypatch):
+@pytest.mark.parametrize("lane", sorted(git_sync.LEDGERS))
+def test_ledger_running_needs_a_running_row_whose_pid_still_runs_its_argv(tmp_path, monkeypatch,
+                                                                           lane):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    log = tmp_path / "hai" / "research" / "runs.jsonl"
+    log = tmp_path / "hai" / git_sync.LEDGERS[lane]
     log.parent.mkdir(parents=True)
-    cli = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "hai-research"])
+    argv = [sys.executable, "-c", "import time; time.sleep(30)", "what was asked"]
+    cli = subprocess.Popen(argv)
     # Right after Popen returns, /proc/<pid>/cmdline can still read empty (184 of 300 here).
     deadline = time.monotonic() + 10
-    while (b"hai-research" not in Path(f"/proc/{cli.pid}/cmdline").read_bytes()
+    while (b"what was asked" not in Path(f"/proc/{cli.pid}/cmdline").read_bytes()
            and time.monotonic() < deadline):
         time.sleep(0.01)
     try:
-        rows = [{"id": "a", "status": "running", "pid": cli.pid},
-                {"id": "b", "status": "running", "pid": os.getpid()},  # pid reused by a non-CLI
-                {"id": "c", "status": "running", "pid": cli.pid}, {"id": "c", "status": "failed"}]
-        assert REAL_RESEARCH_RUNNING() is False  # no log yet
-        log.write_text("\n".join(json.dumps(r) for r in rows[1:]) + "\nnot json\n")
-        assert REAL_RESEARCH_RUNNING() is False
-        log.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
-        assert REAL_RESEARCH_RUNNING() is True
+        dead = [{"id": "a", "status": "running", "pid": cli.pid},  # no argv: predates the field
+                {"id": "b", "status": "running", "pid": os.getpid(), "argv": argv},  # pid reused
+                {"id": "c", "status": "running", "pid": cli.pid, "argv": argv},
+                {"id": "c", "status": "failed"}]
+        assert REAL_LEDGER_RUNNING(lane) is False  # no log yet
+        log.write_text("\n".join(json.dumps(r) for r in dead) + "\nnot json\n")
+        assert REAL_LEDGER_RUNNING(lane) is False
+        guest = {"id": "d", "status": "running", "pid": cli.pid, "argv": [*argv[:3], "<question>"]}
+        log.write_text("\n".join(json.dumps(r) for r in [*dead, guest]) + "\n")
+        assert REAL_LEDGER_RUNNING(lane) is True
     finally:
         cli.kill()
         cli.wait()
-    assert REAL_RESEARCH_RUNNING() is False  # the CLI died with its row still `running`
+    assert REAL_LEDGER_RUNNING(lane) is False  # the run died with its row still `running`
+
+
+REAL_AGENT_TICKING = git_sync.agent_ticking
+REAL_APPROVAL_PENDING = git_sync.approval_pending
+
+
+def test_agent_ticking_reads_the_store_the_engine_config_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(git_sync, "approval_pending", REAL_APPROVAL_PENDING)
+    (tmp_path / "home").mkdir()
+    assert REAL_AGENT_TICKING() is False  # no config, no store
+    store = tmp_path / "elsewhere" / "agents.db"
+    store.parent.mkdir()
+    (tmp_path / "home" / "config.toml").write_text(f'[agent_manager]\ndb_path = "{store}"\n')
+    db = sqlite3.connect(store)
+    db.execute("CREATE TABLE managed_agents (id TEXT, status TEXT, updated_at REAL)")
+    now = time.time()
+    db.executemany("INSERT INTO managed_agents VALUES (?, ?, ?)",
+                   [("idle", "idle", now), ("died", "running", now - 11 * 60)])
+    db.commit()
+    assert REAL_AGENT_TICKING() is False  # one idle, one tick past the engine's stale bound
+    db.execute("INSERT INTO managed_agents VALUES ('live', 'running', ?)", (now,))
+    db.commit()
+    db.close()
+    assert REAL_AGENT_TICKING() is True
+    approvals(tmp_path / "home", "pending", timedelta(hours=1))
+    assert REAL_AGENT_TICKING() is False  # parked on the owner's approval: holds nothing
+    (tmp_path / "home" / "approvals.db").unlink()
+    (tmp_path / "home" / "config.toml").write_text("")  # default: agents.db in the engine home
+    assert REAL_AGENT_TICKING() is False
+
+
+def approvals(home: Path, status: str, expires_in: timedelta) -> None:
+    """One row in an engine approval store, in the engine's own column shapes."""
+    db = sqlite3.connect(home / "approvals.db")
+    db.execute("CREATE TABLE IF NOT EXISTS pending_actions (id TEXT, status TEXT, created_at TEXT,"
+               " expires_at TEXT)")
+    now = datetime.now(UTC)
+    db.execute("INSERT INTO pending_actions VALUES (?, ?, ?, ?)",
+               (status + str(expires_in), status, now.isoformat(), (now + expires_in).isoformat()))
+    db.commit()
+    db.close()
+
+
+def test_a_talk_turn_holds_until_it_parks_on_an_approval(tmp_path, monkeypatch):
+    # 2026-11-14: a restart between a Talk turn's model calls left its reply nowhere.
+    monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "talk")
+    monkeypatch.setattr(git_sync, "approval_pending", REAL_APPROVAL_PENDING)
+    for unit in ("hai-surface", "hai-gateway", "hai-context"):
+        assert ("talk_turn_running", "a Talk turn is running") in git_sync.UNIT_HOLDERS[unit]
+    assert git_sync.talk_turn_running() is True
+    approvals(tmp_path, "approved", timedelta(hours=1))
+    approvals(tmp_path, "pending", -timedelta(minutes=1))  # expired
+    assert git_sync.talk_turn_running() is True
+    approvals(tmp_path, "pending", timedelta(hours=1))
+    assert git_sync.talk_turn_running() is False
+
+
+def test_a_managed_agent_tick_defers_the_engine(composition, no_real_units, monkeypatch):
+    monkeypatch.setattr(git_sync, "agent_ticking", lambda: True)
+    assert ("agent_ticking", "a managed agent is running") in git_sync.UNIT_HOLDERS["hai-gateway"]
+    assert git_sync.holders("hai-gateway") == ["a managed agent is running"]
+    assert git_sync.holders("hai-context") == []
 
 
 def test_an_at_jarvis_turn_defers_the_units_it_runs_through(composition, no_real_units,
