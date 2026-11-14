@@ -36,6 +36,13 @@ Under the conversation is the compose box, one framed box with a teal edge while
 - **Send** (tinted teal) sends the text. While the model is answering it reads **Stop**: pressing it ends the answer. Enter does nothing during an answer, so what you are typing stays in the box for the next turn.
 - **Stop research** appears beside it while a research run is going, which can outlast the answer that started it by minutes. It ends the run and leaves no page.
 
+## Under an answer
+
+Each finished answer has a row of quiet grey buttons under it, which brighten when the pointer is on them.
+
+- **Copy** puts the answer's text on the clipboard, as the model wrote it (the Markdown, not the drawn page). It reads **Copied** for a moment; **Not copied** means the page was refused the clipboard, and you can select the text by hand.
+- **Regenerate** is only under the last answer of the conversation on screen. It asks your last question again: the answer is removed, from the page and from the saved talk, and a new one is written in its place. The model is not told about the answer it replaces. It does nothing while an answer is being written, or while you are reading another talk. What the removed answer already did stays done: a fact it saved with `remember`, a mail it drafted, a run it started.
+
 ## Stopping an answer
 
 Stop ends everything the answer started: the model call, a tool that is running, a code or learn run, and a research run it asked for during this answer. The answer's bubble keeps whatever was written and is marked "stopped", any tool line that was still running reads "stopped" too, and both stay that way when you reload or reopen the talk. Nothing from a stopped answer goes into long-term memory.
