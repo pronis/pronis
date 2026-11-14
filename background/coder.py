@@ -1098,6 +1098,17 @@ def _reopened_paths(cwd: Path) -> list[str]:
     return list(dict.fromkeys(str(p) for p in paths))
 
 
+#: Ubuntu's switch that lets only AppArmor-profiled binaries open a user namespace.
+USERNS_RESTRICTED = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+
+
+def _userns_restricted() -> bool:
+    try:
+        return USERNS_RESTRICTED.read_text().strip() == "1"
+    except OSError:
+        return False
+
+
 @functools.lru_cache(maxsize=4)
 def builtin_plugins(binary: str) -> tuple[str, ...]:
     """The `@builtin` plugin ids a `claude` binary can load, read from the binary itself.
@@ -1142,6 +1153,11 @@ def claude_settings(
             # running Bash unsandboxed, and no command may ask to leave the sandbox.
             "failIfUnavailable": True,
             "allowUnsandboxedCommands": False,
+            # Claude Code blocks unix sockets with a seccomp helper that needs a nested user
+            # namespace; where AppArmor refuses unprofiled ones, it fails every Bash call.
+            # There the run gives up the socket block (the owner's own sessions run so too)
+            # and keeps bubblewrap's file and network fence (DECISIONS D.134).
+            **({"network": {"allowAllUnixSockets": True}} if _userns_restricted() else {}),
             # The Bash tool's environment is a snapshot of the owner's login shell,
             # taken outside the sandbox, so stripping this process's env does not
             # reach it. Names only: the setting has no pattern form.

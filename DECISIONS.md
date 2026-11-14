@@ -2313,3 +2313,17 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Tradeoff.** The prompt line is unmeasured: this box runs no chat model (the owner moved inference to the Tiiny on his other box, and the laptop's model must not load), so its effect on the trivia rate is seen only on the next live tick there. Sightings count sessions by transcript name, so the two parts of a resumed session count once.
 
 **Who:** the owner, 2026-11-13: "let's do 1 and also tell the model to only keep relevant things instead of 4"; mechanism by Claude.
+
+## D.134 — A lane claude run gives up Claude Code's unix-socket block where AppArmor would refuse it
+
+**Date:** 2026-11-14 · **Files:** `background/coder.py` (`USERNS_RESTRICTED`, `claude_settings`)
+
+**What.** Claude Code's sandbox is bubblewrap (files and network) plus a seccomp filter whose only job is to block unix sockets. The filter is applied by a helper that needs a nested user namespace. On a box with `kernel.apparmor_restrict_unprivileged_userns = 1` (Ubuntu 24.04 and later, the owner's laptop), only binaries with an AppArmor profile may open one, and the helper has none. So every Bash call of a lane `claude` run failed with `apply-seccomp: write /proc/self/setgroups ... Permission denied`. That hit the clean-up (sonnet) and any claude coding tier; the read-only judge runs no Bash, and omp runs sit in the lane's own bwrap. Where that knob reads `1`, `claude_settings` now sets `sandbox.network.allowAllUnixSockets`, which skips the filter. Everywhere else the block stays.
+
+**Measured.** Bench cells split7 and split8 (2026-11-13): the clean-up failed after about 6 s both times; in split8 the run monitor stopped it as a repeated_call on its failing `git diff`. A sonnet probe through `run_tier` gave the same error and ran Bash cleanly with the setting on.
+
+**Rejected.** An AppArmor profile for Claude's helper, which would keep the socket block: it needs sudo on every box, and the helper appears to be the claude binary itself re-run under another name, at a path that changes with each Claude update, so a profile would likely cover the whole binary. Leaving it broken meant no claude tier could run a command here.
+
+**Tradeoff.** On such a box, an unattended lane claude run can connect to the box's unix sockets (tmux, D-Bus, sidecar sockets). Files outside the repo and the network stay fenced, and the owner's own interactive sessions already run with this setting.
+
+**Who:** the owner, 2026-11-14: "2 seems safer but 1 seems more feasible, let's do 1"; the knob check, so other boxes keep the block, by Claude.

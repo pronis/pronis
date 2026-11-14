@@ -2089,3 +2089,19 @@ def test_the_planner_is_told_a_task_that_only_verifies_is_rejected(tmp_path: Pat
     planner = dict(zip((role for role, _ in runner.calls), runner.prompts))["plan"]
     assert "Every task changes files" in planner
     assert "only runs or checks tests" in planner
+
+
+@pytest.mark.parametrize(("knob", "opened"), [("1\n", True), ("0\n", False), (None, False)])
+def test_claude_bash_skips_the_socket_filter_only_where_apparmor_would_refuse_it(
+    tmp_path: Path, monkeypatch, knob: str | None, opened: bool
+) -> None:
+    # On a box restricting unprivileged user namespaces, Claude Code's unix-socket seccomp
+    # helper cannot make its namespace, and every Bash call of a lane claude run failed
+    # (`apply-seccomp: write /proc/self/setgroups ... Permission denied`, split7 and split8).
+    path = tmp_path / "apparmor_restrict_unprivileged_userns"
+    if knob is not None:
+        path.write_text(knob)
+    monkeypatch.setattr(coder, "USERNS_RESTRICTED", path)
+    sandbox = coder.claude_settings(tmp_path)["sandbox"]
+    assert sandbox.get("network", {}).get("allowAllUnixSockets", False) is opened
+    assert sandbox["enabled"] is True and sandbox["allowUnsandboxedCommands"] is False
