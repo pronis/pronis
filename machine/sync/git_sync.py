@@ -45,6 +45,7 @@ Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -305,6 +306,9 @@ BUSY_PROGRAMS = ("omp", "claude")
 GUEST_QUIET = timedelta(minutes=5)
 GUEST_QUEUE_URL = "http://127.0.0.1:18701/v1/guests/queue"
 
+#: The units a research run lives in: hai-surface runs the CLI, hai-context carries its model calls.
+RESEARCH_UNITS = ("hai-surface", "hai-context")
+
 #: The units an `@jarvis` turn runs through: hai-surface runs it, the engine streams it and
 #: hai-context carries its model calls. A restart of any of them cuts the turn off.
 JARVIS_UNITS = ("hai-surface", "hai-gateway", "hai-context")
@@ -382,11 +386,9 @@ def unit_sounding(unit: str) -> bool:
                for s in sink_inputs())
 
 
-def guest_chatting() -> bool:
-    """Whether a guest is chatting through hai-context's door: a chat queued or running on any
-    model (the owner-only `/v1/guests/queue`), or a `guest_usage` row under `GUEST_QUIET` old
-    (read-only; a chat that just ended, or one on a path the queue does not show). A queue that
-    cannot be read (hai-context down) does not count: the unit is not serving anyone then."""
+def model_lanes() -> list[dict]:
+    """hai-context's model lanes from the owner-only `/v1/guests/queue`, card first; empty when
+    it cannot be read (hai-context down, no surface token)."""
     token_dir = Path(os.environ.get("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
     try:
         request = urllib.request.Request(
@@ -394,11 +396,50 @@ def guest_chatting() -> bool:
             headers={"Authorization": f"Bearer {(token_dir / 'surface').read_text().strip()}"})
         with urllib.request.urlopen(request, timeout=5) as answer:
             lanes = json.load(answer)
-        queue = [lanes["card"], *lanes["boxes"].values()]
-        if any(lane.get("running") or lane.get("waiting") for lane in queue):
-            return True
+        return [lanes["card"], *lanes["boxes"].values()]
     except (OSError, ValueError, KeyError, AttributeError):  # urllib errors are OSErrors
-        pass
+        return []
+
+
+def owner_requesting() -> bool:
+    """Whether one of the owner's own model calls (a chat, a coding or research step) is in
+    flight through hai-context; a restart answers it with a 500."""
+    return any(lane.get("owner_requests") for lane in model_lanes())
+
+
+def research_running() -> bool:
+    """Whether a research run is live: its newest `runs.jsonl` row says `running` and its pid
+    is still a `hai-research` process. The CLI runs in hai-surface and calls hai-context
+    between web reads, so a run holds both units even while no model call is in flight."""
+    base = os.environ.get("XDG_STATE_HOME") or "~/.local/state"
+    path = Path(base).expanduser() / "hai" / "research" / "runs.jsonl"
+    last: dict[str, dict] = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            with contextlib.suppress(ValueError):
+                row = json.loads(line)
+                if isinstance(row, dict):
+                    last[str(row.get("id"))] = row
+    except OSError:
+        return False
+    for row in last.values():
+        if row.get("status") != "running" or not isinstance(row.get("pid"), int):
+            continue
+        try:  # a reused pid is some other program: the run that left the row is gone
+            if b"hai-research" in Path(f"/proc/{row['pid']}/cmdline").read_bytes():
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def guest_chatting() -> bool:
+    """Whether a guest is chatting through hai-context's door: a chat queued or running on any
+    model (the owner-only `/v1/guests/queue`), or a `guest_usage` row under `GUEST_QUIET` old
+    (read-only; a chat that just ended, or one on a path the queue does not show). A queue that
+    cannot be read (hai-context down) does not count: the unit is not serving anyone then."""
+    if any(lane.get("running") or lane.get("waiting") for lane in model_lanes()):
+        return True
     path = Path(os.environ.get("HAI_CONTEXT_DB",
                                "~/.local/share/hai/context/transcripts.sqlite3")).expanduser()
     try:
@@ -648,6 +689,12 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
             continue
         if unit_sounding(unit):
             reports.append(f"{unit}: {what} changed, restart deferred — sound is playing")
+            continue
+        if unit == "hai-context" and owner_requesting():
+            reports.append(f"{unit}: {what} changed, restart deferred — a model call is in flight")
+            continue
+        if unit in RESEARCH_UNITS and research_running():
+            reports.append(f"{unit}: {what} changed, restart deferred — a research run is live")
             continue
         if unit == "hai-context" and guest_chatting():
             reports.append(f"{unit}: {what} changed, restart deferred — a guest is chatting")

@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -497,6 +498,8 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "sink_inputs", lambda: [])
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: False)
     monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: False)
+    monkeypatch.setattr(git_sync, "owner_requesting", lambda: False)
+    monkeypatch.setattr(git_sync, "research_running", lambda: False)
     return calls
 
 
@@ -1112,6 +1115,53 @@ def test_a_guest_chatting_defers_the_restart_of_hai_context(composition, no_real
     assert "hai-context: hai-context changed, restart deferred — a guest is chatting" in reports
 
 
+def test_an_owner_model_call_in_flight_defers_the_restart_of_hai_context(
+        composition, no_real_units, monkeypatch):
+    # 2026-11-14: a sync restart answered a research run's model call with a 500, 14 min in.
+    monkeypatch.setattr(git_sync, "owner_requesting", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert "hai-context.service" not in restarted(no_real_units)
+    assert "hai-context: hai-context changed, restart deferred — a model call is in flight" in reports
+
+
+def test_a_live_research_run_defers_the_units_it_runs_through(composition, no_real_units,
+                                                              monkeypatch):
+    monkeypatch.setattr(git_sync, "research_running", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert "hai-context.service" not in restarted(no_real_units)
+    assert "hai-context: hai-context changed, restart deferred — a research run is live" in reports
+    assert "hai-surface" in git_sync.RESEARCH_UNITS  # the CLI is a child of hai-surface
+
+
+REAL_RESEARCH_RUNNING = git_sync.research_running
+
+
+def test_research_running_needs_a_running_row_whose_pid_is_still_the_cli(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    log = tmp_path / "hai" / "research" / "runs.jsonl"
+    log.parent.mkdir(parents=True)
+    cli = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "hai-research"])
+    try:
+        rows = [{"id": "a", "status": "running", "pid": cli.pid},
+                {"id": "b", "status": "running", "pid": os.getpid()},  # pid reused by a non-CLI
+                {"id": "c", "status": "running", "pid": cli.pid}, {"id": "c", "status": "failed"}]
+        assert REAL_RESEARCH_RUNNING() is False  # no log yet
+        log.write_text("\n".join(json.dumps(r) for r in rows[1:]) + "\nnot json\n")
+        assert REAL_RESEARCH_RUNNING() is False
+        log.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        assert REAL_RESEARCH_RUNNING() is True
+    finally:
+        cli.kill()
+        cli.wait()
+    assert REAL_RESEARCH_RUNNING() is False  # the CLI died with its row still `running`
+
+
 def test_an_at_jarvis_turn_defers_the_units_it_runs_through(composition, no_real_units,
                                                            monkeypatch):
     # 2026-11-12: restarts of hai-surface and hai-gateway cut off @jarvis turns mid-answer.
@@ -1191,12 +1241,14 @@ def door(tmp_path, monkeypatch):
     monkeypatch.setattr(git_sync, "GUEST_QUEUE_URL",
                         f"http://127.0.0.1:{server.server_port}/v1/guests/queue")
     monkeypatch.setattr(git_sync, "guest_chatting", REAL_GUEST_CHATTING)
+    monkeypatch.setattr(git_sync, "owner_requesting", REAL_OWNER_REQUESTING)
     served["db"] = tmp_path / "transcripts.sqlite3"
     yield served
     server.shutdown()
 
 
 REAL_GUEST_CHATTING = git_sync.guest_chatting
+REAL_OWNER_REQUESTING = git_sync.owner_requesting
 
 
 def _usage_row(path, age: timedelta) -> None:
@@ -1220,6 +1272,12 @@ def test_guest_chatting_sees_a_chat_queued_or_running_on_any_model(door, lane):
     door["lanes"]["boxes"] = {"tiiny": {"owner_requests": 0, "running": None, "waiting": [],
                                         **lane}}
     assert git_sync.guest_chatting() is True
+
+
+def test_owner_requesting_sees_an_owner_call_on_any_model(door):
+    assert git_sync.owner_requesting() is False
+    door["lanes"]["boxes"] = {"tiiny": {"owner_requests": 1, "running": None, "waiting": []}}
+    assert git_sync.owner_requesting() is True
 
 
 def test_guest_chatting_ignores_the_owners_own_requests(door):
