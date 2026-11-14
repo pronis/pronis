@@ -112,6 +112,25 @@ TABLE: list[dict] = [
         ],
     },
     {
+        "id": "claude",
+        "label": "Claude Code",
+        "why": "The coding agent behind the cockpit's claude and claude-hai tabs; signs in with your own Claude account.",
+        "version": "2.1.311",
+        # The native installer's symlink, mise's shim (both ~/.local/bin) and the old npm-local install.
+        "detect": ["which:claude", ".local/bin/claude", ".claude/local/claude"],
+        "release": [
+            {
+                # The native build the official installer fetches; `claude install` afterwards
+                # moves it under its own updater. Checksum from that version's manifest.json.
+                "url": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819"
+                "/claude-code-releases/2.1.311/linux-x64/claude",
+                "sha256": "86dc1fcc69498159eaf15f446613e847010f9036bfbbdffd4c49350be8489ada",
+                "dest": ".local/bin/claude",
+                "unpack": "file",
+            },
+        ],
+    },
+    {
         "id": "sunshine",
         "label": "Sunshine",
         "why": "Streams this desktop to another device.",
