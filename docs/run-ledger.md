@@ -24,15 +24,18 @@ The **total** line sums the tokens and cost of the rows on screen. It is not you
 ## What appears here
 
 - **Conversation turns** and the engine's own agents, the moment they start.
-- **Coding agents** from the coding lane (see [The coding lane](coding-lane.md)). One goal usually takes several agents: one plans, one does the work, one checks it. Each is its own row, with its own cost.
+- **Coding agents** from the coding lane (see [The coding lane](coding-lane.md)). One goal usually takes several agents: one plans, one does the work, one checks it. Each is its own row, with its own cost. The goal itself also has a row, `goal · <its first line>`, which stays `running` from the plan to the last check.
 - **Research questions**, whether you asked from the Research page, the avatar or a terminal (see [Research](research.md)).
 - **Background jobs** such as dreaming, the hourly memory wrap and the store check (see [Dreaming](dreaming.md)). A job that repeats keeps a single row that its latest run replaces; the store check runs every few minutes when the machine is idle and would otherwise fill the whole table.
+- **Messaging bridge installs** started from the Messages dialog, as `bridge · <network>`.
+
+While any of these is `running`, the sync job does not restart the services it runs through: it waits for a later pass rather than cut it off (see `machine/sync/README.md`).
 
 Rows from the coding lane, research and jobs appear within about five seconds of the run starting or ending, however it was started.
 
 ## What it keeps, and for how long
 
-A freshly started cockpit shows the fifty most recent runs from the coding lane, research and jobs. Nothing is lost past that: each lane keeps every run in its own file under `~/.local/state/hai/` (`coder/runs.jsonl`, `research/runs.jsonl`, `jobs/runs.jsonl`), one line per run, which you can read or search directly.
+A freshly started cockpit shows the fifty most recent runs from the coding lane, research and jobs. Nothing is lost past that: each lane keeps every run in its own file under `~/.local/state/hai/` (`coder/runs.jsonl`, `coder/goals.jsonl`, `research/runs.jsonl`, `jobs/runs.jsonl`, `bridges/runs.jsonl`), one line per run, which you can read or search directly.
 
 Conversation turns are the exception. They are not written to a file, only held in memory by the cockpit's server: reloading the page keeps them, but restarting the cockpit's server clears them.
 

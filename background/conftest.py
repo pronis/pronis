@@ -24,6 +24,7 @@ import runner  # noqa: E402
 @pytest.fixture(autouse=True)
 def runs_elsewhere(tmp_path, monkeypatch):
     monkeypatch.setattr(coder, "RUNS", tmp_path / "runs.jsonl")
+    monkeypatch.setattr(coder, "GOALS", tmp_path / "goals.jsonl")
     monkeypatch.setattr(coder, "GOAL_RUNS", tmp_path / "goal-runs")
     monkeypatch.setattr(runner, "JOB_RUNS", tmp_path / "job-runs.jsonl")
     # A job that reports its work would otherwise put a row on the owner's Activity.
