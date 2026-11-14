@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -10,10 +11,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "machine/boot/tiiny-login.sh"
+# dash is the strict shell Ubuntu's /bin/sh is; a box without it runs the unit under its own /bin/sh
+SHELL = shutil.which("dash") or "/bin/sh"
 
 
 def _run(tmp_path: Path, status: str, config: str) -> list[str]:
-    """Run the script under dash against a fake CLI; return the subcommands it called."""
+    """Run the script under dash (else /bin/sh) against a fake CLI; return the subcommands it called."""
     calls = tmp_path / "calls"
     cli = tmp_path / "tiiny"
     cli.write_text(f'#!/bin/sh\necho "$1" >> "{calls}"\n'
@@ -22,7 +25,7 @@ def _run(tmp_path: Path, status: str, config: str) -> list[str]:
     conf = tmp_path / "config.json"
     conf.write_text(config)
     env = {**os.environ, "HAI_TIINY_CLI": str(cli), "HAI_TIINY_CONFIG": str(conf)}
-    subprocess.run(["dash", str(SCRIPT)], env=env, check=True, capture_output=True,
+    subprocess.run([SHELL, str(SCRIPT)], env=env, check=True, capture_output=True,
                    stdin=subprocess.DEVNULL)
     return calls.read_text().split() if calls.exists() else []
 
