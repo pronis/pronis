@@ -31,10 +31,12 @@ first=0
 [ -f "$STATIC/index.html" ] || first=1
 if [ "$first" = 1 ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$SOURCE" ]; then
   echo "web UI missing or older than the frontend source — building it"
-  # node_modules is not synced between boxes, so a box can have neither; the
-  # frontend's .npmrc is engine-strict and asks for an npm newer than node ships
+  # node_modules is not synced between boxes, so a box can lack it or hold one
+  # older than the lockfile (a dependency added since); npm records the installed
+  # tree in node_modules/.package-lock.json. The frontend's .npmrc is
+  # engine-strict and asks for an npm newer than node ships
   NPM='npx -y npm@^11.19.0'
-  (cd "$ENGINE/frontend" && { [ -d node_modules ] || $NPM ci --no-audit --no-fund; } && VITE_GUEST_MODE=1 $NPM run build)
+  (cd "$ENGINE/frontend" && { [ node_modules/.package-lock.json -nt package-lock.json ] || $NPM ci --no-audit --no-fund; } && VITE_GUEST_MODE=1 $NPM run build)
   printf '%s\n' "$SOURCE" > "$STAMP"
 fi
 if [ "$first" = 1 ]; then
