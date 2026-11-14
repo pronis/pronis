@@ -57,7 +57,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write"]
+           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate"]
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"
@@ -299,3 +299,5 @@ def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
     assert "document_write" in tools
     # His mail, read from Thunderbird's cache (owner, 2026-11-12).
     assert "mail" in tools
+    # Pictures from the owner's own engine, drawn by a Tiiny through hai-context (2026-11-14).
+    assert "image_generate" in tools
