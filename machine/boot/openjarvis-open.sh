@@ -7,7 +7,10 @@
 # the frontend's source changed since the last build, so it never lags the
 # engine. The page gets the cockpit's token once through `?token=`. Backs the
 # cockpit's `openjarvis` terminal entry (hai-surface/terminals.toml).
+# Every run is in the journal: journalctl --user -t openjarvis-open
 set -eu
+. "$(dirname "$0")/journal-tee.sh"
+journal_tee openjarvis-open
 ENGINE="$(cd "$(dirname "$0")/../.." && pwd)/EvolveJarvis"
 URL="${HAI_OPENJARVIS_URL:-http://127.0.0.1:8000}"
 
@@ -59,4 +62,6 @@ TOKEN_FILE="${HAI_OPENJARVIS_TOKEN_FILE:-$HOME/.config/hai/tokens/cockpit}"
 OPEN="$URL/"
 [ -r "$TOKEN_FILE" ] && OPEN="$URL/?token=$(cat "$TOKEN_FILE")"
 echo "opening $URL"
-xdg-open "$OPEN" || echo "xdg-open failed — open $URL by hand"
+# The browser's own chatter stays out of the journal, and a browser it starts
+# never holds the log open after this script ends.
+xdg-open "$OPEN" >/dev/null 2>&1 || echo "xdg-open failed — open $URL by hand"
