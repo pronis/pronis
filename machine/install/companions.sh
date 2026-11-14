@@ -177,7 +177,7 @@ install_app() {
   if declare -F "post_$id" >/dev/null; then "post_$id"; fi
 }
 
-if [ -z "$PLAN" ]; then echo "hai-companions: nothing ticked"; exit 0; fi
+if [ -z "$PLAN" ]; then echo "hai-companions: nothing ticked — tick apps on the cockpit's setup card (it opens when this tab ends), or: machine/install/companions.py choose <ids>"; exit 0; fi
 [ "$DRY" = 1 ] && echo "hai-companions: DRY RUN — nothing is downloaded or written"
 if [ "$DRY" = 0 ]; then mkdir -p "$CACHE"; TMP="$(mktemp -d "$CACHE/run.XXXXXX")"; fi
 
