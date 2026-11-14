@@ -10,7 +10,7 @@ The first unit was set up on 2026-11-08 on the Ubuntu laptop, and `machine/scrip
 2. Install Tiiny's command-line tool once: `curl -fsSL https://tiiny-cli.tiiny.cloud/install-linux.sh | bash`. It goes to `~/.local/tiiny/bin`; the installer adds that to the PATH of bash only, so under zsh call it by its full path or add the folder to `~/.zshrc`. TiinyOS, the desktop app, exists only for Windows and macOS.
 3. Point it at the box: `tiiny connect <address>`. The address is the other end of the USB link (`ip -4 addr` shows this side, e.g. 192.0.2.14, so the box is .13); `tiiny scan` did not list the box over USB on the first unit, but `connect` works.
 4. A new box only: `tiiny init` creates its account. It asks how a forgotten password is recovered: by email (the box must be on Wi-Fi: run `tiiny wifi connect` first, since `init`'s own network scan stopped silently on the first unit) or on the box only, where a forgotten password cannot be recovered and the data is lost.
-5. `tiiny login` after every power-on: the box keeps its data encrypted, and until it is unlocked every model route answers 502 and HAI OS shows the box as locked. Three wrong passwords lock you out.
+5. `tiiny login` once, with your password. After every power-on the box keeps its data encrypted, and until it is unlocked every model route answers 502 and HAI OS shows the box as locked. Unlocking needs `tiiny login` again but no password, since the CLI keeps your login: `hai-tiiny-login.timer` (`machine/boot/tiiny-login.sh`) checks each minute and runs it whenever `tiiny status` says the box is locked. It never types a password, so it cannot spend one of the three wrong tries that lock you out. Its log: `journalctl --user -u hai-tiiny-login`.
 6. `tiiny auth key` prints the API key.
 7. In the cockpit, open the model menu in the header. HAI OS finds the Tiiny on the USB link and writes it into `~/.config/hai/boxes.json` as `tiiny` (a second one becomes `tiiny-2`).
 8. The setup card now shows a key field for it: paste the key and press Save key. It is written to `~/.config/hai/credentials/box-tiiny`, readable only by you.
@@ -41,7 +41,7 @@ It reads the box's address from `boxes.json` and its key from the key file (neve
 | --- | --- |
 | no key yet | Paste the key in the setup card (§1, steps 6 and 8). |
 | its key was refused | The key changed; paste what `tiiny auth key` prints now. |
-| locked | Run `tiiny login`; the box keeps its data encrypted until then, after each power-on. |
+| locked | For the first minutes after power-on it is only starting. Past that, HAI OS runs `tiiny login` by itself within a minute (§1, step 5); if it stays locked, run `tiiny login` yourself and read `journalctl --user -u hai-tiiny-login`. |
 | not answering; is it plugged in? | Check the cable; `ip -4 addr` should show an address in 172.16.0.0/12. |
 | busy with another request | The Tiiny answers one request at a time; retry. |
 | did not start | The model does not fit beside what already runs there; pick a smaller one. |

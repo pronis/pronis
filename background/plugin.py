@@ -23,7 +23,8 @@ system beside the working one.
 `code` hands a plan to ``coder.run_levels`` on a thread and returns at once. The
 run takes minutes and outlives the turn that started it, which is why the
 finished lane announces itself through `notify` rather than through a return
-value nobody is still waiting for. One run at a time, because two omp processes
+value nobody is still waiting for, and its report goes back into the talk that
+started it through the surface (`code.started`, `code.ended`). One run at a time, because two omp processes
 editing one checkout is not a concurrency problem worth solving.
 
 `learn` hands a need to ``background/learn.py`` (D.83) the same way. Code runs the
@@ -50,6 +51,7 @@ from typing import Any, Callable, Sequence
 from openjarvis.agents import turn_stop
 from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
+from openjarvis.security.taint import TaintLabel
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from machine import notify
@@ -304,7 +306,8 @@ class SystemStatusTool(BaseTool):
                 " owner's other box last reported, and whether each agent tab's program"
                 " starts; then what the machine is doing: CPU temperature and load, whether"
                 " the GPU is on, who holds it and for how long, and the open agent tabs"
-                " (Claude Code, omp) with those waiting for the owner. Read only. Call it"
+                " (Claude Code, omp) with those waiting for the owner, and whether a shutdown"
+                " is armed and what holds it. Read only. Call it"
                 " first whenever the owner says something is broken. Call it with no"
                 " arguments; add `part` only to ask why one part it named is down, or"
                 " `tabs` for every tab's title, state and how long."
@@ -324,6 +327,91 @@ class SystemStatusTool(BaseTool):
             text = status.part_detail(part) if part else status.summary()
         except Exception as exc:  # noqa: BLE001 - the model must know it did not read
             return _fail(self.tool_id, f"the state could not be read: {exc}")
+        return ToolResult(tool_name=self.tool_id, content=text, success=True)
+
+
+#: A tab's last message past this is cut: the local model reads every tab's at once.
+TAB_TEXT_CAP = 1500
+#: The longest `wait` holds a call for a working tab. Under git_sync's 15 minutes
+#: (`JARVIS_TURN_MAX`), past which a restart may cut off the @jarvis turn waiting here.
+TAB_WAIT_S = 600
+TAB_POLL_S = 10
+_sleep = time.sleep
+
+
+def _tab_line(tab: dict[str, Any]) -> str:
+    """One tab and what its agent said last, every field labelled, a missing one said."""
+    from machine.system import status  # its glyph strip for Claude Code's pane title
+
+    state = tab.get("state") or "no state"
+    task = status._task(tab) or "none shown"
+    head = f"Tab {tab['name']} ({tab.get('title') or 'a tab'}, {state}, in {tab.get('cwd') or '?'}), task: {task}."
+    reply = tab.get("reply")
+    if not reply:
+        return f"{head} It has not written a message yet."
+    text = " ".join(str(reply.get("text") or "").split())
+    if len(text) > TAB_TEXT_CAP:
+        text = text[:TAB_TEXT_CAP] + " [cut]"
+    note = " It is still working, so this may not be its final answer." if state == "working" else ""
+    return f"{head}{note} Its last message, at {reply.get('at') or 'an unknown time'}: {text}"
+
+
+@ToolRegistry.register("tab_messages")
+class TabMessagesTool(BaseTool):
+    """What each open cockpit tab's agent said last (owner, 2026-11-13).
+
+    A tab started by `code` never reports back into the talk or chat that started it; this
+    reads its answer on demand from its transcript, through hai-surface, which knows the tabs.
+    Read only, and owner only: `jarvis_live.TRUSTED_TOOLS` never lists it.
+    """
+
+    tool_id = "tab_messages"
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="tab_messages",
+            description=(
+                "The last message the agent in each open cockpit tab (Claude Code, omp) wrote,"
+                " with the tab's name, state, folder and task. A tab started with `code` never"
+                " sends its answer back by itself: call this to read it. Read only. Call it with"
+                " no arguments for every tab, or with `tab` for one. With `tab` and `wait` set to"
+                f" true, the answer comes once that tab has finished working, at most {TAB_WAIT_S // 60}"
+                " minutes later: use it when the owner wants the tab's result, not its progress."
+            ),
+            parameters={"type": "object", "properties": {
+                "tab": {"type": "string",
+                        "description": "Optional: one tab's name, like hai-claude-3, as `code` or this tool gave it."},
+                "wait": {"type": "boolean",
+                         "description": "Optional, with `tab` only: true holds the answer until that tab is done."},
+            }},
+            category="system",
+            timeout_seconds=TAB_WAIT_S + 60,
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        name = str(params.get("tab") or "").strip()
+        wait = name and params.get("wait") is True
+        deadline = time.monotonic() + TAB_WAIT_S
+        try:
+            # Polled on the tab row alone (0.7 s), the reply read once at the end: reading
+            # every transcript took 3 s of CPU a poll.
+            while wait and time.monotonic() < deadline and not turn_stop.stopped() and any(
+                    t.get("name") == name and t.get("state") == "working" for t in _records("--tabs")):
+                _sleep(TAB_POLL_S)
+            tabs = _records("--replies", name)
+        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+            return _fail(self.tool_id, f"the tabs could not be read: {exc}")
+        if wait and tabs and tabs[0]["state"] == "working" and time.monotonic() >= deadline:
+            return ToolResult(tool_name=self.tool_id, success=True, content=(
+                f"Tab {name} is still working after {TAB_WAIT_S // 60} minutes; this is not its"
+                f" finished answer. {_tab_line(tabs[0])}"))
+        if not tabs:
+            text = (f"No tab named {name} is open. Call tab_messages with no arguments for the open tabs."
+                    if name else "No agent tab is open.")
+        else:
+            count = f"{len(tabs)} agent tab{'s are' if len(tabs) != 1 else ' is'} open."
+            text = "\n".join(([] if name else [count]) + [_tab_line(t) for t in tabs])
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
@@ -433,8 +521,12 @@ LAUNCHERS_TIMEOUT_S = 15
 #: A failed listing is tried again after this long, so a surface that was restarting is
 #: found again without a turn paying the timeout each time it asks for the spec.
 LAUNCHERS_RETRY_S = 60.0
+#: Where agents ran moves slowly; the folder list is read again after this long.
+PLACES_TTL_S = 600.0
 #: (the table files' mtimes, listing, when it was read); None until the first read.
 _launchers_cache: tuple[tuple, list[dict[str, str]], float] | None = None
+#: (listing, when it was read); None until the first read.
+_places_cache: tuple[list[str], float] | None = None
 
 
 def _terminal_tables() -> tuple[Path, ...]:
@@ -457,21 +549,42 @@ def launchers() -> list[dict[str, str]]:
         _launchers_cache[1] or now - _launchers_cache[2] < LAUNCHERS_RETRY_S
     ):
         return _launchers_cache[1]
-    python = SURFACE / ".venv" / "bin" / "python"
     found: list[dict[str, str]] = []
     try:
-        done = subprocess.run(
-            [str(python), "-m", "hai_surface.terminals.records", "--launchers"], capture_output=True,
-            text=True, timeout=LAUNCHERS_TIMEOUT_S, env=_surface_env(), cwd=str(SURFACE), check=False,
-        )
-        listing = json.loads(done.stdout)
-        if done.returncode != 0 or not isinstance(listing, list):
-            raise ValueError(f"exit {done.returncode}")
-        found = [{"key": str(x["key"]), "title": str(x["title"])} for x in listing]
+        found = [{"key": str(x["key"]), "title": str(x["title"])} for x in _records("--launchers")]
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
         if _launchers_cache is None or _launchers_cache[1]:
             logger.warning("code: the cockpit launchers could not be listed (%s); only `lane` is offered", exc)
     _launchers_cache = (stamp, found, now)
+    return found
+
+
+def _records(*args: str) -> list:
+    """The JSON list hai-surface's terminal records print for `args`; raises when it cannot."""
+    python = SURFACE / ".venv" / "bin" / "python"
+    done = subprocess.run(
+        [str(python), "-m", "hai_surface.terminals.records", *args], capture_output=True,
+        text=True, timeout=LAUNCHERS_TIMEOUT_S, env=_surface_env(), cwd=str(SURFACE), check=False,
+    )
+    listing = json.loads(done.stdout)
+    if done.returncode != 0 or not isinstance(listing, list):
+        raise ValueError(f"exit {done.returncode}")
+    return listing
+
+
+def places() -> list[str]:
+    """The folders the cockpit's folder row pins (the owner's favourite places, then where
+    agents ran most), for a tab: the same list, asked of hai-surface. Empty when unreadable."""
+    global _places_cache
+    now = time.monotonic()
+    if _places_cache and now - _places_cache[1] < PLACES_TTL_S:
+        return _places_cache[0]
+    try:
+        found = [str(x) for x in _records("--places")]
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError) as exc:
+        logger.warning("code: the cockpit's folders could not be listed (%s)", exc)
+        found = []
+    _places_cache = (found, now)
     return found
 
 
@@ -511,6 +624,16 @@ def spawn_tab(
     raise TimeoutError("the surface did not answer the spawn")
 
 
+def talk_link(kind: str, **fields: Any) -> None:
+    """One `code.*` frame to the surface, which brings a lane run's report back into the talk
+    that started it. Best effort: with no surface the desktop notice still reports the run."""
+    try:
+        with notify.surface_socket() as ws:
+            ws.send(json.dumps({"type": kind, **fields}))
+    except Exception as exc:  # noqa: BLE001 - no token, no surface: the notice is the fallback
+        logger.info("the surface did not take %s: %s", kind, exc.__class__.__name__)
+
+
 @ToolRegistry.register("code")
 class CodeTool(BaseTool):
     """Start a coding run: one omp process per level, graded as each lands."""
@@ -521,10 +644,23 @@ class CodeTool(BaseTool):
         self, *, run: Callable[..., None] = run_plan,
         list_launchers: Callable[[], list[dict[str, str]]] = launchers,
         spawn: Callable[..., dict[str, Any]] = spawn_tab,
+        link: Callable[..., None] | None = None,
+        list_places: Callable[[], list[str]] | None = None,
     ) -> None:
         self._run = run
         self._launchers = list_launchers
         self._spawn = spawn
+        self._link = link
+        self._places = list_places
+
+    def _places_line(self) -> str:
+        """The folders a tab may open in besides the repositories; empty with no tab runner."""
+        if not self._launchers():
+            return ""
+        # Read per call, not bound as a default: the suite swaps it so no test reads the home.
+        found = (self._places or places)()
+        return (f" A tab (not the lane) may also open in a folder the owner works in: {', '.join(found)}."
+                if found else "")
 
     @property
     def spec(self) -> ToolSpec:
@@ -566,7 +702,7 @@ class CodeTool(BaseTool):
                     },
                     "cwd": {
                         "type": "string",
-                        "description": "Absolute path of the repository to work in. " + _repositories_line(),
+                        "description": "Absolute path of the repository to work in. " + _repositories_line() + self._places_line(),
                     },
                     "runner": {
                         "type": "string",
@@ -598,7 +734,7 @@ class CodeTool(BaseTool):
         elif runner_key != "lane" and runner_key not in (o["key"] for o in options):
             why = f"unknown runner {runner_key!r}; the options are {_runner_names(options)}"
         elif not cwd.is_dir():
-            why = f"{cwd} is not a directory on this box. {_repositories_line()}"
+            why = f"{cwd} is not a directory on this box. {_repositories_line()}{self._places_line()}"
         elif runner_key == "lane":
             try:
                 coder.git(cwd, "rev-parse", "--show-toplevel")
@@ -620,10 +756,19 @@ class CodeTool(BaseTool):
 
         runner = Stoppable()
         turn_stop.on_stop(runner.stop)
+        # Read per call, not bound as a default: the suite swaps it so no test reaches the live surface.
+        link = self._link or talk_link
+        run = uuid.uuid4().hex[:12]
+        # Sent while the turn is still running, so the surface knows which talk asked.
+        link("code.started", run=run)
+
+        def report(title: str, body: str, urgency: str = "normal") -> None:
+            send(title, body, urgency)
+            link("code.ended", run=run, title=title, body=body)
 
         def lane() -> None:
             try:
-                self._run(levels, cwd, runner=runner)
+                self._run(levels, cwd, runner=runner, notify=report)
             finally:
                 # The slot is this thread's to give back: `run_plan` swallows its
                 # own failures, so nothing else will ever reach here.
@@ -634,9 +779,10 @@ class CodeTool(BaseTool):
             tool_name=self.tool_id,
             content=(
                 f"Started a {len(levels)}-level coding run in a worktree of {cwd} (branch"
-                f" {coder.BRANCH_PREFIX}<run>, named when it finishes). It takes minutes. Its"
-                " result arrives as a desktop notification and does not come back into this"
-                " conversation, so do not promise to report it here; its transcripts land in"
+                f" {coder.BRANCH_PREFIX}<run>, named when it finishes). It takes minutes. When it"
+                " ends, its report (the judges' verdicts and the branch it left in the"
+                " repository) is added to this talk as a message and shown as a desktop notice;"
+                " do not wait for it or guess what it will say. Its transcripts land in"
                 f" {SESSION_DIR}."
             ),
             success=True,
@@ -654,13 +800,16 @@ class CodeTool(BaseTool):
             allowed = reply.get("allowed") or [o["key"] for o in options]
             return _fail(self.tool_id, (
                 f"no tab opened: {reply['spawn_error']}. Allowed runners: {', '.join(map(str, allowed))}."
-                f" {_repositories_line()}"
+                f" {_repositories_line()}{self._places_line()}"
             ))
         return ToolResult(
             tool_name=self.tool_id,
             content=(
                 f"Opened the tab {reply['spawned']} ({reply.get('title') or launcher}) in {cwd}; its agent is working"
                 " on the task now. The owner can watch it and talk to it in the cockpit's terminal panel."
+                " Its answers do not come back here by themselves: to read what it said, call"
+                f" tab_messages with tab set to {reply['spawned']}, and wait set to true to get"
+                " its answer once it has finished."
             ),
             success=True,
         )
@@ -789,6 +938,9 @@ class TodayTool(BaseTool):
 
     tool_id = "today"
     is_local = False
+    # The owner's agenda, tasks and planning files are his, like a note: the talk that read
+    # them asks before anything leaves the box and stays on the local model (D.130).
+    output_taint = frozenset({TaintLabel.SECRET})
 
     def __init__(self, *, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
         self._run = run
@@ -906,4 +1058,4 @@ def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["CodeTool", "DocsTool", "LearnTool", "NotifyTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
+__all__ = ["CodeTool", "DocsTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]

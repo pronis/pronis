@@ -55,3 +55,4 @@ The jobs the box runs on its own: the dream tick, the observer, the coder lane. 
 - A headless `claude -p` Bash tool snapshots the owner's login zsh outside its sandbox, so stripping the child env leaks rc exports; `sandbox.credentials.envVars` deny is the fence (`coder.py` `claude_settings`).
 - `permissions.blockReadsOutsideWorkingDirectories` masks Bash reads outside cwd too; `sandbox.filesystem.allowRead` must reopen the interpreter, uv's `cpython-3.12-*` symlink dir included.
 - `claude --setting-sources project` still loads every installed plugin; only `enabledPlugins` false per name turns them off.
+- Claude Code's unix-socket seccomp helper needs a nested user namespace, which `kernel.apparmor_restrict_unprivileged_userns = 1` refuses, failing every Bash call; `claude_settings` sets `allowAllUnixSockets` only on such a box (D.134).

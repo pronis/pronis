@@ -368,6 +368,20 @@ def lane_environment(cell: Path, *, setup: bool):
         yield
 
 
+def lane_story(result) -> str:
+    """Each attempt's verdict and why, a failed clean-up's error, then the lane's reason
+    last: the row keeps only the tail, and the cell's sessions are deleted with it."""
+    lines = [
+        f"task {n} attempt {k} [{a.tier}] {a.verdict}, {a.seconds:.0f} s: {' '.join(a.why.split())[:300]}"
+        for n, task in enumerate(result.tasks, 1) for k, a in enumerate(task.attempts, 1)
+    ]
+    step = result.cleanup.get("step") or {}
+    if step and not step.get("ok"):
+        lines.append(f"clean-up [{step.get('tier')}] failed (exit {step.get('exit_code')}), "
+                     f"{step.get('seconds', 0):.0f} s: {' '.join(str(step.get('error', '')).split())[:300]}")
+    return "\n".join([*lines, result.reason])
+
+
 @dataclass(frozen=True)
 class LaneCandidate:
     """The HAI coding lane as a candidate: `coder.orchestrate` on the repo copy.
@@ -425,7 +439,7 @@ class LaneCandidate:
             cost = result.cost_usd
         else:
             cost = after - before + result.unfenced_cost_usd
-        return CandidateResult(cost_usd=cost, turns=steps, stdout=result.reason)
+        return CandidateResult(cost_usd=cost, turns=steps, stdout=lane_story(result))
 
 
 @dataclass(frozen=True)

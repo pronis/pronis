@@ -32,6 +32,10 @@ cleanup = "sonnet"
 # the tier its plan gave it, retries there `same_tier_retries` times with the judge's reason, then climbs.
 ladder = ["ctx-any-local", "haiku", "sonnet", "opus"]
 same_tier_retries = 1
+# Who runs a task's tests: "during", the agent itself before it stops (it is given a command
+# that prints only the failures); "after", only the lane's --check once the agent has stopped,
+# which keeps test output out of a small model's window but needs a check. `--tests` overrides it.
+tests = "during"
 
 # How a skill earns trust (docs/coding-lane.md §7). Change these here, nowhere else.
 [skills]
@@ -74,6 +78,10 @@ consecutive_failures = 5
 step_budget = 150
 # the same tool with the same arguments twice in a row stops the agent
 repeated_call = true
+# an omp planner (a local or open model) stops past this many tool calls, and one call with
+# no tools writes the plan from what it read; the Tiiny's Qwen read 32-40 files and never
+# wrote one (2026-11-12). A claude planner is not counted.
+planner_step_budget = 30
 
 [tiers.ctx-local]
 runner = "ctx"
@@ -102,6 +110,12 @@ use_for = "the same as ctx-local, on whichever local model is loaded, the infere
 runner = "omp"
 model = "hai/any-local"
 use_for = "the same as local, on whichever local model is loaded, the inference box's first"
+# omp hands a model name it does not know its hashline patch syntax, which Qwen3.6 on the
+# Tiiny wrote wrong four times running (2026-11-13); omp itself switches Qwen3.8 to replace.
+edit = "replace"
+# A whole task took the Tiiny's Qwen past 900 s, most of it waiting as background behind
+# the owner's own calls (2026-11-13: done, 27 passed, as the limit ran out).
+max_time_s = 1800
 
 [tiers.haiku]
 runner = "claude"

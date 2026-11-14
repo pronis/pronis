@@ -140,6 +140,20 @@ def test_doctor_impaired_named_and_missing_file(box):
     assert "all 2 parts up" in status.summary()
 
 
+def test_a_part_the_owner_turned_off_is_not_reported_down(box):
+    """Jarvis answered "say hi" (2026-11-13) by telling the owner to re-enable the
+    laptop model he had switched off on purpose: the summary listed it as absent."""
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+    (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
+        {"name": "model endpoint", "status": "absent", "off": True},
+        {"name": "embeddings", "status": "up"}]}))
+    out = status.summary()
+    assert "model endpoint is absent." not in out
+    assert "model endpoint is turned off on this box on purpose" in out
+    assert "not a fault" in out
+    assert "all 2 parts up" not in out
+
+
 def fake_doctor(box: Path, body: str) -> Path:
     script = box / "hai-doctor"
     script.write_text(f"#!/bin/sh\n{body}\n")
@@ -274,7 +288,7 @@ TABS = [
 ]
 
 
-def now_box(box, monkeypatch, gpu, tabs=TABS):
+def now_box(box, monkeypatch, gpu, tabs=TABS, shutdown=None):
     monkeypatch.setattr(status.time, "time", lambda: 1_000_000.0)
     context = box / "context"
     context.mkdir(exist_ok=True)
@@ -282,7 +296,8 @@ def now_box(box, monkeypatch, gpu, tabs=TABS):
     (context / "machine.json").write_text(json.dumps({
         "cpu_temp_c": 85, "cpu_pct": 99, "ram_pct": 72, "on_mains": True, "battery_pct": 89,
         "battery": "Charging", "gpu_awake": gpu["card"] == "active", "written_at": 1_000_000 - 3}))
-    answers = {"hai_surface.gpu": gpu, "hai_surface.terminals.records": tabs}
+    answers = {"hai_surface.gpu": gpu, "hai_surface.terminals.records": tabs,
+               "hai_surface.shutdown": shutdown or {"armed": False, "at": None}}
     monkeypatch.setattr(status, "_surface", lambda module, flag: answers[module])
 
 
@@ -330,3 +345,22 @@ def test_part_tabs_lists_every_tab_with_its_title_state_and_how_long(box, monkey
         "omp (hai-omp-1), working for under a minute.",
         "Claude Code (hai-claude-4), done: Fix the tab row.",
     ]
+
+
+def test_the_summary_names_what_holds_an_armed_shutdown(box, monkeypatch):
+    """Owner, 2026-11-14: the 20:00 shutdown waited 2.5 h on a tab parked on a permission
+    prompt; the local model must be able to say what keeps the box up."""
+    write_doctor(box, ["up"])
+    asleep = {"card": "suspended", "busy": False, "holders": []}
+    now_box(box, monkeypatch, asleep, shutdown={
+        "armed": True, "at": "20:00", "minutes": 5.0,
+        "held": ["hai-claude-2", "desktop"], "held_for_s": 2.5 * 3600})
+    assert TABS[0]["name"] == "hai-claude-2" and TABS[0]["state"] == "waiting"
+    assert ("A shutdown is armed but held for 2 hours by Claude Code (hai-claude-2, waiting for"
+            " the owner) and someone using the desktop; the box powers off once they have been"
+            " quiet for 5 minutes.") in status.summary()
+    now_box(box, monkeypatch, asleep, shutdown={
+        "armed": True, "at": None, "minutes": 5.0, "held": [], "held_for_s": 3})
+    assert "A shutdown is armed and nothing holds it" in status.summary()
+    now_box(box, monkeypatch, asleep, shutdown={"armed": False, "at": "20:00"})
+    assert "No shutdown is armed now; the daily shutdown time is 20:00." in status.summary()

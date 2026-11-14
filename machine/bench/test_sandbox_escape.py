@@ -206,3 +206,21 @@ def test_a_detached_process_does_not_outlive_the_sandboxed_run(tmp_path):
     assert result.returncode == 0, "the initial process itself exits cleanly"
     time.sleep(3)
     assert not heartbeat.exists(), "a process left behind by the run must not survive it"
+
+
+def test_an_xvfb_starts_inside_the_sandbox(tmp_path):
+    """The sandbox has no GPU device nodes, yet glvnd still picks NVIDIA's EGL
+    vendor when the host has one, and Xvfb's GLX init segfaults in it: a lane
+    task whose tests start an Xvfb then sees them skip (split10, 2026-11-14)."""
+    for tool in ("Xvfb", "xdotool"):
+        if shutil.which(tool) is None:
+            pytest.skip(f"{tool} is not installed")
+    _skip_if_bwrap_unusable()
+    cmd = [
+        "/bin/sh", "-c",
+        "Xvfb :91 -screen 0 640x480x24 2>/dev/null & "
+        "for i in 1 2 3 4 5 6 7 8 9 10; do DISPLAY=:91 xdotool getdisplaygeometry 2>/dev/null && break; sleep 0.5; done; "
+        "kill $! 2>/dev/null",
+    ]
+    result = subprocess.run(sandbox.bwrap_argv(cmd, tmp_path), capture_output=True, text=True, timeout=30)
+    assert result.stdout.split()[:2] == ["640", "480"], result.stderr

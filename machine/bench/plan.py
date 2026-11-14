@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tomllib
@@ -755,6 +756,10 @@ def main(argv: list[str] | None = None) -> int:
     except PlanError as exc:
         print(f"bad plan: {exc}", file=sys.stderr)
         return 2
+    # It authenticates as the owner: unmarked, its model calls are his and go ahead of a
+    # guest's. As a job, hai-context holds them while the owner or a guest is using the model
+    # (`dream_ports.ask_model`, `coder.sandbox_profile`); the wait counts in `wall_clock_s`.
+    os.environ.setdefault("HAI_RUNNER_JOB", f"bench-{plan.name}")
     rows = plan_rows(plan, read_rows(plan.results)) if args.report_only else run_plan(plan, checks_only=args.checks_only)
     if args.checks_only:
         print(check_summary(rows))

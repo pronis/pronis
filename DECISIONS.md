@@ -267,6 +267,8 @@ Two entries that stood here were closed on 2026-09-06 and are recorded rather th
 
 Ship openWakeWord's CC-BY-NC-SA weights, train a model from scratch, or stay always-awake behind push-to-talk. Nothing depends on the answer yet, so it is cheap to defer — but it is a licensing call, not a technical one.
 
+Decided 2026-11-14 (owner: it has to run locally, and selling it later stays open): neither. sherpa-onnx's open-vocabulary keyword spotter (Apache-2.0 code and model, 3.3M parameters, ~20 MB) takes the phrase as text, so "hey jarvis" needs no training run and no non-commercial weights (hai-voice `fad4a5f`, `engines/sherpa_kws.py`, `--dictate`). Measured on Kokoro speech, not a microphone: 91% recall, 0/120 near-miss wakes, 3% of a core. Known limit: the spotter fires 0.35-0.9 s after the phrase, so speech run straight on can lose its first word; locating the phrase from keyword timestamps was tried and dropped. Training openWakeWord from scratch stays the fallback if a real room shows the spotter's recall too low.
+
 ### D.4 The Matrix stack
 
 `hai-texting/docs/compose.yaml` is a reference with placeholder credentials. Standing it up means bridge registration files and pairing real messaging accounts from the owner's own devices.
@@ -2247,3 +2249,101 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** A second factor on the phone (a PIN or biometric per approval): not asked for, and the phone's own lock already gates the app. Letting the phone write `always` rules: a standing rule outlives the moment and belongs to the desk where the policy page shows it.
 
 **Who:** the owner, 2026-11-12.
+
+**Amendment (2026-11-12, notifications).** The owner chose an in-app notification plus a mail fallback, so a card reaches him when he is not looking at Talk. The app notifies once per new approval id while it is hidden (EvolveJarvis `untold`, `notifyWhenAway`). hai-surface `away_mail.py` runs the owner's `approval_command` from `~/.config/hai/away.toml` once per id, after 60 s pending while the desk is idle, with tool and agent only; off by default on every box, read on each pass. It publishes the idle verdict to `$XDG_RUNTIME_DIR/hai/desk.json` so his Claude Code notify hook mails a question on the same clock instead of keeping its own. Rejected: a push service (FCM or a self-hosted ntfy): a Google dependency or a new service, while mail already reaches his phone; a foreground service in the APK to outlive Android's suspension: a permanent notification and battery cost for a case the mail covers.
+
+**Amendment (2026-11-13/14, away and push).** "Away" is now ten minutes without input (`away_after_s` in `away.toml`), not the desk clock's sixty seconds: the owner was mailed twice while sitting at the desk. A day later he still got mails he did not want and no app notification: the Talk socket closed 66 s after he opened it, so the app could not notify the 18:03 approval. He chose a self-hosted ntfy on the tailnet, reversing the push rejection above: `install.sh --push on` (off by default on every box) runs it in Docker on loopback behind `tailscale serve`, deny-all with one `owner` account, and `notify-mail.sh` pushes first and mails only when the push fails. Rejected again: FCM (Google); a foreground service in the APK (Kotlin work and battery, for what ntfy's own app already does).
+
+## D.129 — One note read approved covers its talk, and a talk that read the owner's notes stays on his computer
+
+**Decision.** Once the owner approves one `vault_read` in a cockpit talk, the engine lets the rest of that talk's note reads through without a card (EvolveJarvis `security/talk_scope.py`, the approval gate). The grant is held in the engine's memory only, so a restart ends it; only `vault_read` is grantable, and an ask raised by taint never rides it. The cockpit names its talk on every engine turn (`x-hai-talk`), and the engine takes that header only from a principal that writes memory (`surface`, `cockpit`), so `@jarvis`, guests and evals never carry a grant. A note read marks the talk `secret`: `vault_read`'s output is labelled secret whole (`BaseTool.output_taint`), the engine keeps the talk's taint keyed by its id, the cockpit saves the mark in the talk file and sends it back (`x-hai-talk-secret`), and `research` joins `web_search` as a secret sink, so with `sink_policy_asks` on either raises a card naming the taint. A later turn in a secret talk whose pick would leave the box (a `cloud:` route, a friend's model, a Claude or cloud tier) runs on the engine's local model instead, with a line in the talk saying so (hai-surface `gateway.run_chat`). The vault tools read the owner's list of vaults from `~/.config/hai/vaults.toml`, so the team vault is searched and read the same way and is just as secret.
+
+**Why.** The owner asked (2026-11-12): "once the talk is authorized to look into the vault it can keep looking at it so long as it's the same session", the sandbox vault counted "as secret the same way", and "once it started looking at the private vault the taint system comes in for research". He said "go ahead" on 2026-11-13.
+
+**Tradeoff.** After a grant, anything that steers the model in that talk (a fetched page, pasted text) can make it read other notes without a card. The secret mark is what keeps those notes from leaving: nothing outbound runs without a card, and no later turn goes to a cloud model. A read the grant let through writes no approval row, only an engine log line and the tool row in the talk. Forced local was chosen by Claude as the safer default; the owner did not pick between it and asking first, and can switch it. Starting `research_private` does not mark the talk, since the model never sees its result; mail and calendar reads to his own accounts are not secret sinks.
+
+**Rejected.** The cockpit answering the second card itself by timing (approve a `vault_read` row that appears during a talk already granted): the rows carried no talk id, so the surface could not tell which turn raised a row, and a card from `@jarvis` or another talk could be approved by mistake. A per-talk store beside `chat_taint`: the conversation's taint already lived across turns there, keyed by the first user message, and its own note asked for a conversation id once one existed, so it was extended instead. A cloud pick in a secret talk raising a card: offered to the owner, not picked.
+
+**Who:** the owner, 2026-11-12 and 2026-11-13; forced local suggested by Claude.
+
+## D.130 — The owner's calendar is a secret source, and trusted @jarvis callers no longer get it
+
+**Decision.** `today` (the Morning page's day: calendar events, tasks due, the morning's direction, the planning files) labels its output secret whole, like `vault_read` (`BaseTool.output_taint`, `background/plugin.py`), and the cockpit counts it among the tools that mark a talk secret (`hai_surface.gateway.SECRET_TOOLS`). A talk that called it therefore gets everything D.129 gives a talk that read a note: a web search or web research asks first, naming the taint, and a later turn whose pick would leave the box runs on the local model. `today` is out of `TRUSTED_TOOLS`, so a trusted `@jarvis` caller never gets it, and a `jarvis.toml` that lists it for them turns the feature off, as for any tool past the vetted set. It still needs no card in the owner's own talks.
+
+**Why.** The owner asked (2026-11-13) that Talk read his calendar "and that be considered a private/secret source, with the web limitations, and not letting friends access it without me approving". `today` already read the calendar, and he agreed it covers most cases, so no new calendar tool was added.
+
+**Tradeoff.** Friends lose the calendar outright instead of getting it behind a card. A per-call card is not possible with a flag alone: the trust dial's bar ("write" in interactive and autonomous) approves a read-class call that `requires_confirmation` asks for, and only `ALWAYS_ASK` beats it, which would make the owner's own talks ask every time too. A card for a friend's call alone needs the approval gate to know the call came from a private agent, which it does not today. The tasks and planning files in `today`'s answer are marked secret with the calendar, since one tool returns them together. The mark comes after the call: in agent mode with a friend's model picked, the turn that calls `today` hands its answer to that model, as a `vault_read` would after its card; only later turns are kept local. Cloud picks run no tools, so they never see it.
+
+**Rejected.** Adding `today` to `ALWAYS_ASK` (a card on every agenda question from the owner himself). A new calendar tool with a wider date range (the owner judged `today` enough). Leaving friends the calendar with a card, until the gate can tell a friend's call apart (not built; offered to the owner).
+
+**Who:** the owner, 2026-11-13; dropping `today` from the trusted set rather than a card was Claude's choice, pending his word.
+
+## D.131 — A trusted @jarvis caller may read the owner's calendar, each time after his approval
+
+**Decision.** `today` is back in hai-surface's `TRUSTED_TOOLS`, and a trusted caller's read of it parks an approval card for the owner every time. The engine names who a managed-agent run answers (EvolveJarvis `talk_scope.begin_agent`, set on every run from the record's `config.private` and `config.asker`, both on the SSE path and the tick path). While a private agent runs, the tool executor sends any tool whose output is secret (`output_taint` SECRET: `today`, `vault_read`) to the gate even though it does not require confirmation, and the gate raises every such row as `secret` and `private`: neither the trust dial's bar nor a remembered "always" answers it, only `security.always_ask_approvers` (the cockpit, and the phone through hai-surface) may approve it, its permission key carries `#private` so an answer about a friend's call is never remembered as one about the owner's, and a typed "yes" on a channel never answers it (`answer_from_channel`). The card's `agent` reads "@jarvis for <chat> (<network>)", from the label hai-surface puts in the agent's config. hai-surface saves `private` in the talk and refuses a turn whose agent's `private` mark no longer matches (`jarvis_turn.check_agent`), since any token holder can edit a managed agent.
+
+**Why.** The owner asked (2026-11-13): "make my friends able to ask for stuff like my calendar but have it need an approval from me". D.130 had removed `today` from friends because a flag alone could not raise a card: with the owner's dial at `write`, the bar approves a `today` call (class `write` by default) that `requires_confirmation` puts to the gate, and `ALWAYS_ASK` would also ask the owner in his own talks.
+
+**Tradeoff.** The card names the chat, which the friend controls (a group's title), so it is a label, not proof of who typed. A friend's turn waits up to the gate's timeout (600 s) for the owner, and the reply goes into their chat only after it. The rule covers the `@jarvis` managed agents; the engine's own channel bridge marks only strangers private and was left as it is. An approved read is one call: the next request asks again.
+
+**Rejected.** `today` in `ALWAYS_ASK` (cards on every agenda question of the owner's own). A wrapper tool for private agents that sets `requires_confirmation` (the bar would still answer it). Marking the friend's row secret through the taint prompt (a taint ask on a covered tool still meets the bar).
+
+**Who:** the owner, 2026-11-13; mechanism by Claude.
+
+## D.132 — The dream harvest drops a finding that is already written down
+
+**Date:** 2026-11-13 · **Files:** `background/dream_ports.py` (`Known`, `known_files`, `embed`, `harvest(covered=)`), `background/dream_tick.py` (`main`), `background/prune_staged.py`, `docs/dreaming.md`
+
+**What.** By 2026-11-12 the harvest (D.60) had staged 1,586 candidate pages in 41 files and none had been promoted; reading them, many restated a CLAUDE.md rule or a memory note that a session had already written. Each finding is now compared with every paragraph of the owner's CLAUDE.md files and rules, Claude Code's memory notes, the memoryfield pages and the candidates already staged, by cosine with the box's embedding server (nomic-embed-text-v1.5, the memoryfield's own embedder). One at 0.75 or above is dropped; one kept joins the set, so its repeat later in the run is dropped too. Paragraph vectors are cached by hash in `dream-known.sqlite3` beside the review directory, so a tick embeds only what changed. `[operator.harvest] covered_score` sets the bar; 0 turns the check off.
+
+**Measured.** 200 random staged candidates against 3,898 paragraphs: 100 scored 0.75 or more; of 28 of those read beside their nearest paragraph, about 25 stated the same fact (the secret-copy rule, the pathspec commit rule, the Tiiny PTY note) and the rest were only near it; 0.70-0.75 held mostly new facts. Plain word overlap could not separate them: at a threshold precise enough to trust it caught 25 of 1,586 and missed paraphrases of the same rule. Run over all 1,586 staged candidates (`prune_staged.py`), 551 were kept, repeats across files counted. A second random 30, read beside their nearest paragraph: of 13 dropped, 10 were the same fact, 2 were only near it, and 1 was wrong (a fake test key matched the secret-copy rule); 2 of the 17 kept were rules already written, at 0.744 and 0.747. Embedding the 3,898 paragraphs took 947 s on the laptop's CPU embedder, once; a finding costs one call after that.
+
+**Rejected.** Switching the harvest off: the owner chose to keep it and drop what is covered. Handing the local model the rules in its prompt: they run to tens of thousands of characters on top of a 20,000-character piece. Dropping the "rule the owner stated" kind from the prompt: a rule stated but never written down would then be lost, and the check removes the written ones anyway. Going through hai-context: it has no embeddings route, and the memoryfield already calls this server directly.
+
+**Tradeoff.** The check judges meaning, so a finding that sharpens a written rule with a new number can be dropped as the same fact. A dead embedding server stops the harvest at that session (the watermark holds), as a dead model does, rather than staging unfiltered candidates. The threshold belongs to the embedder; a different model needs it measured again.
+
+**Who:** the owner, 2026-11-13: "definitely drop those covered already"; mechanism and threshold by Claude.
+
+## D.133 — A harvested fact found again is counted, and the prompt names the trivia to drop
+
+**Date:** 2026-11-13 · **Files:** `background/dream_ports.py` (`Known` sightings, `staged_findings`, `mark_seen`, `HARVEST_PROMPT`), `background/dream_tick.py` (`_harvest_step`, `DreamPorts.seen_again`), `background/prune_staged.py`, `docs/dreaming.md`
+
+**What.** After D.132, the 551 candidates left still held trivia ("Test count increase from 310 to 311", "Issue #401 description length"): nothing written covers it, so the coverage check cannot catch it. Two changes. A finding that repeats a staged candidate is still not staged twice, but the session it came from is added to a `<!-- seen in N sessions: … -->` line under that candidate's title, so the reviewer starts with what recurs; a gotcha that keeps biting turns up in several sessions, trivia once. And the harvest prompt now asks, before keeping a finding, whether an agent on something else next month would act differently for reading it, and names the trivia to drop (test counts, issue numbers, checks that passed, a value in one file, which command ran).
+
+**Measured.** Recounting the original 1,586 with `prune_staged.py`: 550 kept, 67 of them found in two or more sessions (48 in 2, 15 in 3, 3 in 4, 1 in 5). The top twelve read as a mix: real gotchas (Headscale has no HTTPS serve, the owner's data-sharing terms) beside long-lived state that kept coming up (a pre-existing test failure). Recurrence orders the review; it does not replace reading it.
+
+**Rejected.** A second model pass judging each finding (weighed in D.60's follow-up, cf. 2026-11-10): double the calls, and a small model judges no better than it extracts; the owner chose the prompt line instead. Expiring unreviewed one-off candidates, and harvesting only sessions that wrote no memory: offered, not chosen this time.
+
+**Tradeoff.** The prompt line is unmeasured: this box runs no chat model (the owner moved inference to the Tiiny on his other box, and the laptop's model must not load), so its effect on the trivia rate is seen only on the next live tick there. Sightings count sessions by transcript name, so the two parts of a resumed session count once.
+
+**Who:** the owner, 2026-11-13: "let's do 1 and also tell the model to only keep relevant things instead of 4"; mechanism by Claude.
+
+## D.134 — A lane claude run gives up Claude Code's unix-socket block where AppArmor would refuse it
+
+**Date:** 2026-11-14 · **Files:** `background/coder.py` (`USERNS_RESTRICTED`, `claude_settings`)
+
+**What.** Claude Code's sandbox is bubblewrap (files and network) plus a seccomp filter whose only job is to block unix sockets. The filter is applied by a helper that needs a nested user namespace. On a box with `kernel.apparmor_restrict_unprivileged_userns = 1` (Ubuntu 24.04 and later, the owner's laptop), only binaries with an AppArmor profile may open one, and the helper has none. So every Bash call of a lane `claude` run failed with `apply-seccomp: write /proc/self/setgroups ... Permission denied`. That hit the clean-up (sonnet) and any claude coding tier; the read-only judge runs no Bash, and omp runs sit in the lane's own bwrap. Where that knob reads `1`, `claude_settings` now sets `sandbox.network.allowAllUnixSockets`, which skips the filter. Everywhere else the block stays.
+
+**Measured.** Bench cells split7 and split8 (2026-11-13): the clean-up failed after about 6 s both times; in split8 the run monitor stopped it as a repeated_call on its failing `git diff`. A sonnet probe through `run_tier` gave the same error and ran Bash cleanly with the setting on.
+
+**Rejected.** An AppArmor profile for Claude's helper, which would keep the socket block: it needs sudo on every box, and the helper appears to be the claude binary itself re-run under another name, at a path that changes with each Claude update, so a profile would likely cover the whole binary. Leaving it broken meant no claude tier could run a command here.
+
+**Tradeoff.** On such a box, an unattended lane claude run can connect to the box's unix sockets (tmux, D-Bus, sidecar sockets). Files outside the repo and the network stay fenced, and the owner's own interactive sessions already run with this setting.
+
+**Who:** the owner, 2026-11-14: "2 seems safer but 1 seems more feasible, let's do 1"; the knob check, so other boxes keep the block, by Claude.
+
+## D.135 — "Hey jarvis" is spotted in the page, on the device whose microphone hears it
+
+**Date:** 2026-11-14 · **Files:** `hai-voice/web/` (the spotter's browser build and `wake.js`), `hai-surface/cockpit/microphone.js`, `EvolveJarvis/frontend/src/hooks/useWake.ts`
+
+**What.** Saying "hey jarvis" presses the microphone button: the button lights, the recording runs through the same path a press starts, and it ends by itself once the speaker has been quiet for a number of seconds (a setting, 4 s by default), then sends like a second press would. It runs in every interface that has a microphone button: the cockpit, the desktop and Android guest apps, and the guest app opened in a phone browser. The spotter is the one D.3 chose (sherpa-onnx, the same 3.3M English model, the same score 2.0 and threshold 0.1) compiled to WebAssembly and run inside the page, on the device's own microphone. The end of speech is an energy gate in the same script: quiet means the level stays under three times the room's noise floor, measured while armed.
+
+**Why in the page.** Every one of these interfaces already captures audio in the page, and two of them (Android, a phone browser) have no Python and no hai-voice beside them. Run in the page, no audio leaves the device until the wake, which matters most for a guest's phone in a guest's room. One copy (`hai-voice/web/wake.js` and its WebAssembly build) serves both frontends.
+
+**Rejected.** A spotter on the owner's box fed by each device's audio: every armed guest device would stream its room continuously to the owner's laptop over the tailnet, and the owner's box would pay 3% of a core per listener. The Python spotter alone, for the cockpit only: it would have shipped sooner but left every other device without the feature the owner asked for, and been a second mechanism once the browser one existed. Silero VAD for the end of speech: a second WebAssembly module and model for a decision a 4-second window makes robust with plain energy.
+
+**Defaults.** Off on every device until the person turns it on there, because an always-listening microphone acts on its own (hai-os `CLAUDE.md`); the choice is stored per device, since it is that device's microphone. In the cockpit the choice is the box's pick `wake` (the seconds of quiet, absent means off), kept by the gateway in the box's choices file like the speak switch, so it is set from the compose box on that box and never by a code default.
+
+**Known limits.** Recall was measured on synthetic voices (91%); on the owner's real microphone it woke 1 time in 3 (2026-11-14), cause unmeasured; `hai-voice/scripts/wake_sweep.py` tunes it from a recording. Words said straight after the phrase, with no pause, can lose their first word (D.3).
+
+**Who:** the owner, 2026-11-14: "I want the hey jarvis feature live for everyone using this interface ... and work on other devices as well ... once you stop speaking for a bit it finishes ... more like 4 ... make this a setting in the app"; the in-page design by Claude, since he asked not to be asked.

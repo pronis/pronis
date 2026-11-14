@@ -11,6 +11,7 @@ import io
 import json
 import math
 import os
+import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -455,3 +456,84 @@ def test_a_dream_job_asks_the_completion_tier_the_panel_picked(monkeypatch):
     monkeypatch.setenv(dream_ports.JOB_MODEL_ENV, "no-such-tier")
     with pytest.raises(ValueError, match="no tier"):
         dream_ports.job_model()
+
+
+def _word_embed(calls):
+    """Stand-in embedder: one axis per word, so shared words make texts close."""
+    vocab = {}
+
+    def embed(texts):
+        calls.append(list(texts))
+        out = []
+        for text in texts:
+            words = re.findall(r"[a-z]+", text.lower())
+            for w in words:
+                vocab.setdefault(w, len(vocab))
+            out.append([float(words.count(w)) for w in sorted(vocab, key=vocab.get)] + [0.0] * 64)
+        width = max(len(v) for v in out)
+        return [v + [0.0] * (width - len(v)) for v in out]
+
+    return embed
+
+
+def test_known_drops_a_finding_already_written_and_a_repeat_within_the_run(tmp_path):
+    rules = tmp_path / "CLAUDE.md"
+    rules.write_text("# Rules\n\n- never copy a live secret out of the file that holds it, not into a scratch file\n")
+    calls = []
+    embed = _word_embed(calls)  # one vocabulary, so cached vectors stay comparable
+    known = dream_ports.Known(lambda: [rules], tmp_path / "known.sqlite3", embed=embed, score=0.75)
+    assert known.covers("## never copy a live secret out of the file that holds it into a scratch file")
+    fresh = "## the tiiny serves one request at a time in arrival order measured over twelve runs"
+    assert not known.covers(fresh)
+    assert known.covers(fresh)  # its repeat later in the same run
+    assert len(calls[0]) == 1  # the one rule paragraph; the heading is too short to carry a fact
+
+    calls.clear()
+    again = dream_ports.Known(lambda: [rules], tmp_path / "known.sqlite3", embed=embed, score=0.75)
+    assert not again.covers("## a different fact about bluetooth codecs and their bitrates measured today")
+    assert calls[0] == ["## a different fact about bluetooth codecs and their bitrates measured today"]  # cached
+
+
+def test_known_with_score_zero_keeps_everything_without_embedding(tmp_path):
+    known = dream_ports.Known(lambda: pytest.fail("read"), tmp_path / "k.sqlite3", embed=pytest.fail, score=0)
+    assert not known.covers("## anything")
+
+
+def test_harvest_drops_the_findings_covered_says_are_already_written(tmp_path):
+    path = _session(tmp_path, "s", OMP_ROWS, NOW.timestamp() - 9000)
+    answer = "## old rule\n\nAlready in CLAUDE.md.\n\n## new fact\n\nNot written anywhere."
+    read = dream_ports.harvest([tmp_path], max_sessions=1, now=lambda: NOW, min_chars=0, ask=lambda p: answer,
+                               covered=lambda f, source: f.startswith("## old"))(0)
+    assert read == [(str(path), NOW.timestamp() - 9000, "## new fact\n\nNot written anywhere.")]
+
+
+def test_a_repeat_of_a_staged_candidate_is_dropped_and_counted_once_per_session(tmp_path):
+    staged = tmp_path / "pages"
+    staged.mkdir()
+    (staged / "a.md").write_text(
+        "<!-- source: /p/a.jsonl -->\n\n## the tiiny serves one request at a time in arrival order\n\nTwelve runs.\n"
+    )
+    known = dream_ports.Known(lambda: list(staged.glob("*.md")), tmp_path / "k.sqlite3", staged=staged,
+                              embed=_word_embed([]), score=0.75)
+    repeat = "## the tiiny serves one request at a time in arrival order\n\nTwelve runs."
+    assert known.covers(repeat, "/p/b.jsonl")
+    assert known.covers(repeat, "/p/b.jsonl")  # the same session again is no new sighting
+    assert known.covers(repeat, "/p/a.jsonl")  # nor is the candidate's own session
+    heading = "## the tiiny serves one request at a time in arrival order"
+    assert known.seen_again() == {heading: {"a", "b"}}
+
+    fresh = "## bluetooth aptx drops at forty percent volume on the fairbuds measured twice"
+    assert not known.covers(fresh, "/p/c.jsonl")
+    assert known.covers(fresh, "/p/d.jsonl")  # kept earlier this run, so counted too
+    assert known.seen_again()[fresh] == {"c", "d"}
+
+
+def test_mark_seen_adds_then_replaces_the_seen_line_and_staged_findings_reads_it_back():
+    text = "<!-- source: /p/a.jsonl -->\n\n## fact one\n\nBody.\n\n## fact two\n\nOther.\n"
+    once = dream_ports.mark_seen(text, "## fact one", {"a", "b"})
+    twice = dream_ports.mark_seen(once, "## fact one", {"a", "b", "c"})
+    assert twice == "<!-- source: /p/a.jsonl -->\n\n## fact one\n<!-- seen in 3 sessions: a, b, c -->\n\nBody.\n\n## fact two\n\nOther.\n"
+    assert dream_ports.staged_findings(twice) == [
+        ("## fact one", "## fact one\n\nBody.", {"a", "b", "c"}),  # the seen line is not part of the fact
+        ("## fact two", "## fact two\n\nOther.", {"a"}),
+    ]

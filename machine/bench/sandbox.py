@@ -34,6 +34,9 @@ from bridge import ENV_FILE, port_bridge
 # the argv does not vary with the host it is built on.
 RO_BIND = ("/usr", "/etc")
 SYMLINK = (("usr/bin", "/bin"), ("usr/sbin", "/sbin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64"))
+# The sandbox's /dev has no GPU nodes, but glvnd still picks NVIDIA's EGL vendor
+# where the host has one, and Xvfb segfaults in it: point glvnd at Mesa instead.
+MESA_EGL = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
 # Never in the mount set, at any depth. The benchmark replays his own prompts
 # against other vendors' models; a transcript's repo path is attacker-adjacent
 # input, so the refusal is checked rather than assumed.
@@ -159,6 +162,8 @@ def bwrap_argv(
     # HOME on the tmpfs: the child gets a writable home that is discarded with
     # the sandbox, instead of a bind of the real one.
     argv += ["--setenv", "HOME", "/tmp"]
+    if MESA_EGL.exists():
+        argv += ["--setenv", "__EGL_VENDOR_LIBRARY_FILENAMES", str(MESA_EGL)]
     if allowlist:
         # Read by the egress proxy the child is pointed at, not by bwrap.
         argv += ["--setenv", "HAI_BENCH_EGRESS_ALLOWLIST", ",".join(allowlist)]

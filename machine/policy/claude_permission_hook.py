@@ -27,7 +27,7 @@ It only relays. Claude Code's own rules decided the call needs asking, so the
 engine never classifies it (`POST /v1/approvals`, not `/v1/policy/decide`).
 That is also why every failure here is silent: no token, an engine that is
 down, a row that expires — the hook prints nothing, which leaves Claude Code's
-dialog exactly where it was. The dialog is the gate; this is a second door to
+dialog exactly where it was; why no card came is one line in `SKIP_LOG`. The dialog is the gate; this is a second door to
 it, never a replacement.
 
 Verified on Claude Code 2.1.272 (2026-09-15): the dialog shows while the hook
@@ -176,7 +176,15 @@ def preview(event: dict) -> dict:
         said = gate.describe(command, event.get("cwd"))
     except (OSError, ImportError, SyntaxError, AttributeError):
         return {}
-    return {"preview": said} if isinstance(said, str) and said else {}
+    if isinstance(said, str) and said:
+        return {"preview": said}
+    # Not a send: say so, with the agent's own one-line purpose, so a card about a
+    # lookup never reads like a message going out.
+    assert isinstance(tool_input, dict)  # a str command came out of it above
+    what = tool_input.get("description")
+    what = what.strip().rstrip(".") + "." if isinstance(what, str) and what.strip() else ""
+    outside = " Runs outside the sandbox." if tool_input.get("dangerouslyDisableSandbox") else ""
+    return {"preview": f"No chat message is sent. {what or 'Runs a shell command.'}{outside}".strip()}
 
 
 def cockpit_tab() -> dict:
@@ -240,32 +248,51 @@ def sweep() -> int:
     return 0
 
 
+#: One line per dialog that got no card in the orb or the cockpit, with why: a dialog left
+#: unanswered in a tab no one looks at held the 20:00 shutdown for 2.5 h (2026-11-13), and
+#: nothing said why it never reached the app. Tool name and reason only, never the input.
+SKIP_LOG = STATE_DIR.parent / "claude-approvals.log"
+
+
+def skipped(event: object, reason: str) -> int:
+    tool = event.get("tool_name") if isinstance(event, dict) else None
+    session = _safe(event.get("session_id")) if isinstance(event, dict) else ""
+    try:
+        SKIP_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with SKIP_LOG.open("a", encoding="utf-8") as log:
+            log.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')}\t{session or '-'}\t"
+                      f"{_safe(tool) or repr(tool)[:40]}\t{reason}\n")
+    except OSError:
+        pass
+    return 0
+
+
 def main() -> int:
     if "--sweep" in sys.argv[1:]:
         return sweep()
     try:
         event = json.load(sys.stdin)
     except ValueError:
-        return 0
+        return skipped(None, "the event is not JSON")
     if not isinstance(event, dict) or not event.get("tool_name"):
-        return 0
+        return skipped(event, "the event names no tool")
     if event["tool_name"] in TERMINAL_ONLY:
         point_at_terminal(event)
-        return 0
+        return skipped(event, "a question: answered in the terminal only")
     try:
         token = TOKEN_FILE.read_text(encoding="utf-8").strip()
     except OSError:
-        return 0
+        return skipped(event, "no token file")
     if not token:
-        return 0
+        return skipped(event, "the token file is empty")
 
     try:
         parked = call("POST", "/v1/approvals", token,
                       {"tool": event["tool_name"], "input": event.get("tool_input") or {},
                        **cockpit_tab(), **preview(event)})
         action_id = str(parked["action_id"])
-    except (OSError, ValueError, KeyError, urllib.error.URLError):
-        return 0
+    except (OSError, ValueError, KeyError, urllib.error.URLError) as exc:
+        return skipped(event, f"the engine refused the card: {type(exc).__name__}")
     poll = str(parked.get("poll") or f"/v1/approvals/{action_id}")
     trail = marker(event, action_id)
     try:

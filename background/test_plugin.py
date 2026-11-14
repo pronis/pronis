@@ -33,6 +33,20 @@ def _slot_free():
             slot.release()
 
 
+@pytest.fixture(autouse=True)
+def links(monkeypatch) -> list[tuple]:
+    """Every `code.*` frame a test's run would have sent the live surface, kept here instead."""
+    sent: list[tuple] = []
+    monkeypatch.setattr(plugin, "talk_link", lambda kind, **fields: sent.append((kind, fields)))
+    return sent
+
+
+@pytest.fixture(autouse=True)
+def _no_home_places(monkeypatch) -> None:
+    """The cockpit's folders come from the owner's home; a test that wants some names them."""
+    monkeypatch.setattr(plugin, "places", list)
+
+
 class Recorder:
     def __init__(self, boom: Exception | None = None) -> None:
         self.calls: list[tuple] = []
@@ -102,6 +116,116 @@ def test_a_status_that_could_not_be_read_is_reported_as_a_failure(monkeypatch) -
     assert not result.success and "could not be read" in result.content
 
 
+# --- tab_messages -----------------------------------------------------------
+
+TABS = [
+    {"name": "hai-claude-3", "title": "Claude Code", "task": "\u2733 List the TODOs", "state": "done",
+     "cwd": "/home/someone/code", "reply": {"agent": "claude-code", "text": "Found 3 TODOs.",
+                                            "at": "2026-11-13T09:00:00Z"}},
+    {"name": "hai-omp-4", "title": "omp (local)", "task": "", "state": "working",
+     "cwd": "/home/someone/code", "reply": None},
+]
+
+
+def test_tab_messages_reads_every_tab_or_the_named_one(monkeypatch) -> None:
+    asked = []
+    monkeypatch.setattr(plugin, "_records", lambda *args: asked.append(args) or TABS)
+    tool = plugin.TabMessagesTool()
+    assert not tool.spec.parameters.get("required") and not tool.spec.requires_confirmation
+    text = tool.execute().content
+    assert asked == [("--replies", "")]
+    assert text.splitlines() == [
+        "2 agent tabs are open.",
+        "Tab hai-claude-3 (Claude Code, done, in /home/someone/code), task: List the TODOs."
+        " Its last message, at 2026-11-13T09:00:00Z: Found 3 TODOs.",
+        "Tab hai-omp-4 (omp (local), working, in /home/someone/code), task: none shown."
+        " It has not written a message yet.",
+    ]
+    tool.execute(tab=" hai-omp-4 ")
+    assert asked[-1] == ("--replies", "hai-omp-4")
+
+
+def _clock(monkeypatch, polls: list) -> list:
+    """A fake clock: each sleep advances it, so a wait runs without waiting."""
+    now = [0.0]
+    monkeypatch.setattr(plugin.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(plugin, "_sleep", lambda s: (polls.append(s), now.__setitem__(0, now[0] + s)))
+    return now
+
+
+def test_wait_holds_until_the_named_tab_is_done(monkeypatch) -> None:
+    # Owner, 2026-11-13: the tab's answer, once Claude Code is done, as an option.
+    states = iter(["working", "working", "done"])
+    asked = []
+
+    def records(*args):
+        asked.append(args)
+        return [{**TABS[0], "state": next(states) if args == ("--tabs",) else "done"}]
+
+    monkeypatch.setattr(plugin, "_records", records)
+    polls: list = []
+    _clock(monkeypatch, polls)
+    tool = plugin.TabMessagesTool()
+    assert set(tool.spec.parameters["properties"]) == {"tab", "wait"}
+    assert tool.spec.timeout_seconds > plugin.TAB_WAIT_S
+    text = tool.execute(tab="hai-claude-3", wait=True).content
+    assert polls == [plugin.TAB_POLL_S, plugin.TAB_POLL_S]
+    # The cheap row is polled; the transcripts are read once, at the end.
+    assert asked == [("--tabs",)] * 3 + [("--replies", "hai-claude-3")]
+    assert "done" in text and "Found 3 TODOs." in text and "may not be" not in text
+
+
+def test_wait_gives_up_at_the_cap_and_says_so(monkeypatch) -> None:
+    monkeypatch.setattr(plugin, "_records", lambda *a: [{**TABS[0], "state": "working"}])
+    polls: list = []
+    _clock(monkeypatch, polls)
+    text = plugin.TabMessagesTool().execute(tab="hai-claude-3", wait=True).content
+    assert sum(polls) == plugin.TAB_WAIT_S
+    assert text.startswith(f"Tab hai-claude-3 is still working after {plugin.TAB_WAIT_S // 60} minutes")
+    assert "may not be its final answer" in text
+
+
+def test_wait_returns_at_once_for_a_tab_waiting_on_the_owner_or_with_no_tab_named(monkeypatch) -> None:
+    asked = []
+    monkeypatch.setattr(plugin, "_records", lambda *a: asked.append(a) or [{**TABS[0], "state": "waiting"}])
+    polls: list = []
+    _clock(monkeypatch, polls)
+    plugin.TabMessagesTool().execute(tab="hai-claude-3", wait=True)
+    plugin.TabMessagesTool().execute(wait=True)  # every tab: never held
+    assert polls == [] and ("--replies", "") in asked
+
+
+def test_a_stopped_turn_ends_the_wait(monkeypatch) -> None:
+    monkeypatch.setattr(plugin, "_records", lambda *a: [{**TABS[0], "state": "working"}])
+    polls: list = []
+    _clock(monkeypatch, polls)
+    monkeypatch.setattr(plugin.turn_stop, "stopped", lambda: len(polls) >= 2)
+    plugin.TabMessagesTool().execute(tab="hai-claude-3", wait=True)
+    assert len(polls) == 2
+
+
+def test_tab_messages_says_when_a_working_tab_may_not_be_done() -> None:
+    working = {**TABS[0], "state": "working"}
+    line = plugin._tab_line(working)
+    assert "still working, so this may not be its final answer" in line
+
+
+def test_tab_messages_states_no_tab_outright(monkeypatch) -> None:
+    monkeypatch.setattr(plugin, "_records", lambda *args: [])
+    assert plugin.TabMessagesTool().execute().content == "No agent tab is open."
+    named = plugin.TabMessagesTool().execute(tab="hai-claude-9").content
+    assert named.startswith("No tab named hai-claude-9 is open.")
+    monkeypatch.setattr(plugin, "_records", lambda *args: (_ for _ in ()).throw(ValueError("exit 1")))
+    failed = plugin.TabMessagesTool().execute()
+    assert not failed.success and "could not be read" in failed.content
+
+
+def test_a_long_message_is_cut_and_says_so() -> None:
+    long = {**TABS[0], "reply": {**TABS[0]["reply"], "text": "x" * 5000}}
+    line = plugin._tab_line(long)
+    assert line.endswith("[cut]") and len(line) < plugin.TAB_TEXT_CAP + 300
+
+
 # --- today ------------------------------------------------------------------
 
 
@@ -144,6 +268,9 @@ def test_today_is_picked_for_planning_words_and_marked_as_outside_content(tmp_pa
     tool._run = fake
     result = ToolExecutor([tool], taint_tracking=True).execute(ToolCall(id="1", name="today", arguments="{}"))
     assert result.success and "external" in result.metadata["taint"]
+    # The owner's day is secret whatever it says: the talk that read it stays home (D.130).
+    from openjarvis.security.taint import TaintLabel
+    assert TaintLabel.SECRET in result.metadata["_taint"].labels
 
 
 def test_today_runs_the_surface_reader_and_returns_its_text(tmp_path: Path, monkeypatch) -> None:
@@ -273,6 +400,24 @@ def test_a_refused_folder_names_the_repositories_to_pick_from(tmp_path: Path, mo
         assert f"{root}/hai-a" in result.content, result.content
 
 
+def test_a_tab_is_offered_the_cockpits_folders_and_the_lane_only_repositories(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    # A Talk tab opened in a guessed folder when the work sat outside hai-os (2026-11-12).
+    root = _composition(tmp_path, monkeypatch)
+    folders = lambda: ["/home/someone/work/app", "/home/someone/notes"]
+    cwd = plugin.CodeTool(list_launchers=lambda: OPTIONS, list_places=folders).spec.parameters[
+        "properties"]["cwd"]["description"]
+    assert f"{root}/hai-a" in cwd and "/home/someone/work/app, /home/someone/notes" in cwd
+    alone = plugin.CodeTool(list_launchers=list, list_places=folders).spec.parameters[
+        "properties"]["cwd"]["description"]
+    assert "/home/someone" not in alone, "the lane alone cannot use a folder outside a repository"
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=lambda: OPTIONS, list_places=folders,
+                           spawn=_no_socket)
+    refused = tool.execute(levels=["look"], cwd="/nowhere/at/all", runner="claude")
+    assert not refused.success and "/home/someone/work/app" in refused.content
+
+
 def test_the_talk_lane_runs_on_whichever_local_model_is_loaded() -> None:
     # Pinned to this box's own model, a run spun 5 minutes on refused calls while the owner
     # had switched it off for the Tiiny (2026-11-12).
@@ -284,9 +429,29 @@ def test_the_talk_lane_runs_on_whichever_local_model_is_loaded() -> None:
     assert plugin.JUDGE_MODEL == "any-local"
 
 
-def test_the_start_reply_never_lets_the_model_promise_a_report_in_the_chat(tmp_path: Path) -> None:
+def test_the_start_reply_says_the_report_comes_back_into_the_talk(tmp_path: Path) -> None:
     result = plugin.CodeTool(run=Recorder()).execute(levels=["look"], cwd=str(_git_repo(tmp_path)))
-    assert result.success and "does not come back into this conversation" in result.content
+    assert result.success and "added to this talk as a message" in result.content
+    assert "do not wait for it" in result.content
+
+
+def test_a_run_tells_the_surface_it_started_then_hands_it_the_report(
+    tmp_path: Path, links: list[tuple], monkeypatch,
+) -> None:
+    notices: list[tuple] = []
+    monkeypatch.setattr(plugin, "send", lambda *a: notices.append(a))
+
+    def finished(levels, cwd, *, runner, notify) -> None:
+        notify("Coding run finished — 1/1 levels", "Fixed.", "normal")
+
+    plugin.CodeTool(run=finished).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
+    for thread in __import__("threading").enumerate():
+        if thread.name == "hai-coder":
+            thread.join(timeout=5)
+    assert [kind for kind, _ in links] == ["code.started", "code.ended"]
+    run = links[0][1]["run"]
+    assert run and links[1][1] == {"run": run, "title": "Coding run finished — 1/1 levels", "body": "Fixed."}
+    assert notices == [("Coding run finished — 1/1 levels", "Fixed.", "normal")]
 
 
 def test_the_precheck_refuses_a_doomed_call_before_any_card(tmp_path: Path, monkeypatch) -> None:
@@ -403,6 +568,9 @@ def test_a_launcher_run_opens_a_tab_in_a_plain_directory_and_names_it(tmp_path: 
     assert sent.calls == [("omp-hai", str(tmp_path), "fix the bug")]
     assert "hai-omp-hai-3" in result.content and "omp (local)" in result.content
     assert "terminal panel" in result.content
+    # 2026-11-13: a tab's answer never comes back on its own; the model must know where to read it.
+    assert "do not come back" in result.content and "tab_messages" in result.content
+    assert "wait" in result.content
     assert not plugin._running.locked(), "a tab is not a lane run"
 
 
@@ -734,7 +902,7 @@ def test_a_stopped_turn_cuts_the_run_its_tool_started(tool: str, tmp_path: Path)
     turn_id = f"plugin-{tool}"
     gate, seen = threading.Event(), []
 
-    def run(*args, runner) -> None:
+    def run(*args, runner, **_) -> None:
         seen.append(runner)
         gate.set()
 

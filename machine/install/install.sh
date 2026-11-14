@@ -7,6 +7,7 @@
 #   machine/install/install.sh                             # do it (--trust assistant)
 #   machine/install/install.sh --messages off|own|friend   # chat server, once (default off)
 #   machine/install/install.sh --bridges signal,whatsapp   # apps to bridge when Messages is own ("" = none)
+#   machine/install/install.sh --push on|off              # phone push for approvals, ntfy (default off)
 #
 # --trust chooses the autonomy preset once, the run that first writes the
 # engine config; change it later by hand, not by a different --trust.
@@ -91,6 +92,7 @@ PROXY="http://127.0.0.1:18701"
 DRY=0
 TRUST=assistant
 MESSAGES_FLAG=""
+PUSH_FLAG=""
 BRIDGES_FLAG=""
 BRIDGES_SET=0
 while [ $# -gt 0 ]; do
@@ -110,12 +112,19 @@ while [ $# -gt 0 ]; do
         *) echo "hai-install: --messages needs off, own, or friend" >&2; exit 2 ;;
       esac
       shift ;;
+    --push)
+      shift
+      case "${1:-}" in
+        on|off) PUSH_FLAG="$1" ;;
+        *) echo "hai-install: --push needs on or off" >&2; exit 2 ;;
+      esac
+      shift ;;
     --bridges)
       shift
       BRIDGES_FLAG="$(python3 "$HERE/messages_choice.py" check-bridges "${1:-}")" || exit 2
       BRIDGES_SET=1
       shift ;;
-    -h|--help) sed -n '2,19p' "$0" | cut -c3- ; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0" | cut -c3- ; exit 0 ;;
     *) echo "hai-install: unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -137,6 +146,8 @@ run() {
 
 . "$HERE/messages.sh"
 messages_resolve
+. "$HERE/push.sh"
+push_resolve
 
 [ "$DRY" = 1 ] && echo "hai-install: DRY RUN — nothing below is executed"
 echo "hai-install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST, messages: $MESSAGES"
@@ -541,7 +552,7 @@ PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin", "hai_research
 # tools registered, the engine still answered "I cannot call the notify tool
 # because it is not available in my current toolset" (2026-09-14). This list
 # replaces that default rather than extending it, so the defaults are named again.
-ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "knowledge_search", "docs", "system_status", "recent_commits", "today", "mail", "imap_draft", "document_write"]'
+ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "tab_messages", "today", "mail", "imap_draft", "document_write"]'
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '
@@ -746,6 +757,8 @@ else
     run "docker run -d --name hai-searxng --restart unless-stopped --label hai.searxng=$WANT --log-driver none --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID --cap-add DAC_OVERRIDE --security-opt no-new-privileges --env-file $SEARXNG_DIR/env -v $SEARXNG_SETTINGS:/etc/searxng/settings.yml:ro -p 127.0.0.1:$SEARXNG_PORT:8080 searxng/searxng:$SEARXNG_TAG"
   fi
 fi
+
+push_install
 
 # The constitution per reader and kind of work (D.84). Without it the judge and
 # the synthesiser call their model with none, and only a SOUL save in the

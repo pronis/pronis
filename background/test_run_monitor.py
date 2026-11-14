@@ -202,7 +202,7 @@ def omp_result(i: str, name: str, *, error: bool = False) -> dict:
 def run_watched_omp(tmp_path: Path, rows: list[dict], limits: MonitorLimits, monkeypatch, *, hang: bool = True):
     # run_step builds a bwrap argv from the owner's profile; the fake agent ignores it.
     monkeypatch.setattr(coder, "sandbox_argv", lambda *a, **k: ["bwrap"])
-    monkeypatch.setattr(coder, "sandbox_profile", lambda root, model=coder.MODEL: root)
+    monkeypatch.setattr(coder, "sandbox_profile", lambda root, model=coder.MODEL, edit="": root)
     monkeypatch.setattr(coder, "bridged_ports", lambda root: ())
     session_dir = tmp_path / "s"
     script = (
@@ -257,6 +257,25 @@ def test_an_omp_call_whose_arguments_the_log_lacks_is_never_a_repeat(tmp_path: P
     step, proc = run_watched_omp(tmp_path, rows, MonitorLimits(step_budget=10), monkeypatch, hang=False)
     assert step.trigger is None
 
+
+
+@pytest.mark.parametrize("start_first", [True, False])
+def test_omp_calls_differing_only_in_what_the_start_row_leaves_out_are_not_a_repeat(start_first: bool) -> None:
+    """omp's start row carries a display subset of the arguments: a grep's was `{"path": ...}`
+    without its pattern (seen in a real log), so three greps of one file read as one call
+    repeated, and a correct Tiiny attempt was stopped (2026-11-13). The assistant's
+    `toolCall` part carries them whole."""
+    from run_monitor import OmpEvents, RunMonitor
+    events, monitor = OmpEvents(), RunMonitor()
+    calls = [{"type": "toolCall", "id": n, "name": "grep",
+              "arguments": {"pattern": f"test_{n}", "path": "tests/test_server.py"}} for n in "abc"]
+    starts = [omp_start(n, "grep", path="tests/test_server.py") for n in "abc"]
+    message = {"type": "message", "message": {"role": "assistant", "content": calls}}
+    rows = [*starts, message] if start_first else [message, *starts]
+    fired = [monitor.observe(t, a, ok=ok) for row in [*rows, *(omp_result(n, "grep") for n in "abc")]
+             for t, a, ok in events.feed(row)]
+    assert len(fired) == 3
+    assert fired == [None, None, None]
 
 # --- the lane --------------------------------------------------------------------
 

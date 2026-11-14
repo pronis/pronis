@@ -432,7 +432,7 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
     switch = Path(part.off_switch).expanduser() if part.off_switch else None
     if switch is not None and switch.exists():
         # Probing would start what the owner turned off (a socket-activated model).
-        return {"name": part.name, "status": ABSENT, "wired": False, "probe": part.target,
+        return {"name": part.name, "status": ABSENT, "wired": False, "off": True, "probe": part.target,
                 "output": f"turned off on this box: {switch} exists", "note": part.note}
     if part.kind == "http":
         result = probe_http(

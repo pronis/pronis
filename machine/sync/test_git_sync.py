@@ -496,6 +496,7 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "unit_busy", lambda unit: False)
     monkeypatch.setattr(git_sync, "sink_inputs", lambda: [])
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: False)
+    monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: False)
     return calls
 
 
@@ -1109,6 +1110,45 @@ def test_a_guest_chatting_defers_the_restart_of_hai_context(composition, no_real
 
     assert "hai-context.service" not in restarted(no_real_units)
     assert "hai-context: hai-context changed, restart deferred — a guest is chatting" in reports
+
+
+def test_an_at_jarvis_turn_defers_the_units_it_runs_through(composition, no_real_units,
+                                                           monkeypatch):
+    # 2026-11-12: restarts of hai-surface and hai-gateway cut off @jarvis turns mid-answer.
+    monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert restarted(no_real_units) == []
+    assert reports == [
+        "hai-gateway: hai-context changed, restart deferred — an @jarvis turn is running",
+        "hai-context: hai-context changed, restart deferred — an @jarvis turn is running"]
+
+
+REAL_JARVIS_TURN_RUNNING = git_sync.jarvis_turn_running
+
+
+def test_jarvis_turn_running_reads_only_recent_unfinished_hits(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    assert REAL_JARVIS_TURN_RUNNING() is False  # no store yet
+    (tmp_path / "hai" / "jarvis").mkdir(parents=True)
+    db = sqlite3.connect(tmp_path / "hai" / "jarvis" / "hits.db")
+    db.execute("CREATE TABLE hits(event_id TEXT PRIMARY KEY, room_id TEXT, ts INTEGER, "
+               "seen_at INTEGER, text TEXT, status TEXT, sender TEXT)")
+    now = int(time.time() * 1000)
+    stale = now - 20 * 60 * 1000
+    db.executemany("INSERT INTO hits VALUES (?, '!r', 0, ?, 't', ?, '@me')",
+                   [("$done", now, "answered"), ("$cut", stale, "running")])
+    db.commit()
+    assert db.execute("SELECT count(*) FROM hits").fetchone()[0] == 2
+    assert REAL_JARVIS_TURN_RUNNING() is False
+    for status in ("running", "new"):
+        db.execute("INSERT OR REPLACE INTO hits VALUES ('$now', '!r', 0, ?, 't', ?, '@me')",
+                   (now, status))
+        db.commit()
+        assert REAL_JARVIS_TURN_RUNNING() is True
+    db.close()
 
 
 @pytest.fixture

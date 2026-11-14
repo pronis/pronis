@@ -678,6 +678,64 @@ def test_an_omp_tier_carries_its_thinking_level_onto_omps_command_line(tmp_path:
     assert not [a for a in coder.argv_for("x", tmp_path, 60, tmp_path, binary="omp") if a.startswith("--thinking")]
 
 
+def test_an_omp_tier_carries_its_edit_mode_into_the_runs_omp_settings(tmp_path: Path) -> None:
+    # omp picks its edit tool by model name and gives an unknown one its hashline patch
+    # syntax; `any-local` names no model, and Qwen3.6 on the Tiiny wrote `PUT 284,285.=284,285`
+    # four times until the run monitor stopped it (2026-11-13).
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/q"\nuse_for = "x"\nedit = "replace"\n')
+    assert coder.load_catalogue(path).tiers["q"].edit == "replace"
+    root = coder.sandbox_profile(tmp_path / "home", edit="replace")
+    assert "edit:\n  mode: replace\n" in (root / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
+    plain = coder.sandbox_profile(tmp_path / "plain")
+    assert "edit:" not in (plain / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
+    assert coder.load_catalogue().tiers["any-local"].edit == "replace"
+
+
+def test_a_scheduled_omp_run_asks_hai_context_to_wait_as_background(tmp_path: Path, monkeypatch) -> None:
+    # Its ctx calls already did (`ask_model`); its omp calls reached the Tiiny as the
+    # owner's, ahead of a guest who opened it (2026-11-13).
+    models = lambda root: (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
+    monkeypatch.delenv("HAI_RUNNER_JOB", raising=False)
+    assert "x-hai-priority" not in models(coder.sandbox_profile(tmp_path / "attended"))
+    monkeypatch.setenv("HAI_RUNNER_JOB", "bench-x")
+    text = models(coder.sandbox_profile(tmp_path / "job"))
+    assert "  hai:\n    baseUrl: http://127.0.0.1:18701/v1\n" in text
+    assert "    headers:\n      x-hai-priority: background\n" in text.split("  hai:\n", 1)[1].split("    models:", 1)[0]
+
+
+@pytest.mark.parametrize(("runner", "edit"), [("claude", "replace"), ("omp", "sed")])
+def test_an_edit_mode_omp_does_not_have_or_on_another_runner_fails_at_load(
+    tmp_path: Path, runner: str, edit: str
+) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + f'[tiers.q]\nrunner = "{runner}"\nmodel = "m"\nuse_for = "x"\nedit = "{edit}"\n')
+    with pytest.raises(coder.CoderError, match="edit"):
+        coder.load_catalogue(path)
+
+
+def test_a_tiers_own_time_limit_replaces_the_runs(tmp_path: Path, monkeypatch) -> None:
+    """The Tiiny's Qwen finished a task (27 passed) as the lane's 900 s ran out, waiting as
+    background behind the owner's own calls (2026-11-13); a slow tier gets its own limit."""
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "ctx"\nmodel = "m"\nuse_for = "x"\nmax_time_s = 1800\n'
+                    '[tiers.r]\nrunner = "ctx"\nmodel = "m"\nuse_for = "x"\n')
+    catalogue = coder.load_catalogue(path)
+    seen = []
+    monkeypatch.setattr(coder, "run_ctx", lambda tier, prompt, **kw: seen.append(kw["max_time_s"]) or coder.StepResult(
+        instruction=prompt, ok=True, session_id="", session_path=tmp_path / "s", text="", exit_code=0, tier=tier.name))
+    monkeypatch.setattr(coder, "record_run", lambda step, tier, path=None: step)
+    for name in ("q", "r"):
+        coder.run_tier(catalogue.tier(name), "p", cwd=tmp_path, session_dir=tmp_path, max_time_s=900)
+    # A planner or judge only reads: it keeps the run's limit.
+    coder.run_tier(catalogue.tier("q"), "p", cwd=tmp_path, session_dir=tmp_path, max_time_s=900, read_only=True)
+    assert seen == [1800, 900, 900]
+    assert coder.load_catalogue().tier("any-local").max_time_s == 1800
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "ctx"\nmodel = "m"\nuse_for = "x"\nmax_time_s = -5\n')
+    with pytest.raises(coder.CoderError, match="max_time_s"):
+        coder.load_catalogue(path)
+
+
 @pytest.mark.parametrize("runner", ["claude", "ctx"])
 def test_a_thinking_level_on_a_runner_that_cannot_send_it_fails_at_load(tmp_path: Path, runner: str) -> None:
     path = tmp_path / "tiers.toml"
@@ -727,12 +785,17 @@ def test_a_claude_run_is_isolated_from_the_owners_setup(tmp_path: Path, monkeypa
     plugins = tmp_path / "installed_plugins.json"
     plugins.write_text(json.dumps({"version": 2, "plugins": {"caveman@caveman": [], "x@y": []}}))
     monkeypatch.setattr(coder, "INSTALLED_PLUGINS", plugins)
+    # Claude Code ships builtins that list never names, and adds one with a release: the
+    # binary carries each name (2.1.323 loaded cc-plugin-privacy into a judge run).
+    binary = tmp_path / "claude"
+    binary.write_bytes(b"\x00\"cc-plugin-privacy\"\x00cc-plugin-you-should-know\x00cc-plugin-privacy\x00")
+    monkeypatch.setattr(coder, "CLAUDE", binary)
     argv = coder.claude_argv(HAIKU, cwd=tmp_path)
     settings = json.loads(argv[argv.index("--settings") + 1])
     assert settings["disableAllHooks"] is True
     assert settings["enabledPlugins"] == {
-        "caveman@caveman": False, "x@y": False, "agents-md@builtin": False, "telemetry@builtin": False,
-        "cc-plugin-plugin-authoring@builtin": False,
+        "caveman@caveman": False, "x@y": False, "cc-plugin-privacy@builtin": False,
+        "cc-plugin-you-should-know@builtin": False,
     }
     sandbox = settings["sandbox"]
     assert sandbox["failIfUnavailable"] is True and sandbox["allowUnsandboxedCommands"] is False
@@ -1792,3 +1855,267 @@ def test_a_planner_run_that_failed_is_reported_as_such_and_not_asked_again(tmp_p
     assert not result.tasks and not result.ok
     assert result.reason.startswith("the planner run failed: ")
     assert "502 upstream http://127.0.0.1:18703 unreachable" in result.reason
+
+
+def omp_planner_session(*, read: str | None) -> list[dict]:
+    """An omp planner's session the way the Tiiny's Qwen left one: a grep that failed on
+    empty arguments, then (when `read` is given) a read that came back, then its drift."""
+    rows: list[dict] = [{"type": "session", "version": 3, "id": "p1"}]
+
+    def call(i: str, name: str, args: dict, got: str, error: bool) -> None:
+        rows.append({"type": "message", "message": {"role": "assistant", "content": [
+            {"type": "toolCall", "id": i, "name": name, "arguments": args}]}})
+        rows.append({"type": "message", "message": {"role": "toolResult", "toolCallId": i, "toolName": name,
+                                                    "content": [{"type": "text", "text": got}], "isError": error}})
+
+    call("c1", "grep", {}, "pattern is required", True)
+    if read is not None:
+        call("c2", "read", {"path": "src/server.py"}, read, False)
+    rows.append({"type": "message", "message": {"role": "assistant", "content": [
+        {"type": "text", "text": "Since `read` is the only tool, I need to use bash to write."}]}})
+    return rows
+
+
+def omp_planner_lane(tmp_path: Path, monkeypatch, *, read: str | None, answer):
+    """An omp planner that reads and then runs out its time without a plan (exit 1), claude
+    for everything after it, and `answer(prompt)` as the tool-less writer's reply."""
+    plan = {"tasks": [{"title": "swap", "tier": "haiku", "instruction": "swap lines 284 and 285"}]}
+    claude = fake_claude(plan, act=lambda model, prompt, cwd: (cwd / "done.txt").write_text("x") and "done")
+    planned: list[list[str]] = []
+    asked: list[tuple[str, str]] = []
+
+    def runner(argv, **kwargs):
+        if "--session-dir" not in argv:
+            return claude(argv, **kwargs)
+        planned.append(list(argv))
+        session_dir = host_side(argv, argv[argv.index("--session-dir") + 1])
+        session_dir.mkdir(parents=True, exist_ok=True)
+        (session_dir / f"plan-{len(planned)}.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in omp_planner_session(read=read)), encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    def ask(prompt, *, model, timeout):
+        asked.append((model, prompt))
+        return answer(json.dumps(plan))
+
+    monkeypatch.setattr(coder, "ask_model", ask)
+    tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/any-local", "x")}
+    lane = dataclasses.replace(catalogue(), tiers=tiers, planner="omp-x")
+    result = coder.orchestrate("swap them", cwd=repo(tmp_path), session_dir=tmp_path / "s", catalogue=lane,
+                               runner=runner)
+    return result, planned, asked
+
+
+FOUND = "284: skip_note = refuse()\n285: focus(window)"
+
+
+def test_the_planner_is_told_its_own_limits(tmp_path: Path, monkeypatch) -> None:
+    # The Tiiny's Qwen read until its 15 minutes ran out on every cell (901 s, split11 2026-11-14),
+    # never told it had a time limit, a call budget, or that its reading becomes the plan.
+    _, _, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
+    budget = coder.MonitorLimits().planner_step_budget
+    minutes = coder.DEFAULT_MAX_TIME_S // 60
+    told = asked[0][1]
+    assert f"at most {budget} tool calls and {minutes} minutes" in told
+    assert "no network" in told and "change nothing" in told
+    assert "turned into the plan" in told
+    claude = coder.planner_context(None, 600)
+    assert "10 minutes" in claude and "tool calls" not in claude and "no network" not in claude
+
+
+def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_its_reading(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # The Tiiny's Qwen read 32-40 files, set out to make the edit itself, and hit the planner's
+    # 15-minute limit with no plan, though it had found the fix (2026-11-12).
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
+    assert len(planned) == 1 and len(asked) == 1
+    model, prompt = asked[0]
+    # The same model, through hai-context with no tool loop, shown what it read and said.
+    assert model == "any-local"
+    assert prompt.startswith("You are the planner")
+    assert f'read {{"path": "src/server.py"}}:\n{FOUND}' in prompt
+    assert "grep {} failed:\npattern is required" in prompt
+    assert "I need to use bash to write" in prompt
+    assert [t.title for t in result.tasks] == ["swap"]
+    assert result.ok, result.as_dict()
+    assert [p.get("role") for p in result.planning] == [None, "plan-from-notes"]
+
+
+def test_an_omp_planner_that_read_nothing_still_ends_the_lane_at_once(tmp_path: Path, monkeypatch) -> None:
+    # Only failed calls: the box was unreachable, and there is no reading to plan from.
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=None, answer=lambda plan: plan)
+    assert len(planned) == 1 and asked == []
+    assert not result.tasks and result.reason.startswith("the planner run failed: ")
+
+
+def test_a_plan_the_writer_cannot_reach_its_model_for_ends_the_lane_with_why(tmp_path: Path, monkeypatch) -> None:
+    def unreachable(plan):
+        raise RuntimeError("502 no local model answers")
+
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=unreachable)
+    assert len(planned) == 1 and len(asked) == 1
+    assert not result.tasks
+    assert result.reason == (
+        "the plan could not be written from the planner's reading: "
+        "the model could not be asked: 502 no local model answers"
+    )
+
+
+def test_the_planner_step_budget_reaches_only_an_omp_planner(tmp_path: Path, monkeypatch) -> None:
+    seen: list[tuple[str, object]] = []
+    real = coder.run_tier
+
+    def spy(tier, prompt, **kw):
+        seen.append((tier.name, kw.get("monitor")))
+        return real(tier, prompt, **kw)
+
+    monkeypatch.setattr(coder, "run_tier", spy)
+    omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
+    limits = coder.MonitorLimits()
+    # The planner counted; the tool-less writer after it and the judge have nothing to count.
+    assert [m for name, m in seen if name == "omp-x"] == [
+        dataclasses.replace(limits, step_budget=limits.planner_step_budget), None]
+    assert ("haiku", None) in seen
+    seen.clear()
+    (tmp_path / "c").mkdir()
+    coder.orchestrate("g", cwd=repo(tmp_path / "c"), session_dir=tmp_path / "c" / "s", catalogue=catalogue(),
+                      runner=fake_claude({"tasks": []}, act=lambda *a: ""))
+    assert ("opus", None) in seen
+
+
+# --- what a running agent is told about where it is (ENGINEERING.md, "told its limits") ---
+
+
+def _fake_uv(tmp_path: Path, code: int, said: str = "") -> str:
+    uv = tmp_path / "uv"
+    uv.write_text(f"#!/bin/sh\necho \"$@\" > {tmp_path / 'uv-args'}\necho '{said}' >&2\nexit {code}\n")
+    uv.chmod(0o755)
+    return str(uv)
+
+
+def test_the_lane_installs_a_uv_repos_locked_dependencies_before_any_agent_runs(tmp_path: Path) -> None:
+    # Inside its sandbox no agent can: Qwen spent its 15 minutes on `pip install` (2026-11-13).
+    (tmp_path / "uv.lock").write_text("")
+    said = coder.prepare_repo(tmp_path, uv=_fake_uv(tmp_path, 0))
+    assert (tmp_path / "uv-args").read_text().split() == ["sync", "--locked", "--all-extras", "-q"]
+    assert "installed" in said and ".venv" in said
+
+
+def test_a_failed_install_is_told_to_the_agent_with_its_reason(tmp_path: Path) -> None:
+    (tmp_path / "uv.lock").write_text("")
+    said = coder.prepare_repo(tmp_path, uv=_fake_uv(tmp_path, 2, "path dependency ../EvolveJarvis missing"))
+    assert "failed" in said and "../EvolveJarvis missing" in said
+
+
+def test_a_repo_without_uv_lock_is_left_alone_and_says_so(tmp_path: Path) -> None:
+    said = coder.prepare_repo(tmp_path, uv=_fake_uv(tmp_path, 0))
+    assert not (tmp_path / "uv-args").exists()
+    assert "no uv.lock" in said
+
+
+def test_an_omp_agent_is_told_it_has_no_network_and_how_to_run_its_tests() -> None:
+    said = coder.agent_context("omp", "during", None, "The lane installed the locked dependencies into `.venv`.")
+    assert "no network" in said and "pip" in said
+    assert f"python3 {coder.SANDBOX_TESTS}" in said
+    assert "only the failures" in said
+    assert "installed the locked dependencies" in said
+
+
+def test_a_ctx_agent_is_told_it_can_run_nothing() -> None:
+    said = coder.agent_context("ctx", "during", ["make", "check"], "")
+    assert "cannot run anything" in said and "`make check`" in said
+    assert "Before you stop, run" not in said
+
+
+def test_with_tests_after_the_agent_is_told_not_to_run_them() -> None:
+    said = coder.agent_context("omp", "after", ["make", "check"], "")
+    assert "Do not run the tests" in said and "`make check`" in said
+    assert coder.SANDBOX_TESTS not in said
+
+
+def test_tests_after_with_no_check_is_refused_before_anything_runs(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    runner = fake_claude({"tasks": []}, act=lambda *a: "")
+    cat = dataclasses.replace(catalogue(), tests="after")
+    with pytest.raises(coder.CoderError, match="after"):
+        coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=cat, runner=runner)
+    assert runner.calls == []
+
+
+def test_when_tests_run_is_a_setting_of_the_catalogue(tmp_path: Path) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES.replace("[roles]\n", '[roles]\ntests = "after"\n'))
+    assert coder.load_catalogue(path).tests == "after"
+    assert coder.load_catalogue().tests == "during"
+    path.write_text(MINIMAL_ROLES.replace("[roles]\n", '[roles]\ntests = "never"\n'))
+    with pytest.raises(coder.CoderError, match="tests"):
+        coder.load_catalogue(path)
+
+
+def test_the_executor_prompt_carries_the_agents_context(tmp_path: Path, monkeypatch) -> None:
+    root = repo(tmp_path)
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd: "PREPARED-NOTE")
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text("a")
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    task = next(p for p in runner.prompts if "Your task, number 1" in p)
+    assert "PREPARED-NOTE" in task
+    assert "only the failures" in task
+
+
+def test_an_omp_sandbox_carries_the_test_command_and_the_repos_python(tmp_path: Path) -> None:
+    base = Path.home() / ".local" / "share" / "uv" / "python" / "cpython-3.12-x" / "bin"
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "pyvenv.cfg").write_text(f"home = {base}\nversion_info = 3.12\n")
+    argv = coder.sandbox_argv("x", session_dir=tmp_path / "s", cwd=tmp_path, max_time_s=60, model=coder.MODEL,
+                              profile_root=coder.sandbox_profile(tmp_path / "home"))
+    pairs = list(zip(argv, argv[1:], argv[2:]))
+    assert ("--ro-bind", str(coder.RUN_TESTS), coder.SANDBOX_TESTS) in pairs
+    root = str(base.parent.parent)
+    assert ("--ro-bind", root, root) in pairs
+
+
+def test_the_tests_flag_overrides_the_catalogue_for_one_goal(tmp_path: Path, capsys) -> None:
+    root = repo(tmp_path)
+    code = coder.main(["--goal", "g", "--cwd", str(root), "--tests", "after"])
+    assert code == 2
+    assert "this run has none" in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_the_planner_is_told_a_task_that_only_verifies_is_rejected(tmp_path: Path) -> None:
+    # The Tiiny's Qwen planned "Verify tests pass" as its own task; with no change to judge,
+    # every attempt was rejected and the run lost 45 minutes after the fix had landed (split7).
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    planner = dict(zip((role for role, _ in runner.calls), runner.prompts))["plan"]
+    assert "Every task changes files" in planner
+    assert "only runs or checks tests" in planner
+
+
+@pytest.mark.parametrize(("knob", "opened"), [("1\n", True), ("0\n", False), (None, False)])
+def test_claude_bash_skips_the_socket_filter_only_where_apparmor_would_refuse_it(
+    tmp_path: Path, monkeypatch, knob: str | None, opened: bool
+) -> None:
+    # On a box restricting unprivileged user namespaces, Claude Code's unix-socket seccomp
+    # helper cannot make its namespace, and every Bash call of a lane claude run failed
+    # (`apply-seccomp: write /proc/self/setgroups ... Permission denied`, split7 and split8).
+    path = tmp_path / "apparmor_restrict_unprivileged_userns"
+    if knob is not None:
+        path.write_text(knob)
+    monkeypatch.setattr(coder, "USERNS_RESTRICTED", path)
+    sandbox = coder.claude_settings(tmp_path)["sandbox"]
+    assert sandbox.get("network", {}).get("allowAllUnixSockets", False) is opened
+    assert sandbox["enabled"] is True and sandbox["allowUnsandboxedCommands"] is False

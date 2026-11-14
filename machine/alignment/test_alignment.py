@@ -82,4 +82,5 @@ def test_unknown_sender_still_gets_the_constitution(cfg):
         system_prompt_config=cfg.system_prompt,
     )
     builder.private_session = True
-    assert [s.name for s in builder.sections()] == ["soul", "user", "today"]
+    # The constitution stays; the owner's profile does not (EvolveJarvis 09011bb4).
+    assert [s.name for s in builder.sections()] == ["soul", "today"]
