@@ -1126,6 +1126,19 @@ def test_an_at_jarvis_turn_defers_the_units_it_runs_through(composition, no_real
         "hai-context: hai-context changed, restart deferred — an @jarvis turn is running"]
 
 
+def test_a_sync_asked_from_a_chat_leaves_the_units_it_runs_through(composition, no_real_units):
+    # 2026-11-14: the engine's git_sync tool runs in hai-gateway; restarting it cuts its own reply.
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition, from_chat=True)
+
+    assert restarted(no_real_units) == []
+    assert reports == [
+        "hai-gateway: hai-context changed, restart deferred — the chat that asked for this sync runs on it",
+        "hai-context: hai-context changed, restart deferred — the chat that asked for this sync runs on it"]
+    assert all(git_sync.notice_reason(r) is None for r in reports)
+
+
 REAL_JARVIS_TURN_RUNNING = git_sync.jarvis_turn_running
 
 

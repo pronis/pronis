@@ -598,20 +598,22 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     return reports
 
 
-def restart_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False) -> list[str]:
     """Restart the stale units (`_restart_units`), then catch up Messages (`messages_stale`)
     and the pieces shared between boxes (`shared_stale`)."""
-    return _restart_units(root, dry_run) + messages_stale(root, dry_run) + shared_stale(root, dry_run)
+    return (_restart_units(root, dry_run, from_chat) + messages_stale(root, dry_run)
+            + shared_stale(root, dry_run))
 
 
-def _restart_units(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False) -> list[str]:
     """Restart every running unit whose code changed after it started; one line each.
 
     A lock file among the changes runs `uv sync --locked --inexact` in that
     checkout first (`--inexact` so nothing installed by hand is removed), and a
     change under `rust/` rebuilds the compiled extension after it. A failed sync
     or build leaves the unit on its old code rather than restarting it onto
-    dependencies it does not have.
+    dependencies it does not have. `from_chat` (the engine's `git_sync` tool) leaves
+    `JARVIS_UNITS` to the next tick: the chat that asked runs through them.
     """
     stale: dict[str, dict[str, list[str]]] = {}
     for unit, pairs in RUNS.items():
@@ -649,6 +651,10 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             continue
         if unit == "hai-context" and guest_chatting():
             reports.append(f"{unit}: {what} changed, restart deferred — a guest is chatting")
+            continue
+        if unit in JARVIS_UNITS and from_chat:
+            reports.append(f"{unit}: {what} changed, restart deferred — the chat that asked for"
+                           f" this sync runs on it")
             continue
         if unit in JARVIS_UNITS and jarvis_turn_running():
             reports.append(f"{unit}: {what} changed, restart deferred — an @jarvis turn is running")
@@ -859,6 +865,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="composition root to scan (default: this checkout)")
     parser.add_argument("--restart-only", action="store_true",
                         help="only restart the units whose code changed (install.sh's last step)")
+    parser.add_argument("--from-chat", action="store_true",
+                        help="leave the units a chat runs through for the next tick (the engine's git_sync tool)")
     args = parser.parse_args(argv)
 
     if not args.dry_run and not args.restart_only:
@@ -867,7 +875,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("an install is updating the checkouts; this tick is skipped", flush=True)
+            print("another sync or an install is updating the checkouts; this pass is skipped",
+                  flush=True)
             return 0
 
     reports: list[str] = []
@@ -904,7 +913,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # After the pulls, and even when the server is asleep: a local commit makes
     # a running unit just as stale as a fast-forward does.
-    for report in restart_stale(args.root, dry_run=args.dry_run):
+    for report in restart_stale(args.root, dry_run=args.dry_run, from_chat=args.from_chat):
         reports.append(report)
         print(report, flush=True)
 

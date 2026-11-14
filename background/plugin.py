@@ -464,6 +464,59 @@ class RecentCommitsTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
+#: A pass's ceiling, as `hai-git-sync.service`'s `TimeoutStartSec`.
+GIT_SYNC_TIMEOUT_S = 600
+
+
+@ToolRegistry.register("git_sync")
+class GitSyncTool(BaseTool):
+    """One `machine/sync/git_sync.py` pass now, instead of waiting for the 15-minute timer
+    (owner, 2026-11-14: a coding run sent to do it could not even find the checkout).
+
+    It runs in a transient unit of its own (`systemd-run`), as the timer's pass does, never in
+    the gateway's cgroup, and with `--from-chat`, so it does not restart the units the asking
+    chat runs through; the next tick does. Owner only: `jarvis_live.TRUSTED_TOOLS` never lists it.
+    """
+
+    tool_id = "git_sync"
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="git_sync",
+            description=(
+                "Sync HAI OS's repositories (hai-os, each hai-* part, EvolveJarvis) with the"
+                " owner's git server now: fetch, fast-forward, merge only when it applies cleanly,"
+                " push local commits. The same pass that runs by itself every 15 minutes: it never"
+                " resolves a conflict, resets or forces anything. Use it when the owner asks to"
+                " sync, pull or push HAI OS. Takes no arguments; it can take a minute. Its answer"
+                " is one line per repository and per restarted part; `level at` means nothing to"
+                " pull or push."
+            ),
+            parameters={"type": "object", "properties": {}},
+            category="system",
+            timeout_seconds=GIT_SYNC_TIMEOUT_S + 60,
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        try:
+            done = subprocess.run(
+                ["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect",
+                 f"--working-directory={Path.home()}", f"--property=RuntimeMaxSec={GIT_SYNC_TIMEOUT_S}",
+                 sys.executable, str(ROOT / "machine" / "sync" / "git_sync.py"), "--from-chat"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                timeout=GIT_SYNC_TIMEOUT_S + 30, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return _fail(self.tool_id, f"the sync could not be run: {exc}")
+        lines = done.stdout.strip()
+        if done.returncode != 0:
+            return _fail(self.tool_id, f"the sync failed (exit {done.returncode}): "
+                         f"{(lines + ' ' + done.stderr.strip()).strip()[-2000:] or 'it printed nothing'}")
+        return ToolResult(tool_name=self.tool_id, success=True, content=(
+            f"Sync pass finished. Its report, one line each:\n{lines}" if lines
+            else "Sync pass finished and reported nothing: no repository was found to sync."))
+
+
 # The pages a person reads, handed in before every answer through the `hai` composite.
 docs.register_tier()
 
@@ -1058,4 +1111,4 @@ def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["CodeTool", "DocsTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
+__all__ = ["CodeTool", "DocsTool", "GitSyncTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]

@@ -57,7 +57,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "tab_messages", "today", "mail", "imap_draft", "document_write"]
+           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write"]
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"

@@ -116,6 +116,37 @@ def test_a_status_that_could_not_be_read_is_reported_as_a_failure(monkeypatch) -
     assert not result.success and "could not be read" in result.content
 
 
+# --- git_sync ---------------------------------------------------------------
+
+
+def test_git_sync_runs_a_from_chat_pass_outside_the_gateway_and_returns_its_report(monkeypatch) -> None:
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "hai-os: level at 967dc8e\nhai-surface: pushed 1 commit(s)\n", "")
+
+    monkeypatch.setattr(plugin.subprocess, "run", run)
+    tool = plugin.GitSyncTool()
+    assert tool.spec.parameters["properties"] == {} and not tool.spec.requires_confirmation
+    result = tool.execute()
+    assert result.success
+    assert result.content == ("Sync pass finished. Its report, one line each:\n"
+                              "hai-os: level at 967dc8e\nhai-surface: pushed 1 commit(s)")
+    (argv,) = calls
+    # Its own transient unit, so the pass's restarts never kill the process that asked.
+    assert argv[:2] == ["systemd-run", "--user"] and "--wait" in argv
+    assert argv[-2:] == [str(plugin.ROOT / "machine" / "sync" / "git_sync.py"), "--from-chat"]
+
+
+def test_a_git_sync_that_failed_says_why(monkeypatch) -> None:
+    monkeypatch.setattr(plugin.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(
+        argv, 1, "", "Failed to connect to bus"))
+    result = plugin.GitSyncTool().execute()
+    assert not result.success
+    assert result.content == "the sync failed (exit 1): Failed to connect to bus"
+
+
 # --- tab_messages -----------------------------------------------------------
 
 TABS = [
