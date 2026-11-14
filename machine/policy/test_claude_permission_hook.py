@@ -98,6 +98,8 @@ def start(url: str, token_file: Path, *, wait_s: float = 5.0, prompt: dict = PRO
         # rather than reaching a live surface's avatar.
         "HAI_SURFACE_URL": "ws://127.0.0.1:9",
         "XDG_RUNTIME_DIR": str(token_file.parent),
+        # Never the owner's real approvals state or skip log.
+        "HAI_APPROVAL_STATE_DIR": str(token_file.parent / "approvals"),
         **(tmux or {}),
     }
     proc = subprocess.Popen(
@@ -200,6 +202,19 @@ def test_no_token_asks_nobody_and_decides_nothing(tmp_path: Path) -> None:
     output, engine = run([{"status": "approved"}], tmp_path / "missing")
     assert output is None
     assert engine.hits == []
+    # 2026-11-13: a dialog that never reached the app left no trace of why.
+    lines = (tmp_path / "claude-approvals.log").read_text().splitlines()
+    assert len(lines) == 1 and lines[0].endswith(f"\t{PROMPT['tool_name']}\tno token file")
+
+
+def test_an_engine_that_is_down_logs_why_no_card_came(token_file: Path) -> None:
+    engine = Engine([{"status": "approved"}])
+    url = engine.url
+    engine.server.shutdown()
+    engine.server.server_close()
+    assert finish(start(url, token_file)) is None
+    log = (token_file.parent / "claude-approvals.log").read_text()
+    assert "\tthe engine refused the card: " in log and PROMPT["tool_name"] in log
 
 
 def test_an_engine_that_is_down_decides_nothing(token_file: Path) -> None:

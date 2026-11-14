@@ -315,6 +315,37 @@ def _tabs_now() -> tuple[list[str], list[dict]]:
     return [head, "For each tab's title and how long, call system_status with `part` set to `tabs`."], tabs
 
 
+def _shutdown(tabs: list[dict]) -> list[str]:
+    """Whether a shutdown is armed and what holds it (`hai_surface.shutdown --now`):
+    a tab waiting on the owner holds it for as long as nobody answers."""
+    state = _surface("hai_surface.shutdown", "--now")
+    if not isinstance(state, dict) or "armed" not in state:
+        return ["Whether a shutdown is armed could not be read."]
+    if not state["armed"]:
+        daily = f"; the daily shutdown time is {state['at']}" if state.get("at") else ""
+        return [f"No shutdown is armed now{daily}."]
+    minutes = f"{float(state.get('minutes') or 0):g}"
+    held = state.get("held") or []
+    if not held:
+        return [f"A shutdown is armed and nothing holds it: the box powers off after {minutes} quiet minutes."]
+    by_name = {str(t.get("name")): t for t in tabs}
+    names = []
+    for name in held[:MAX_ITEMS]:
+        tab = by_name.get(name)
+        if name == "desktop":
+            names.append("someone using the desktop")
+        elif tab is None:
+            names.append(name)
+        else:
+            doing = {"waiting": "waiting for the owner", "working": "working"}.get(
+                str(tab.get("state")), "running background work")
+            names.append(f"{_program(tab)} ({name}, {doing})")
+    since = state.get("held_for_s")
+    span = f" for {_span(float(since))}" if since is not None else ""
+    return [(f"A shutdown is armed but held{span} by {' and '.join(names)}; the box powers off"
+             f" once they have been quiet for {minutes} minutes.")]
+
+
 def _tab_lines(tabs: list[dict]) -> str:
     lines = []
     for t in tabs:
@@ -339,7 +370,8 @@ def summary() -> str:
     problems += _notices()
     others = _other_boxes()
     # What the machine is doing, not a problem: after the rest, so a cut drops it first.
-    now = _machine() + _tabs_now()[0]
+    tab_lines, tabs = _tabs_now()
+    now = _machine() + tab_lines + _shutdown(tabs)
     head = f"{len(problems)} thing{'s' if len(problems) != 1 else ''} to look at." if problems \
         else "Nothing is wrong."
     text = "\n".join([head, *problems, *fine, *others, *now])
