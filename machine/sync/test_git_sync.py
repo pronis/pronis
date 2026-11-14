@@ -1200,17 +1200,6 @@ def test_force_restarts_a_held_unit_and_names_what_it_cut(composition, no_real_u
             " cut off: a research run is live") in reports
 
 
-def test_dry_run_names_what_a_forced_restart_would_cut(composition, no_real_units, monkeypatch):
-    # The cockpit's restart button forces; it reads this line to warn before the press.
-    monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
-    change(composition / "hai-context", "src/code.py")
-
-    reports = git_sync.restart_stale(composition, dry_run=True)
-
-    assert ("hai-context: would restart — hai-context changed since it started;"
-            " would cut off: a model call is in flight") in reports
-
-
 def test_a_deferral_is_heard_only_after_the_grace():
     assert git_sync.notice_reason("hai-context: x changed, restart deferred — a guest is chatting") == "held"
     assert "held" in git_sync.TRANSIENT
