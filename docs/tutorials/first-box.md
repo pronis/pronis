@@ -154,15 +154,18 @@ Then, _what did each part actually say_:
 machine/doctor/hai-doctor
 ```
 
-The doctor asks every part of the composition and prints its answer verbatim — the HTTP status line, the first bytes of the body, the exact error. On a started box every line reads `up` and the command exits `0`:
+The doctor asks every part of the composition and prints its answer verbatim — the HTTP status line, the first bytes of the body, the exact error. On a started box every line reads `up` (a green `●`; `◐` is impaired, `○` absent) and the command exits `0`:
 
 ```
-openjarvis server   up       — GET http://127.0.0.1:8000/health -> 200 {"status":"ok"}
-model endpoint      up       — GET http://127.0.0.1:18703/health -> 200 {"status":"ok"}
-context :18701      up       — GET http://127.0.0.1:18701/healthz -> 200 ok
-senses :18702       up       — GET http://127.0.0.1:18702/healthz -> 200 {"ok": true, "pending": 0}
-cockpit :18704      up       — GET http://127.0.0.1:18704/ -> 200 <!doctype html> …
-local tokens        up       — /home/you/.config/hai/tokens: 7 principals (cockpit, doctor, evals, gateway, scheduler, senses, surface)
+hai-doctor  19 parts: 19 up
+
+  ● openjarvis server  up        GET http://127.0.0.1:8000/livez -> 200 {"status":"ok"}
+  ● model endpoint     up        GET http://127.0.0.1:18703/health -> 200 {"status":"ok"}
+  ● context :18701     up        GET http://127.0.0.1:18701/healthz -> 200 ok
+  ● senses :18702      up        GET http://127.0.0.1:18702/healthz -> 200 {"ok": true, "pending": 0}
+  ● cockpit :18704     up        GET http://127.0.0.1:18704/ -> 200 <!doctype html> …
+  ● local tokens       up        ~/.config/hai/tokens: 7 principals (cockpit, doctor, evals, gateway, scheduler, senses, surface)
+  …
 ```
 
 If a line is not `up`, stop here and read [how to find out what is broken](../how-to/find-out-what-is-broken.md). The rest of this tutorial assumes a green board.

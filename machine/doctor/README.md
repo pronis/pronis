@@ -74,6 +74,8 @@ machine/doctor/hai-smoke                           # install from repos, boot, a
 machine/doctor/hai-smoke --systemd                 # boot via D4's units — review day only
 ```
 
+The board opens with a count line (`hai-doctor  19 parts: 17 up, 1 impaired, 1 absent`), then one row per part: a status glyph (`●` up, `◐` impaired, `○` absent), the name, the status, and the probe's answer. A long answer wraps under its own column, every word kept, with the continuation dimmed so the first line of each row stays the one the eye reads. The home directory prints as `~`; the JSON twin keeps the full path. Colour only when stdout is a terminal and `NO_COLOR` is unset; a row that cannot fail the run (turned off, or unwired and not up) is dimmed instead of red. The run transcripts below are older captures in the previous one-line format.
+
 `--systemd` is not the default on purpose: `systemctl --user` talks to the owner's live session bus, which an unattended task must never touch.
 
 ## A real run, verbatim

@@ -31,10 +31,12 @@ import importlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import stat
 import subprocess
 import sys
+import textwrap
 import time
 import urllib.error
 import urllib.request
@@ -481,9 +483,33 @@ def collect(
     return [check(part, token=token, urlopen=urlopen) for part in (parts or resolve())]
 
 
-def render(rows: list[dict]) -> str:
-    width = max((len(row["name"]) for row in rows), default=0)
-    return "\n".join(f"{row['name']:<{width}}  {row['status']:<8} — {row['output']}" for row in rows)
+#: Glyph and ANSI colour per status; a row that cannot fail the run (off, or unwired and not up) is dimmed.
+STYLE = {UP: ("●", "32"), IMPAIRED: ("◐", "33"), ABSENT: ("○", "31")}
+
+
+def render(rows: list[dict], *, color: bool = False, width: int = 100) -> str:
+    """The board: a count line, then one row per part with its probe output
+    wrapped under its own column, so a long body never spills under the names.
+    The output stays verbatim apart from the home directory shown as ``~``."""
+    def paint(code: str, text: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if color else text
+
+    counts = {status: sum(row["status"] == status for row in rows) for status in STYLE}
+    summary = ", ".join(f"{n} {status}" for status, n in counts.items() if n)
+    lines = [paint("1", f"hai-doctor  {len(rows)} parts: {summary}" if rows else "hai-doctor  no parts"), ""]
+    home = str(Path.home())
+    name_w = max((len(row["name"]) for row in rows), default=0)
+    lead = name_w + 16  # "  ● " + name + "  " + status:8 + "  "
+    for row in rows:
+        glyph, code = STYLE.get(row["status"], ("?", "35"))
+        if row.get("off") or (row["status"] != UP and not row["wired"]):
+            code = "2"
+        status = "off" if row.get("off") else row["status"]
+        body = textwrap.wrap(row["output"].replace(home, "~"), max(width - lead, 30),
+                             break_on_hyphens=False) or [""]
+        lines.append(f"  {paint(code, glyph)} {row['name']:<{name_w}}  {paint(code, f'{status:<8}')}  {body[0]}")
+        lines += [" " * lead + paint("2", more) for more in body[1:]]
+    return "\n".join(lines)
 
 
 def twin(rows: list[dict]) -> dict:
@@ -518,7 +544,8 @@ def main(argv: list[str] | None = None) -> int:
     token_file = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
     token_dir = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
     rows = collect(token=token_for(read_tokens(token_dir, token_file), DOCTOR))
-    print(render(rows))
+    color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    print(render(rows, color=color, width=shutil.get_terminal_size((100, 24)).columns))
     if not args.no_json:
         path = Path(args.json_path)
         path.write_text(json.dumps(twin(rows), indent=2) + "\n", encoding="utf-8")
