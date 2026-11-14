@@ -2082,6 +2082,8 @@ not write code. Read what you need of the repository, then split the goal below 
 tasks that separate agents will do one after another. Each agent starts with an empty
 context: it sees only its own task, the goal, and short reports from the tasks before it.
 
+{context}
+
 For every task, pick the cheapest tier that will do it reliably. The tiers:
 {tiers}
 
@@ -2126,6 +2128,20 @@ Reply with the plan as one JSON object, and nothing after it:
 
 The goal:
 {goal}"""
+
+def planner_context(limits: MonitorLimits | None, max_time_s: int) -> str:
+    """Where the planner runs and what stops it (ENGINEERING.md, "told its limits"):
+    `limits` is an omp planner's counted budget, None for one that is only timed."""
+    minutes = max_time_s // 60
+    if limits is None:
+        return (f"You read; you change nothing. You have {minutes} minutes, and a run stopped by"
+                " that limit has written no plan, so reply with the plan well before it.")
+    return (f"You run in a read-only sandbox: you can read the repository but change nothing, and"
+            f" you have no network. You have at most {limits.step_budget} tool calls and {minutes}"
+            " minutes. When either runs out you are stopped, and what you read is turned into the"
+            " plan by a call that cannot read any more, so read only what the plan needs, then"
+            " reply with it.")
+
 
 PLAN_FROM_NOTES_PROMPT = """{prompt}
 
@@ -2466,6 +2482,7 @@ def orchestrate(
     )
     for _ in range(2):
         prompt = PLANNER_PROMPT.format(
+            context=planner_context(planner_limits, max_time_s),
             tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), skills=skills_block, goal=goal,
             rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),
         )

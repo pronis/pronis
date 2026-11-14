@@ -1909,6 +1909,20 @@ def omp_planner_lane(tmp_path: Path, monkeypatch, *, read: str | None, answer):
 FOUND = "284: skip_note = refuse()\n285: focus(window)"
 
 
+def test_the_planner_is_told_its_own_limits(tmp_path: Path, monkeypatch) -> None:
+    # The Tiiny's Qwen read until its 15 minutes ran out on every cell (901 s, split11 2026-11-14),
+    # never told it had a time limit, a call budget, or that its reading becomes the plan.
+    _, _, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
+    budget = coder.MonitorLimits().planner_step_budget
+    minutes = coder.DEFAULT_MAX_TIME_S // 60
+    told = asked[0][1]
+    assert f"at most {budget} tool calls and {minutes} minutes" in told
+    assert "no network" in told and "change nothing" in told
+    assert "turned into the plan" in told
+    claude = coder.planner_context(None, 600)
+    assert "10 minutes" in claude and "tool calls" not in claude and "no network" not in claude
+
+
 def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_its_reading(
     tmp_path: Path, monkeypatch
 ) -> None:
