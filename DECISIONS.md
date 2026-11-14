@@ -267,6 +267,8 @@ Two entries that stood here were closed on 2026-09-06 and are recorded rather th
 
 Ship openWakeWord's CC-BY-NC-SA weights, train a model from scratch, or stay always-awake behind push-to-talk. Nothing depends on the answer yet, so it is cheap to defer — but it is a licensing call, not a technical one.
 
+Decided 2026-11-14 (owner: it has to run locally, and selling it later stays open): neither. sherpa-onnx's open-vocabulary keyword spotter (Apache-2.0 code and model, 3.3M parameters, ~20 MB) takes the phrase as text, so "hey jarvis" needs no training run and no non-commercial weights (hai-voice `fad4a5f`, `engines/sherpa_kws.py`, `--dictate`). Measured on Kokoro speech, not a microphone: 91% recall, 0/120 near-miss wakes, 3% of a core. Known limit: the spotter fires 0.35-0.9 s after the phrase, so speech run straight on can lose its first word; locating the phrase from keyword timestamps was tried and dropped. Training openWakeWord from scratch stays the fallback if a real room shows the spotter's recall too low.
+
 ### D.4 The Matrix stack
 
 `hai-texting/docs/compose.yaml` is a reference with placeholder credentials. Standing it up means bridge registration files and pairing real messaging accounts from the owner's own devices.
