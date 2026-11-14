@@ -172,6 +172,18 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
         "uv --version", "tailscale serve status --json"]
 
 
+
+def test_push_is_off_by_default_and_on_runs_ntfy_on_the_tailnet_only(box: dict) -> None:
+    """--push on (D.128, 2026-11-14) runs ntfy on loopback behind `tailscale serve`;
+    without the flag a box gets nothing, and a dry run still writes nothing."""
+    assert "hai-ntfy" not in install(box, "--dry-run").stdout
+    out = install(box, "--dry-run", "--push", "on").stdout
+    assert "-p 127.0.0.1:18712:8080 binwiederhier/ntfy:v2.33.1 serve" in out
+    assert "would: tailscale serve --bg --https=18712 http://127.0.0.1:18712" in out
+    assert "funnel" not in out
+    assert list(box["home"].rglob("*")) == []
+    assert install(box, "--push", "maybe").returncode == 2
+
 def test_a_forgejo_origin_is_renamed_and_a_foreign_one_is_not(box: dict) -> None:
     """machine/sync/git_sync.py syncs only a remote named `forgejo`, so a checkout
     cloned before that convention has to be renamed — but only when it points at

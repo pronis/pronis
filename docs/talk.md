@@ -106,6 +106,22 @@ away_after_s = 600   # optional: how long without input counts as away
 
 The file is read every ten seconds, so a change takes effect without a restart. Which approvals were already sent is kept in `~/.local/state/hai/away-mailed.json`, so a restart of the surface does not send one twice. Ten minutes, not one, because someone reading the cockpit or a page can go minutes without touching anything. The same away verdict is written to `$XDG_RUNTIME_DIR/hai/desk.json` every ten seconds, so other tools on the box can use the same clock: a Claude Code notify hook, for example, can mail a question while the desk is idle.
 
+#### A real phone notification, with ntfy
+
+The app's own notification stops once Android suspends it, so a backgrounded app misses most approvals. Push closes that gap: a small ntfy server on this box sends each alert to the ntfy app on your phone, which keeps one battery-cheap connection open by itself. It is off unless you turn it on:
+
+```sh
+machine/install/install.sh --push on
+```
+
+The installer runs ntfy in Docker on this box only, publishes it to your tailnet (never the internet) at port 18712, and makes one account, `owner`, that is the only one allowed to read or send. It prints the server address and the topic. Then, on the phone:
+
+1. Install ntfy from F-Droid (it needs no Google services) or the Play Store.
+2. In its settings, add a user for the server `https://<this box>.ts.net:18712`: name `owner`, password from `~/.config/hai/ntfy/owner.env` (the part after `NTFY_PASSWORD=`).
+3. Subscribe to the topic the installer printed, on that same server, with "Instant delivery" on.
+
+From then on, the script that `approval_command` names, and the Claude Code notify hook, push first and mail only when the push did not land. `~/.local/state/claude-mail.log` shows `push:200` for a push that landed. `--push off` stops the server and goes back to mail alone.
+
 ## Where talks are kept
 
 Each conversation is one file, `<id>.json`, written when you send a message and again when the reply ends, so a restart while the model is still answering keeps your question. The folder is `.hai-shared/talks/` in the composition root, which Syncthing carries, so each box lists the other box's talks too; the surface unit sets it through `HAI_TALKS_DIR`. Without that setting the folder is `~/.local/state/hai/talks/` and nothing leaves the box. Talks saved there before the setting was added move into the shared folder the first time the surface reads it. A conversation with nothing said in it is never written. Deleting a file removes that talk from the list, on both boxes.
