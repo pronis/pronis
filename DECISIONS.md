@@ -2331,3 +2331,19 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Tradeoff.** On such a box, an unattended lane claude run can connect to the box's unix sockets (tmux, D-Bus, sidecar sockets). Files outside the repo and the network stay fenced, and the owner's own interactive sessions already run with this setting.
 
 **Who:** the owner, 2026-11-14: "2 seems safer but 1 seems more feasible, let's do 1"; the knob check, so other boxes keep the block, by Claude.
+
+## D.135 — "Hey jarvis" is spotted in the page, on the device whose microphone hears it
+
+**Date:** 2026-11-14 · **Files:** `hai-voice/web/` (the spotter's browser build and `wake.js`), `hai-surface/cockpit/microphone.js`, `EvolveJarvis/frontend/src/hooks/useWake.ts`
+
+**What.** Saying "hey jarvis" presses the microphone button: the button lights, the recording runs through the same path a press starts, and it ends by itself once the speaker has been quiet for a number of seconds (a setting, 4 s by default), then sends like a second press would. It runs in every interface that has a microphone button: the cockpit, the desktop and Android guest apps, and the guest app opened in a phone browser. The spotter is the one D.3 chose (sherpa-onnx, the same 3.3M English model, the same score 2.0 and threshold 0.1) compiled to WebAssembly and run inside the page, on the device's own microphone. The end of speech is an energy gate in the same script: quiet means the level stays under three times the room's noise floor, measured while armed.
+
+**Why in the page.** Every one of these interfaces already captures audio in the page, and two of them (Android, a phone browser) have no Python and no hai-voice beside them. Run in the page, no audio leaves the device until the wake, which matters most for a guest's phone in a guest's room. One copy (`hai-voice/web/wake.js` and its WebAssembly build) serves both frontends.
+
+**Rejected.** A spotter on the owner's box fed by each device's audio: every armed guest device would stream its room continuously to the owner's laptop over the tailnet, and the owner's box would pay 3% of a core per listener. The Python spotter alone, for the cockpit only: it would have shipped sooner but left every other device without the feature the owner asked for, and been a second mechanism once the browser one existed. Silero VAD for the end of speech: a second WebAssembly module and model for a decision a 4-second window makes robust with plain energy.
+
+**Defaults.** Off on every device until the person turns it on there, because an always-listening microphone acts on its own (hai-os `CLAUDE.md`); the choice is stored per device, since it is that device's microphone. The cockpit also takes a box default from `HAI_SURFACE_WAKE=1`, set in the owner's own environment, never in code.
+
+**Known limits.** Recall was measured on synthetic voices (91%); on the owner's real microphone it woke 1 time in 3 (2026-11-14), cause unmeasured; `hai-voice/scripts/wake_sweep.py` tunes it from a recording. Words said straight after the phrase, with no pause, can lose their first word (D.3).
+
+**Who:** the owner, 2026-11-14: "I want the hey jarvis feature live for everyone using this interface ... and work on other devices as well ... once you stop speaking for a bit it finishes ... more like 4 ... make this a setting in the app"; the in-page design by Claude, since he asked not to be asked.
