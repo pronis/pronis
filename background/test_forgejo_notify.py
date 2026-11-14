@@ -53,3 +53,13 @@ def test_server_takes_the_remote_host_and_its_stored_login(tmp_path):
     creds.write_text("https://me:gh@github.com\n")
     assert fn.server(repo, creds) is None
     assert fn.server(tmp_path, creds) is None
+
+
+def test_a_refusal_names_forgejos_own_reason():
+    import io
+    import urllib.error
+
+    body = io.BytesIO(b'{"message":"token does not have at least one of required scope(s): [read:notification]"}')
+    exc = urllib.error.HTTPError("u", 403, "Forbidden", {}, body)  # type: ignore[arg-type]
+    assert fn.refusal(exc) == "token does not have at least one of required scope(s): [read:notification]"
+    assert fn.refusal(urllib.error.HTTPError("u", 401, "x", {}, io.BytesIO(b"<html>"))) == "no reason given"  # type: ignore[arg-type]

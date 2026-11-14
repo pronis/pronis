@@ -68,6 +68,15 @@ def fetch_unread(base: str, auth: str) -> list[dict]:
         return json.load(r)
 
 
+def refusal(exc: urllib.error.HTTPError) -> str:
+    """Forgejo's own reason: a 403 is a missing token scope or an account without the second
+    factor the server requires, and only the body says which."""
+    try:
+        return str(json.loads(exc.read(2000)).get("message", ""))[:200] or "no reason given"
+    except (ValueError, AttributeError, OSError):
+        return "no reason given"
+
+
 def load_seen(state_file: Path) -> set[int]:
     try:
         return set(json.loads(state_file.read_text(encoding="utf-8")))
@@ -117,9 +126,10 @@ def main() -> int:
         threads = fetch_unread(base, auth)
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
-            notify.notice("forgejo_notify:auth", "Forgejo refused the login",
-                          f"{base} answered {exc.code} to the login git pushes with; "
-                          "new issues and pull requests are not being announced.")
+            notify.notice("forgejo_notify:auth", "Forgejo refused the notifications request",
+                          f"{base} answered {exc.code} ({refusal(exc)}) to the login git pushes with; "
+                          "new issues and pull requests are not being announced. A token needs the "
+                          "read:notification scope as well as the repository one.")
             return 0
         print(f"forgejo-notify: {base} answered {exc.code}", file=sys.stderr)
         return 0
