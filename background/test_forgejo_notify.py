@@ -75,13 +75,23 @@ def pull_thread(id_, comment_id=None):
     return t
 
 
-def test_a_collaborator_hears_only_comments_others_leave_on_their_own_pulls():
+def issue_thread(id_, comment_id):
+    t = pull_thread(id_, comment_id)
+    t["subject"]["type"], t["subject"]["title"] = "Issue", "Broken"
+    return t
+
+
+def test_a_collaborator_hears_only_comments_others_leave_on_what_they_opened():
     pulls = {"https://forge/api/v1/repos/hai/hai-os/issues/1": "ann",
              "https://forge/api/v1/repos/hai/hai-os/issues/2": "owner",
-             "https://forge/api/v1/repos/hai/hai-os/issues/3": "ann"}
+             "https://forge/api/v1/repos/hai/hai-os/issues/3": "ann",
+             "https://forge/api/v1/repos/hai/hai-os/issues/6": "ann",
+             "https://forge/api/v1/repos/hai/hai-os/issues/7": "ann"}
     comments = {"https://forge/api/v1/repos/hai/hai-os/issues/comments/10": "owner",
                 "https://forge/api/v1/repos/hai/hai-os/issues/comments/20": "owner",
-                "https://forge/api/v1/repos/hai/hai-os/issues/comments/30": "ann"}
+                "https://forge/api/v1/repos/hai/hai-os/issues/comments/30": "ann",
+                "https://forge/api/v1/repos/hai/hai-os/issues/comments/60": "owner",
+                "https://forge/api/v1/repos/hai/hai-os/issues/comments/70": "ann"}
 
     def get(url):
         who = pulls.get(url) or comments[url]
@@ -91,12 +101,17 @@ def test_a_collaborator_hears_only_comments_others_leave_on_their_own_pulls():
                pull_thread(2, 20),  # owner on his own pull: not ann's
                pull_thread(3, 30),  # ann on her own pull
                pull_thread(4),  # a pull opened, no comment
-               thread(5, "Issue")]
+               thread(5, "Issue"),  # an issue opened, no comment
+               issue_thread(6, 60),  # owner on ann's issue: heard
+               issue_thread(7, 70)]  # ann on her own issue
     calls = []
     sent = fn.announce_replies(threads, set(), lambda title, body, *a, **k: calls.append((title, body)), "ann", get)
-    assert sent == {"https://forge/api/v1/repos/hai/hai-os/issues/comments/10"}
+    assert sent == {"https://forge/api/v1/repos/hai/hai-os/issues/comments/10",
+                    "https://forge/api/v1/repos/hai/hai-os/issues/comments/60"}
     assert calls == [("owner commented on your pull request: Fix it",
-                      "hai/hai-os · https://forge/hai/hai-os/pulls/1#issuecomment-10")]
+                      "hai/hai-os · https://forge/hai/hai-os/pulls/1#issuecomment-10"),
+                     ("owner commented on your issue: Broken",
+                      "hai/hai-os · https://forge/hai/hai-os/pulls/6#issuecomment-60")]
     assert fn.announce_replies(threads, sent, lambda *a, **k: calls.append(a), "ann", get) == set()
 
 
