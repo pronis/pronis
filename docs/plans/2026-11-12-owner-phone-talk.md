@@ -58,6 +58,8 @@ Each chunk is verified before the next. Chunks 2 and 3 share one contract: the f
 
 ## Next: native approval listener in the owner app (agreed 2026-11-14, "route 2")
 
+Done 2026-11-14: steps 1-6 (EvolveJarvis c107c4be; owner APK 1.0.23 published as `HAI-OS-owner_1.0.23.apk` with `android-owner.json`; `approval_command` commented out in this box's `away.toml`; `docs/talk.md` and the D.128 amendment updated). Emulator: notified right after Home, after 420 s in the background, and in forced deep Doze at once and after 6 min. No battery-exemption prompt was added (FGS processes keep network in Doze). Open: the owner installs 1.0.23 on his phone and leaves it in the background for a while (screen off, unplugged); if an approval does not ring, read `adb logcat` or add the exemption prompt.
+
 The service holds its own WebSocket to `<door>/talk` in Kotlin and posts "Approval waiting" itself, like Signal without Google or ntfy; the page keeps everything else.
 
 1. Uncommitted in EvolveJarvis: `KeepAliveService.kt` (foreground service), the manifest (FOREGROUND_SERVICE, FOREGROUND_SERVICE_REMOTE_MESSAGING, POST_NOTIFICATIONS, the service), `MainActivity.kt` (`HaiKeepAlive.start()`, renderer priority, stop on destroy), `talkLive.ts` (calls `HaiKeepAlive.start()`). Extend these, do not start over.

@@ -362,5 +362,14 @@ def test_the_summary_names_what_holds_an_armed_shutdown(box, monkeypatch):
     now_box(box, monkeypatch, asleep, shutdown={
         "armed": True, "at": None, "minutes": 5.0, "held": [], "held_for_s": 3})
     assert "A shutdown is armed and nothing holds it" in status.summary()
+    # Unarmed: told only "none armed", the local model answered "nothing holds it" while
+    # two tabs worked (2026-11-14), so the line names what would hold it if it came now.
     now_box(box, monkeypatch, asleep, shutdown={"armed": False, "at": "20:00"})
-    assert "No shutdown is armed now; the daily shutdown time is 20:00." in status.summary()
+    assert ("No shutdown is armed now; the daily shutdown time is 20:00. If it came now, agent tabs"
+            " working or waiting now would hold it: Claude Code (hai-claude-2, waiting for the owner)"
+            " and omp (hai-omp-1, working); someone using the desktop or work left running would"
+            " hold it too.") in status.summary()
+    now_box(box, monkeypatch, asleep, tabs=[TABS[2]], shutdown={"armed": False, "at": "20:00"})
+    assert "If it came now, no agent tab is working or waiting now, so none would hold it;" in status.summary()
+    now_box(box, monkeypatch, asleep, shutdown={"armed": False, "at": None})
+    assert "No shutdown is armed now and no daily shutdown time is set." in status.summary()
