@@ -164,13 +164,14 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
     ("detached HEAD", "detached"),
     ("restart failed", "restart-failed"),
     ("dependencies not synced", "deps-failed"),
+    ("restart deferred", "held"),
 )
 
 
 #: Conditions that usually clear by themselves within a tick or two — a
 #: server asleep, a push racing the other box, a person mid-operation — are
 #: heard only when they outlast this; a conflict is heard at once.
-TRANSIENT = {"busy", "fetch-failed", "push-failed"}
+TRANSIENT = {"busy", "fetch-failed", "push-failed", "held"}
 GRACE_S = 3600.0
 
 
@@ -306,15 +307,38 @@ BUSY_PROGRAMS = ("omp", "claude")
 GUEST_QUIET = timedelta(minutes=5)
 GUEST_QUEUE_URL = "http://127.0.0.1:18701/v1/guests/queue"
 
-#: The units a research run lives in: hai-surface runs the CLI, hai-context carries its model calls.
-RESEARCH_UNITS = ("hai-surface", "hai-context")
-
 #: The units an `@jarvis` turn runs through: hai-surface runs it, the engine streams it and
 #: hai-context carries its model calls. A restart of any of them cuts the turn off.
 JARVIS_UNITS = ("hai-surface", "hai-gateway", "hai-context")
 #: A hit seen longer ago than this no longer defers a restart, so a row a crash left `running`
 #: cannot hold the units on old code forever.
 JARVIS_TURN_MAX = timedelta(minutes=15)
+
+#: Work inside each unit that a restart would cut off, beyond `unit_busy` and `unit_sounding`,
+#: which every unit gets: (probe, reason). Every unit in `RUNS` is listed, so a new unit
+#: needs a decision here (test_git_sync checks both sets are the same).
+UNIT_HOLDERS: dict[str, tuple[tuple[str, str], ...]] = {
+    "hai-surface": (("research_running", "a research run is live"),
+                    ("jarvis_turn_running", "an @jarvis turn is running")),
+    "hai-context": (("model_in_flight", "a model call is in flight"),
+                    ("research_running", "a research run is live"),
+                    ("guest_chatting", "a guest is chatting"),
+                    ("jarvis_turn_running", "an @jarvis turn is running")),
+    "hai-gateway": (("jarvis_turn_running", "an @jarvis turn is running"),),
+    # Playback is `unit_sounding`; nothing else in the window outlasts a click.
+    "hai-window": (),
+    # The sense queue is durable and re-delivers; the adapters only poll.
+    "hai-senses": (),
+    "hai-senses-activitywatch": (),
+    "hai-senses-dbus-notify": (),
+    "hai-senses-watchdog": (),
+    "hai-senses-machine": (),
+    # A static file server.
+    "hai-cockpit": (),
+    # Their callers come through hai-context, which holds for every call in flight.
+    "hai-llama-server": (),
+    "hai-llama-embed": (),
+}
 
 
 def systemctl(*args: str) -> subprocess.CompletedProcess:
@@ -386,25 +410,36 @@ def unit_sounding(unit: str) -> bool:
                for s in sink_inputs())
 
 
-def model_lanes() -> list[dict]:
-    """hai-context's model lanes from the owner-only `/v1/guests/queue`, card first; empty when
-    it cannot be read (hai-context down, no surface token)."""
+def model_queue() -> dict:
+    """hai-context's owner-only `/v1/guests/queue`: each model lane (`card`, `boxes`) and the
+    cloud calls in flight; empty when it cannot be read (hai-context down, no surface token)."""
     token_dir = Path(os.environ.get("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
     try:
         request = urllib.request.Request(
             GUEST_QUEUE_URL,
             headers={"Authorization": f"Bearer {(token_dir / 'surface').read_text().strip()}"})
         with urllib.request.urlopen(request, timeout=5) as answer:
-            lanes = json.load(answer)
-        return [lanes["card"], *lanes["boxes"].values()]
-    except (OSError, ValueError, KeyError, AttributeError):  # urllib errors are OSErrors
+            queue = json.load(answer)
+        return queue if isinstance(queue, dict) else {}
+    except (OSError, ValueError):  # urllib errors are OSErrors
+        return {}
+
+
+def model_lanes(queue: dict) -> list[dict]:
+    """The card's lane, then each box's; none when the queue has a shape this does not know."""
+    try:
+        return [queue["card"], *queue["boxes"].values()]
+    except (KeyError, AttributeError, TypeError):
         return []
 
 
-def owner_requesting() -> bool:
-    """Whether one of the owner's own model calls (a chat, a coding or research step) is in
-    flight through hai-context; a restart answers it with a 500."""
-    return any(lane.get("owner_requests") for lane in model_lanes())
+def model_in_flight() -> bool:
+    """Whether a model call that is not a guest's is in flight through hai-context: one of the
+    owner's (a chat, a coding or research step), a scheduled job's, or one to the cloud. A
+    restart answers it with a 500."""
+    queue = model_queue()
+    return bool(queue.get("cloud_in_flight")) or any(
+        lane.get("owner_requests") or lane.get("background") for lane in model_lanes(queue))
 
 
 def research_running() -> bool:
@@ -438,7 +473,7 @@ def guest_chatting() -> bool:
     model (the owner-only `/v1/guests/queue`), or a `guest_usage` row under `GUEST_QUIET` old
     (read-only; a chat that just ended, or one on a path the queue does not show). A queue that
     cannot be read (hai-context down) does not count: the unit is not serving anyone then."""
-    if any(lane.get("running") or lane.get("waiting") for lane in model_lanes()):
+    if any(lane.get("running") or lane.get("waiting") for lane in model_lanes(model_queue())):
         return True
     path = Path(os.environ.get("HAI_CONTEXT_DB",
                                "~/.local/share/hai/context/transcripts.sqlite3")).expanduser()
@@ -451,6 +486,16 @@ def guest_chatting() -> bool:
         return last is not None and datetime.now(UTC) - datetime.fromisoformat(last) < GUEST_QUIET
     except (sqlite3.Error, ValueError):
         return False
+
+
+def holders(unit: str) -> list[str]:
+    """Why `unit` must not restart now: one reason per live piece of work a restart would cut
+    off, none when it is free. Probes are looked up by name when called, so a test can stand
+    one in."""
+    found = [reason for probe, reason in (("unit_busy", "a coding run is live"),
+                                          ("unit_sounding", "sound is playing"))
+             if globals()[probe](unit)]
+    return found + [reason for probe, reason in UNIT_HOLDERS.get(unit, ()) if globals()[probe]()]
 
 
 def jarvis_turn_running() -> bool:
@@ -639,14 +684,16 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     return reports
 
 
-def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False) -> list[str]:
+def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
+                  force: bool = False) -> list[str]:
     """Restart the stale units (`_restart_units`), then catch up Messages (`messages_stale`)
     and the pieces shared between boxes (`shared_stale`)."""
-    return (_restart_units(root, dry_run, from_chat) + messages_stale(root, dry_run)
+    return (_restart_units(root, dry_run, from_chat, force) + messages_stale(root, dry_run)
             + shared_stale(root, dry_run))
 
 
-def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False) -> list[str]:
+def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
+                   force: bool = False) -> list[str]:
     """Restart every running unit whose code changed after it started; one line each.
 
     A lock file among the changes runs `uv sync --locked --inexact` in that
@@ -654,7 +701,9 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     change under `rust/` rebuilds the compiled extension after it. A failed sync
     or build leaves the unit on its old code rather than restarting it onto
     dependencies it does not have. `from_chat` (the engine's `git_sync` tool) leaves
-    `JARVIS_UNITS` to the next tick: the chat that asked runs through them.
+    `JARVIS_UNITS` to the next tick: the chat that asked runs through them. A unit with live
+    `holders` waits for a later tick, unless `force` (the owner's restart button), which
+    restarts it anyway and names what it cut off.
     """
     stale: dict[str, dict[str, list[str]]] = {}
     for unit, pairs in RUNS.items():
@@ -684,27 +733,13 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
         if dry_run:
             reports.append(f"{unit}: would restart — {what} changed since it started")
             continue
-        if unit_busy(unit):
-            reports.append(f"{unit}: {what} changed, restart deferred — a coding run is live")
-            continue
-        if unit_sounding(unit):
-            reports.append(f"{unit}: {what} changed, restart deferred — sound is playing")
-            continue
-        if unit == "hai-context" and owner_requesting():
-            reports.append(f"{unit}: {what} changed, restart deferred — a model call is in flight")
-            continue
-        if unit in RESEARCH_UNITS and research_running():
-            reports.append(f"{unit}: {what} changed, restart deferred — a research run is live")
-            continue
-        if unit == "hai-context" and guest_chatting():
-            reports.append(f"{unit}: {what} changed, restart deferred — a guest is chatting")
+        held = holders(unit)
+        if held and not force:
+            reports.append(f"{unit}: {what} changed, restart deferred — {'; '.join(held)}")
             continue
         if unit in JARVIS_UNITS and from_chat:
-            reports.append(f"{unit}: {what} changed, restart deferred — the chat that asked for"
-                           f" this sync runs on it")
-            continue
-        if unit in JARVIS_UNITS and jarvis_turn_running():
-            reports.append(f"{unit}: {what} changed, restart deferred — an @jarvis turn is running")
+            reports.append(f"{unit}: {what} changed, restart left to the next tick — the chat that"
+                           f" asked for this sync runs on it")
             continue
         for name, paths in by_repo.items():
             if name in synced:
@@ -725,7 +760,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
         if done.returncode != 0:
             reports.append(f"{unit}: restart failed ({done.stderr.strip()})")
         else:
-            reports.append(f"{unit}: restarted — {what} changed since it started")
+            cut = f"; cut off: {'; '.join(held)}" if held else ""
+            reports.append(f"{unit}: restarted — {what} changed since it started{cut}")
     return reports
 
 
@@ -914,6 +950,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="only restart the units whose code changed (install.sh's last step)")
     parser.add_argument("--from-chat", action="store_true",
                         help="leave the units a chat runs through for the next tick (the engine's git_sync tool)")
+    parser.add_argument("--force", action="store_true",
+                        help="restart even units with work in flight (the owner's restart button)")
     args = parser.parse_args(argv)
 
     if not args.dry_run and not args.restart_only:
@@ -960,7 +998,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # After the pulls, and even when the server is asleep: a local commit makes
     # a running unit just as stale as a fast-forward does.
-    for report in restart_stale(args.root, dry_run=args.dry_run, from_chat=args.from_chat):
+    for report in restart_stale(args.root, dry_run=args.dry_run, from_chat=args.from_chat,
+                                force=args.force):
         reports.append(report)
         print(report, flush=True)
 
