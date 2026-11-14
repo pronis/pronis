@@ -316,14 +316,23 @@ def _tabs_now() -> tuple[list[str], list[dict]]:
 
 
 def _shutdown(tabs: list[dict]) -> list[str]:
-    """Whether a shutdown is armed and what holds it (`hai_surface.shutdown --now`):
-    a tab waiting on the owner holds it for as long as nobody answers."""
+    """Whether a shutdown is armed and what holds it (`hai_surface.shutdown --now`);
+    unarmed with a daily time, which tabs would hold it if it came now, since a small
+    model told only "none armed" answers "nothing holds it" while tabs are working."""
     state = _surface("hai_surface.shutdown", "--now")
     if not isinstance(state, dict) or "armed" not in state:
         return ["Whether a shutdown is armed could not be read."]
     if not state["armed"]:
-        daily = f"; the daily shutdown time is {state['at']}" if state.get("at") else ""
-        return [f"No shutdown is armed now{daily}."]
+        if not state.get("at"):
+            return ["No shutdown is armed now and no daily shutdown time is set."]
+        busy = [t for t in tabs if t.get("state") in ("working", "waiting")]
+        if busy:
+            would = (f"agent tabs working or waiting now would hold it: "
+                     f"{' and '.join(_holder(t) for t in busy[:MAX_ITEMS])}")
+        else:
+            would = "no agent tab is working or waiting now, so none would hold it"
+        return [f"No shutdown is armed now; the daily shutdown time is {state['at']}. If it came now,"
+                f" {would}; someone using the desktop or work left running would hold it too."]
     minutes = f"{float(state.get('minutes') or 0):g}"
     held = state.get("held") or []
     if not held:
@@ -337,13 +346,17 @@ def _shutdown(tabs: list[dict]) -> list[str]:
         elif tab is None:
             names.append(name)
         else:
-            doing = {"waiting": "waiting for the owner", "working": "working"}.get(
-                str(tab.get("state")), "running background work")
-            names.append(f"{_program(tab)} ({name}, {doing})")
+            names.append(_holder(tab))
     since = state.get("held_for_s")
     span = f" for {_span(float(since))}" if since is not None else ""
     return [(f"A shutdown is armed but held{span} by {' and '.join(names)}; the box powers off"
              f" once they have been quiet for {minutes} minutes.")]
+
+
+def _holder(tab: dict) -> str:
+    doing = {"waiting": "waiting for the owner", "working": "working"}.get(
+        str(tab.get("state")), "running background work")
+    return f"{_program(tab)} ({tab.get('name')}, {doing})"
 
 
 def _tab_lines(tabs: list[dict]) -> str:
