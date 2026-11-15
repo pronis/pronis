@@ -2385,3 +2385,17 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** Git sync as a runner job: it is the path every fix reaches a box by, so a broken runner would also stop the sync that would repair it, and on a box nobody watches (a relative's) that would go unnoticed. Teaching install.sh and haictl to read `jobs.local.toml` before `enable --now`: two readers of the setting to keep in step, where the condition is enforced by systemd itself. A free-form period: an `OnCalendar` step that does not divide the hour or day fires at uneven gaps. A switch on every timer row: other timers are the owner's own units or pulled in by `hai.target`, where a switch here would either do nothing or fight the target.
 
 **Who:** the owner, 2026-11-15: "would be neat if the sync was actually fully controlable from here as it's something from hai os yeah and for these to be converted to actually working with this interface"; picked "Timer + panel settings" over a runner job; the drop-in mechanism by Claude.
+
+## D.139 — The news job reads web pages as well as feeds
+
+**Date:** 2026-11-15 · **Files:** `background/prospect_news.py`, `background/prospect_sources.py`, `docs/prospects.md`
+
+**What.** A news source of kind `page` or `browser` is now read by `prospect-news`, which used to keep only `rss` and skipped any other kind without a word. The page is fetched the way the events job already fetches it, and the HTML parser that turns it into text now also records each link's own anchor text. The headline links (four words or more, the first 30 in page order) become items with no date and no summary, graded like any feed item.
+
+**Why.** D.87 left news to feeds only, so a site with no feed could not be followed at all. A page source marked for news was accepted by the panel and then never read.
+
+**Rejected.** Reading the links back out of the flattened ` [href] ` text: that text puts a line's earlier words in front of an anchor, so "Short teaser. About us" read as a headline. A model pass that pulls the items out of the page, as the events job does: it would cost a model call per page and per run, where a headline link is plain code. Skipping a page whose hash is unchanged: the hash is written before grading, so a run that fails at grading would hide that page's links for good.
+
+**Tradeoff.** A page link has no date, so on its first read a listing's 30 links all count as new, old articles included; after that only links `news.json` has not graded in 60 days come back. The grader judges a page item by its title alone.
+
+**Who:** the owner, 2026-11-15: "yeah let it read page and browser"; the link-based shape by Claude.
