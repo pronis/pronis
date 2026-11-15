@@ -503,11 +503,13 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "ledger_running", lambda lane: False)
     monkeypatch.setattr(git_sync, "agent_ticking", lambda: False)
     monkeypatch.setattr(git_sync, "approval_pending", lambda: False)
+    monkeypatch.setattr(git_sync, "bench_running", lambda: False)
     return calls
 
 
 #: The real one; the fixture above stands a fake in for every other test.
 REAL_UNIT_STARTED = git_sync.unit_started
+REAL_BENCH_RUNNING = git_sync.bench_running
 
 
 @pytest.mark.parametrize(("stamp", "awake"), [
@@ -1186,6 +1188,35 @@ def test_a_deferral_names_every_holder(composition, no_real_units, monkeypatch):
 
     assert ("hai-context: hai-context changed, restart deferred — a model call is in flight;"
             " a guest is chatting") in reports
+
+
+def test_a_running_model_bench_holds_the_gateway_and_hai_context(composition, no_real_units,
+                                                                 monkeypatch):
+    monkeypatch.setattr(git_sync, "bench_running", lambda: True)
+    change(composition / "hai-context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert restarted(no_real_units) == []
+    assert ("hai-context: hai-context changed, restart deferred — a model bench is running"
+            in reports)
+    assert any(r.startswith("hai-gateway:") and r.endswith("a model bench is running")
+               for r in reports)
+
+
+def test_bench_running_reads_the_active_tiiny_units(monkeypatch):
+    seen = []
+
+    def fake(*args):
+        seen.append(args)
+        return subprocess.CompletedProcess(args, 0, "tiiny-night.service loaded active running x\n", "")
+
+    monkeypatch.setattr(git_sync, "systemctl", fake)
+    assert REAL_BENCH_RUNNING() is True
+    assert seen == [("list-units", "--state=active", "--no-legend", "--plain", "tiiny-*")]
+    monkeypatch.setattr(git_sync, "systemctl",
+                        lambda *a: subprocess.CompletedProcess(a, 0, "", ""))
+    assert REAL_BENCH_RUNNING() is False
 
 
 def test_force_restarts_a_held_unit_and_names_what_it_cut(composition, no_real_units,

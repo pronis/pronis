@@ -341,6 +341,7 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
                     ("talk_turn_running", "a Talk turn is running"),
                     ("jarvis_turn_running", "an @jarvis turn is running")),
     "hai-context": (("model_in_flight", "a model call is in flight"),
+                    ("bench_running", "a model bench is running"),
                     ("ledger_running", "a research run is live", "research"),
                     ("ledger_running", "a coding goal is running", "goal"),
                     ("ledger_running", "a scheduled job is running", "job"),
@@ -348,6 +349,7 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
                     ("guest_chatting", "a guest is chatting"),
                     ("jarvis_turn_running", "an @jarvis turn is running")),
     "hai-gateway": (("agent_ticking", "a managed agent is running"),
+                    ("bench_running", "a model bench is running"),
                     ("talk_turn_running", "a Talk turn is running"),
                     ("jarvis_turn_running", "an @jarvis turn is running")),
     # Playback is `unit_sounding`; nothing else in the window outlasts a click.
@@ -369,6 +371,18 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
 def systemctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["systemctl", "--user", *args],
                           capture_output=True, text=True, timeout=TIMEOUT)
+
+
+#: A model bench (`machine/scripts/tiiny_night.sh`, a split's launcher) runs in a transient
+#: user unit named this way. Its lane calls hai-context between steps and its omp tools go
+#: through the gateway's gate, so restarting either voids the cell (split4, 2026-11-13).
+BENCH_UNITS = "tiiny-*"
+
+
+def bench_running() -> bool:
+    """Whether a `BENCH_UNITS` unit is active; a systemctl that fails reads as none."""
+    done = systemctl("list-units", "--state=active", "--no-legend", "--plain", BENCH_UNITS)
+    return done.returncode == 0 and bool(done.stdout.strip())
 
 
 def unit_started(unit: str) -> int | None:
