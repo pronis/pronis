@@ -107,7 +107,7 @@ HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
 
 The **Background jobs** panel on the system pages is a read-only view of the same scheduler. It starts with one line: "N jobs on the scheduler" when the runner has ever run, or "N jobs defined, none has ever run" when it has not. In the second case a hint beneath it explains that the background lane is what makes the box act on its own, and shows the command that starts the timer, `systemctl --user start hai-scheduler.timer`.
 
-Below that, each job has one row: its name, how long ago it last ran in minutes, hours or days (for example `12m`, or "never"), and a line that reads `off · ` when the job is switched off, then its last status (or its trigger when it has none) and `gates:` followed by the gates it names. Switches, order and the other settings are changed in the Background panel, not here.
+Below that, each job has one row: its name, how long ago it last ran in minutes, hours or days (for example `12m`, or "never"), and a line that reads `off · ` when the job is switched off, then its last status (or its trigger when it has none) and `gates:` followed by the gates it names. Switches, order and the other settings are changed in the Background panel, not here; the Background jobs page explains that panel, adding your own jobs and the jobs systemd runs on its own timers.
 
 ## Seeing and stopping a run
 

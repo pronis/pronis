@@ -809,7 +809,8 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
           <ul style="margin:8px 0 0 18px;font-size:13px;line-height:1.7;">
             <li><a class="doc-link" data-doc="surface" href="surface.md">The cockpit</a> — how the page, the gateway and the panels fit.</li>
             <li><a class="doc-link" data-doc="trust" href="trust.md">Trust and the dial</a> — what each position allows and costs.</li>
-            <li><a class="doc-link" data-doc="dreaming" href="dreaming.md">Dreaming and background jobs</a> — what runs while you are away.</li>
+            <li><a class="doc-link" data-doc="dreaming" href="dreaming.md">Dreaming</a> — what runs while you are away.</li>
+            <li><a class="doc-link" data-doc="background" href="background.md">Background jobs</a> — everything the box runs on a schedule, and adding your own.</li>
             <li><a class="doc-link" data-doc="coding-lane" href="coding-lane.md">The coding lane</a> — plan, execute, assess, promote.</li>
             <li><a class="doc-link" data-doc="run-ledger" href="run-ledger.md">The run ledger</a> — what is running, did it finish, what did it cost.</li>
             <li><a class="doc-link" data-doc="models" href="models.md">Models and the picker</a> — local, cloud and subscription tiers.</li>
@@ -1227,6 +1228,7 @@ hai-doctor</pre>
 <tr><td><a class="doc-link" data-doc="trust" href="trust.md"><strong>Trust, approvals and spending</strong></a></td><td><code>docs/trust.md</code></td><td>Documentation</td><td>What the dial allows, what asks, what costs.</td></tr>
 <tr><td><a class="doc-link" data-doc="memory" href="memory.md"><strong>Memory</strong></a></td><td><code>docs/memory.md</code></td><td>Documentation</td><td>What the box remembers, where, and how to correct it.</td></tr>
 <tr><td><a class="doc-link" data-doc="dreaming" href="dreaming.md"><strong>Dreaming</strong></a></td><td><code>docs/dreaming.md</code></td><td>Documentation</td><td>What the box does while you are away, and the per-machine job switches.</td></tr>
+<tr><td><a class="doc-link" data-doc="background" href="background.md"><strong>Background jobs</strong></a></td><td><code>docs/background.md</code></td><td>Documentation</td><td>Every scheduled job in the Background panel: shipped, systemd timers, and jobs you add.</td></tr>
 <tr><td><a class="doc-link" data-doc="coding-lane" href="coding-lane.md"><strong>The coding lane</strong></a></td><td><code>docs/coding-lane.md</code></td><td>Documentation</td><td>Plan, execute on a local model, judge, record.</td></tr>
 <tr><td><a class="doc-link" data-doc="run-ledger" href="run-ledger.md"><strong>The run ledger</strong></a></td><td><code>docs/run-ledger.md</code></td><td>Documentation</td><td>One row per run: what is running, did it finish, what did it cost.</td></tr>
 <tr><td><a class="doc-link" data-doc="models" href="models.md"><strong>Models and the picker</strong></a></td><td><code>docs/models.md</code></td><td>Documentation</td><td>The tiers and the five places a model is picked.</td></tr>
@@ -1395,6 +1397,8 @@ hai-doctor</pre>
       <p style="margin-bottom:10px;"><strong>Per-machine job settings.</strong> A job&rsquo;s switch, time and model are edited in the Background panel and saved to
         the gitignored <code>background/jobs.local.toml</code>, merged key by key over <code>jobs.toml</code>
         (<a class="doc-link" data-doc="dreaming" href="dreaming.md">docs/dreaming.md</a>, D.95, 2026-10-24).</p>
+      <p style="margin-bottom:10px;"><strong>Every scheduled job in one panel.</strong> Since 2026-11-15 the Background panel also lists the jobs systemd runs on timers of its own (git sync, the Tiiny unlock check) with their last and next fire and last result, jobs a person adds there (a shell command or a prompt for a model, kept in this box&rsquo;s <code>jobs.local.toml</code>), and every user timer installed on the box that no job shows yet
+        (<a class="doc-link" data-doc="background" href="background.md">docs/background.md</a>, D.136).</p>
       <p style="margin-bottom:10px;"><strong>aw-sync across boxes.</strong> Each box runs <code>aw-sync daemon</code> (<code>hai-aw-sync.service</code>), which copies its
         ActivityWatch buckets about every five minutes into a folder Syncthing carries and imports the other boxes&rsquo;
         buckets (DECISIONS.md D.93, 2026-10-22).</p>

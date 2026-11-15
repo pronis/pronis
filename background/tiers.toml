@@ -26,6 +26,9 @@
 planner = "opus"
 judge = "haiku"
 cleanup = "sonnet"
+# The claude tier the `code` tool's `ask` runner uses: a headless, read-only run that answers
+# inside the turn, for a question nobody will pick up later in a tab. Empty, the runner refuses.
+ask = "sonnet"
 # The tiers a failing task climbs, cheapest first. The bottom rung is "whichever local model":
 # the owner's inference box first, so a box with a Tiiny never wakes its own small model
 # (the owner, 2026-11-12); a box without one gets its own model as before. A task starts at

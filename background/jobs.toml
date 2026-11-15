@@ -295,3 +295,20 @@ repo = "~/.local/share/hai/root"
 entrypoint = "background/forgejo_notify.py"
 trigger = "idle"
 gates = []
+
+# Jobs systemd runs on their own timers (`timer` names the unit). The runner never starts
+# them; the Background panel shows each with its timer's last and next fire and its last
+# result, and Run now starts the service. git sync stays on systemd rather than in a runner
+# pass: it restarts units, hai-scheduler among them, and would end the pass it ran in.
+# A box's own timers (a website deploy) go in its jobs.local.toml the same way, through the
+# panel's "Not in this list" Add. `machine/boot/units/*.timer` must each be named here
+# (background/test_runner.py), hai-scheduler.timer excepted: it is the runner itself.
+[jobs.git-sync]
+description = "Every fifteen minutes, pulls and pushes every HAI OS checkout with Forgejo, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
+timer = "hai-git-sync.timer"
+trigger = "timer"
+
+[jobs.tiiny-login]
+description = "Every minute, checks whether the Tiiny inference box needs unlocking and unlocks it with the key from the setup card; does nothing on a box without a Tiiny."
+timer = "hai-tiiny-login.timer"
+trigger = "timer"

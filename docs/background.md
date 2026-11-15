@@ -1,0 +1,53 @@
+# Background jobs
+
+## The idea in one paragraph
+
+Everything this machine does on a schedule is listed in the **Background** panel: the jobs HAI OS ships (the dream, the mail rating, the store dumps), the jobs systemd runs on timers of their own (git sync), and any job you added yourself, such as a command that deploys your website every day or a prompt a model answers every morning. Each row says when the job last ran, how that run ended and when it runs next, and has a Run now button. Nothing that runs on a schedule should be missing from this panel; the panel itself points out a timer that is.
+
+## The runner's line
+
+The top line is the runner: the timer (`hai-scheduler.timer`) that passes over the job list every five minutes and starts each job whose turn has come. It shows when it last passed and when it passes next. When it reads "runner stopped", none of the jobs in the first list run; `systemctl --user start hai-scheduler.timer` starts it again.
+
+## The jobs the runner starts
+
+The first list holds the jobs the runner starts. Each row has a switch, the gates it waits for (for example `afk`: you have stepped away from the keyboard), "from" (not before this time of day) and "every" (at most once per, for example `1d`). The order of the list is the order the runner offers jobs a turn when several are due; the arrows move a job up or down. These settings are kept per machine, in `background/jobs.local.toml`, which is not shared between machines. How the dream jobs work is on the Dreaming page.
+
+## Adding a job
+
+**Add a job** on the runner's line opens a form. A job runs one of two things:
+
+- **A command**: a shell command, run by `/bin/sh` in the folder you give (your home folder when empty), for example `./deploy.sh` in the folder of your website. What it prints goes to the scheduler's log (`journalctl --user -u hai-scheduler`, or `-u hai-job-<name>` for a Run now).
+- **A prompt**: a task for a model, on the model you pick, working in the folder you give. It runs unattended, so it cannot ask you anything. It may only read files there unless you tick "may change files in its folder". On a model answered in one go (the `ctx-` tiers, such as `ctx-any-local`), it reads only the files your prompt names, which are handed to it whole; an agent model (Claude or omp) can look around the folder itself. The start of its answer appears as a notice in Activity, and the whole answer is kept in `~/.local/state/hai/jobs/answers/<job>.md`. A run on a cloud model is recorded with the day's spending like any other model run; tick the `soft-budget` gate to have it wait while the day's budget is spent.
+
+Give it a name (lowercase letters, digits and dashes), and set "from", "every" and the gates as for any other job; with no "every", the job runs on every pass of the runner, every five minutes. A job you added has Edit and Remove buttons and a line showing what it runs. It runs on this machine only.
+
+The same can be done from a terminal, which is how an agent adds a job for you:
+
+```sh
+cd ~/.local/share/hai/root/hai-surface
+.venv/bin/python -m hai_surface.jobs add deploy-site --command ./deploy.sh --folder ~/Documents/GitHub/site --every 1d --from 13:00
+.venv/bin/python -m hai_surface.jobs add overdue --prompt "Read Focus point.md and list what is overdue." --model haiku --folder ~/Documents/vault --every 1d --gate afk
+.venv/bin/python -m hai_surface.jobs list
+.venv/bin/python -m hai_surface.jobs remove deploy-site
+```
+
+Only the cockpit itself can add or remove a job, not a coding agent or a model talking through the cockpit's connection: a job runs whatever its author typed, every day, with nobody watching.
+
+## Jobs on their own timers
+
+The second list, "On their own timers", holds jobs systemd runs on a schedule of its own rather than the runner, git sync first among them. They wait for no gate and take no place in the order. Each row shows when its timer last fired, how the run ended ("last run failed (exit-code)" in red when it did not end well) and when it fires next; the hover names the command that shows its log. Run now starts it at once, and Stop ends a run in progress. To switch one off, use `systemctl --user disable --now <name>.timer`: HAI OS's own timers are switched back on by the installer, because the system depends on them.
+
+## Timers that are not in the list
+
+"Not in this list" names every timer installed for you on this machine (its unit file is in `~/.config/systemd/user`) that no job in the panel shows, so a scheduled job cannot run unseen. The distribution's own timers are left out. **Add** puts one on the list under "On their own timers", with its systemd description; a timer you added this way also has a Remove button, which takes it off the list without touching the timer itself. When the panel reads "systemd did not answer", it can neither show the timers nor check them.
+
+Every timer HAI OS itself installs (`machine/boot/units/*.timer`) must have an entry in `background/jobs.toml`; a test fails when one does not.
+
+## Settings
+
+| Setting | Where |
+| --- | --- |
+| A shipped job's switch, gates, from, every, model, order | Background panel, written to `background/jobs.local.toml` |
+| A job you added | Background panel's Add a job or `python -m hai_surface.jobs`, written to `background/jobs.local.toml` as `command` or `prompt`, with `workdir`, `model` and `edits` |
+| A timer you added | Background panel's Add under "Not in this list", written as `timer` |
+| HAI OS's own timers | `background/jobs.toml` |

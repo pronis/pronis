@@ -1472,6 +1472,18 @@ def test_the_catalogue_reads_the_claude_profile_the_setting_names(tmp_path: Path
     assert "p@m" not in coder.claude_settings(tmp_path)["enabledPlugins"]
 
 
+def test_a_plugin_the_folder_or_a_parent_switches_on_is_switched_off(tmp_path: Path, monkeypatch) -> None:
+    # hai-os's own `.claude/settings.json` loads hai-dev; every claude run there read "not isolated".
+    monkeypatch.setattr(coder, "INSTALLED_PLUGINS", tmp_path / "none.json")
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"hai-dev@kit": True}}))
+    (tmp_path / "sub" / ".claude").mkdir(parents=True)
+    (tmp_path / "sub" / ".claude" / "settings.local.json").write_text(json.dumps({"enabledPlugins": {"x@y": True}}))
+    (tmp_path / "sub" / ".claude" / "settings.json").write_text("not json")
+    plugins = coder.claude_settings(tmp_path / "sub")["enabledPlugins"]
+    assert plugins.get("hai-dev@kit") is False and plugins.get("x@y") is False
+
+
 def test_a_skill_the_learning_chain_installed_beside_curated_ones_is_still_drafted(
     tmp_path: Path, monkeypatch
 ) -> None:

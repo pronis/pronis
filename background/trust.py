@@ -242,14 +242,21 @@ def load_jobs_table(path: str | Path) -> dict:
     """`[jobs]` of `jobs.toml` with this machine's `jobs.local.toml` merged over it (D.95).
 
     The overlay holds the cockpit panel's edits (enabled, gates, cadence, order,
-    model) and stays on its own machine. A job only the overlay names, because
-    the tracked manifest dropped it, is ignored: it would have no repo or
-    entrypoint to run.
+    model) and stays on its own machine. A job only the overlay names is kept
+    when it carries what it runs (`command`, `prompt` or `timer`: a job added on
+    this box); one left over after the tracked manifest dropped it is ignored,
+    since it would have no repo or entrypoint to run.
     """
     tracked = tomllib.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     known = tracked.get("jobs") or {}
     merged = load_overlaid(path).get("jobs") or {}
-    return {job_id: spec for job_id, spec in merged.items() if job_id in known}
+    return {job_id: spec for job_id, spec in merged.items()
+            if job_id in known or (isinstance(spec, dict) and set(spec) & OWN_JOB_KEYS)}
+
+
+#: What a job added on one box (`jobs.local.toml` only) runs: a shell command, a
+#: prompt for a model, or a systemd timer the panel shows but systemd drives.
+OWN_JOB_KEYS = frozenset({"command", "prompt", "timer"})
 
 
 def _merge(base: dict, over: dict) -> dict:

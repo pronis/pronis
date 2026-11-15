@@ -954,6 +954,8 @@ class Catalogue:
     monitor: MonitorLimits = field(default_factory=MonitorLimits)
     #: `[roles] tests`, out of TEST_MODES.
     tests: str = "during"
+    #: `[roles] ask`: the claude tier the `code` tool's `ask` runner answers on; empty, it refuses.
+    ask: str = ""
 
     def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -1034,6 +1036,7 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
         selection=_selection(data.get("selection") or {}),
         monitor=_monitor_limits(data.get("monitor") or {}),
         tests=str(roles.get("tests", "during")),
+        ask=str(roles.get("ask", "")),
     )
     if catalogue.tests not in TEST_MODES:
         raise CoderError(f"[roles] tests = {catalogue.tests!r}; it is one of {TEST_MODES}")
@@ -1041,6 +1044,8 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
     # an hour into a run when the first task climbs onto it.
     for name in (catalogue.planner, catalogue.judge, catalogue.cleanup, *catalogue.ladder):
         catalogue.tier(name)
+    if catalogue.ask and catalogue.tier(catalogue.ask).runner != "claude":
+        raise CoderError(f"[roles] ask = {catalogue.ask!r}; it must name a claude tier")
     return catalogue
 
 
@@ -1128,6 +1133,21 @@ def builtin_plugins(binary: str) -> tuple[str, ...]:
     return tuple(sorted(f"{name.decode()}@builtin" for name in names))
 
 
+def _project_plugins(cwd: Path) -> list[str]:
+    """The plugins a folder's own `.claude/settings*.json` (or a parent's) switches on, which
+    `--setting-sources project` still loads and installed_plugins.json does not list: hai-os's
+    `hai-dev@hai-kit` failed every claude run there as "not isolated" (2026-11-15)."""
+    found: list[str] = []
+    for folder in (cwd, *cwd.parents):
+        for name in ("settings.json", "settings.local.json"):
+            try:
+                listed = json.loads((folder / ".claude" / name).read_text(encoding="utf-8")).get("enabledPlugins")
+            except (OSError, ValueError, AttributeError):
+                continue
+            found += list(listed) if isinstance(listed, dict) else []
+    return found
+
+
 def claude_settings(
     cwd: Path, plugins_file: Path | None = None, *, web: bool = False, binary: str | None = None
 ) -> dict:
@@ -1145,7 +1165,8 @@ def claude_settings(
     home_claude = Path.home() / ".claude"
     return {
         "disableAllHooks": True,
-        "enabledPlugins": {name: False for name in (*installed, *(builtin_plugins(binary) if binary else ()))},
+        "enabledPlugins": {name: False for name in (
+            *installed, *_project_plugins(cwd), *(builtin_plugins(binary) if binary else ()))},
         "claudeMdExcludes": [str(home_claude / "CLAUDE.md"), str(home_claude / "rules" / "**")],
         "autoMemoryEnabled": False,
         # The sandbox holds Bash only; Read, Grep and Glob answer to this instead.
