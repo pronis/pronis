@@ -57,7 +57,7 @@ SEARXNG_URL = "http://127.0.0.1:18711"
 ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",'
     ' "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft",'
-    ' "document_write", "image_generate"]'
+    ' "document_write", "image_generate", "bluetooth"]'
 )
 PLUGIN_MODULES = (
     '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'

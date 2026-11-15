@@ -58,6 +58,7 @@ from machine import notify
 from machine.system import docs
 
 from . import coder
+from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
 
 logger = logging.getLogger(__name__)
 
@@ -1174,4 +1175,4 @@ def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["CodeTool", "DocsTool", "GitSyncTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
+__all__ = ["BluetoothTool", "CodeTool", "DocsTool", "GitSyncTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
