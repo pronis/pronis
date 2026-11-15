@@ -12,12 +12,12 @@ On a weekend day, the Today panel of the Home page writes a weekend direction (r
 - `docs/morning.md`: the Today row of the panel table describes the weekend behaviour; the week review and its button go there in the same change.
 - Background jobs: `docs/background.md` and `docs/plans/2026-11-15-background-jobs-everywhere.md` for how a job is registered and shows in the Background panel.
 
-## Proposed shape (to confirm)
+## Shape built
 
-1. A `week` part in `brief.py`: reads Monday to Friday's notes of the week just ended with `day.journal_text`, one prompt, local model only (journals are private: `local_only=True`), cached under the Saturday date like the other parts.
-2. A `week-review` background job that calls it once, early Saturday, so the page never waits on a model.
-3. The Today panel shows a toggle (direction / week) when a week text exists; the choice is per viewer, not saved server-side.
-4. `docs/morning.md` updated; a test that a week with notes on three of five days still writes and names the missing days.
+1. `hai-surface/src/hai_surface/week.py`: reads each workday's note of the last week that is over, whole minus front matter, one call per day then one for the week (`stages.Pipeline`), on the Morning picker's model through `brief.chat`; kept in the brief cache as `week-<Monday>`.
+2. The `week-review` job (`scripts/week_review.py`, `background/jobs.toml`) writes it from 06:00; later runs that week ask the model nothing.
+3. The Today panel's Week button swaps the direction for it and back (`cockpit/morning.js`); the choice lasts for the page load only.
+4. `docs/morning.md` "The week, looking back"; `tests/test_week.py`; the cockpit selftest's morning leg presses the button.
 
 ## Decided while building (suggested by Claude, the owner can change them)
 
