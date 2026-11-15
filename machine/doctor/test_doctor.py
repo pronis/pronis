@@ -643,10 +643,12 @@ def test_model_endpoint_reads_the_documented_off_switch():
     assert part.off_switch == "~/.config/systemd/user/hai-llama-server.service.d/off.conf"
 
 
-def test_model_endpoint_waits_out_a_cold_load():
+def test_model_endpoint_waits_out_a_cold_load(tmp_path):
     # 2026-11-14: the probe's socket started llama-server, which answered 7 s later;
     # a 2 s probe had already written "absent" and the cockpit read IMPAIRED.
     part = next(p for p in doctor.PARTS if p.name == "model endpoint")
+    # The box's own off switch would skip the probe: point it somewhere absent.
+    part = replace(part, off_switch=str(tmp_path / "off.conf"))
     waited = []
 
     def _urlopen(request, timeout=None):
