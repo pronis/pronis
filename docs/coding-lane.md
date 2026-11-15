@@ -38,7 +38,7 @@ EvolveJarvis/.venv/bin/python background/coder.py \
 
 `--goal-file <path>` reads the goal from a file instead. `--check` is optional; without one, only the judge grades each task.
 
-Two options override the catalogue for one run. `--planner=<tier>` plans the goal on that tier instead of `[roles] planner`. Any tier can plan, because the planner runs read-only: a `claude` tier gets only its reading tools, a `ctx` tier writes nothing back, and an omp tier gets `read,glob,grep` over a repository mounted read-only (D.91). `--coder=<tier>` runs every task on that one tier: the planner is offered no other, and a failing task retries there and never climbs the ladder. `--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set on each (every tier, since D.91). The cockpit's coder panel offers exactly that list in its two menus; left on "auto", a run is the default one described below.
+Two options override the catalogue for one run. `--planner=<tier>` plans the goal on that tier instead of `[roles] planner`. Any tier can plan, because the planner runs read-only: a `claude` tier gets only its reading tools, a `ctx` tier writes nothing back, and an omp tier gets `read,glob,grep` over a repository mounted read-only (D.91). `--coder=<tier>` runs every task on that one tier: the planner is offered no other, and a failing task retries there and never climbs the ladder. `--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set on each (every tier, since D.91). The cockpit's coder form (the terminal's **coder** launcher) offers exactly that list in its two menus; left on "auto", a run is the default one described below.
 
 The run never touches the checkout it is pointed at. It cuts a git worktree from that repository's `HEAD` into `~/.local/state/hai/coder/runs/<run>/repo`, on a new branch named `hai-coder/<run>`, and every task commits there. When the run ends, the worktree is removed. The branch stays if it changed any file, and is deleted if it did not. The run's answer is one JSON object, printed on stdout and saved as `result.json` in the run's directory beside the agents' session transcripts. It names the branch, what each task did and what the run cost. Reviewing a run means reviewing that branch (`git diff main hai-coder/<run>`), then merging or deleting it. The command exits 0 when every task was kept, 1 when the run stopped part-way, and 2 when it could not start (`{"error": ...}`).
 
@@ -56,19 +56,15 @@ systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share
 
 A run takes tens of minutes (the ledger fixture took 25–30), so a Claude Code session launches it in the background and reads `result.json` when it lands. While it lives the run also keeps a `running` row in `~/.local/state/hai/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps; that file is separate from `runs.jsonl`, which holds one spend row per agent step. That is today's main way to start a run.
 
-The cockpit's **Coder** panel (`hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`) starts the same command from a goal, a repository and a check typed into it. The gateway refuses a run before any process exists when:
+The **coder** button in the cockpit terminal's launcher row (`hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`) starts the same command from a goal, a repository and a check typed into the form it opens; [the terminal's page](terminal.md) describes that form. The gateway refuses a run before any process exists when:
 
 - the caller is not the cockpit itself. A coding agent holds the `surface` token and can reach the gateway's socket, and a run spends money and writes to a repository, so no agent may start one. Approving a skill is refused the same way.
 - the repository is not the top of a git checkout under `~/Documents/GitHub`.
 - another run is still going. One run at a time.
 
-The panel lists the last ten runs from their `result.json` files, and the avatar announces each run's end with the branch it left and what it cost. A run still going after three hours is killed and reported as failed.
+The avatar announces each run's end with the branch it left and what it cost, and that notice opens the run ledger, which lists every run. A run still going after three hours is killed and reported as failed.
 
-What the panel shows, from top to bottom:
-
-- **The form.** A goal, a repository, an optional check, and two menus, "reasoning" (the tier that plans) and "coding" (the one tier every task runs on); both read "auto" to leave the choice to the lane. While any run is going the whole form is locked, including a run that was started from another cockpit window, because the lane runs one at a time.
-- **The status line under it.** "Planning…" from the moment you press start; then `Running: "<goal>" in <repo>` followed by the tiers picked; when the run ends, the same one-line result a list row carries. Other texts: "The gateway is not connected." when the page has no connection, and "The connection dropped during that run. Its result will be listed here." when the page lost its connection mid-run (the run goes on in the gateway and its result joins the list). A refusal such as the ones above shows its reason there.
-- **The list.** One row per run: the goal on top (or "(no goal)"), and a line `kept 2/3 · $0.41 · hai-coder/<run>` (the tasks kept out of those planned, the cost when known, the branch the work landed on), or `... · no change` when nothing was kept, followed by ` · plan <tier>, code <tier>` when a tier was chosen by hand. A run that did not succeed starts with `stopped` instead of `kept` and its row is drawn in the stopped style; hovering any row shows the reason it stopped, or else the repository it ran in. An empty list reads "No coding runs yet.".
+The status line beside the form's buttons reads "planning…" from the moment you press start; the form closes when the run starts, and the button reads **coder · running** until it ends. When the run ends it holds a one-line result, `kept 2/3 · $0.41 · hai-coder/<run>` (the tasks kept out of those planned, the cost when known, the branch the work landed on), or `... · no change` when nothing was kept, followed by ` · plan <tier>, code <tier>` when a tier was chosen by hand; a run that did not succeed starts with `stopped` instead of `kept`. Other texts: "The gateway is not connected." when the page has no connection, and "the connection dropped during that run; its end arrives as a notification" when the page lost its connection mid-run (the run goes on in the gateway). A refusal such as the ones above shows its reason there, and opens the form again if it was closed.
 
 ## 1. Plan — built
 
@@ -100,7 +96,7 @@ A model's opinion of which model it needs is the least reliable number in the la
 2. A tier whose record for the task's class has at least `min_runs` runs and a pass rate under `min_pass` is skipped upward to the next tier in `order`, and again if that one fails too. A tier that is blocked, or a harness-free (`ctx`) tier for a task whose instruction names no file, is skipped the same way.
 3. A cheaper tier above the floor whose record for the class has at least `min_runs` runs and a pass rate of at least `prefer_pass` is taken instead of the planned one; if several qualify, the cheapest.
 
-The tier chosen, and a one-line reason (kept, raised, moved up, or replaced by a cheaper proven tier), are stored on the task as `tier_reason` in `plan.json` and `result.json`. When the owner pins one tier for the run (`--coder`, the cockpit's coder panel), none of this runs: the owner's pick wins and `tier_reason` says so.
+The tier chosen, and a one-line reason (kept, raised, moved up, or replaced by a cheaper proven tier), are stored on the task as `tier_reason` in `plan.json` and `result.json`. When the owner pins one tier for the run (`--coder`, the cockpit's coder form), none of this runs: the owner's pick wins and `tier_reason` says so.
 
 ## 2. Verdict — built
 
