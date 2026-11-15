@@ -2403,3 +2403,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Measured** (2026-11-15, laptop, `ctx-any-local`, a copy of the state with Anthropic, Mistral and DeepMind as news pages): the first version clipped 7 of 8 from the pages, but titles ran the card's label and teaser together ("Product Le Chonk brings…") and DeepMind gave 0 items; the card split and the same-address rule were added after it.
 
 **Who:** the owner, 2026-11-15: "yeah let it read page and browser"; the link-based shape by Claude.
+
+## D.140 — A friend may be let pick any model on a lent box; the swap waits for the owner's absence and is undone
+
+**Date:** 2026-11-15 · **Files:** `hai-context/src/hai_context/boxes.py`, `hai-context/src/hai_context/guests.py`, `hai-context/src/hai_context/own.py`, `hai-surface/src/hai_surface/handlers/sharing.py`, `hai-surface/cockpit/sharing.js`, `docs/sharing.md`
+
+**What.** A friend whose `sharing.json` entry carries `"pick_models": true` (a tick on their row in the Sharing panel) is offered every chat model installed on a lent box, not only the loaded one. Their pick swaps the box's model only while nothing of the owner's runs or waits there and he has not used the box for `swap_idle_s` (600 s); otherwise they get 503 `owner_busy` and the loaded model keeps answering. Everything that ran before, speech and image models included, is saved to `~/.local/state/hai/box-swapped.json` and put back once the friend has been quiet `swap_restore_s` (300 s), or at once when the owner sends a box chat or an `any-local` job. A model listing does not put it back.
+
+**Tradeoff.** Rejected: swapping at any time (the owner's next request lands on the friend's model or waits for a reload), and leaving the friend's model loaded (the owner's `any-local` jobs would run on it, and a big model's load leaves the Tiiny's speech models evicted). The put-back costs a reload of a minute or two the next time either side asks.
+
+**Who:** the owner, 2026-11-15: "add an option for the friends share settings to let some of them select a model that isn't currently selected on the tiiny", then "only when box idle" and "put yours back"; on for the two friends with no daily cap. The mechanism by Claude.
