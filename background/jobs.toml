@@ -254,6 +254,21 @@ start = "06:00"
 min_interval = "6h"
 model = "ctx-any-local"
 
+# The Morning page's "How you chatted" (hai-surface `brief.py` part `conduct`,
+# `scripts/chat_review.py`): the inference box's model reads today's bridged chats in the
+# evening and keeps only its final text, for seven days. It reads nothing unless the owner
+# ticked it under that button; a run after the text is written is a no-op (the day cache).
+[jobs.chat-review]
+description = "Writes the Morning page's How you chatted text in the evening: the local model reads today's chats and flags your tone, people left waiting, who you neglect and promises you made. Does nothing unless you ticked it under that button."
+enabled = true
+repo = "~/.local/share/hai/root/hai-surface"
+entrypoint = "scripts/chat_review.py"
+trigger = "idle"
+gates = ["battery"]
+start = "21:00"
+min_interval = "1h"
+model = "ctx-any-local"
+
 # The second way to get the Inbox's reply drafts (docs/inbox.md): the cockpit's
 # "Instant draft" switch drafts the moment a message arrives and is off for an app
 # the owner has not chosen for; this drafts every waiting thread of an app ticked in
