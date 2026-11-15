@@ -28,7 +28,7 @@ Replays a past session event by event. Pick a session in the list ("no sessions 
 
 ## Senses
 
-What the senses lane noticed as it arrived. A table with one row per event, newest first, up to 50: the source, the kind, an urgency score to two decimals, the decision the lane took and its reason. The decision colours the row: escalate in red, react in amber, acknowledge in the accent colour and drop dimmed. The heading carries the count.
+What the senses lane decided about each event it noticed, as the engine decided it. A table with one row per decision, newest first, up to 50: the source, the kind, an urgency score to two decimals, the decision the lane took and its reason. The decision colours the row: escalate in red, react in amber, acknowledge in the accent colour and drop dimmed. The heading carries the count. The table fills as decisions arrive and starts empty after a reboot. A repeat that the lane's change gate answered without scoring (an unchanged reading from the same source) gets no decision and no row. The message itself never reaches this table, only its source, kind and the decision.
 
 ## Senses queue
 
