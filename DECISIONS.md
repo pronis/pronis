@@ -2390,12 +2390,16 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 
 **Date:** 2026-11-15 · **Files:** `background/prospect_news.py`, `background/prospect_sources.py`, `docs/prospects.md`
 
-**What.** A news source of kind `page` or `browser` is now read by `prospect-news`, which used to keep only `rss` and skipped any other kind without a word. The page is fetched the way the events job already fetches it, and the HTML parser that turns it into text now also records each link's own anchor text. The headline links (four words or more, the first 30 in page order) become items with no date and no summary, graded like any feed item.
+**What.** A news source of kind `page` or `browser` is now read by `prospect-news`, which used to keep only `rss` and skipped any other kind without a word. The page is fetched the way the events job already fetches it, and the HTML parser that turns it into text now also records each link's own anchor text. The headline links (four words or more, the first 30 in page order) become items with no date, graded like any feed item. A link wrapping a whole card gives its first line of two words or more as the title and the rest as the summary; a card of two links to one address (image, then "Learn more") is read by the text between them.
 
 **Why.** D.87 left news to feeds only, so a site with no feed could not be followed at all. A page source marked for news was accepted by the panel and then never read.
 
 **Rejected.** Reading the links back out of the flattened `[href]` text: that text puts a line's earlier words in front of an anchor, so "Short teaser. About us" read as a headline. A model pass that pulls the items out of the page, as the events job does: it would cost a model call per page and per run, where a headline link is plain code. Skipping a page whose hash is unchanged: the hash is written before grading, so a run that fails at grading would hide that page's links for good.
 
-**Tradeoff.** A page link has no date, so on its first read a listing's 30 links all count as new, old articles included; after that only links `news.json` has not graded in 60 days come back. The grader judges a page item by its title alone.
+Reading every short link ("Learn more") by the text since the previous link: tried on four pages, it turned LWN's in-article links into fragments and Anthropic's date links into titles; the same-address rule kept DeepMind's 25 headlines and none of that noise.
+
+**Tradeoff.** A page link has no date, so on its first read a listing's 30 links all count as new, old articles included; after that only links `news.json` has not graded in 60 days come back. A site whose headlines are not links (LWN) gives poor items and is better added by its feed.
+
+**Measured** (2026-11-15, laptop, `ctx-any-local`, a copy of the state with Anthropic, Mistral and DeepMind as news pages): the first version clipped 7 of 8 from the pages, but titles ran the card's label and teaser together ("Product Le Chonk brings…") and DeepMind gave 0 items; the card split and the same-address rule were added after it.
 
 **Who:** the owner, 2026-11-15: "yeah let it read page and browser"; the link-based shape by Claude.

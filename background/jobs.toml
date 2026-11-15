@@ -139,9 +139,9 @@ gates = ["afk", "battery", "soft-budget"]
 min_interval = "7d"
 model = "ctx-any-local"
 
-# The day's reading out of RSS, graded, the best clipped into Prospects/News.
+# The day's reading out of RSS and news pages, graded, the best clipped into Prospects/News.
 [jobs.prospect-news]
-description = "Daily, reads your RSS feeds, grades the new items against your interests and clips the best into the vault's Prospects/News."
+description = "Daily, reads your RSS feeds and news pages, grades the new items against your interests and clips the best into the vault's Prospects/News."
 enabled = false
 repo = "~/.local/share/hai/root"
 entrypoint = "background/prospect_news.py"
