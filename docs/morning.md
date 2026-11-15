@@ -82,6 +82,14 @@ The page also keeps a copy of what it last showed that day: the mail, the agenda
 
 Under the greeting sits a row of links: your Prospects clippings in Obsidian, the Sources that steer prospecting (opened in the cockpit's library, where they can be edited), your task file, and any you add in `HAI_MORNING_LINKS`. Both the links and the suggested events are explained in [prospecting](prospects.md).
 
+### The week, looking back
+
+A **Week** button sits after the direction. Pressing it shows, in the direction's place, a look back at the last work week; pressing it again (it now reads **Today**) brings the direction back. The week is the one that is over: on a weekend day, the week that just ended; on a workday, the one before. The workdays are every day not listed as a weekend day (`HAI_WEEKEND_DAYS`, Saturday and Sunday by default).
+
+It is written from that week's notes in the Daily Journal, read as they are: what you typed in each note, the morning direction, the day's facts and the evening reflection, everything but the note's front matter. The model first sums up each day in a few sentences, one call per note, then writes five to eight sentences about the week from those summaries: what the week was about, what moved, what kept coming back unfinished, one pattern across the days, and at most one thing the next week could hold. It is told which workdays have no note, so it never invents one. The model is the one the Morning picker names, the same one that writes the direction from those notes.
+
+The `week-review` background job writes it from 06:00 (Background panel), so the button usually opens on it already written; if the job has not run yet, pressing the button writes it. It is written once per week and kept in this computer's brief cache (`~/.local/state/hai/brief/week-<the week's Monday>.json`), so later runs and later presses ask the model nothing. The ↻ button next to it writes it again, for example after you filled in a missing day's note. It is not written to any journal note. A week with no note at all says so instead of a text.
+
 ## In the evening
 
 The small moon above the clock's digits turns the page to the evening at any hour, for a review before 17:00; in the evening it is a sun that turns the page back to the morning. Either choice holds until the clock reaches that half of the day itself, at 17:00 or at 04:00, so an evening opened in the afternoon is not still there the next morning. The clock's own click stays the morning sequence.

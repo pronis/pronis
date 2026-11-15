@@ -1,6 +1,6 @@
 # Week review on the Home page
 
-Asked 2026-11-15 (Sunday evening), parked for the next morning session. Nothing built yet.
+Asked 2026-11-15 (Sunday evening). Built the same evening (hai-surface `9276000`, merged `c37af4d`); the owner checks it on the running page.
 
 ## The ask
 
@@ -19,11 +19,11 @@ On a weekend day, the Today panel of the Home page writes a weekend direction (r
 3. The Today panel shows a toggle (direction / week) when a week text exists; the choice is per viewer, not saved server-side.
 4. `docs/morning.md` updated; a test that a week with notes on three of five days still writes and names the missing days.
 
-## Open questions for the owner
+## Decided while building (suggested by Claude, the owner can change them)
 
-- Button only on weekend days, or every day (showing the last finished week)?
-- Should the analysis also be written into a journal note (Saturday's, or a weekly note), as dawn and dusk are?
+- The Week button shows every morning, not only on weekend days: it always shows the last week that is over.
+- The analysis is not written into a journal note; it lives in the brief cache only.
 
 ## Next step
 
-Answer the two questions, then build chunk 1 to 4 in order, checking each on the running surface.
+The owner opens the Home page, presses Week and reads the look back at 9 to 13 November; the `week-review` row in the Background panel shows its first run.

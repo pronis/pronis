@@ -238,6 +238,22 @@ min_interval = "30m"
 model = "ctx-any-local"
 count = "HAI_MAIL_ROWS"
 
+# The Morning page's week review (hai-surface `week.py`, `scripts/week_review.py`): a look back
+# at the last finished work week from its five journal notes, shown by the page's Week button.
+# Kept per week, so every run after the week's first asks the model nothing. Gate: `battery`
+# only, like morning-brief: the inference box's model costs this laptop nothing. `model`
+# (`HAI_JOB_MODEL`) is `ctx-any-local`: the inference box's model first.
+[jobs.week-review]
+description = "Writes the Morning page's look back at the last work week from that week's journal notes, once per week, for the Week button beside the direction."
+enabled = true
+repo = "~/.local/share/hai/root/hai-surface"
+entrypoint = "scripts/week_review.py"
+trigger = "idle"
+gates = ["battery"]
+start = "06:00"
+min_interval = "6h"
+model = "ctx-any-local"
+
 # The second way to get the Inbox's reply drafts (docs/inbox.md): the cockpit's
 # "Instant draft" switch drafts the moment a message arrives and is off for an app
 # the owner has not chosen for; this drafts every waiting thread of an app ticked in
