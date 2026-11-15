@@ -2373,3 +2373,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Tradeoff.** A person who wants the whole system on Windows cannot have it natively. The proposed route for them is WSL2 with systemd, the cockpit in the Windows browser, and the desktop sidecars lost or reduced; about two to three weeks, started only for a named person.
 
 **Who:** the owner, 2026-11-15: "look into everything that would need to be done for this to support windows and if it's worth it", then "document this"; the inventory and the call not to port by Claude.
+
+## D.138 — Git sync is switched and re-timed from the Background panel; the box's own timers became panel jobs
+
+**Date:** 2026-11-15 · **Files:** `hai-surface/src/hai_surface/jobs.py`, `hai-surface/cockpit/jobs.js`, `background/jobs.toml`, `docs/background.md`
+
+**What.** A timer job whose shipped entry names `every` (git sync, `every = "15m"`) gets a switch and a period picker in the panel. The choice lands in `jobs.local.toml` like any job setting and takes effect as a systemd drop-in beside the timer (`~/.config/systemd/user/hai-git-sync.timer.d/50-hai-panel.conf`): off is `ConditionPathExists=` on a path that never exists, so systemd skips every start of the timer, the installer's and haictl's `enable --now` included (they exit 0 and leave it inactive, measured on a probe timer); a period is an `OnCalendar=` override out of a fixed list that divides an hour or a day. On this box, the website deploy and the Forgejo backup, which D.136 listed as box-local timers, were moved into `jobs.local.toml` as command jobs (start time, period, gates, switch), and their systemd timers were disabled.
+
+**Why.** The owner wanted git sync, HAI OS's own, controllable from the panel, and the two box-local jobs working like the others there. The drop-in answers D.136's reason for having no switch: the installer re-enabling the timer no longer undoes it.
+
+**Rejected.** Git sync as a runner job: it is the path every fix reaches a box by, so a broken runner would also stop the sync that would repair it, and on a box nobody watches (a relative's) that would go unnoticed. Teaching install.sh and haictl to read `jobs.local.toml` before `enable --now`: two readers of the setting to keep in step, where the condition is enforced by systemd itself. A free-form period: an `OnCalendar` step that does not divide the hour or day fires at uneven gaps. A switch on every timer row: other timers are the owner's own units or pulled in by `hai.target`, where a switch here would either do nothing or fight the target.
+
+**Who:** the owner, 2026-11-15: "would be neat if the sync was actually fully controlable from here as it's something from hai os yeah and for these to be converted to actually working with this interface"; picked "Timer + panel settings" over a runner job; the drop-in mechanism by Claude.

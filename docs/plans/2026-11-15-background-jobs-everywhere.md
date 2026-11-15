@@ -43,3 +43,11 @@ Committed: hai-surface 62aa35a and f787784 (timer status wraps rather than cutti
 ## State (2026-11-15, 12:30)
 
 Chunks 1–4 are written, uncommitted, in hai-os and hai-surface. Verified: hai-os `background/` suite 685 passed (plus `test_prompt_job.py`, 3); hai-surface `test_jobs`, `test_gateway`, `test_library`, `test_dreamfile` 400 passed; a live `prompt_job.py` run on `ctx-any-local` answered from the named file; `python -m hai_surface.jobs list` on this box shows git-sync, tiiny-login, website (loci-deploy.timer) and forgejo-backup, with `unlisted` empty. The cockpit gate passed every jobs leg and failed later on the terminal "+ form" leg; a run at clean HEAD (worktree) decides whether that failure predates this change. Left: commit both repos, restart hai-surface, screenshot the live Background panel.
+
+## Follow-up (2026-11-15, evening): git sync controlled from the panel, box timers as panel jobs (D.138)
+
+Owner's ask: git sync fully controllable from the panel, and the website and Forgejo backup working like the other jobs there. He picked "timer + panel settings" over moving git sync into the runner.
+
+- **hai-surface** `jobs.py`: a timer job whose shipped entry names `every` takes `{job, enabled?, every?}` on `jobs.save`; written to `jobs.local.toml`, applied as `~/.config/systemd/user/<timer>.d/50-hai-panel.conf` (off: a never-met `ConditionPathExists=`; period: `OnCalendar=` override from `TIMER_EVERY`), then daemon-reload and enable+restart or stop. `jobs.read` adds `enabled`/`every` on timer rows and `timer_every`. `cockpit/jobs.js`: switch and period picker on such a row. Tests in `tests/test_jobs.py`, a cockpit selftest leg.
+- **hai-os** `background/jobs.toml`: `every = "15m"` on git-sync. `docs/background.md`, D.138.
+- **This box**: `website` and `forgejo-backup` rewritten in `jobs.local.toml` as command jobs (website from 13:00 every 20h with the DNS/keyring wait and a notify-send on failure; backup every 1d); their five unit files moved to `~/.local/state/hai/retired-units/` after `disable --now`. loci `CLAUDE.md` and the Tailscale how-to updated.

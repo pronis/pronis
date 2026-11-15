@@ -35,7 +35,11 @@ Only the cockpit itself can add or remove a job, not a coding agent or a model t
 
 ## Jobs on their own timers
 
-The second list, "On their own timers", holds jobs systemd runs on a schedule of its own rather than the runner, git sync first among them. They wait for no gate and take no place in the order. Each row shows when its timer last fired, how the run ended ("last run failed (exit-code)" in red when it did not end well) and when it fires next; the hover names the command that shows its log. Run now starts it at once, and Stop ends a run in progress. To switch one off, use `systemctl --user disable --now <name>.timer`: HAI OS's own timers are switched back on by the installer, because the system depends on them.
+The second list, "On their own timers", holds jobs systemd runs on a schedule of its own rather than the runner, git sync first among them. They wait for no gate and take no place in the order. Each row shows when its timer last fired, how the run ended ("last run failed (exit-code)" in red when it did not end well) and when it fires next; the hover names the command that shows its log. Run now starts it at once, and Stop ends a run in progress.
+
+Git sync has a switch and an **every** picker of its own. The switch turns this machine's sync off or back on; while it is off the row reads "off", the machine neither pulls fixes nor pushes its commits, and Run now still runs one pass by hand. The picker sets how often the timer fires, from every 5 minutes to once a day (15 minutes when untouched). Both are this machine's settings, kept in `background/jobs.local.toml`, and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/hai-git-sync.timer.d/50-hai-panel.conf`); the installer leaves a sync switched off alone. Keep it on unless you have a reason: it is how this machine receives every fix to HAI OS.
+
+The other timers have no switch here. A timer you added yourself is switched with `systemctl --user disable --now <name>.timer`; a regular job is better added with **Add a job**, which gives it the same switch, start time, period and gates as the jobs in the first list.
 
 ## Timers that are not in the list
 

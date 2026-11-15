@@ -303,10 +303,13 @@ gates = []
 # A box's own timers (a website deploy) go in its jobs.local.toml the same way, through the
 # panel's "Not in this list" Add. `machine/boot/units/*.timer` must each be named here
 # (background/test_runner.py), hai-scheduler.timer excepted: it is the runner itself.
+# `every` is the timer's shipped period, and naming it lets the panel switch the timer off
+# and pick another period on this box (hai-surface jobs.py `_save_timer`, a systemd drop-in).
 [jobs.git-sync]
-description = "Every fifteen minutes, pulls and pushes every HAI OS checkout with Forgejo, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
+description = "Pulls and pushes every HAI OS checkout with Forgejo, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
 timer = "hai-git-sync.timer"
 trigger = "timer"
+every = "15m"
 
 [jobs.tiiny-login]
 description = "Every minute, checks whether the Tiiny inference box needs unlocking and unlocks it with the key from the setup card; does nothing on a box without a Tiiny."
