@@ -45,6 +45,8 @@ The other timers have no switch here. A timer you added yourself is switched wit
 
 "Not in this list" names every timer installed for you on this machine (its unit file is in `~/.config/systemd/user`) that no job in the panel shows, so a scheduled job cannot run unseen. The distribution's own timers are left out. **Add** puts one on the list under "On their own timers", with its systemd description; a timer you added this way also has a Remove button, which takes it off the list without touching the timer itself. When the panel reads "systemd did not answer", it can neither show the timers nor check them.
 
+The same list shows every line of your crontab (`crontab -l`), with its schedule and command, because a cron job runs outside the panel just as an unlisted timer does. Its **Add** opens the Add a job form holding the command: set when it runs, save it, then delete the line with `crontab -e`, or the command runs twice. When the panel reads "your crontab could not be read", it cannot check it.
+
 Every timer HAI OS itself installs (`machine/boot/units/*.timer`) must have an entry in `background/jobs.toml`; a test fails when one does not.
 
 ## Settings
