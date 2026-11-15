@@ -166,6 +166,8 @@ A stopped attempt counts as a failed one. Its reason is the trigger, so the next
 
 After each attempt the repository's check runs, then a judge (`[roles] judge`) reads the diff read-only and answers keep or reject with a reason. A rejected attempt is reset away and retried once on the same tier with the reason attached, then climbs the ladder (`[roles] ladder`), leaving out any rung whose record for the task's class fails rule 2 above. A clean-up agent reviews the whole change at the end.
 
+`[roles] ask` is not part of a run: it names the `claude` tier the chat's `code` tool uses for its `ask` runner, a single read-only `run_tier` call that answers a question inside the chat's reply, with no worktree, no judge and no tab (`docs/talk.md`). A tier with another runner is refused at load; left empty, every `ask` call is refused with that reason.
+
 When the run ends with a branch that changed files, the lane files it as a pending proposal of kind `code` (`machine/proposals.py`), so it waits in the owner's evening review to be approved (a fast-forward of the branch it was cut from) or rejected. The proposal's id is stored in `result.json` as `proposal`. If the proposal cannot be written, `result.json` carries `proposal_error` instead and the run is unaffected; the branch is kept either way.
 
 ## 6. Record — built

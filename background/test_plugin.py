@@ -257,6 +257,64 @@ def test_a_long_message_is_cut_and_says_so() -> None:
     assert line.endswith("[cut]") and len(line) < plugin.TAB_TEXT_CAP + 300
 
 
+def test_one_tab_asked_by_name_gives_its_whole_answer(monkeypatch) -> None:
+    # A 1500 cut made an @jarvis turn open four tabs, each to read the last one's rest (2026-11-15).
+    long = {**TABS[0], "reply": {**TABS[0]["reply"], "text": "word " * 1000}}
+    monkeypatch.setattr(plugin, "_records", lambda *a: [long] if a[-1] else [long, long])
+    one = plugin.TabMessagesTool().execute(tab=long["name"]).content
+    assert "[cut]" not in one and one.count("word") == 1000
+    every = plugin.TabMessagesTool().execute().content
+    assert every.count("[cut]") == 2
+    assert "earlier ones cannot" in one and "earlier ones cannot" not in every
+
+
+# --- code: the ask runner ---------------------------------------------------
+
+
+def _step(text: str = "the journal is about X", ok: bool = True) -> coder.StepResult:
+    return coder.StepResult(instruction="", ok=ok, session_id="s", session_path=None, text=text,
+                            exit_code=0 if ok else 1, seconds=12.0)
+
+
+def test_ask_answers_inside_the_call_with_no_tab_and_no_lane(tmp_path: Path) -> None:
+    asked: list = []
+
+    def ask(task, cwd, *, runner):
+        asked.append((task, cwd))
+        return _step()
+
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=_no_socket, spawn=_no_socket, ask=ask)
+    result = tool.execute(levels=["read the journal", "sum it up"], cwd=str(tmp_path), runner="ask")
+    assert result.success and "the journal is about X" in result.content
+    assert "finished answer" in result.content
+    # Any folder, not only a repository; the steps reach it as one task.
+    assert asked == [("Do these steps in order: 1. read the journal 2. sum it up", tmp_path)]
+    assert tool._run.calls == []
+
+
+def test_ask_says_when_the_run_failed_and_what_it_said(tmp_path: Path) -> None:
+    tool = plugin.CodeTool(ask=lambda *a, **k: _step("could not read it", ok=False))
+    result = tool.execute(levels=["read"], cwd=str(tmp_path), runner="ask")
+    assert not result.success and "could not read it" in result.content
+    broke = plugin.CodeTool(ask=lambda *a, **k: (_ for _ in ()).throw(coder.CoderError("no claude")))
+    result = broke.execute(levels=["read"], cwd=str(tmp_path), runner="ask")
+    assert not result.success and "no claude" in result.content
+
+
+def test_ask_runs_read_only_on_the_ask_tier(tmp_path: Path, monkeypatch) -> None:
+    seen: dict = {}
+
+    def run_tier(tier, prompt, **kw):
+        seen.update(kw, tier=tier.name, kind=tier.runner, prompt=prompt)
+        return _step()
+
+    monkeypatch.setattr(plugin.coder, "run_tier", run_tier)
+    plugin.run_ask("read the journal", tmp_path, runner=plugin.Stoppable())
+    assert seen["tier"] == coder.load_catalogue().ask and seen["kind"] == "claude"
+    assert seen["read_only"] is True and seen["max_time_s"] == plugin.ASK_MAX_S
+    assert seen["prompt"].endswith("read the journal") and "headless" in seen["prompt"]
+
+
 # --- today ------------------------------------------------------------------
 
 
@@ -399,7 +457,7 @@ def _no_socket(*a, **k):
 
 def test_the_spec_offers_the_lane_and_every_launcher_in_the_listing() -> None:
     spec = plugin.CodeTool(list_launchers=lambda: OPTIONS).spec
-    assert spec.parameters["properties"]["runner"]["enum"] == ["lane", "omp-hai", "claude"]
+    assert spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask", "omp-hai", "claude"]
     assert "omp on the local model" in spec.description and "Claude Code" in spec.description
     assert spec.parameters["required"] == ["levels", "cwd"]
 
@@ -515,7 +573,7 @@ def _listing(tmp_path: Path, monkeypatch, body: str) -> Path:
 def test_a_listing_that_fails_leaves_the_lane_alone(tmp_path: Path, monkeypatch) -> None:
     _listing(tmp_path, monkeypatch, "exit 1")
     spec = plugin.CodeTool().spec
-    assert spec.parameters["properties"]["runner"]["enum"] == ["lane"]
+    assert spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask"]
     assert "terminal tab" not in spec.description
 
 

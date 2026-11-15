@@ -330,8 +330,11 @@ class SystemStatusTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
-#: A tab's last message past this is cut: the local model reads every tab's at once.
+#: A tab's last message past this is cut when every tab is listed: the model reads them all at once.
 TAB_TEXT_CAP = 1500
+#: The cut for one tab asked by name: its whole answer, which the model asked for (a 1500 cut
+#: made an @jarvis turn open four tabs, each to read the last one's rest, 2026-11-15).
+TAB_ONE_CAP = 16000
 #: The longest `wait` holds a call for a working tab. Under git_sync's 15 minutes
 #: (`JARVIS_TURN_MAX`), past which a restart may cut off the @jarvis turn waiting here.
 TAB_WAIT_S = 600
@@ -339,7 +342,7 @@ TAB_POLL_S = 10
 _sleep = time.sleep
 
 
-def _tab_line(tab: dict[str, Any]) -> str:
+def _tab_line(tab: dict[str, Any], cap: int = TAB_TEXT_CAP) -> str:
     """One tab and what its agent said last, every field labelled, a missing one said."""
     from machine.system import status  # its glyph strip for Claude Code's pane title
 
@@ -350,8 +353,8 @@ def _tab_line(tab: dict[str, Any]) -> str:
     if not reply:
         return f"{head} It has not written a message yet."
     text = " ".join(str(reply.get("text") or "").split())
-    if len(text) > TAB_TEXT_CAP:
-        text = text[:TAB_TEXT_CAP] + " [cut]"
+    if len(text) > cap:
+        text = text[:cap] + " [cut]"
     note = " It is still working, so this may not be its final answer." if state == "working" else ""
     return f"{head}{note} Its last message, at {reply.get('at') or 'an unknown time'}: {text}"
 
@@ -405,13 +408,16 @@ class TabMessagesTool(BaseTool):
         if wait and tabs and tabs[0]["state"] == "working" and time.monotonic() >= deadline:
             return ToolResult(tool_name=self.tool_id, success=True, content=(
                 f"Tab {name} is still working after {TAB_WAIT_S // 60} minutes; this is not its"
-                f" finished answer. {_tab_line(tabs[0])}"))
+                f" finished answer. {_tab_line(tabs[0], TAB_ONE_CAP)}"))
         if not tabs:
             text = (f"No tab named {name} is open. Call tab_messages with no arguments for the open tabs."
                     if name else "No agent tab is open.")
         else:
             count = f"{len(tabs)} agent tab{'s are' if len(tabs) != 1 else ' is'} open."
-            text = "\n".join(([] if name else [count]) + [_tab_line(t) for t in tabs])
+            cap = TAB_ONE_CAP if name else TAB_TEXT_CAP
+            text = "\n".join(([] if name else [count]) + [_tab_line(t, cap) for t in tabs])
+            # Asked for "the one above", a model made one up (2026-11-15).
+            text += "\nOnly a tab's last message can be read; its earlier ones cannot." if name else ""
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
@@ -687,6 +693,36 @@ def talk_link(kind: str, **fields: Any) -> None:
         logger.info("the surface did not take %s: %s", kind, exc.__class__.__name__)
 
 
+#: The `code` runner that answers inside the turn: headless Claude Code, reading only.
+ASK = "ask"
+#: How long an `ask` run may take; under git_sync's 15 minutes, as `TAB_WAIT_S` is.
+ASK_MAX_S = 600
+#: An `ask` answer past this is cut; the prompt asks for far less.
+ASK_TEXT_CAP = 16000
+ASK_BRIEF = (
+    "You run headless for an assistant that will relay your answer to the owner: nobody"
+    " can answer a question from you. You can read files (Read, Grep, Glob) in this folder"
+    " and below it only, and cannot edit them, run commands or reach the web. Your last message"
+    " is the whole answer: write it for the owner, under 800 words, and say plainly what"
+    " you could not find or read.\n\nThe task:\n"
+)
+
+
+def run_ask(task: str, cwd: Path, *, runner: Stoppable) -> coder.StepResult:
+    """One read-only headless Claude Code run on the `[roles] ask` tier, through `run_tier`."""
+    catalogue = coder.load_catalogue()
+    if not catalogue.ask:
+        raise coder.CoderError("no tier is set for it: tiers.toml [roles] ask is empty")
+    return coder.run_tier(catalogue.tier(catalogue.ask), ASK_BRIEF + task, cwd=cwd,
+                          session_dir=SESSION_DIR, read_only=True, max_time_s=ASK_MAX_S, runner=runner)
+
+
+def _task(levels: list[str]) -> str:
+    return levels[0] if len(levels) == 1 else "Do these steps in order: " + " ".join(
+        f"{i}. {level}" for i, level in enumerate(levels, 1)
+    )
+
+
 @ToolRegistry.register("code")
 class CodeTool(BaseTool):
     """Start a coding run: one omp process per level, graded as each lands."""
@@ -699,7 +735,9 @@ class CodeTool(BaseTool):
         spawn: Callable[..., dict[str, Any]] = spawn_tab,
         link: Callable[..., None] | None = None,
         list_places: Callable[[], list[str]] | None = None,
+        ask: Callable[..., coder.StepResult] = run_ask,
     ) -> None:
+        self._ask = ask
         self._run = run
         self._launchers = list_launchers
         self._spawn = spawn
@@ -731,6 +769,11 @@ class CodeTool(BaseTool):
                 " the repository's HEAD on its own branch, never in the checkout itself,"
                 " level by level, and notifies when done; the directory must be inside a git"
                 " repository, and one run goes at a time."
+                f" `{ASK}` runs Claude Code headless and read-only in the directory and returns"
+                " its answer in this same call, within ten minutes: use it for a question to"
+                " look into or files to read and sum up, when nobody needs to watch it or carry"
+                " on the conversation in a tab. It reads only inside `cwd` (any folder, not only"
+                " a repository), so give the folder that holds what it must read."
                 + (
                     f" Or{tabs} each of which opens a terminal tab in the cockpit, in the"
                     " directory itself, whose agent starts on the task at once, where the"
@@ -759,7 +802,7 @@ class CodeTool(BaseTool):
                     },
                     "runner": {
                         "type": "string",
-                        "enum": ["lane", *(o["key"] for o in options)],
+                        "enum": ["lane", ASK, *(o["key"] for o in options)],
                         "description": "Who does the work; `lane` when omitted.",
                     },
                 },
@@ -767,6 +810,8 @@ class CodeTool(BaseTool):
             },
             category="system",
             requires_confirmation=True,
+            # An `ask` run answers inside the call; the lane and a tab return at once.
+            timeout_seconds=ASK_MAX_S + 60,
         )
 
     def precheck(self, params: dict[str, Any]) -> str | None:
@@ -780,11 +825,11 @@ class CodeTool(BaseTool):
         runner_key = str(params.get("runner") or "lane").strip()
         cwd = Path(str(params.get("cwd") or "")).expanduser()
         # The lane never asks the surface for anything, so it works with hai-surface down.
-        options = self._launchers() if runner_key != "lane" else []
+        options = self._launchers() if runner_key not in ("lane", ASK) else []
         why = None
         if not levels:
             why = "no levels given: a run needs at least one instruction"
-        elif runner_key != "lane" and runner_key not in (o["key"] for o in options):
+        elif runner_key not in ("lane", ASK) and runner_key not in (o["key"] for o in options):
             why = f"unknown runner {runner_key!r}; the options are {_runner_names(options)}"
         elif not cwd.is_dir():
             why = f"{cwd} is not a directory on this box. {_repositories_line()}{self._places_line()}"
@@ -802,6 +847,8 @@ class CodeTool(BaseTool):
         why, levels, runner_key, cwd, options = self._refusal(params)
         if why:
             return _fail(self.tool_id, why)
+        if runner_key == ASK:
+            return self._answer(_task(levels), cwd)
         if runner_key != "lane":
             return self._open_tab(runner_key, levels, cwd, options)
         if not _running.acquire(blocking=False):
@@ -841,10 +888,26 @@ class CodeTool(BaseTool):
             success=True,
         )
 
+    def _answer(self, task: str, cwd: Path) -> ToolResult:
+        runner = Stoppable()
+        turn_stop.on_stop(runner.stop)
+        try:
+            step = self._ask(task, cwd, runner=runner)
+        except coder.CoderError as exc:
+            return _fail(self.tool_id, f"the headless Claude Code run did not answer: {exc}")
+        text = step.text.strip()
+        if len(text) > ASK_TEXT_CAP:
+            text = text[:ASK_TEXT_CAP] + " [cut: the answer went on]"
+        if not step.ok:
+            return _fail(self.tool_id, (
+                f"the headless Claude Code run in {cwd} failed (exit {step.exit_code})"
+                + (f"; what it said: {text}" if text else "; it said nothing")))
+        return ToolResult(tool_name=self.tool_id, success=True, content=(
+            f"Claude Code's answer, read-only in {cwd} ({step.seconds:.0f} s). This is its"
+            f" finished answer:\n{text or '(it wrote nothing)'}"))
+
     def _open_tab(self, launcher: str, levels: list[str], cwd: Path, options: list[dict[str, str]]) -> ToolResult:
-        task = levels[0] if len(levels) == 1 else "Do these steps in order: " + " ".join(
-            f"{i}. {level}" for i, level in enumerate(levels, 1)
-        )
+        task = _task(levels)
         try:
             reply = self._spawn(launcher, os.path.abspath(cwd), task)
         except Exception as exc:  # noqa: BLE001 - no token, no surface, a closed socket: the model must know nothing opened
