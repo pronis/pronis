@@ -77,6 +77,8 @@ persona_name = "owner"
 soul_max_chars = 12000
 [memory]
 context_in_turn = true
+[agent]
+max_turns = 30
 """
 
 
@@ -288,6 +290,24 @@ def test_memory_in_the_turn_lands_in_the_owner_s_memory_table(tmp_path):
         capture_output=True, text=True, check=True,
     ).stdout.split()
     assert out == ["True"]
+
+
+def test_the_turn_cap_lands_where_the_engine_reads_it(tmp_path):
+    # Upstream's 10 ended an @jarvis answer on its tenth tool call with nothing said (2026-11-15).
+    before = BEFORE_SANDBOXED.replace("[agent]\nmax_turns = 30\n", "[agent]\ndefault_agent = \"simple\"\n")
+    assert before != BEFORE_SANDBOXED
+    assert "max_turns" in [k.id for k in engine_config.missing(before, Dial.PARTNER)]
+    config = tmp_path / "config.toml"
+    config.write_text(before)
+    engine_config.apply(["max_turns"], path=config, dial=Dial.PARTNER, now=NOW)
+    engine = Path(__file__).resolve().parents[2] / "EvolveJarvis"
+    code = "from openjarvis.core.config import load_config;print(load_config().agent.max_turns)"
+    out = subprocess.run(
+        [str(engine / ".venv/bin/python"), "-c", code],
+        env={"OPENJARVIS_CONFIG": str(config), "OPENJARVIS_HOME": str(tmp_path), "PATH": "/usr/bin"},
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert out == ["30"]
 
 
 def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
