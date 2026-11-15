@@ -2394,7 +2394,7 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 
 **Why.** D.87 left news to feeds only, so a site with no feed could not be followed at all. A page source marked for news was accepted by the panel and then never read.
 
-**Rejected.** Reading the links back out of the flattened ` [href] ` text: that text puts a line's earlier words in front of an anchor, so "Short teaser. About us" read as a headline. A model pass that pulls the items out of the page, as the events job does: it would cost a model call per page and per run, where a headline link is plain code. Skipping a page whose hash is unchanged: the hash is written before grading, so a run that fails at grading would hide that page's links for good.
+**Rejected.** Reading the links back out of the flattened `[href]` text: that text puts a line's earlier words in front of an anchor, so "Short teaser. About us" read as a headline. A model pass that pulls the items out of the page, as the events job does: it would cost a model call per page and per run, where a headline link is plain code. Skipping a page whose hash is unchanged: the hash is written before grading, so a run that fails at grading would hide that page's links for good.
 
 **Tradeoff.** A page link has no date, so on its first read a listing's 30 links all count as new, old articles included; after that only links `news.json` has not graded in 60 days come back. The grader judges a page item by its title alone.
 
