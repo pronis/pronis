@@ -857,6 +857,10 @@ class Tier:
     #: This tier's own time limit for one editing run, in seconds; 0 leaves the run's. A box model
     #: answers slower than a cloud one, and a scheduled run waits behind the owner's calls.
     max_time_s: int = 0
+    #: Never offered to a planner or a model picker; only a run that names it (a bench plan's
+    #: lane, `--planner`/`--coder`) uses it. A friend's lent model is one: the owner's code
+    #: reaches a friend's computer only in a run he set up for it (D.141).
+    bench_only: bool = False
 
 
 RUNNERS = ("ctx", "omp", "claude")
@@ -987,7 +991,7 @@ class Catalogue:
     def offered(self) -> list[Tier]:
         if self.pinned:
             return [self.tier(self.pinned)]
-        return [t for t in self.tiers.values() if not t.blocked]
+        return [t for t in self.tiers.values() if not t.blocked and not t.bench_only]
 
     def attempts(self, start: str) -> list[str]:
         """The tiers a task tries in order: its own, retried, then every rung above it."""
@@ -1014,6 +1018,7 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             thinking=str(raw.get("thinking", "")),
             edit=str(raw.get("edit", "")),
             max_time_s=int(raw.get("max_time_s", 0)),
+            bench_only=raw.get("bench_only", False) is True,
         )
         if tier.runner not in RUNNERS or not tier.model:
             raise CoderError(f"tier {name!r} needs a model and a runner out of {RUNNERS}")

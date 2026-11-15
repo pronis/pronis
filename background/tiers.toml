@@ -120,6 +120,18 @@ edit = "replace"
 # the owner's own calls (2026-11-13: done, 27 passed, as the limit ran out).
 max_time_s = 1800
 
+# Whichever model a friend lends right now through his sharing door (hai-context resolves
+# `any-shared` to the first remote in remotes.json with a model). Bench-only: never offered to
+# a planner or a picker, so the owner's code reaches a friend's computer only in a bench plan
+# that names it (D.141). A guest door clamps each answer to 4096 tokens and caps the day.
+[tiers.any-shared]
+runner = "omp"
+model = "hai/any-shared"
+use_for = "a bench lane's planner or coder on a model a friend lends"
+edit = "replace"
+max_time_s = 1800
+bench_only = true
+
 [tiers.haiku]
 runner = "claude"
 model = "haiku"

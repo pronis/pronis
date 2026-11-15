@@ -2413,3 +2413,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** Rejected: swapping at any time (the owner's next request lands on the friend's model or waits for a reload), and leaving the friend's model loaded (the owner's `any-local` jobs would run on it, and a big model's load leaves the Tiiny's speech models evicted). The put-back costs a reload of a minute or two the next time either side asks.
 
 **Who:** the owner, 2026-11-15: "add an option for the friends share settings to let some of them select a model that isn't currently selected on the tiiny", then "only when box idle" and "put yours back"; on for the two friends with no daily cap. The mechanism by Claude.
+
+## D.141 — A friend's lent model is a bench-only tier: the coding lane never offers it
+
+**Date:** 2026-11-15 · **Files:** `background/coder.py`, `background/tiers.toml`, `hai-surface/omp-hai-models.yml`, `hai-context/src/hai_context/remotes.py`, `hai-context/src/hai_context/app.py`
+
+**What.** hai-context answers the model name `any-shared` with the first model a remote in `remotes.json` lends at that moment (`RemoteLane.first`), or 503 when none does; the tier `any-shared` carries that name, so no friend is named in a tracked file. A tier with `bench_only = true` is never in `Catalogue.offered()`, so no planner and no model picker sees it, and no role, rung or selection order names it (a test enumerates the shipped catalogue). A run that names it still uses it: a bench plan's lane, or `--planner`/`--coder`. It exists so the owner could bench Qwen3-Coder-Next with a friend's Qwen3.8-27B as planner.
+
+**Tradeoff.** Rejected: an ordinary tier (every unblocked tier is offered to the planner, so the owner's everyday coding runs could have sent his code to a friend's computer), and `blocked` (the bench's `pin` refuses a blocked tier). Not decided here, and put in front of the owner: whether a friend's model should ever serve his real coding runs, what code may leave, and how a guest door's daily cap and 4096-token answers fit a planner.
+
+**Who:** the owner, 2026-11-15: "you can use a friend's 27B qwen with it if available", then "bench-only" when asked, and "I need to handle this proper". The mechanism by Claude.

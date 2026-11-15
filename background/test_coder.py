@@ -608,6 +608,20 @@ def test_a_blocked_tier_is_neither_offered_nor_run(tmp_path: Path) -> None:
         coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
 
 
+def test_a_bench_only_tier_is_never_offered_nor_on_a_role_but_can_be_pinned() -> None:
+    """A friend's lent model reaches the owner's code only in a run that names it (D.141)."""
+    catalogue = coder.load_catalogue()
+    bench_only = [t.name for t in catalogue.tiers.values() if t.bench_only]
+    assert bench_only, "the shipped catalogue has no bench-only tier to check"
+    offered = {t.name for t in catalogue.offered()}
+    roles = {catalogue.planner, catalogue.judge, catalogue.cleanup, catalogue.ask,
+             *catalogue.ladder, *catalogue.selection.order}
+    for name in bench_only:
+        assert name not in offered and name not in roles
+        pinned = catalogue.pin(planner=name, coder=name)
+        assert pinned.planner == name and [t.name for t in pinned.offered()] == [name]
+
+
 def test_an_omp_tier_off_the_local_provider_is_refused(tmp_path: Path) -> None:
     """Whatever a catalogue says, a provider omp would call itself never runs here: that
     call would carry no ledger row, no cap, no redaction and no egress descriptor."""

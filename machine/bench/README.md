@@ -86,7 +86,7 @@ lane = { planner = "openrouter-selfhost", coder = "openrouter-selfhost", setup =
 baseline = "qwen-bare"
 ```
 
-`planner` and `coder` are tier names from `background/tiers.toml` (an unknown or blocked name is refused when the plan loads; leave one out for the catalogue's default). A lane variant cannot also set `model`, `claude_md`, `skills`, `settings` or `config_dir`. `baseline` names the variant the "flipped" column and the "Unlocked" table compare this one with (default: the first variant).
+`planner` and `coder` are tier names from `background/tiers.toml` (an unknown or blocked name is refused when the plan loads; leave one out for the catalogue's default). A `bench_only` tier, such as `any-shared` (the first model a friend lends through his sharing door, D.141), is accepted here though the everyday lane never offers it. A lane variant cannot also set `model`, `claude_md`, `skills`, `settings` or `config_dir`. `baseline` names the variant the "flipped" column and the "Unlocked" table compare this one with (default: the first variant).
 
 A variant can also run one agent on one tier with no lane around it: `agent = "any-local"` is bare omp on the model hai-context answers with, given the turn's prompt and nothing else (no planner, judge, clean-up, skills, memory hits or ENGINEERING rules). It is the control for what the lane adds over the plain agent on the same model. It goes through `coder.run_tier`, so it is fenced, watched by the run monitor and recorded in `coder.RUNS` like a lane step; its cost is the ledger's growth during the cell, and `turns` is 1. An `agent` variant cannot also set `lane` or any `claude -p` key.
 
