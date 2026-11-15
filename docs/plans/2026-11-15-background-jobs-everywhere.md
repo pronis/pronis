@@ -36,6 +36,10 @@ The check:
 - Long-running services (pod-meetings, aw-sync): not periodic jobs; the status page covers services.
 - crontab and Claude Code scheduled tasks: none on this box.
 
+## State (2026-11-15, 12:40): done
+
+Committed: hai-surface 62aa35a and f787784 (timer status wraps rather than cutting "next in"), hai-os 6378544. hai-surface suite 2131 passed; the cockpit gate fails only the terminal "+ form" leg, which fails identically at clean HEAD. A headless render of this box's live `jobs.read` view shows the runner line with Add a job and the four timer rows with real times; `unlisted` is empty. CLI page in the memoryfield (`scripts/hai-surface`).
+
 ## State (2026-11-15, 12:30)
 
 Chunks 1–4 are written, uncommitted, in hai-os and hai-surface. Verified: hai-os `background/` suite 685 passed (plus `test_prompt_job.py`, 3); hai-surface `test_jobs`, `test_gateway`, `test_library`, `test_dreamfile` 400 passed; a live `prompt_job.py` run on `ctx-any-local` answered from the named file; `python -m hai_surface.jobs list` on this box shows git-sync, tiiny-login, website (loci-deploy.timer) and forgejo-backup, with `unlisted` empty. The cockpit gate passed every jobs leg and failed later on the terminal "+ form" leg; a run at clean HEAD (worktree) decides whether that failure predates this change. Left: commit both repos, restart hai-surface, screenshot the live Background panel.
