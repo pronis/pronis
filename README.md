@@ -12,6 +12,7 @@ The system is one engine and seven sidecars. The engine is [OpenJarvis](https://
 - **[`SYSTEM.md`](SYSTEM.md)** — the map. Every component on one page: its port, its contract, how it enters the engine, and where its decisions live. Start here for _what is this made of_.
 - **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — this repo in the shape every repo uses: what it owns, its seams, what breaks it. Each sidecar carries its own at `<repo>/docs/ARCHITECTURE.md`; the blank copy is [`docs/ARCHITECTURE.template.md`](docs/ARCHITECTURE.template.md).
 - **[`DECISIONS.md`](DECISIONS.md)** — what is still open, what is provisional, and which calls only the person at the machine can make. Read it before changing behaviour, so you know whether you are settling a question or overruling an answer.
+- **[`COLLABORATING.md`](COLLABORATING.md)** — the current state of things for anyone building on HAI OS or running their own box, starting with which platforms it runs on ([`docs/windows.md`](docs/windows.md)).
 
 ## Running it
 

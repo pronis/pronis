@@ -2361,3 +2361,15 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 **Rejected.** Moving git sync into a runner pass: it restarts units, hai-scheduler among them, and would end the pass it runs in, and it would then wait behind every job of that pass. An on/off switch on timer rows: the installer re-enables HAI OS's own timers, so the switch would be undone; box-local ones are switched with `systemctl`. Synced custom jobs: a deploy or a prompt belongs to the box it was set up on, like the rest of `jobs.local.toml` (D.95). An engine tool to add a job: a model that can add a command job is a prompt injection's way to make the box run anything every day, so `jobs.add` and `jobs.remove` take the cockpit's own principal, and agents use the command line, which needs a shell on the box already.
 
 **Who:** the owner, 2026-11-15: "the git sync we run should be a part of this system hai os actually and show up with the background elements not be invisible ... add a way to add new jobs there as well easily, with any custom prompt or command ... in a way where humans could use that add job thing ... add a check for any jobs that should show up there"; the shape by Claude.
+
+## D.137 — No native Windows port of the full system; Windows gets the guest app
+
+**Date:** 2026-11-15 · **Files:** `docs/windows.md`, `COLLABORATING.md`
+
+**What.** The full system stays Linux-only. Windows is served by the guest app, which already ships as an NSIS installer and borrows the owner's model over the tailnet. A read-only inventory of hai-os, every sidecar and EvolveJarvis found no Windows code path outside the engine and the guest app, and put a native port at two to four months: import blockers (`fcntl`, POSIX signals), 32 systemd units including socket-activated model proxies, 2,158 lines of POSIX shell, the GTK/WebKit cockpit window and tmux terminals, hai-hands' all-Linux backends, D-Bus notification capture, and the bwrap and pasta sandbox the coding lane refuses to run without. `docs/windows.md` holds the table.
+
+**Rejected.** A native port: no one has asked, there is no Windows machine to verify on, and every later change would need a second test matrix. Fixing the cheap blockers ahead of time (a cross-platform lock helper): no requester, and nothing on Windows imports those modules today.
+
+**Tradeoff.** A person who wants the whole system on Windows cannot have it natively. The proposed route for them is WSL2 with systemd, the cockpit in the Windows browser, and the desktop sidecars lost or reduced; about two to three weeks, started only for a named person.
+
+**Who:** the owner, 2026-11-15: "look into everything that would need to be done for this to support windows and if it's worth it", then "document this"; the inventory and the call not to port by Claude.
