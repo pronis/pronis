@@ -1356,3 +1356,76 @@ def test_a_stamp_written_between_jobs_survives_the_pass(tmp_path, monkeypatch):
     assert json.loads(store.read_text()) == {
         "first": now.isoformat(), "second": now.isoformat(), "run-now-job": other.isoformat(),
     }
+
+
+def test_every_shipped_timer_is_a_job_in_the_manifest():
+    """A systemd timer HAI OS installs runs a job; the Background panel lists only what
+    jobs.toml names, so a timer missing here runs where nobody sees it (git sync, 2026-11-15)."""
+    units = Path(runner.__file__).resolve().parent.parent / "machine" / "boot" / "units"
+    shipped = {p.name for p in units.glob("*.timer")} - {"hai-scheduler.timer"}
+    assert "hai-git-sync.timer" in shipped, "no shipped timers found: wrong units folder?"
+    import tomllib
+    manifest = tomllib.loads(Path(runner.__file__).with_name("jobs.toml").read_text())
+    named = {spec.get("timer") for spec in manifest["jobs"].values()}
+    assert shipped <= named, f"timers with no jobs.toml entry: {sorted(shipped - named)}"
+
+
+def test_a_timer_job_is_never_started_by_the_runner(tmp_path):
+    manifest = _write_manifest(tmp_path, """
+        [jobs.sync]
+        timer = "hai-git-sync.timer"
+        trigger = "timer"
+        """)
+    (tmp_path / "jobs.local.toml").write_text('[jobs.site]\ntimer = "site.timer"\n')
+    assert load_jobs(manifest, repos_base=tmp_path) == []
+
+
+def test_a_command_job_added_on_this_box_runs_in_its_folder(tmp_path):
+    """Only jobs.local.toml names it: `command` is what it runs, `workdir` where."""
+    manifest = _write_manifest(tmp_path, """
+        [jobs.a]
+        repo = "hai-os"
+        entrypoint = "a.py"
+        trigger = "idle"
+        """)
+    work = tmp_path / "site"
+    work.mkdir()
+    (tmp_path / "jobs.local.toml").write_text(
+        f'[jobs.deploy]\ncommand = "pwd > out.txt; echo $HAI_RUNNER_JOB >> out.txt"\n'
+        f'workdir = "{work.as_posix()}"\nmin_interval = "1d"\n')
+    jobs = {j.id: j for j in load_jobs(manifest, repos_base=tmp_path)}
+    deploy = jobs["deploy"]
+    assert deploy.trigger == "idle" and deploy.min_interval == timedelta(days=1)
+    assert deploy.argv[:2] == ["/bin/sh", "-c"]
+    assert run_job(deploy, GatePorts()) is True
+    assert (work / "out.txt").read_text().split() == [str(work.resolve()), "deploy"]
+
+
+def test_a_command_job_without_a_folder_runs_in_home(tmp_path):
+    manifest = _write_manifest(tmp_path, "")
+    (tmp_path / "jobs.local.toml").write_text('[jobs.x]\ncommand = "true"\n')
+    assert load_jobs(manifest, repos_base=tmp_path)[0].repo == Path.home().resolve()
+
+
+def test_a_prompt_job_runs_prompt_job_with_its_prompt_in_the_environment(tmp_path):
+    manifest = _write_manifest(tmp_path, "")
+    (tmp_path / "jobs.local.toml").write_text(
+        '[jobs.ask]\nprompt = "What changed?"\nmodel = "haiku"\nedits = true\n'
+        f'workdir = "{tmp_path.as_posix()}"\n')
+    (job,) = load_jobs(manifest, repos_base=tmp_path)
+    env = dict(job.env)
+    assert job.entrypoint == "background/prompt_job.py" and job.repo == tmp_path.resolve()
+    assert env["HAI_JOB_PROMPT"] == "What changed?" and env["HAI_JOB_EDITS"] == "1"
+    assert env["HAI_JOB_WORKDIR"] == str(tmp_path) and job.model == "haiku"
+
+
+@pytest.mark.parametrize("body, words", [
+    ('command = "x"\nprompt = "y"\nmodel = "haiku"', "not both"),
+    ('prompt = "y"', "model tier"),
+    ('command = "  "', "non-empty"),
+])
+def test_a_bad_job_added_on_this_box_is_refused(tmp_path, body, words):
+    manifest = _write_manifest(tmp_path, "")
+    (tmp_path / "jobs.local.toml").write_text(f"[jobs.bad]\n{body}\n")
+    with pytest.raises(JobManifestError, match=words):
+        load_jobs(manifest, repos_base=tmp_path)

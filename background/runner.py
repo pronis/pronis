@@ -141,6 +141,16 @@ class Job:
     #: Arguments after the entrypoint, for a job that is one verb of a command
     #: (`offer-shared-skills` runs `machine/proposals.py offer-shared`).
     args: tuple[str, ...] = ()
+    #: A job added on this box (`jobs.local.toml`) that runs a shell command in
+    #: `repo` instead of a Python entrypoint: `/bin/sh -c command`.
+    command: str = ""
+
+    @property
+    def argv(self) -> list[str]:
+        if self.command:
+            return ["/bin/sh", "-c", self.command]
+        python = self.venv_python if self.venv_python.exists() else Path(sys.executable)
+        return [str(python), str(self.script), *self.args]
 
     @property
     def script(self) -> Path:
@@ -157,6 +167,9 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
     load time."""
     jobs = []
     for job_id, entry in load_jobs_table(path).items():
+        if "timer" in entry:
+            continue  # systemd drives it; the panel shows it, the runner never starts it
+        entry = _own_job(job_id, entry, repos_base)
         try:
             trigger = entry["trigger"]
             if trigger not in KNOWN_TRIGGERS:
@@ -226,6 +239,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     model=str(entry.get("model") or ""),
                     env=tuple(sorted(env.items())),
                     args=tuple(args),
+                    command=str(entry.get("command") or ""),
                 )
             )
         except KeyError as missing:
@@ -233,6 +247,42 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
     # Stable, so jobs sharing a priority stay in the order the file lists them.
     jobs.sort(key=lambda job: -job.priority)
     return jobs
+
+
+#: The entrypoint every prompt job runs, relative to the composition root.
+PROMPT_ENTRYPOINT = "background/prompt_job.py"
+PROMPT_ENV = "HAI_JOB_PROMPT"
+WORKDIR_ENV = "HAI_JOB_WORKDIR"
+EDITS_ENV = "HAI_JOB_EDITS"
+
+
+def _own_job(job_id: str, entry: dict, repos_base: Path) -> dict:
+    """A job added on this box (`command` or `prompt`, no `repo`) as the manifest
+    shape the rest of `load_jobs` reads: a command runs in `workdir` (the home
+    folder by default), a prompt is `prompt_job.py` with the prompt, folder and
+    edit switch in its environment."""
+    command, prompt = entry.get("command"), entry.get("prompt")
+    if command is None and prompt is None:
+        return entry
+    if command is not None and prompt is not None:
+        raise JobManifestError(f"{job_id}: a job runs a command or a prompt, not both")
+    workdir = entry.get("workdir") or "~"
+    if not isinstance(workdir, str):
+        raise JobManifestError(f"{job_id}: workdir must be a path, got {workdir!r}")
+    out = {"trigger": "idle", **entry}
+    if command is not None:
+        if not isinstance(command, str) or not command.strip():
+            raise JobManifestError(f"{job_id}: command must be a non-empty string")
+        return {**out, "repo": workdir, "entrypoint": ""}
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise JobManifestError(f"{job_id}: prompt must be a non-empty string")
+    if not isinstance(entry.get("model"), str) or not entry["model"]:
+        raise JobManifestError(f"{job_id}: a prompt job names the model tier it runs on")
+    env = dict(entry.get("env") or {})
+    env.update({PROMPT_ENV: prompt, WORKDIR_ENV: str(Path(workdir).expanduser())})
+    if entry.get("edits") is True:
+        env[EDITS_ENV] = "1"
+    return {**out, "repo": str(repos_base), "entrypoint": PROMPT_ENTRYPOINT, "env": env}
 
 
 _ALWAYS_TRUE: Callable[[], bool] = lambda: True  # noqa: E731
@@ -549,7 +599,6 @@ def run_job(
 def _launch(job: Job) -> None:
     """Subprocess the job's entrypoint and record the run, as `run_job` does once
     its gates say yes and as `--run` does without asking them."""
-    python = job.venv_python if job.venv_python.exists() else Path(sys.executable)
     started = datetime.now(UTC)
     run_id = f"{job.id}-{started.strftime('%Y%m%dT%H%M%S%f')}"
     row = {"id": run_id, "job": job.id, "at": started.isoformat(), "status": "running"}
@@ -560,7 +609,7 @@ def _launch(job: Job) -> None:
     if job.model:
         env[MODEL_ENV] = job.model
     status = "failed"
-    argv = [str(python), str(job.script), *job.args]
+    argv = job.argv
     try:
         try:
             child = subprocess.Popen(argv, cwd=job.repo, env=env,  # noqa: S603
