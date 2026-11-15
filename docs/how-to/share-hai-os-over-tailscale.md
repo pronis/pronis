@@ -81,7 +81,7 @@ The permission was verified from the server's own model rather than from the tea
 
 With a second person holding an account, `GLOBAL_TWO_FACTOR_REQUIREMENT` stops being a formality — it is what keeps a stolen password from being enough.
 
-**Backups run daily and were proved by restoring one.** A daily command job in the Background panel (`forgejo-backup`, added on the server box with **Add a job**) runs `forgejo dump` once a day into `~/.local/state/forgejo-backups/`, keeping the last seven archives and deleting older ones. One archive is about 79 MB compressed.
+**Backups run daily and were proved by restoring one.** A daily command job in the Background panel (`forgejo-backup`, added on the server box with **Add a job**) runs `forgejo dump` once a day into `~/.local/state/forgejo-backups/`, keeping the last seven archives and deleting older ones. One archive was about 79 MB compressed at first and 270 MB by 2026-11-15.
 
 The archive is not a database file — it holds `forgejo-db.sql`, the `app.ini`, the uploaded data and a bare copy of every repository. That was checked rather than assumed: the first archive was extracted, all nine repositories were present, cloning `hai-os.git` out of it produced the current commit, and `git fsck` on the result reported nothing.
 
