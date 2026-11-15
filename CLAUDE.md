@@ -40,13 +40,15 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 - `./.conductor-check` is each repo's gate: quote its closing line. It fails any uncommitted change, so run the suite first, commit, then run the gate once.
 - Run the gate only while no sandboxed agent works in the checkout: its stub dotfiles show up untracked and fail the gate as a dirty tree.
 - Its hai-os install tests need `~/.cargo/bin` on PATH; without it 17 fail on "cargo is not installed".
-- A plugin module is proven only by importing it with EvolveJarvis's interpreter; `load_plugins` logs an ImportError and carries on, so the tool silently never registers.
+- A plugin module is proven only by importing it with EvolveJarvis's interpreter and the serving unit's PYTHONPATH; `load_plugins` logs an ImportError and carries on, so the tool silently never registers.
 - A fake in `tests/support/` is its author's guess until the real binary has answered once.
 - A check over a parsed table or list asserts it is non-empty before asserting anything about it.
 - Test file basenames are unique repo-wide: pytest collects from the root.
 - A live chat you send to the engine authenticates as `tokens/evals`, never `surface`: only `surface` (the cockpit) writes long-term memory. A live check of a cockpit path calls the deployed function in-process as `evals`, never through the cockpit socket, which saves the owner's pick and mode.
 - A loopback test through the door forges only `test-harness@hai.invalid`, and a subagent brief names it and forbids every real guest login.
 - A hai-context restart waits for 5 minutes with no new `guest_usage` row (`transcripts.sqlite3`) and an idle `/v1/guests/queue`; a "guest app check" line is an open app, not a chat, and the door log names no login per chat.
+- A hai-gateway or hai-surface restart first checks for an open Talk exchange and a running lane run (a `runs/<stamp>/repo` worktree without `result.json`); an EvolveJarvis or hai-research commit restarts the gateway through git_sync, so the check comes before that commit.
+- A failed lane cell is read for its environment first: skipped tests, an unreachable upstream or gateway, or a judge's stray plugin make it a void cell, not a model result.
 - The desktop guest app runs its tools in its own engine and uses the door's `/v1/chat/completions` for the model only; a door test of a guest tool goes through `/agent/`.
 - Launching, stopping or stressing a model on a model box (the Tiiny) waits until neither the owner nor a peer's job is using it; afterwards, every model that ran is running again (a near-full load evicts the small ones silently; `tiiny_bench.put_back`).
 

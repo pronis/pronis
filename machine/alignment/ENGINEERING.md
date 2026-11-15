@@ -8,6 +8,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - One copy of each mechanism: code that already does part of the job (a picker, a merge, a loader) is extended and its callers moved onto it, never a second version beside it.
 - Change only what was asked: the smallest diff at the cause, in the code every caller goes through. No speculative option, file or abstraction.
 - What can be plain code is plain code; a model may oversee a run, never be needed for it to work.
+- A behaviour that must hold is enforced by code on the model's answer, never by a prompt line alone; a role a model still fails after its prompt is fixed gets another model or code.
 - Keep the source: raw input is stored as it came, so it can be processed another way later.
 - A choice someone else could make differently is a setting with a safe default, never a constant.
 - Nothing personal in a tracked file: no hostname, username, home path, key or real name. A list of people or their ids is the owner's config, read when needed; the code holds only the mechanism.
