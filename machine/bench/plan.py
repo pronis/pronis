@@ -99,6 +99,8 @@ class Variant:
     lane: Lane | None = None
     #: One agent on this tier of `tiers.toml` with no lane around it (bare omp); excludes the fields above.
     agent: str = ""
+    #: With `agent`: an outside harness (`cli_agent.BINARIES`) runs that tier instead of omp.
+    harness: str = ""
     #: The variant the per-task flips compare this one with; None means the first variant.
     baseline: str | None = None
 
@@ -170,13 +172,22 @@ def _lane(name: str, table: object) -> Lane:
     return lane
 
 
+def _cli_harnesses() -> dict:
+    # Imported late: it loads the port bridge, which only a harness variant needs.
+    from cli_agent import BINARIES
+
+    return BINARIES
+
+
 def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
-    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "baseline"}
+    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "baseline"}
     if unknown:
         raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
     baseline = table.get("baseline")
     if baseline is not None and (not isinstance(baseline, str) or baseline == name):
         raise PlanError(f"variant {name!r}: `baseline` must name another variant")
+    if "harness" in table and "agent" not in table:
+        raise PlanError(f"variant {name!r} sets `harness` without `agent`, the tier it runs")
     if "agent" in table:
         clash = sorted(set(table) & {*HARNESS_KEYS, "lane"})
         if clash:
@@ -188,7 +199,10 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
             _coder().load_catalogue().tier(agent)
         except Exception as exc:  # noqa: BLE001 - CoderError lives in a module imported late
             raise PlanError(f"variant {name!r}: {exc}") from exc
-        return Variant(name=name, agent=agent, baseline=baseline)
+        harness = table.get("harness", "")
+        if harness and harness not in _cli_harnesses():
+            raise PlanError(f"variant {name!r}: `harness` is one of {sorted(_cli_harnesses())}, not {harness!r}")
+        return Variant(name=name, agent=agent, harness=harness, baseline=baseline)
     if "lane" in table:
         clash = sorted(set(table) & set(HARNESS_KEYS))
         if clash:
@@ -334,6 +348,10 @@ def harness_candidate(variant: Variant) -> Candidate:
     tiers fence themselves, and the claude login is never copied for it."""
     if variant.lane is not None:
         return LaneCandidate(variant.lane, label=variant.name)
+    if variant.agent and variant.harness:
+        from cli_agent import CliAgentCandidate
+
+        return CliAgentCandidate(variant.harness, variant.agent, label=variant.name)
     if variant.agent:
         return AgentCandidate(variant.agent, label=variant.name)
     return HarnessCandidate(variant.as_harness_variant())
