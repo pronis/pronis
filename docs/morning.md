@@ -22,9 +22,9 @@ A section that could not be read (the calendar, the mail) shows why in its place
 
 Click an event in the Agenda, or focus it and press Enter, to open its details: the time and calendar, the place or meeting link, who organizes it, your answer ("Not answered yet", "Accepted", "Tentative" or "Declined") and the description as plain text. A (?) after a title means you have not answered that invitation yet. Events read from Thunderbird show the place, link and description but not the organizer or your answer.
 
-### The Today tile in the snapshot
+### The Time spent tile in the snapshot
 
-A second tile also titled **Today** sits in the cockpit's status grid, apart from the greeting above. It shows how much of the last day the machine saw you at work: a line such as "7 of the last 24 hours tracked", then the apps you spent the most minutes in, and a line when both of your machines contributed. The hours come from ActivityWatch, which the senses lane reads. When ActivityWatch has recorded nothing, the tile says so and names the unit that feeds it, `hai-senses-activitywatch.service`, to start. Movement in your vault is a separate tile, described under [Memory](memory.md).
+The **Time spent** tile sits in the cockpit's status grid, apart from the greeting above. It shows how much of the last day the machine saw you at work: a line such as "7 of the last 24 hours tracked", then the apps you spent the most minutes in, and a line when both of your machines contributed. The hours come from ActivityWatch, which the senses lane reads. When ActivityWatch has recorded nothing, the tile says so and names the unit that feeds it, `hai-senses-activitywatch.service`, to start. Movement in your vault is a separate tile, described under [Memory](memory.md).
 
 ### Where the mail comes from
 

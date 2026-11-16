@@ -97,7 +97,7 @@ Only the cloud costs money, and a cloud call happens only when a lane explicitly
 
 The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `hai-context`; no agent ever sees it.
 
-The **Budget** panel shows the same day from the system snapshot: tokens spent against the dial's daily limit, split into local calls and cloud calls with the cloud cost, and across both machines when both report. Its **dial** row reads "as the gateway last set it" when the position came from the gateway, and "the default; the gateway has not set one" when the gateway has never published one.
+Under the token count, a dim line splits the day's tokens by where they ran, read from the system snapshot: for example "local 900 tokens in 12 calls · cloud 1,200 tokens in 3 calls today", followed by "both machines N tokens" when both of your machines report. The line is left out until `background/observe.py` has written a snapshot.
 
 ## Lending your model, and calls to a friend's box
 

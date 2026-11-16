@@ -4,7 +4,7 @@ The cockpit has a group of tiles that only report: they never ask for an answer.
 
 ## Gateway runs
 
-The gateway is the process that carries the engine's turns. The tile lists its recent runs: how long ago each one happened, how many events it produced beyond the poll, and, for a long run, the "beyond the poll, over N minutes" note. "Beyond the poll" is the number that matters: the gateway writes a budget update every 30 seconds, so a run with events beyond that is one that did real work. Under it, **Last said** shows the role and text of the newest message. If the gateway has never run, the tile says so and names `systemctl --user start hai-gateway.service`.
+The gateway is the process that carries the engine's turns. The tile lists its recent runs: how long ago each one happened, how many events it produced beyond the poll, and, for a long run, the "beyond the poll, over N minutes" note. "Beyond the poll" is the number that matters: the gateway writes a budget update every 30 seconds, so a run with events beyond that is one that did real work. If the gateway has never run, the tile says so and names `systemctl --user start hai-gateway.service`.
 
 ## Engine thread
 
@@ -30,16 +30,10 @@ Replays a past session event by event. Pick a session in the list ("no sessions 
 
 What the senses lane decided about each event it noticed, as the engine decided it. A table with one row per decision, newest first, up to 50: the source, the kind, an urgency score to two decimals, the decision the lane took and its reason. The decision colours the row: escalate in red, react in amber, acknowledge in the accent colour and drop dimmed. The heading carries the count. The table fills as decisions arrive and starts empty after a reboot. A repeat that the lane's change gate answered without scoring (an unchanged reading from the same source) gets no decision and no row. The message itself never reaches this table, only its source, kind and the decision.
 
-## Senses queue
-
-The same lane seen as a backlog. The heading line reads "N events in, all handled · newest Xm ago", or "N of M still waiting" when some are not yet handled. Rows count events by source, then by kind, then by trust (the taint the lane assigned). The payloads are never opened. When nothing has been noticed, the tile says the lane watches the desktop and the vault and names `systemctl --user start hai-senses.service`.
+Above the table, a dim line counts the whole queue from the system snapshot: "N events in, all handled" or "N events in, M waiting", then the events per source, per kind and per trust (the taint the lane assigned), for example "12 events in, 2 waiting · source desktop 8, vault 4 · kind window 8, note 4 · trust trusted 12". The payloads are never opened. The line is left out until `background/observe.py` has written a snapshot, or while nothing has been noticed.
 
 ## Managed agents
 
-The agents the engine knows how to run. Each row is a name and an id, followed by counts per type. The heading line says how many actions wait for your approval, or that no approvals queue on this box (the approvals themselves are decided on the [trust page](trust.md)). With none registered, the tile names `jarvis agents list`.
-
-## Agent sessions
-
-The coding agents' sessions on this machine, one row per agent: the number of sessions, then "N projects · size in MB · last Xm ago". It counts the session files; to read or resume one, use the [terminal](terminal.md)'s History.
+The agents the engine knows how to run. Each row is a name and an id, followed by counts per type. The actions waiting for your approval are the Approvals panel's cards (see the [trust page](trust.md)). With none registered, the tile names `jarvis agents list`.
 
 A tile for which the box has taken no snapshot reads "No snapshot yet. Run background/observe.py in hai-os."

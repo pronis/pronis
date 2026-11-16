@@ -103,12 +103,6 @@ HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
 
 `HAI_RUNNER_JOB=1` skips the presence gates, as the runner does after asking them itself; the budget still applies.
 
-## The operator panel
-
-The **Background jobs** panel on the system pages is a read-only view of the same scheduler. It starts with one line: "N jobs on the scheduler" when the runner has ever run, or "N jobs defined, none has ever run" when it has not. In the second case a hint beneath it explains that the background lane is what makes the box act on its own, and shows the command that starts the timer, `systemctl --user start hai-scheduler.timer`.
-
-Below that, each job has one row: its name, how long ago it last ran in minutes, hours or days (for example `12m`, or "never"), and a line that reads `off · ` when the job is switched off, then its last status (or its trigger when it has none) and `gates:` followed by the gates it names. Switches, order and the other settings are changed in the Background panel, not here; the Background jobs page explains that panel, adding your own jobs and the jobs systemd runs on its own timers.
-
 ## Seeing and stopping a run
 
 A job that is running now shows "running since 22:00" on its row in the Background panel, with a Stop button. Stop takes two clicks (the first only arms it), and only the cockpit itself can send it, not a coding agent. It ends that run's process and nothing else: the job stays switched on and is offered again at the runner's next pass, by its own gates and its "at most every" floor. Use the switch to keep it from coming back. The runner writes the process's number beside the run in `~/.local/state/hai/jobs/runs.jsonl`, and the panel signals it only while that process still has the command line the runner started.
