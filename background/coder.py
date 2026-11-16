@@ -412,7 +412,7 @@ def argv_for(
     ]
 
 
-def sandbox_profile(root: Path, model: str = MODEL, edit: str = "") -> Path:
+def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int = 0) -> Path:
     """A throwaway `~/.omp` for one run, carrying the model catalogue and one setting.
 
     omp's profile directory holds auth, sessions and caches as well as the
@@ -430,7 +430,11 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "") -> Path:
     the run's own model: the one model this run is known to reach.
 
     `edit` is the tier's omp edit tool. omp picks one by model name and hands a name
-    it does not know its hashline patch syntax; `any-local` names no model."""
+    it does not know its hashline patch syntax; `any-local` names no model.
+
+    `window` is the tier's own context window: `model` is added to the run's catalogue with
+    it, so a tier can name a model the template lacks (one box's model, `box/<name>/<model>`)
+    and omp compacts at that model's window instead of `any-local`'s."""
     agent = root / "profiles" / PROFILE / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     # The shipped template, not `~/.omp`'s copy: install.sh never overwrites that one,
@@ -447,6 +451,8 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "") -> Path:
         if text.count(anchor) != 1:
             raise CoderError(f"{models} has no single `hai` provider block to mark as background")
         text = text.replace(anchor, f"{anchor}    headers:\n      {PRIORITY_HEADER}: background\n")
+    if window:
+        text = _with_model(text, model, window, models)
     (agent / "models.yml").write_text(text, encoding="utf-8")
     (agent / "config.yml").write_text(
         f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n"
@@ -454,6 +460,21 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "") -> Path:
         encoding="utf-8",
     )
     return root
+
+
+def _with_model(text: str, model: str, window: int, source: Path) -> str:
+    """`text` with `model` (`hai/<id>`) listed first under the `hai` provider at `window`."""
+    provider, _, model_id = model.partition("/")
+    if provider != PROFILE or not model_id:
+        raise CoderError(f"a tier window needs a `{PROFILE}/` model, not {model!r}")
+    if f"      - id: {model_id}\n" in text:
+        raise CoderError(f"{source} already lists {model_id}; set its contextWindow there, not a tier window")
+    anchor = "    models:\n"
+    if text.count(anchor) != 1:
+        raise CoderError(f"{source} has no single `{PROFILE}` model list to add {model_id} to")
+    entry = (f"      - id: {model_id}\n        name: {model_id} through hai-context\n"
+             f"        contextWindow: {window}\n        maxTokens: 4096\n")
+    return text.replace(anchor, anchor + entry)
 
 
 def bridged_ports(profile_root: Path) -> tuple[int, ...]:
@@ -548,6 +569,7 @@ def run_step(
     model: str = MODEL,
     thinking: str = "",
     edit: str = "",
+    window: int = 0,
     read_only: bool = False,
     monitor: RunMonitor | None = None,
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
@@ -564,7 +586,7 @@ def run_step(
     # The profile copy lives exactly as long as the run that writes into it.
     with contextlib.ExitStack() as scope:
         profile_root = sandbox_profile(Path(scope.enter_context(
-            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit)
+            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window)
         ports = bridged_ports(profile_root)
         argv = sandbox_argv(
             instruction,
@@ -857,6 +879,10 @@ class Tier:
     #: This tier's own time limit for one editing run, in seconds; 0 leaves the run's. A box model
     #: answers slower than a cloud one, and a scheduled run waits behind the owner's calls.
     max_time_s: int = 0
+    #: omp's context window for this tier's model, which the run's catalogue then lists
+    #: (`sandbox_profile`); 0 keeps the template's entry. A box's model is larger than the
+    #: laptop's, whose 32768 `any-local` must assume (the Tiiny's Qwen3.6: 131072).
+    window: int = 0
     #: Never offered to a planner or a model picker; only a run that names it (a bench plan's
     #: lane, `--planner`/`--coder`) uses it. A friend's lent model is one: the owner's code
     #: reaches a friend's computer only in a run he set up for it (D.141).
@@ -1018,6 +1044,7 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             thinking=str(raw.get("thinking", "")),
             edit=str(raw.get("edit", "")),
             max_time_s=int(raw.get("max_time_s", 0)),
+            window=int(raw.get("window", 0)),
             bench_only=raw.get("bench_only", False) is True,
         )
         if tier.runner not in RUNNERS or not tier.model:
@@ -1028,6 +1055,8 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             raise CoderError(f"tier {name!r} sets edit = {tier.edit!r}; only an omp tier has one, out of {OMP_EDIT_MODES}")
         if tier.max_time_s < 0:
             raise CoderError(f"tier {name!r} sets max_time_s = {tier.max_time_s}; it is seconds, or 0 for the run's own")
+        if tier.window and (tier.runner != "omp" or tier.window < 0):
+            raise CoderError(f"tier {name!r} sets window = {tier.window}; only an omp tier has one, in tokens")
         tiers[name] = tier
     roles = data.get("roles") or {}
     catalogue = Catalogue(
@@ -1691,7 +1720,7 @@ def run_tier(
         started = time.monotonic()
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
-            thinking=tier.thinking, edit=tier.edit, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
+            thinking=tier.thinking, edit=tier.edit, window=tier.window, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(

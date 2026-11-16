@@ -120,6 +120,21 @@ edit = "replace"
 # the owner's own calls (2026-11-13: done, 27 passed, as the limit ran out).
 max_time_s = 1800
 
+# The Tiiny's chat model and only it, at its own window: `any-local` must declare the laptop
+# model's 32768 because that one answers the same name when the box is off, and omp compacts
+# by what it is told. The Tiiny reports 131072 for Qwen3.6 and took a 59,877-token prompt
+# (2026-11-09). `box/<name>/<model>` goes to that box alone (hai-context boxes.py): unplugged,
+# the run fails instead of overflowing the laptop. Bench-only until a bench shows it beats
+# `any-local`; a box with another model box or model edits `model` and `window` here.
+[tiers.tiiny]
+runner = "omp"
+model = "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
+window = 131072
+use_for = "the same as any-local, on the Tiiny's Qwen3.6 alone with its whole 131k-token window"
+edit = "replace"
+max_time_s = 1800
+bench_only = true
+
 # Whichever model a friend lends right now through his sharing door (hai-context resolves
 # `any-shared` to the first remote in remotes.json with a model). Bench-only: never offered to
 # a planner or a picker, so the owner's code reaches a friend's computer only in a bench plan

@@ -665,7 +665,8 @@ def test_every_tier_model_is_one_the_shipped_omp_profile_can_reach() -> None:
         if tier.runner != "omp":
             continue
         _provider, _, model_id = tier.model.partition("/")
-        assert model_id in served, f"{tier.name} names {model_id}, not in the template"
+        # A tier with its own window is listed by `sandbox_profile`, and must not be twice.
+        assert (model_id in served) != bool(tier.window), f"{tier.name} names {model_id}: in the template or a window, one"
 
 
 def test_a_role_on_a_missing_tier_fails_at_load_not_mid_run(tmp_path: Path) -> None:
@@ -704,6 +705,28 @@ def test_an_omp_tier_carries_its_edit_mode_into_the_runs_omp_settings(tmp_path: 
     plain = coder.sandbox_profile(tmp_path / "plain")
     assert "edit:" not in (plain / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
     assert coder.load_catalogue().tiers["any-local"].edit == "replace"
+
+
+def test_an_omp_tier_window_lists_its_model_at_that_window_in_the_runs_catalogue(tmp_path: Path) -> None:
+    # `any-local` declares the laptop model's 32768, so omp compacted the Tiiny's 131072-token
+    # Qwen3.6 at a quarter of its window; a tier naming the box's model carries its own.
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/box/b/Q/m"\nuse_for = "x"\nwindow = 131072\n')
+    tier = coder.load_catalogue(path).tiers["q"]
+    assert tier.window == 131072
+    text = (coder.sandbox_profile(tmp_path / "home", model=tier.model, window=tier.window)
+            / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
+    entry = text.split("      - id: box/b/Q/m\n", 1)[1].split("      - id:", 1)[0]
+    assert "        contextWindow: 131072\n" in entry
+    assert "box/b/Q/m" not in (coder.sandbox_profile(tmp_path / "plain", model=tier.model)
+                               / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
+    with pytest.raises(coder.CoderError, match="already lists any-local"):
+        coder.sandbox_profile(tmp_path / "twice", model="hai/any-local", window=131072)
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "ctx"\nmodel = "any-local"\nuse_for = "x"\nwindow = 9\n')
+    with pytest.raises(coder.CoderError, match="only an omp tier"):
+        coder.load_catalogue(path)
+    shipped = coder.load_catalogue().tiers["tiiny"]
+    assert (shipped.window, shipped.bench_only) == (131072, True)
 
 
 def test_a_scheduled_omp_run_asks_hai_context_to_wait_as_background(tmp_path: Path, monkeypatch) -> None:
