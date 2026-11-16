@@ -2539,6 +2539,10 @@ def orchestrate(
             # and asking again only waits out the same failure.
             result.reason = f"the planner run failed: {' '.join(step.text.split())[-300:] or f'exit {step.exit_code}'}"
             return result
+        if planner_limits and not notes:
+            # A plan from no reading names files from a guess (Qwen3-Coder-Next, 3 of 8, 2026-11-15).
+            rejected = "it was written without reading a file of the repository; read the files the goal names first"
+            continue
         try:
             result.tasks = parse_plan(step.text, catalogue, offered)
             break

@@ -2042,6 +2042,32 @@ def test_an_omp_planner_that_read_nothing_still_ends_the_lane_at_once(tmp_path: 
     assert not result.tasks and result.reason.startswith("the planner run failed: ")
 
 
+def test_an_omp_plan_written_without_reading_a_file_is_sent_back_then_refused(tmp_path: Path, monkeypatch) -> None:
+    # Qwen3-Coder-Next wrote 3 of its 8 night plans on its first call, without opening a file,
+    # naming files that do not exist (`src/password_guard.py`, 2026-11-15 on the Tiiny).
+    plan = {"tasks": [{"title": "blind", "tier": "haiku", "instruction": "edit src/password_guard.py"}]}
+    claude = fake_claude(plan, act=lambda model, prompt, cwd: "done")
+    planned: list[list[str]] = []
+
+    def runner(argv, **kwargs):
+        if "--session-dir" not in argv:
+            return claude(argv, **kwargs)
+        planned.append(list(argv))
+        session_dir = host_side(argv, argv[argv.index("--session-dir") + 1])
+        session_dir.mkdir(parents=True, exist_ok=True)
+        rows = [{"type": "session", "version": 3, "id": "p1"},
+                {"type": "message", "message": {"role": "assistant", "content": [
+                    {"type": "text", "text": json.dumps(plan)}]}}]
+        (session_dir / f"plan-{len(planned)}.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/any-local", "x")}
+    lane = dataclasses.replace(catalogue(), tiers=tiers, planner="omp-x")
+    result = coder.orchestrate("g", cwd=repo(tmp_path), session_dir=tmp_path / "s", catalogue=lane, runner=runner)
+    assert len(planned) == 2
+    assert not result.tasks and "without reading a file" in result.reason
+
+
 def test_a_plan_the_writer_cannot_reach_its_model_for_ends_the_lane_with_why(tmp_path: Path, monkeypatch) -> None:
     def unreachable(plan):
         raise RuntimeError("502 no local model answers")
