@@ -283,6 +283,48 @@ def test_an_announced_question_marks_its_session_until_the_sweep(
         engine.server.shutdown()
 
 
+class Surface:
+    """hai-surface's socket, enough of it: a snapshot on connect, then every frame kept."""
+
+    def __init__(self) -> None:
+        from websockets.sync.server import serve
+
+        self.frames: list[dict] = []
+
+        def handler(ws) -> None:
+            ws.send(json.dumps({"type": "STATE_SNAPSHOT"}))
+            for raw in ws:
+                self.frames.append(json.loads(raw))
+
+        self.server = serve(handler, "127.0.0.1", 0)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"ws://127.0.0.1:{self.server.socket.getsockname()[1]}"
+
+    def kinds(self) -> list[tuple[str, str]]:
+        time.sleep(0.2)  # the hook has exited; the server thread may still be reading
+        return [(f["type"], f.get("ref", "")) for f in self.frames]
+
+
+def test_an_answered_question_marks_its_notice_read(token_file: Path, tmp_path: Path) -> None:
+    """The question's Activity row dims once the terminal answered it, and only once."""
+    surface, engine = Surface(), Engine([{"status": "pending"}])
+    try:
+        prompt = {"hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion",
+                  "session_id": "s1", "tool_use_id": "toolu_q",
+                  "tool_input": {"questions": [{"question": "Which?"}]}}
+        finish(start(engine.url, token_file, prompt=prompt,
+                     tmux={"HAI_SURFACE_URL": surface.url}))
+        assert surface.kinds() == [("notify", "question-s1")]
+        answered = {"hook_event_name": "PostToolUse", "session_id": "s1", "tool_use_id": "toolu_q"}
+        sweep(engine.url, token_file, tmp_path / "state", answered, surface.url)
+        sweep(engine.url, token_file, tmp_path / "state",
+              {"hook_event_name": "Stop", "session_id": "s1"}, surface.url)
+        assert surface.kinds() == [("notify", "question-s1"), ("notify.done", "question-s1")]
+    finally:
+        engine.server.shutdown()
+        surface.server.shutdown()
+
+
 def test_an_answer_in_the_terminal_withdraws_the_card(token_file: Path) -> None:
     engine = Engine([{"status": "pending"}])
     try:
@@ -301,14 +343,15 @@ def test_an_answer_in_the_terminal_withdraws_the_card(token_file: Path) -> None:
 PARKED = {**PROMPT, "session_id": "s1", "tool_use_id": "toolu_01"}
 
 
-def sweep(url: str, token_file: Path, state: Path, event: dict) -> Engine | None:
-    """`--sweep` as a hook runs it, against the same stub engine."""
+def sweep(url: str, token_file: Path, state: Path, event: dict,
+          surface: str = "ws://127.0.0.1:9") -> Engine | None:
+    """`--sweep` as a hook runs it, against the same stub engine; never the live surface."""
     proc = subprocess.Popen(
         [sys.executable, str(HOOK), "--sweep"], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         env={"HAI_POLICY_URL": url, "HAI_CLAUDE_TOKEN_FILE": str(token_file),
              "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin",
-             "XDG_RUNTIME_DIR": str(token_file.parent)},
+             "XDG_RUNTIME_DIR": str(token_file.parent), "HAI_SURFACE_URL": surface},
     )
     proc.stdin.write(json.dumps(event))
     proc.stdin.close()

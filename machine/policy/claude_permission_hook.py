@@ -21,7 +21,9 @@ plan read end to end, and Approve/Deny can carry none of that. Those park no
 row: the hook sends one desktop notification naming the question and pointing
 at the terminal, and leaves the dialog to him. It marks the session under
 `ANNOUNCED_DIR` so the desktop's Notification hook drops Claude Code's generic
-"Claude needs your permission" popup for the same dialog; the sweep clears it.
+"Claude needs your permission" popup for the same dialog. The sweep clears the
+mark and, through the notice's `ref` (`question_ref`), marks its Activity row read:
+the question was answered.
 
 It only relays. Claude Code's own rules decided the call needs asking, so the
 engine never classifies it (`POST /v1/approvals`, not `/v1/policy/decide`).
@@ -133,6 +135,11 @@ def decision(behavior: str, **fields: str) -> None:
     }))
 
 
+def question_ref(session: str) -> str:
+    """The surface's name for a session's question notice, which the sweep marks read."""
+    return f"question-{session}" if session else ""
+
+
 def point_at_terminal(event: dict) -> None:
     """Tell him a question is waiting in the terminal; never answer it."""
     tool_input = event.get("tool_input")
@@ -146,11 +153,12 @@ def point_at_terminal(event: dict) -> None:
         if len(questions) > 1:
             said += f" (+{len(questions) - 1} more)"
     body = f"{said}\n\nAnswer it in the claude terminal." if said else "Answer it in the claude terminal."
+    session = _safe(event.get("session_id"))
     try:
-        notify.send(summary, body, "critical", app_name="Claude Code", token_files=(TOKEN_FILE,))
+        notify.send(summary, body, "critical", app_name="Claude Code", token_files=(TOKEN_FILE,),
+                    ref=question_ref(session))
     except (OSError, subprocess.SubprocessError):
         return  # no notifier on this box: the dialog is still on screen
-    session = _safe(event.get("session_id"))
     try:
         if session:
             ANNOUNCED_DIR.mkdir(parents=True, exist_ok=True)
@@ -217,9 +225,14 @@ def sweep() -> int:
     if not session:
         return 0
     try:
-        (ANNOUNCED_DIR / session).unlink(missing_ok=True)  # the question is answered
+        (ANNOUNCED_DIR / session).unlink()  # the question is answered: its row reads as read
     except OSError:
-        pass
+        pass  # none: nothing was announced, or it is already marked read
+    else:
+        try:
+            notify.done(question_ref(session), token_files=(TOKEN_FILE,))
+        except Exception:  # noqa: BLE001 - no token, no surface, no websockets: the row stays unread
+            pass
     folder = STATE_DIR / session
     ends_turn = str(event.get("hook_event_name") or "").startswith("Stop")
     one = _safe(event.get("tool_use_id"))

@@ -82,23 +82,32 @@ def surface_socket(*, token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SU
 def to_surface(
     title: str, body: str, urgency: str = "normal", *, app_name: str = APP_NAME,
     token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL, quiet: bool = False,
-    key: str = "",
+    key: str = "", ref: str = "",
 ) -> None:
     """One ``notify`` message on hai-surface's socket. Raises when there is no
     token or no surface to take it, which `send` answers with the fallback.
     ``key`` is `notice`'s: it names the job to the Claude the cockpit opens on
-    a double-click of a notice that leads nowhere else."""
+    a double-click of a notice that leads nowhere else. ``ref`` is the sender's
+    own name for it, which `done` later marks read."""
     with surface_socket(token_files=token_files, url=url) as ws:
         ws.send(json.dumps({
             "type": "notify", "summary": title, "body": body,
             "urgency": URGENCY.get(urgency, 1), "app_name": app_name, "quiet": quiet,
-            **({"key": key} if key else {}),
+            **({"key": key} if key else {}), **({"ref": ref} if ref else {}),
         }))
+
+
+def done(ref: str, *, token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL) -> None:
+    """The notice this principal sent with ``ref`` is handled: its Activity row
+    dims as if clicked. Raises like `to_surface`; there is no desktop fallback,
+    since a ``notify-send`` popup cannot be taken back."""
+    with surface_socket(token_files=token_files, url=url) as ws:
+        ws.send(json.dumps({"type": "notify.done", "ref": ref}))
 
 
 def send(
     title: str, body: str, urgency: str = "normal", *, app_name: str = APP_NAME,
-    token_files: tuple[Path, ...] = TOKEN_FILES, quiet: bool = False, key: str = "",
+    token_files: tuple[Path, ...] = TOKEN_FILES, quiet: bool = False, key: str = "", ref: str = "",
 ) -> None:
     """One notice on the avatar, through the surface's socket; the desktop's
     ``notify-send`` only when the surface cannot be reached, so a notice is
@@ -110,7 +119,7 @@ def send(
     surface down it is dropped rather than popped on the desktop."""
     try:
         to_surface(title, body, urgency, app_name=app_name, token_files=token_files, quiet=quiet,
-                   key=key)
+                   key=key, ref=ref)
         return
     except Exception:  # noqa: BLE001 - no token, no surface, no websockets: fall back
         if quiet:
