@@ -300,6 +300,7 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-senses-dbus-notify.service",
     "hai-scheduler.timer",
     "hai-tiiny-login.timer",
+    "hai-night-light.service",
     "hai-window.service",
     "hai-cockpit.service",
     "hai-senses.service",

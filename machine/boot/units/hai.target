@@ -3,7 +3,7 @@ Description=HAI OS — the whole local composition
 # One target = one thing to start/stop/enable (Simplicity is judged at the
 # owner's surface, RULES.md). Voice and the MCP servers are deliberately not
 # here — neither has a long-running daemon to want (see machine/boot/README.md).
-Wants=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service hai-surface.service hai-cockpit.service hai-window.service hai-senses.service hai-senses-activitywatch.service hai-senses-watchdog.service hai-senses-machine.service hai-senses-dbus-notify.service hai-aw-sync.service hai-scheduler.timer hai-tiiny-login.timer
+Wants=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service hai-surface.service hai-cockpit.service hai-window.service hai-senses.service hai-senses-activitywatch.service hai-senses-watchdog.service hai-senses-machine.service hai-senses-dbus-notify.service hai-aw-sync.service hai-scheduler.timer hai-tiiny-login.timer hai-night-light.service
 After=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service hai-surface.service hai-cockpit.service hai-window.service hai-senses.service
 
 [Install]
