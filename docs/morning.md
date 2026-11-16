@@ -43,7 +43,7 @@ The mail panel lists the messages in up to three groups. **Important** comes fir
 
 1. a person writing to you, alone or with up to three people;
 2. a thread sent to more people than that;
-3. mailing lists, newsletters, promotions and automatic mail, recognised by the headers they carry (an unsubscribe link, a list name, a "no-reply" sender).
+3. mailing lists, newsletters, promotions and automatic mail, recognised by the headers they carry (an unsubscribe link, a list name, a "no-reply" sender, or the trace a sending service leaves: a `Feedback-ID`, a bounce address or a SendGrid, Amazon SES, Mailgun or Mailchimp domain in `Return-Path` or `Message-ID`, which is how a platform's receipts and registration mails are told from a person's). The `morning-brief` job takes 3 points off such mail, so it reaches Important only when the model rated it 10.
 
 A message is urgent when its sender marked it high priority, or when its subject asks for haste: "urgent", "deadline", "overdue", "action required", "security alert", "due today", or in French "rappel", "échéance", "dernier avis". An urgent message moves up one step, so an urgent mail from a person comes first, and an urgent thread sits with the mail written to you.
 
