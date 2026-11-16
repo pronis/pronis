@@ -1,0 +1,31 @@
+# The best way to code on a local model: the night of 2026-11-16
+
+The owner, 2026-11-16 22:20-23:00: "run more tests on the tiiny with previous commits that were done with claude to really get to the bottom of why the new context limit does not help it more than it should and find a way to really make the system actually freaking work for coding"; "come back to me tomorrow with a full report of what the best way to run code on a local model is, spare no efforts on this, and write out the results in obsidian alongside the thing from download which you should put in the hai os folder"; "also do some tests to see how to make it able to find bugs (and maybe fix them) within hai os itself from indications"; "make sure it can all work from the coder or omp-hai for new users basically, or called from the cockpit".
+
+His material: `~/Downloads/I saw there was a harness that helped opus 4.8 rea.md` (an AI research chat on local-model harnesses). Its claims were checked against primary sources in `docs/research/2026-11-16-local-coding-harnesses.md` (uncommitted when written; commit it with this plan's first result).
+
+## What is known before the night
+
+- 131k vs 32k (`docs/plans/2026-11-12-tiiny-first.md`, window1): 11 of 16 at 131k over two runs against 7 of 8 at 32k from one; every pass faster. Of Qwen3.6's 7 failures over the night and window1, 3 were ruff findings the agent never saw (its test helper `background/run_tests.py` runs pytest only, while the grade includes the repo's ruff), 2 were partial fixes, 2 were the lane judge rejecting.
+- Thinking was off: omp sends `enable_thinking` at the body's top level, llama.cpp reads only `chat_template_kwargs`, and hai-context's `BoxLane.wire` adds `enable_thinking: false`. 252 of 252 Tiiny coding calls on 2026-11-16 returned no reasoning. No sampling was sent (server defaults), and replies were capped at 4096 tokens.
+- hai-os 5c1cf7c: a tier's `[omp_model]` table lands in its model entry (`maxTokens`, `compat.thinkingFormat`, `compat.extraBody`); bench-only tier `tiiny-think` = `tiiny` + thinking on (qwen-chat-template), temperature 0.6, top_p 0.95, top_k 20, maxTokens 16384. Seen on the wire: a direct thinking-on call returned 4121 chars of reasoning, 1597 tokens, 67 s for a one-line question.
+- Research verdicts: the 1360-run harness benchmark is real (Pi 123/160, Qwen Code 120/160; Qwen3.6-35B-A3B + Qwen Code 15/16, run with thinking OFF at 131k); Pi > OMP 20/30 vs 17/30 was on a cloud DeepSeek, weak for us; little-coder's numbers are self-reported; Villani has no headless mode (skip). Qwen's coding-in-thinking sampling: temperature 0.6, top_p 0.95, top_k 20, presence_penalty 0.
+
+## Task set
+
+`~/.local/state/hai/tiiny-bench/agentic/claude1/`: `taskset-claude.json` holds the 179 commits co-authored by Claude in hai-hands, hai-voice and hai-context (path-free sidecars) that changed a test file; `taskset-candidates.json` is 17 of them (8-80 diff lines, at most 4 files, not the 4 used before), graded start/golden by `checks.toml` into `checks.jsonl` (unit `claude1-checks`).
+
+## Chunks
+
+1. **Run A, thinking.** `claude1/runA.toml`: `agent = "tiiny"` vs `agent = "tiiny-think"` over the gradeable candidates (`max_tasks = 10`), `repeats = 1`, results into the same `checks.jsonl` so the checks are reused. Launched by `claude1/after_checks.sh` as unit `tiiny-claude1-a`. Done when `report.md` exists; read each failure for its environment first (void vs model).
+2. **Lint in the agent's loop.** `background/run_tests.py` also runs the repo's ruff on the files changed against HEAD and prints its findings, failing the run when there are any. Test first (fails before). Then the agent sees what the grade sees.
+3. **Run B, harness.** A bench variant kind for an external harness (Qwen Code `@qwen-code/qwen-code`, Pi `@earendil-works/pi-coding-agent`), run in the lane's bwrap sandbox with only hai-context's port bridged, telemetry and update checks off, config written per run into a throwaway HOME. Same tasks as run A, the better thinking setting. Install into an isolated npm prefix, after checking each package's publisher and version (research file).
+4. **Run C, bug finding from indications.** Tasks from `fix` commits whose prompt is only the symptom (what the owner would report), never the fix: written per task by reading the commit's message and test, kept to what a user sees. Two modes: diagnose read-only (graded by whether the named file and function match the golden diff) and fix (graded fail-to-pass as usual). Best config from A/B.
+5. **Ship the winner to every path.** Whatever wins becomes what `any-local` (the lane's coder, Talk tabs through omp-hai, the cockpit's `code` tool) uses on a box with a model box: the `hai-surface/omp-hai-models.yml` template and `background/tiers.toml`, installed by `install.sh` for a new user, with a test. Not bench-only.
+6. **Report.** In the private vault's HAI OS folder (find it in `Vault Map.md`), beside a copy of the downloaded research chat: what was tested, the numbers per variant with how many runs, what is noise, what to run, and what is still unknown. Written for a reader arriving cold.
+
+## Constraints
+
+- The Tiiny is used only while the owner and peers are not using it; bench calls go as background; every model that ran is running again after (`tiiny_bench.put_back`).
+- hai-context and the gateway are never restarted by hand while a `tiiny-*` unit runs.
+- Commit with pathspecs; peers are active.
