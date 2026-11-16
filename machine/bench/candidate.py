@@ -466,6 +466,9 @@ class AgentCandidate:
         coder = _coder()
         catalogue = coder.load_catalogue()
         kwargs = {} if self.max_time_s is None else {"max_time_s": self.max_time_s}
+        # The lane installs the repo's locked dependencies before its agents run; without
+        # the same `.venv` the control cannot import the code it tests (2026-11-16 night).
+        coder.prepare_repo(repo_copy)
         before = self.spent()
         step = coder.run_tier(
             catalogue.tier(self.tier), prompt, cwd=repo_copy, session_dir=repo_copy.parent / "agent-sessions",

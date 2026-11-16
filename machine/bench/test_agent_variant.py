@@ -64,6 +64,18 @@ def test_an_agent_cell_hands_the_prompt_to_that_tier_alone(tmp_path, monkeypatch
     assert (result.cost_usd, result.turns, result.stdout) == (0.25, 1, "the agent's last words")
 
 
+def test_an_agent_cell_gets_the_lanes_installed_dependencies_before_it_runs(tmp_path, monkeypatch):
+    order: list = []
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd, **k: order.append(("prepare", cwd)) or "installed")
+    monkeypatch.setattr(coder, "run_tier", lambda tier, prompt, **k: order.append(("run", prompt))
+                        or coder.StepResult(prompt, True, "s", None, "", 0, cost_usd=0.0))
+    repo = tmp_path / "cell" / "repo"
+    repo.mkdir(parents=True)
+    AgentCandidate("any-local", spent=lambda: 0.0).run(repo, "the goal")
+    # The environment matches the lane's; the prompt stays the bare turn.
+    assert order == [("prepare", repo), ("run", "the goal")]
+
+
 def test_with_no_ledger_answer_an_agent_cell_counts_the_agents_estimate(tmp_path, monkeypatch):
     monkeypatch.setattr(
         coder, "run_tier", lambda *a, **k: coder.StepResult("p", False, "s", None, "", 1, cost_usd=0.4)
