@@ -60,7 +60,28 @@ fi
 # owner page that does not write long-term memory (only `surface` does).
 TOKEN_FILE="${HAI_OPENJARVIS_TOKEN_FILE:-$HOME/.config/hai/tokens/cockpit}"
 OPEN="$URL/"
-[ -r "$TOKEN_FILE" ] && OPEN="$URL/?token=$(cat "$TOKEN_FILE")"
+if [ -r "$TOKEN_FILE" ]; then
+  TOKEN="$(cat "$TOKEN_FILE")"
+  case "$TOKEN$URL" in *[\"\'\<\>\\]*) echo "token or URL holds a quote or bracket — not writing it into a page"; exit 1 ;; esac
+  # A command line is readable by every local process and lands in crash reports
+  # (a Brave crash report carried this token, 2026-11-13), so the browser gets a
+  # user-only page that hands the URL over; printf is a shell builtin, so the token
+  # never reaches an argv. A snap or flatpak browser cannot read the runtime dir,
+  # so it alone still gets the token in its URL.
+  HANDLER="$(xdg-mime query default text/html 2>/dev/null || true)"
+  CONFINED=0
+  for d in "${XDG_DATA_HOME:-$HOME/.local/share}" $(printf '%s' "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" | tr : ' '); do
+    [ -n "$HANDLER" ] && [ -f "$d/applications/$HANDLER" ] || continue
+    grep -qE '^Exec=.*(/snap/|snap run|flatpak)' "$d/applications/$HANDLER" && CONFINED=1
+    break
+  done
+  if [ "$CONFINED" = 0 ] && [ -d "${XDG_RUNTIME_DIR:-}" ]; then
+    OPEN="$XDG_RUNTIME_DIR/hai/openjarvis-open.html"
+    (umask 077 && mkdir -p "$XDG_RUNTIME_DIR/hai" && printf '<!doctype html><script>location.replace("%s/?token=%s")</script>\n' "$URL" "$TOKEN" >"$OPEN")
+  else
+    OPEN="$URL/?token=$TOKEN"
+  fi
+fi
 echo "opening $URL"
 # The browser's own chatter stays out of the journal, and a browser it starts
 # never holds the log open after this script ends.

@@ -90,10 +90,12 @@ Three ways in. Two of them start with the target; one cannot start here at all.
 
 `hai-cockpit.service` is stdlib `http.server` (`machine/boot/cockpit_server.py`) over `hai-surface/cockpit/` — the page has no build step and no dependency, so a directory and a port is the whole requirement. `18704` continues the HAI range and is deliberately not a port OpenJarvis's engine registry probes (`RULES.md`); the surface README's older `python3 -m http.server 8080` instruction would put the page on `mlx`'s probe port, which is the exact mistake that once routed inference around `hai-context`.
 
-**The page needs the token once.** A browser cannot set a header on a WebSocket, so the cockpit sends the shared token as the socket's first frame and reads it from `localStorage`. To seed it, open the page once as
+**The page needs the token once.** A browser cannot set a header on a WebSocket, so the cockpit sends the shared token as the socket's first frame and reads it from `localStorage`. To seed it, open the page once through a user-only file, so the token never sits on a command line (every local process can read one, and crash reports copy it):
 
 ```sh
-xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/tokens/cockpit)"
+f="$XDG_RUNTIME_DIR/hai-cockpit-seed.html"
+(umask 077; printf '<script>location.replace("http://127.0.0.1:18704/?token=%s")</script>' "$(cat ~/.config/hai/tokens/cockpit)" > "$f")
+xdg-open "$f"
 ```
 
 `app.js` stores it and strips `token=` from the URL, so a reload and a bookmark carry no secret. Without it the socket closes 1008 and the page shows `unauthorized — bad or missing token`. `?gw=` overrides the gateway (`ws://127.0.0.1:18700`) and `?doctor=` the doctor report.
