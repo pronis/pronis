@@ -147,6 +147,57 @@ def test_the_surface_is_sent_the_notice_key(monkeypatch, tmp_path):
     assert sent[0]["key"] == "bridges-update:signal:v2:held" and "key" not in sent[1]
 
 
+def test_a_notice_returns_without_reading_the_feed_the_surface_replays(tmp_path, monkeypatch):
+    """The surface follows its snapshot with the Activity feed, which a sender never reads:
+    closing must not wait out the close timeout (10 s on every hook call, 2026-11-16)."""
+    import contextlib
+    import threading
+    import time
+
+    import websockets.sync.client
+    from websockets.exceptions import ConnectionClosed
+    from websockets.sync.server import serve
+
+    got = []
+
+    def handler(ws):
+        def feed():  # written while frames are read, as the async surface does
+            with contextlib.suppress(ConnectionClosed):
+                for _ in range(60):
+                    ws.send(json.dumps({"type": "CUSTOM", "name": "notification", "value": {}}))
+
+        ws.send("{}")
+        threading.Thread(target=feed, daemon=True).start()
+        with contextlib.suppress(ConnectionClosed):
+            for raw in ws:
+                got.append(json.loads(raw))
+
+    real = websockets.sync.client.connect
+
+    def connect(*a, **k):
+        # The live feed is queued before a sender acts; here the sender waits for it.
+        conn = real(*a, **k)
+        first = conn.recv
+        conn.recv = lambda timeout=None: (first(timeout=timeout), time.sleep(0.3))[0]
+        return conn
+
+    monkeypatch.setattr(websockets.sync.client, "connect", connect)
+    token = tmp_path / "token"
+    token.write_text("t")
+    with serve(handler, "127.0.0.1", 0) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"ws://127.0.0.1:{server.socket.getsockname()[1]}"
+        started = time.monotonic()
+        notify.to_surface("title", "body", token_files=(token,), url=url, ref="r1")
+        notify.done("r1", token_files=(token,), url=url)
+        took = time.monotonic() - started
+        while len(got) < 2 and time.monotonic() - started < 25:  # handler threads finish after
+            time.sleep(0.02)
+        server.shutdown()
+    assert [(f["type"], f["ref"]) for f in got] == [("notify", "r1"), ("notify.done", "r1")]
+    assert took < 3, f"two sends took {took:.1f} s"
+
+
 def test_a_quiet_notice_is_dropped_when_the_surface_is_down(monkeypatch):
     """Quiet means an Activity row or nothing: never a desktop popup instead."""
     def down(*a, **k):
