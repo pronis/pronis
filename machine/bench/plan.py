@@ -38,6 +38,7 @@ import os
 import subprocess
 import sys
 import tomllib
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Sequence
@@ -399,7 +400,10 @@ def run_plan(
             if on_error is not None:
                 on_error(task, variant, repeat, exc)
             else:
+                # The whole trace: a bare message ("'str' object has no attribute 'get'",
+                # 2026-11-16) left a void cell's cause unreadable.
                 print(f"cell failed: {task.turn_id} {variant.name} #{repeat}: {exc}", file=sys.stderr)
+                traceback.print_exc(file=sys.stderr)
             return None
 
     def golden(task: Task) -> Candidate:
