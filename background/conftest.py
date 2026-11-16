@@ -41,6 +41,11 @@ def runs_elsewhere(tmp_path, monkeypatch):
     monkeypatch.setattr(coder, "HAI_MEMORY", tmp_path / "no-hai-memory")
     monkeypatch.setattr(coder, "HAI_RESEARCH", tmp_path / "no-hai-research")
     monkeypatch.setattr(coder, "PAGES", tmp_path / "pages")
+
+    def no_hai_context(path, *args, **kwargs):
+        raise RuntimeError(f"the suite reaches no live hai-context ({path})")
+
+    monkeypatch.setattr(coder, "context_call", no_hai_context)
     # The prospecting jobs write into the owner's vault and their own store.
     monkeypatch.setenv("HAI_VAULT", str(tmp_path / "vault"))
     monkeypatch.setenv("HAI_PROSPECT_STATE", str(tmp_path / "prospect"))

@@ -17,7 +17,7 @@ def _run(tmp_path, monkeypatch, *, edits: bool, text: str, ok: bool = True, runn
         return SimpleNamespace(text=text, ok=ok)
 
     monkeypatch.setattr(coder, "load_catalogue", lambda: SimpleNamespace(
-        tier=lambda name: SimpleNamespace(name=name, runner=runner), monitor=None))
+        tier=lambda name: SimpleNamespace(name=name, runner=runner, model="local"), monitor=None))
     monkeypatch.setattr(coder, "run_tier", fake_run_tier)
     monkeypatch.setattr(prompt_job, "ANSWERS", tmp_path / "answers")
     monkeypatch.setattr(prompt_job, "SESSIONS", tmp_path / "sessions")

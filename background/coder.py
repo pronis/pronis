@@ -101,7 +101,7 @@ sys.path.insert(0, str(ENGINEERING.parent))
 from compose import ComposeError, select  # noqa: E402
 from bridge import port_bridge  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
-from dream_ports import PRIORITY_HEADER, RUNNER_JOB_ENV, ask_model  # noqa: E402
+from dream_ports import PRIORITY_HEADER, RUNNER_JOB_ENV, ask_model, context_call  # noqa: E402
 import track_record  # noqa: E402
 import tier_selection  # noqa: E402
 from run_monitor import (  # noqa: E402
@@ -1410,6 +1410,9 @@ CTX_FILE_MAX_CHARS = 24_000
 #: 32k-token window and the protocol asks for whole files back, so the answer needs
 #: at least as much room as the question.
 CTX_TOTAL_MAX_CHARS = 48_000
+#: The window both figures above were sized for. A model that holds more (the Tiiny's
+#: Qwen3.6, 131072) is shown that many times more, half of it kept for the answer as here.
+CTX_BASE_WINDOW = 32_768
 #: The sentinels the answer is parsed on. Deliberately not a Markdown fence: a fence
 #: is what the model is most likely to write *inside* a file it is editing.
 CTX_OPEN = "<<<FILE "
@@ -1467,22 +1470,36 @@ def ctx_paths(instruction: str, cwd: Path) -> list[Path]:
     return found
 
 
-def ctx_context(paths: Sequence[Path], cwd: Path) -> str:
+def ctx_scale(model: str, *, call: Callable[..., dict] | None = None) -> float:
+    """How many times `CTX_BASE_WINDOW` the model `model` reaches holds, as hai-context says
+    (`/v1/window`, which never wakes llama-server); never below 1, so a window hai-context
+    only guesses (this card's configured fallback) or cannot say keeps the sizes above."""
+    call = call or context_call  # read off the module per call, so the suite's stub holds
+    try:
+        size = int(call(f"/v1/window?model={urllib.parse.quote(model)}")["window"])
+    except (RuntimeError, OSError, KeyError, TypeError, ValueError):
+        return 1.0
+    return max(size / CTX_BASE_WINDOW, 1.0)
+
+
+def ctx_context(paths: Sequence[Path], cwd: Path, *, scale: float = 1.0) -> str:
     """The files, whole, in one block — or their names alone when they are too big.
 
     A file that is only named is still named, so the model can refuse for a reason
-    the judge can read rather than inventing the half it was not shown."""
+    the judge can read rather than inventing the half it was not shown. `scale` is
+    `ctx_scale` of the model that will read them."""
     if not paths:
         return "(none — the task named no file that exists in this repository)"
     out: list[str] = []
-    budget = CTX_TOTAL_MAX_CHARS
+    budget = int(CTX_TOTAL_MAX_CHARS * scale)
+    file_max = int(CTX_FILE_MAX_CHARS * scale)
     for rel in paths:
         try:
             text = (cwd / rel).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as err:
             out.append(f"{CTX_OPEN}{rel}\n(cannot be read: {err})\n{CTX_END}")
             continue
-        if len(text) > CTX_FILE_MAX_CHARS or len(text) > budget:
+        if len(text) > file_max or len(text) > budget:
             out.append(f"({rel} is {len(text)} characters, too long to show you in full)")
             continue
         budget -= len(text)
@@ -1572,10 +1589,12 @@ def run_ctx(
     """
     session_dir.mkdir(parents=True, exist_ok=True)
     log = session_dir / f"{time.strftime('%Y%m%dT%H%M%S')}-{tier.name}-{uuid.uuid4().hex[:8]}.jsonl"
+    scale = 1.0 if read_only else ctx_scale(tier.model)
     ask = ask or ask_model
     shown = [] if read_only else ctx_paths(prompt, cwd)
     framed = prompt if read_only else "\n\n".join(
-        (prompt, CTX_PROTOCOL.format(open=CTX_OPEN, end=CTX_END, files=ctx_context(shown, cwd)))
+        (prompt, CTX_PROTOCOL.format(open=CTX_OPEN, end=CTX_END,
+                                     files=ctx_context(shown, cwd, scale=scale)))
     )
     started = time.monotonic()
     try:

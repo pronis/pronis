@@ -1426,6 +1426,39 @@ def test_a_file_too_long_to_show_is_named_and_never_shown_in_part(tmp_path: Path
     assert "too long to show" in block and "x = 1" not in block
 
 
+def test_a_ctx_run_on_a_larger_window_shows_a_file_the_32k_sizes_only_name(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The ladder's bottom rung answers on the Tiiny's 131072-token Qwen3.6 when one runs, so
+    a file past the sizes set for the laptop's 32768-token model is still shown whole there."""
+    asked: list[str] = []
+
+    def window(path, *args, **kwargs):
+        asked.append(path)
+        return {"window": 131072}
+
+    monkeypatch.setattr(coder, "context_call", window)
+    (tmp_path / "big.py").write_text("x = 1\n" * (coder.CTX_FILE_MAX_CHARS // 6 + 100))
+    seen: dict = {}
+
+    def ask(prompt, **kwargs):
+        seen["prompt"] = prompt
+        return answer(("big.py", "x = 2"))
+
+    coder.run_ctx(CTX, "edit big.py", session_dir=tmp_path / "s", cwd=tmp_path, ask=ask)
+    assert asked == [f"/v1/window?model={CTX.model}"]
+    assert "too long to show" not in seen["prompt"] and "x = 1" in seen["prompt"]
+
+
+def test_a_window_hai_context_cannot_give_or_only_guesses_small_keeps_the_32k_sizes() -> None:
+    def refused(path, *args, **kwargs):
+        raise RuntimeError("answered 404")
+
+    assert coder.ctx_scale("any-local", call=refused) == 1.0
+    assert coder.ctx_scale("any-local", call=lambda p: {"window": 8192}) == 1.0
+    assert coder.ctx_scale("any-local", call=lambda p: {"window": 131072}) == 4.0
+
+
 def test_an_unclosed_block_is_dropped_rather_than_written_half(tmp_path: Path) -> None:
     files, said = coder.parse_answer(f"here\n{coder.CTX_OPEN}a.py\nline one\nline two\n")
     assert files == {} and said == "here"

@@ -61,7 +61,7 @@ def main() -> int:
             # One completion with no tools, and a read-only ctx run shows no file of its own:
             # the files the prompt names are all it can read, so they go in whole.
             framed += "\n\nThe files the task names, from that folder:\n\n" + coder.ctx_context(
-                coder.ctx_paths(prompt, workdir), workdir)
+                coder.ctx_paths(prompt, workdir), workdir, scale=coder.ctx_scale(tier.model))
         step = coder.run_tier(tier, framed, cwd=workdir,
                               session_dir=SESSIONS / job, read_only=not edits,
                               monitor=catalogue.monitor)
