@@ -47,7 +47,8 @@ baseline = "bare"
         ('lane = { coder = "no-such-tier" }', "no-such-tier"),
         ('lane = { planner = "no-such-tier" }', "no-such-tier"),
         ('lane = { coder = "openrouter-selfhost", setup = "no" }', "setup is true or false"),
-        ('lane = { coder = "openrouter-selfhost", nope = 1 }', "planner, coder and setup only"),
+        ('lane = { coder = "openrouter-selfhost", nope = 1 }', "planner, coder, setup and plans only"),
+        ('lane = { coder = "openrouter-selfhost", plans = "/no/such.json" }', "no/such.json"),
         ('model = "m"\nbaseline = "ghost"', "ghost"),
         ('model = "m"\nbaseline = "v"', "another variant"),
     ],
@@ -102,6 +103,29 @@ def test_a_lane_cell_pins_the_tiers_isolates_the_ledgers_and_keeps_runs_real(rep
     assert seen["runs"] == real_runs == coder.RUNS
     assert result.cost_usd == 1.5 and result.turns == 1
     assert (cell / "result.json").is_file()
+
+
+def test_a_lane_with_plans_replays_the_goals_plan_and_refuses_a_goal_it_lacks(repo, tmp_path, monkeypatch):
+    seen: dict = {}
+
+    def orchestrate(goal, *, plan=None, **_):
+        seen.update(goal=goal, plan=plan)
+        return coder.OrchestraResult(planning=[], tasks=[coder.TaskRecord("t", "x", "i")])
+
+    monkeypatch.setattr(coder, "orchestrate", orchestrate)
+    plans = tmp_path / "plans.json"
+    plans.write_text('{"the goal": "{\\"tasks\\": []}"}')
+    lane = Lane(coder="openrouter-selfhost", plans=str(plans))
+    LaneCandidate(lane, "v", spent=lambda: None).run(repo, "the goal")
+    assert seen == {"goal": "the goal", "plan": '{"tasks": []}'}
+    with pytest.raises(coder.CoderError, match="no plan for this goal"):
+        LaneCandidate(lane, "v", spent=lambda: None).run(repo, "another goal")
+    # The variant parses with it, and a file that is not a goal-to-plan object is refused.
+    (variant,) = load_plan(_plan_file(tmp_path, f'[variants.v]\nlane = {{ coder = "openrouter-selfhost", plans = "{plans}" }}\n')).variants
+    assert variant.lane.plans == str(plans)
+    plans.write_text("[]")
+    with pytest.raises(PlanError, match="goal to plan text"):
+        load_plan(_plan_file(tmp_path, f'[variants.v]\nlane = {{ coder = "openrouter-selfhost", plans = "{plans}" }}\n'))
 
 
 def test_the_lane_commits_are_folded_back_so_bench_sees_the_whole_change(repo, monkeypatch):

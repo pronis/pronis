@@ -2448,8 +2448,12 @@ def orchestrate(
     check: Sequence[str] | None = None,
     max_time_s: int = DEFAULT_MAX_TIME_S,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    plan: str | None = None,
 ) -> OrchestraResult:
     """Plan a goal, run it task by task on the tier each task needs, then clean up.
+
+    `plan` is a planner's reply written earlier (the bench replays one on another
+    coder): it is parsed as a planner's would be, and no planner is asked.
 
     Every accepted task is its own commit in `cwd`, so the run's history is the
     plan's; every rejected attempt is reset away before the next one starts."""
@@ -2510,7 +2514,12 @@ def orchestrate(
         dataclasses.replace(catalogue.monitor, step_budget=catalogue.monitor.planner_step_budget)
         if planner.runner == "omp" else None
     )
-    for _ in range(2):
+    if plan is not None:
+        try:
+            result.tasks = parse_plan(plan, catalogue, offered)
+        except CoderError as err:
+            rejected = str(err)
+    for _ in range(0 if plan is not None else 2):
         prompt = PLANNER_PROMPT.format(
             context=planner_context(planner_limits, max_time_s),
             tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), skills=skills_block, goal=goal,

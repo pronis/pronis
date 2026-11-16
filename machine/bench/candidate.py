@@ -318,6 +318,9 @@ class Lane:
     planner: str = ""
     coder: str = ""
     setup: bool = True
+    #: A JSON file of {goal: planner reply} written by an earlier run: each goal's plan is
+    #: replayed and no planner is asked, so another coder can be tried on the same plan.
+    plans: str = ""
 
 
 def pinned_catalogue(lane: Lane):
@@ -419,6 +422,11 @@ class LaneCandidate:
             coder.commit(repo_copy, "bench: start state")
         cell.mkdir(parents=True, exist_ok=True)
         kwargs = {} if self.max_time_s is None else {"max_time_s": self.max_time_s}
+        if self.lane.plans:
+            plans = json.loads(Path(self.lane.plans).expanduser().read_text(encoding="utf-8"))
+            if prompt not in plans:
+                raise coder.CoderError(f"{self.lane.plans} holds no plan for this goal")
+            kwargs["plan"] = plans[prompt]
         before = self.spent()
         try:
             with lane_environment(cell, setup=self.lane.setup):

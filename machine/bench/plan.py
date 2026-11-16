@@ -145,13 +145,23 @@ HARNESS_KEYS = ("model", "claude_md", "skills", "settings", "config_dir")
 
 
 def _lane(name: str, table: object) -> Lane:
-    if not isinstance(table, dict) or set(table) - {"planner", "coder", "setup"}:
-        raise PlanError(f"variant {name!r}: `lane` is a table of planner, coder and setup only")
+    if not isinstance(table, dict) or set(table) - {"planner", "coder", "setup", "plans"}:
+        raise PlanError(f"variant {name!r}: `lane` is a table of planner, coder, setup and plans only")
     lane = Lane(
-        planner=table.get("planner", ""), coder=table.get("coder", ""), setup=table.get("setup", True)
+        planner=table.get("planner", ""), coder=table.get("coder", ""), setup=table.get("setup", True),
+        plans=table.get("plans", ""),
     )
     if not isinstance(lane.planner, str) or not isinstance(lane.coder, str) or not isinstance(lane.setup, bool):
         raise PlanError(f"variant {name!r}: lane planner/coder are tier names, setup is true or false")
+    if not isinstance(lane.plans, str):
+        raise PlanError(f"variant {name!r}: lane plans is the path of a JSON file")
+    if lane.plans:
+        try:
+            plans = json.loads(Path(lane.plans).expanduser().read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise PlanError(f"variant {name!r}: lane plans {lane.plans}: {exc}") from exc
+        if not isinstance(plans, dict) or not plans or not all(isinstance(v, str) for v in plans.values()):
+            raise PlanError(f"variant {name!r}: lane plans is a JSON object of goal to plan text")
     try:
         pinned_catalogue(lane)
     except Exception as exc:  # noqa: BLE001 - CoderError lives in a module imported late

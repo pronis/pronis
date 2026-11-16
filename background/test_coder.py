@@ -1222,6 +1222,29 @@ def test_a_plan_naming_an_unknown_tier_is_sent_back_once_then_refused(tmp_path: 
     assert not result.tasks and "gpt-9" in result.reason
 
 
+def test_a_given_plan_is_run_as_written_and_no_planner_is_asked(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    planners = {"tasks": [{"title": "the planner's", "tier": "haiku", "instruction": "write b.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text("given\n")
+        return "wrote a.txt"
+
+    runner = fake_claude(planners, act=act)
+    given = '{"tasks": [{"title": "given", "tier": "haiku", "instruction": "write a.txt"}]}'
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner, plan=given
+    )
+    assert "plan" not in [role for role, _ in runner.calls]
+    assert [(t.title, t.status) for t in result.tasks] == [("given", "done")]
+    # A given plan the lane cannot run is refused like a planner's, never re-asked.
+    bad = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s2", catalogue=catalogue(), runner=runner, plan="no json"
+    )
+    assert not bad.tasks and "no usable plan" in bad.reason
+    assert "plan" not in [role for role, _ in runner.calls]
+
+
 def test_a_pinned_coding_tier_runs_every_task_and_never_climbs() -> None:
     pinned = catalogue(same_tier_retries=1).pin(planner="sonnet", coder="haiku")
     assert pinned.planner == "sonnet"
