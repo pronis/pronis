@@ -412,7 +412,8 @@ def argv_for(
     ]
 
 
-def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int = 0) -> Path:
+def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int = 0,
+                    omp_model: dict | None = None) -> Path:
     """A throwaway `~/.omp` for one run, carrying the model catalogue and one setting.
 
     omp's profile directory holds auth, sessions and caches as well as the
@@ -452,7 +453,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
             raise CoderError(f"{models} has no single `hai` provider block to mark as background")
         text = text.replace(anchor, f"{anchor}    headers:\n      {PRIORITY_HEADER}: background\n")
     if window:
-        text = _with_model(text, model, window, models)
+        text = _with_model(text, model, window, models, omp_model or {})
     (agent / "models.yml").write_text(text, encoding="utf-8")
     (agent / "config.yml").write_text(
         f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n"
@@ -462,7 +463,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     return root
 
 
-def _with_model(text: str, model: str, window: int, source: Path) -> str:
+def _with_model(text: str, model: str, window: int, source: Path, extra: dict | None = None) -> str:
     """`text` with `model` (`hai/<id>`) listed first under the `hai` provider at `window`."""
     provider, _, model_id = model.partition("/")
     if provider != PROFILE or not model_id:
@@ -472,8 +473,10 @@ def _with_model(text: str, model: str, window: int, source: Path) -> str:
     anchor = "    models:\n"
     if text.count(anchor) != 1:
         raise CoderError(f"{source} has no single `{PROFILE}` model list to add {model_id} to")
-    entry = (f"      - id: {model_id}\n        name: {model_id} through hai-context\n"
-             f"        contextWindow: {window}\n        maxTokens: 4096\n")
+    # JSON is YAML's flow style, so each value is written as JSON and read back as written.
+    fields = {"contextWindow": window, "maxTokens": 4096, **(extra or {})}
+    entry = f"      - id: {model_id}\n        name: {model_id} through hai-context\n" + "".join(
+        f"        {key}: {json.dumps(value)}\n" for key, value in fields.items())
     return text.replace(anchor, anchor + entry)
 
 
@@ -570,6 +573,7 @@ def run_step(
     thinking: str = "",
     edit: str = "",
     window: int = 0,
+    omp_model: dict | None = None,
     read_only: bool = False,
     monitor: RunMonitor | None = None,
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
@@ -586,7 +590,7 @@ def run_step(
     # The profile copy lives exactly as long as the run that writes into it.
     with contextlib.ExitStack() as scope:
         profile_root = sandbox_profile(Path(scope.enter_context(
-            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window)
+            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model)
         ports = bridged_ports(profile_root)
         argv = sandbox_argv(
             instruction,
@@ -883,6 +887,10 @@ class Tier:
     #: (`sandbox_profile`); 0 keeps the template's entry. A box's model is larger than the
     #: laptop's, whose 32768 `any-local` must assume (the Tiiny's Qwen3.6: 131072).
     window: int = 0
+    #: Keys added to this tier's model entry in the run's omp catalogue, in omp's own names
+    #: (`maxTokens`, `compat` with `thinkingFormat` and `extraBody`); needs `window`, which is
+    #: what lists the entry. How a tier turns a Qwen's thinking on and sets its sampling.
+    omp_model: dict = field(default_factory=dict)
     #: Never offered to a planner or a model picker; only a run that names it (a bench plan's
     #: lane, `--planner`/`--coder`) uses it. A friend's lent model is one: the owner's code
     #: reaches a friend's computer only in a run he set up for it (D.141).
@@ -1045,6 +1053,7 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             edit=str(raw.get("edit", "")),
             max_time_s=int(raw.get("max_time_s", 0)),
             window=int(raw.get("window", 0)),
+            omp_model=dict(raw.get("omp_model") or {}),
             bench_only=raw.get("bench_only", False) is True,
         )
         if tier.runner not in RUNNERS or not tier.model:
@@ -1057,6 +1066,8 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             raise CoderError(f"tier {name!r} sets max_time_s = {tier.max_time_s}; it is seconds, or 0 for the run's own")
         if tier.window and (tier.runner != "omp" or tier.window < 0):
             raise CoderError(f"tier {name!r} sets window = {tier.window}; only an omp tier has one, in tokens")
+        if tier.omp_model and not tier.window:
+            raise CoderError(f"tier {name!r} sets omp_model, which needs a window: the window lists the entry")
         tiers[name] = tier
     roles = data.get("roles") or {}
     catalogue = Catalogue(
@@ -1739,7 +1750,7 @@ def run_tier(
         started = time.monotonic()
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
-            thinking=tier.thinking, edit=tier.edit, window=tier.window, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
+            thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(

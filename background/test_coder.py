@@ -729,6 +729,30 @@ def test_an_omp_tier_window_lists_its_model_at_that_window_in_the_runs_catalogue
     assert (shipped.window, shipped.bench_only) == (131072, True)
 
 
+def test_an_omp_tier_model_table_lands_in_its_models_entry(tmp_path: Path) -> None:
+    # omp sent the Tiiny `enable_thinking` at the top level, which llama.cpp ignores, so
+    # Qwen3.6 coded with thinking off in all 252 bench calls of 2026-11-16; omp's own
+    # `compat.thinkingFormat` and `extraBody` are how a tier turns it on and sets sampling.
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/box/b/Q/m"\nuse_for = "x"\n'
+                    'window = 131072\n[tiers.q.omp_model]\nmaxTokens = 16384\n'
+                    '[tiers.q.omp_model.compat]\nthinkingFormat = "qwen-chat-template"\n'
+                    '[tiers.q.omp_model.compat.extraBody]\ntemperature = 0.6\ntop_k = 20\n')
+    tier = coder.load_catalogue(path).tiers["q"]
+    text = (coder.sandbox_profile(tmp_path / "home", model=tier.model, window=tier.window, omp_model=tier.omp_model)
+            / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
+    import yaml  # omp parses this file as YAML; so does the check
+    models = yaml.safe_load(text)["providers"]["hai"]["models"]
+    entry = next(m for m in models if m["id"] == "box/b/Q/m")
+    assert entry["maxTokens"] == 16384
+    assert entry["compat"] == {"thinkingFormat": "qwen-chat-template", "extraBody": {"temperature": 0.6, "top_k": 20}}
+    assert entry["contextWindow"] == 131072
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/q"\nuse_for = "x"\n'
+                    '[tiers.q.omp_model]\nmaxTokens = 9\n')
+    with pytest.raises(coder.CoderError, match="needs a window"):
+        coder.load_catalogue(path)
+
+
 def test_a_scheduled_omp_run_asks_hai_context_to_wait_as_background(tmp_path: Path, monkeypatch) -> None:
     # Its ctx calls already did (`ask_model`); its omp calls reached the Tiiny as the
     # owner's, ahead of a guest who opened it (2026-11-13).
