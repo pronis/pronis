@@ -8,6 +8,7 @@ progress — because those are the ones that lose work when they go wrong.
 
 from __future__ import annotations
 
+import fcntl
 import http.server
 import importlib.util
 import json
@@ -504,12 +505,14 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "agent_ticking", lambda: False)
     monkeypatch.setattr(git_sync, "approval_pending", lambda: False)
     monkeypatch.setattr(git_sync, "bench_running", lambda: False)
+    monkeypatch.setattr(git_sync, "brief_writing", lambda: False)
     return calls
 
 
 #: The real one; the fixture above stands a fake in for every other test.
 REAL_UNIT_STARTED = git_sync.unit_started
 REAL_BENCH_RUNNING = git_sync.bench_running
+REAL_BRIEF_WRITING = git_sync.brief_writing
 
 
 @pytest.mark.parametrize(("stamp", "awake"), [
@@ -1325,6 +1328,22 @@ def test_a_talk_turn_holds_until_it_parks_on_an_approval(tmp_path, monkeypatch):
     assert git_sync.talk_turn_running() is True
     approvals(tmp_path, "pending", timedelta(hours=1))
     assert git_sync.talk_turn_running() is False
+
+
+def test_a_morning_text_being_written_holds_the_surface(tmp_path, monkeypatch):
+    # 2026-11-16: a restart cut a chat reading off and the page's press read it all again.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(git_sync, "brief_writing", REAL_BRIEF_WRITING)
+    folder = tmp_path / "hai" / "brief"
+    folder.mkdir(parents=True)
+    assert git_sync.brief_writing() is False  # no lock file yet
+    (folder / ".dawn.generating").touch()  # left by an earlier writer: holds nothing
+    assert git_sync.brief_writing() is False
+    with open(folder / ".conduct.generating", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert git_sync.brief_writing() is True
+    assert git_sync.brief_writing() is False
+    assert ("brief_writing", "a Morning page text is being written") in git_sync.UNIT_HOLDERS["hai-surface"]
 
 
 def test_a_managed_agent_tick_defers_the_engine(composition, no_real_units, monkeypatch):

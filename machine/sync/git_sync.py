@@ -339,7 +339,8 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
                     ("ledger_running", "a coding goal is running", "goal"),
                     ("ledger_running", "a bridge install is running", "bridge"),
                     ("talk_turn_running", "a Talk turn is running"),
-                    ("jarvis_turn_running", "an @jarvis turn is running")),
+                    ("jarvis_turn_running", "an @jarvis turn is running"),
+                    ("brief_writing", "a Morning page text is being written")),
     "hai-context": (("model_in_flight", "a model call is in flight"),
                     ("bench_running", "a model bench is running"),
                     ("ledger_running", "a research run is live", "research"),
@@ -583,6 +584,22 @@ def approval_pending() -> bool:
             db.close()
     except sqlite3.Error:
         return False
+
+
+def brief_writing() -> bool:
+    """Whether a Morning page text is being written in hai-surface: one of its
+    `hai/brief/.<part>.generating` files is locked (`brief._generating`). A chat reading
+    keeps nothing until it ends, so a restart mid-way started it over (2026-11-16)."""
+    base = Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser()
+    for path in (base / "hai" / "brief").glob(".*.generating"):
+        try:
+            with open(path) as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        except OSError:
+            continue
+    return False
 
 
 def talk_turn_running() -> bool:
