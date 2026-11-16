@@ -124,6 +124,8 @@ class Task:
     repo: Path
     transcript: Path | None
     task_type: str = "code"
+    #: The record's own prompt, which replaces the commit's: a bug told as its symptom.
+    prompt: str = ""
 
 
 @dataclass(frozen=True)
@@ -309,6 +311,7 @@ def load_tasks(taskset: Path, *, limit: int | None = None) -> list[Task]:
                 repo=Path(record["repo"]),
                 transcript=None if commit else Path(record["transcript"]),
                 task_type=record.get("task_type", "code"),
+                prompt=record.get("prompt", ""),
             )
         )
     return tasks[:limit] if limit else tasks
@@ -411,6 +414,7 @@ def run_plan(
                 results=plan.results,
                 file_history_root=file_history_root,
                 extra={"plan": plan.name, "variant": variant.name, "repeat": repeat},
+                prompt=task.prompt or None,
                 **graded,
             )
         except Exception as exc:  # noqa: BLE001 - one dead cell must not kill the matrix

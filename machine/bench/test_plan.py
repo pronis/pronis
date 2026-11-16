@@ -550,6 +550,18 @@ def test_a_commit_task_set_runs_end_to_end_with_the_commit_message_as_prompt(ben
     assert stubs["alpha"].calls == ["the rest", "half of it"], "newest first, message as prompt"
 
 
+def test_a_task_records_own_prompt_replaces_the_commit_message(bench_fixture):
+    """A bug told as its symptom: the record's prompt, never the commit's subject."""
+    built = taskset_mod.build_commit_taskset([bench_fixture["repo"]])
+    built["kept"][0]["prompt"] = "b.txt reads 0 where I expected 42. Find the cause in this repository and fix it."
+    bench_fixture["taskset"].write_text(json.dumps(built))
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS, repeats=1)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    assert stubs["alpha"].calls == [built["kept"][0]["prompt"], "half of it"]
+    assert {r["resolved"] for r in rows if r["variant"] == "alpha"} == {True}
+
+
 def test_a_bench_run_is_marked_as_a_background_job_so_its_model_calls_yield(bench_fixture, monkeypatch):
     # It authenticates as the owner, so unmarked its calls were the owner's and a guest who
     # opened the Tiiny mid-run waited about 3 minutes behind them (2026-11-13).
