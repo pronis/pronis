@@ -1901,7 +1901,9 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
                    else "python -m pytest -q --no-header --tb=short -rfE -p no:cacheprovider")
         lines.append(f"Before you stop, run the tests this task touches with `{command} <test files>` and"
                      " make them pass. It shows only the failures, so run the files you touched, not the"
-                     f" whole suite. {after}".strip())
+                     " whole suite." + (" It also runs the repository's ruff on the files you changed; a"
+                                        " finding it prints fails the grade like a failing test, so fix it too."
+                                        if runner == "omp" else "") + f" {after}".rstrip())
     return "\n".join(line for line in lines if line)
 
 

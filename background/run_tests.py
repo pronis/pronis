@@ -7,12 +7,18 @@ small model's window is spent on what it has to fix, not on what already works.
 Runs with whatever python is at hand (inside the lane's sandbox, the system one) and
 hands the tests to the repository's own `.venv` when the lane installed one, else to
 itself. Arguments go to pytest unchanged: test files, `-k`, `-x`.
+
+Then it runs ruff, as the repository's gate does, over the Python files changed since
+HEAD, and fails on any finding those files did not already have at HEAD: the gate fails
+on them too, and an agent that never saw one finished believing it was done. Without
+git it lints the whole repository and says the findings could not be compared.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +28,8 @@ MAX_CHARS = 4000
 #: The banner pytest opens its tracebacks with.
 SECTION = re.compile(r"^=+ (FAILURES|ERRORS) =+$")
 SUMMARY = re.compile(r"^=+ short test summary info =+$")
+#: One finding in ruff's concise format: `path:line:col: RULE message`.
+FINDING = re.compile(r"^(?P<path>[^:\n]+):\d+:\d+: (?P<rule>[A-Z]+[0-9]+)\b")
 
 
 def summarize(output: str, code: int, *, max_chars: int = MAX_CHARS) -> str:
@@ -45,6 +53,55 @@ def summarize(output: str, code: int, *, max_chars: int = MAX_CHARS) -> str:
     return f"{tracebacks}\n{summary}"
 
 
+def _ruff() -> str | None:
+    """The repository's own ruff, else one beside this python, else one on PATH."""
+    for candidate in (Path(".venv/bin/ruff"), Path(sys.executable).parent / "ruff"):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return shutil.which("ruff")
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+
+
+def _findings(ruff: str, *args: str, stdin: str | None = None) -> list[str]:
+    proc = subprocess.run([ruff, "check", "--no-cache", "--output-format", "concise", *args], input=stdin,
+                          capture_output=True, text=True, check=False)
+    return [line for line in proc.stdout.splitlines() if FINDING.match(line)]
+
+
+def lint() -> str:
+    """Ruff's findings the agent added, or "" when there are none or no ruff to run."""
+    ruff = _ruff()
+    if ruff is None:
+        return ""
+    changed = _git("diff", "--name-only", "HEAD", "--", "*.py")
+    if changed.returncode != 0:
+        found = _findings(ruff, ".")
+        note = "(no git here, so these could not be compared with HEAD: some may predate your change)"
+        return "\n".join([f"ruff found {len(found)} finding(s) {note}:", *found]) if found else ""
+    untracked = _git("ls-files", "--others", "--exclude-standard", "--", "*.py").stdout
+    paths = sorted({p for p in (changed.stdout + untracked).splitlines() if p and Path(p).is_file()})
+    new: list[str] = []
+    for path in paths:
+        now = _findings(ruff, path)
+        head = _git("show", f"HEAD:{path}")
+        before = _findings(ruff, "--stdin-filename", path, "-", stdin=head.stdout) if head.returncode == 0 else []
+        # Line numbers shift with any edit, so a finding is new when its rule occurs more often than at HEAD.
+        rules = [FINDING.match(line)["rule"] for line in before]
+        for line in now:
+            rule = FINDING.match(line)["rule"]
+            if rule in rules:
+                rules.remove(rule)
+            else:
+                new.append(line)
+    if not new:
+        return ""
+    head_line = f"ruff found {len(new)} new finding(s) in files you changed; the repository's gate fails on them:"
+    return "\n".join([head_line, *new])
+
+
 def main(argv: list[str]) -> int:
     venv = Path(".venv/bin/python")
     python = str(venv) if venv.exists() else sys.executable
@@ -56,8 +113,10 @@ def main(argv: list[str]) -> int:
         # shortcut: src layout only (every sidecar's); a flat package imports from cwd anyway.
         env["PYTHONPATH"] = os.pathsep.join(p for p in ("src", env.get("PYTHONPATH", "")) if p)
     proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
-    print(summarize(proc.stdout + proc.stderr, proc.returncode))
-    return proc.returncode
+    shown = summarize(proc.stdout + proc.stderr, proc.returncode)
+    found = lint()
+    print(f"{shown}\n{found[:MAX_CHARS]}" if found else shown)
+    return proc.returncode or (1 if found else 0)
 
 
 if __name__ == "__main__":
