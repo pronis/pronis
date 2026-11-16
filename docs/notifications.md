@@ -91,7 +91,7 @@ Each line starts with a small mark instead of a word, so the kind and the import
 | ◉ | a message from one of the senses (a desktop toast the system noticed) |
 | ▣, ▤ | a panel or a page an agent sent to the cockpit, such as a finished research answer, named by its first heading |
 
-A notification's icon takes the colour of its importance: red for the most important (a message to you alone, or anything urgent, also in bold), amber for a group chat, teal for every other one, faint grey for one marked low priority. The icon stands in for the application's name, which shows when you hover over it.
+A notification's icon takes the colour of its importance: red for the most important (a message to you alone, or anything urgent, also in bold), amber for a group chat, teal for every other one, faint grey for one marked low priority. The icon stands in for the application's name, which shows when you hover over it. Clicking or double-clicking the icon itself does nothing: it neither marks the notification read nor opens it.
 
 A notification turns dim, keeping its colour, once you have seen it where it came from:
 
