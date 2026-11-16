@@ -24,6 +24,14 @@ His material: `~/Downloads/I saw there was a harness that helped opus 4.8 rea.md
 5. **Ship the winner to every path.** Whatever wins becomes what `any-local` (the lane's coder, Talk tabs through omp-hai, the cockpit's `code` tool) uses on a box with a model box: the `hai-surface/omp-hai-models.yml` template and `background/tiers.toml`, installed by `install.sh` for a new user, with a test. Not bench-only.
 6. **Report.** In the private vault's HAI OS folder (find it in `Vault Map.md`), beside a copy of the downloaded research chat: what was tested, the numbers per variant with how many runs, what is noise, what to run, and what is still unknown. Written for a reader arriving cold.
 
+## State (23:15)
+
+- Chunk 1: run A runs as unit `tiiny-claude1-a` (from 22:41, after the first watcher was relaunched: it lacked `HAI_TOKEN`, so every omp call would have been refused). Unit `tiiny-claude1-chain` (`claude1/chain.sh`) stops it once its first 6 tasks have both cells, renders `reportA6.md`, then runs B, then C.
+- Chunk 2 done: hai-os b482c95, `run_tests.py` lints the files changed since HEAD and fails on new ruff findings; verified inside bwrap. Run A's cells already use it (the file is mounted at run time), so A measures thinking with the lint fix on both sides.
+- Chunk 3 done: hai-os 32eefb1, `harness = "qwen-code" | "pi"` on an `agent` variant (`machine/bench/cli_agent.py`), Qwen Code 0.27.4 and Pi 1.5.2 in `~/.local/share/hai/harnesses/`, both fixed a toy bug live in the sandbox. Run B (`claude1/runB.toml`) keeps run A's plan name so A's omp cells are reused, and adds Pi and Qwen Code on the `tiiny` tier (thinking off, as in the published benchmark), 6 tasks.
+- Chunk 4 code done: hai-os 2fea4a8, a task record's `prompt` replaces the commit message. `claude1/taskset-symptoms.json` holds 12 `fix` commits told as symptoms (`symptoms.json`, written by a subagent, read by me); checks-only grading runs as unit `claude1-checksC` into `symptoms.jsonl`; run C (`claude1/runC.toml`, omp `tiiny` vs Pi, 8 tasks) runs after B. The file precision/recall columns say whether an agent found the right place when its fix fails.
+- Time: hai-context paces every Tiiny request (D.127: one at a time, then a rest as long as the request took), so the box works at most half the wall clock and parallel runs gain nothing. Every wall time tonight includes that rest.
+
 ## Constraints
 
 - The Tiiny is used only while the owner and peers are not using it; bench calls go as background; every model that ran is running again after (`tiiny_bench.put_back`).
