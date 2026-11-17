@@ -659,10 +659,10 @@ def test_a_tombstoned_chunk_is_not_counted(tmp_path):
     db = tmp_path / "home/.openjarvis/knowledge.db"
     db.parent.mkdir(parents=True)
     con = sqlite3.connect(db)
-    con.execute("create table knowledge_chunks (id text, source text, title text, timestamp text,"
-                " created_at real, deleted_at real)")
-    con.executemany("insert into knowledge_chunks values (?, ?, ?, '', 1.0, ?)",
-                    [("a", "upload", "kept", None), ("b", "upload", "gone", 9.0)])
+    con.execute("create table knowledge_chunks (id text, doc_id text, source text, title text,"
+                " timestamp text, created_at real, deleted_at real)")
+    con.executemany("insert into knowledge_chunks values (?, ?, ?, ?, '', 1.0, ?)",
+                    [("a", "a", "upload", "kept", None), ("b", "b", "upload", "gone", 9.0)])
     con.commit()
     con.close()
 
@@ -672,3 +672,22 @@ def test_a_tombstoned_chunk_is_not_counted(tmp_path):
     assert data["knowledge"]["chunks"] == 1
     assert data["knowledge"]["by_source"] == [{"source": "upload", "chunks": 1}]
     assert [r["title"] for r in data["knowledge"]["recent"]] == ["kept"]
+
+
+def test_newest_lists_a_chunked_document_once(tmp_path):
+    """A long mail is stored as several chunks of one doc_id; Newest shows the document, not each chunk."""
+    db = tmp_path / "home/.openjarvis/knowledge.db"
+    db.parent.mkdir(parents=True)
+    con = sqlite3.connect(db)
+    con.execute("create table knowledge_chunks (id text, doc_id text, source text, title text,"
+                " timestamp text, created_at real, deleted_at real)")
+    con.executemany("insert into knowledge_chunks values (?, ?, 'imap', ?, '', ?, null)",
+                    [("m0", "mail", "long", 2.0), ("m1", "mail", "long", 2.1),
+                     ("m2", "mail", "long", 2.2), ("s0", "short", "short", 3.0),
+                     ("o0", "old", "old", 1.0)])
+    con.commit()
+    con.close()
+
+    data, _ = run(tmp_path)
+    assert data["knowledge"]["chunks"] == 5
+    assert [r["title"] for r in data["knowledge"]["recent"]] == ["short", "long", "old"]
