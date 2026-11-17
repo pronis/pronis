@@ -31,6 +31,9 @@ from sandbox import SandboxRefused, bwrap_run, denied_root
 
 RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
+#: Caches a candidate's own test or lint run leaves: derived, never its work. A start commit
+#: that does not ignore them would commit them into the grade (pytest's README failed prettier).
+RUN_CACHES = (".pytest_cache", ".ruff_cache")
 # Characters of a failing gate's output kept in its row: enough for the failure summary.
 GATE_TAIL = 2000
 # Seconds a gate run or the golden tests may take before their process group is
@@ -223,6 +226,8 @@ def score(
     `gate_failing` is None and the grade fails. The output tail of whatever failed
     the grade, the gate or the golden tests, is appended to `gate_output`, so a
     grade can be read without replaying it."""
+    for cache in [p for name in RUN_CACHES for p in repo_copy.rglob(name) if p.is_dir()]:
+        shutil.rmtree(cache, ignore_errors=True)
     # A gate may guard against a dirty tree, so the candidate's work is committed
     # first — the same shape as a session ending in a commit.
     _git(repo_copy, "add", "-A")

@@ -99,3 +99,16 @@ class _Noop:
 
     def run(self, copy, prompt):
         return CandidateResult(stdout="", cost_usd=0.5, turns=1)
+
+
+def test_a_pytest_cache_the_candidate_left_is_not_graded_as_its_work(tmp_path):
+    """Live 2026-11-17: an agent ran bare pytest in a hai-context copy whose start commit did
+    not ignore `.pytest_cache/`; the grade committed pytest's README and the gate's prettier
+    failed on it, voiding a cell whose fix and tests all passed."""
+    gate = "#!/bin/sh\nfind . -name .pytest_cache -o -name .ruff_cache | grep -q . && exit 1\nexit 0\n"
+    repo, start, golden = _mini_repo(tmp_path, gate=gate)
+    copy = _solved(_copy(repo, start, tmp_path))
+    for cache in (copy / ".pytest_cache", copy / "sub" / ".ruff_cache"):
+        cache.mkdir(parents=True)
+        (cache / "README.md").write_text("derived\n")
+    assert bench_run.score(copy, golden, repo)[:2] == (True, "fail-to-pass")
