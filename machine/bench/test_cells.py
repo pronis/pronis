@@ -78,9 +78,12 @@ def test_a_cell_is_rebuilt_from_its_own_calls_only(tmp_path):
         # a cloud subagent's call inside the window
         ("2026-11-17T13:00:00+00:00", "2026-11-17T13:00:20+00:00", "gateway", "https://openrouter.ai/api/v1#deepseek",
          {"messages": [{"role": "user", "content": "diagnose this"}]}, STREAM),
+        # a cloud test writer's call: it carries the prompt, and a longer conversation, but is not the local run
+        ("2026-11-17T12:58:00+00:00", "2026-11-17T12:58:20+00:00", "gateway", "https://openrouter.ai/api/v1#deepseek",
+         {"messages": CONVERSATION + CONVERSATION[2:]}, STREAM),
     ])
     trace = cells.rebuild(ROW, PROMPT, db)
-    assert trace["calls"] == 2 and trace["cloud_calls"] == 1 and trace["cloud_cost_usd"] == 0.0004
+    assert trace["calls"] == 2 and trace["cloud_calls"] == 2 and trace["cloud_cost_usd"] == 0.0004
     assert trace["call_seconds"] == 16.0
     assert [t["kind"] for t in trace["tools"]] == ["read", "edit", "edit", "test", "lint"]
     assert trace["files_edited"] == ["src/x.py", "tests/test_x.py"] and trace["test_files_edited"] == ["tests/test_x.py"]
@@ -107,3 +110,19 @@ def test_the_main_conversation_is_the_longest_call_not_the_last(tmp_path):
     ])
     trace = cells.rebuild(ROW, PROMPT, db)
     assert trace["calls"] == 2 and trace["test_runs"] == 1 and trace["final_text"] == "All tests pass."
+
+
+def test_a_tool_call_streamed_in_pieces_is_one_call(tmp_path):
+    """A cell cut off mid-call ends on a streamed tool call: name first, arguments in fragments."""
+    streamed = (
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"z","type":"function",'
+        '"function":{"name":"bash","arguments":""}}]}}]}\n\n'
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"command\\": "}}]}}]}\n\n'
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"pytest -q\\"}"}}]}}]}\n\n'
+        "data: [DONE]\n\n"
+    )
+    db = _db(tmp_path, [("2026-11-17T13:01:30+00:00", "2026-11-17T13:01:36+00:00", "gateway", "box",
+                         {"messages": CONVERSATION}, streamed)])
+    trace = cells.rebuild(ROW, PROMPT, db)
+    assert [t["kind"] for t in trace["tools"]] == ["read", "edit", "edit", "test", "lint", "test"]
+    assert trace["tools"][-1] == {"kind": "test", "name": "bash", "what": "pytest -q"}

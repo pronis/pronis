@@ -101,6 +101,10 @@ class Variant:
     agent: str = ""
     #: With `agent`: an outside harness (`cli_agent.BINARIES`) runs that tier instead of omp.
     harness: str = ""
+    #: With `agent` (omp): a tier that first writes a failing test for the goal, which `agent` then makes pass.
+    test_by: str = ""
+    #: With `agent` (omp): the goal is followed by what the lane tells its agents about where they run.
+    context: bool = False
     #: The variant the per-task flips compare this one with; None means the first variant.
     baseline: str | None = None
 
@@ -182,14 +186,15 @@ def _cli_harnesses() -> dict:
 
 
 def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
-    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "baseline"}
+    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "test_by", "context", "baseline"}
     if unknown:
         raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
     baseline = table.get("baseline")
     if baseline is not None and (not isinstance(baseline, str) or baseline == name):
         raise PlanError(f"variant {name!r}: `baseline` must name another variant")
-    if "harness" in table and "agent" not in table:
-        raise PlanError(f"variant {name!r} sets `harness` without `agent`, the tier it runs")
+    for key in ("harness", "test_by", "context"):
+        if key in table and "agent" not in table:
+            raise PlanError(f"variant {name!r} sets `{key}` without `agent`, the tier it runs")
     if "agent" in table:
         clash = sorted(set(table) & {*HARNESS_KEYS, "lane"})
         if clash:
@@ -197,14 +202,23 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
         agent = table["agent"]
         if not isinstance(agent, str) or not agent:
             raise PlanError(f"variant {name!r}: `agent` is a tier name")
+        test_by = table.get("test_by", "")
+        if not isinstance(test_by, str):
+            raise PlanError(f"variant {name!r}: `test_by` is a tier name")
         try:
-            _coder().load_catalogue().tier(agent)
+            for tier in filter(None, (agent, test_by)):
+                _coder().load_catalogue().tier(tier)
         except Exception as exc:  # noqa: BLE001 - CoderError lives in a module imported late
             raise PlanError(f"variant {name!r}: {exc}") from exc
         harness = table.get("harness", "")
         if harness and harness not in _cli_harnesses():
             raise PlanError(f"variant {name!r}: `harness` is one of {sorted(_cli_harnesses())}, not {harness!r}")
-        return Variant(name=name, agent=agent, harness=harness, baseline=baseline)
+        if harness and test_by:
+            raise PlanError(f"variant {name!r}: `test_by` runs before an omp agent, not an outside harness")
+        context = table.get("context", False)
+        if not isinstance(context, bool) or (context and harness):
+            raise PlanError(f"variant {name!r}: `context` is true or false, on an omp agent only")
+        return Variant(name=name, agent=agent, harness=harness, test_by=test_by, context=context, baseline=baseline)
     if "lane" in table:
         clash = sorted(set(table) & set(HARNESS_KEYS))
         if clash:
@@ -281,6 +295,9 @@ def load_plan(path: Path) -> Plan:
                 config_dir=first.config_dir,
                 lane=first.lane,
                 agent=first.agent,
+                harness=first.harness,
+                test_by=first.test_by,
+                context=first.context,
                 twin_of=first.name,
             )
         )
@@ -356,7 +373,7 @@ def harness_candidate(variant: Variant) -> Candidate:
 
         return CliAgentCandidate(variant.harness, variant.agent, label=variant.name)
     if variant.agent:
-        return AgentCandidate(variant.agent, label=variant.name)
+        return AgentCandidate(variant.agent, label=variant.name, test_by=variant.test_by, context=variant.context)
     return HarnessCandidate(variant.as_harness_variant())
 
 

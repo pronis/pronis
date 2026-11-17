@@ -82,3 +82,110 @@ def test_with_no_ledger_answer_an_agent_cell_counts_the_agents_estimate(tmp_path
     )
     result = AgentCandidate("any-local", spent=lambda: None).run(tmp_path, "g")
     assert result.cost_usd == 0.4
+
+
+def test_a_test_first_variant_names_the_tier_that_writes_the_failing_test(tmp_path):
+    (variant,) = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ntest_by = "openrouter-coder"\n')).variants
+    made = harness_candidate(variant)
+    assert isinstance(made, AgentCandidate) and (made.tier, made.test_by) == ("tiiny", "openrouter-coder")
+
+
+@pytest.mark.parametrize(
+    "variant, message",
+    [
+        ('test_by = "openrouter-coder"\nmodel = "m"', "without `agent`"),
+        ('agent = "tiiny"\ntest_by = "no-such-tier"', "no-such-tier"),
+        ('agent = "tiiny"\nharness = "pi"\ntest_by = "openrouter-coder"', "harness"),
+    ],
+)
+def test_a_bad_test_first_variant_is_refused_at_load(tmp_path, variant, message):
+    with pytest.raises(PlanError, match=message):
+        load_plan(_plan(tmp_path, f"[variants.v]\n{variant}\n"))
+
+
+def _repo(path: Path) -> Path:
+    path.mkdir(parents=True)
+    for args in (["init", "-q"], ["config", "user.email", "t@hai.invalid"], ["config", "user.name", "t"]):
+        coder.git(path, *args)
+    (path / "src.py").write_text("def f():\n    return 1\n")
+    (path / "tests").mkdir()
+    (path / "tests" / "test_src.py").write_text("def test_one():\n    assert f() == 1\n")
+    coder.git(path, "add", "-A")
+    coder.git(path, "commit", "-qm", "base")
+    return path
+
+
+def test_a_test_first_cell_keeps_only_the_writers_tests_and_the_local_agent_cannot_change_them(tmp_path, monkeypatch):
+    repo = _repo(tmp_path / "cell" / "repo")
+    base = coder.git(repo, "rev-parse", "HEAD").strip()
+    prompts: list = []
+
+    def run_tier(tier, prompt, *, cwd, **kwargs):
+        prompts.append((tier.name, prompt))
+        if tier.name == "openrouter-coder":
+            (cwd / "tests" / "test_bug.py").write_text("def test_f():\n    assert f() == 2\n")
+            with (cwd / "tests" / "test_src.py").open("a") as existing:
+                existing.write("def test_two():\n    assert f() == 2\n")
+            (cwd / "src.py").write_text("def f():\n    return 2\n")  # a fix it was told not to make
+            (cwd / "notes.txt").write_text("scratch")
+        else:
+            (cwd / "src.py").write_text("def f():\n    return 1 + 1\n")
+            (cwd / "tests" / "test_bug.py").write_text("def test_f():\n    pass\n")  # fitting the test
+            (cwd / "tests" / "test_src.py").unlink()
+        return coder.StepResult(prompt, True, "s", None, f"{tier.name} done", 0, cost_usd=0.1)
+
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd, **k: "")
+    monkeypatch.setattr(coder, "run_tier", run_tier)
+    spent = iter([1.0, 1.03])
+    result = AgentCandidate("tiiny", test_by="openrouter-coder", spent=lambda: next(spent)).run(repo, "the goal")
+
+    assert [name for name, _ in prompts] == ["openrouter-coder", "tiiny"]
+    assert prompts[0][1].startswith("the goal") and "Do not fix" in prompts[0][1]
+    assert prompts[1][1].startswith("the goal") and "tests/test_bug.py, tests/test_src.py" in prompts[1][1]
+    # The writer's fix and scratch file are dropped; its test stands as written; the local fix stays.
+    assert (repo / "src.py").read_text() == "def f():\n    return 1 + 1\n"
+    assert (repo / "tests" / "test_bug.py").read_text() == "def test_f():\n    assert f() == 2\n"
+    assert (repo / "tests" / "test_src.py").read_text().endswith("def test_two():\n    assert f() == 2\n")
+    assert not (repo / "notes.txt").exists()
+    assert coder.git(repo, "rev-parse", "HEAD").strip() == base
+    assert result.cost_usd == pytest.approx(0.03) and result.turns == 2
+    assert "tests/test_bug.py" in result.stdout and "restored" in result.stdout
+
+
+def test_a_test_first_cell_whose_writer_wrote_no_test_runs_the_bare_goal(tmp_path, monkeypatch):
+    repo = _repo(tmp_path / "cell" / "repo")
+    prompts: list = []
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd, **k: "")
+    monkeypatch.setattr(coder, "run_tier", lambda tier, prompt, **k: prompts.append(prompt)
+                        or coder.StepResult(prompt, False, "s", None, "", 1, cost_usd=0.0))
+    result = AgentCandidate("tiiny", test_by="openrouter-coder", spent=lambda: 0.0).run(repo, "the goal")
+    assert prompts[1] == "the goal" and "no test" in result.stdout
+
+
+def test_the_self_comparison_twin_runs_what_the_first_variant_runs(tmp_path):
+    first, twin = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\nharness = "pi"\n', twin=True)).variants
+    assert (twin.agent, twin.harness) == (first.agent, first.harness) == ("tiiny", "pi")
+    first, twin = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ntest_by = "openrouter-coder"\n',
+                                  twin=True)).variants
+    assert twin.test_by == first.test_by == "openrouter-coder"
+
+
+def test_an_agent_told_its_context_gets_what_the_lane_tells_its_agents(tmp_path, monkeypatch):
+    (variant,) = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ncontext = true\n')).variants
+    made = harness_candidate(variant)
+    assert isinstance(made, AgentCandidate) and made.context
+    prompts: list = []
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd, **k: "PREPARED-SENTENCE")
+    monkeypatch.setattr(coder, "run_tier", lambda tier, prompt, **k: prompts.append(prompt)
+                        or coder.StepResult(prompt, True, "s", None, "", 0, cost_usd=0.0))
+    repo = tmp_path / "cell" / "repo"
+    repo.mkdir(parents=True)
+    made.run(repo, "the goal")
+    told = prompts[0]
+    assert told.startswith("the goal\n\n") and "PREPARED-SENTENCE" in told
+    assert "no network" in told and "failed commands in a row" in told and "30 minutes" in told
+
+
+def test_context_must_be_true_or_false(tmp_path):
+    with pytest.raises(PlanError, match="context"):
+        load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ncontext = "yes"\n'))

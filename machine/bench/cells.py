@@ -5,7 +5,7 @@ so a cell's whole run is already on disk: its calls fall between the row's `ts -
 `ts`, under the principal the bench ran as, and one of their user messages holds the task prompt.
 Each call carries the conversation so far, so the last one plus its reply is the whole run. Only
 rows carrying the prompt are read; another job's request in the same minutes is never opened past
-that check. A cloud subagent's calls (the `helped` tier's scout) are counted, not read.
+that check. Cloud calls (the `helped` tier's scout, a test-first variant's writer) are counted, not read.
 
     python cells.py <plan.toml> [<plan.toml> ...] [--db PATH] [--out DIR]
 
@@ -52,7 +52,7 @@ def _marker(prompt: str) -> str:
 def _reply(raw: bytes | str | None) -> tuple[str, list, dict, dict]:
     """(text, tool calls, usage, timings) of a stored reply, streamed or not."""
     raw = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else (raw or "")
-    text, calls, usage, timings = [], [], {}, {}
+    text, calls, usage, timings = [], {}, {}, {}
     chunks = [line[5:].strip() for line in raw.splitlines() if line.startswith("data:")] or [raw]
     for chunk in chunks:
         if not chunk or chunk == "[DONE]":
@@ -65,8 +65,15 @@ def _reply(raw: bytes | str | None) -> tuple[str, list, dict, dict]:
         for choice in data.get("choices") or []:
             part = choice.get("delta") or choice.get("message") or {}
             text.append(part.get("content") or "")
-            calls.extend(part.get("tool_calls") or [])
-    return "".join(text), calls, usage, timings
+            # A streamed call comes in pieces sharing an index: the name first, the arguments in fragments.
+            for piece in part.get("tool_calls") or []:
+                key = piece.get("index", len(calls))
+                call = calls.setdefault(key, {"id": piece.get("id"), "function": {"name": "", "arguments": ""}})
+                call["id"] = call["id"] or piece.get("id")
+                function = piece.get("function") or {}
+                call["function"]["name"] += function.get("name") or ""
+                call["function"]["arguments"] += function.get("arguments") or ""
+    return "".join(text), list(calls.values()), usage, timings
 
 
 def _kind(name: str, args: dict) -> str:
@@ -111,8 +118,11 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
             messages = json.loads(request).get("messages") or []
         except (json.JSONDecodeError, TypeError, AttributeError):
             continue
+        # A cloud call (a helper, a test writer) is counted, never taken for the local agent's run.
+        if "openrouter" in (upstream or ""):
+            cloud += 1
+            continue
         if not any(marker and marker in _text(m.get("content")) for m in messages if m.get("role") == "user"):
-            cloud += "openrouter" in (upstream or "")
             continue
         _, _, usage, timings = _reply(response)
         calls.append((messages, response))

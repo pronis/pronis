@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Callable, Mapping, Protocol
 from unittest import mock
 
+from reconstruct import is_golden_test
 from sandbox import SandboxRefused, bwrap_run, denied_root
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -465,10 +466,16 @@ class AgentCandidate:
     max_time_s: int | None = None
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run
     spent: Callable[[], float | None] = field(default=lambda: ledger_spent())
+    #: A tier that first writes a failing test for the goal (`write_failing_test`); empty runs the goal alone.
+    test_by: str = ""
+    #: Follow the goal with what the lane tells its agents (`coder.agent_context`): the sandbox, the
+    #: installed `.venv`, the test command, the time and the run monitor's stops.
+    context: bool = False
 
     @property
     def name(self) -> str:
-        return f"agent/{self.label}@{self.tier}"
+        return (f"agent/{self.label}@{self.tier}" + (f"+test-by-{self.test_by}" if self.test_by else "")
+                + ("+context" if self.context else ""))
 
     def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
         coder = _coder()
@@ -476,19 +483,81 @@ class AgentCandidate:
         kwargs = {} if self.max_time_s is None else {"max_time_s": self.max_time_s}
         # The lane installs the repo's locked dependencies before its agents run; without
         # the same `.venv` the control cannot import the code it tests (2026-11-16 night).
-        coder.prepare_repo(repo_copy)
+        prepared = coder.prepare_repo(repo_copy)
+        if self.context:
+            tier = catalogue.tier(self.tier)
+            budget = coder.agent_budget(tier, catalogue.monitor, self.max_time_s or coder.DEFAULT_MAX_TIME_S)
+            prompt += "\n\n" + coder.agent_context(tier.runner, catalogue.tests, None, prepared, budget=budget)
         before = self.spent()
-        step = coder.run_tier(
+        steps, story, written = [], "", ""
+        if self.test_by:
+            prompt, story, written, step = write_failing_test(coder, catalogue, self.test_by, repo_copy, prompt,
+                                                              runner=self.runner, **kwargs)
+            steps.append(step)
+        steps.append(coder.run_tier(
             catalogue.tier(self.tier), prompt, cwd=repo_copy, session_dir=repo_copy.parent / "agent-sessions",
             runner=self.runner, monitor=catalogue.monitor, **kwargs,
-        )
+        ))
+        if written:
+            story += keep_written_tests(coder, repo_copy, written)
         after = self.spent()
         if before is None or after is None or after < before:
             print(f"bench: {self.name}: no ledger figure, using the agent's own estimate", file=sys.stderr)
-            cost = step.cost_usd
+            cost = sum(step.cost_usd for step in steps)
         else:
             cost = after - before
-        return CandidateResult(cost_usd=cost, turns=1, stdout=step.text)
+        return CandidateResult(cost_usd=cost, turns=len(steps), stdout=story + steps[-1].text)
+
+
+TEST_FIRST_PROMPT = """{goal}
+
+Do not fix this. Write one failing test that reproduces it, in the repository's own test layout and style,
+in a file named test_*.py, and run it to see it fail for the reason above. Change no other file: anything
+but a test file is thrown away when you stop. Stop once the test fails for that reason, and name the
+file and the test."""
+
+MAKE_IT_PASS_PROMPT = """{goal}
+
+A failing test that reproduces this was written for you in {files}. Make it pass by fixing the code, then
+run the repository's tests and lint. Do not change {files}: it is put back as written when you stop."""
+
+
+def write_failing_test(coder, catalogue, tier: str, repo: Path, goal: str, **run) -> tuple[str, str, str, object]:
+    """Run `tier` on `goal` told to write a failing test only, keep its test files and nothing else,
+    and commit them so the next agent's edits to them can be undone.
+
+    Returns the prompt for the agent that makes the test pass (the bare goal when no test was
+    written), a line for the cell's story, the commit holding the tests ("" for none), and the
+    writer's step."""
+    start = coder.git(repo, "rev-parse", "HEAD").strip()
+    step = coder.run_tier(catalogue.tier(tier), TEST_FIRST_PROMPT.format(goal=goal), cwd=repo,
+                          session_dir=repo.parent / "test-writer-sessions", monitor=catalogue.monitor, **run)
+    paths = [entry[3:] for entry in coder.git(repo, "status", "--porcelain", "-z", "-uall", "--no-renames")
+             .split("\0") if entry]
+    tests = sorted(p for p in paths if is_golden_test(p))
+    # Enforced here, not by the prompt: the writer's own fix would hand the local agent a solved task.
+    for path in set(paths) - set(tests):
+        if coder.git(repo, "ls-files", "--", path).strip():
+            coder.git(repo, "checkout", "-q", start, "--", path)
+        else:
+            (repo / path).unlink(missing_ok=True)
+    if not tests:
+        return goal, f"test-first: {tier} wrote no test file; the goal ran alone\n", "", step
+    coder.git(repo, "add", "--", *tests)
+    written = coder.commit(repo, "bench: the failing test written first")
+    # The cell's diff is taken against HEAD: the start commit again, with the test staged.
+    coder.git(repo, "reset", "-q", "--soft", start)
+    listed = ", ".join(tests)
+    return (MAKE_IT_PASS_PROMPT.format(goal=goal, files=listed),
+            f"test-first: {tier} wrote {listed} ({step.seconds:.0f} s)\n", written, step)
+
+
+def keep_written_tests(coder, repo: Path, written: str) -> str:
+    """Put the written tests back as the writer left them, should the agent have changed them."""
+    tests = coder.git(repo, "show", "--name-only", "--format=", written).split()
+    touched = coder.git(repo, "diff", "--name-only", written, "--", *tests).split()
+    coder.git(repo, "checkout", "-q", written, "--", *tests)
+    return f"test-first: the agent changed {', '.join(touched)}; restored as written\n" if touched else ""
 
 
 LEDGER_URL = "http://127.0.0.1:18701/v1/cloud/ledger"
