@@ -24,7 +24,7 @@ His material: `~/Downloads/I saw there was a harness that helped opus 4.8 rea.md
 5. **Ship the winner to every path.** Whatever wins becomes what `any-local` (the lane's coder, Talk tabs through omp-hai, the cockpit's `code` tool) uses on a box with a model box: the `hai-surface/omp-hai-models.yml` template and `background/tiers.toml`, installed by `install.sh` for a new user, with a test. Not bench-only.
 6. **Report.** In the private vault's HAI OS folder (find it in `Vault Map.md`), beside a copy of the downloaded research chat: what was tested, the numbers per variant with how many runs, what is noise, what to run, and what is still unknown. Written for a reader arriving cold.
 
-## State (23:15)
+## State (08:10)
 
 - Chunk 1: run A runs as unit `tiiny-claude1-a` (from 22:41, after the first watcher was relaunched: it lacked `HAI_TOKEN`, so every omp call would have been refused). Unit `tiiny-claude1-chain` (`claude1/chain.sh`) stops it once its first 6 tasks have both cells, renders `reportA6.md`, then runs B, then C.
 - Chunk 2 done: hai-os b482c95, `run_tests.py` lints the files changed since HEAD and fails on new ruff findings; verified inside bwrap. Run A's cells already use it (the file is mounted at run time), so A measures thinking with the lint fix on both sides.
@@ -39,6 +39,7 @@ His material: `~/Downloads/I saw there was a harness that helped opus 4.8 rea.md
 - Window: over 2212 bench calls on 2026-11-16/17, median prompt 13.8k tokens, p90 23k, 40 (1.8%) above 32k.
 - Prompt cache: a request from another caller between two agent turns resets the Tiiny's cache (cache_n 0, a 13-18k prompt re-read in 25-30 s instead of about 1 s); tonight the owner's `prospect-news` job (up to 1 h from 22:55) interleaves with A. Over the day's 1718 bench calls 1552 hit the cache, and generation (about 24 tok/s) took twice the prompt-reading time.
 - The research chat is copied into the vault at `Work/Plans/HAI OS/HAI OS Research/Harnesses for local models (research chat 2026-11-16).md`.
+- 07:59 run C done (`reportC.md`): 5 symptom tasks (all hai-context), 1 run each. omp off 1/5 (mean 20 min), omp thinking 0/5 (29 min). Files changed matched the real fix in 7 of 10 runs (precision 1.0); 2 more were right fixes failing on one ruff finding each (E501, B007), although `run_tests.py` lints changed files: whether the agent skipped it is not known, sessions are deleted after grading. 6 of 10 reached the tier's `max_time_s = 1800`; 2 were stopped by the run monitor (5 failed bash calls in a row). The thinking bug (9a5bf5d1, needs llama.cpp's `chat_template_kwargs`) was found by neither. Report Run C section filled; `docs/coding-lane.md` Measured has the night's numbers. Open, for the owner: a test-first lane; omp's thinking selector on the Tiiny; a 60-minute rerun of the five symptom bugs to separate time from understanding.
 - Time: hai-context paces every Tiiny request (D.127: one at a time, then a rest as long as the request took), so the box works at most half the wall clock and parallel runs gain nothing. Every wall time tonight includes that rest.
 
 ## Constraints
