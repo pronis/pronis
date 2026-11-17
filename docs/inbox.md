@@ -1,6 +1,6 @@
 # The Inbox
 
-The Inbox collects the notifications that matter to you in one panel. You choose the apps and the people. Messages from them wait there until you deal with them. For a message, the local model writes a reply you can change before using it. The Inbox has its own page, **Inbox**, right after **Home** (Ctrl+2). It is the whole page, with the waiting conversations side by side, so several can be read and answered without scrolling past each other.
+The Inbox collects the notifications that matter to you in one panel. You choose the apps and the people. Messages from them wait there until you deal with them. For a message, the local model writes a reply you can change before using it. The Inbox is still rough, so the shipped layout leaves it out. To use it, add the Inbox panel in edit mode, best on a page of its own, where the waiting conversations sit side by side and several can be read and answered without scrolling past each other.
 
 ## What lands there
 
@@ -55,4 +55,4 @@ Reading closes it too, by default: a chat whose newest message you have read in 
 
 ## Reminders
 
-Anything you have not dealt with stays waiting. The **Inbox** tab shows how many conversations wait. The Home page lists up to eight of them under **Waiting on you**, above the mail. Each line shows the app, who it is from, how long ago and the last message. Clicking a line opens the Inbox page at that card. The list is empty when nothing is waiting.
+Anything you have not dealt with stays waiting. The **Inbox** tab shows how many conversations wait. The Home page lists up to eight of them under **Waiting on you**, above the mail. Each line shows the app, who it is from, how long ago and the last message. Clicking a line opens the Inbox panel at that card, on whichever page holds it. The list is empty when nothing is waiting, and it is not shown at all while no page holds the Inbox panel, since a line would have nowhere to open.
