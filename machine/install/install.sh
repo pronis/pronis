@@ -735,7 +735,7 @@ fi
 # reaches `docker logs` or the journal. The secret key is generated here, once,
 # in a 0600 env file read by --env-file, never on a command line. A box without
 # Docker warns and goes on: search then stays on the engine's keyless fallback.
-SEARXNG_TAG="${HAI_SEARXNG_TAG:-2026.10.16-0ce72dd2c}"
+SEARXNG_TAG="${HAI_SEARXNG_TAG:-2026.11.15-2d500cb6b}"
 SEARXNG_PORT="${HAI_SEARXNG_PORT:-18711}"
 SEARXNG_DIR="$HOME/.config/hai/searxng"
 SEARXNG_SETTINGS="$HERE/searxng/settings.yml"
