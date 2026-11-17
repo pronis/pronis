@@ -1,0 +1,70 @@
+"""Inside a sandbox: hand a harness hai-context without handing it the key.
+
+Some harnesses (Villani Code's `villani run`) take the API key only as a command-line
+argument, which every process on the host can read in /proc, and send no custom header,
+so their calls would also lose the background priority. This listens on a loopback port
+inside the sandbox, forwards each POST to hai-context's bridged port with the bearer
+token and the priority header added and the tier's body fields (`extra`) set, and runs
+the harness with the key removed from its environment.
+
+    python3 -I header_relay.py <listen port> <upstream port> <extra json> <background 0|1> -- cmd...
+
+The key is read from `HAI_TOKEN`; `background` 1 sends the priority header a lane job
+sends (`coder.py`). Stdlib only: it runs on the sandbox's system Python.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+def handler(upstream: str, token: str, background: bool, extra: dict) -> type[BaseHTTPRequestHandler]:
+    class Relay(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            body.update(extra)
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
+            if background:
+                headers["x-hai-priority"] = "background"
+            request = urllib.request.Request(upstream + self.path, json.dumps(body).encode(), headers)
+            try:
+                # No timeout of its own: the harness's client and the cell's wall clock own that.
+                with urllib.request.urlopen(request) as reply:
+                    status, data, kind = reply.status, reply.read(), reply.headers.get("Content-Type", "")
+            except urllib.error.HTTPError as err:
+                status, data, kind = err.code, err.read(), err.headers.get("Content-Type", "")
+            self.send_response(status)
+            self.send_header("Content-Type", kind or "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass  # the harness's own output is the cell's log
+
+    return Relay
+
+
+def main(argv: list[str]) -> int:
+    split = argv.index("--")
+    listen, upstream_port, extra, background = int(argv[0]), int(argv[1]), json.loads(argv[2]), argv[3] == "1"
+    env = dict(os.environ)
+    token = env.pop("HAI_TOKEN", "")
+    server = ThreadingHTTPServer(("127.0.0.1", listen), handler(
+        f"http://127.0.0.1:{upstream_port}", token, background, extra))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        return subprocess.run(argv[split + 1:], env=env, check=False).returncode
+    finally:
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

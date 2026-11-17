@@ -1,4 +1,4 @@
-"""An outside coding agent (Qwen Code, Pi) as a bench variant, in the lane's sandbox.
+"""An outside coding agent (Qwen Code, Pi, little-coder, Villani Code) as a bench variant, in the lane's sandbox.
 
 The bench's `agent` variant runs bare omp on one tier. This runs another harness on the
 same tier instead, so a plan can compare harnesses with the model held fixed: same model
@@ -8,7 +8,10 @@ locked `.venv`, and the same prompt (the task alone, as the bare omp agent gets 
 
 Each harness is installed by hand into its own npm prefix under `HARNESS_DIR`
 (`npm install --prefix <dir>/<name> --ignore-scripts <package>@<version>`), never globally,
-and mounted read-only. Its config is written per cell into a throwaway home beside the
+and mounted read-only. Villani Code is a release binary instead: its
+`villani-runtime-v<version>-linux-x64.tar.gz`, checked against the release's `checksums.txt`
+and unpacked into `<dir>/villani`. It runs its own headless `villani run`, not the Pi
+extension: Pi's print mode answers every approval Villani asks for with a no. Its config is written per cell into a throwaway home beside the
 repo copy, with telemetry and update checks off; the sandbox has no network anyway.
 What differs from omp and is not held fixed: omp's tool-call gate (`omp_hook.js`), its
 run monitor and its empty-stop detection; each harness runs with its own tools and its
@@ -34,8 +37,12 @@ CONTEXT_PORT = 18701
 CONTEXT_URL = f"http://127.0.0.1:{CONTEXT_PORT}/v1"
 SANDBOX_HARNESS = "/opt/harness"
 SANDBOX_HOME = "/tmp/home"
+SANDBOX_RELAY = "/opt/header_relay.py"
+#: Where `header_relay.py` listens inside the sandbox, for a harness that cannot send our headers.
+RELAY_PORT = 18719
 #: The binary each harness's package installs, under its prefix.
-BINARIES = {"qwen-code": "node_modules/.bin/qwen", "pi": "node_modules/.bin/pi"}
+BINARIES = {"qwen-code": "node_modules/.bin/qwen", "pi": "node_modules/.bin/pi",
+            "little-coder": "node_modules/.bin/little-coder", "villani": "villani-code/villani-code"}
 #: omp's own default reply cap, which `coder._with_model` writes unless the tier sets one.
 DEFAULT_MAX_TOKENS = 4096
 
@@ -106,19 +113,38 @@ def pi_models(tier, *, background: bool) -> dict:
     return {"providers": {"hai": provider}}
 
 
+def little_coder_models(tier, *, background: bool) -> dict:
+    """`~/.config/little-coder/models.json` for one cell: Pi's entry, in little-coder's dialect.
+
+    little-coder runs Pi underneath but registers providers itself: `apiKey` names the
+    variable holding the key, and headers are kept only on a model entry. The provider is
+    not named `llamacpp`, so it neither probes the server nor overrides the tier's sampling.
+    """
+    provider = pi_models(tier, background=background)["providers"]["hai"]
+    provider["apiKey"] = "HAI_TOKEN"
+    if headers := provider.pop("headers", None):
+        provider["models"][0]["headers"] = headers
+    return {"providers": {"hai": provider}, "default": f"hai/{_model_id(tier.model)}"}
+
+
 def write_home(harness: str, tier, home: Path, *, background: bool, max_time_s: int) -> None:
     """The harness's config, in the throwaway home the sandbox mounts as `SANDBOX_HOME`."""
     if harness == "qwen-code":
         path, data = home / ".qwen" / "settings.json", qwen_settings(tier, background=background, max_time_s=max_time_s)
     elif harness == "pi":
         path, data = home / ".pi" / "agent" / "models.json", pi_models(tier, background=background)
+    elif harness == "little-coder":
+        path, data = home / ".config" / "little-coder" / "models.json", little_coder_models(tier, background=background)
+    elif harness == "villani":
+        home.mkdir(parents=True, exist_ok=True)
+        return  # configured on its command line and by the relay
     else:
         raise ValueError(f"no outside harness named {harness!r}; there are {sorted(BINARIES)}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def inner_argv(harness: str, tier, prompt: str, *, max_time_s: int) -> list[str]:
+def inner_argv(harness: str, tier, prompt: str, *, max_time_s: int, background: bool = False) -> list[str]:
     """The harness's own command line inside the sandbox: one headless run, edits approved."""
     binary = f"{SANDBOX_HARNESS}/{BINARIES[harness]}"
     model_id = _model_id(tier.model)
@@ -126,6 +152,17 @@ def inner_argv(harness: str, tier, prompt: str, *, max_time_s: int) -> list[str]
         return [binary, "--model", model_id, "--approval-mode", "yolo", "--output-format", "text",
                 "--max-wall-time", f"{max_time_s}s", "-p", prompt]
     thinking = "high" if tier_settings(tier)["thinking"] else "off"
+    if harness == "villani":
+        # It takes the key only as an argument, readable in /proc, so the relay adds it instead.
+        held = tier_settings(tier)
+        extra = {"chat_template_kwargs": {"enable_thinking": held["thinking"]}, **held["sampling"]}
+        relay = ["python3", "-I", SANDBOX_RELAY, str(RELAY_PORT), str(CONTEXT_PORT), json.dumps(extra),
+                 "1" if background else "0", "--"]
+        return [*relay, binary, "run", prompt, "--repo", ".", "--provider", "openai", "--model", model_id,
+                "--base-url", f"http://127.0.0.1:{RELAY_PORT}/v1", "--no-stream", "--auto-approve",
+                "--max-tokens", str(held["max_tokens"])]
+    if harness == "little-coder":
+        return [binary, "-p", "--model", f"hai/{model_id}", "--thinking", thinking, "--", prompt]
     return [binary, "--offline", "--print", "--provider", "hai", "--model", model_id, "--thinking", thinking,
             "--", prompt]
 
@@ -133,6 +170,10 @@ def inner_argv(harness: str, tier, prompt: str, *, max_time_s: int) -> list[str]
 #: Telemetry and update checks off; the sandbox has no route out, so this keeps them from waiting on one.
 QUIET_ENV = {"QWEN_USAGE_STATISTICS_ENABLED": "false", "QWEN_TELEMETRY_ENABLED": "false",
              "PI_TELEMETRY": "0", "PI_SKIP_VERSION_CHECK": "1", "PI_OFFLINE": "1"}
+#: A harness's own switches for an unattended run: little-coder's default gate asks before
+#: running pytest, and nobody is there to answer.
+HARNESS_ENV = {"little-coder": {"LITTLE_CODER_PERMISSION_MODE": "accept-all", "LITTLE_CODER_NO_UPDATE_CHECK": "1",
+                                "LITTLE_CODER_NO_CTX_PROBE": "1"}}
 
 
 @dataclass
@@ -160,14 +201,16 @@ class CliAgentCandidate:
         max_time_s = tier.max_time_s or coder.DEFAULT_MAX_TIME_S
         coder.prepare_repo(repo_copy)
         home = repo_copy.parent / "harness-home"
-        write_home(self.harness, tier, home, background=bool(os.environ.get("HAI_RUNNER_JOB", "").strip()),
-                   max_time_s=max_time_s)
+        background = bool(os.environ.get("HAI_RUNNER_JOB", "").strip())
+        write_home(self.harness, tier, home, background=background, max_time_s=max_time_s)
         venv = coder._venv_base(repo_copy)
-        env = {"HAI_TOKEN": token, "HOME": SANDBOX_HOME, **QUIET_ENV}
+        env = {"HAI_TOKEN": token, "HOME": SANDBOX_HOME, **QUIET_ENV, **HARNESS_ENV.get(self.harness, {})}
         with port_bridge((CONTEXT_PORT,)) as sockets:
             argv = bwrap_argv(
-                inner_argv(self.harness, tier, prompt, max_time_s=max_time_s), repo_copy, env=env,
+                inner_argv(self.harness, tier, prompt, max_time_s=max_time_s, background=background), repo_copy,
+                env=env,
                 ro_binds=((prefix, SANDBOX_HARNESS), (coder.RUN_TESTS, coder.SANDBOX_TESTS),
+                          (Path(__file__).with_name("header_relay.py"), SANDBOX_RELAY),
                           *((base, base) for base in [venv] if base)),
                 rw_binds=((home, SANDBOX_HOME),),
                 bridge=(sockets, (CONTEXT_PORT,)),

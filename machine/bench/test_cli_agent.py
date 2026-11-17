@@ -86,3 +86,86 @@ def test_a_cell_without_the_token_refuses_before_running(tmp_path, monkeypatch):
     (tmp_path / "pi" / "node_modules" / ".bin" / "pi").write_text("")
     with pytest.raises(RuntimeError, match="HAI_TOKEN"):
         CliAgentCandidate("pi", "tiiny").run(tmp_path / "repo", "goal")
+
+
+def test_little_coder_reaches_hai_context_with_the_tiers_settings_and_no_gate_or_probe():
+    data = cli_agent.little_coder_models(_tier("tiiny-think"), background=True)
+    provider = data["providers"]["hai"]
+    (model,) = provider["models"]
+    # little-coder reads apiKey as the name of the variable holding the key, not the key.
+    assert provider["apiKey"] == "HAI_TOKEN" and provider["baseUrl"] == "http://127.0.0.1:18701/v1"
+    # It drops provider-level headers, so the priority rides on the model entry.
+    assert model["headers"] == {"x-hai-priority": "background"} and "headers" not in provider
+    assert model["reasoning"] is True and model["compat"] == {"thinkingFormat": "qwen-chat-template"}
+    assert (model["contextWindow"], model["maxTokens"]) == (131072, 16384)
+    assert data["default"] == "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
+    assert "headers" not in cli_agent.little_coder_models(_tier("tiiny"), background=False)["providers"]["hai"]["models"][0]
+    argv = cli_agent.inner_argv("little-coder", _tier("tiiny"), "the goal", max_time_s=60)
+    assert argv[0].endswith("/node_modules/.bin/little-coder") and "-p" in argv
+    assert argv[argv.index("--model") + 1] == "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
+    assert argv[argv.index("--thinking") + 1] == "off" and argv[-2:] == ["--", "the goal"]
+    # Its default permission gate refuses pytest; nobody is there to approve, so the cell would only fail.
+    env = cli_agent.HARNESS_ENV["little-coder"]
+    assert env["LITTLE_CODER_PERMISSION_MODE"] == "accept-all"
+    assert env["LITTLE_CODER_NO_UPDATE_CHECK"] == "1" and env["LITTLE_CODER_NO_CTX_PROBE"] == "1"
+
+
+def test_little_coders_config_lands_where_it_reads_it(tmp_path):
+    cli_agent.write_home("little-coder", _tier("tiiny"), tmp_path, background=False, max_time_s=60)
+    assert json.loads((tmp_path / ".config" / "little-coder" / "models.json").read_text())["providers"]["hai"]
+
+
+def test_villani_runs_its_own_headless_cli_behind_the_relay_with_no_key_on_its_command_line():
+    argv = cli_agent.inner_argv("villani", _tier("tiiny-think"), "the goal", max_time_s=60, background=True)
+    split = argv.index("--")
+    relay, villani = argv[:split], argv[split + 1:]
+    assert relay[:3] == ["python3", "-I", cli_agent.SANDBOX_RELAY]
+    listen, upstream, extra, background = relay[3:]
+    assert upstream == "18701" and background == "1"
+    assert json.loads(extra) == {"chat_template_kwargs": {"enable_thinking": True}, "temperature": 0.6,
+                                 "top_p": 0.95, "top_k": 20}
+    assert villani[:3] == [f"{cli_agent.SANDBOX_HARNESS}/villani-code/villani-code", "run", "the goal"]
+    assert villani[villani.index("--base-url") + 1] == f"http://127.0.0.1:{listen}/v1"
+    assert villani[villani.index("--model") + 1] == "box/tiiny/Qwen/Qwen3.6-35B-A3B"
+    assert villani[villani.index("--max-tokens") + 1] == "16384"
+    assert "--auto-approve" in villani and "--api-key" not in villani
+    off = cli_agent.inner_argv("villani", _tier("tiiny"), "g", max_time_s=60, background=False)
+    assert off[off.index("--") - 1] == "0"
+
+
+def test_the_relay_adds_the_key_and_priority_and_keeps_the_key_from_the_harness(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    seen = {}
+
+    class Upstream(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen["auth"], seen["priority"] = self.headers["Authorization"], self.headers.get("x-hai-priority")
+            seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    child = ("import os, urllib.request, sys\n"
+             "assert 'HAI_TOKEN' not in os.environ\n"
+             "r = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18799/v1/chat/completions',"
+             " b'{\"model\": \"m\"}', {'Content-Type': 'application/json'}))\n"
+             "sys.exit(0 if r.status == 200 else 3)\n")
+    relay = cli_agent.Path(cli_agent.__file__).with_name("header_relay.py")
+    proc = subprocess.run([sys.executable, "-I", str(relay), "18799", str(upstream.server_address[1]),
+                           '{"chat_template_kwargs": {"enable_thinking": false}}', "1", "--", sys.executable, "-c", child],
+                          env={"HAI_TOKEN": "secret-for-test", "PATH": "/usr/bin"}, capture_output=True, text=True,
+                          timeout=30, check=False)
+    upstream.shutdown()
+    assert proc.returncode == 0, proc.stderr
+    assert seen == {"auth": "Bearer secret-for-test", "priority": "background",
+                    "body": {"model": "m", "chat_template_kwargs": {"enable_thinking": False}}}
