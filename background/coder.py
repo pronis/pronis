@@ -232,6 +232,11 @@ OMP_TOOLS = "read,bash,edit,eval,glob,grep,write"
 #: A read-only omp run's (a planner or a judge): no bash, no eval, no write, on top of
 #: the repo mounted read-only, so neither fence alone holds it.
 OMP_READER_TOOLS = "read,glob,grep"
+#: omp 18.18's bundled subagents other than `scout`, turned off where a helper is `scout`'s
+#: model: `scout` is the one with read tools only (no edit, no bash), and on `task` DeepSeek,
+#: asked for a diagnosis, fixed the file itself (2026-11-17).
+#: shortcut: a list, not a wildcard (omp has none); a newly bundled agent runs on its own role until added.
+OMP_OTHER_AGENTS = ("task", "sonic", "reviewer", "security-reviewer", "seance")
 #: Named like a credential, so kept out of a `claude` child. `ANTHROPIC_API_KEY` is the
 #: sharp one: present, it moves the run off the subscription onto paid API billing.
 SECRET_NAME = re.compile(r"TOKEN|SECRET|PASSW|API_KEY|_KEY$|CREDENTIAL", re.IGNORECASE)
@@ -439,8 +444,11 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
 
     `APPEND_SYSTEM.md`, which omp appends to its system prompt, tells a local model its
     measured limits; the omp-hai Talk tab reads the same template (install.sh links it).
-    `helper` is the one cloud model the agent may ask through omp's `task` tool: omp takes a
-    per-call model only when enabled and approved by a role, and the allowlist keeps it to that one."""
+    `helper` is the one cloud model the agent may ask through omp's `task` tool: it is the
+    model of `scout`, the only subagent left on, which has read tools alone, so the helper
+    diagnoses and the local agent makes the change; a per-call `model` stays off so no other
+    model can be picked, and async is off so the agent waits for the subagent's answer
+    instead of editing while it runs."""
     agent = root / "profiles" / PROFILE / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     # The shipped template, not `~/.omp`'s copy: install.sh never overwrites that one,
@@ -462,7 +470,8 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     (agent / "models.yml").write_text(text, encoding="utf-8")
     (agent / "config.yml").write_text(
         f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n"
-        + (f"  slow: {helper}\ntask:\n  perCallModel: on\n  perCallModelAllow:\n    - {helper}\n" if helper else "")
+        + (f"async:\n  enabled: false\ntask:\n  agentModelOverrides:\n    scout: {helper}\n  disabledAgents:\n"
+           + "".join(f"    - {name}\n" for name in OMP_OTHER_AGENTS) if helper else "")
         + (f"edit:\n  mode: {edit}\n" if edit else ""),
         encoding="utf-8",
     )
@@ -888,6 +897,7 @@ class Tier:
     #: omp's `--thinking` level, which it sends as `reasoning_effort`. Empty leaves
     #: omp's default, `high` — which Qwen3.8's chat template raises on (it takes only
     #: `low`, `medium` and `xhigh`; probed 2026-09-27).
+    #: A local model's tier left empty loads as `off` (`load_catalogue`).
     thinking: str = ""
     #: omp's edit tool (`edit.mode`). Empty leaves omp to pick by model name, which
     #: gives a name it does not know, like `any-local`, the hashline patch syntax.
@@ -1050,6 +1060,12 @@ class Catalogue:
         return tiers
 
 
+def is_local_model(model: str) -> bool:
+    """Whether an omp tier's `hai/<id>` runs on the owner's or a friend's own hardware."""
+    provider, _, model_id = model.partition("/")
+    return provider == PROFILE and (model_id.startswith(BOX_PREFIX) or model_id in ("hai-local", "any-local", "any-shared"))
+
+
 def load_catalogue(path: Path = TIERS) -> Catalogue:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -1064,7 +1080,10 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             use_for=str(raw.get("use_for", "")),
             max_usd=float(raw.get("max_usd", 0.0)),
             blocked=str(raw.get("blocked", "")),
-            thinking=str(raw.get("thinking", "")),
+            # omp starts a session at `high`, which any-local's catalogue entry sends to the
+            # box; thinking was slower and no better there (runs A, C, D, 2026-11-16).
+            thinking=str(raw.get("thinking", "")) or (
+                "off" if raw.get("runner") == "omp" and is_local_model(str(raw.get("model", ""))) else ""),
             edit=str(raw.get("edit", "")),
             max_time_s=int(raw.get("max_time_s", 0)),
             window=int(raw.get("window", 0)),

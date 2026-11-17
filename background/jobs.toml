@@ -172,7 +172,7 @@ min_interval = "15m"
 # No gates: an unchanged run is one fetch and no write, and a copy that waits for the
 # owner to step away is a stale calendar.
 [jobs.calendar-mirror]
-description = "For calendars added on Home by their address (a work Google calendar, a Luma feed): every 15 minutes, copies each one into the calendar picked in its Copy into choice on the Agenda's calendars box, a calendar of a mail account added there, so it shows in that provider's calendar app and on your phone. Unanswered invitations show (?) and tentative, declined ones and guest lists are left out; a stopped or changed choice has its copies deleted. Does nothing until a Copy into is chosen. Any CalDAV provider that takes the mail login should work; tested with GMX only."
+description = "Copies calendars you only have as an address (any number: work Google calendars, a Luma feed) into a calendar of your own mail account, every 15 minutes, so they show in that account's calendar app and on your phone. Set up on Home: in the Agenda panel press + (top right), add the mail account's calendar (Add its calendar, once the mailbox is connected with the Mail panel's +) and each calendar by its address, then pick a target in each one's Copy into list. Unanswered invitations show (?) and tentative; declined ones and guest lists are left out; choosing not copied deletes that calendar's copies. Does nothing until a Copy into is chosen. Runs on the box where it is on, so turn it on on one box only. Any CalDAV provider that takes the mail login should work; tested with GMX only."
 enabled = false
 repo = "~/.local/share/hai/root/hai-surface"
 entrypoint = "scripts/calendar_mirror.py"
