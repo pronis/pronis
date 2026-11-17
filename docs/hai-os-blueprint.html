@@ -626,7 +626,10 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .pg-stage{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start;}
 .pg-main{display:flex;flex-direction:column;gap:16px;min-width:0;}
 /* the drafting sheet keeps one look in both themes: it is a plate, not a panel */
-.pg-stage{--paper:#0C1A30;--grid:rgba(150,190,245,.07);--grid2:rgba(150,190,245,.15);--ink:#CBDDF5;--dim:#7590BA;--ghost:#3E5779;--acc:color-mix(in srgb,var(--teal) 45%,#D6EAFF);--acc-soft:color-mix(in srgb,var(--teal) 38%,transparent);}
+.pg-stage{--paper:#0C1A30;--grid:rgba(150,190,245,.07);--grid2:rgba(150,190,245,.15);--ink:#CBDDF5;--dim:#7590BA;--ghost:#3E5779;--acc:color-mix(in srgb,var(--teal) 45%,#D6EAFF);--acc-soft:color-mix(in srgb,var(--teal) 38%,transparent);--panel:rgba(12,26,48,.85);--hi:#fff;--bad:#E7A49C;--warn:#F3C98B;--good:#A7E3C4;--alt:#C9B8FF;}
+/* day plate: the same drawing as a whiteprint, dark ink on pale paper (the toolbar's Day / Night button) */
+:root[data-plate="day"] .pg-stage{--paper:#F4F7FB;--grid:rgba(30,70,140,.06);--grid2:rgba(30,70,140,.13);--ink:#16325C;--dim:#4F6890;--ghost:#A8B9D2;--acc:color-mix(in srgb,var(--teal) 75%,#0B2347);--acc-soft:color-mix(in srgb,var(--teal) 18%,transparent);--panel:rgba(255,255,255,.9);--hi:#0B2347;--bad:#B3362C;--warn:#9A6A10;--good:#1F7A48;--alt:#6A4FC0;}
+:root[data-plate="day"],:root[data-plate="day"] body{background:#F4F7FB;}
 .pg-sheet{
   position:relative;display:flex;flex-direction:column;border-radius:var(--r);overflow:hidden;background-color:var(--paper);
   background-image:linear-gradient(var(--grid2) 1px,transparent 1px),linear-gradient(90deg,var(--grid2) 1px,transparent 1px),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
@@ -634,7 +637,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
   box-shadow:var(--sh-2),inset 0 0 0 1px rgba(160,200,255,.14);}
 .pg-sheet svg{display:block;width:100%;height:auto;font-family:var(--font-sans);user-select:none;-webkit-user-select:none;}
 /* plate-only full screen: the sheet element itself goes fullscreen, the drawing scales to fit */
-.pg-fsx{position:absolute;right:10px;bottom:10px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid var(--ghost);border-radius:6px;background:rgba(12,26,48,.85);color:var(--dim);cursor:pointer;padding:0;transition:color .15s,border-color .15s;}
+.pg-fsx{position:absolute;right:10px;bottom:10px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid var(--ghost);border-radius:6px;background:var(--panel);color:var(--dim);cursor:pointer;padding:0;transition:color .15s,border-color .15s;}
 .pg-fsx:hover{color:var(--ink);border-color:var(--dim);} .pg-fsx:focus-visible{outline:2px solid var(--acc);outline-offset:1px;}
 .pg-fsx svg path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
 .pg-fsx .in{display:none;} .pg-sheet:fullscreen .pg-fsx .in{display:block;} .pg-sheet:fullscreen .pg-fsx .ex{display:none;}
@@ -645,44 +648,44 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .pg-sheet-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:nowrap;padding:10px 10px 0;}
 .pg-sheet-tools,.pg-sheet-presets{display:flex;gap:6px;flex-wrap:nowrap;flex-shrink:0;}
 .pg-sheet-name{flex:1 1 0;min-width:0;text-align:center;font-family:var(--font-mono);font-size:10px;letter-spacing:.2em;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;}
-.pg-tool{font-family:var(--font-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;border:1px solid var(--ghost);border-radius:6px;background:rgba(12,26,48,.85);color:var(--dim);cursor:pointer;transition:color .15s,border-color .15s;}
+.pg-tool{font-family:var(--font-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;border:1px solid var(--ghost);border-radius:6px;background:var(--panel);color:var(--dim);cursor:pointer;transition:color .15s,border-color .15s;}
 .pg-tool:hover{color:var(--ink);border-color:var(--dim);} .pg-tool.active{color:var(--paper);background:var(--ink);border-color:var(--ink);}
 .pg-tool:focus-visible{outline:2px solid var(--acc);outline-offset:1px;}
 /* full screen: the stage becomes the screen — plate over research on the left, the inspector on the right */
-.pg-stage.pg-full{position:fixed;inset:0;z-index:600;background:#0C1A30;padding:14px;gap:14px;grid-template-columns:minmax(0,1fr) 460px;align-items:stretch;overflow:hidden;}
+.pg-stage.pg-full{position:fixed;inset:0;z-index:600;background:var(--paper);padding:14px;gap:14px;grid-template-columns:minmax(0,1fr) 460px;align-items:stretch;overflow:hidden;}
 .pg-stage.pg-full .pg-main{min-height:0;gap:14px;overflow:auto;}
 .pg-stage.pg-full .pg-sheet{flex:none;border-radius:8px;box-shadow:none;}
 .pg-stage.pg-full .pg-research{flex:none;} /* unrolled: the plate column is the one scroll */
 .pg-stage.pg-full .pg-side{position:static;min-height:0;overflow:auto;gap:14px;}
 .pg-stage.pg-full .pg-insp{flex-shrink:0;}
-.pg-stage.pg-full .pg-picked{background:rgba(12,26,48,.85);border:1px solid var(--ghost);border-radius:8px;box-shadow:none;}
+.pg-stage.pg-full .pg-picked{background:var(--panel);border:1px solid var(--ghost);border-radius:8px;box-shadow:none;}
 .pg-stage.pg-full .pg-picked .c-lbl{color:var(--acc);}
 /* empty state (standalone): the build summary takes the plate language too */
 .pg-research .pg-list.pg-cols{columns:2;column-gap:28px;margin-top:8px;}
-.pg-stage.pg-full .pg-list{color:var(--dim);} .pg-stage.pg-full .pg-list li b{color:var(--ink);} .pg-stage.pg-full .pg-list li::before{color:var(--acc);} .pg-stage.pg-full .pg-list li.gap::before{color:#F3C98B;}
-.pg-stage.pg-full .pg-post{background:transparent;border-color:var(--ghost);color:var(--dim);} .pg-stage.pg-full .pg-post.on{color:#A7E3C4;border-color:#2E6B4A;} .pg-stage.pg-full .pg-post.off{color:#E7A49C;border-color:#7A3B3B;}
-.pg-stage.pg-full .pg-research{background:rgba(12,26,48,.85);border:1px solid var(--ghost);border-radius:8px;box-shadow:none;}
+.pg-stage.pg-full .pg-list{color:var(--dim);} .pg-stage.pg-full .pg-list li b{color:var(--ink);} .pg-stage.pg-full .pg-list li::before{color:var(--acc);} .pg-stage.pg-full .pg-list li.gap::before{color:var(--warn);}
+.pg-stage.pg-full .pg-post{background:transparent;border-color:var(--ghost);color:var(--dim);} .pg-stage.pg-full .pg-post.on{color:var(--good);border-color:#2E6B4A;} .pg-stage.pg-full .pg-post.off{color:var(--bad);border-color:#7A3B3B;}
+.pg-stage.pg-full .pg-research{background:var(--panel);border:1px solid var(--ghost);border-radius:8px;box-shadow:none;}
 .pg-stage.pg-full .pg-research .c-lbl{color:var(--acc);}
 .pg-stage.pg-full .pg-r-title{color:var(--ink);font-size:16px;} .pg-stage.pg-full .pg-r-must,.pg-stage.pg-full .pg-rs p{color:var(--dim);} .pg-stage.pg-full .pg-rs-pick p{color:var(--ink);}
 .pg-stage.pg-full .pg-rs-grid{grid-template-columns:1fr;} .pg-stage.pg-full .pg-r-links{align-items:flex-start;} .pg-stage.pg-full .pg-rs-pick{border-color:var(--ghost);}
 .pg-stage.pg-full .pg-r-links a,.pg-stage.pg-full .pg-i-docs a{background:transparent;border-color:var(--ghost);color:var(--dim);} .pg-stage.pg-full .pg-r-links a:hover,.pg-stage.pg-full .pg-i-docs a:hover{color:var(--ink);border-color:var(--dim);background:rgba(160,200,255,.08);}
 /* in full screen the inspector is part of the plate: same panel language as the title block */
-.pg-stage.pg-full .pg-insp{background:rgba(12,26,48,.85);border:1px solid var(--ghost);border-radius:8px;box-shadow:none;}
+.pg-stage.pg-full .pg-insp{background:var(--panel);border:1px solid var(--ghost);border-radius:8px;box-shadow:none;}
 .pg-stage.pg-full .pg-i-lbl,.pg-stage.pg-full .pg-i-must,.pg-stage.pg-full .pg-i-empty,.pg-stage.pg-full .pg-i-foot,.pg-stage.pg-full .pg-r-proto{color:var(--dim);}
 .pg-stage.pg-full .pg-i-title,.pg-stage.pg-full .pg-i-empty b,.pg-stage.pg-full .pg-r-name{color:var(--ink);}
 .pg-stage.pg-full .pg-i-what{color:var(--ink);} .pg-stage.pg-full .pg-r-plain{color:var(--ink);opacity:.72;}
 .pg-stage.pg-full .pg-row{background:rgba(160,200,255,.05);border-color:var(--ghost);}
 .pg-stage.pg-full .pg-row:hover{background:rgba(160,200,255,.1);border-color:var(--dim);}
 .pg-stage.pg-full .pg-row.on{background:var(--acc-soft);border-color:var(--acc);}
-.pg-stage.pg-full .pg-row.no{opacity:.7;} .pg-stage.pg-full .pg-row.no.on{opacity:1;background:rgba(214,69,59,.22);border-color:#E7A49C;}
+.pg-stage.pg-full .pg-row.no{opacity:.7;} .pg-stage.pg-full .pg-row.no.on{opacity:1;background:rgba(214,69,59,.22);border-color:var(--bad);}
 .pg-stage.pg-full .pg-r-mark{border-color:var(--dim);}
 .pg-stage.pg-full .pg-row.on .pg-r-mark{border-color:var(--acc);background:var(--acc);box-shadow:inset 0 0 0 2.5px var(--paper);}
-.pg-stage.pg-full .pg-row.no.on .pg-r-mark{border-color:#E7A49C;background:#E7A49C;}
+.pg-stage.pg-full .pg-row.no.on .pg-r-mark{border-color:var(--bad);background:var(--bad);}
 .pg-stage.pg-full .pg-r-tag{background:transparent;border-color:var(--ghost);color:var(--dim);}
 .pg-stage.pg-full .pg-r-tag.default{color:var(--acc);border-color:var(--acc);}
-.pg-stage.pg-full .pg-r-tag.alt{color:#C9B8FF;border-color:#5A4A8A;}
-.pg-stage.pg-full .pg-r-tag.watch{color:#F3C98B;border-color:#7A6030;}
-.pg-stage.pg-full .pg-r-tag.no{color:#E7A49C;border-color:#7A3B3B;}
+.pg-stage.pg-full .pg-r-tag.alt{color:var(--alt);border-color:#5A4A8A;}
+.pg-stage.pg-full .pg-r-tag.watch{color:var(--warn);border-color:#7A6030;}
+.pg-stage.pg-full .pg-r-tag.no{color:var(--bad);border-color:#7A3B3B;}
 .pg-stage.pg-full .pg-i-close{border-color:var(--ghost);color:var(--dim);background:transparent;}
 .pg-stage.pg-full .pg-i-close:hover{color:var(--ink);background:rgba(160,200,255,.08);}
 @media(max-width:680px){.pg-stage.pg-full{grid-template-columns:1fr;align-items:start;overflow:auto;}.pg-stage.pg-full .pg-main{overflow:visible;}}
@@ -699,9 +702,9 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .pg-sheet .part.weak .det{opacity:.22;}
 .pg-sheet .cl.weak .l1{fill:var(--ghost);} .pg-sheet .cl.weak .l2{fill:var(--dim);font-weight:500;} .pg-sheet .cl.weak .l3{fill:var(--ghost);}
 .pg-sheet .cl.weak .lead{stroke:var(--ghost);} .pg-sheet .cl.weak .dot{stroke:var(--ghost);}
-.pg-sheet .part.bad .sh{stroke:#E7A49C;fill:rgba(214,69,59,.14);} .pg-sheet .cl.bad .l2{fill:#E7A49C;}
+.pg-sheet .part.bad .sh{stroke:var(--bad);fill:rgba(214,69,59,.14);} .pg-sheet .cl.bad .l2{fill:var(--bad);}
 .pg-sheet .part.hot .sh,.pg-sheet .part.on .sh{fill:var(--acc-soft);stroke:var(--acc);}
-.pg-sheet .part.hot .det,.pg-sheet .part.on .det{stroke:#fff;opacity:.9;}
+.pg-sheet .part.hot .det,.pg-sheet .part.on .det{stroke:var(--hi);opacity:.9;}
 .pg-sheet .part.on{filter:drop-shadow(0 0 7px var(--acc));}
 /* more than one option on: the part reads as a stack (hard offset copy behind it) */
 .pg-sheet .part.multi .sh{filter:drop-shadow(4px 4px 0 rgba(160,200,255,.28));}
@@ -712,12 +715,12 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .pg-sheet .cl .dot{fill:var(--paper);stroke:var(--dim);stroke-width:1.2;transition:fill .18s,stroke .18s;}
 .pg-sheet .cl .l1{font-family:var(--font-mono);font-size:10px;letter-spacing:.18em;fill:var(--dim);transition:fill .18s;}
 .pg-sheet .cl .l2{font-size:13.5px;font-weight:600;fill:var(--ink);}
-.pg-sheet .cl .l2.none{fill:#E7A49C;font-weight:500;}
+.pg-sheet .cl .l2.none{fill:var(--bad);font-weight:500;}
 .pg-sheet .cl .l3{font-family:var(--font-mono);font-size:9.5px;fill:var(--dim);}
 .pg-sheet .cl.hot .lead,.pg-sheet .cl.on .lead{stroke:var(--acc);}
 .pg-sheet .cl.hot .dot,.pg-sheet .cl.on .dot{fill:var(--acc);stroke:var(--acc);}
 .pg-sheet .cl.hot .l1,.pg-sheet .cl.on .l1{fill:var(--acc);}
-.pg-sheet .cl.on .l2{fill:#fff;}
+.pg-sheet .cl.on .l2{fill:var(--hi);}
 .pg-sheet .cl:focus-visible .hit{stroke:var(--acc);stroke-dasharray:3 3;}
 .pg-sheet .edge{fill:none;stroke:var(--dim);stroke-width:1.2;marker-end:url(#pg-arr);}
 .pg-sheet .bus{fill:none;stroke:var(--dim);stroke-width:1.2;}
@@ -782,7 +785,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .pg-research{display:none;padding:16px 18px;}
 .pg-research.show{display:block;}
 .pg-research .pg-gapgrid{grid-template-columns:1.3fr 1fr;} .pg-gapgrid .pg-rs{margin-top:0;padding-top:0;border-top:0;} .pg-gapgrid .c-lbl:first-child{color:var(--amber);}
-.pg-stage.pg-full .pg-gapgrid{grid-template-columns:1.3fr 1fr;} .pg-stage.pg-full .pg-gapgrid .c-lbl{color:#F3C98B;}
+.pg-stage.pg-full .pg-gapgrid{grid-template-columns:1.3fr 1fr;} .pg-stage.pg-full .pg-gapgrid .c-lbl{color:var(--warn);}
 .pg-r-hd{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px;}
 .pg-r-title{font-family:var(--font-display);font-size:20.5px;font-weight:600;color:var(--text);margin-top:2px;letter-spacing:-.01em;}
 .pg-r-must{font-size:14px;color:var(--text-muted);}
@@ -837,7 +840,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 /* ── standalone shell: the plate is the page ── */
 html,body{height:100%;margin:0;background:#0C1A30;}
 </style>
-<script>try{var _a=localStorage.getItem('nexus-accent');if(_a&&_a!=='blue'&&_a!=='darkblue')document.documentElement.setAttribute('data-accent',_a);if(localStorage.getItem('nexus-theme')==='night')document.documentElement.setAttribute('data-theme','night');var _s=localStorage.getItem('hai-sidebar');if(_s==='rail'||_s==='hidden')document.documentElement.classList.add('sb-rail');}catch(e){}</script>
+<script>try{var _a=localStorage.getItem('nexus-accent');if(_a&&_a!=='blue'&&_a!=='darkblue')document.documentElement.setAttribute('data-accent',_a);if(localStorage.getItem('nexus-theme')==='night')document.documentElement.setAttribute('data-theme','night');var _s=localStorage.getItem('hai-sidebar');if(_s==='rail'||_s==='hidden')document.documentElement.classList.add('sb-rail');if(localStorage.getItem('hai-plate')==='day')document.documentElement.setAttribute('data-plate','day');}catch(e){}</script>
 <style>
 /* ── narrow view: the fixed-viewport plate becomes one scrolling column ──
    680px is the breakpoint the plate's own mobile rules already use: below it
@@ -904,6 +907,7 @@ html,body{height:100%;margin:0;background:#0C1A30;}
               <div class="pg-sheet-tools" role="group" aria-label="View">
                 <button type="button" class="pg-tool" data-view="figure">Figure</button>
                 <button type="button" class="pg-tool" data-view="schematic">Schematic</button>
+                <button type="button" class="pg-tool" id="pg-plate" title="Day plate: dark ink on pale paper">Day</button>
                 <button type="button" class="pg-tool" id="pg-fs" title="Full screen ( f ) · Esc to leave">Full screen</button>
               </div>
             </div>
@@ -1166,7 +1170,7 @@ const ORDER = ['owner','machine','background','memory','core','alignment','secur
 const box = (id,x,y,w,h,extra='') => `<g class="part cl" data-slot="${id}" tabindex="0" role="button" aria-label="${esc(slot(id).name)}"><rect class="sh" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>${extra}<text class="l1" x="${x+12}" y="${y+20}"></text><text class="l2" x="${x+12}" y="${y+40}"></text><text class="l3" x="${x+12}" y="${y+56}"></text></g>`;
 const edge = (d,label,lx,ly,anchor='middle') => `<path class="edge" d="${d}"/>${label?`<text class="elbl" x="${lx}" y="${ly}" text-anchor="${anchor}">${label}</text>`:''}`;
 function schematic(){
- return `<defs><marker id="pg-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 Z" fill="#7590BA"/></marker></defs>
+ return `<defs><marker id="pg-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 Z" fill="var(--dim)"/></marker></defs>
   ${box('security',40,520,450,60,'<rect class="wrap" x="20" y="22" width="960" height="483" rx="10"/>')}
   ${box('alignment',510,520,450,60)}
   ${box('core',380,150,240,230)}${box('router',396,222,208,64)}${box('context',396,300,208,64)}
@@ -1618,6 +1622,12 @@ Object.keys(PRESETS).forEach(name=>{ const b=document.createElement('button'); b
 // ── plate toolbar: view toggle + full screen ──
 const viewBtns=[...document.querySelectorAll('.pg-tool[data-view]')];
 viewBtns.forEach(b=>{ b.classList.toggle('active',b.dataset.view===view); b.addEventListener('click',()=>{ view=b.dataset.view; try{ localStorage.setItem('hai-play-view',view); }catch(e){} viewBtns.forEach(x=>x.classList.toggle('active',x===b)); hotId=null; hideTip(); buildSheet(); render(); }); });
+// day / night plate; where storage is blocked (the cockpit's sandboxed frame) the choice lasts for the visit
+const plateBtn=$('pg-plate'), rootEl=document.documentElement;
+let day=rootEl.getAttribute('data-plate')==='day';
+const setPlate=()=>{ if(day) rootEl.setAttribute('data-plate','day'); else rootEl.removeAttribute('data-plate'); plateBtn.classList.toggle('active',day); };
+setPlate();
+plateBtn.addEventListener('click',()=>{ day=!day; setPlate(); try{ localStorage.setItem('hai-plate',day?'day':'night'); }catch(e){} });
 const fsBtn=$('pg-fs');
 if(standalone){
  const nativeFull=()=>{ if(document.fullscreenElement) document.exitFullscreen(); else if(document.documentElement.requestFullscreen){ const p=document.documentElement.requestFullscreen(); if(p&&p.catch) p.catch(()=>{}); } };
