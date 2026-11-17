@@ -1044,7 +1044,7 @@ class LearnTool(BaseTool):
 
 @ToolRegistry.register("today")
 class TodayTool(BaseTool):
-    """The owner's day as the Morning page shows it: calendar, tasks due, direction, planning files.
+    """The owner's day as the Morning page shows it: calendar, tasks due, direction.
 
     hai-surface owns the readers (`hai_surface/today.py`) and lives in another venv, so
     this runs its script and repeats the text; a second calendar reader here would drift.
@@ -1055,7 +1055,7 @@ class TodayTool(BaseTool):
 
     tool_id = "today"
     is_local = False
-    # The owner's agenda, tasks and planning files are his, like a note: the talk that read
+    # The owner's agenda and tasks are his, like a note: the talk that read
     # them asks before anything leaves the box and stays on the local model (D.130).
     output_taint = frozenset({TaintLabel.SECRET})
 
@@ -1067,8 +1067,8 @@ class TodayTool(BaseTool):
         return ToolSpec(
             name="today",
             description=(
-                "The owner's day: calendar events (agenda, schedule, meetings), tasks due,"
-                " the morning's direction and their planning files. Call it first for"
+                "The owner's day: calendar events (agenda, schedule, meetings), tasks due"
+                " and the morning's direction. Call it first for"
                 " \"what is my planning today\", \"what is on my agenda\", \"what do I have"
                 " today\", \"my schedule\", \"my tasks\", \"am I free\", \"next meeting\". Read"
                 " only. Call it with no arguments; add `days` (1 to 7) to also see the next days."
