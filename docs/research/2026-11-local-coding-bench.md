@@ -1,0 +1,128 @@
+# Coding on a local model: what a 35B model on a small box can fix in a real codebase
+
+Measured 2026-11-16 to 2026-11-18 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
+
+## The question
+
+HAI OS has a background coding lane: an agent takes a goal, edits a copy of the repository in a sandbox, and the result is graded by the repository's own tests before anyone sees it. On a cloud model that works. The question here is how far the same lane gets on a model that runs at home, and which levers move it: the agent harness, the model's thinking mode, more time, telling the agent its limits, letting it ask a cloud model for help, and how the task is written.
+
+## Setup
+
+- **The model.** Qwen3.6-35B-A3B (a mixture-of-experts model with about 3B active parameters) served by llama.cpp on a model box on the local network, with a 131,072-token window. Thinking is off unless a variant says otherwise; sampling is the server's default.
+- **The gateway.** Every request goes through the project's local gateway (`hai-context`), which keeps the cost ledger and paces the box: one request at a time, then a rest as long as the request took, so the box computes for at most half of the wall clock. Every time below includes that rest.
+- **The agent.** By default the omp coding agent (`@oh-my-pi/pi-coding-agent`), given seven tools (read, bash, edit, eval, glob, grep, write). Other harnesses, each run the same way: Pi (`@earendil-works/pi-coding-agent` 1.5.2), Qwen Code (`@qwen-code/qwen-code` 0.27.4), little-coder 1.20.0 and Villani Code 0.1.5. Why these: `docs/research/2026-11-16-local-coding-harnesses.md` checks the published claims about each against their primary sources.
+- **The sandbox.** Each run edits a fresh clone inside bubblewrap, with no network except the gateway's port. The repository's Python dependencies are already installed in its `.venv`. A run has 30 minutes (one variant has 60) and is stopped by a run monitor after 150 tool calls or after 5 failed commands in a row.
+- **The note.** From run E on, omp appends a short text to its system prompt when its model is local (`hai-surface/omp-hai-APPEND_SYSTEM.md`): what was measured about local models in runs A to D, that it should reproduce a symptom before fixing it, and that it reports "not verified" unless its test command ran and passed.
+
+## Tasks
+
+The tasks are this project's own past commits, so the model works on real code it has never seen with real tests the original author wrote. Each task is a commit: its parent is the start state and the commit itself is the golden fix.
+
+- **The pool.** 179 commits in three sidecar repositories (`hai-context`, `hai-hands`, `hai-voice`) that were written with an AI coding assistant and changed a test file. 17 were kept as candidates: 8 to 80 changed lines, at most 4 files (13 in `hai-context`, 3 in `hai-voice`, 1 in `hai-hands`).
+- **Three ways of telling the task:**
+  - _commit message_: the commit's subject and first paragraph, as a developer would write it after the fact. The golden tests stay hidden.
+  - _test shown_: the commit message plus the golden commit's test diff, so the agent sees the check it must pass.
+  - _symptom_: 12 `fix` commits (11 in `hai-context`, 1 in `hai-hands`) rewritten as what a user would report, with no hint of the cause. A model wrote each from the commit message and test; each was then read by hand to remove any mention of the fix. One task's start state already passes its tests, so 11 can be graded.
+
+## Grading
+
+A cell is one agent run on one task. It passes only if two things hold on the repository's end state:
+
+1. The golden commit's test files, checked out over the agent's work, pass (fail-to-pass, as in SWE-bench). An agent that edits or weakens those tests gains nothing.
+2. The repository's own gate passes: pytest, ruff and prettier. A fix that breaks something else, or leaves a lint finding, fails.
+
+Before any model ran, each task's start state and golden commit were graded the same way: the start must fail and the golden must pass, or the task is dropped or marked trivial. A failed cell is read for its environment first (a skipped test, an unreachable gateway, a cache file the gate rejects): such a cell is void and moved out of the results, never counted as the model's failure. One cell was void over the whole bench (`.pytest_cache/` in a repository that did not ignore it); the bench now deletes run caches before grading.
+
+Each cell's whole conversation is rebuilt afterwards from the gateway's request log (`machine/bench/cells.py`): every call, every tool call, each test and lint run and the result the agent last saw, the files it edited, prompt sizes and the seconds spent reading the prompt versus generating.
+
+## Results
+
+n is the number of graded cells; every cell is one run (no repeats), so a single cell is one sample.
+
+| Run | Prompt | Variant | Passed | Mean time |
+| --- | --- | --- | --- | --- |
+| A | commit message | omp, thinking off | 0/4 | 18.6 min |
+| A | commit message | omp, thinking on | 0/4 | 11.7 min |
+| D | test shown | omp, thinking off | 4/4 | 8.4 min |
+| D | test shown | omp, thinking on | 4/4 | 11.8 min |
+| D | test shown | Pi | 3/4 | 7.5 min |
+| D | test shown | Qwen Code | 4/4 | 8.2 min |
+| H | test shown | little-coder | 3/4 |  |
+| H | test shown | Villani Code | 3/4 |  |
+| C | symptom | omp, thinking off | 1/5 | 20 min |
+| C | symptom | omp, thinking on | 0/5 | 29 min |
+| E | symptom | omp + note (`noted`) | 0/1 | 18.4 min |
+| E | symptom | `noted` + cloud helper (`helped`) | 0/1 | 24.5 min |
+| E | symptom | `noted` with 60 minutes (`long`) | 0/1 | 20.4 min |
+| G | symptom, all 11, fixed sandbox | `noted`, `planned-test`, `told` | running |  |
+| I | test shown, all 17, fixed sandbox | omp (twice), little-coder, Villani Code, Qwen Code | queued |  |
+| J | symptom, all 11, fixed sandbox | `helped`, `long` against run G's `noted` | queued |  |
+
+Runs A to E ran in a sandbox with a defect (next section); run E was stopped after its first task when the defect was found, and everything after it reruns on new plan names in the fixed sandbox, so no comparison mixes the two.
+
+What runs A to D show, on 4 tasks:
+
+- **Seeing the test decides the result.** The same 4 tasks went from 0 of 8 to 15 of 16 when the prompt showed the golden test diff. In run A the agent changed the right files every time (file precision 1.0) and its own tests passed, yet the hidden tests called functions, fields or fakes that the commit message never named. That is not a wrong fix; it is a guess at an interface the agent had no way to know.
+- **Thinking and harness did not change the pass rate** on this sample. Thinking on was slower when the test was shown (11.8 vs 8.4 minutes) and passed the same. Pi, Qwen Code, little-coder and Villani Code each passed 3 or 4 of 4; none beat omp. The little-coder and Villani Code failures were the model's: an undefined name left for lint to find (little-coder never ran lint), a patch applied at import time where the test patched the function (Villani Code, which then claimed the test passed).
+- **A symptom alone is mostly beyond it in one run.** Told only what a user sees, the agent changed only the right files in 7 of 10 runs and fixed 1. Two more were right fixes that failed on a single ruff finding each; six of the ten reached the 30-minute limit. Part of that is the sandbox defect described below, so run G measures it again.
+- **The window is not the limit.** Over 2,212 calls the median prompt was 13.8k tokens and 1.8% went past 32k.
+
+Runs G, I and J widen this in the fixed sandbox: run G tests a cloud model writing the failing test and the agent being told its sandbox, on all 11 symptom tasks; run I runs every harness on all 17 test-shown tasks, with omp run twice to measure noise; run J tests a cloud helper and an hour on the symptom tasks.
+
+## Noise
+
+No run before I carries a self-comparison: with one run per cell, a difference of one task between two variants can be chance. Run I runs omp twice on the same 17 tasks (`coder` and its twin `coder-selfcheck`); the gap between the two is the floor below which no difference between harnesses means anything. Until then, the harness numbers above are read as "no harness clearly better", not as a ranking.
+
+## Why cells fail
+
+Every failed cell of runs A to E (23 of 45) was classified from its rebuilt conversation, by the cause that decided it:
+
+| Cause | Commit message (8 failed of 8) | Test shown (3 of 24) | Symptom (12 of 13) | All |
+| --- | --- | --- | --- | --- |
+| Guessed an interface the prompt never named | 8 |  | 1 | 9 |
+| Ran out of time |  |  | 5 | 5 |
+| Stopped by the run monitor (5 failed commands in a row) |  |  | 4 | 4 |
+| Partial fix, or one lint finding left |  | 2 | 2 | 4 |
+| Claimed a pass its own run contradicts |  | 1 |  | 1 |
+| Wrong file, or never ran a check |  |  |  | 0 |
+
+- **Interface guesses** are run A's whole story. The hidden tests call `name_process(path)`, `_lead_in_frames()` or read a `scale` key that the commit message never names; the agent built the same behaviour another way, and in two cells changed its own test mock so that its version passed. Its tests passed; the hidden ones could not.
+- **Lint decided three cells**: E501, B007, and B009/E501/F821. Two of those agents never ran the lint.
+- **The one false claim** (Villani Code): the agent never added the shown test to the test file, imitated it with `python -c`, and reported that it passed.
+- **Monitor stops and time-outs** are where the sandbox defect shows (below): three of the four monitor stops, and two of the time-outs, began with the same loop of `python -m pytest`, `pip install -e .`, `--break-system-packages` and import probes. The fourth stop re-read a configuration file that exists on the host but not in the sandbox.
+
+**Where the time goes.** Over all 45 cells, reading prompts took 12.5% of the wall clock and generating 32.7%. The other 54.8% is mostly the gateway's rest between requests, plus the agent's own commands. A median cell took 11 minutes; a median failed one 18.
+
+## The sandbox defect
+
+The traces show the agent trying `pip install` in 37 of 45 cells, passing ones included, and the reason is not the model. The repository's dependencies are installed in its `.venv` before the agent starts, editable, so the venv's import path and its scripts name the repository's path on the host. The sandbox mounted the repository at `/repo` only. Inside it, `.venv/bin/python` could not import the repository's own package (`ModuleNotFoundError: No module named 'hai_context'`), `.venv/bin/pytest` did not start, and `python` on the `PATH` was the system interpreter with none of the dependencies. Only the bench's test helper (`python3 /opt/hai-tests.py`) worked, and the bare agent was never told about it. An agent that ran its tests the usual way saw an import error, tried to install, failed for lack of network, and retried until the run monitor or the clock stopped it.
+
+Fixed in hai-os 3bc9c33: the repository is also mounted at its host path and its `.venv/bin` comes first on the `PATH`. In a real `hai-context` copy inside the sandbox, `python -m pytest tests/test_box_lane.py` now passes 87 tests. Runs A to E stand as measured with that defect: their passes are real, but some of their failures were the environment's. Runs G, I and J repeat the questions in the fixed sandbox.
+
+## Two levers built from the traces
+
+**The agent is not told its sandbox.** The coding lane tells its own agents that they have no network, that the dependencies are installed and which test command to run (`background/coder.py`, `agent_context`); the bare agent the bench ran was told none of it. Variant `told` gives it the same text. With the sandbox fixed, run G measures what the text adds on its own.
+
+**A cloud model writes the failing test.** Run D says the test is what the local model lacks; on a symptom task nobody has written it yet. Variant `planned-test` asks a cloud model (DeepSeek V4.1 Flash, through the same gateway and its caps) to write one failing test that reproduces the symptom and to change nothing else. Only its test files are kept; then the local model makes that test pass, and the test is put back as the cloud model wrote it before grading, so a weakened test cannot pass the cell. The golden tests still grade it, so a wrong test that the local model fits does not pass either. On a toy repository the cloud stage took 48 seconds and cost $0.025.
+
+## What it means for the coding lane
+
+_To be written when runs G, I and J have reported._
+
+## How to rerun it
+
+The bench and its documentation are in `machine/bench` (`README.md`, "Measuring a whole setup"). In short:
+
+1. Build a task set from commits: `EvolveJarvis/.venv/bin/python machine/bench/taskset.py --from-commits --out taskset.json`. A task set whose records carry a `prompt` field replaces the commit message with that prompt; that is how the test-shown and symptom sets were made.
+2. Write a plan (`machine/bench/plan.example.toml`): one `[variants.<name>]` per configuration. An `agent` variant names a tier from `background/tiers.toml`; `harness = "pi" | "qwen-code" | "little-coder" | "villani"` swaps the agent; `test_by = "<tier>"` has that tier write the failing test first; `context = true` gives the agent the lane's description of its sandbox. `self_comparison = true` adds a twin of the first variant.
+3. Grade the start and golden states first, free: `plan.py plan.toml --checks-only`.
+4. Run it: `EvolveJarvis/.venv/bin/python machine/bench/plan.py plan.toml`. It resumes where it stopped and writes a report with pass rates, spreads and a verdict that names a winner only when the gap beats the twin's noise.
+5. Rebuild each cell's conversation: `machine/bench/cells.py plan.toml > cells.tsv`.
+
+A different model box or model is a tier's `model` and `window` in `background/tiers.toml`.
+
+## What is not known
+
+- Every cell is one run. Without repeats, a pass rate on 4 or 5 tasks says little about the next 4 or 5.
+- All tasks come from one project, mostly one repository (`hai-context`), all Python.
+- Sampling was the server's default; Qwen's recommended coding sampling was used only with thinking on.
