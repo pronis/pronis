@@ -413,7 +413,7 @@ def argv_for(
 
 
 def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int = 0,
-                    omp_model: dict | None = None) -> Path:
+                    omp_model: dict | None = None, helper: str = "") -> Path:
     """A throwaway `~/.omp` for one run, carrying the model catalogue and one setting.
 
     omp's profile directory holds auth, sessions and caches as well as the
@@ -435,7 +435,12 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
 
     `window` is the tier's own context window: `model` is added to the run's catalogue with
     it, so a tier can name a model the template lacks (one box's model, `box/<name>/<model>`)
-    and omp compacts at that model's window instead of `any-local`'s."""
+    and omp compacts at that model's window instead of `any-local`'s.
+
+    `APPEND_SYSTEM.md`, which omp appends to its system prompt, tells a local model its
+    measured limits; the omp-hai Talk tab reads the same template (install.sh links it).
+    `helper` is the one cloud model the agent may ask through omp's `task` tool: omp takes a
+    per-call model only when enabled and approved by a role, and the allowlist keeps it to that one."""
     agent = root / "profiles" / PROFILE / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     # The shipped template, not `~/.omp`'s copy: install.sh never overwrites that one,
@@ -457,9 +462,12 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     (agent / "models.yml").write_text(text, encoding="utf-8")
     (agent / "config.yml").write_text(
         f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n"
+        + (f"  slow: {helper}\ntask:\n  perCallModel: on\n  perCallModelAllow:\n    - {helper}\n" if helper else "")
         + (f"edit:\n  mode: {edit}\n" if edit else ""),
         encoding="utf-8",
     )
+    (agent / "APPEND_SYSTEM.md").write_text(
+        (REPO / "hai-surface" / "omp-hai-APPEND_SYSTEM.md").read_text(encoding="utf-8"), encoding="utf-8")
     return root
 
 
@@ -503,6 +511,7 @@ def sandbox_argv(
     thinking: str = "",
     read_only: bool = False,
     bridge: tuple[Path, Sequence[int]] | None = None,
+    helper: str = "",
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
 
@@ -527,7 +536,7 @@ def sandbox_argv(
         binary=SANDBOX_OMP,
         hook=f"{SANDBOX_POLICY}/omp_hook.js",
         thinking=thinking,
-        tools=OMP_READER_TOOLS if read_only else OMP_TOOLS,
+        tools=OMP_READER_TOOLS if read_only else OMP_TOOLS + (",task" if helper else ""),
     )
     inner = [*head, *inner[1:]]
     passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
@@ -577,6 +586,7 @@ def run_step(
     read_only: bool = False,
     monitor: RunMonitor | None = None,
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
+    helper: str = "",
 ) -> StepResult:
     """Run one level to completion in its own omp process.
 
@@ -590,7 +600,8 @@ def run_step(
     # The profile copy lives exactly as long as the run that writes into it.
     with contextlib.ExitStack() as scope:
         profile_root = sandbox_profile(Path(scope.enter_context(
-            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model)
+            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model,
+            helper=helper)
         ports = bridged_ports(profile_root)
         argv = sandbox_argv(
             instruction,
@@ -602,6 +613,7 @@ def run_step(
             thinking=thinking,
             read_only=read_only,
             bridge=(scope.enter_context(port_bridge(ports)), ports),
+            helper=helper,
         )
         trigger: Trigger | None = None
         if monitor is not None and runner is subprocess.run:
@@ -895,6 +907,9 @@ class Tier:
     #: lane, `--planner`/`--coder`) uses it. A friend's lent model is one: the owner's code
     #: reaches a friend's computer only in a run he set up for it (D.141).
     bench_only: bool = False
+    #: A cloud model (`hai/...`) an omp agent on this tier may ask through omp's `task` tool, for
+    #: what is beyond a local model (`hai-surface/omp-hai-APPEND_SYSTEM.md`); empty, it asks none.
+    helper: str = ""
 
 
 RUNNERS = ("ctx", "omp", "claude")
@@ -1055,9 +1070,13 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
             window=int(raw.get("window", 0)),
             omp_model=dict(raw.get("omp_model") or {}),
             bench_only=raw.get("bench_only", False) is True,
+            helper=str(raw.get("helper", "")),
         )
         if tier.runner not in RUNNERS or not tier.model:
             raise CoderError(f"tier {name!r} needs a model and a runner out of {RUNNERS}")
+        if tier.helper and (tier.runner != "omp" or not tier.helper.startswith(f"{LOCAL_PROVIDER}/")):
+            raise CoderError(f"tier {name!r} sets helper {tier.helper!r}: an omp tier's helper is a"
+                             f" `{LOCAL_PROVIDER}/` model, so the call goes through hai-context")
         if tier.thinking and tier.runner != "omp":
             raise CoderError(f"tier {name!r} sets thinking, which only an omp tier sends")
         if tier.edit and (tier.runner != "omp" or tier.edit not in OMP_EDIT_MODES):
@@ -1751,6 +1770,7 @@ def run_tier(
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
             thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
+            helper=tier.helper,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(
@@ -1881,14 +1901,33 @@ def prepare_repo(cwd: Path, *, uv: str | None = None) -> str:
             f" them cannot run; do not try to install them yourself. uv said: {why}")
 
 
-def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared: str) -> str:
+def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> str:
+    """The run's limits as the agent is told them: its time, the model box's rest, and what
+    the run monitor stops (`limits`, None for a run nothing counts). Empty for a ctx run,
+    which answers in one call."""
+    if tier.runner == "ctx":
+        return ""
+    said = f"You have {(tier.max_time_s or max_time_s) // 60} minutes in all; when they run out you are stopped."
+    model_id = tier.model.partition("/")[2]
+    if model_id.startswith(BOX_PREFIX) or model_id in ("any-local", "any-shared"):
+        # D.127: hai-context paces a model box, one request at a time and a rest as long as it took.
+        said += (" Your model may run on a shared model box, which rests after each request as long as the"
+                 " request took, so as little as half that time is spent answering you.")
+    if limits is not None:
+        said += (f" You are also stopped after {limits.step_budget} tool calls, or after"
+                 f" {limits.consecutive_failures} failed commands in a row (a failing test run counts), so read"
+                 " what a failure says before running anything again.")
+    return said
+
+
+def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared: str, budget: str = "") -> str:
     """What an agent is told about where it runs and what it cannot do, so it never
     spends its budget finding a limit by failing (ENGINEERING.md)."""
     after = (f"The lane runs `{shlex.join(check)}` after you stop, and if it fails the next attempt"
              " is shown why." if check else "")
     if runner == "ctx":
         return f"You cannot run anything: you answer once, with whole files. {after}".strip()
-    lines = []
+    lines = [budget]
     if runner == "omp":
         lines.append("You run in a sandbox: the repository is the only thing you can change, and you have"
                      " no network, so nothing can be downloaded or installed (pip, uv, npm and curl all"
@@ -2643,7 +2682,7 @@ def orchestrate(
 
     for index, task in enumerate(result.tasks, 1):
         _run_task(task, index, result, goal=goal, cwd=cwd, catalogue=catalogue, check=check, run=run,
-                  tier_records=tier_records, prepared=prepared)
+                  tier_records=tier_records, prepared=prepared, max_time_s=max_time_s)
         if task.status == "blocked":
             result.reason = f"task {index} ({task.title}) stopped: {task.attempts[-1].why[:200]}"
             break
@@ -2656,7 +2695,9 @@ def orchestrate(
         head = git(cwd, "rev-parse", "HEAD").strip()
         listing = "\n".join(f"{n}. [{t.tier}, {t.status}] {t.title}: {t.handover[:600]}"
                             for n, t in enumerate(result.tasks, 1))
-        context = agent_context(catalogue.tier(catalogue.cleanup).runner, catalogue.tests, check, prepared)
+        cleanup = catalogue.tier(catalogue.cleanup)
+        context = agent_context(cleanup.runner, catalogue.tests, check, prepared,
+                                budget=agent_budget(cleanup, catalogue.monitor, max_time_s))
         step = run(catalogue.cleanup, CLEANUP_PROMPT.format(
             base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build")))
         checked = run_check(check, cwd)
@@ -2715,6 +2756,7 @@ def _run_task(
     run: Callable[..., StepResult],
     tier_records: dict | None = None,
     prepared: str = "",
+    max_time_s: int = DEFAULT_MAX_TIME_S,
 ) -> None:
     check_text = shlex.join(check) if check else "(no check)"
     outline = "\n".join(
@@ -2733,7 +2775,9 @@ def _run_task(
             outline=outline, index=index, title=task.title, instruction=task.instruction,
             skill=skill_block,
             **{**check_lines(check),
-               "check_stop": agent_context(catalogue.tier(tier_name).runner, catalogue.tests, check, prepared)},
+               "check_stop": agent_context(catalogue.tier(tier_name).runner, catalogue.tests, check, prepared,
+                                           budget=agent_budget(catalogue.tier(tier_name), catalogue.monitor,
+                                                               max_time_s))},
             rules=engineering("Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
             retry=f"\nAn earlier attempt at this task was rejected and undone, because: {retry}\n" if retry else "",

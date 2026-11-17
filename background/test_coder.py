@@ -182,6 +182,12 @@ def test_a_read_only_level_gets_a_read_only_repo_and_no_tool_that_writes(tmp_pat
     assert f"--tools={coder.OMP_TOOLS}" in sandboxed(tmp_path)
 
 
+def test_only_an_editing_level_with_a_helper_gets_the_task_tool(tmp_path: Path) -> None:
+    assert f"--tools={coder.OMP_TOOLS},task" in sandboxed(tmp_path, helper="hai/x/y")
+    assert "task" not in coder.OMP_TOOLS.split(",")
+    assert f"--tools={coder.OMP_READER_TOOLS}" in sandboxed(tmp_path, helper="hai/x/y", read_only=True)
+
+
 def test_the_sandboxed_level_still_carries_the_gate(tmp_path: Path) -> None:
     argv = sandboxed(tmp_path)
     assert f"--hook={coder.SANDBOX_POLICY}/omp_hook.js" in argv
@@ -278,7 +284,37 @@ def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
 ) -> None:
     root = coder.sandbox_profile(tmp_path / "home")
     inside = sorted(p.name for p in root.rglob("*") if p.is_file())
-    assert inside == ["config.yml", "models.yml"], "something of the owner's was copied in"
+    assert inside == ["APPEND_SYSTEM.md", "config.yml", "models.yml"], "something of the owner's was copied in"
+
+
+def test_every_omp_run_is_told_the_local_models_measured_limits(tmp_path: Path) -> None:
+    # omp appends the profile's APPEND_SYSTEM.md to its system prompt; the omp-hai Talk tab reads
+    # the same template, linked by install.sh, so one text reaches every path.
+    root = coder.sandbox_profile(tmp_path / "home")
+    told = (root / "profiles" / coder.PROFILE / "agent" / "APPEND_SYSTEM.md").read_text()
+    shipped = (coder.REPO / "hai-surface" / "omp-hai-APPEND_SYSTEM.md").read_text()
+    assert told == shipped
+    for said in ("any-local", "box/", "not verified", "1 of 10", "assumed"):
+        assert said in told
+    install = (coder.REPO / "machine" / "install" / "install.sh").read_text()
+    assert "omp-hai-APPEND_SYSTEM.md" in install
+
+
+def test_a_tier_with_a_helper_may_ask_that_one_cloud_model_and_no_other(tmp_path: Path) -> None:
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/any-local"\nuse_for = "x"\n'
+                    'helper = "hai/deepseek/deepseek-v4.1-flash"\n')
+    assert coder.load_catalogue(path).tiers["q"].helper == "hai/deepseek/deepseek-v4.1-flash"
+    root = coder.sandbox_profile(tmp_path / "home", helper="hai/deepseek/deepseek-v4.1-flash")
+    config = (root / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
+    assert "task:\n  perCallModel: on\n  perCallModelAllow:\n    - hai/deepseek/deepseek-v4.1-flash\n" in config
+    assert "slow: hai/deepseek/deepseek-v4.1-flash" in config
+    plain = (coder.sandbox_profile(tmp_path / "plain") / "profiles" / coder.PROFILE / "agent" / "config.yml")
+    assert "perCallModel" not in plain.read_text()
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/any-local"\nuse_for = "x"\n'
+                    'helper = "openrouter/x"\n')
+    with pytest.raises(coder.CoderError, match="helper"):
+        coder.load_catalogue(path)
 
 
 def test_the_sandbox_routes_by_the_shipped_catalogue_not_a_stale_installed_one(
@@ -2219,6 +2255,24 @@ def test_an_omp_agent_is_told_it_has_no_network_and_how_to_run_its_tests() -> No
     assert f"python3 {coder.SANDBOX_TESTS}" in said
     assert "only the failures" in said
     assert "installed the locked dependencies" in said
+
+
+def test_an_agent_on_a_model_box_is_told_its_time_the_boxs_rest_and_what_stops_it() -> None:
+    # A limit an agent finds by failing costs its whole budget (ENGINEERING.md): run C's agents
+    # reached the 30-minute cap 6 times in 10, and the monitor stopped 2 (2026-11-17).
+    tier = coder.Tier(name="t", runner="omp", model="hai/box/tiiny/Q/m", use_for="x", max_time_s=1800)
+    said = coder.agent_budget(tier, coder.MonitorLimits(consecutive_failures=5, step_budget=150), 900)
+    assert "30 minutes" in said and "rests" in said
+    assert "150 tool calls" in said and "5 failed commands in a row" in said
+    cloud = dataclasses.replace(tier, model="hai/deepseek/deepseek-v4.1-flash", max_time_s=0)
+    said = coder.agent_budget(cloud, None, 900)
+    assert "15 minutes" in said and "rests" not in said and "tool calls" not in said
+    assert coder.agent_budget(dataclasses.replace(tier, runner="ctx"), None, 900) == ""
+
+
+def test_the_lane_hands_the_budget_to_the_agent_with_its_context() -> None:
+    said = coder.agent_context("omp", "during", None, "", budget="You have 30 minutes in all.")
+    assert said.splitlines()[0] == "You have 30 minutes in all."
 
 
 def test_a_ctx_agent_is_told_it_can_run_nothing() -> None:

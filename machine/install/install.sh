@@ -684,6 +684,8 @@ link_profile_file() {  # <template> <profile file>
 echo
 note "omp coding profile — $HOME/.omp/profiles/hai/agent"
 link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/hai/agent/models.yml"
+# Appended to omp's system prompt: what a local model measured it cannot do (the lane writes the same file).
+link_profile_file "$REPOS/hai-surface/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/hai/agent/APPEND_SYSTEM.md"
 # The cockpit's tabs search only these directories (hai-surface's USER_BIN plus a
 # systemd unit's PATH), so an omp found elsewhere by this shell still opens no tab.
 if PATH="$HOME/.bun/bin:$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin" \
