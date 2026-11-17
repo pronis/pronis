@@ -294,7 +294,8 @@ def test_every_omp_run_is_told_the_local_models_measured_limits(tmp_path: Path) 
     told = (root / "profiles" / coder.PROFILE / "agent" / "APPEND_SYSTEM.md").read_text()
     shipped = (coder.REPO / "hai-surface" / "omp-hai-APPEND_SYSTEM.md").read_text()
     assert told == shipped
-    for said in ("any-local", "box/", "not verified", "1 of 10", "assumed"):
+    for said in ("hai/any-local", "hai/box/", "not verified", "1 of 10", "assumed", "read its answer before you edit",
+                 "agent `scout`"):  # the one subagent a helper profile leaves on
         assert said in told
     install = (coder.REPO / "machine" / "install" / "install.sh").read_text()
     assert "omp-hai-APPEND_SYSTEM.md" in install
@@ -307,10 +308,21 @@ def test_a_tier_with_a_helper_may_ask_that_one_cloud_model_and_no_other(tmp_path
     assert coder.load_catalogue(path).tiers["q"].helper == "hai/deepseek/deepseek-v4.1-flash"
     root = coder.sandbox_profile(tmp_path / "home", helper="hai/deepseek/deepseek-v4.1-flash")
     config = (root / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
-    assert "task:\n  perCallModel: on\n  perCallModelAllow:\n    - hai/deepseek/deepseek-v4.1-flash\n" in config
-    assert "slow: hai/deepseek/deepseek-v4.1-flash" in config
+    # Qwen never set the task tool's `model` (0 of 3 live calls, 2026-11-17), so the helper is
+    # a subagent's model by code, the agent cannot pick any model per call, and the spawn
+    # blocks: an async one returned at once, the agent edited and the job was aborted.
+    assert "  agentModelOverrides:\n    scout: hai/deepseek/deepseek-v4.1-flash\n" in config
+    assert "async:\n  enabled: false\n" in config
+    assert "perCallModel" not in config
+    # The helper is omp's read-only `scout` (read, grep, glob: no edit, no bash): on `task`,
+    # asked for a diagnosis, DeepSeek fixed the file itself (live run 8, 2026-11-17).
+    found = re.search(r"  disabledAgents:\n((?:    - \S+\n)+)", config)
+    assert found, config
+    disabled = set(re.findall(r"- (\S+)", found.group(1)))
+    assert {"task", "sonic", "reviewer", "security-reviewer", "seance"} <= disabled
+    assert "scout" not in disabled
     plain = (coder.sandbox_profile(tmp_path / "plain") / "profiles" / coder.PROFILE / "agent" / "config.yml")
-    assert "perCallModel" not in plain.read_text()
+    assert "task:" not in plain.read_text() and "async:" not in plain.read_text()
     path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/any-local"\nuse_for = "x"\n'
                     'helper = "openrouter/x"\n')
     with pytest.raises(coder.CoderError, match="helper"):
@@ -727,6 +739,27 @@ def test_an_omp_tier_carries_its_thinking_level_onto_omps_command_line(tmp_path:
     assert coder.load_catalogue(path).tiers["q"].thinking == "medium"
     assert "--thinking=medium" in coder.argv_for("x", tmp_path, 60, tmp_path, thinking="medium", binary="omp")
     assert not [a for a in coder.argv_for("x", tmp_path, 60, tmp_path, binary="omp") if a.startswith("--thinking")]
+
+
+def test_a_local_omp_tier_codes_with_thinking_off_unless_it_names_a_level(tmp_path: Path) -> None:
+    # any-local's catalogue entry sends omp's thinking level to the box (`qwen-chat-template`),
+    # so the Talk tab's selector works; omp starts every session at `high`, and thinking was
+    # slower and no better in runs A, C and D (2026-11-16), so a local tier says `off` itself.
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + "".join(
+        f'[tiers.{name}]\nrunner = "omp"\nmodel = "{model}"\nuse_for = "x"\n{extra}'
+        for name, model, extra in (("any", "hai/any-local", ""), ("box", "hai/box/b/Q/m", ""),
+                                   ("cloud", "hai/q", ""), ("think", "hai/any-local", 'thinking = "high"\n'))))
+    tiers = coder.load_catalogue(path).tiers
+    assert [tiers[n].thinking for n in ("any", "box", "cloud", "think")] == ["off", "off", "", "high"]
+    shipped = coder.load_catalogue().tiers
+    assert (shipped["any-local"].thinking, shipped["tiiny"].thinking, shipped["tiiny-think"].thinking) == ("off", "off", "high")
+    import yaml  # omp parses the catalogue as YAML; so does the check
+    models = yaml.safe_load((coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text())["providers"]["hai"]["models"]
+    entry = next(m for m in models if m["id"] == "any-local")
+    # omp sends no thinking field at all for a model it does not mark `reasoning`; the name
+    # `any-local` tells it nothing (seen on the wire: `--thinking=high` sent none, 2026-11-17).
+    assert (entry["reasoning"], entry["compat"]) == (True, {"thinkingFormat": "qwen-chat-template"})
 
 
 def test_an_omp_tier_carries_its_edit_mode_into_the_runs_omp_settings(tmp_path: Path) -> None:

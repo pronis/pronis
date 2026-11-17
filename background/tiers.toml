@@ -242,6 +242,8 @@ runner = "omp"
 model = "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
 window = 131072
 use_for = "the tiiny tier with Qwen3.6's thinking on"
+# A local tier's thinking is `off` unless it names a level (`load_catalogue`); `high` is omp's own start.
+thinking = "high"
 edit = "replace"
 max_time_s = 1800
 bench_only = true
