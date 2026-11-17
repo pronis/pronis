@@ -51,6 +51,8 @@ The practical consequence: `HarnessCandidate` and `plan.py` are not restricted t
 
 ## Measuring a whole setup
 
+A full worked example, a local 35B model on this project's own past commits with every plan, task set and graded row published: `docs/research/2026-11-local-coding-bench.md`.
+
 What a collaborator runs once to learn what a Claude Code setup (CLAUDE.md, rules, hooks, settings, plugins and their skills) is worth to them: the same tasks with the setup and with nothing, same model.
 
 1. **Build the task set.** There are two sources, and they measure different things.

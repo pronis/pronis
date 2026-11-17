@@ -1,0 +1,26 @@
+# Run G (2026-11-17): run F's question in the fixed sandbox (hai-os 3bc9c33: the repo's .venv imports its own
+# package and leads PATH; before it, `python` and `.venv/bin/python` could not import the package inside, so
+# runs A-E measured agents in a broken environment). New plan name: no row from the broken sandbox is reused.
+[plan]
+name = "claude1-runG-symptoms"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportG.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+[variants.noted]
+agent = "tiiny"
+
+# A cloud model writes the failing test first; the Tiiny's Qwen makes it pass; the test is put back as written.
+[variants.planned-test]
+agent = "tiiny"
+test_by = "openrouter-coder"
+baseline = "noted"
+
+# Told what the lane tells its agents: sandbox, no network, the installed .venv, the test command, monitor stops.
+[variants.told]
+agent = "tiiny"
+context = true
+baseline = "noted"

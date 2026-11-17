@@ -4,3 +4,5 @@ EvolveJarvis/
 .claude/worktrees/
 machine/evals/fixtures/
 .pytest_cache/
+# Bench reports copied as the bench wrote them (docs/research/data/*/export.py).
+docs/research/data/*/reports/

@@ -1,0 +1,16 @@
+# Run C (pi dropped 03:48: D showed no harness difference, and 18 cells would run past 10:00): bugs told as symptoms. coder-think added 02:40 (in run D thinking also passed 3/3; diagnosis may need it more).
+[plan]
+name = "claude1-runC-symptoms"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportC.md"
+repeats = 1
+self_comparison = false
+max_tasks = 6
+
+[variants.coder]
+agent = "tiiny"
+
+[variants.coder-think]
+agent = "tiiny-think"
+baseline = "coder"

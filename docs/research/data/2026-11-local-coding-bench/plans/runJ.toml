@@ -1,0 +1,21 @@
+# Run J (2026-11-17): run E's levers in the fixed sandbox, on run G's plan so its `noted` cells are the
+# baseline: a cloud helper the agent may ask for a diagnosis (helped), and 60 minutes instead of 30 (long).
+[plan]
+name = "claude1-runG-symptoms"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportJ.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+[variants.noted]
+agent = "tiiny"
+
+[variants.helped]
+agent = "tiiny-helped"
+baseline = "noted"
+
+[variants.long]
+agent = "tiiny-60"
+baseline = "noted"

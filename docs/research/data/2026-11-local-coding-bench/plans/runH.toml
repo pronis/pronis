@@ -1,0 +1,23 @@
+# Run H (2026-11-17, chunk 8): little-coder and Villani Code on run D's 4 tasks (test shown), same plan name so
+# run D's omp cells are reused as the baseline.
+[plan]
+name = "claude1-runD-spec"
+taskset = "taskset-spec.json"
+results = "checks.jsonl"
+report = "reportH.md"
+repeats = 1
+self_comparison = false
+max_tasks = 4
+
+[variants.coder]
+agent = "tiiny"
+
+[variants.little-coder]
+agent = "tiiny"
+harness = "little-coder"
+baseline = "coder"
+
+[variants.villani]
+agent = "tiiny"
+harness = "villani"
+baseline = "coder"

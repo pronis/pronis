@@ -1,0 +1,46 @@
+plan	variant	task	result	wall_s	calls	edits	test_runs	lint_runs	last_test	test_files_edited	tool_errors	gate_failing	max_prompt_tokens	prefill_s	generate_s	cloud_calls	length_stops
+claude1-runA-thinking	coder	6ed72ff	fail	1393	14	2	1	0	None	0	0	0	18921	341.0	95.9	0	0
+claude1-runA-thinking	coder-think	6ed72ff	fail	1000	7	1	0	0	None	0	0	0	12399	112.6	74.6	0	0
+claude1-runA-thinking	coder	6d1c85c	fail	1604	41	1	2	0	127 passed	0	1	0	28227	222.5	252.7	0	0
+claude1-runA-thinking	coder-think	6d1c85c	fail	761	25	1	3	0	127 passed	0	0	0	30346	56.1	319.6	0	0
+claude1-runA-thinking	coder	8656f08	fail	847	46	6	5	0	129 passed	1	1	0	35616	74.5	322.7	0	0
+claude1-runA-thinking	coder-think	8656f08	fail	568	16	3	4	0	126 passed	1	0	0	27000	36.5	244.5	0	0
+claude1-runA-thinking	coder	e054984	fail	620	37	2	9	0	79 passed	1	1	0	27743	50.9	233.3	0	0
+claude1-runA-thinking	coder-think	e054984	fail	475	25	2	9	0	79 passed	1	1	0	27743	48.9	189.8	0	0
+claude1-runD-spec	coder	6ed72ff	PASS	448	33	2	6	1	141 passed	0	1	0	22984	50.6	149.1	0	0
+claude1-runD-spec	coder-think	6ed72ff	PASS	605	29	2	6	1	11 passed	0	1	0	19317	42.6	254.0	0	0
+claude1-runD-spec	pi	6ed72ff	fail	292	21	1	4	1	141 passed	0	0	0	17540	35.8	101.1	0	0
+claude1-runD-spec	qwen-code	6ed72ff	PASS	283	14	1	5	0	11 passed	0	3	0	22545	67.0	80.8	0	0
+claude1-runD-spec	coder	6d1c85c	PASS	521	26	2	6	0	127 passed	0	1	0	19242	39.9	206.5	0	0
+claude1-runD-spec	coder-think	6d1c85c	PASS	752	23	2	6	0	127 passed	0	1	0	19736	38.2	346.9	0	0
+claude1-runD-spec	pi	6d1c85c	PASS	496	26	1	2	5	27 passed	0	1	0	15175	32.9	195.9	0	0
+claude1-runD-spec	qwen-code	6d1c85c	PASS	593	22	2	3	2	27 passed	0	4	0	27761	87.8	220.7	0	0
+claude1-runD-spec	coder	8656f08	PASS	424	23	2	4	0	130 passed	1	1	0	23747	48.7	148.5	0	0
+claude1-runD-spec	coder-think	8656f08	PASS	838	37	2	9	1	130 passed	1	0	0	33546	68.8	340.7	0	0
+claude1-runD-spec	pi	8656f08	PASS	449	23	1	4	1	129 passed	0	0	0	18661	36.5	173.6	0	0
+claude1-runD-spec	qwen-code	8656f08	PASS	527	22	2	4	1	129 passed	0	5	0	29658	94.4	168.7	0	0
+claude1-runD-spec	coder	e054984	PASS	630	28	4	4	1	78 passed	1	0	0	23011	47.5	256.5	0	0
+claude1-runD-spec	coder-think	e054984	PASS	641	22	2	4	1	78 passed	0	0	0	21434	43.1	278.3	0	0
+claude1-runD-spec	pi	e054984	PASS	551	33	3	6	1	78 passed	1	0	0	18716	45.1	212.0	0	0
+claude1-runD-spec	qwen-code	e054984	PASS	570	22	3	6	1	78 passed	1	0	0	28985	90.3	217.5	0	0
+claude1-runD-spec	little-coder	6ed72ff	PASS	335	25	2	3	3	141 passed	0	1	0	18021	34.5	121.1	0	0
+claude1-runD-spec	villani	6ed72ff	PASS	332	25	3	2	4	141 passed	1	0	0	17396	37.1	107.3	0	0
+claude1-runD-spec	little-coder	6d1c85c	fail	630	25	3	7	1	128 passed	1	2	4	23170	43.1	260.8	0	0
+claude1-runD-spec	villani	6d1c85c	fail	1732	38	5	5	2	27 passed	0	0	0	36205	105.3	755.0	0	0
+claude1-runD-spec	little-coder	8656f08	PASS	408	18	1	4	0	129 passed	0	1	0	24911	50.2	149.9	0	0
+claude1-runD-spec	villani	8656f08	PASS	814	29	2	5	0	129 passed	0	0	0	31398	84.1	303.4	0	0
+claude1-runD-spec	little-coder	e054984	PASS	899	27	4	5	0	78 passed	0	1	0	25954	72.8	362.8	0	0
+claude1-runD-spec	villani	e054984	PASS	593	25	4	5	0	78 passed	0	1	0	25954	115.7	187.7	0	0
+claude1-runC-symptoms	coder	14c31b0	PASS	1802	28	1	1	0	None	0	0	0	68455	598.5	283.7	0	0
+claude1-runC-symptoms	coder-think	14c31b0	fail	1443	55	2	8	0	133 passed	0	1	1	49375	183.5	465.2	0	0
+claude1-runC-symptoms	coder	92d22cb	fail	872	47	3	6	0	771 passed	1	1	1	42578	90.2	299.7	0	0
+claude1-runC-symptoms	coder-think	92d22cb	fail	1811	65	5	7	0	1 failed	1	1	4	73583	139.1	708.4	0	0
+claude1-runC-symptoms	coder	4e33b87	fail	989	36	4	1	0	None	1	1	0	47725	80.2	397.6	0	0
+claude1-runC-symptoms	coder-think	4e33b87	fail	1805	20	4	2	0	None	1	0	2	46502	375.1	489.4	0	0
+claude1-runC-symptoms	coder	cadce0f	fail	1805	17	0	0	0	None	0	0	0	32025	464.9	382.4	0	0
+claude1-runC-symptoms	coder-think	cadce0f	fail	1805	19	2	6	0	None	1	0	1	31331	38.9	898.4	0	0
+claude1-runC-symptoms	coder	9a5bf5d	fail	665	22	0	0	0	None	0	0	0	27993	51.3	198.3	0	0
+claude1-runC-symptoms	coder-think	9a5bf5d	fail	1805	21	0	0	0	None	0	0	0	37038	89.6	543.7	0	0
+claude1-runE-edge	noted	14c31b0	fail	1103	57	4	2	0	None	2	2	1	55775	150.9	348.2	0	0
+claude1-runE-edge	helped	14c31b0	fail	1467	44	2	1	0	None	1	1	1	63360	300.4	382.7	0	0
+claude1-runE-edge	long	14c31b0	fail	1223	68	5	12	0	180 passed	0	1	0	50657	105.2	444.4	7	0

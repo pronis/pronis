@@ -1,0 +1,21 @@
+# Run E (2026-11-17, chunk 9): run C's symptom tasks with the agent told its limits (noted), with a cloud
+# helper it may ask for a diagnosis (helped), and with 60 minutes instead of 30 (long).
+[plan]
+name = "claude1-runE-edge"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportE.md"
+repeats = 1
+self_comparison = false
+max_tasks = 6
+
+[variants.noted]
+agent = "tiiny"
+
+[variants.helped]
+agent = "tiiny-helped"
+baseline = "noted"
+
+[variants.long]
+agent = "tiiny-60"
+baseline = "noted"

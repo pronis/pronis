@@ -1,0 +1,27 @@
+# Run D: run A's first 4 tasks with the golden test change shown in the prompt (taskset-spec.json),
+# because run A's commit-message prompts failed 0/8 on hidden tests bound to the golden design.
+[plan]
+name = "claude1-runD-spec"
+taskset = "taskset-spec.json"
+results = "checks.jsonl"
+report = "reportD.md"
+repeats = 1
+self_comparison = false
+max_tasks = 4
+
+[variants.coder]
+agent = "tiiny"
+
+[variants.coder-think]
+agent = "tiiny-think"
+baseline = "coder"
+
+[variants.pi]
+agent = "tiiny"
+harness = "pi"
+baseline = "coder"
+
+[variants.qwen-code]
+agent = "tiiny"
+harness = "qwen-code"
+baseline = "coder"

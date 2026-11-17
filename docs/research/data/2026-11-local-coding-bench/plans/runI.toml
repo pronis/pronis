@@ -1,0 +1,29 @@
+# Run I (2026-11-17): all 17 test-shown tasks in the fixed sandbox (hai-os 3bc9c33), omp with its
+# self-comparison twin (`coder-selfcheck`) to measure chance, little-coder, Villani Code, Qwen Code.
+# Replaces run H3, whose plan name would have reused runs D/H cells from the broken sandbox.
+[plan]
+name = "claude1-runI-spec"
+taskset = "taskset-spec.json"
+results = "checks.jsonl"
+report = "reportI.md"
+repeats = 1
+self_comparison = true
+max_tasks = 17
+
+[variants.coder]
+agent = "tiiny"
+
+[variants.little-coder]
+agent = "tiiny"
+harness = "little-coder"
+baseline = "coder"
+
+[variants.villani]
+agent = "tiiny"
+harness = "villani"
+baseline = "coder"
+
+[variants.qwen-code]
+agent = "tiiny"
+harness = "qwen-code"
+baseline = "coder"

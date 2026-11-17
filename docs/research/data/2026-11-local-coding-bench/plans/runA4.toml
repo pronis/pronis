@@ -1,0 +1,16 @@
+# Run A: the Tiiny's Qwen3.6 at 131k, thinking off (tiiny) vs on (tiiny-think), bare coder.
+[plan]
+name = "claude1-runA-thinking"
+taskset = "taskset-candidates.json"
+results = "checks.jsonl"
+report = "reportA4.md"
+repeats = 1
+self_comparison = false
+max_tasks = 4
+
+[variants.coder]
+agent = "tiiny"
+
+[variants.coder-think]
+agent = "tiiny-think"
+baseline = "coder"

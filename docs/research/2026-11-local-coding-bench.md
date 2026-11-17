@@ -109,6 +109,18 @@ Fixed in hai-os 3bc9c33: the repository is also mounted at its host path and its
 
 _To be written when runs G, I and J have reported._
 
+## The data
+
+Everything the tables above count is published beside this page, in `docs/research/data/2026-11-local-coding-bench/`:
+
+- `plans/`: the plan file of each run, with every variant's settings.
+- `tasks/`: the task sets, each task's repository, start and golden commit, and the exact prompt the agent was given (`prompt`; absent for commit-message tasks, which use the commit message).
+- `results.jsonl`: one graded row per cell, as the bench wrote it: pass or fail, wall time, cloud cost, files touched, file precision and recall, the gate's failing checks and the tail of its output.
+- `cells.tsv`: one line per cell, rebuilt from the gateway's request log: calls, edits, test and lint runs and the last test result the agent saw, tool errors, largest prompt, seconds reading versus generating, cloud calls.
+- `reports/`: the report the bench wrote for each run.
+
+The repositories the tasks come from are this project's own sidecars, so every start and golden commit can be checked out and graded again. `export.py` in the same folder rebuilds the folder from a bench's state directory and strips absolute paths and the host's name.
+
 ## How to rerun it
 
 The bench and its documentation are in `machine/bench` (`README.md`, "Measuring a whole setup"). In short:
