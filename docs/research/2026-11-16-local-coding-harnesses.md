@@ -5,7 +5,7 @@ Researched 2026-11-16. Every number below was read on the primary page named in 
 ## Verdict per claim
 
 | # | Claim | Verdict | What the primary source says |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1a | 1,360-run benchmark: Pi 76.9, Qwen Code 75.0, Claude Code 66.2, OpenCode 63.8, Aider 62.5 | confirmed | neuralnoise post: Pi 123/160 (76.9%), Qwen Code 120/160 (75.0%), Claude Code 106/160 (66.2%), OpenCode 102/160 (63.8%), Aider 100/160 (62.5%), a Q4 sweep of "17 model-quants x 5 harnesses x 16 tasks = 1360 runs". Author calls it WIP and wants "a careful re-run before I'd trust the rankings to two decimal places". 16 tasks, 7 languages. |
 | 1b | Qwen3.6-35B-A3B + Qwen Code 15/16; Qwen3.6-27B + Pi 16/16 | confirmed | 35B-A3B UD-Q4_K_XL + Qwen Code 15/16 (~108 s/task); 27B UD-Q4_K_XL + Pi 16/16 (~207 s/task). |
 | 1c | The github.com/neurocat-ai/local-coding-agent-benchmark repo is the benchmark | wrong | That repo is a different study: 12 runs on ERP tasks, A100 80 GB, Qwen Code / OpenHands / Codex. It does not hold the 1,360-run numbers. The post links no repo I could confirm. |
@@ -48,17 +48,29 @@ All four read a custom OpenAI-compatible base URL and a bearer token. Placeholde
       "baseUrl": "BASE",
       "api": "openai-completions",
       "apiKey": "$TIINY_TOKEN",
-      "models": [{
-        "id": "MODEL_ID",
-        "reasoning": true,
-        "contextWindow": 131072,
-        "maxTokens": 16384,
-        "compat": { "thinkingFormat": "qwen-chat-template" },
-        "samplingParams": { "temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5 },
-        "samplingParamsByThinkingLevel": {
-          "high": { "temperature": 0.6, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0 }
+      "models": [
+        {
+          "id": "MODEL_ID",
+          "reasoning": true,
+          "contextWindow": 131072,
+          "maxTokens": 16384,
+          "compat": { "thinkingFormat": "qwen-chat-template" },
+          "samplingParams": {
+            "temperature": 0.7,
+            "top_p": 0.8,
+            "top_k": 20,
+            "presence_penalty": 1.5
+          },
+          "samplingParamsByThinkingLevel": {
+            "high": {
+              "temperature": 0.6,
+              "top_p": 0.95,
+              "top_k": 20,
+              "presence_penalty": 0.0
+            }
+          }
         }
-      }]
+      ]
     }
   }
 }
@@ -84,15 +96,24 @@ All four read a custom OpenAI-compatible base URL and a bearer token. Placeholde
       "api": "openai-completions",
       "baseUrl": "BASE",
       "apiKey": "TIINY_TOKEN",
-      "models": [{ "id": "MODEL_ID", "name": "Qwen3.6-35B-A3B (Tiiny)", "reasoning": true, "input": ["text"],
-                   "contextWindow": 131072, "maxTokens": 4096,
-                   "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 } }]
+      "models": [
+        {
+          "id": "MODEL_ID",
+          "name": "Qwen3.6-35B-A3B (Tiiny)",
+          "reasoning": true,
+          "input": ["text"],
+          "contextWindow": 131072,
+          "maxTokens": 4096,
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+        }
+      ]
     }
   }
 }
 ```
 
-  (In the shipped models.json `apiKey` is the NAME of an env var, e.g. `"LLAMACPP_API_KEY"`; it is Pi's `$NAME`/literal semantics, so confirm with `little-coder --list-models` before trusting it.)
+(In the shipped models.json `apiKey` is the NAME of an env var, e.g. `"LLAMACPP_API_KEY"`; it is Pi's `$NAME`/literal semantics, so confirm with `little-coder --list-models` before trusting it.)
+
 - Per-model sampling, thinking cap and token limits are NOT in models.json but in `.pi/settings.json` under `little_coder.model_profiles["<provider>/<id>"]`: `max_tokens`, `thinking_budget`, `temperature`, `skill_token_budget`, `knowledge_token_budget`, `max_retries`, `benchmark_overrides`. Shipped profile for 35B-A3B: max_tokens 4096, thinking_budget 4096, temperature 0.3. `LITTLE_CODER_THINKING_BUDGET` env is used when the profile has none. Where a user-level override of that file is read I could not confirm from the README; it ships inside the package (`.pi/settings.json`). `enable_thinking` handling and any chat_template_kwargs plumbing: not documented; the thinking-budget extension caps thinking tokens mid-flight and "retries with thinking off".
 - Command: `LLAMACPP_API_KEY=noop LITTLE_CODER_PERMISSION_MODE=accept-all PI_OFFLINE=1 little-coder -p --model tiiny/MODEL_ID "PROMPT"` (README documents `-p` and `--model`; `--mode json` is not documented but the launcher uses `--mode json -p` for child sessions; `--list-models` verifies). It passes unknown flags through to Pi, but the launcher filters some; test `--append-system-prompt` once. Note: `LITTLE_CODER_UPDATE_PROMPT_TIMEOUT=0` makes the launcher wait forever for the update prompt per README ("0 or off makes it wait forever"), which would hang headless; do not set it. Without it the prompt auto-continues after 10 s. The launcher has a `--no-update-check` flag in code (used on its own relaunch); I saw it in `bin/little-coder.mjs`, not in the README.
 - Permissions: default `LITTLE_CODER_PERMISSION_MODE=auto` blocks shell commands not on a safe-prefix whitelist; `accept-all` skips the gate (the benchmark runner uses it).
@@ -113,13 +134,28 @@ All four read a custom OpenAI-compatible base URL and a bearer token. Placeholde
 ```json
 {
   "modelProviders": {
-    "openai": [{ "id": "MODEL_ID", "name": "Qwen3.6-35B-A3B (Tiiny)", "baseUrl": "BASE", "envKey": "TIINY_TOKEN",
-      "generationConfig": {
-        "contextWindowSize": 131072,
-        "timeout": 600000,
-        "extra_body": { "chat_template_kwargs": { "enable_thinking": false } },
-        "samplingParams": { "temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5, "max_tokens": 16384 }
-      } }]
+    "openai": [
+      {
+        "id": "MODEL_ID",
+        "name": "Qwen3.6-35B-A3B (Tiiny)",
+        "baseUrl": "BASE",
+        "envKey": "TIINY_TOKEN",
+        "generationConfig": {
+          "contextWindowSize": 131072,
+          "timeout": 600000,
+          "extra_body": {
+            "chat_template_kwargs": { "enable_thinking": false }
+          },
+          "samplingParams": {
+            "temperature": 0.7,
+            "top_p": 0.8,
+            "top_k": 20,
+            "presence_penalty": 1.5,
+            "max_tokens": 16384
+          }
+        }
+      }
+    ]
   },
   "security": { "auth": { "selectedType": "openai" } },
   "model": { "name": "MODEL_ID" },
@@ -128,7 +164,8 @@ All four read a custom OpenAI-compatible base URL and a bearer token. Placeholde
 }
 ```
 
-  Docs: `extra_body` "allows you to add custom parameters to the request body ... supported for OpenAI-compatible providers"; `contextWindowSize` for a model defined in `modelProviders` goes "in that provider entry's `generationConfig` instead of the top-level `model.generationConfig`"; `samplingParams` example shows `temperature`, `top_p`, `max_tokens`; `timeout` default 120000 ms (a 55 tok/s prompt on a big context can exceed that, so raise it). The key is read from the env var named by `envKey` (or an `env` block in settings.json). Whether `top_k` and `presence_penalty` pass through `samplingParams` is not shown in the docs I read; `extra_body` is the safe carrier for them.
+Docs: `extra_body` "allows you to add custom parameters to the request body ... supported for OpenAI-compatible providers"; `contextWindowSize` for a model defined in `modelProviders` goes "in that provider entry's `generationConfig` instead of the top-level `model.generationConfig`"; `samplingParams` example shows `temperature`, `top_p`, `max_tokens`; `timeout` default 120000 ms (a 55 tok/s prompt on a big context can exceed that, so raise it). The key is read from the env var named by `envKey` (or an `env` block in settings.json). Whether `top_k` and `presence_penalty` pass through `samplingParams` is not shown in the docs I read; `extra_body` is the safe carrier for them.
+
 - Command: `TIINY_TOKEN=... qwen -p "PROMPT" --model MODEL_ID --approval-mode yolo --output-format stream-json --append-system-prompt "EXTRA" --max-session-turns 60 --max-wall-time 30m`. Docs: "Use the `--prompt` (or `-p`) flag to run in headless mode"; `--output-format` `text|json|stream-json`; `--append-system-prompt` "Append extra instructions to the main session system prompt for this run"; `--yolo/-y` "Auto-approve all actions"; `--approval-mode` `plan|default|auto-edit|auto|yolo`; `--max-session-turns`, `--max-wall-time` ("90", "30s", "5m", "1h"), `--max-tool-calls`.
 - Session log: "Session data is project-scoped JSONL under `~/.qwen/projects/<sanitized-cwd>/chats`" (needs `general.chatRecording`, default on). Resume with `--continue` / `--resume <id>`.
 - Network beyond the model: usage statistics go to "an Alibaba Cloud RUM collection endpoint" for every auth method, including your own API key; opt out with `privacy.usageStatisticsEnabled: false` or env `QWEN_USAGE_STATISTICS_ENABLED=false` (env wins). OpenTelemetry export is separate and off unless `QWEN_TELEMETRY_ENABLED` / `--telemetry`. `general.enableAutoUpdate: false` stops update checks and installs. Optional OpenAI request logging: `model.enableOpenAILogging`, `model.openAILoggingDir` (useful to see the exact wire body once).
