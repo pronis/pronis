@@ -90,3 +90,20 @@ Status: merged 2026-11-02 (hai-surface 8283fd4, docs 26d9b19). Thunderbird event
 `docs/morning.md` (the `?` page) gains "Copying a calendar into another"; `DECISIONS.md` D.106 records the GMX refusal and the attendee rule; a `scripts/hai-surface` memoryfield page for the job. Setup on the server box is the owner connecting the two accounts on that box's Home and switching the job on there; nothing else ships, since the runner and timer already install.
 
 Done: `./.conductor-check` closing line quoted for hai-surface and hai-os.
+
+### 5. Several copies, chosen on Home (Opus plans, Sonnet subagent builds in a worktree; asked 2026-11-17)
+
+Why: the job copies one calendar per box, set in `jobs.local.toml`. The owner wants his Luma feed ("get", an iCal address Thunderbird alone subscribes to) copied into GMX "My Calendar" beside the Ingram copy, and asked to generalise rather than run a second box. He chose (2026-11-17) the setup place: each calendar on the Agenda's **Calendars** line gets a **Copy into…** choice listing the connected CalDAV calendars, over a list of pairings in a config file. The env setup (chunk 3's `ba0b9de`) goes away.
+
+Files: `hai-surface/src/hai_surface/calendars.py` (a `copy_into` field on an entry: `{"account": <engine imap address>, "calendar": <display name>}`; a cockpit-only setter beside `add`/`remove`; the target list per connected account through `caldav.py`), `hai-surface/src/hai_surface/calendar_mirror.py` (loop over every entry with `copy_into`), `hai-surface/src/hai_surface/handlers/pages.py`, `hai-surface/cockpit/calendars.js`, tests beside the existing calendar and mirror tests, a cockpit selftest leg, `background/jobs.toml` (description), `docs/morning.md` (Agenda row and "Copying a calendar into another"), `docs/prospects.md` (Calendars), the `calendar-mirror` memoryfield page, a D-entry in `DECISIONS.md`.
+
+Constraints:
+
+- **State per pairing.** Today `calendar-mirror-state.json` is one flat map, and a run deletes every `hai-mirror-` name it holds that the source no longer lists, so a second source in the same map would delete the first one's copies. Key the state by source id, then target (`{source_id: {target_url: {name: {etag, hash}}}}`). Changing a calendar's target deletes the old copies first (the job holds their etags), then copies into the new one.
+- **Migration keeps the live Ingram copy untouched.** On the box that runs it today, the first run reads the env pairing, writes it as that entry's `copy_into`, and moves the flat state under its key with the etags as they are. Done when that run prints `put 0` for Ingram. A run without the etags would send `If-None-Match: *`, get 412 on every existing copy and stop.
+- **No copy into itself.** A target must not be the source, or a calendar Home already reads from the same account (the copy would come back as a duplicate). Refused at the setter and again in the job.
+- **One box per pairing.** `calendars.json` is per box. If the same pairing is on two boxes, both write the same hrefs with different etags and each gets 412 from the other. Plan: the target collection gets a property naming the box that writes it (or the job refuses a target whose hai-mirror resources it does not hold the etags of, and says so in Activity). Settle this before building.
+- Unchanged: no `ORGANIZER`/`ATTENDEE` reaches the target, only `hai-mirror-` resources are written or deleted, the iCal address and the password never reach a log, a page or an error text, and the setter is cockpit-only, like `add`.
+- Off by default on every box: no pairing means the job copies nothing.
+
+Done: pytest for two sources into two targets, for the migration on a state file shaped like the live one (names and etags scrubbed), for a target change, and for the self-copy refusal; a cockpit gate leg that picks a target in the select and reads the stored pairing back; a screenshot of the Calendars line; a live run on the home box showing Ingram `put 0` and Luma `put` about 65 into GMX My Calendar, then a second run `put 0`; the hai-surface and hai-os `./.conductor-check` closing lines.
