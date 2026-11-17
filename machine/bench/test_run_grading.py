@@ -94,6 +94,27 @@ def test_a_gate_that_cannot_be_executed_writes_a_failed_row(tmp_path, monkeypatc
     assert "PermissionError" in row["error"]
 
 
+class _LeavesHarnessState:
+    name = "leaves-state"
+
+    def run(self, copy, prompt):
+        _solved(copy)
+        for leftover in (".villani/repo_map.json", ".villani_code/sessions/s.json", ".pytest_cache/README.md"):
+            (copy / leftover).parent.mkdir(parents=True, exist_ok=True)
+            (copy / leftover).write_text("derived\n")
+        return CandidateResult(stdout="done", cost_usd=0.0, turns=1)
+
+
+def test_a_harness_state_dir_is_neither_graded_nor_counted_as_a_touched_file(tmp_path):
+    """Live 2026-11-17: Villani Code leaves `.villani/` and `.villani_code/` (its repo map,
+    sessions, transcripts) in the repo it works in; the row counted them as the candidate's
+    files, lowering its precision, and the grade committed them."""
+    repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
+    row = bench_run.bench(None, repo, _LeavesHarnessState(), turn_id=golden, results=tmp_path / "r.jsonl")
+    assert row["resolved"] is True
+    assert (row["diff_files_touched"], row["file_overlap_precision"]) == (1, 1.0)
+
+
 class _Noop:
     name = "noop"
 

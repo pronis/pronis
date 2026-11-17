@@ -31,9 +31,10 @@ from sandbox import SandboxRefused, bwrap_run, denied_root
 
 RESULTS = Path(__file__).resolve().parent / "results.jsonl"
 GATE = ".conductor-check"
-#: Caches a candidate's own test or lint run leaves: derived, never its work. A start commit
-#: that does not ignore them would commit them into the grade (pytest's README failed prettier).
-RUN_CACHES = (".pytest_cache", ".ruff_cache")
+#: Caches a candidate's own test or lint run leaves, and a harness's own state (Villani Code's
+#: repo map and sessions): derived, never its work. A start commit that does not ignore them
+#: would commit them into the grade (pytest's README failed prettier) and count them as its files.
+RUN_CACHES = (".pytest_cache", ".ruff_cache", ".villani", ".villani_code")
 # Characters of a failing gate's output kept in its row: enough for the failure summary.
 GATE_TAIL = 2000
 # Seconds a gate run or the golden tests may take before their process group is
@@ -170,6 +171,11 @@ def _changed_files(repo: Path, commit: str) -> set[str]:
     return {line for line in out.split() if line}
 
 
+def _drop_run_caches(repo_copy: Path) -> None:
+    for cache in [p for name in RUN_CACHES for p in repo_copy.rglob(name) if p.is_dir()]:
+        shutil.rmtree(cache, ignore_errors=True)
+
+
 def _diff_stat(repo_copy: Path) -> tuple[set[str], int]:
     """Files touched and total added+deleted lines in the copy's staged diff
     against HEAD (the start SHA the copy was checked out at) — the candidate's
@@ -226,8 +232,7 @@ def score(
     `gate_failing` is None and the grade fails. The output tail of whatever failed
     the grade, the gate or the golden tests, is appended to `gate_output`, so a
     grade can be read without replaying it."""
-    for cache in [p for name in RUN_CACHES for p in repo_copy.rglob(name) if p.is_dir()]:
-        shutil.rmtree(cache, ignore_errors=True)
+    _drop_run_caches(repo_copy)
     # A gate may guard against a dirty tree, so the candidate's work is committed
     # first — the same shape as a session ending in a commit.
     _git(repo_copy, "add", "-A")
@@ -476,6 +481,7 @@ def bench(
         # The candidate has been paid for by now: a grade that raises (it corrupted its own
         # `.git`, a refused mount set) is a failed row, or a plan resume pays for it again.
         try:
+            _drop_run_caches(copy)
             candidate_files, diff_lines = _diff_stat(copy)
             golden_files = _changed_files(repo, plan.golden_commit) if plan.golden_commit else set()
             precision, recall = _overlap(candidate_files, golden_files)
