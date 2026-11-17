@@ -53,6 +53,8 @@ Both ratings are read off the message's headers and subject alone, with no model
 
 The music plays from the cockpit's header: the play button sits in the row of buttons at the top right, with the track name and a volume slider under it. The page asks you to press it the first time you open it before noon, because a browser will not play sound before you have clicked something. With the window shrunk to the orb, the button above the microphone plays and pauses it. The music pauses on its own while the assistant speaks; while it speaks, that same button becomes a square that stops the speech.
 
+The ring holds still while a text box has the focus, while you edit the layout, and for a quarter of a second after any scroll on the page. Each moving frame of the ring costs the cockpit window as much as redrawing the page, so it would otherwise slow your typing and make the page scroll unevenly.
+
 Each page has a playlist of its own mood: lofi in the morning, synth arpeggios on Coding, space ambient on Research and in the evening. Each opens with the nexus prototype's track, and the end of a track plays the next. The added tracks are Kevin MacLeod's (incompetech.com, licensed CC BY 4.0), which is why the deck names him under each of them.
 
 ### Your objective for the day
