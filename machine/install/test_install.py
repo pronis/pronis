@@ -776,6 +776,44 @@ def test_a_new_searxng_tag_recreates_the_container(box: dict):
     assert run.endswith("searxng/searxng:2099.01.01-abcdef123")
 
 
+def test_a_searxng_contact_is_stored_once_and_recreates_the_container(box: dict):
+    make_checkouts(box)
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert "no contact set: Wikipedia, Wikidata and maps stay off" in first.stdout
+    env_file = box["home"] / ".config" / "hai" / "searxng" / "env"
+
+    box["calls"].write_text("", encoding="utf-8")
+    box["env"]["HAI_SEARXNG_CONTACT_URL"] = "https://example.invalid/contact"
+    second = install(box)
+    assert second.returncode == 0, second.stdout + second.stderr
+    contact = [ln for ln in env_file.read_text(encoding="utf-8").splitlines()
+               if ln.startswith("SEARXNG_CONTACT_URL=")]
+    assert contact == ["SEARXNG_CONTACT_URL=https://example.invalid/contact"]
+    assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
+    assert _docker_calls(box, "rm") == ["docker rm -f hai-searxng"]
+    assert len(_docker_calls(box, "run")) == 1
+
+    # The env file is the box's record: a rerun without the variable keeps it and changes nothing.
+    box["calls"].write_text("", encoding="utf-8")
+    del box["env"]["HAI_SEARXNG_CONTACT_URL"]
+    third = install(box)
+    assert third.returncode == 0, third.stdout + third.stderr
+    assert "no contact set" not in third.stdout
+    assert not _docker_calls(box, "run") and not _docker_calls(box, "rm")
+
+
+@pytest.mark.parametrize("bad", ["https://a b", "https://x' ; touch pwned '", "ftp://x", "https://"])
+def test_a_malformed_searxng_contact_is_refused(box: dict, bad: str):
+    make_checkouts(box)
+    box["env"]["HAI_SEARXNG_CONTACT_URL"] = bad
+    result = install(box)
+    assert result.returncode == 1
+    assert "HAI_SEARXNG_CONTACT_URL must be one https:// or mailto: address" in result.stderr
+    env_file = box["home"] / ".config" / "hai" / "searxng" / "env"
+    assert "SEARXNG_CONTACT_URL" not in env_file.read_text(encoding="utf-8")
+
+
 def test_a_box_without_a_reachable_docker_warns_and_installs_on(box: dict):
     make_checkouts(box)
     box["env"]["FAKE_DOCKER_INFO"] = "1"

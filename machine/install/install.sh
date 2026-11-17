@@ -753,7 +753,21 @@ elif ! docker info >/dev/null 2>&1; then
 else
   [ -s "$SEARXNG_DIR/env" ] \
     || run "umask 077 && mkdir -p $SEARXNG_DIR && python3 -c 'import secrets;print(\"SEARXNG_SECRET=\" + secrets.token_hex(32))' > $SEARXNG_DIR/env"
-  WANT="$({ cat "$SEARXNG_SETTINGS"; echo "$SEARXNG_TAG $SEARXNG_PORT"; } | sha256sum | cut -d' ' -f1)"
+  # Wikimedia's User-Agent policy needs a contact, so SearXNG keeps Wikipedia,
+  # Wikidata and OpenStreetMap off without one. It is the box owner's own (it
+  # goes out in every Wikipedia request), so it lives in this box's env file.
+  CONTACT="${HAI_SEARXNG_CONTACT_URL:-}"
+  if [ -n "$CONTACT" ] && ! grep -q '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env"; then
+    case "$CONTACT" in
+      *[[:space:]]*|*[\"\'\\]*) fail "HAI_SEARXNG_CONTACT_URL must be one https:// or mailto: address without spaces" ;;
+      # Safe inside run's single quotes: the line above refused every quote.
+      https://?*|mailto:?*@?*) run "printf 'SEARXNG_CONTACT_URL=%s\\n' '$CONTACT' >> $SEARXNG_DIR/env" ;;
+      *) fail "HAI_SEARXNG_CONTACT_URL must be one https:// or mailto: address without spaces" ;;
+    esac
+  fi
+  grep -q '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env" \
+    || note "  no contact set: Wikipedia, Wikidata and maps stay off (HAI_SEARXNG_CONTACT_URL=https://… ./install.sh)"
+  WANT="$({ cat "$SEARXNG_SETTINGS"; echo "$SEARXNG_TAG $SEARXNG_PORT"; grep '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env"; } | sha256sum | cut -d' ' -f1)"
   HAVE="$(docker inspect -f '{{index .Config.Labels "hai.searxng"}}' hai-searxng 2>/dev/null || true)"
   if [ "$HAVE" = "$WANT" ]; then
     note "hai-searxng $SEARXNG_TAG already runs from these settings — unchanged"
