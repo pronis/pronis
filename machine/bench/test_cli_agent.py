@@ -92,8 +92,8 @@ def test_little_coder_reaches_hai_context_with_the_tiers_settings_and_no_gate_or
     data = cli_agent.little_coder_models(_tier("tiiny-think"), background=True)
     provider = data["providers"]["hai"]
     (model,) = provider["models"]
-    # little-coder reads apiKey as the name of the variable holding the key, not the key.
-    assert provider["apiKey"] == "HAI_TOKEN" and provider["baseUrl"] == "http://127.0.0.1:18701/v1"
+    # little-coder hands apiKey to its Pi unread, and Pi expands only `$NAME`: a bare name was sent as the key (401).
+    assert provider["apiKey"] == "$HAI_TOKEN" and provider["baseUrl"] == "http://127.0.0.1:18701/v1"
     # It drops provider-level headers, so the priority rides on the model entry.
     assert model["headers"] == {"x-hai-priority": "background"} and "headers" not in provider
     assert model["reasoning"] is True and model["compat"] == {"thinkingFormat": "qwen-chat-template"}
@@ -103,7 +103,9 @@ def test_little_coder_reaches_hai_context_with_the_tiers_settings_and_no_gate_or
     argv = cli_agent.inner_argv("little-coder", _tier("tiiny"), "the goal", max_time_s=60)
     assert argv[0].endswith("/node_modules/.bin/little-coder") and "-p" in argv
     assert argv[argv.index("--model") + 1] == "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
-    assert argv[argv.index("--thinking") + 1] == "off" and argv[-2:] == ["--", "the goal"]
+    assert argv[argv.index("--thinking") + 1] == "off" and argv[-1] == "the goal"
+    # The Pi little-coder 1.20 bundles (0.83) has no `--` end of options: it read `--` as a flag and ran nothing.
+    assert "--" not in argv
     # Its default permission gate refuses pytest; nobody is there to approve, so the cell would only fail.
     env = cli_agent.HARNESS_ENV["little-coder"]
     assert env["LITTLE_CODER_PERMISSION_MODE"] == "accept-all"

@@ -116,12 +116,11 @@ def pi_models(tier, *, background: bool) -> dict:
 def little_coder_models(tier, *, background: bool) -> dict:
     """`~/.config/little-coder/models.json` for one cell: Pi's entry, in little-coder's dialect.
 
-    little-coder runs Pi underneath but registers providers itself: `apiKey` names the
-    variable holding the key, and headers are kept only on a model entry. The provider is
+    little-coder runs Pi underneath but registers providers itself: it hands `apiKey` to Pi
+    unread, so it is Pi's `$NAME`, and headers are kept only on a model entry. The provider is
     not named `llamacpp`, so it neither probes the server nor overrides the tier's sampling.
     """
     provider = pi_models(tier, background=background)["providers"]["hai"]
-    provider["apiKey"] = "HAI_TOKEN"
     if headers := provider.pop("headers", None):
         provider["models"][0]["headers"] = headers
     return {"providers": {"hai": provider}, "default": f"hai/{_model_id(tier.model)}"}
@@ -162,7 +161,8 @@ def inner_argv(harness: str, tier, prompt: str, *, max_time_s: int, background: 
                 "--base-url", f"http://127.0.0.1:{RELAY_PORT}/v1", "--no-stream", "--auto-approve",
                 "--max-tokens", str(held["max_tokens"])]
     if harness == "little-coder":
-        return [binary, "-p", "--model", f"hai/{model_id}", "--thinking", thinking, "--", prompt]
+        # shortcut: its bundled Pi (0.83) has no `--`, so a prompt starting with `-` or `@` would read as an option; bench prompts never do.
+        return [binary, "-p", "--model", f"hai/{model_id}", "--thinking", thinking, prompt]
     return [binary, "--offline", "--print", "--provider", "hai", "--model", model_id, "--thinking", thinking,
             "--", prompt]
 
