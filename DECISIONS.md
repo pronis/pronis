@@ -2423,3 +2423,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** Rejected: an ordinary tier (every unblocked tier is offered to the planner, so the owner's everyday coding runs could have sent his code to a friend's computer), and `blocked` (the bench's `pin` refuses a blocked tier). Not decided here, and put in front of the owner: whether a friend's model should ever serve his real coding runs, what code may leave, and how a guest door's daily cap and 4096-token answers fit a planner.
 
 **Who:** the owner, 2026-11-15: "you can use a friend's 27B qwen with it if available", then "bench-only" when asked, and "I need to handle this proper". The mechanism by Claude.
+
+## D.142 — Several calendars are copied, each chosen on Home with "Copy into"
+
+**Date:** 2026-11-17 · **Files:** `hai-surface/src/hai_surface/calendars.py`, `hai-surface/src/hai_surface/calendar_mirror.py`, `hai-surface/cockpit/calendars.js`, `hai-surface/src/hai_surface/handlers/pages.py`, `docs/prospects.md`
+
+**What.** The `calendar-mirror` job (D.106) copied one calendar per box, set by `HAI_CALENDAR_MIRROR_*` variables. Now each iCal calendar on Home may carry a pairing (`copy_into`: account, server, calendar name) chosen from a **Copy into** select on its row, which lists the calendars of the CalDAV accounts added on Home (their names are recorded at each fetch). The job copies every pairing each run. Its state is kept per pairing (`{"version": 2, "pairs": {"<source id> <account> <calendar>": {account, server, calendar, names}}}`), so a pairing stopped, retargeted or whose source was removed has its copies deleted on the next run, and one pairing's run can never delete another's copies (the flat map of before would have). A pairing that fails does not stop the others; the run then fails, naming it. Only an iCal calendar can be copied: a CalDAV one already lives at its provider, and copying it into the same account would show it twice. The env setup is migrated on a box's first run: written onto its source's entry, the old flat state moved under that pairing with its etags, so the live Ingram copy is not rewritten; afterwards the variables are ignored.
+
+**Tradeoff.** Rejected: a list of pairings in `jobs.local.toml` (smaller change, but a file a person edits by hand, on a box a friend may run). Open: a pairing set on two boxes makes both write the same copies; harmless (each one's 412 is retried with the current etag) but wasted, and not refused.
+
+**Who:** the owner, 2026-11-17: wanted his Luma feed in his main GMX calendar beside the Ingram copy, "let's just generalize the calendar copying", and picked the Home choice over a config file. The mechanism by Claude.
