@@ -144,12 +144,13 @@ def knowledge() -> dict:
             "select source, count(*) from knowledge_chunks where deleted_at is null group by 1 order by 2 desc limit 12",
         )
     ]
+    # One row per document: a long mail is stored as several chunks of one doc_id.
     recent = [
         {"title": _cap(t), "source": s, "at": _cap(ts, 24)}
-        for t, s, ts in _rows(
+        for t, s, ts, _ in _rows(
             db,
-            "select title, source, timestamp from knowledge_chunks "
-            "where deleted_at is null order by created_at desc limit 8",
+            "select title, source, timestamp, max(created_at) from knowledge_chunks "
+            "where deleted_at is null group by doc_id order by 4 desc limit 8",
         )
     ]
     # The fact ledger is a second, much smaller store of the same kind — what
