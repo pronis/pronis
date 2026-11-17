@@ -641,6 +641,17 @@ def test_unit_sounding_counts_only_an_uncorked_stream_of_the_units_own(monkeypat
     assert git_sync.unit_sounding("hai-window")
 
 
+def test_unit_sounding_ignores_an_idle_web_audio_stream(monkeypatch):
+    # 2026-11-17: a page in the window held a WebAudio stream uncorked with nothing playing,
+    # and the refresh button went amber for "sound is playing".
+    monkeypatch.setattr(git_sync, "unit_pids", lambda unit: ["41"])
+    monkeypatch.setattr(git_sync, "sink_inputs", lambda: [
+        {"corked": False, "properties": {"application.process.id": "41",
+                                         "application.process.binary": "WebKitWebProcess",
+                                         "media.role": "webaudio"}}])
+    assert not git_sync.unit_sounding("hai-window")
+
+
 def test_the_windows_own_checks_never_restart_it(composition, no_real_units, monkeypatch):
     surface = composition / "hai-surface"
     (surface / "window").mkdir(parents=True)

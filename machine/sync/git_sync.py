@@ -443,11 +443,13 @@ def unit_sounding(unit: str) -> bool:
     """Whether a process in `unit` has a playback stream that is not paused (corked).
 
     The window plays the music and the voice in its own process, so restarting it
-    cuts them off mid-track.
+    cuts them off mid-track. A page's Web Audio stream is left out: WebKit keeps it uncorked
+    while nothing plays, and the window's own sound comes from GStreamer, not a page.
     """
     pids = set(unit_pids(unit))
-    return any(not s.get("corked") and s.get("properties", {}).get("application.process.id") in pids
-               for s in sink_inputs())
+    return any(not s.get("corked") and props.get("application.process.id") in pids
+               and props.get("media.role") != "webaudio"
+               for s in sink_inputs() for props in [s.get("properties", {})])
 
 
 def model_queue() -> dict:
