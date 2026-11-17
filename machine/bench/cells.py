@@ -1,0 +1,210 @@
+"""Rebuild each bench cell's conversation from hai-context's exchange log, to see why it passed or failed.
+
+hai-context stores every request and reply it serves (`transcripts.sqlite3`, table `exchanges`),
+so a cell's whole run is already on disk: its calls fall between the row's `ts - wall_clock_s` and
+`ts`, under the principal the bench ran as, and one of their user messages holds the task prompt.
+Each call carries the conversation so far, so the last one plus its reply is the whole run. Only
+rows carrying the prompt are read; another job's request in the same minutes is never opened past
+that check. A cloud subagent's calls (the `helped` tier's scout) are counted, not read.
+
+    python cells.py <plan.toml> [<plan.toml> ...] [--db PATH] [--out DIR]
+
+Writes `<out>/<plan>/<variant>/<turn>-r<repeat>.json` per cell and prints one table row per cell.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from reconstruct import is_golden_test
+
+DB = Path.home() / ".local/share/hai/context/transcripts.sqlite3"
+#: Seconds before the cell's start and after its end still searched: a cell's clock starts after
+#: its copy is checked out, and the row is written after the grade.
+SLACK_BEFORE, SLACK_AFTER = 30, 5
+TEST_RE = re.compile(r"pytest|run_tests|unittest|conductor-check|cargo test|npm test")
+LINT_RE = re.compile(r"\bruff\b|flake8|pylint|mypy|conductor-check")
+OUTCOME_RE = re.compile(r"(\d+ failed(?:, \d+ passed)?|\d+ passed(?:, \d+ failed)?|\d+ errors?)(?= in |\b)")
+PATH_KEYS = ("path", "file_path", "filePath", "absolute_path")
+
+
+def _text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return ""
+
+
+def _marker(prompt: str) -> str:
+    """The prompt's first line: what every harness passes through unchanged."""
+    return prompt.strip().splitlines()[0][:80] if prompt.strip() else ""
+
+
+def _reply(raw: bytes | str | None) -> tuple[str, list, dict, dict]:
+    """(text, tool calls, usage, timings) of a stored reply, streamed or not."""
+    raw = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else (raw or "")
+    text, calls, usage, timings = [], [], {}, {}
+    chunks = [line[5:].strip() for line in raw.splitlines() if line.startswith("data:")] or [raw]
+    for chunk in chunks:
+        if not chunk or chunk == "[DONE]":
+            continue
+        try:
+            data = json.loads(chunk)
+        except json.JSONDecodeError:
+            continue
+        usage, timings = data.get("usage") or usage, data.get("timings") or timings
+        for choice in data.get("choices") or []:
+            part = choice.get("delta") or choice.get("message") or {}
+            text.append(part.get("content") or "")
+            calls.extend(part.get("tool_calls") or [])
+    return "".join(text), calls, usage, timings
+
+
+def _kind(name: str, args: dict) -> str:
+    command = str(args.get("command") or args.get("cmd") or "")
+    if command:
+        return "test" if TEST_RE.search(command) else "lint" if LINT_RE.search(command) else "shell"
+    low = name.lower()
+    if "unified_diff" in args or any(word in low for word in ("edit", "replace", "write", "patch")):
+        return "edit"
+    if any(word in low for word in ("read", "view", "cat")):
+        return "read"
+    if any(word in low for word in ("grep", "glob", "find", "search", "ls")):
+        return "search"
+    return "task" if low in ("task", "dispatch") else "other"
+
+
+def _edited(args: dict) -> list[str]:
+    if "unified_diff" in args:
+        return re.findall(r"^\+\+\+ (?:b/)?(\S+)", str(args["unified_diff"]), re.MULTILINE)
+    return [str(args[key]) for key in PATH_KEYS if args.get(key)][:1]
+
+
+def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dict:
+    """One cell's trace: what the agent did, what it saw, and what it claimed."""
+    end = datetime.fromisoformat(row["ts"])
+    start = end - timedelta(seconds=float(row.get("wall_clock_s") or 0) + SLACK_BEFORE)
+    window = (start.isoformat(), (end + timedelta(seconds=SLACK_AFTER)).isoformat())
+    marker = _marker(prompt)
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        rows = con.execute(
+            "select started_at, finished_at, upstream, request_body, response_body from exchanges"
+            " where principal = ? and started_at between ? and ? order by id", (principal, *window),
+        ).fetchall()
+        cost = con.execute("select coalesce(sum(cost_usd), 0) from cloud_calls where at between ? and ?",
+                           window).fetchone()[0]
+    finally:
+        con.close()
+    calls, cloud, seconds, prefill, generate, max_prompt, lengths = [], 0, 0.0, 0.0, 0.0, 0, 0
+    for started, finished, upstream, request, response in rows:
+        try:
+            messages = json.loads(request).get("messages") or []
+        except (json.JSONDecodeError, TypeError, AttributeError):
+            continue
+        if not any(marker and marker in _text(m.get("content")) for m in messages if m.get("role") == "user"):
+            cloud += "openrouter" in (upstream or "")
+            continue
+        _, _, usage, timings = _reply(response)
+        calls.append((messages, response))
+        if started and finished:
+            seconds += (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
+        prefill += float(timings.get("prompt_ms") or 0) / 1000
+        generate += float(timings.get("predicted_ms") or 0) / 1000
+        max_prompt = max(max_prompt, int(usage.get("prompt_tokens") or 0))
+        lengths += '"finish_reason":"length"' in (response.decode("utf-8", "replace")
+                                                    if isinstance(response, bytes) else str(response or ""))
+    trace: dict[str, Any] = {key: row.get(key) for key in ("plan", "variant", "turn_id", "repeat", "resolved", "grader",
+                                           "wall_clock_s", "file_overlap_recall")}
+    trace["gate_failing"] = len(row.get("gate_failing") or [])
+    trace.update(calls=len(calls), cloud_calls=cloud, cloud_cost_usd=round(cost, 6), call_seconds=round(seconds, 1),
+                 prefill_s=round(prefill, 1), generate_s=round(generate, 1), max_prompt_tokens=max_prompt,
+                 length_stops=lengths, tools=[], files_edited=[], test_files_edited=[], tool_errors=0,
+                 test_runs=0, lint_runs=0, last_test=None, final_text=None)
+    if not calls:
+        return trace
+    # The main conversation is the longest one: omp also sends side calls (a title) carrying the prompt.
+    messages, response = max(calls, key=lambda call: len(call[0]))
+    final_text, final_calls, _, _ = _reply(response)
+    results = {m.get("tool_call_id"): _text(m.get("content")) for m in messages if m.get("role") == "tool"}
+    assistant_calls = [c for m in messages if m.get("role") == "assistant" for c in m.get("tool_calls") or []]
+    for call in assistant_calls + final_calls:
+        name = call.get("function", {}).get("name", "")
+        try:
+            args = json.loads(call.get("function", {}).get("arguments") or "{}")
+        except json.JSONDecodeError:
+            args = {}
+        args = args if isinstance(args, dict) else {}  # a model's arguments can be any JSON value
+        kind = _kind(name, args)
+        result = results.get(call.get("id"), "")
+        trace["tools"].append({"kind": kind, "name": name,
+                               "what": str(args.get("command") or next(iter(_edited(args)), "") or "")[:160]})
+        if kind == "edit":
+            for path in _edited(args):
+                if path not in trace["files_edited"]:
+                    trace["files_edited"].append(path)
+        if re.search(r"^\s*error\b|\berror:", result[:300], re.IGNORECASE):
+            trace["tool_errors"] += 1
+        if kind in ("test", "lint"):
+            trace[f"{kind}_runs"] += 1
+        if kind == "test" and (found := OUTCOME_RE.findall(result)):
+            trace["last_test"] = found[-1]
+    trace["test_files_edited"] = [p for p in trace["files_edited"] if is_golden_test(p)]
+    trace["final_text"] = final_text.strip()[-600:] or None
+    return trace
+
+
+def _prompts(plan) -> dict[str, str]:
+    """Each task's prompt as the cell got it: the task set's own, else its commit's subject."""
+    import plan as plans
+
+    out = {}
+    for task in plans.load_tasks(plan.taskset):
+        prompt = task.prompt or subprocess.run(["git", "-C", str(task.repo), "log", "-1", "--format=%s", task.turn_id],
+                                               capture_output=True, text=True, check=False).stdout
+        out[task.turn_id] = prompt
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    import plan as plans
+
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("plans", nargs="+", type=Path)
+    ap.add_argument("--db", type=Path, default=DB)
+    ap.add_argument("--out", type=Path)
+    args = ap.parse_args(argv)
+    seen = set()
+    for path in args.plans:
+        plan = plans.load_plan(path)
+        prompts = _prompts(plan)
+        out = args.out or plan.results.parent / "cells"
+        for row in plans.plan_rows(plan, plans.read_rows(plan.results)):
+            if row["variant"].startswith("(") or plans.cell(row) in seen:
+                continue
+            seen.add(plans.cell(row))
+            trace = rebuild(row, prompts.get(row["turn_id"], ""), args.db)
+            target = out / plan.name / row["variant"] / f"{row['turn_id'][:7]}-r{row.get('repeat', 0)}.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(trace, indent=1))
+            kinds = [t["kind"] for t in trace["tools"]]
+            print("\t".join(str(x) for x in (
+                plan.name, row["variant"], row["turn_id"][:7], "PASS" if row["resolved"] else "fail",
+                round(row["wall_clock_s"]), trace["calls"], kinds.count("edit"), trace["test_runs"],
+                trace["lint_runs"], trace["last_test"], len(trace["test_files_edited"]), trace["tool_errors"],
+                trace["gate_failing"], trace["max_prompt_tokens"], trace["prefill_s"], trace["generate_s"],
+                trace["cloud_calls"], trace["length_stops"])))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

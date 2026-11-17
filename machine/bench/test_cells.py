@@ -1,0 +1,109 @@
+"""cells.py rebuilds a bench cell from hai-context's exchange log, and reads nothing else."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+import cells
+
+PROMPT = "fix(serve): the worker names itself hai-whisper in /proc/<pid>/comm\n\nmore text"
+
+
+def _db(tmp_path, exchanges):
+    path = tmp_path / "transcripts.sqlite3"
+    db = sqlite3.connect(path)
+    db.execute(
+        "create table exchanges (id integer primary key, started_at text, finished_at text, method text, path text,"
+        " upstream text, request_headers text, request_body blob, status integer, response_headers text,"
+        " response_body blob, error text, concept_sources text, principal text)"
+    )
+    db.execute("create table cloud_calls (at text, session_key text, task text, purpose text, model text,"
+               " status text, cost_usd real)")
+    for started, finished, principal, upstream, body, response in exchanges:
+        db.execute(
+            "insert into exchanges (started_at, finished_at, principal, upstream, request_body, response_body)"
+            " values (?, ?, ?, ?, ?, ?)",
+            (started, finished, principal, upstream, json.dumps(body).encode(), response.encode()),
+        )
+    db.execute("insert into cloud_calls values ('2026-11-17T13:01:00+00:00', 's', 't', 'p', 'deepseek', 'ok', 0.0004)")
+    db.execute("insert into cloud_calls values ('2026-11-17T09:00:00+00:00', 's', 't', 'p', 'deepseek', 'ok', 9.0)")
+    db.commit()
+    return path
+
+
+def _call(call_id, name, args):
+    return {"id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+
+
+CONVERSATION = [
+    {"role": "system", "content": "You are a coding agent."},
+    {"role": "user", "content": [{"type": "text", "text": PROMPT}]},
+    {"role": "assistant", "content": None, "tool_calls": [_call("a", "read", {"path": "src/x.py"})]},
+    {"role": "tool", "tool_call_id": "a", "content": "def f(): ..."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        _call("b", "edit", {"path": "src/x.py", "old_string": "a", "new_string": "b"}),
+        _call("c", "Patch", {"unified_diff": "--- a/tests/test_x.py\n+++ b/tests/test_x.py\n@@ -1 +1 @@\n-x\n+y\n"}),
+    ]},
+    {"role": "tool", "tool_call_id": "b", "content": "ok"},
+    {"role": "tool", "tool_call_id": "c", "content": "Error: hunk #1 context mismatch"},
+    {"role": "assistant", "content": None, "tool_calls": [_call("d", "run_shell_command", {"command": "./run_tests.sh"})]},
+    {"role": "tool", "tool_call_id": "d", "content": "FAILED tests/test_x.py::t\n1 failed, 3 passed in 0.1s"},
+    {"role": "assistant", "content": None, "tool_calls": [_call("e", "bash", {"command": "uv run ruff check src"})]},
+    {"role": "tool", "tool_call_id": "e", "content": "All checks passed!"},
+]
+
+STREAM = (
+    'data: {"choices":[{"delta":{"content":"All tests "}}]}\n\n'
+    'data: {"choices":[{"delta":{"content":"pass."},"finish_reason":"stop"}]}\n\n'
+    'data: {"choices":[],"usage":{"prompt_tokens":18021,"completion_tokens":112},'
+    '"timings":{"prompt_ms":716.1,"predicted_ms":5281.2,"cache_n":17931}}\n\n'
+    "data: [DONE]\n\n"
+)
+
+ROW = {"plan": "p", "variant": "little-coder", "turn_id": "6ed72ff2", "repeat": 0, "resolved": False,
+       "grader": "fail-to-pass", "gate_failing": ["ruff src/x.py F821 #1"], "wall_clock_s": 300.0,
+       "ts": "2026-11-17T13:02:00+00:00"}
+
+
+def test_a_cell_is_rebuilt_from_its_own_calls_only(tmp_path):
+    db = _db(tmp_path, [
+        # the cell's first and last call
+        ("2026-11-17T12:57:30+00:00", "2026-11-17T12:57:40+00:00", "gateway", "box", {"messages": CONVERSATION[:2]}, STREAM),
+        ("2026-11-17T13:01:30+00:00", "2026-11-17T13:01:36+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM),
+        # another job's call in the same minutes, and the same prompt long before: neither is the cell's
+        ("2026-11-17T12:59:00+00:00", "2026-11-17T12:59:09+00:00", "gateway", "box",
+         {"messages": [{"role": "user", "content": "someone else's request"}]}, STREAM),
+        ("2026-11-17T09:00:00+00:00", "2026-11-17T09:00:09+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM),
+        # a cloud subagent's call inside the window
+        ("2026-11-17T13:00:00+00:00", "2026-11-17T13:00:20+00:00", "gateway", "https://openrouter.ai/api/v1#deepseek",
+         {"messages": [{"role": "user", "content": "diagnose this"}]}, STREAM),
+    ])
+    trace = cells.rebuild(ROW, PROMPT, db)
+    assert trace["calls"] == 2 and trace["cloud_calls"] == 1 and trace["cloud_cost_usd"] == 0.0004
+    assert trace["call_seconds"] == 16.0
+    assert [t["kind"] for t in trace["tools"]] == ["read", "edit", "edit", "test", "lint"]
+    assert trace["files_edited"] == ["src/x.py", "tests/test_x.py"] and trace["test_files_edited"] == ["tests/test_x.py"]
+    assert trace["tool_errors"] == 1
+    assert (trace["test_runs"], trace["lint_runs"]) == (1, 1)
+    assert trace["last_test"] == "1 failed, 3 passed"
+    assert trace["final_text"] == "All tests pass."
+    assert (trace["max_prompt_tokens"], trace["prefill_s"], trace["generate_s"]) == (18021, 1.4, 10.6)
+    assert trace["gate_failing"] == 1 and trace["resolved"] is False
+
+
+def test_a_cell_with_no_stored_call_says_so(tmp_path):
+    db = _db(tmp_path, [])
+    trace = cells.rebuild(ROW, PROMPT, db)
+    assert trace["calls"] == 0 and trace["tools"] == [] and trace["final_text"] is None
+
+
+def test_the_main_conversation_is_the_longest_call_not_the_last(tmp_path):
+    """omp sends side calls carrying the prompt (a session title) after the main loop's last one."""
+    db = _db(tmp_path, [
+        ("2026-11-17T13:01:30+00:00", "2026-11-17T13:01:36+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM),
+        ("2026-11-17T13:01:50+00:00", "2026-11-17T13:01:51+00:00", "gateway", "box", {"messages": CONVERSATION[:2]},
+         'data: {"choices":[{"delta":{"content":"A title"}}]}\n\n'),
+    ])
+    trace = cells.rebuild(ROW, PROMPT, db)
+    assert trace["calls"] == 2 and trace["test_runs"] == 1 and trace["final_text"] == "All tests pass."
