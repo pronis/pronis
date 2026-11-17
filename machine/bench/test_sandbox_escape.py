@@ -224,3 +224,28 @@ def test_an_xvfb_starts_inside_the_sandbox(tmp_path):
     ]
     result = subprocess.run(sandbox.bwrap_argv(cmd, tmp_path), capture_output=True, text=True, timeout=30)
     assert result.stdout.split()[:2] == ["640", "480"], result.stderr
+
+
+def test_the_repos_own_venv_imports_its_package_inside(tmp_path):
+    """uv installs the repo editable, so its `.pth` names the copy's host path, and a venv's
+    scripts start with that path too; the sandbox mounts the copy at /repo. An agent that
+    typed `python -m pytest` got the host's bare interpreter, and `.venv/bin/python` could not
+    import the package: the bench's agents spent cells on pip retries until the run monitor
+    stopped them (2026-11-17)."""
+    repo_copy = tmp_path / "repo"
+    (repo_copy / "src" / "toypkg").mkdir(parents=True)
+    (repo_copy / "src" / "toypkg" / "__init__.py").write_text("NAME = 'toy'\n")
+    subprocess.run(["/usr/bin/python3", "-m", "venv", "--without-pip", str(repo_copy / ".venv")], check=True)
+    site = next((repo_copy / ".venv" / "lib").glob("python*/site-packages"))
+    (site / "_editable_impl_toypkg.pth").write_text(f"{repo_copy / 'src'}\n")
+    (repo_copy / ".venv" / "bin" / "toy").write_text(
+        f"#!{repo_copy / '.venv' / 'bin' / 'python'}\nimport toypkg; print(toypkg.NAME)\n")
+    (repo_copy / ".venv" / "bin" / "toy").chmod(0o755)
+    argv = sandbox.bwrap_argv(["true"], repo_copy)
+    assert argv[argv.index("PATH") + 1].startswith(f"{sandbox.SANDBOX_ROOT}/.venv/bin:")
+
+    _skip_if_bwrap_unusable()
+    for cmd in (["python", "-c", "import toypkg; print(toypkg.NAME)"], ["toy"]):
+        result = subprocess.run(sandbox.bwrap_argv(["/usr/bin/env", *cmd], repo_copy),
+                                check=False, capture_output=True, text=True, timeout=10)
+        assert (result.returncode, result.stdout.strip()) == (0, "toy"), result.stderr

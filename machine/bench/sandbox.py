@@ -157,8 +157,16 @@ def bwrap_argv(
         # Over wherever /etc/resolv.conf really lives (on systemd-resolved hosts a link
         # into /run/systemd/resolve, which bwrap creates); bwrap makes the parents.
         argv += ["--ro-bind", str(PASTA_RESOLV), os.path.realpath("/etc/resolv.conf")]
-    argv += ["--ro-bind" if repo_read_only else "--bind", str(repo_copy), SANDBOX_ROOT, "--chdir", SANDBOX_ROOT]
-    argv += ["--clearenv", "--setenv", "PATH", "/usr/bin:/bin:/usr/sbin:/sbin"]
+    repo_bind = "--ro-bind" if repo_read_only else "--bind"
+    path = "/usr/bin:/bin:/usr/sbin:/sbin"
+    if (repo_copy / ".venv" / "bin").is_dir():
+        # uv's editable install and the venv's script shebangs name the copy's host path,
+        # so the copy is mounted there too, and its venv comes first: the host's bare
+        # interpreter has none of the repo's dependencies.
+        argv += [repo_bind, str(repo_copy), str(repo_copy)]
+        path = f"{SANDBOX_ROOT}/.venv/bin:{path}"
+    argv += [repo_bind, str(repo_copy), SANDBOX_ROOT, "--chdir", SANDBOX_ROOT]
+    argv += ["--clearenv", "--setenv", "PATH", path]
     # HOME on the tmpfs: the child gets a writable home that is discarded with
     # the sandbox, instead of a bind of the real one.
     argv += ["--setenv", "HOME", "/tmp"]

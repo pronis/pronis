@@ -108,8 +108,7 @@ def main(argv: list[str]) -> int:
     argv_ = [python, "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider", "--tb=short", "-rfE", *argv]
     env = dict(os.environ)
     if Path("src").is_dir():
-        # The lane's editable install points at the repo's host path, and the sandbox mounts
-        # the repo at /repo, so the package resolves only through its `src/` directly.
+        # A repo with no install of its own still imports its package, through `src/` directly.
         # shortcut: src layout only (every sidecar's); a flat package imports from cwd anyway.
         env["PYTHONPATH"] = os.pathsep.join(p for p in ("src", env.get("PYTHONPATH", "")) if p)
     proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
