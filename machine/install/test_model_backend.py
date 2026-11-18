@@ -6,6 +6,7 @@ shape as test_install.py, so no test ever reaches the network or writes 656 MB.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import subprocess
@@ -21,6 +22,7 @@ MODEL_BYTES = 639_446_688
 EMBED_BYTES = 146_146_432
 
 
+@functools.cache
 def zeros_sha(n: int) -> str:
     """sha256 of n zero bytes — what the stubbed curl writes."""
     h, chunk = hashlib.sha256(), bytes(1 << 20)
@@ -69,7 +71,7 @@ case " $* " in
 esac
 out=""; next=0
 for a in "$@"; do [ "$next" = 1 ] && out="$a" && next=0; [ "$a" = "-o" ] && next=1; done
-[ -n "$out" ] && head -c "$size" /dev/zero > "$out"
+[ -n "$out" ] && : > "$out" && truncate -s "$size" "$out"
 exit 0''')
     stub(bin_dir, "tar", f'''echo "tar $*" >> {calls}
 dest=""; next=0
