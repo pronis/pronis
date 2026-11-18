@@ -44,6 +44,7 @@ background/jobs.local.toml.lock
 /hai-texting/
 /hai-voice/
 /hai-memoryfield/
+/hai-money/
 
 # Local secrets — never committed (OpenRouter key lives here)
 local.env

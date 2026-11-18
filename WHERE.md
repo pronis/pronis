@@ -24,6 +24,7 @@
 | `hai-hands/` | desktop control: the MCP server for screenshots, pointer and keyboard |
 | `hai-voice/` | listening and speaking |
 | `hai-research/` | research: cited pages, the LLM-Wiki, skill drafting |
+| `hai-money/` | bank statements: import into Actual Budget, classification by the local model, the Spending notes (owner-only, local repo with no remote) |
 | `EvolveJarvis/` | the engine fork; nothing describing HAI OS goes in it |
 
 New code or config lands in the repo whose row above names its domain; no row fits, or two do, and the owner decides before anything is written. `SYSTEM.md` says which process and port each one runs.
