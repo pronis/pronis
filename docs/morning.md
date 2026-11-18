@@ -124,7 +124,7 @@ Between midnight and 04:00 the page still shows the evening, and it shows the re
 
 A source that is missing is left out rather than breaking the page: without ActivityWatch there is no desk time, without Brave there is no browsing line.
 
-Desk time, applications and Brave tabs cover every box, not only the one showing the page: `aw-sync` brings the other box's ActivityWatch buckets here (D.93).
+Desk time, applications and Brave tabs cover every box, not only the one showing the page: `aw-sync` brings the other box's ActivityWatch buckets here (D.93). Desk time is the time ActivityWatch saw you at the keyboard or mouse; a minute two boxes both saw you (streaming one from the other, say) counts once. An application's time counts only while its own box saw you there, so HAI OS or a browser left in front overnight adds nothing, and the bare desktop (Plasma's, Omarchy's screensaver) never counts. Brave's tabs still count every minute the tab was in front.
 
 ### The journal
 

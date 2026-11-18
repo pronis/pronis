@@ -9,6 +9,8 @@ what is ticked and missing. Unticking never uninstalls anything.
     machine/install/companions.py choose a,b      # stores the ids ("" for none), prints the same
     machine/install/companions.py add a           # adds the ids to those stored, prints the same
     machine/install/companions.py plan            # tab lines for companions.sh, ticked apps only
+    machine/install/companions.py plan --update   # the same, plus every installed app older than its pin
+    machine/install/companions.py outdated        # the installed apps older than their pin
 
 The table below is the only place a pin or a sudo command is written; `companions.sh`
 reads it back through `plan`. Each row carries EITHER a `release` (what to download
@@ -27,6 +29,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -36,6 +39,8 @@ GITHUB = "https://github.com"
 # file for "file"), unpack ("zip" | "tar" | "file"), members (tar paths to keep,
 # with `strip` leading components dropped).
 # detect: "/abs/path", "which:cmd" or a path relative to $HOME; any hit = installed.
+# current (optional): {"run": [program relative to $HOME, *args], "has": text}; an installed
+# copy whose output lacks `has` is older than the pin, and `install.sh` offers the update.
 TABLE: list[dict] = [
     {
         "id": "activitywatch",
@@ -44,6 +49,8 @@ TABLE: list[dict] = [
         "version": "0.14.1",
         # aw-sync is what hai-aw-sync.service runs; a box serving :5600 from a bundled awatcher has it without aw-qt.
         "detect": ["activitywatch/aw-qt", "activitywatch/aw-server-rust/aw-sync"],
+        # 0.13's aw-sync lacks --mode and writes the old folder layout the others never read (D.93).
+        "current": {"run": ["activitywatch/aw-server-rust/aw-sync", "daemon", "--help"], "has": "--mode"},
         # One pin on every box, so aw-sync writes the same folder layout everywhere.
         "release": [
             {
@@ -327,6 +334,21 @@ def installed(row: dict) -> bool:
     return False
 
 
+def outdated(row: dict) -> bool:
+    """Installed, and its `current` probe says the copy is older than the pin. A probe
+    that cannot run (program absent, error) proves nothing, so it never counts."""
+    probe = row.get("current")
+    if not probe or not installed(row):
+        return False
+    program, *args = probe["run"]
+    try:
+        out = subprocess.run([str(Path.home() / program), *args], capture_output=True, text=True,
+                             timeout=10, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return probe["has"] not in out.stdout + out.stderr
+
+
 def command(row: dict) -> str:
     """The row's printed command; a {manager: command} row picks the first manager on the PATH."""
     cmd = row.get("command", "")
@@ -371,8 +393,9 @@ def choose(value: str) -> list[str]:
     return ids
 
 
-def plan() -> list[str]:
-    """Tab lines for companions.sh, one app after another, ticked apps only.
+def plan(update: bool = False) -> list[str]:
+    """Tab lines for companions.sh, one app after another, ticked apps only; with
+    `update`, also every installed app older than its pin, planned as not installed.
 
     `app id label installed(0|1) version`, then its `asset id url sha256 dest unpack
     strip members` lines, or one `cmd id line` per command line. "-" is an empty field.
@@ -381,9 +404,11 @@ def plan() -> list[str]:
     ticked = chosen()
     out = []
     for r in table():
-        if r["id"] not in ticked:
+        old = update and outdated(r)
+        if r["id"] not in ticked and not old:
             continue
-        out.append("\t".join(["app", r["id"], r["label"], "1" if installed(r) else "0", r["version"]]))
+        have = installed(r) and not old
+        out.append("\t".join(["app", r["id"], r["label"], "1" if have else "0", r["version"]]))
         for a in r.get("release", []):
             url = mirror.rstrip("/") + a["url"][len(GITHUB):] if mirror and a["url"].startswith(GITHUB) else a["url"]
             out.append("\t".join(["asset", r["id"], url, a["sha256"], a["dest"], a["unpack"],
@@ -400,11 +425,15 @@ def main(argv: list[str]) -> int:
         elif argv[:1] == ["add"] and len(argv) == 2:
             # A tab missing its program ticks that one app, keeping the others ticked.
             choose(" ".join([*chosen(), *parse(argv[1])]))
-        elif argv[:1] == ["plan"] and len(argv) == 1:
-            print("\n".join(plan()))
+        elif argv in (["plan"], ["plan", "--update"]):
+            print("\n".join(plan(update=len(argv) == 2)))
+            return 0
+        elif argv == ["outdated"]:
+            # One `id<TAB>label<TAB>pinned version` line per installed app older than its pin.
+            print("\n".join("\t".join([r["id"], r["label"], r["version"]]) for r in table() if outdated(r)))
             return 0
         elif argv and argv != ["read"]:
-            print("usage: companions.py [read | choose LIST | add LIST | plan]", file=sys.stderr)
+            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated]", file=sys.stderr)
             return 2
     except ValueError as exc:
         print(exc, file=sys.stderr)

@@ -109,3 +109,35 @@ def test_plan_lists_only_ticked(home):
     kinds = [(l.split("\t")[0], l.split("\t")[1]) for l in companions.plan()]
     assert kinds[0] == ("app", "syncthing") and ("asset", "syncthing") in kinds
     assert ("cmd", "tailscale") in kinds and not any(i == "obsidian" for _, i in kinds)
+
+
+def _aw_sync(home, help_text):
+    sync = home / "activitywatch/aw-server-rust/aw-sync"
+    sync.parent.mkdir(parents=True, exist_ok=True)
+    sync.write_text(f"#!/bin/sh\necho '{help_text}'\n")
+    sync.chmod(0o755)
+
+
+def test_aw_sync_without_mode_is_outdated(home):
+    # 0.13's aw-sync: installed, but its `daemon --help` has no --mode, so the layout is old (D.93).
+    row = next(r for r in companions.TABLE if r["id"] == "activitywatch")
+    assert companions.outdated(row) is False  # absent: nothing to update
+    _aw_sync(home, "Usage: aw-sync daemon [OPTIONS]")
+    assert companions.outdated(row) is True
+    out = subprocess.run([sys.executable, str(SCRIPT), "outdated"], capture_output=True, text=True,
+                         env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+    assert out.stdout.split("\n")[0] == "activitywatch\tActivityWatch\t0.14.1"
+    # An outdated app is planned for --update even when not ticked, and as not installed.
+    assert not companions.chosen()
+    assert companions.plan() == []
+    assert companions.plan(update=True)[0] == "app\tactivitywatch\tActivityWatch\t0\t0.14.1"
+    _aw_sync(home, "      --mode <MODE>  Mode to sync in")
+    assert companions.outdated(row) is False
+    assert companions.plan(update=True) == []
+
+
+def test_probe_that_cannot_run_is_not_outdated(home):
+    _aw_sync(home, "x")
+    (home / "activitywatch/aw-server-rust/aw-sync").chmod(0o644)  # exists, cannot execute
+    row = next(r for r in companions.TABLE if r["id"] == "activitywatch")
+    assert companions.installed(row) and companions.outdated(row) is False
