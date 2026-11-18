@@ -506,6 +506,7 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "approval_pending", lambda: False)
     monkeypatch.setattr(git_sync, "bench_running", lambda: False)
     monkeypatch.setattr(git_sync, "brief_writing", lambda: False)
+    monkeypatch.setattr(git_sync, "_browser_stale", lambda repo: False)
     return calls
 
 
@@ -513,6 +514,7 @@ def no_real_units(monkeypatch, tmp_path):
 REAL_UNIT_STARTED = git_sync.unit_started
 REAL_BENCH_RUNNING = git_sync.bench_running
 REAL_BRIEF_WRITING = git_sync.brief_writing
+REAL_BROWSER_STALE = git_sync._browser_stale
 
 
 @pytest.mark.parametrize(("stamp", "awake"), [
@@ -741,6 +743,51 @@ def test_a_failed_rust_build_leaves_the_engine_on_its_old_build(
 
     assert restarted(no_real_units) == []
     assert any("hai-gateway" in r and "not synced" in r for r in reports)
+
+
+def test_an_engine_without_its_browser_gets_the_extra_and_chromium_without_a_restart(
+        composition, no_real_units, monkeypatch):
+    """A box that pulled the browser tools before this step existed has no file change
+    to notice: only the stamp says Playwright or its Chromium is missing."""
+    repo = engine_checkout(composition)
+    monkeypatch.setattr(git_sync, "_browser_stale", REAL_BROWSER_STALE)
+    version: list[str] = []
+    monkeypatch.setattr(git_sync, "_browser_version", lambda repo: version[0] if version else None)
+    synced: list[tuple[str, ...]] = []
+
+    def sync(repo, extras):
+        synced.append(extras)
+        version.append("1.63.0")
+        return True
+
+    def install(repo):
+        (repo / git_sync.BROWSER_STAMP).write_text("1.63.0\n")
+        return True
+
+    monkeypatch.setattr(git_sync, "_uv_sync", sync)
+    monkeypatch.setattr(git_sync, "_browser_install", install)
+
+    reports = git_sync.restart_stale(composition)
+
+    assert synced and "browser" in synced[0]
+    assert any("Playwright and Chromium installed" in r for r in reports)
+    assert restarted(no_real_units) == []  # the tools import Playwright per call
+    assert (repo / git_sync.BROWSER_STAMP).read_text() == "1.63.0\n"
+    assert git_sync.restart_stale(composition) == []
+
+
+def test_a_failed_chromium_download_is_retried_and_restarts_nothing(
+        composition, no_real_units, monkeypatch):
+    engine_checkout(composition)
+    monkeypatch.setattr(git_sync, "_browser_stale", lambda repo: True)
+    monkeypatch.setattr(git_sync, "_browser_version", lambda repo: "1.63.0")
+    monkeypatch.setattr(git_sync, "_browser_install", lambda repo: False)
+
+    reports = git_sync.restart_stale(composition)
+
+    assert restarted(no_real_units) == []
+    assert any("did not download, retried next tick" in r for r in reports)
+    assert all(git_sync.notice_reason(r) is None for r in reports)
 
 
 def test_dry_run_restarts_nothing(composition, no_real_units):

@@ -63,7 +63,8 @@ if nvidia-smi -L 2>/dev/null | grep -q '^GPU'; then HAS_GPU=1; fi
 extras_for() {
   case "$1" in
     # documents: Word and PDF for document_write, which the phone's engines run here.
-    EvolveJarvis) echo "--extra server --extra dev --extra documents" ;;
+    # browser: Playwright for the browser_* tools (its Chromium is downloaded below).
+    EvolveJarvis) echo "--extra server --extra dev --extra documents --extra browser" ;;
     hai-voice) [ "$HAS_GPU" = 1 ] && echo "--group gpu" || echo "" ;;
     *) echo "--extra dev" ;;
   esac
@@ -367,6 +368,14 @@ for entry in $REPO_LIST; do
       # Without a stamp the next run rebuilds once more, so failing to write it is harmless.
       run "git -C $dir rev-parse HEAD:rust > $dir/.venv/.hai-rust-build 2>/dev/null || true"
     fi
+    # The browser_* tools' headless Chromium (no-op once there). The stamp is what
+    # git_sync's BROWSER_STAMP reads; a failed download only leaves those tools erroring.
+    run "$dir/.venv/bin/python -m playwright install --only-shell chromium && ls -d $dir/.venv/lib/python*/site-packages/playwright-*.dist-info | sed 's/.*playwright-//; s/.dist-info//' > $dir/.venv/.hai-browser || echo '   WARNING: the browser tools Chromium did not download; git_sync retries it'"
+    if [ "$DRY" = 0 ] && ! "$dir/.venv/bin/python" -c "from playwright.sync_api import sync_playwright as p; b = p().start(); b.chromium.launch(headless=True).close(); b.stop()" >/dev/null 2>&1; then
+      note "WARNING: the browser tools' Chromium does not start, most likely a missing system library; once, as root:"
+      note "  sudo $dir/.venv/bin/python -m playwright install-deps chromium   (apt boxes)"
+      note "  pacman boxes: install the libraries this names: $dir/.venv/bin/python -c 'from playwright.sync_api import sync_playwright as p; p().start().chromium.launch()'"
+    fi
   fi
 done
 
@@ -555,7 +564,7 @@ PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin", "hai_research
 # tools registered, the engine still answered "I cannot call the notify tool
 # because it is not available in my current toolset" (2026-09-14). This list
 # replaces that default rather than extending it, so the defaults are named again.
-ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth"]'
+ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type"]'
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '

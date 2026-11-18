@@ -287,7 +287,12 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
-EXTRAS = {"EvolveJarvis": ("--extra", "server", "--extra", "documents")}
+EXTRAS = {"EvolveJarvis": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
+
+#: The Playwright version whose headless Chromium the engine's browser tools last got,
+#: restated from install.sh's step 3. Neither a missing extra nor a new browser build
+#: changes a file git_sync watches, so this stamp is what catches a box up.
+BROWSER_STAMP = ".venv/.hai-browser"
 
 #: The engine's compiled extension, restated from install.sh's step 3. `uv sync`
 #: never rebuilds it, so a change under `rust/` would otherwise leave the old
@@ -810,7 +815,25 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = Fa
     """Restart the stale units (`_restart_units`), then catch up Messages (`messages_stale`)
     and the pieces shared between boxes (`shared_stale`)."""
     return (_restart_units(root, dry_run, from_chat, force) + messages_stale(root, dry_run)
-            + shared_stale(root, dry_run))
+            + shared_stale(root, dry_run) + browser_stale(root, dry_run))
+
+
+def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Give the engine's browser tools their Playwright and headless Chromium; one line.
+
+    No restart: the tools import Playwright on each call. A failed download leaves
+    them erroring and is tried again next tick.
+    """
+    engine = root / "EvolveJarvis"
+    if not _browser_stale(engine):
+        return []
+    if dry_run:
+        return ["EvolveJarvis: would install the browser tools' Playwright and Chromium"]
+    if _browser_version(engine) is None and not _uv_sync(engine, EXTRAS["EvolveJarvis"]):
+        return ["EvolveJarvis: the browser tools' Playwright did not install, retried next tick"]
+    if not _browser_install(engine):
+        return ["EvolveJarvis: the browser tools' Chromium did not download, retried next tick"]
+    return ["EvolveJarvis: the browser tools' Playwright and Chromium installed"]
 
 
 def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
@@ -897,6 +920,38 @@ def _uv_sync(repo: Path, extras: tuple[str, ...]) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.returncode == 0
+
+
+def _browser_version(repo: Path) -> str | None:
+    """The Playwright version in the engine's venv, None when the extra is missing."""
+    found = sorted((repo / ".venv").glob("lib/python*/site-packages/playwright-*.dist-info"))
+    return found[-1].name.removeprefix("playwright-").removesuffix(".dist-info") if found else None
+
+
+def _browser_stale(repo: Path) -> bool:
+    """Whether the engine's browser tools lack their package or its Chromium build."""
+    if not (repo / ".venv").is_dir():
+        return False
+    try:
+        return (repo / BROWSER_STAMP).read_text().strip() != _browser_version(repo)
+    except OSError:
+        return True
+
+
+def _browser_install(repo: Path) -> bool:
+    """Download the headless Chromium this Playwright drives; a no-op once it is there."""
+    if (version := _browser_version(repo)) is None:
+        return False
+    try:
+        done = subprocess.run([str(repo / ".venv" / "bin" / "python"), "-m", "playwright",
+                               "install", "--only-shell", "chromium"],
+                              cwd=repo, capture_output=True, timeout=900)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if done.returncode != 0:
+        return False
+    (repo / BROWSER_STAMP).write_text(version + "\n")
+    return True
 
 
 def _rust_tree(repo: Path) -> str | None:

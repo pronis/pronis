@@ -57,7 +57,8 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth"]
+           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth",
+           "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type"]
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"
@@ -317,6 +318,8 @@ def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
     assert "imap_draft" in tools
     # The owner asked for documents in the chat on every platform (2026-11-12).
     assert "document_write" in tools
+    # The browser tools, AgenticSeek's missing part; click and type always ask (owner, 2026-11-18).
+    assert {"browser_navigate", "browser_extract", "browser_click", "browser_type"} <= set(tools)
     # His mail, read from Thunderbird's cache (owner, 2026-11-12).
     assert "mail" in tools
     # Pictures from the owner's own engine, drawn by a Tiiny through hai-context (2026-11-14).
