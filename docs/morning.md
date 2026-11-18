@@ -55,7 +55,7 @@ The music plays from the cockpit's header: the play button sits in the row of bu
 
 The ring holds still while a text box has the focus, while you edit the layout, and for a quarter of a second after any scroll on the page. Each moving frame of the ring costs the cockpit window as much as redrawing the page, so it would otherwise slow your typing and make the page scroll unevenly.
 
-Each page has a playlist of its own mood: lofi in the morning, synth arpeggios on Coding, space ambient on Research and in the evening. Each opens with the nexus prototype's track, and the end of a track plays the next. The added tracks are Kevin MacLeod's (incompetech.com, licensed CC BY 4.0), which is why the deck names him under each of them.
+Each page has a playlist of its own mood: lofi in the morning, synth arpeggios on Coding, space ambient on Research and in the evening. Each opens with the nexus prototype's track, and the end of a track plays the next. The small menu left of the track name picks the music yourself: Lofi, Synth or Space plays on every page until you set it back to Auto, which lets the music follow the page again; the cockpit remembers the pick. The added tracks are Kevin MacLeod's (incompetech.com, licensed CC BY 4.0), which is why the deck names him under each of them.
 
 ### Your objective for the day
 
