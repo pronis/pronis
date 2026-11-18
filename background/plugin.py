@@ -1068,7 +1068,7 @@ class TodayTool(BaseTool):
             name="today",
             description=(
                 "The owner's day: calendar events (agenda, schedule, meetings), tasks due"
-                " and the morning's direction. Call it first for"
+                ", the owner's priorities and the morning's direction. Call it first for"
                 " \"what is my planning today\", \"what is on my agenda\", \"what do I have"
                 " today\", \"my schedule\", \"my tasks\", \"am I free\", \"next meeting\". Read"
                 " only. Call it with no arguments; add `days` (1 to 7) to also see the next days."
