@@ -48,7 +48,7 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 - A loopback test through the door forges only `test-harness@hai.invalid`, and a subagent brief names it and forbids every real guest login.
 - A hai-context restart waits for 5 minutes with no new `guest_usage` row (`transcripts.sqlite3`) and an idle `/v1/guests/queue`; a "guest app check" line is an open app, not a chat, and the door log names no login per chat.
 - A hai-gateway or hai-surface restart first checks for an open Talk exchange and a running lane run (a `runs/<stamp>/repo` worktree without `result.json`); an EvolveJarvis or hai-research commit restarts the gateway through git_sync, so the check comes before that commit.
-- A failed lane cell is read for its environment first: skipped tests, an unreachable upstream or gateway, or a judge's stray plugin make it a void cell, not a model result.
+- A failed lane cell is read for its environment first: skipped tests, an unreachable upstream or gateway, or a judge's stray plugin make it a void cell, not a model result; its why is read in the tool results it got (`machine/bench/cells.py` over hai-context's exchanges), never its call list alone.
 - The desktop guest app runs its tools in its own engine and uses the door's `/v1/chat/completions` for the model only; a door test of a guest tool goes through `/agent/`.
 - Launching, stopping or stressing a model on a model box (the Tiiny) waits until neither the owner nor a peer's job is using it; afterwards, every model that ran is running again (a near-full load evicts the small ones silently; `tiiny_bench.put_back`).
 
