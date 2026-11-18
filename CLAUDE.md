@@ -48,7 +48,6 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 - A loopback test through the door forges only `test-harness@hai.invalid`, and a subagent brief names it and forbids every real guest login.
 - A hai-context restart waits for 5 minutes with no new `guest_usage` row (`transcripts.sqlite3`) and an idle `/v1/guests/queue`; a "guest app check" line is an open app, not a chat, and the door log names no login per chat.
 - A hai-gateway or hai-surface restart first checks for an open Talk exchange and a running lane run (a `runs/<stamp>/repo` worktree without `result.json`); an EvolveJarvis or hai-research commit restarts the gateway through git_sync, so the check comes before that commit.
-- A failed lane cell is read for its environment first: skipped tests, an unreachable upstream or gateway, or a judge's stray plugin make it a void cell, not a model result; its why is read in the tool results it got (`machine/bench/cells.py` over hai-context's exchanges), never its call list alone.
 - The desktop guest app runs its tools in its own engine and uses the door's `/v1/chat/completions` for the model only; a door test of a guest tool goes through `/agent/`.
 - Launching, stopping or stressing a model on a model box (the Tiiny) waits until neither the owner nor a peer's job is using it; afterwards, every model that ran is running again (a near-full load evicts the small ones silently; `tiiny_bench.put_back`).
 
@@ -59,5 +58,4 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 - "Idle" or "away" is read from the person at the desktop (input, a stream, a playing video), never from the terminals alone (`hai-surface/src/hai_surface/desk_idle.py`).
 - The owner is not the only user: a feature built for an account or device he lacks (omp-cloud, for a ChatGPT plan) is kept, documented for whoever has it, and never judged by whether he can use it.
 - A system package needs sudo, so setup names it: in the companion's install line, or as an `install.sh` warning with the pacman and apt commands, like xvfb and pasta.
-- A config key goes in the `keys()` table of `machine/install/engine_config.py`, which the cockpit's setup card offers; a build or sync step goes in `git_sync.restart_stale`.
-- A new dependency in a repo no unit runs (hai-texting) reaches the other box only through a git_sync step of its own (`texting_synced`); check that path exists before landing it.
+- A build or sync step another box needs goes in `git_sync.restart_stale`; a config key, in `machine/install/engine_config.py`'s `keys()` table.
