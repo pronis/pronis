@@ -85,6 +85,9 @@ _FORWARDED = {
     "TOOL_CALL_END",
     "INFERENCE_START",
     "INFERENCE_END",
+    # Added in the fork at 03e45810 (2026-11-15) for the cockpit's Senses panel: hai-senses
+    # publishes under its own StrEnum, so the member is its plain value, not an EventType.
+    "sense_triage_decided",
 }
 
 
@@ -100,22 +103,22 @@ def test_event_type_has_mapped_family(prefix: str) -> None:
     assert any(m.name.startswith(prefix) for m in EventType), f"Spec 1's {prefix}* row now covers no event"
 
 
-def test_agent_events_is_a_set_of_event_types() -> None:
+def test_agent_events_is_a_set_of_event_types_or_their_values() -> None:
     from openjarvis.server.ws_bridge import _AGENT_EVENTS
 
     # hai-surface: subscribes per member and reasons about set membership; a
     # list or a dict would still iterate but break the membership checks.
     assert isinstance(_AGENT_EVENTS, set)
-    assert all(isinstance(e, EventType) for e in _AGENT_EVENTS)
+    assert all(isinstance(e, (EventType, str)) for e in _AGENT_EVENTS)
 
 
-def test_agent_events_still_forwards_exactly_the_documented_eleven() -> None:
+def test_agent_events_still_forwards_exactly_the_documented_set() -> None:
     from openjarvis.server.ws_bridge import _AGENT_EVENTS
 
-    # hai-surface: Spec 1 sizes the adapter on these 11 and nothing else. An
+    # hai-surface: Spec 1 sizes the adapter on these and nothing else. An
     # upstream widening is good news, not a bug — but it must be seen, because
     # a newly forwarded event has no AG-UI mapping row until someone writes one.
-    assert {e.name for e in _AGENT_EVENTS} == _FORWARDED
+    assert {e.name if isinstance(e, EventType) else e for e in _AGENT_EVENTS} == _FORWARDED
 
 
 def test_ws_bridge_payload_shape_is_type_timestamp_data() -> None:
