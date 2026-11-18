@@ -16,6 +16,8 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - Model calls and agent runs go through hai-context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
 - An AI the system runs is told its context and its limits in its prompt: where it runs, what it can reach, what it cannot do (network, installs, tools), and how to check its work. A limit it finds by failing costs its whole budget.
 - A tool reply a local model reads states each negative outright ("none waiting", "no match does not mean it is absent") and labels every field; a small model fills an unstated one with a guess.
+- Work a small local model carries is cut by code into small steps: each distinct item judged once and cached, against a fixed list it must pick from, its answer checked by code; group and overall steps read numbers the code computed, never compute them.
+- A pipeline handed off runs to its end unattended: a step that fails retries or is marked for review, and the run goes on; a person reviews the result, never a step.
 - Never work around a rule, a gate or a check; blocked means report blocked.
 
 ## Plan and verify
