@@ -816,6 +816,8 @@ def test_a_malformed_searxng_contact_is_refused(box: dict, bad: str):
     assert "HAI_SEARXNG_CONTACT_URL must be one https:// or mailto: address" in result.stderr
     env_file = box["home"] / ".config" / "hai" / "searxng" / "env"
     assert "SEARXNG_CONTACT_URL" not in env_file.read_text(encoding="utf-8")
+    # The quote payload runs in install's cwd, ours; an empty `pwned` there leaked once (2026-11-17).
+    assert not Path("pwned").exists()
 
 
 def test_a_box_without_a_reachable_docker_warns_and_installs_on(box: dict):
