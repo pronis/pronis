@@ -5,7 +5,7 @@ Draft. The owner writes this page; until then it holds the one settled entry bel
 ## Current state: platforms
 
 - **Linux is the only platform the full system runs on.** The installer, the systemd units, the cockpit window, the coding lane's sandbox and the desktop sidecars all assume it.
-- **On Windows, only the guest app runs:** it borrows the owner's model over the tailnet. A native Windows port of the full system was inventoried on 2026-11-15 and not started: no one has asked for it, there is no Windows machine to verify on, and it was estimated at two to four months. If someone wants the full system on Windows, the proposed route is WSL2. Detail: [`docs/windows.md`](docs/windows.md); decision: D.137 in [`DECISIONS.md`](DECISIONS.md).
+- **On Windows, only the guest app runs:** it borrows the owner's model over the tailnet. A native Windows port of the full system was inventoried on 2026-11-15 and not started: no one has asked for it, there is no Windows machine to verify on, and it was estimated at two to four months. **Windows users who want to run or contribute to the full system should use WSL2**, which runs the Linux stack unchanged with the cockpit in the Windows browser; the steps are in [On Windows, use WSL2](docs/windows.md#on-windows-use-wsl2). Detail: [`docs/windows.md`](docs/windows.md); decision: D.137 in [`DECISIONS.md`](DECISIONS.md).
 
 ## What this page could cover (suggested by Claude)
 

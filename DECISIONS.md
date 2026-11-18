@@ -2370,7 +2370,7 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 
 **Rejected.** A native port: no one has asked, there is no Windows machine to verify on, and every later change would need a second test matrix. Fixing the cheap blockers ahead of time (a cross-platform lock helper): no requester, and nothing on Windows imports those modules today.
 
-**Tradeoff.** A person who wants the whole system on Windows cannot have it natively. The proposed route for them is WSL2 with systemd, the cockpit in the Windows browser, and the desktop sidecars lost or reduced; about two to three weeks, started only for a named person.
+**Tradeoff.** A person who wants the whole system on Windows cannot have it natively. The proposed route for them is WSL2 with systemd, the cockpit in the Windows browser, and the desktop sidecars lost or reduced; about two to three weeks, started only for a named person. On 2026-11-18 the owner made WSL2 the advised route for Windows users ("advise them to use WSL and show how"): `docs/windows.md` now carries the setup steps, untested on Windows; a setup script waits for a first user's report.
 
 **Who:** the owner, 2026-11-15: "look into everything that would need to be done for this to support windows and if it's worth it", then "document this"; the inventory and the call not to port by Claude.
 

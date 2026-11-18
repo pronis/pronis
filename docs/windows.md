@@ -1,6 +1,6 @@
 # HAI OS and Windows
 
-HAI OS runs on Linux. On Windows, only the guest app runs: a person borrows the owner's model over the tailnet, and the full system (cockpit, background operator, sidecars, coding lane) stays on the owner's Linux box. This page records what a native Windows port would take, as inventoried on 2026-11-15, and why it was not started. The decision is D.137 in `DECISIONS.md`.
+HAI OS runs on Linux. A Windows user who wants the full system runs it inside WSL2: see [On Windows, use WSL2](#on-windows-use-wsl2) below. Natively on Windows, only the guest app runs: a person borrows the owner's model over the tailnet, and the full system (cockpit, background operator, sidecars, coding lane) stays on the owner's Linux box. This page records what a native Windows port would take, as inventoried on 2026-11-15, and why it was not started. The decision is D.137 in `DECISIONS.md`.
 
 ## What runs on Windows today
 
@@ -39,9 +39,66 @@ The estimate for the whole port is two to four months, then a second test matrix
 - **It cannot be verified here.** There is no Windows machine in the loop, so each Windows fix would stay unproven until someone ran it on a guest's laptop.
 - **It costs on every change.** Each feature would be built and checked twice, and the coding lane would lose its sandbox or need WSL2 anyway.
 
-## If someone wants the full system on Windows
+## On Windows, use WSL2
 
-The route proposed (by Claude, not yet tried) is WSL2 with systemd enabled: the Linux stack runs inside it unchanged, and the cockpit opens in the Windows browser, since `machine/boot/cockpit_server.py` is a plain HTTP server. What touches the Windows desktop would be lost or reduced: hai-hands, notification capture, desktop idle, the native cockpit window and avatar. The work would be mostly a setup script and its documentation, estimated at two to three weeks. It waits for a named person who wants it.
+If you are on Windows and want to run or contribute to the full system, use WSL2 (Windows Subsystem for Linux): a real Linux kernel in a light virtual machine, built into Windows 10 (version 2004, build 19041, or later) and Windows 11. Inside it, HAI OS installs and runs as on any Ubuntu box, and the cockpit opens in your Windows browser, since `machine/boot/cockpit_server.py` is a plain HTTP server on localhost. This route has not yet been tried end to end on a Windows machine; report what breaks.
+
+What touches the Windows desktop is lost or reduced: hai-hands (it drives the Linux desktop, not Windows), notification capture, desktop idle detection, the native cockpit window and the avatar. Everything headless (engine, hai-context, the door, background jobs, git sync, the coding lane's sandbox) runs as on Linux.
+
+### 1. Install WSL2 and Ubuntu
+
+Open PowerShell as administrator (right-click, **Run as administrator**) and run:
+
+```powershell
+wsl --install -d Ubuntu-24.04
+```
+
+Restart Windows when it asks. On first launch, Ubuntu asks for a Linux username and password; they are separate from your Windows account. Check that the distribution runs as WSL version 2:
+
+```powershell
+wsl --list --verbose
+```
+
+### 2. Turn on systemd
+
+HAI OS runs its services as systemd user units, so WSL must boot with systemd. Inside Ubuntu, check `/etc/wsl.conf` and make sure it contains:
+
+```ini
+[boot]
+systemd=true
+```
+
+Then restart WSL from PowerShell with `wsl --shutdown`, open Ubuntu again, and confirm with `systemctl --user status`, which should answer instead of printing "System has not been booted with systemd".
+
+### 3. Keep it running
+
+By default, WSL stops a distribution about 15 seconds after its last terminal closes, which would stop every HAI OS service with it. To keep it up while Windows is on, create `%UserProfile%\.wslconfig` (for example `C:\Users\you\.wslconfig`) with:
+
+```ini
+[general]
+instanceIdleTimeout=-1
+```
+
+and run `wsl --shutdown` once for it to take effect. The same settings are also available in the **WSL Settings** app from the Start menu.
+
+### 4. Install HAI OS inside Ubuntu
+
+Follow [Your first HAI OS box](tutorials/first-box.md) from an Ubuntu terminal, with two differences:
+
+- **Clone into the Linux home** (for example `~/Documents/GitHub/hai-os`), never under `/mnt/c/`. Windows drives are mounted over a slow bridge without Linux permissions, and the installer's chmod-protected token files would not hold.
+- **Install Tailscale inside Ubuntu** (its Linux install script), not only on Windows, if the repositories or the door are reached over a tailnet. The Windows Git Credential Manager note in the tutorial does not apply inside WSL; `credential.helper store` works as written.
+
+### 5. Open the cockpit
+
+The tutorial's `xdg-open` step has no Linux desktop to open into. Print the address instead and paste it into your Windows browser; WSL forwards `127.0.0.1` ports to Windows by default:
+
+```sh
+echo "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/tokens/cockpit)"
+```
+
+### Models and the GPU
+
+WSL2 passes an NVIDIA GPU through for CUDA once the normal Windows NVIDIA driver is installed; do not install a Linux NVIDIA driver inside WSL. Vulkan inside WSL goes through a translation layer and is much slower, so on a machine without an NVIDIA card, expect CPU speeds or point the box at another machine's model.
 
 ## Not checked
 
