@@ -43,4 +43,4 @@ Install, boot and policy for the box. The composition's own rules are in `../CLA
 
 ## Checks
 
-- `install/test_model_backend.py` pulls 610 MB into `/tmp` (a 7.6 GB tmpfs); a full gate run on a box with stale `pytest-of-*` GGUFs there fills it and earlyoom kills `llama-server`.
+- A test that fakes a big download writes a sparse file (`truncate -s`), never `head -c … /dev/zero`: `/tmp` is a 7.6 GB tmpfs, and parallel workers writing real GGUF-sized files filled it.

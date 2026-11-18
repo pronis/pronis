@@ -25,7 +25,7 @@ SHELL = {
 #: grep, sed, gawk): never a package of its own to add.
 BASE = {
     "awk", "cat", "cut", "date", "dirname", "find", "grep", "head", "ls", "paste", "readlink",
-    "sed", "sleep", "sort", "ss", "tail", "tr", "uniq", "wc",
+    "sed", "sleep", "sort", "ip", "ss", "tail", "tr", "uniq", "wc",
 }
 #: Installed with the hardware's own driver, never by this repo.
 DRIVER = {"nvidia-smi"}

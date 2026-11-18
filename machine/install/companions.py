@@ -182,7 +182,8 @@ TABLE: list[dict] = [
         "version": "3.7.2",
         # Installed = the bar's config is in place; companions.sh links the tracked one from polybar/.
         "detect": [".config/polybar/config.ini"],
-        "command": "sudo apt install polybar\n"
+        "command": "sudo apt install polybar dbus-bin qdbus-qt6\n"
+        "# dbus-bin and qdbus-qt6 give the Plasma activity module dbus-monitor and qdbus6; without them it hides itself\n"
         "# the power-draw module on mains reads Intel's platform energy counter, root-only by default:\n"
         "echo 'ACTION==\"add\", SUBSYSTEM==\"powercap\", KERNEL==\"intel-rapl:1\", RUN+=\"/bin/chmod 0444 /sys%p/energy_uj\"'"
         " | sudo tee /etc/udev/rules.d/70-rapl-psys-readable.rules\n"

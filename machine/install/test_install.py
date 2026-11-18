@@ -295,7 +295,11 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert "git clone" not in first.stdout
     # hai-doctor ran last, and it read the token this run minted.
     assert first.stdout.index("6/6  hai-doctor") > first.stdout.index("4/6  local tokens")
-    assert f"{tokens_dir}: {len(PRINCIPALS)} principals" in first.stdout
+    # Read from the JSON twin: the board wraps rows and writes $HOME as ~.
+    doctor = json.loads(Path(box["env"]["HAI_DOCTOR_JSON"]).read_text(encoding="utf-8"))
+    tokens_row = [p for p in doctor["parts"] if p["name"] == "local tokens"]
+    assert tokens_row, [p["name"] for p in doctor["parts"]]
+    assert tokens_row[0]["output"].startswith(f"{tokens_dir}: {len(PRINCIPALS)} principals")
 
     second = install(box)
     assert second.returncode == 0, second.stdout + second.stderr
