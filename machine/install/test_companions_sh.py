@@ -183,3 +183,20 @@ def test_autostart_toml_written_or_preserved(box):
     assert run(env).returncode == 0
     text = toml.read_text()
     assert 'autostart_modules = ["aw-server-rust", "aw-awatcher"]' in text and "x = 1" in text
+
+
+def test_update_reinstalls_an_outdated_app_only(box, tmp_path):
+    env, home, _ = box
+    cat = json.loads(Path(env["HAI_COMPANIONS_CATALOGUE"]).read_text())
+    cat[0]["current"] = {"run": ["activitywatch/aw-qt"], "has": "new"}
+    (tmp_path / "cat2.json").write_text(json.dumps(cat))
+    env["HAI_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat2.json")
+    (home / "activitywatch").mkdir()
+    old = home / "activitywatch/aw-qt"
+    old.write_text("#!/bin/sh\necho old\n")
+    old.chmod(0o755)
+    r = run(env)
+    assert r.returncode == 0 and "nothing ticked" in r.stdout and "echo old" in old.read_text()
+    r = run(env, "--update")
+    assert r.returncode == 0, r.stderr
+    assert "installed" in r.stdout and old.read_text() == "#!/bin/sh\n"  # the served release

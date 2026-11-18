@@ -819,6 +819,25 @@ fi
 # code is reported, never inherited.
 "$ROOT/machine/doctor/hai-doctor" || note "(doctor found red lines — expected until the target is started)"
 
+# A companion app installed before its pin moved (aw-sync 0.13 on a box, D.93) is never
+# touched by companions.sh, which installs only what is missing: list those here and
+# ask, since a download is the owner's decision (D.94).
+OUTDATED="$(python3 "$ROOT/machine/install/companions.py" outdated 2>/dev/null || true)"
+if [ -n "$OUTDATED" ]; then
+  echo
+  echo "Companion apps older than their pinned version:"
+  printf '%s\n' "$OUTDATED" | awk -F'\t' '{print "   " $2 " -> " $3}'
+  if [ -t 0 ]; then
+    read -r -p "Install these updates now? [y/N] " answer || answer=""
+  else
+    answer=""
+  fi
+  case "$answer" in
+    [yY]*) "$ROOT/machine/install/companions.sh" --update || note "(an update failed — see above)" ;;
+    *) note "not updated; later:  $ROOT/machine/install/companions.sh --update" ;;
+  esac
+fi
+
 echo
 echo "hai-install: done"
 if command -v haictl >/dev/null 2>&1; then

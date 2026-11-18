@@ -4,11 +4,12 @@
 #
 #   machine/install/companions.sh --dry-run   # print what would happen, change nothing
 #   machine/install/companions.sh             # do it
+#   machine/install/companions.sh --update    # also reinstall every installed app older than its pin
 #
 # The ticked ids come from ~/.config/hai/companions and the pins (URL, sha256,
 # destination) from companions.py's table, read back through `companions.py plan`:
 # that table is the only place a pin is written. An app already on the box is left
-# alone. A download whose sha256 differs stops that app with nothing unpacked and the
+# alone, unless --update finds it older than its pin (install.sh asks before that). A download whose sha256 differs stops that app with nothing unpacked and the
 # script exits non-zero at the end; the other ticked apps still run. An app that needs
 # sudo has its command printed, never run: nothing here calls sudo; its post_<id> step,
 # which needs none, still runs. Unticking never
@@ -23,8 +24,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PY="${HAI_PYTHON:-python3}"
 DRY=0
+UPDATE=()
 case "${1:-}" in
   --dry-run) DRY=1 ;;
+  --update) UPDATE=(--update) ;;
   -h|--help) sed -n '2,5p' "$0" | cut -c3-; exit 0 ;;
   "") ;;
   *) echo "hai-companions: unknown argument $1" >&2; exit 2 ;;
@@ -34,7 +37,7 @@ step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
 bad() { echo "hai-companions: FAIL — $*" >&2; }
 
-PLAN="$("$PY" "$HERE/companions.py" plan)"
+PLAN="$("$PY" "$HERE/companions.py" plan "${UPDATE[@]}")"
 FAILED=0
 CACHE="$HOME/.cache/hai/companions"
 TMP=""
@@ -69,6 +72,8 @@ unpack() { # url sha dest unpack strip members file
 post_activitywatch() {
   # Wayland: aw-awatcher replaces both stock watchers, which only see X11 windows.
   local conf="$HOME/.config/activitywatch/aw-qt/aw-qt.toml" line='autostart_modules = ["aw-server-rust", "aw-awatcher"]'
+  # An update replaced the aw-sync binary under a running daemon: only a restart runs the new one.
+  if [ "${HAI_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user try-restart hai-aw-sync.service || true; fi
   mkdir -p "$(dirname "$conf")"
   if [ ! -f "$conf" ]; then
     printf '[aw-qt]\n%s\n' "$line" >"$conf"
