@@ -131,6 +131,7 @@ def test_villani_runs_its_own_headless_cli_behind_the_relay_with_no_key_on_its_c
     assert villani[villani.index("--model") + 1] == "box/tiiny/Qwen/Qwen3.6-35B-A3B"
     assert villani[villani.index("--max-tokens") + 1] == "16384"
     assert "--auto-approve" in villani and "--api-key" not in villani
+    assert "--no-stream" not in villani, "a reply streamed keeps Villani's 300 s read timeout from firing"
     off = cli_agent.inner_argv("villani", _tier("tiiny"), "g", max_time_s=60, background=False)
     assert off[off.index("--") - 1] == "0"
 
@@ -171,3 +172,46 @@ def test_the_relay_adds_the_key_and_priority_and_keeps_the_key_from_the_harness(
     assert proc.returncode == 0, proc.stderr
     assert seen == {"auth": "Bearer secret-for-test", "priority": "background",
                     "body": {"model": "m", "chat_template_kwargs": {"enable_thinking": False}}}
+
+
+def test_the_relay_passes_a_streamed_reply_on_as_it_arrives():
+    """Villani's client gives up after 300 s without a byte (run I, 3 cells): a relay that waited for the
+    whole reply let a long generation kill it, though the model was still streaming."""
+    import subprocess
+    import sys
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Upstream(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"  # chunked, as hai-context streams
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            for line in (b"data: first\n\n", b"data: [DONE]\n\n"):
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(line), line))
+                self.wfile.flush()
+                time.sleep(1.5)  # each gap under the client's 2 s, the whole reply over it
+            self.wfile.write(b"0\r\n\r\n")
+
+        def log_message(self, *a):
+            pass
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    # Times out after 2 s without a byte, as Villani's client does after 300 s.
+    child = ("import socket, sys, time, urllib.request\n"
+             "r = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18798/v1/chat/completions',"
+             " b'{\"model\": \"m\"}', {'Content-Type': 'application/json'}), timeout=2)\n"
+             "lines = [r.readline() for _ in range(4)]\n"
+             "sys.exit(0 if lines == [b'data: first\\n', b'\\n', b'data: [DONE]\\n', b'\\n'] else 3)\n")
+    relay = cli_agent.Path(cli_agent.__file__).with_name("header_relay.py")
+    proc = subprocess.run([sys.executable, "-I", str(relay), "18798", str(upstream.server_address[1]), "{}", "0",
+                           "--", sys.executable, "-c", child],
+                          env={"HAI_TOKEN": "t", "PATH": "/usr/bin"}, capture_output=True, text=True, timeout=30, check=False)
+    upstream.shutdown()
+    assert proc.returncode == 0, proc.stderr[-800:]

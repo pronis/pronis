@@ -158,7 +158,7 @@ def inner_argv(harness: str, tier, prompt: str, *, max_time_s: int, background: 
         relay = ["python3", "-I", SANDBOX_RELAY, str(RELAY_PORT), str(CONTEXT_PORT), json.dumps(extra),
                  "1" if background else "0", "--"]
         return [*relay, binary, "run", prompt, "--repo", ".", "--provider", "openai", "--model", model_id,
-                "--base-url", f"http://127.0.0.1:{RELAY_PORT}/v1", "--no-stream", "--auto-approve",
+                "--base-url", f"http://127.0.0.1:{RELAY_PORT}/v1", "--auto-approve",
                 "--max-tokens", str(held["max_tokens"])]
     if harness == "little-coder":
         # shortcut: its bundled Pi (0.83) has no `--`, so a prompt starting with `-` or `@` would read as an option; bench prompts never do.

@@ -36,15 +36,25 @@ def handler(upstream: str, token: str, background: bool, extra: dict) -> type[Ba
             request = urllib.request.Request(upstream + self.path, json.dumps(body).encode(), headers)
             try:
                 # No timeout of its own: the harness's client and the cell's wall clock own that.
-                with urllib.request.urlopen(request) as reply:
-                    status, data, kind = reply.status, reply.read(), reply.headers.get("Content-Type", "")
+                reply = urllib.request.urlopen(request)
             except urllib.error.HTTPError as err:
-                status, data, kind = err.code, err.read(), err.headers.get("Content-Type", "")
-            self.send_response(status)
-            self.send_header("Content-Type", kind or "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+                data = err.read()
+                self.send_response(err.code)
+                self.send_header("Content-Type", err.headers.get("Content-Type") or "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            with reply:
+                # Passed on as it arrives, the connection's close ending it: a harness client times
+                # out per read (Villani's after 300 s), so a reply held back until complete kills a
+                # long generation the stream would have kept alive.
+                self.send_response(reply.status)
+                self.send_header("Content-Type", reply.headers.get("Content-Type") or "application/json")
+                self.end_headers()
+                while chunk := reply.read1(65536):
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
 
         def log_message(self, format: str, *args: object) -> None:
             pass  # the harness's own output is the cell's log
