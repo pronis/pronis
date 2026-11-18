@@ -46,9 +46,9 @@ Each finished answer has a row of quiet grey buttons under it, which brighten wh
 
 ## Stopping an answer
 
-Stop ends everything the answer started: the model call, a tool that is running, a code or learn run, and a research run it asked for during this answer. The answer's bubble keeps whatever was written and is marked "stopped", any tool line that was still running reads "stopped" too, and both stay that way when you reload or reopen the talk. Nothing from a stopped answer goes into long-term memory.
+Stop ends everything the answer started: the answer itself, a tool that is running, a code or learn run, and a research run it asked for during this answer. The answer's bubble keeps whatever was written and is marked "stopped", any tool line that was still running reads "stopped" too, and both stay that way when you reload or reopen the talk. Nothing from a stopped answer goes into long-term memory. The model call already sent to the model box is not cancelled yet: it runs to its end in the background, and on a slow box your next message waits behind it.
 
-The model still sees the words already written when you send your next message, so you can say "go on" or correct it. An answer stopped before its first word leaves nothing behind for the model.
+The model still sees the words already written when you send your next message, so you can say "go on" or correct it. An answer stopped before its first word goes back to the model as "(stopped before answering)", so it does not read your next message as one question with the last.
 
 Some things cannot be taken back or cut:
 
