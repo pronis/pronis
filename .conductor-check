@@ -21,7 +21,7 @@ for d in machine background memory; do [ -d "$d" ] && dirs="$dirs $d"; done
 if [ -z "$dirs" ]; then echo "OK: no python dirs yet — nothing to gate"; exit 0; fi
 set +e
 # shellcheck disable=SC2086
-"$PY" -m pytest -q -p no:cacheprovider $dirs
+"$PY" -m pytest -q -p no:cacheprovider -n auto $dirs
 rc=$?
 set -e
 if [ "$rc" = 5 ]; then echo "FAIL: pytest collected nothing in$dirs (collection error, or a filter/conftest hid every test) - not the same as the dirs being absent"; exit 1; fi
