@@ -636,19 +636,15 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
   background-size:100px 100px,100px 100px,20px 20px,20px 20px;background-position:center top;
   box-shadow:var(--sh-2),inset 0 0 0 1px rgba(160,200,255,.14);}
 .pg-sheet svg{display:block;width:100%;height:auto;font-family:var(--font-sans);user-select:none;-webkit-user-select:none;}
-/* plate-only full screen: the sheet element itself goes fullscreen, the drawing scales to fit */
-.pg-fsx{position:absolute;right:10px;bottom:10px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid var(--ghost);border-radius:6px;background:var(--panel);color:var(--dim);cursor:pointer;padding:0;transition:color .15s,border-color .15s;}
-/* bottom-left of the plate, opposite the full-screen corner: always in view, never pushed off by the presets */
+/* bottom-left of the plate: always in view, never pushed off by the presets */
 .pg-corner{position:absolute;left:10px;bottom:10px;display:flex;gap:6px;}
 .pg-tool.pg-ask{color:var(--acc);border-color:var(--acc);}
 /* the schematic's bottom row reaches the plate's edge: leave the corner its own strip */
 .pg-sheet-svg.schem{padding-bottom:40px;}
-.pg-fsx:hover{color:var(--ink);border-color:var(--dim);} .pg-fsx:focus-visible{outline:2px solid var(--acc);outline-offset:1px;}
-.pg-fsx svg path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
-.pg-fsx .in{display:none;} .pg-sheet:fullscreen .pg-fsx .in{display:block;} .pg-sheet:fullscreen .pg-fsx .ex{display:none;}
-.pg-sheet:fullscreen{border-radius:0;padding-bottom:10px;}
-.pg-sheet:fullscreen .pg-sheet-svg{flex:1 1 auto;min-height:0;display:flex;}
-.pg-sheet:fullscreen svg{width:100%;height:100%;}
+/* plate-only full screen: the sheet covers the side panels and the research below, and fills the page's window even where the browser refuses real full screen */
+#pg-sheet.pg-max{position:fixed;inset:0;z-index:800;border-radius:0;padding-bottom:10px;}
+.pg-sheet.pg-max .pg-sheet-svg{flex:1 1 auto;min-height:0;display:flex;}
+.pg-sheet.pg-max svg{width:100%;height:100%;}
 /* the plate header is a real row, so the drawing's top-left stays free for the title block */
 .pg-sheet-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:nowrap;padding:10px 10px 0;}
 .pg-sheet-tools,.pg-sheet-presets{display:flex;gap:6px;flex-wrap:nowrap;flex-shrink:0;}
@@ -889,7 +885,6 @@ html,body{height:100%;margin:0;background:#0C1A30;}
 
   /* tap targets: 44px in the tap dimension */
   .pg-tool,.pg-i-close,.pg-r-links a{min-height:44px;display:inline-flex;align-items:center;padding:0 14px;}
-  .pg-fsx{width:44px;height:44px;}
   .pg-row{min-height:44px;padding:12px;}
   .pg-lg{min-height:44px;padding:11px 12px;justify-content:center;}
 
@@ -911,7 +906,7 @@ html,body{height:100%;margin:0;background:#0C1A30;}
               <div class="pg-sheet-tools" role="group" aria-label="View">
                 <button type="button" class="pg-tool" data-view="figure">Figure</button>
                 <button type="button" class="pg-tool" data-view="schematic">Schematic</button>
-                <button type="button" class="pg-tool" id="pg-fs" title="Full screen ( f ) · Esc to leave">Full screen</button>
+                <button type="button" class="pg-tool" id="pg-fs" title="The plate alone, filling the screen ( f ) · Esc to leave">Full screen</button>
               </div>
             </div>
             <div class="pg-sheet-svg" id="pg-svg"></div>
@@ -919,7 +914,6 @@ html,body{height:100%;margin:0;background:#0C1A30;}
               <button type="button" class="pg-tool pg-ask" id="pg-ask" title="Send the build on the plate to your AI chat as a Markdown file, asking how much it would take to build">Ask an AI</button>
               <button type="button" class="pg-tool" id="pg-plate" title="Day plate: dark ink on pale paper">Day</button>
             </div>
-            <button type="button" class="pg-fsx" id="pg-fsx" title="Plate full screen · Esc to leave" aria-label="Plate full screen"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path class="ex" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
           </div>
           <div class="card pg-research" id="pg-research"></div>
         </div>
@@ -1527,20 +1521,24 @@ askBtn.addEventListener('click',()=>{
  try{ navigator.clipboard.writeText(line).then(done,fail); }catch(e){ fail(); }
 });
 window.haiBlueprintMarkdown=buildMarkdown; // read by the checks
-const fsBtn=$('pg-fs');
+// plate-only full screen: the sheet fills the window (pg-max), real full screen when the browser grants it; the tooltip moves inside it so hover keeps working there
+const fsBtn=$('pg-fs'), sheetEl=$('pg-sheet');
+const setMax=on=>{ sheetEl.classList.toggle('pg-max',on); (on?sheetEl:stage).appendChild(tip); fsBtn.textContent=on?'Exit full screen':'Full screen'; fsBtn.classList.toggle('active',on); };
+const toggleMax=()=>{
+ if(sheetEl.classList.contains('pg-max')){ setMax(false); if(document.fullscreenElement) document.exitFullscreen(); return; }
+ setMax(true);
+ if(sheetEl.requestFullscreen){ const p=sheetEl.requestFullscreen(); if(p&&p.catch) p.catch(()=>{}); }
+};
+document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement) setMax(false); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && sheetEl.classList.contains('pg-max')) toggleMax(); });
 if(standalone){
- const nativeFull=()=>{ if(document.fullscreenElement) document.exitFullscreen(); else if(document.documentElement.requestFullscreen){ const p=document.documentElement.requestFullscreen(); if(p&&p.catch) p.catch(()=>{}); } };
- fsBtn.addEventListener('click',nativeFull);
- document.addEventListener('keydown',e=>{ if(/^(input|textarea|select)$/i.test(e.target.tagName)) return; if(e.key==='f' && !e.ctrlKey && !e.metaKey) nativeFull(); });
+ fsBtn.addEventListener('click',toggleMax);
+ document.addEventListener('keydown',e=>{ if(/^(input|textarea|select)$/i.test(e.target.tagName)) return; if(e.key==='f' && !e.ctrlKey && !e.metaKey) toggleMax(); });
 } else {
  // the plate layout lives in its own file next to this one; the hash carries the current build across
  fsBtn.textContent='Open blueprint'; fsBtn.title='hai-os-blueprint.html — the plate on its own, with this build';
  fsBtn.addEventListener('click',()=>{ location.href='hai-os-blueprint.html#'+buildHash(); });
 }
-// plate-only full screen (both pages): the sheet element goes fullscreen; the tooltip moves inside it so hover keeps working there
-const fsx=$('pg-fsx'), sheetEl=$('pg-sheet');
-fsx.addEventListener('click',()=>{ if(document.fullscreenElement===sheetEl) document.exitFullscreen(); else if(sheetEl.requestFullscreen){ const p=sheetEl.requestFullscreen(); if(p&&p.catch) p.catch(()=>{}); } });
-document.addEventListener('fullscreenchange',()=>{ (document.fullscreenElement===sheetEl?sheetEl:stage).appendChild(tip); });
 buildSheet();
 const hadHash=fromHash();
 if(!hadHash) applyPreset('HAI OS default');
