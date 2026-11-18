@@ -158,9 +158,24 @@ Type=Application
 EOF
 }
 
+# True when app $1 ships a zip and this box has no unzip (a minimal Ubuntu VM lacks it).
+needs_unzip() {
+  command -v unzip >/dev/null && return 1
+  local a
+  while IFS= read -r a; do
+    fields "$a"
+    [ "${F[0]}" = asset ] && [ "${F[1]}" = "$1" ] && [ "${F[5]}" = zip ] && return 0
+  done <<<"$PLAN"
+  return 1
+}
+
 # Download and verify every asset of app $1 first, so a bad one leaves nothing unpacked.
 install_app() {
   local id="$1" line n=0 files=() rows=() got
+  if needs_unzip "$id"; then
+    bad "$id: unzip is missing, so nothing was downloaded; install it (sudo apt install unzip, or sudo pacman -S unzip) and run this again"
+    return 1
+  fi
   while IFS= read -r line; do
     fields "$line"
     [ "${F[0]}" = asset ] && [ "${F[1]}" = "$id" ] || continue
@@ -197,6 +212,7 @@ while IFS= read -r line; do
     sed -n "s/^cmd${TAB}$id${TAB}/     /p" <<<"$PLAN"
     if [ "$DRY" = 0 ] && declare -F "post_$id" >/dev/null; then "post_$id" || FAILED=1; fi
   elif [ "$DRY" = 1 ]; then
+    if needs_unzip "$id"; then note "would stop: unzip is missing (sudo apt install unzip, or sudo pacman -S unzip)"; fi
     while IFS= read -r a; do
       fields "$a"
       [ "${F[0]}" = asset ] && [ "${F[1]}" = "$id" ] || continue

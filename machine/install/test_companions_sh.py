@@ -200,3 +200,20 @@ def test_update_reinstalls_an_outdated_app_only(box, tmp_path):
     r = run(env, "--update")
     assert r.returncode == 0, r.stderr
     assert "installed" in r.stdout and old.read_text() == "#!/bin/sh\n"  # the served release
+
+
+def test_missing_unzip_stops_that_app_before_download(box, tmp_path):
+    env, home, _ = box
+    bin_dir = tmp_path / "bin"  # every tool on PATH except unzip
+    bin_dir.mkdir()
+    for d in os.environ["PATH"].split(os.pathsep):
+        for p in Path(d).glob("*") if Path(d).is_dir() else []:
+            if p.name != "unzip" and not os.path.lexists(bin_dir / p.name):
+                (bin_dir / p.name).symlink_to(p)
+    env["PATH"] = str(bin_dir)
+    tick(env, "activitywatch,obsidian")
+    r = run(env)
+    assert r.returncode != 0 and "unzip is missing" in r.stderr
+    assert not (home / "activitywatch").exists()
+    assert not list((home / ".cache/hai/companions").rglob("activitywatch-*"))  # nothing downloaded
+    assert (home / ".local/bin/Obsidian.AppImage").is_file()  # the other app still ran
