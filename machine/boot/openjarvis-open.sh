@@ -34,6 +34,7 @@ first=0
 [ -f "$STATIC/index.html" ] || first=1
 if [ "$first" = 1 ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$SOURCE" ]; then
   echo "web UI missing or older than the frontend source — building it"
+  command -v npx >/dev/null 2>&1 || { echo "cannot build the web UI: node is missing (sudo apt install nodejs npm, or sudo pacman -S nodejs npm)"; exit 1; }
   # node_modules is not synced between boxes, so a box can lack it or hold one
   # older than the lockfile (a dependency added since); npm records the installed
   # tree in node_modules/.package-lock.json. The frontend's .npmrc is
