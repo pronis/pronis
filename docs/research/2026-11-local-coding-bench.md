@@ -54,7 +54,9 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | E | symptom | omp + note (`noted`) | 0/1 | 18.4 min |
 | E | symptom | `noted` + cloud helper (`helped`) | 0/1 | 24.5 min |
 | E | symptom | `noted` with 60 minutes (`long`) | 0/1 | 20.4 min |
-| G | symptom, all 11, fixed sandbox | `noted`, `planned-test`, `told` | running |  |
+| G | symptom, fixed sandbox | `noted` | 2/11 | 18.1 min |
+| G | symptom, fixed sandbox | `noted` + a cloud model writes the failing test (`planned-test`) | 7/11 | 11.3 min |
+| G | symptom, fixed sandbox | `noted` + told its sandbox (`told`) | 8/11 | 17.2 min |
 | I | test shown, all 17, fixed sandbox | omp (twice), little-coder, Villani Code, Qwen Code | queued |  |
 | J | symptom, all 11, fixed sandbox | `helped`, `long` against run G's `noted` | queued |  |
 
@@ -67,7 +69,16 @@ What runs A to D show, on 4 tasks:
 - **A symptom alone is mostly beyond it in one run.** Told only what a user sees, the agent changed only the right files in 7 of 10 runs and fixed 1. Two more were right fixes that failed on a single ruff finding each; six of the ten reached the 30-minute limit. Part of that is the sandbox defect described below, so run G measures it again.
 - **The window is not the limit.** Over 2,212 calls the median prompt was 13.8k tokens and 1.8% went past 32k.
 
-Runs G, I and J widen this in the fixed sandbox: run G tests a cloud model writing the failing test and the agent being told its sandbox, on all 11 symptom tasks; run I runs every harness on all 17 test-shown tasks, with omp run twice to measure noise; run J tests a cloud helper and an hour on the symptom tasks.
+What run G shows, on all 11 gradeable symptom tasks in the fixed sandbox:
+
+- **Telling the agent its sandbox turns 2 of 11 into 8 of 11.** Against `noted`, `told` passed 6 more tasks and lost none. With one run per task that is still a small sample, but six one-way flips out of six have a probability of 0.03 under a coin flip (exact sign test). The text it was given is the one the coding lane already gives its own agents (`agent_context` in `background/coder.py`): no network, the dependencies are installed, and the test command to run.
+- **Much of that is the lint.** The lane's test command also runs ruff on the changed files. `noted` ran a lint in none of its 11 cells, `told` in 8 and `planned-test` in 9. Three of `noted`'s nine failures were a single ruff finding (E501, I001, F401) on a fix the other two variants also made; three more ran out of time.
+- **A cloud-written test does about as well, faster.** `planned-test` passed 7 of 11 (5 more than `noted`, none fewer; p = 0.06) and took 11 minutes a task against 17 to 18. The cloud stage wrote a test in 10 of 11 tasks; in one the local agent edited that test and the bench put it back before grading. Its cost was $0.30 for the 11 tasks, $0.010 to $0.080 each, because the cloud model explores the repository with its own tool calls before writing the test.
+- **Between the two levers there is no difference yet**: `told` alone passed 2 tasks `planned-test` failed, and `planned-test` alone passed 1. Together they cover 9 of 11.
+- **Two tasks no variant solved.** One golden test asserts an exact number (8000 completion tokens) for a symptom that asks only for "enough room", so it cannot be inferred. The other is a text-merging bug where two agents ran out of output in a single reply while reasoning aloud and the third could not find the test file.
+- **No cell was void.** One grade hit a network time-out while installing a lint tool on the host, on a cell where the agent had changed nothing, so its failure stands. One `told` pass was stopped by the 30-minute clock with its work already passing; the grade counts the end state.
+
+Runs I and J were still going when this was written: run I runs every harness on all 17 test-shown tasks, with omp run twice to measure noise; run J tests a cloud helper and an hour on the symptom tasks.
 
 ## Noise
 
@@ -101,9 +112,9 @@ Fixed in hai-os 3bc9c33: the repository is also mounted at its host path and its
 
 ## Two levers built from the traces
 
-**The agent is not told its sandbox.** The coding lane tells its own agents that they have no network, that the dependencies are installed and which test command to run (`background/coder.py`, `agent_context`); the bare agent the bench ran was told none of it. Variant `told` gives it the same text. With the sandbox fixed, run G measures what the text adds on its own.
+**The agent is not told its sandbox.** The coding lane tells its own agents that they have no network, that the dependencies are installed and which test command to run (`background/coder.py`, `agent_context`); the bare agent the bench ran was told none of it. Variant `told` gives it the same text; in run G it took the agent from 2 to 8 of 11.
 
-**A cloud model writes the failing test.** Run D says the test is what the local model lacks; on a symptom task nobody has written it yet. Variant `planned-test` asks a cloud model (DeepSeek V4.1 Flash, through the same gateway and its caps) to write one failing test that reproduces the symptom and to change nothing else. Only its test files are kept; then the local model makes that test pass, and the test is put back as the cloud model wrote it before grading, so a weakened test cannot pass the cell. The golden tests still grade it, so a wrong test that the local model fits does not pass either. On a toy repository the cloud stage took 48 seconds and cost $0.025.
+**A cloud model writes the failing test.** Run D says the test is what the local model lacks; on a symptom task nobody has written it yet. Variant `planned-test` asks a cloud model (DeepSeek V4.1 Flash, through the same gateway and its caps) to write one failing test that reproduces the symptom and to change nothing else. Only its test files are kept; then the local model makes that test pass, and the test is put back as the cloud model wrote it before grading, so a weakened test cannot pass the cell. The golden tests still grade it, so a wrong test that the local model fits does not pass either. On a toy repository the cloud stage took 48 seconds and cost $0.025; on run G's tasks it took 24 to 111 seconds and $0.010 to $0.080.
 
 ## What it means for the coding lane
 
