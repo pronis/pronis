@@ -12,7 +12,7 @@ Owner's ask (2026-11-18): the blueprint's default build should be what HAI OS ac
 
 ## Status
 
-All four chunks landed on 2026-11-18 (D.143): hai-surface a66851c for the ask path, hai-os for the page, docs and this plan. Left for the owner: whether the options' older prose, which restates the August research and this box's state as of September, is cut down to pointers too.
+All four chunks landed on 2026-11-18 (D.143): hai-surface a66851c for the ask path, hai-os for the page, docs and this plan. The owner then approved cutting the options' older prose to one line each plus pointers to the vault research notes; done the same day (one-line texts written by a Sonnet subagent from the old prose, checked by Claude; the transform scripts and the lines are in the vault's `HAI OS Research/scripts/blueprint-prose-cut-2026-11-18/`).
 
 ## Chunks
 
