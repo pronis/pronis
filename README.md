@@ -24,7 +24,7 @@ The system is one engine and seven sidecars. The engine is [OpenJarvis](https://
 
 ## Understanding it
 
-- [`docs/HAI-OS.html`](docs/HAI-OS.html) and [`docs/hai-os-blueprint.html`](docs/hai-os-blueprint.html) — the long-form pages: what it is for, and the slot-by-slot blueprint with the alternatives weighed for each slot.
+- [`docs/HAI-OS.html`](docs/HAI-OS.html) and [`docs/hai-os-blueprint.html`](docs/hai-os-blueprint.html) — the long-form pages: what it is for, and the slot-by-slot blueprint with the alternatives weighed for each slot. The blueprint opens on what a fresh HAI OS install runs, each default linked to the decision and page that explain it, and its **Ask an AI** button hands a picked build to an AI chat as a Markdown file.
 - [`docs/borrowed-ai.html`](docs/borrowed-ai.html) — lending the model to friends and NGO staff, written for readers who are not technical.
 - [`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md) — read against the composition as it actually runs, with a measured on/off table rather than an intended one.
 - [`machine/PROFILE.md`](machine/PROFILE.md) — the hardware this was measured on. [`machine/TIINY.md`](machine/TIINY.md) — the runbook for the box arriving next.
