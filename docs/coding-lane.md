@@ -56,7 +56,7 @@ systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share
 
 A run takes tens of minutes (the ledger fixture took 25–30), so a Claude Code session launches it in the background and reads `result.json` when it lands. While it lives the run also keeps a `running` row in `~/.local/state/hai/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps; that file is separate from `runs.jsonl`, which holds one spend row per agent step. That is today's main way to start a run.
 
-The **coder** button in the cockpit terminal's launcher row (`hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`) starts the same command from a goal, a repository and a check typed into the form it opens; [the terminal's page](terminal.md) describes that form. The gateway refuses a run before any process exists when:
+The **coder** button in the cockpit terminal's launcher row (`hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`) starts the same command from a goal, a repository and a check typed into the form it opens, as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it), reading its result back from `~/.local/state/hai/coder/runs/<run>/result.json`; [the terminal's page](terminal.md) describes that form. The gateway refuses a run before any process exists when:
 
 - the caller is not the cockpit itself. A coding agent holds the `surface` token and can reach the gateway's socket, and a run spends money and writes to a repository, so no agent may start one. Approving a skill is refused the same way.
 - the repository is not the top of a git checkout under `~/Documents/GitHub`.

@@ -33,6 +33,8 @@ While any of these is `running`, the sync job does not restart the services it r
 
 Rows from the coding lane, research and jobs appear within about five seconds of the run starting or ending, however it was started.
 
+A lane joins the ledger by appending lines `{id, at, status, seconds, cost_usd?, parent?, pid?, argv?}` to its own `runs.jsonl` and getting a line in `runs.SOURCES`. `parent` is the `HAI_RUN_PARENT` that `background/runner.py` hands a job's child. A `running` line carries the working process's `pid` and `/proc` argv; without them a run killed before its closing line reads `running` forever instead of `lost`.
+
 ## What it keeps, and for how long
 
 A freshly started cockpit shows the fifty most recent runs from the coding lane, research and jobs. Nothing is lost past that: each lane keeps every run in its own file under `~/.local/state/hai/` (`coder/runs.jsonl`, `coder/goals.jsonl`, `research/runs.jsonl`, `jobs/runs.jsonl`, `bridges/runs.jsonl`), one line per run, which you can read or search directly.

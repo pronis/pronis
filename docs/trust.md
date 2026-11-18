@@ -99,6 +99,8 @@ Only the cloud costs money, and a cloud call happens only when a lane explicitly
 
 The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `hai-context`; no agent ever sees it.
 
+The Trust panel shows three spends on three lines: hai-context's fenced ledger, the coder lane's own runs (`~/.local/state/hai/coder/runs.jsonl`), and the owner's interactive Claude Code priced from its transcripts (`hai-surface/src/hai_surface/agent_spend.py`).
+
 Under the token count, a dim line splits the day's tokens by where they ran, read from the system snapshot: for example "local 900 tokens in 12 calls · cloud 1,200 tokens in 3 calls today", followed by "both machines N tokens" when both of your machines report. The line is left out until `background/observe.py` has written a snapshot.
 
 ## Lending your model, and calls to a friend's box
