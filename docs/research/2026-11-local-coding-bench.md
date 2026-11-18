@@ -58,7 +58,11 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | G | symptom, fixed sandbox | `noted` | 2/11 | 18.1 min |
 | G | symptom, fixed sandbox | `noted` + a cloud model writes the failing test (`planned-test`) | 7/11 | 11.3 min |
 | G | symptom, fixed sandbox | `noted` + told its sandbox (`told`) | 8/11 | 17.2 min |
-| I | test shown, all 17, fixed sandbox | omp (twice), little-coder, Villani Code, Qwen Code | queued |  |
+| I | test shown, all 17, fixed sandbox | omp | 12/17 | 13.8 min |
+| I | test shown, all 17, fixed sandbox | omp again (`coder-selfcheck`, same settings) | 8/17 | 15.2 min |
+| I | test shown, all 17, fixed sandbox | little-coder | 13/17 | 12.8 min |
+| I | test shown, all 17, fixed sandbox | Villani Code | 11/14 (3 void) | 18.0 min |
+| I | test shown, all 17, fixed sandbox | Qwen Code | 9/17 | 16.5 min |
 | J | symptom, all 11, fixed sandbox | `helped`, `long` against run G's `noted` | queued |  |
 
 Runs A to E ran in a sandbox with a defect (next section); run E was stopped after its first task when the defect was found, and everything after it reruns on new plan names in the fixed sandbox, so no comparison mixes the two.
@@ -79,11 +83,20 @@ What run G shows, on all 11 gradeable symptom tasks in the fixed sandbox:
 - **Two tasks no variant solved.** One golden test asserts an exact number (8000 completion tokens) for a symptom that asks only for "enough room", so it cannot be inferred. The other is a text-merging bug where two agents ran out of output in a single reply while reasoning aloud and the third could not find the test file.
 - **No cell was void.** One grade hit a network time-out while installing a lint tool on the host, on a cell where the agent had changed nothing, so its failure stands. One `told` pass was stopped by the 30-minute clock with its work already passing; the grade counts the end state.
 
-Runs I and J were still going when this was written: run I runs every harness on all 17 test-shown tasks, with omp run twice to measure noise; run J tests a cloud helper and an hour on the symptom tasks.
+What run I shows, on all 17 test-shown tasks in the fixed sandbox:
+
+- **The same setup, run twice, differs by 4 of 17 tasks.** omp passed 12 the first time and 8 the second, with the same model, prompt, sandbox and time limit. All four disagreements went the same way, and none of the eight failures of the second run was the environment's. With one run per task, a gap of 4 between two variants is therefore within chance here.
+- **No harness beats omp beyond that.** little-coder passed 13, Villani Code 11 of the 14 cells that ran to the end, Qwen Code 9. Against omp's first run, little-coder gained 3 tasks and lost 2, Villani Code gained 1 and lost 2, Qwen Code gained 3 and lost 6; omp's own second run lost 4. Run D's reading, no harness clearly better, now holds on 17 tasks instead of 4. One difference in what they are given: omp and little-coder read the repository's `CLAUDE.md` on their own, Qwen Code and Villani Code do not.
+- **Qwen Code spends its time reading.** Prompt reading took 23% of its wall clock against 11 to 15% for the others, and it reached the 30-minute limit in 5 of 17 cells (omp in 2 and 4, little-coder in 2).
+- **Three Villani Code cells were void**, and the cause was the bench's setup. Villani's client gives up on a reply after 300 seconds without a byte, and the bench ran it without streaming behind a relay that held each reply until it was complete, so a long generation crashed it with `ReadTimeout` while the model was still writing. A fourth cell hit the same crash after its fix had landed and passed. Fixed in hai-os 4a60658 before run M uses Villani again: the reply now streams through, and a live call through the relay to the Tiiny streamed and ended normally.
+- **One task no variant solved.** The four that finished it left the same golden test failing (the 61st review post within an hour must be refused with 429); Villani Code's cell on it is one of the void ones.
+- **Otherwise no cell was void.** Every failed grade shows golden tests that ran and failed an assertion, or a ruff finding; the network errors in some test output (503, connection refused) are the tests' own scenarios and appear in the untouched start state too.
+
+Run J was still going when this was written: it tests a cloud helper and an hour on the symptom tasks.
 
 ## Noise
 
-No run before I carries a self-comparison: with one run per cell, a difference of one task between two variants can be chance. Run I runs omp twice on the same 17 tasks (`coder` and its twin `coder-selfcheck`); the gap between the two is the floor below which no difference between harnesses means anything. Until then, the harness numbers above are read as "no harness clearly better", not as a ranking.
+No run before I carries a self-comparison: with one run per cell, a difference of one task between two variants can be chance. Run I runs omp twice on the same 17 tasks (`coder` and its twin `coder-selfcheck`): 12 passes against 8, four tasks flipping with nothing changed. That is the floor below which no difference between variants on a sample this size means anything. The harness numbers are read as "no harness clearly better", not as a ranking; run G's `told` result (six one-way flips, none back) is above it, while any gap of four tasks or fewer is not.
 
 ## Why cells fail
 
