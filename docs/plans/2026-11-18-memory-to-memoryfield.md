@@ -22,4 +22,4 @@ The root `CLAUDE.md` already says where a fact belongs: a measured number or a s
 
 ## State
 
-- 2026-11-18: plan written; `pack-up.md` exclusion landed (`3c7d9b0`). Chunk 1 done (root 7.8 to 7.3 KB). Chunk 2 triage running.
+- 2026-11-18: plan written; `pack-up.md` exclusion landed (`3c7d9b0`). Chunk 1 done (root 7.8 to 7.3 KB). Chunk 2 done: the triage pass read descriptions only, so its 27 `drop-dup` rows were re-checked against the bodies by hand; 21 held only what a `CLAUDE.md` states and were archived to `memory/.dropped/`, plus the 2 `claude-md` rows (fixed in code since). Found on the way: `EvolveJarvis/CLAUDE.md` said the fork had no remote; fixed (`dd1a2b80`). Index 17.7 to 15.6 KB. Chunk 3 runs in three sequential batches (surface; guest app, Tiiny, llama; engine, context, omp and the rest), briefed in the session scratchpad; each writes `memory/.migrated-<batch>.tsv`, then the orchestrator reads pages back and archives the moved files.
