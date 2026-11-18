@@ -235,6 +235,22 @@ else
   note "  sudo pacman -S nodejs npm"
   note "  sudo apt install nodejs npm"
 fi
+# The sync timer merges a checkout that diverged from the server, and git refuses
+# a merge commit with no author.
+if [ -n "$(git config user.email 2>/dev/null)" ]; then
+  note "git      has an author — the sync can merge a diverged checkout"
+else
+  note "WARNING: git has no author; the sync cannot merge a checkout that diverged from the server"
+  note "  git config --global user.name 'Your Name' && git config --global user.email you@example.org"
+fi
+# Without linger the user's units stop at logout and wait for the next login after
+# a reboot: a headless VM reached over SSH would serve nothing between sessions.
+if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ]; then
+  note "linger   on — the services run with nobody logged in"
+else
+  note "WARNING: linger is off; the services stop when you log out and do not start at boot"
+  note "  sudo loginctl enable-linger $USER"
+fi
 
 # EvolveJarvis's memory store is a Rust extension (openjarvis_rust) that step 3
 # builds after the sync; without it the engine's document tier never opens.
