@@ -6,6 +6,7 @@ For _what is this made of_, read [`SYSTEM.md`](../../SYSTEM.md). For _how does t
 
 ## Here
 
+- [**Run HAI OS in a virtual machine**](run-hai-os-in-a-vm.md) — a headless Linux guest on any host, the packages a server image lacks, linger and a git author, masking the avatar window, the SSH tunnel that puts the cockpit in the host's browser, and what a green doctor does not prove.
 - [**Find out what is broken**](find-out-what-is-broken.md) — `haictl status` and `hai-doctor`, what `impaired` means that `absent` does not, the four failures worth recognising by their exact text, and how to prove a completion really crossed the proxy.
 - [**Work on HAI OS with a coding agent**](work-on-hai-os-with-a-coding-agent.md) — the instruction files and when each one loads, the `hai-memory` MCP server and the two paths it takes from the environment, filling the memoryfield on a new box, and which of the three destinations a thing you learned belongs in.
 - [**Share HAI OS over Tailscale**](share-hai-os-over-tailscale.md) — the nine repositories on a self-hosted Forgejo reachable only inside the tailnet: the access policy that keeps invited users out of everything but the git server, the hardened `app.ini`, and what Syncthing still carries afterwards.
