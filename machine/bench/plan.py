@@ -105,6 +105,8 @@ class Variant:
     test_by: str = ""
     #: With `agent` (omp): the goal is followed by what the lane tells its agents about where they run.
     context: bool = False
+    #: With `context`: reference pages mounted read-only beside the repo (`mounts.KINDS`), cut at the task's start.
+    mounts: tuple[str, ...] = ()
     #: The variant the per-task flips compare this one with; None means the first variant.
     baseline: str | None = None
 
@@ -186,13 +188,13 @@ def _cli_harnesses() -> dict:
 
 
 def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
-    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "test_by", "context", "baseline"}
+    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "test_by", "context", "mounts", "baseline"}
     if unknown:
         raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
     baseline = table.get("baseline")
     if baseline is not None and (not isinstance(baseline, str) or baseline == name):
         raise PlanError(f"variant {name!r}: `baseline` must name another variant")
-    for key in ("harness", "test_by", "context"):
+    for key in ("harness", "test_by", "context", "mounts"):
         if key in table and "agent" not in table:
             raise PlanError(f"variant {name!r} sets `{key}` without `agent`, the tier it runs")
     if "agent" in table:
@@ -218,7 +220,17 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
         context = table.get("context", False)
         if not isinstance(context, bool) or (context and harness):
             raise PlanError(f"variant {name!r}: `context` is true or false, on an omp agent only")
-        return Variant(name=name, agent=agent, harness=harness, test_by=test_by, context=context, baseline=baseline)
+        from mounts import KINDS
+
+        mounts = table.get("mounts", [])
+        if (not isinstance(mounts, list) or not all(isinstance(m, str) for m in mounts)
+                or not set(mounts) <= set(KINDS) or len(set(mounts)) != len(mounts)):
+            raise PlanError(f"variant {name!r}: `mounts` is a list of distinct names from {sorted(KINDS)}")
+        if mounts and not context:
+            # An agent never told about a mount would find it only by chance (ENGINEERING.md).
+            raise PlanError(f"variant {name!r}: `mounts` needs `context = true`, which tells the agent they are there")
+        return Variant(name=name, agent=agent, harness=harness, test_by=test_by, context=context,
+                       mounts=tuple(mounts), baseline=baseline)
     if "lane" in table:
         clash = sorted(set(table) & set(HARNESS_KEYS))
         if clash:
@@ -298,6 +310,7 @@ def load_plan(path: Path) -> Plan:
                 harness=first.harness,
                 test_by=first.test_by,
                 context=first.context,
+                mounts=first.mounts,
                 twin_of=first.name,
             )
         )
@@ -373,7 +386,8 @@ def harness_candidate(variant: Variant) -> Candidate:
 
         return CliAgentCandidate(variant.harness, variant.agent, label=variant.name)
     if variant.agent:
-        return AgentCandidate(variant.agent, label=variant.name, test_by=variant.test_by, context=variant.context)
+        return AgentCandidate(variant.agent, label=variant.name, test_by=variant.test_by, context=variant.context,
+                              mounts=variant.mounts)
     return HarnessCandidate(variant.as_harness_variant())
 
 

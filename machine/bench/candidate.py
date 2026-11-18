@@ -471,13 +471,21 @@ class AgentCandidate:
     #: Follow the goal with what the lane tells its agents (`coder.agent_context`): the sandbox, the
     #: installed `.venv`, the test command, the time and the run monitor's stops.
     context: bool = False
+    #: Reference pages bound read-only beside the repo, as of the task's start (`mounts.KINDS`).
+    mounts: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
         return (f"agent/{self.label}@{self.tier}" + (f"+test-by-{self.test_by}" if self.test_by else "")
-                + ("+context" if self.context else ""))
+                + ("+context" if self.context else "") + "".join(f"+{kind}" for kind in self.mounts))
 
     def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
+        from mounts import time_cut
+
+        with time_cut(self.mounts, repo_copy) as cut:
+            return self._run(repo_copy, prompt, cut)
+
+    def _run(self, repo_copy: Path, prompt: str, cut: list[tuple[Path, str, str]]) -> CandidateResult:
         coder = _coder()
         catalogue = coder.load_catalogue()
         kwargs = {} if self.max_time_s is None else {"max_time_s": self.max_time_s}
@@ -487,7 +495,8 @@ class AgentCandidate:
         if self.context:
             tier = catalogue.tier(self.tier)
             budget = coder.agent_budget(tier, catalogue.monitor, self.max_time_s or coder.DEFAULT_MAX_TIME_S)
-            prompt += "\n\n" + coder.agent_context(tier.runner, catalogue.tests, None, prepared, budget=budget)
+            prompt += "\n\n" + coder.agent_context(tier.runner, catalogue.tests, None, prepared, budget=budget,
+                                                    mounts=[(target, holds) for _, target, holds in cut])
         before = self.spent()
         steps, story, written = [], "", ""
         if self.test_by:
@@ -496,7 +505,8 @@ class AgentCandidate:
             steps.append(step)
         steps.append(coder.run_tier(
             catalogue.tier(self.tier), prompt, cwd=repo_copy, session_dir=repo_copy.parent / "agent-sessions",
-            runner=self.runner, monitor=catalogue.monitor, **kwargs,
+            runner=self.runner, monitor=catalogue.monitor, mounts=[(folder, target) for folder, target, _ in cut],
+            **kwargs,
         ))
         if written:
             story += keep_written_tests(coder, repo_copy, written)

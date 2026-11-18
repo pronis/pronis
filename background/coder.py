@@ -521,6 +521,7 @@ def sandbox_argv(
     read_only: bool = False,
     bridge: tuple[Path, Sequence[int]] | None = None,
     helper: str = "",
+    mounts: Sequence[tuple[Path, str]] = (),
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
 
@@ -561,7 +562,7 @@ def sandbox_argv(
         # The hook imports `pane_state.js` from beside it, so the directory is
         # the unit that gets mounted, not the one file.
         ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY), (RUN_TESTS, SANDBOX_TESTS),
-                  *((base, base) for base in [_venv_base(cwd)] if base)),
+                  *((base, base) for base in [_venv_base(cwd)] if base), *mounts),
         rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
         repo_read_only=read_only,
         bridge=bridge,
@@ -596,8 +597,11 @@ def run_step(
     monitor: RunMonitor | None = None,
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
     helper: str = "",
+    mounts: Sequence[tuple[Path, str]] = (),
 ) -> StepResult:
     """Run one level to completion in its own omp process.
+
+    `mounts` are `(folder, sandbox path)` pairs bound read-only beside the repo.
 
     `runner` is the seam every test drives; nothing here reaches the network or
     the model on its own. With a `monitor` and the real `runner`, omp is instead
@@ -623,6 +627,7 @@ def run_step(
             read_only=read_only,
             bridge=(scope.enter_context(port_bridge(ports)), ports),
             helper=helper,
+            mounts=mounts,
         )
         trigger: Trigger | None = None
         if monitor is not None and runner is subprocess.run:
@@ -1743,6 +1748,7 @@ def run_tier(
     runs: Path | None = None,
     monitor: MonitorLimits | None = None,
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
+    mounts: Sequence[tuple[Path, str]] = (),
 ) -> StepResult:
     """One agent run on one tier, whatever runs that tier.
 
@@ -1755,6 +1761,8 @@ def run_tier(
     The `ctx` runner makes one completion and calls no tool, so there is nothing to count."""
     if tier.blocked:
         raise CoderError(f"tier {tier.name!r} is blocked: {tier.blocked}")
+    if mounts and tier.runner != "omp":
+        raise CoderError(f"tier {tier.name!r} runs {tier.runner!r}: only an omp tier's sandbox takes read-only mounts")
     if not read_only:
         # A planner or judge reads and keeps the run's limit; only an editing run is the slow one.
         max_time_s = tier.max_time_s or max_time_s
@@ -1789,7 +1797,7 @@ def run_tier(
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
             thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
-            helper=tier.helper,
+            helper=tier.helper, mounts=mounts,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(
@@ -1939,9 +1947,11 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
     return said
 
 
-def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared: str, budget: str = "") -> str:
+def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared: str, budget: str = "",
+                  mounts: Sequence[tuple[str, str]] = ()) -> str:
     """What an agent is told about where it runs and what it cannot do, so it never
-    spends its budget finding a limit by failing (ENGINEERING.md)."""
+    spends its budget finding a limit by failing (ENGINEERING.md). `mounts` are the
+    `(sandbox path, what it holds)` of read-only folders bound beside the repo."""
     after = (f"The lane runs `{shlex.join(check)}` after you stop, and if it fails the next attempt"
              " is shown why." if check else "")
     if runner == "ctx":
@@ -1952,6 +1962,9 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
                      " no network, so nothing can be downloaded or installed (pip, uv, npm and curl all"
                      " fail). Do not try.")
     lines.append(prepared)
+    for path, holds in mounts:
+        lines.append(f"Mounted read-only at `{path}`: {holds}. Read and grep it where it helps; you cannot"
+                     " change it, and it is not part of the repository.")
     if tests == "after":
         lines.append(f"Do not run the tests. {after}".strip())
     else:
