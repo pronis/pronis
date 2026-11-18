@@ -638,6 +638,11 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
 .pg-sheet svg{display:block;width:100%;height:auto;font-family:var(--font-sans);user-select:none;-webkit-user-select:none;}
 /* plate-only full screen: the sheet element itself goes fullscreen, the drawing scales to fit */
 .pg-fsx{position:absolute;right:10px;bottom:10px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid var(--ghost);border-radius:6px;background:var(--panel);color:var(--dim);cursor:pointer;padding:0;transition:color .15s,border-color .15s;}
+/* bottom-left of the plate, opposite the full-screen corner: always in view, never pushed off by the presets */
+.pg-corner{position:absolute;left:10px;bottom:10px;display:flex;gap:6px;}
+.pg-tool.pg-ask{color:var(--acc);border-color:var(--acc);}
+/* the schematic's bottom row reaches the plate's edge: leave the corner its own strip */
+.pg-sheet-svg.schem{padding-bottom:40px;}
 .pg-fsx:hover{color:var(--ink);border-color:var(--dim);} .pg-fsx:focus-visible{outline:2px solid var(--acc);outline-offset:1px;}
 .pg-fsx svg path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
 .pg-fsx .in{display:none;} .pg-sheet:fullscreen .pg-fsx .in{display:block;} .pg-sheet:fullscreen .pg-fsx .ex{display:none;}
@@ -906,12 +911,14 @@ html,body{height:100%;margin:0;background:#0C1A30;}
               <div class="pg-sheet-tools" role="group" aria-label="View">
                 <button type="button" class="pg-tool" data-view="figure">Figure</button>
                 <button type="button" class="pg-tool" data-view="schematic">Schematic</button>
-                <button type="button" class="pg-tool" id="pg-plate" title="Day plate: dark ink on pale paper">Day</button>
-                <button type="button" class="pg-tool" id="pg-ask" title="Send the build on the plate to your AI chat as a Markdown file, asking how much it would take to build">Ask an AI</button>
                 <button type="button" class="pg-tool" id="pg-fs" title="Full screen ( f ) · Esc to leave">Full screen</button>
               </div>
             </div>
             <div class="pg-sheet-svg" id="pg-svg"></div>
+            <div class="pg-corner" role="group" aria-label="Plate">
+              <button type="button" class="pg-tool pg-ask" id="pg-ask" title="Send the build on the plate to your AI chat as a Markdown file, asking how much it would take to build">Ask an AI</button>
+              <button type="button" class="pg-tool" id="pg-plate" title="Day plate: dark ink on pale paper">Day</button>
+            </div>
             <button type="button" class="pg-fsx" id="pg-fsx" title="Plate full screen · Esc to leave" aria-label="Plate full screen"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path class="ex" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
           </div>
           <div class="card pg-research" id="pg-research"></div>
@@ -1196,98 +1203,98 @@ function schematic(){
 const RESEARCH = {
 "core": {
 "field": "Looked at QwenPaw, nanobot, Hermes, OpenClaw, OpenHuman and others; QwenPaw and nanobot are complete by default but lack registries, MCP server and approvals API, so OpenJarvis stays the core.",
-"gap": "No core ships an always-on avatar that owns desktop notifications or an AG-UI event stream; that layer is glue whichever core is used.",
-"open": "Pin one OpenJarvis commit or track upstream main?",
+"gap": "",
+"open": "",
 "note": "Core"
 },
 "router": {
 "field": "Nobody combines difficulty, hardware fit, energy and skill binding; Vellum, AnythingLLM and nanobot each have a piece, and cloud routers were rejected as sending every query out.",
-"gap": "Nothing off the shelf combines difficulty, hardware fit, energy and skill binding; it is about 200 lines inside OpenJarvis's routing code.",
-"open": "What signals escalation from the small model: a schema field, a tool call or a sampled re-run? Who signs the new manifest fields?",
+"gap": "Routing by hardware fit and energy is not built; only task class, pass record and cost drive tier choice (D.83).",
+"open": "Who signs new manifest fields: no signing exists beyond PATCHES #3's server-set hash.",
 "note": "Router"
 },
 "context": {
 "field": "QwenPaw's Scroll (verbatim history, evict by span, recall on demand) fits better than any summariser; openyak and Leon show visible compaction and tool results kept as artifacts.",
-"gap": "The policy itself (what is pinned, when material is evicted, compact versus swap slot) exists nowhere, nor token counting under Ollama.",
-"open": "Standardise local serving on llama.cpp, or keep Ollama and lose KV-cache control?",
+"gap": "",
+"open": "",
 "note": "Context Manager"
 },
 "memory": {
 "field": "Around anneal-memory, DeepChat's time-bounded claims, Eigent's memory provenance and nanobot's git-versioned Dream are worth adding; Graphiti, supermemory and Qdrant are later or alternative.",
-"gap": "Semantic recall over episodes is missing, as is a source convention so wraps do not treat machine noise as identity.",
-"open": "Which source and episode type mark machine episodes, and can an in-process store coexist with a running anneal server?",
+"gap": "Embedding-based recall over anneal episodes is not built; only memoryfield pages are searched by meaning.",
+"open": "",
 "note": "Memory"
 },
 "knowledge": {
 "field": "No candidate points at an existing vault; QwenPaw and cognithor confirm the direction, and holaOS gives the rule: Markdown canonical, indexes derived. Smart Connections rejected.",
-"gap": "Whether the Obsidian plugin's tool endpoint transport works with OpenJarvis's bare MCP client is unverified.",
-"open": "—",
+"gap": "Whether the Obsidian plugin's tool endpoint works with the engine's MCP client is still unverified.",
+"open": "",
 "note": "Memory"
 },
 "senses": {
 "field": "Nobody ships desktop senses on Linux; Leon's context files, accessibility-tree reading and Pieces show shapes to follow, while OpenJarvis's channels are mostly send-only shells.",
-"gap": "WhatsApp without an unofficial client, Discord DMs without ToS risk, screen content on Wayland without screenpipe, and CalDAV push.",
-"open": "Matrix hub on the laptop or an always-on box? Does screenpipe's licence matter if shared? Discord bot-only or user login?",
+"gap": "No official-API route for WhatsApp or Discord (bridges risk bans, warned); no continuous Wayland screen-content feed.",
+"open": "",
 "note": "Senses"
 },
 "connectors": {
 "field": "nanoclaw's credential proxy and Kun's digest-bound server approval strengthen the plain-MCP default; open-connector is the self-hosted gateway, Composio rejected as hosted.",
-"gap": "The allow-list itself, and a Home Assistant-style per-instance lifecycle (configure, unload, migrate).",
-"open": "Should remote MCP servers be in v1 at all? The OAuth 2.1 client half is missing.",
+"gap": "Connector migrate step and an OAuth 2.1 client for remote MCP servers are missing; only bearer tokens work.",
+"open": "Is an OAuth 2.1 client for remote MCP servers wanted?",
 "note": null
 },
 "hands": {
 "field": "OpenCode and omp lead for local models, Claude Code and conductor cover frontier and batch lanes; DeepSeek Harness has the strongest ACP contract but is too young, goose and OpenHands are viable.",
-"gap": "Linux desktop control had nothing open and Wayland-ready; the Wayland path and accessibility-tree targeting instead of guessed coordinates are still missing.",
-"open": "How approval tiers map to ACP permission options, and how to account cost over ACP.",
+"gap": "Wayland hand works only on KWin (GNOME and wlroots refused) and is unproven on a live compositor; tree coordinates are not scaled.",
+"open": "",
 "note": "Hands"
 },
 "surface": {
 "field": "Nothing beats the layer-shell, Rive and AG-UI plan, and nobody has an always-on face on Wayland; DesktopPuppet, Open-LLM-VTuber, Nerve and LibreChat are bodies or references.",
-"gap": "GNOME Wayland, per-region click-through on Wayland, a permissively licensed anime-style avatar, and real no-code UI customisation.",
-"open": "Which body first: Rive (author it) or DesktopPuppet (exists, GPL)? Does GNOME matter?",
+"gap": "GNOME support and a true no-code UI builder; Wayland click-through is only worked around.",
+"open": "Does GNOME matter?",
 "note": "Surface"
 },
 "voice": {
 "field": "Leon and ElizaOS confirm the wake-word, faster-whisper and Kokoro stack; RealtimeSTT is the lighter assembly, Kyutai the turn-taking upgrade, native duplex models cannot voice decisions.",
-"gap": "Duplex speech with tools and memory exists nowhere in open form; watch.",
-"open": "Which GPU is in each box, French from day one, and wake word versus push-to-talk in a shared flat?",
+"gap": "True duplex speech with tools and memory is not built; barge-in hears only after the speaker stops.",
+"open": "Which GPU in the other box, and is French TTS wanted from day one?",
 "note": "Voice"
 },
 "security": {
 "field": "OpenFang is the design reference for enforcement; Vellum's classifier gateway and DeepChat's approval model are reusable, Microsoft's toolkit is too heavy for one owner.",
-"gap": "Semantic misuse on trusted input is handled by the approval gate plus alignment evals, not a filter; the approval UX blocks the gate.",
-"open": "Does bwrap work under the AppArmor restriction? Remote MCP servers in v1?",
+"gap": "No outside check judges whether a request on trusted input matches what the owner would sanction (DECISIONS.md:352 idea, not built).",
+"open": "",
 "note": "Security"
 },
 "alignment": {
 "field": "LifeOS splits owner from agent identity via a setup interview; Vellum and Leon seed the files from observed style; nobody has an eval loop; Honcho is the machine-maintained alternative.",
-"gap": "Nothing measures persona coherence on a hosted Claude; emotion as a control surface beyond calm framing is open research.",
-"open": "Is the judge model local or API, and is the core model Claude via API or a local open model (decides persona vectors)?",
+"gap": "No persona-coherence measure; emotion as a control surface is untouched.",
+"open": "Which model judges free-form evals, local or API (machine/evals/README.md)?",
 "note": "Alignment"
 },
 "background": {
 "field": "OpenFang's fuel and loop guards, nanoclaw's script-gated tasks, nanobot's heartbeat/cron split and QwenPaw's active hours supply the cost gate that dreaming lacks.",
-"gap": "The away-from-keyboard trigger, per-operator cost ceilings, a guarantee that one process wraps anneal, and a config_edit action in the approval store.",
-"open": "Which model runs the dream tick, and what is the cost gate per tick?",
+"gap": "",
+"open": "",
 "note": "Background"
 },
 "knowhow": {
 "field": "SKILL.md is the consensus format everywhere; mercury, cortex, gptme and LobsterAI add per-turn permissions, skill lifecycle, lessons and a skill-vetting pair worth borrowing.",
-"gap": "The scheduling for write-the-skill-first is about twenty lines, and no eval suite beyond Inspect exists yet.",
-"open": "Keep the skill library at ~/.agents/skills/ or ~/.openjarvis/skills/?",
+"gap": "Eval coverage beyond fixed-answer checks and the usage ledger is thin.",
+"open": "",
 "note": "Know-how"
 },
 "owner": {
 "field": "LifeOS's Pulse daemon shows a one-surface view of what was done for you; aiden's trust dial and mercury's soft budget shape the autonomy budgets; DeepChat answers approvals from chat channels.",
-"gap": "Nothing derives the declaration from the audit, and the briefing a human needs to run the system is written by hand; where approvals reach you is undecided.",
-"open": "Approvals on the avatar, on Signal, or both? Does the declaration live in WHY.md alone or also in USER.md?",
+"gap": "Nothing derives the owner's declaration from an audit; the human-run briefing is hand-written.",
+"open": "Does the declaration live in WHY.md, USER.md or both?",
 "note": null
 },
 "machine": {
 "field": "ElizaOS and OpenHuman show detect, recommend and download flows; QwenPaw bundles llama.cpp; Perplexity's on-device Qwen 3.8 27B confirms the Tiiny model choice and the local-first shape.",
-"gap": "Nothing derives the declaration from the audit; Syncthing can swap memory.db under a running anneal server; export and delete are unwritten.",
-"open": "chezmoi or Nix, btrfs on this box, and an always-on box for the hub and dream ticks.",
+"gap": "No export-everything or delete-everything path; the declaration is not derived from the audit.",
+"open": "btrfs on this box, and whether a dedicated always-on hub box is wanted.",
 "note": "Know-how"
 }
 };
@@ -1303,6 +1310,7 @@ function buildSheet(){
  const body = view==='figure' ? `<g transform="translate(0,-20)">${FRAME+parts+calls}</g>` : schematic();
  sheet.innerHTML = `<svg viewBox="0 0 1000 ${view==='figure'?656:596}" xmlns="http://www.w3.org/2000/svg" aria-label="HAI OS as a ${view}; each part is a slot">${body}</svg>`;
  $('pg-name').textContent = `SYSTEM ${view.toUpperCase()}`;
+ sheet.classList.toggle('schem', view!=='figure');
 }
 
 function updateSheet(){
@@ -1334,7 +1342,7 @@ function renderResearch(){
  const sec=(k,v)=>v&&v!=='—'?`<div class="pg-rs"><div class="c-lbl">${k}</div><p>${esc(v)}</p></div>`:'';
  const links=[`<a href="${VAULT}${encodeURIComponent('Work/Plans/HAI OS/HAI OS Blueprint')}">Blueprint · slot ${SLOTS.indexOf(s)+1}</a>`].concat(r.note?[`<a href="${VAULT}${encodeURIComponent('Work/Plans/HAI OS/HAI OS Research/'+r.note)}">Research note · ${esc(r.note)}</a>`]:[]);
  box.innerHTML=`<div class="pg-r-hd"><div><div class="c-lbl">Research · ${esc(s.name)}</div><div class="pg-r-title">${esc(ch.length?ch.map(o=>o.name).join(' · '):'empty slot')}</div><div class="pg-r-must">must: ${esc(s.must)}</div></div><div class="pg-r-links">${links.join('')}</div></div>
-  <div class="pg-rs-grid">${sec('The field',r.field)}${sec('What no product gives',r.gap)}${sec('Open question',r.open)}</div>`;
+  <div class="pg-rs-grid">${sec('The field',r.field)}${sec('Not built yet (checked 2026-11-18)',r.gap)}${sec('Still open',r.open)}</div>`;
  box.classList.add('show');
  // per-option research lives in the hover card only; the side panel is for the empty state
  picked.classList.remove('show'); picked.innerHTML='';
@@ -1359,7 +1367,7 @@ function renderInspector(){
  const box=$('pg-insp');
  if(!openId){
   const filled=SLOTS.filter(s=>chosen(s).length).length; box.classList.add('start');
-  box.innerHTML=`<div class="pg-i-lbl">Start here · this build · ${esc(presetName)}</div><div class="pg-i-title">What it gives you</div><div class="pg-i-must">${filled} of ${SLOTS.length} parts filled</div><ul class="pg-list">${build.gives}</ul><div class="pg-i-then"><b>Then</b> hover a part of the drawing for what it does today, click it to change what fills it and to open the pages that explain it. <b>HAI OS default</b> is what a fresh install runs, each choice with the decision behind it; <b>This box</b> adds what this composition runs on top; the other presets top-left swap the whole build. <b>Ask an AI</b> sends the build you see to your AI chat as a Markdown file, with the question of how much it would take to build.</div>`; return; }
+  box.innerHTML=`<div class="pg-i-lbl">Start here · this build · ${esc(presetName)}</div><div class="pg-i-title">What it gives you</div><div class="pg-i-must">${filled} of ${SLOTS.length} parts filled</div><ul class="pg-list">${build.gives}</ul><div class="pg-i-then"><b>Then</b> hover a part of the drawing for what it does today, click it to change what fills it and to open the pages that explain it. <b>HAI OS default</b> is what a fresh install runs, each choice with the decision behind it; <b>This box</b> adds what this composition runs on top; the other presets top-left swap the whole build. <b>Ask an AI</b>, bottom left of the plate, sends the build you see to your AI chat as a Markdown file, with the question of how much it would take to build.</div>`; return; }
  box.classList.remove('start');
  const s=slot(openId);
  box.innerHTML=`<div class="pg-i-lbl">${view==='figure'?esc(BODY[s.id])+' · ':''}${s.multi?'pick any number':'pick one'}</div><div class="pg-i-title">${esc(s.name)}</div><div class="pg-i-what">${esc(s.what)}</div><div class="pg-i-must">must: ${esc(s.must)}</div><div class="pg-rows"></div><div class="pg-i-tags">${TAGLINE}</div>${whyLinks(s)}${docLinks(s)}<div class="pg-i-foot"><span>hover an option for its trade-off</span><button type="button" class="pg-i-close">close</button></div>`;
