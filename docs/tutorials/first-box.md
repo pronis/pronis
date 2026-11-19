@@ -2,7 +2,7 @@
 
 By the end of this you will have the whole composition running on your own machine, a status board that says so, and an answer to a question you typed — produced by a model on your disk, through the context proxy, with nothing leaving the machine.
 
-Allow forty minutes, most of it downloads. You need a Linux account with `git` and `python3`. On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. Or have the same VM on your linux, and access it from a browser.
+Allow forty minutes, most of it downloads. You need a Linux account with `git` and `python3`. On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep HAI OS apart from your own desktop in a virtual machine and use it from your usual browser: [Run HAI OS in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
 
 One prerequisite does need an administrator, once. `hai-hands` depends on pygobject, which publishes no wheel, so the installer builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them, and without them step 3 fails with `ERROR: Dependency "cairo" not found (tried pkg-config)`:
 
@@ -177,6 +177,8 @@ The page lives on `:18704`, and it needs the shared token exactly once — a bro
 ```sh
 xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/tokens/cockpit)"
 ```
+
+On a box you reached over SSH (a virtual machine, or a machine with no screen), this command has no desktop to open into. Open the cockpit from the browser of the machine you are sitting at instead, through an SSH tunnel: [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host).
 
 The page strips `token=` out of the address bar as it loads, so the reload and the bookmark you make from it carry no secret. You get a live view of what the system is doing: what it noticed, what it is thinking, what it says.
 
