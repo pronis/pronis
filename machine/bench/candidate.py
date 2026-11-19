@@ -322,6 +322,8 @@ class Lane:
     #: A JSON file of {goal: planner reply} written by an earlier run: each goal's plan is
     #: replayed and no planner is asked, so another coder can be tried on the same plan.
     plans: str = ""
+    #: The tier that judges each attempt (and picks the memory kinds); empty keeps `[roles] judge`.
+    judge: str = ""
 
 
 def pinned_catalogue(lane: Lane):
@@ -331,6 +333,8 @@ def pinned_catalogue(lane: Lane):
     `CoderError` for an unknown or blocked tier."""
     coder = _coder()
     catalogue = coder.load_catalogue().pin(planner=lane.planner, coder=lane.coder)
+    if lane.judge:
+        catalogue = dataclasses.replace(catalogue, judge=catalogue.tier(lane.judge).name)
     return dataclasses.replace(catalogue, skills=dataclasses.replace(catalogue.skills, control_every=0))
 
 

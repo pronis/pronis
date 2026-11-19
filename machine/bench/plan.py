@@ -156,14 +156,14 @@ HARNESS_KEYS = ("model", "claude_md", "skills", "settings", "config_dir")
 
 
 def _lane(name: str, table: object) -> Lane:
-    if not isinstance(table, dict) or set(table) - {"planner", "coder", "setup", "plans"}:
-        raise PlanError(f"variant {name!r}: `lane` is a table of planner, coder, setup and plans only")
+    if not isinstance(table, dict) or set(table) - {"planner", "coder", "judge", "setup", "plans"}:
+        raise PlanError(f"variant {name!r}: `lane` is a table of planner, coder, judge, setup and plans only")
     lane = Lane(
         planner=table.get("planner", ""), coder=table.get("coder", ""), setup=table.get("setup", True),
-        plans=table.get("plans", ""),
+        plans=table.get("plans", ""), judge=table.get("judge", ""),
     )
-    if not isinstance(lane.planner, str) or not isinstance(lane.coder, str) or not isinstance(lane.setup, bool):
-        raise PlanError(f"variant {name!r}: lane planner/coder are tier names, setup is true or false")
+    if not isinstance(lane.planner, str) or not isinstance(lane.coder, str) or not isinstance(lane.setup, bool) or not isinstance(lane.judge, str):
+        raise PlanError(f"variant {name!r}: lane planner/coder/judge are tier names, setup is true or false")
     if not isinstance(lane.plans, str):
         raise PlanError(f"variant {name!r}: lane plans is the path of a JSON file")
     if lane.plans:

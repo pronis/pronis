@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import candidate as cand
-from candidate import Lane, LaneCandidate, lane_environment
+from candidate import Lane, LaneCandidate, lane_environment, pinned_catalogue
 from plan import PlanError, harness_candidate, load_plan
 
 coder = cand._coder()
@@ -47,7 +47,8 @@ baseline = "bare"
         ('lane = { coder = "no-such-tier" }', "no-such-tier"),
         ('lane = { planner = "no-such-tier" }', "no-such-tier"),
         ('lane = { coder = "openrouter-selfhost", setup = "no" }', "setup is true or false"),
-        ('lane = { coder = "openrouter-selfhost", nope = 1 }', "planner, coder, setup and plans only"),
+        ('lane = { coder = "openrouter-selfhost", nope = 1 }', "planner, coder, judge, setup and plans only"),
+        ('lane = { judge = "no-such-tier" }', "no-such-tier"),
         ('lane = { coder = "openrouter-selfhost", plans = "/no/such.json" }', "no/such.json"),
         ('model = "m"\nbaseline = "ghost"', "ghost"),
         ('model = "m"\nbaseline = "v"', "another variant"),
@@ -103,6 +104,13 @@ def test_a_lane_cell_pins_the_tiers_isolates_the_ledgers_and_keeps_runs_real(rep
     assert seen["runs"] == real_runs == coder.RUNS
     assert result.cost_usd == 1.5 and result.turns == 1
     assert (cell / "result.json").is_file()
+
+
+def test_a_lane_judge_pins_the_judge_role_and_leaves_it_alone_when_unset(tmp_path):
+    (variant,) = load_plan(_plan_file(tmp_path, '[variants.v]\nlane = { coder = "openrouter-selfhost", judge = "opus" }\n')).variants
+    assert variant.lane.judge == "opus"
+    assert pinned_catalogue(variant.lane).judge == "opus"
+    assert pinned_catalogue(Lane(coder="openrouter-selfhost")).judge == coder.load_catalogue().judge
 
 
 def test_a_lane_with_plans_replays_the_goals_plan_and_refuses_a_goal_it_lacks(repo, tmp_path, monkeypatch):
