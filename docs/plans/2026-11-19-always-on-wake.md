@@ -60,5 +60,5 @@ Video playing in Brave through the Fairbuds; cockpit closed; say "hey jarvis, wh
 
 ## Out of scope, named
 
-- The box's own voice triggering the spotter through the speakers (no echo cancel); measure in chunk 6 first.
+- The box's own voice triggering the spotter through the speakers: covered since hai-voice fb5803d, which records the mic through WebRTC echo cancellation and noise suppression (the raw mic was too noisy for the spotter, 2026-11-19).
 - A device picker in the cockpit.
