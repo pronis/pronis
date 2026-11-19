@@ -905,7 +905,7 @@ fi
 # header. Without it hai-llama-server.service skips silently (its own
 # ConditionPathExists) and the box comes up with no model behind the proxy, so
 # a cold reader has to be told the step exists.
-if [ ! -x "$HOME/Documents/GitHub/llama.cpp/build/bin/llama-server" ]; then
+if [ ! -x "$HOME/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server" ]; then
   echo
   echo "  no model backend on this box yet — hai-llama-server will skip."
   echo "  size first:  $ROOT/machine/install/model-backend.sh --dry-run"
