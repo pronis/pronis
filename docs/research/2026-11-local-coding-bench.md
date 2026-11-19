@@ -92,7 +92,7 @@ What run I shows, on all 17 test-shown tasks in the fixed sandbox:
 - **One task no variant solved.** The four that finished it left the same golden test failing (the 61st review post within an hour must be refused with 429); Villani Code's cell on it is one of the void ones.
 - **Otherwise no cell was void.** Every failed grade shows golden tests that ran and failed an assertion, or a ruff finding; the network errors in some test output (503, connection refused) are the tests' own scenarios and appear in the untouched start state too.
 
-Run J was still going when this was written: it tests a cloud helper and an hour on the symptom tasks.
+Run J (a cloud helper the agent may ask, `helped`, and an hour instead of 30 minutes, `long`, on run G's 11 symptom tasks, against run G's `noted`) is not yet judged as a whole: 11 of its 22 new cells are void and queued to run again. For about eight hours every model call hung inside the bench's proxy, which had leaked every connection in its pool after a change to how it stops a reply (fixed in hai-context c103be7); those cells timed out with no call answered. On the 11 cells that ran normally, `helped` passed 1 of 6 and `long` 3 of 5, and no `helped` agent ever asked the helper: the tool was offered in every request and called in none, so the helper cost nothing.
 
 ## Noise
 
