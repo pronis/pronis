@@ -42,6 +42,7 @@ Under the conversation is the compose box, one framed box with a teal edge while
 Each finished answer has a row of quiet grey buttons under it, which brighten when the pointer is on them.
 
 - **Copy** puts the answer's text on the clipboard, as the model wrote it (the Markdown, not the drawn page). It reads **Copied** for a moment; **Not copied** means the page was refused the clipboard, and you can select the text by hand.
+- **Speak** reads that answer aloud on this box, without its formatting, even with **speak** off. Whatever was being said stops first; the orb's stop button cuts it like a spoken reply. On a box set never to speak it reads **This box does not speak**.
 - **Regenerate** is only under the last answer of the conversation on screen. It asks your last question again: the answer is removed, from the page and from the saved talk, and a new one is written in its place. The model is not told about the answer it replaces. It does nothing while an answer is being written, or while you are reading another talk. What the removed answer already did stays done: a fact it saved with `remember`, a mail it drafted, a run it started.
 
 ## Stopping an answer
