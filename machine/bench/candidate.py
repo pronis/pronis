@@ -30,7 +30,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping, Protocol
@@ -324,6 +324,9 @@ class Lane:
     plans: str = ""
     #: The tier that judges each attempt (and picks the memory kinds); empty keeps `[roles] judge`.
     judge: str = ""
+    #: A JSON file this cell adds {goal: plan} to: the lane plans, runs no task, and refuses a
+    #: goal already in the file, so each goal is planned once and every later cell replays it.
+    write_plans: str = ""
 
 
 def pinned_catalogue(lane: Lane):
@@ -390,6 +393,18 @@ def lane_story(result) -> str:
     return "\n".join([*lines, result.reason])
 
 
+def _add_plan(path: Path, goal: str, tasks) -> None:
+    """The plan as a planner's reply `parse_plan` reads back, added to `path` atomically."""
+    keys = {"title": "title", "tier": "tier", "instruction": "instruction", "klass": "class", "kind": "kind",
+            "skill": "skill", "needs_skill": "needs_skill"}
+    plan = {"tasks": [{out: getattr(t, attr) for attr, out in keys.items() if getattr(t, attr)} for t in tasks]}
+    plans = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    plans[goal] = json.dumps(plan, indent=2)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(plans, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
 @dataclass(frozen=True)
 class LaneCandidate:
     """The HAI coding lane as a candidate: `coder.orchestrate` on the repo copy.
@@ -432,9 +447,15 @@ class LaneCandidate:
             if prompt not in plans:
                 raise coder.CoderError(f"{self.lane.plans} holds no plan for this goal")
             kwargs["plan"] = plans[prompt]
+        written = Path(self.lane.write_plans).expanduser() if self.lane.write_plans else None
+        planned = json.loads(written.read_text(encoding="utf-8")) if written and written.exists() else {}
+        if prompt in planned:
+            raise coder.CoderError(f"{written} already planned this goal; a goal is planned once")
         before = self.spent()
         try:
-            with lane_environment(cell, setup=self.lane.setup):
+            with lane_environment(cell, setup=self.lane.setup), (
+                mock.patch.object(coder, "_run_task", lambda *a, **k: None) if written else nullcontext()
+            ):
                 result = coder.orchestrate(
                     prompt, cwd=repo_copy, session_dir=cell / "sessions",
                     catalogue=pinned_catalogue(self.lane), check=None, runner=self.runner, **kwargs,
@@ -443,6 +464,8 @@ class LaneCandidate:
             # The lane commits per task; bench diffs the copy against HEAD, so fold them back.
             coder.git(repo_copy, "reset", "-q", "--soft", start)
         (cell / "result.json").write_text(json.dumps(result.as_dict(), indent=2))
+        if written and result.tasks:
+            _add_plan(written, prompt, result.tasks)
         steps = len(result.planning) + sum(len(t.attempts) for t in result.tasks) + bool(result.cleanup)
         after = self.spent()
         # shortcut: anything else spending through hai-context during the cell (a dream

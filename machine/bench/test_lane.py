@@ -6,6 +6,8 @@ during the call; nothing here reaches a model, omp or the owner's state.
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import subprocess
 from pathlib import Path
 
@@ -47,7 +49,7 @@ baseline = "bare"
         ('lane = { coder = "no-such-tier" }', "no-such-tier"),
         ('lane = { planner = "no-such-tier" }', "no-such-tier"),
         ('lane = { coder = "openrouter-selfhost", setup = "no" }', "setup is true or false"),
-        ('lane = { coder = "openrouter-selfhost", nope = 1 }', "planner, coder, judge, setup and plans only"),
+        ('lane = { coder = "openrouter-selfhost", nope = 1 }', "planner, coder, judge, setup, plans and write_plans only"),
         ('lane = { judge = "no-such-tier" }', "no-such-tier"),
         ('lane = { coder = "openrouter-selfhost", plans = "/no/such.json" }', "no/such.json"),
         ('model = "m"\nbaseline = "ghost"', "ghost"),
@@ -111,6 +113,32 @@ def test_a_lane_judge_pins_the_judge_role_and_leaves_it_alone_when_unset(tmp_pat
     assert variant.lane.judge == "opus"
     assert pinned_catalogue(variant.lane).judge == "opus"
     assert pinned_catalogue(Lane(coder="openrouter-selfhost")).judge == coder.load_catalogue().judge
+
+
+def test_write_plans_plans_each_goal_once_runs_no_task_and_keeps_a_replayable_plan(repo, tmp_path, monkeypatch):
+    seen: dict = {}
+
+    def orchestrate(goal, *, session_dir, catalogue, plan=None, **_):
+        seen.update(plan=plan, run_task=coder._run_task)
+        tasks = [coder.TaskRecord("Fix it", "opus", "Edit a.txt.", klass="bug-fix", kind="build")]
+        session_dir.mkdir(parents=True, exist_ok=True)
+        (session_dir / "plan.json").write_text(json.dumps([dataclasses.asdict(t) for t in tasks]))
+        return coder.OrchestraResult(planning=[{}], tasks=tasks)
+
+    monkeypatch.setattr(coder, "orchestrate", orchestrate)
+    real_run_task = coder._run_task
+    out = tmp_path / "opus-plans.json"
+    lane = Lane(planner="opus", coder="openrouter-selfhost", write_plans=str(out))
+    LaneCandidate(lane, "v", spent=lambda: None).run(repo, "the goal")
+    assert seen["plan"] is None and seen["run_task"] is not real_run_task and coder._run_task is real_run_task
+    written = json.loads(out.read_text())
+    assert list(written) == ["the goal"]
+    (task,) = coder.parse_plan(written["the goal"], pinned_catalogue(lane))
+    assert (task.title, task.instruction, task.klass, task.kind) == ("Fix it", "Edit a.txt.", "bug-fix", "build")
+    with pytest.raises(coder.CoderError, match="already planned"):
+        LaneCandidate(lane, "v", spent=lambda: None).run(repo, "the goal")
+    with pytest.raises(PlanError, match="plans or write_plans"):
+        load_plan(_plan_file(tmp_path, f'[variants.v]\nlane = {{ plans = "{out}", write_plans = "x.json" }}\n'))
 
 
 def test_a_lane_with_plans_replays_the_goals_plan_and_refuses_a_goal_it_lacks(repo, tmp_path, monkeypatch):

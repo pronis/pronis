@@ -156,16 +156,19 @@ HARNESS_KEYS = ("model", "claude_md", "skills", "settings", "config_dir")
 
 
 def _lane(name: str, table: object) -> Lane:
-    if not isinstance(table, dict) or set(table) - {"planner", "coder", "judge", "setup", "plans"}:
-        raise PlanError(f"variant {name!r}: `lane` is a table of planner, coder, judge, setup and plans only")
+    if not isinstance(table, dict) or set(table) - {"planner", "coder", "judge", "setup", "plans", "write_plans"}:
+        raise PlanError(f"variant {name!r}: `lane` is a table of planner, coder, judge, setup, plans and write_plans only")
     lane = Lane(
         planner=table.get("planner", ""), coder=table.get("coder", ""), setup=table.get("setup", True),
         plans=table.get("plans", ""), judge=table.get("judge", ""),
+        write_plans=table.get("write_plans", ""),
     )
     if not isinstance(lane.planner, str) or not isinstance(lane.coder, str) or not isinstance(lane.setup, bool) or not isinstance(lane.judge, str):
         raise PlanError(f"variant {name!r}: lane planner/coder/judge are tier names, setup is true or false")
-    if not isinstance(lane.plans, str):
-        raise PlanError(f"variant {name!r}: lane plans is the path of a JSON file")
+    if not isinstance(lane.plans, str) or not isinstance(lane.write_plans, str):
+        raise PlanError(f"variant {name!r}: lane plans and write_plans are paths of JSON files")
+    if lane.plans and lane.write_plans:
+        raise PlanError(f"variant {name!r}: a lane either replays plans or write_plans them, not both")
     if lane.plans:
         try:
             plans = json.loads(Path(lane.plans).expanduser().read_text(encoding="utf-8"))
