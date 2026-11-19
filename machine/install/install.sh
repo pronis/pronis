@@ -270,6 +270,11 @@ else
   run "curl -LsSf https://astral.sh/uv/install.sh | sh"
   UV="$HOME/.local/bin/uv"
 fi
+# maturin (step 3) and companions.sh call `uv` by name; a fresh account gets
+# ~/.local/bin on its PATH only at the next login ("Failed to find pip", VM run 2026-11-19).
+LOGIN_PATH="$PATH"  # what the person's own shell has, for the closing hints
+PATH="$(dirname "$UV"):$PATH"
+export PATH
 
 # --------------------------------------------------------------------------
 step "2/6  repositories"
@@ -482,6 +487,19 @@ fi
 # --------------------------------------------------------------------------
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
+# With no desktop session to log in to (a server VM, WSL), the avatar window never
+# gets a display and restarts every two seconds forever. --force: the line above
+# just linked the unit, and a plain mask refuses to replace that link.
+if ! ls ${HAI_DESKTOP_SESSIONS:-/usr/share/xsessions /usr/share/wayland-sessions} 2>/dev/null | grep -q '\.desktop$'; then
+  note "no desktop session on this box — the avatar window (hai-window.service) is masked"
+  run "systemctl --user mask --force hai-window.service"
+fi
+# hai-gateway.service runs anneal-memory and crash-loops without it, so it is
+# installed whether or not the setup card ticked it.
+if [ ! -x "$HOME/.local/bin/anneal-memory" ]; then
+  note "anneal-memory is missing — the engine cannot start without it; installing that companion"
+  run "python3 $ROOT/machine/install/companions.py add anneal && $ROOT/machine/install/companions.sh || echo '   WARNING: anneal-memory did not install; hai-gateway will not start until it does'"
+fi
 
 # The units are linked on every box and inert until enabled; the socket is enabled only
 # where the worker can run. Not --now: hai.target starts it, like the llama sockets.
@@ -874,7 +892,7 @@ fi
 
 echo
 echo "hai-install: done"
-if command -v haictl >/dev/null 2>&1; then
+if PATH="$LOGIN_PATH" command -v haictl >/dev/null 2>&1; then
   echo "  up:      haictl up   (down/restart/status also work; haictl.py start still does)"
 else
   echo "  up:      $ROOT/machine/boot/haictl.py start   ($HOME/.local/bin/haictl was written but is not on PATH yet — open a new shell)"
@@ -892,4 +910,14 @@ if [ ! -x "$HOME/Documents/GitHub/llama.cpp/build/bin/llama-server" ]; then
   echo "  no model backend on this box yet — hai-llama-server will skip."
   echo "  size first:  $ROOT/machine/install/model-backend.sh --dry-run"
   echo "  then:        $ROOT/machine/install/model-backend.sh"
+fi
+# Over SSH (a VM, a box with no screen) the cockpit opens in the browser of the
+# machine the person sits at, through a tunnel; xdg-open here would reach nobody.
+if [ -n "${SSH_CONNECTION:-}" ]; then
+  echo
+  echo "  cockpit from the machine you are sitting at (this shell came in over SSH): run there"
+  echo "    ssh -N -L 18704:127.0.0.1:18704 -L 18700:127.0.0.1:18700 $USER@<this box>"
+  echo "    xdg-open \"http://127.0.0.1:18704/?token=\$(ssh $USER@<this box> cat .config/hai/tokens/cockpit)\""
+  echo "  <this box> is the address you ssh to; a machine running HAI OS itself uses other local"
+  echo "  ports: docs/how-to/run-hai-os-in-a-vm.md, \"Reach the cockpit from the host\""
 fi

@@ -177,3 +177,73 @@ def test_a_box_without_a_gpu_skips_gpu_transcription_in_one_line(tmp_path: Path)
     assert len(voice) == 1 and "--group gpu" not in voice[0], voice
     assert "hai-whisper" not in result.stdout.replace("GPU transcription is skipped", "")
     assert result.stdout.count("GPU transcription is skipped") == 1
+
+
+def _dry_run_with(tmp_path: Path, sessions: Path) -> subprocess.CompletedProcess:
+    """A dry run with a fake cargo and `sessions` as the box's desktop-session directory."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    cargo = bin_dir / "cargo"
+    cargo.write_text("#!/bin/sh\necho cargo 1.94.1\n")
+    cargo.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", HOME=str(home),
+               HAI_REPOS=str(tmp_path / "repos"), HAI_DESKTOP_SESSIONS=str(sessions))
+    for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
+        env.pop(key, None)
+    return subprocess.run(["sh", str(INSTALL), "--dry-run"], env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_a_box_with_no_desktop_session_masks_the_avatar_window(tmp_path: Path) -> None:
+    """A server VM restarted hai-window every 2 s, 1,700+ times (VM report, 2026-11-18)."""
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    result = _dry_run_with(tmp_path, sessions)
+    assert result.returncode == 0, result.stderr
+    assert "systemctl --user mask --force hai-window.service" in result.stdout
+
+
+def test_a_desktop_box_keeps_the_avatar_window(tmp_path: Path) -> None:
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    (sessions / "plasma.desktop").write_text("[Desktop Entry]\n")
+    result = _dry_run_with(tmp_path, sessions)
+    assert result.returncode == 0, result.stderr
+    assert "hai-window" not in result.stdout
+
+
+def test_a_box_without_anneal_installs_it_before_the_gateway_needs_it(tmp_path: Path) -> None:
+    """hai-gateway.service crash-looped on a fresh VM: anneal-memory is a companion nobody ticked."""
+    result = _dry_run_with(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "companions.py add anneal && " in result.stdout
+
+
+
+def _closing_ssh_hint(ssh_connection: str | None) -> str:
+    """Run install.sh's closing SSH block alone: a dry run exits before the closing lines."""
+    text = INSTALL.read_text(encoding="utf-8")
+    marker = "# Over SSH (a VM, a box with no screen)"
+    assert marker in text, "the SSH block's marker comment moved"
+    env = {k: v for k, v in os.environ.items() if k != "SSH_CONNECTION"}
+    env["USER"] = "hai"
+    if ssh_connection:
+        env["SSH_CONNECTION"] = ssh_connection
+    return subprocess.run(["sh", "-c", text[text.index(marker):]], env=env, capture_output=True,
+                          text=True, check=True, timeout=10).stdout
+
+
+def test_an_install_over_ssh_ends_with_the_tunnel_to_the_cockpit() -> None:
+    """A VM reached over SSH has no desktop for xdg-open; the cockpit opens on the person's own machine."""
+    import shlex
+    out = _closing_ssh_hint("10.0.2.2 50000 10.0.2.15 22")
+    tunnel = next(l for l in out.splitlines() if l.strip().startswith("ssh -N"))
+    assert shlex.split(tunnel) == ["ssh", "-N", "-L", "18704:127.0.0.1:18704", "-L", "18700:127.0.0.1:18700",
+                                   "hai@<this", "box>"]
+    assert 'xdg-open "http://127.0.0.1:18704/?token=$(ssh hai@<this box> cat .config/hai/tokens/cockpit)"' in out
+    assert "run-hai-os-in-a-vm.md" in out
+
+
+def test_a_local_install_prints_no_tunnel() -> None:
+    assert _closing_ssh_hint(None) == ""
