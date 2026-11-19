@@ -36,7 +36,9 @@ New code or config lands in the repo whose row above names its domain; no row fi
 | how agents must work in one area | that area's `CLAUDE.md`, one rule per bullet, no reasoning |
 | how every coding agent must work | `machine/alignment/ENGINEERING.md` |
 | a choice weighed, with what it rejected | `DECISIONS.md` (`B.n` open, `D.n` decided) |
-| a fact: a measured number, a seam unlike its docs | a memoryfield page, through `memory_write` |
+| a fact true on any box: a measured number, a seam unlike its docs, an incident's cause | a memoryfield page, through `memory_write`; it reaches other people's boxes ([memory](docs/memory.md#what-belongs-on-a-page)) |
+| a fact about one box or the owner (names, paths, people, his hardware and schedule) | private memory: the agent's own (Claude memory) or the owner's vault, never a page |
+| how a part of the system works today | that part's docs, in the same change; a page keeps only the measurement that taught it |
 | a step a person runs | `docs/` how-to or runbook, in the same change |
 | a task finished | one line in that repo's `PROGRESS.md` |
 | what the box itself values | `SOUL.md` / `USER.md`, edited from the cockpit |

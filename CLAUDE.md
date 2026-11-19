@@ -17,7 +17,7 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 
 ## Memory
 
-- Something durable learned here goes somewhere the same turn: an instruction into the `CLAUDE.md` that governs it, a tradeoff into `DECISIONS.md`, a fact (a measured number, a seam that differs from its docs) into a memoryfield page.
+- Something durable learned here goes somewhere the same turn: an instruction into the `CLAUDE.md` that governs it, a tradeoff into `DECISIONS.md`, a fact (a measured number, a seam that differs from its docs) into a memoryfield page only when it holds on any box; a fact about this box or the owner stays in Claude memory, and how a part works today goes in its docs (`docs/memory.md`, "What belongs on a page").
 - A page is written only through `memory_write`, which commits and pushes it to every instance; it never holds an instruction, and `hai-memoryfield/` is never hand-edited.
 - Scripts that can serve again get committed in the repo they serve, never left in a scratchpad, and get a `scripts/<repo>` memoryfield page: what it does, how to run it, why it exists.
 - With the anneal MCP connected: `recall` before an architectural decision, `record` as you go, one wrap per session.

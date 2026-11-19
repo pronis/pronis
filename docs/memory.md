@@ -46,6 +46,16 @@ These are pages the agents write for themselves, one fact or one thing per page,
 
 To read them, open the **Memoryfield** vault in Obsidian (there is an app-menu entry of that name). It has three folders: `shared` (pages every machine gets), `this-box` (pages about this machine only) and `skills` (the skill packages agents can load).
 
+#### What belongs on a page
+
+A shared page reaches every HAI OS box, including the boxes of other people who run it, so it holds only what is true on any box: a measured number with the hardware it was measured on, a seam where the code behaves differently from its docs, an incident and its cause. Three kinds of knowledge go elsewhere:
+
+- **Facts about one box or one person** go to private memory, never to a page. This covers hostnames, home paths, the people in your life, your bank, your schedule, your own hardware and your other machines. For a coding agent like Claude Code, private memory is its own memory folder; for HAI OS itself, it is the Facts store or your vault.
+- **How a part of the system works today** goes in that part's documentation (`docs/`, or the sidecar's own docs), because documentation is kept true as the code changes and a page is never edited after it is written. The page keeps only the measurement or the incident that taught it.
+- **A rule for how agents must work** goes in the `CLAUDE.md` of the area it governs.
+
+The write enforces the first point. A shared page that names this box's hostname or username, a home path, or a word from your own list is refused, and nothing is written. Your list is the file `~/.config/hai/private-words.txt`: one word or name per line, `#` for a comment. Put in it the people, accounts and other machines that must never leave your box. The file is read on every write, so an edit applies at once; `HAI_PRIVATE_WORDS` points the check at another file. A hostname that is a distribution's default name, such as `ubuntu`, is not checked, because pages about that distribution are fair. The check stops names, not stories: an evening timeline or a description of your desk still passes it, which is why every page also shows in the evening review.
+
 Only an agent's own words may become a page. If an agent tries to save text it read somewhere else (a web page, a message), the write is refused and kept as a staged file instead, and the Memory panel counts it.
 
 Every page an agent writes through `memory_write` shows up in the evening review on the Morning page, with its text as a diff. An ordinary page is already written when you see it, and you can cancel it there, which deletes it on every machine. A page filed under `code/` is not written at all: it waits in the review until you approve it, and rejecting it drops it (D.83).
