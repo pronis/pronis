@@ -35,3 +35,11 @@ A collaborator ran HAI OS in a headless Ubuntu 24.04 VM from 29 October to 18 No
 - **B. Screenshots to the agent.** Carry image blocks through the MCP adapter, with taint metadata.
 - **A, C** are design limits already documented (A) or partly intended (C: `paraphrased` is the weaker grade); revisit only if a run shows the cost.
 - **Upstream the collaborator's own fixes:** their worktrees hold `fix/vm-install` (observer timer, headless opt-in, prerequisite checks) and `feature/claude-code-readiness` (`16e4e7d`). Ask for them before building 3, 4 or 6 again.
+
+## Plan: walk the VM path end to end (2026-11-19)
+
+The owner asked for the product to point to the VM route and support it fully, proven by installing HAI OS from scratch in a Linux VM on his laptop.
+
+1. **Docs links** — done (`89fbf69`): `docs/tutorials/first-box.md` points a VM or SSH-reached box at the guide's tunnel section.
+2. **From-scratch VM run** (Sonnet subagent, writes only under `~/vm-test/`). Ubuntu 24.04 cloud image under QEMU/KVM with user networking (SSH on host `127.0.0.1:2222`), 4 GB memory plus a guest swap file, since the host runs with little memory to spare. The repositories come from bare mirrors of the local checkouts served by `git daemon` on host loopback (`HAI_GIT_BASE=git://10.0.2.2:9418`), so no Forgejo credential enters the guest; the Forgejo sign-in path is out of scope. It follows the VM guide and the tutorial literally as a newcomer, opens the cockpit from the host through a tunnel in a headless browser, and records every place the docs or the installer fall short. Done when: install, model, a doctor run, the cockpit reached from the host and one chat round trip are each passed or failed with the exact error.
+3. **Fixes from the run, and the product pointing to the route**: the installer, run over SSH, ends with the host-side tunnel and open commands; the guide covers a host that runs HAI OS itself (its own ports 18704 and 18700 are taken, so the tunnel uses other local ports and the page gets `?gw=`); each defect from chunk 2 gets its fix and test. Done when: a second VM run from a fresh overlay passes with no step outside the docs.
