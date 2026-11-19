@@ -41,8 +41,10 @@ def presented_token(headers) -> str:
 
 class Handler(SimpleHTTPRequestHandler):
     def send_head(self):
-        port = self.server.server_port
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+        # The DNS-rebinding guard is the host name; any port is allowed, since an SSH
+        # tunnel from a machine already serving its own cockpit lands on another one.
+        name, colon, port = (self.headers.get("Host") or "").rpartition(":")
+        if name not in ("127.0.0.1", "localhost") or not (colon and port.isdigit()):
             self.send_error(HTTPStatus.FORBIDDEN)
             return None
         path = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(self.path).path))

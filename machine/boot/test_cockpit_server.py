@@ -49,6 +49,14 @@ def test_a_foreign_host_gets_nothing_for_any_file(served):
         assert get(served, path, host="evil.example", token=SECRET)[0] == 403
     assert get(served, "/index.html", host=f"evil.example:{served}")[0] == 403
     assert get(served, "/index.html", host=f"localhost:{served}")[0] == 200
+    assert get(served, "/index.html", host="evil.example:28704")[0] == 403
+    assert get(served, "/index.html", host="127.0.0.1")[0] == 403
+    assert get(served, "/index.html", host="127.0.0.1.evil.example:28704")[0] == 403
+
+
+def test_a_tunnel_on_another_local_port_is_served(served):
+    """A host running its own cockpit tunnels a VM's to 28704 (VM run, 2026-11-19: 403)."""
+    assert get(served, "/index.html", host="127.0.0.1:28704")[0] == 200
 
 
 def test_data_needs_the_token(served):
