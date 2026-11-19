@@ -1,6 +1,6 @@
 # Talk
 
-The Talk panel is where you write to the box and read its answers. It sits on the Cockpit page. Speaking to the orb lands in the same conversation, so the panel always shows what was said, whichever way it was said.
+The Talk panel is where you write to the box and read its answers. It sits on the Cockpit page. Speaking to the orb lands in the same conversation, so the panel always shows what was said, whichever way it was said. Each finished answer also arrives as a notification beside the orb (see [Notifications](notifications.md), "Answers from the box").
 
 The code lives in `hai-surface`: `cockpit/talk.js` (the list of past talks), `cockpit/app.js` (the conversation itself) and `src/hai_surface/talks.py` (where past talks are kept).
 
