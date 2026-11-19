@@ -2,7 +2,7 @@
 
 By the end of this you will have the whole composition running on your own machine, a status board that says so, and an answer to a question you typed — produced by a model on your disk, through the context proxy, with nothing leaving the machine.
 
-Allow forty minutes, most of it downloads. You need a Linux account with `git` and `python3`. On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up.
+Allow forty minutes, most of it downloads. You need a Linux account with `git` and `python3`. On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. Or have the same VM on your linux, and access it from a browser.
 
 One prerequisite does need an administrator, once. `hai-hands` depends on pygobject, which publishes no wheel, so the installer builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them, and without them step 3 fails with `ERROR: Dependency "cairo" not found (tried pkg-config)`:
 
