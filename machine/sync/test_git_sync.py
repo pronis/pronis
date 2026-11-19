@@ -674,11 +674,34 @@ def test_the_windows_own_checks_never_restart_it(composition, no_real_units, mon
     assert restarted(no_real_units) == ["hai-window.service"]
 
 
+def test_a_new_voice_lock_syncs_the_live_environment_the_wake_word_runs(
+        composition, no_real_units, monkeypatch):
+    """hai-wake runs hai-voice's .venv-live; a sync of .venv would leave it on old wheels."""
+    voice = composition / "hai-voice"
+    (voice / "src").mkdir(parents=True)
+    run(voice, "init", "--quiet", "--initial-branch=main")
+    run(voice, "config", "user.email", "t@example.invalid")
+    run(voice, "config", "user.name", "Test")
+    change(voice, "uv.lock", "one\n")
+    backdate(voice)
+    monkeypatch.setattr(git_sync, "unit_started",
+                        lambda unit: STARTED if unit == "hai-wake" else None)
+    synced = []
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda repo, extras, environment=None:
+                        synced.append((repo.name, environment, extras)) or True)
+    change(voice, "uv.lock")
+
+    git_sync.restart_stale(composition)
+
+    assert synced == [("hai-voice", ".venv-live", ("--group", "live", "--group", "stt"))]
+    assert restarted(no_real_units) == ["hai-wake.service"]
+
+
 def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restart(
         composition, no_real_units, monkeypatch):
     synced: list[str] = []
     monkeypatch.setattr(git_sync, "_uv_sync",
-                        lambda repo, extras: synced.append(repo.name) or False)
+                        lambda repo, extras, environment=None: synced.append(repo.name) or False)
     change(composition / "hai-context", "uv.lock")
 
     reports = git_sync.restart_stale(composition)
@@ -755,7 +778,7 @@ def test_an_engine_without_its_browser_gets_the_extra_and_chromium_without_a_res
     monkeypatch.setattr(git_sync, "_browser_version", lambda repo: version[0] if version else None)
     synced: list[tuple[str, ...]] = []
 
-    def sync(repo, extras):
+    def sync(repo, extras, environment=None):
         synced.append(extras)
         version.append("1.63.0")
         return True

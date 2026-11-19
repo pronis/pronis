@@ -15,7 +15,7 @@ WirePlumber's `autoswitch-bluetooth-profile.lua` switches only when a capture st
 
 - The spotter becomes a hai-voice background service, `hai-wake.service`, in `hai.target`. The in-page spotter is removed so the two never both fire.
 - After the phrase, the service records until the quiet the owner picked (`wake.set`), and the utterance goes to hai-surface as **one** voice turn. The reply lands in Talk and the avatar window speaks it, minimised orb included.
-- The source is the first non-Bluetooth microphone; a per-box override in `~/.config/hai/wake.json` names an exact device. Later: let the owner choose other devices, Bluetooth included, knowingly. Not built now.
+- The source is the first non-Bluetooth microphone; a per-box override, `HAI_WAKE_ARGS=--source <node.name>` in `~/.config/hai/wake.env`, names an exact device. Later: let the owner choose other devices, Bluetooth included, knowingly. Not built now.
 
 ## Chunks
 
@@ -38,8 +38,8 @@ Each chunk ends verified before the next starts.
 
 ### 3. hai-voice: the wake daemon
 
-- Files: `hai-voice/src/hai_voice/wake_daemon.py` (new), `__main__.py` (`--wake-daemon`), tests driven by frame lists, README section.
-- Loop: `parec` on the chosen source → `SherpaWakeWord`; on a hit, open the gateway socket, stream `voice` chunks until Silero hears the picked quiet, send `end` + `ask`. Quiet seconds come from the gateway's greeting and `wake.set` broadcasts; 0 disarms the spotter and closes `parec`.
+- Files: `hai-voice/src/hai_voice/wake_service.py` (new), `__main__.py` (`--wake-service`), tests driven by frame lists, README section.
+- Loop: `parec` on the chosen source → `SherpaWakeWord`; on a hit, open the gateway socket, stream `voice` chunks until Silero hears the picked quiet, send `end` + `ask`. Quiet seconds come from the gateway's settings file (`model.json`, written atomically by `wake.set`); 0 disarms the spotter and closes `parec`.
 - The mic is held only by this process; the gateway is reached over its socket, never imported.
 - Done: frame-list tests (phrase then speech then quiet sends chunks + one end; no phrase sends nothing; quiet 0 opens no recorder); a WAV run against a stub gateway.
 

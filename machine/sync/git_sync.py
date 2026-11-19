@@ -277,6 +277,7 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "hai-window": tuple(("hai-surface", f"window/{m}.py") for m in (
         "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
         "shared", "tray")) + (("hai-surface", "cockpit/snapshot.js"),),
+    "hai-wake": (("hai-voice", "src/"), ("hai-voice", "uv.lock")),
     # The server process, not the files it serves: those are read per request.
     "hai-cockpit": ((".", "machine/boot/cockpit_server.py"),),
     # Their own unit file is always added below; these are the scripts it runs. A
@@ -288,6 +289,11 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
 EXTRAS = {"EvolveJarvis": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
+
+#: hai-voice's engines live in their own environment, restated from install.sh's
+#: step 3: `uv sync` prunes what the groups it is given do not name (hai-voice
+#: README, "Run a live session").
+ENVIRONMENTS = {"hai-voice": (".venv-live", ("--group", "live", "--group", "stt"))}
 
 #: The Playwright version whose headless Chromium the engine's browser tools last got,
 #: restated from install.sh's step 3. Neither a missing extra nor a new browser build
@@ -358,6 +364,8 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
                     ("bench_running", "a model bench is running"),
                     ("talk_turn_running", "a Talk turn is running"),
                     ("jarvis_turn_running", "an @jarvis turn is running")),
+    # A question being recorded is lost, and asked again: nothing to hold for.
+    "hai-wake": (),
     # Playback is `unit_sounding`; nothing else in the window outlasts a click.
     "hai-window": (),
     # The sense queue is durable and re-delivers; the adapters only poll.
@@ -893,7 +901,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
                 continue
             ok = True
             if "uv.lock" in paths:
-                ok = _uv_sync(root / name, EXTRAS.get(name, ()))
+                environment, groups = ENVIRONMENTS.get(name, (None, EXTRAS.get(name, ())))
+                ok = _uv_sync(root / name, groups, environment)
             if ok and any(p.startswith("rust/") for p in paths):
                 ok = _rust_build(root / name)
             if "uv.lock" in paths or any(p.startswith("rust/") for p in paths):
@@ -912,11 +921,12 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     return reports
 
 
-def _uv_sync(repo: Path, extras: tuple[str, ...]) -> bool:
+def _uv_sync(repo: Path, extras: tuple[str, ...], environment: str | None = None) -> bool:
     uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
+    env = {**os.environ, "UV_PROJECT_ENVIRONMENT": environment} if environment else None
     try:
         done = subprocess.run([uv, "sync", "--locked", "--inexact", "--quiet", *extras],
-                              cwd=repo, capture_output=True, timeout=600)
+                              cwd=repo, capture_output=True, timeout=600, env=env)
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.returncode == 0

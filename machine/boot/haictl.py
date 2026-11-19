@@ -80,12 +80,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("senses: dbus notify", "hai-senses-dbus-notify.service"),
     ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False),
     ServiceCheck("scheduler", "hai-scheduler.timer"),
-    ServiceCheck(
-        "voice",
-        None,
-        gap="no daemon exists — hai-voice ships a per-call CLI (`python -m hai_voice`) "
-        "and an idle-triggered batch job, neither a long-running process",
-    ),
+    ServiceCheck("wake word", "hai-wake.service"),
     ServiceCheck(
         "mcp servers",
         None,
@@ -301,6 +296,7 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-scheduler.timer",
     "hai-tiiny-login.timer",
     "hai-night-light.service",
+    "hai-wake.service",
     "hai-window.service",
     "hai-cockpit.service",
     "hai-senses.service",

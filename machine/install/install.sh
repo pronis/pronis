@@ -395,6 +395,10 @@ for entry in $REPO_LIST; do
   fi
 done
 
+# hai-voice's engines (the wake word, speech in and out) in their own environment:
+# a plain sync of .venv would prune them (hai-voice README). git_sync's ENVIRONMENTS.
+run "cd $REPOS/hai-voice && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
+
 # --------------------------------------------------------------------------
 step "4/6  local tokens (one per principal)"
 note "one file per caller under $TOKEN_DIR, mode 0600, minted once and never rotated"

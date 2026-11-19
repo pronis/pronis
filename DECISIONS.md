@@ -2455,3 +2455,17 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** Rejected: forking AgenticSeek's Selenium browser agent, a second browser mechanism beside the engine's own; all six tools unasked, as AgenticSeek runs them, since a model talked into it by a page could submit a form; read-only tools only. Open: a redirect or a clicked link is not re-checked by the SSRF guard.
 
 **Who:** the owner, 2026-11-18: "let's integrate the part we're currently missing that it has"; chose "read free, act asks".
+
+## D.145 — On the box, "hey jarvis" is a background service on a microphone that is never a Bluetooth headset
+
+**Date:** 2026-11-19 · **Files:** `hai-voice/src/hai_voice/wake_service.py`, `hai-voice/src/hai_voice/devices.py` (`pick_source`), `hai-surface/src/hai_surface/handlers/speech.py` (`ask`, `sense.listening`), `machine/boot/units/hai-wake.service` · **Amends:** D.135, for the owner's box only
+
+**What.** `hai-wake.service` runs `python -m hai_voice --wake-service` from hai-voice's `.venv-live`. It spots the phrase with D.3's spotter on `parec` pinned to the first microphone that is not a Bluetooth headset (the laptop's own before a USB one), records until the quiet the owner picked in the cockpit's "hey jarvis" choice, and sends the utterance to hai-surface as `voice` frames ending in `ask: true`. The gateway transcribes it and asks it in the live talk, so the reply is spoken by the box (the avatar window when no page is open). While any utterance records, every page and the orb show listening (`sense.listening`, offered, never logged). The cockpit no longer spots the phrase itself; the guest apps keep D.135's in-page spotter. Off holds no microphone. `HAI_WAKE_ARGS=--source <node.name>` in `~/.config/hai/wake.env` names another microphone, a headset included.
+
+**Why.** The page's spotter stopped when the cockpit was hidden, and it recorded from the default source. With a Bluetooth headset connected that is the headset's microphone, and WirePlumber's `bluetooth.autoswitch-to-headset-profile` switches the headset from A2DP to HFP, which paused a video playing through it (2026-11-19, omarchy). WirePlumber switches only when a capture stream links to a `bluez5` source, so a stream pinned elsewhere never triggers it, on any headset, and calls keep the switch.
+
+**Rejected.** Turning autoswitch off for every device: calls would stay on A2DP with no microphone. Pinning the source from the page: a browser cannot reliably name a PipeWire node. A second listening loop beside `VoicePipeline.hear`: the service reuses it with a transcriber that asks the gateway.
+
+**Known limits.** No echo cancellation: the box's own voice through the speakers could wake it, unmeasured. A microphone plugged in later is picked at the next setting change or restart. A false wake ends after the quiet seconds with nobody speaking, but a continuous voice (a TV) records until the gateway's 4 MB cap.
+
+**Who:** the owner, 2026-11-19: "the wake word needs to work even when I'm not in the cockpit ... make it so the wake word always records from the mic ... can't we just make it so this specific thing never turns on autoswitch for any device whatsoever?"; chose the hai-voice service, one voice turn answered by the avatar, the first non-Bluetooth microphone with other devices possible later.
