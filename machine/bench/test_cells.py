@@ -93,6 +93,24 @@ def test_a_cell_is_rebuilt_from_its_own_calls_only(tmp_path):
     assert trace["final_text"] == "All tests pass."
     assert (trace["max_prompt_tokens"], trace["prefill_s"], trace["generate_s"]) == (18021, 1.4, 10.6)
     assert trace["gate_failing"] == 1 and trace["resolved"] is False
+    # 17931 of 18021 prompt tokens came from the cache on both calls; one other request reached the box mid-cell.
+    assert (trace["cache_hit_calls"], trace["other_calls"]) == (2, 1)
+
+
+def test_another_jobs_calls_on_the_box_and_a_lost_cache_are_counted(tmp_path):
+    """Run K, 2026-11-19: a classify job's call between every agent call evicted the one KV slot."""
+    cold = STREAM.replace('"cache_n":17931', '"cache_n":0')
+    db = _db(tmp_path, [
+        ("2026-11-17T12:57:30+00:00", "2026-11-17T12:57:40+00:00", "gateway", "box", {"messages": CONVERSATION[:2]}, cold),
+        ("2026-11-17T12:58:00+00:00", "2026-11-17T12:58:05+00:00", "scheduler", "box",
+         {"messages": [{"role": "user", "content": "classify this"}]}, STREAM),
+        ("2026-11-17T13:01:30+00:00", "2026-11-17T13:01:36+00:00", "gateway", "box", {"messages": CONVERSATION}, cold),
+        # after the cell's last call: the next cell's neighbour, not this cell's
+        ("2026-11-17T13:01:50+00:00", "2026-11-17T13:01:55+00:00", "scheduler", "box",
+         {"messages": [{"role": "user", "content": "classify that"}]}, STREAM),
+    ])
+    trace = cells.rebuild(ROW, PROMPT, db)
+    assert trace["calls"] == 2 and (trace["cache_hit_calls"], trace["other_calls"]) == (0, 1)
 
 
 def test_a_cell_with_no_stored_call_says_so(tmp_path):

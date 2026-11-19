@@ -43,6 +43,6 @@ Install, boot and policy for the box. The composition's own rules are in `../CLA
 
 ## Checks
 
-- A failed lane cell is read for its environment first: skipped tests, an unreachable upstream or gateway, or a judge's stray plugin make it a void cell, not a model result; its why is read in the tool results it got (`bench/cells.py` over hai-context's exchanges), never its call list alone.
+- A failed lane cell is read for its environment first: skipped tests, an unreachable upstream or gateway, a judge's stray plugin, or another job's calls on the model box with the cell's KV cache lost (`cells.py` `cache_hit_calls`, `other_calls`; `void_cells.py` moves them) make it a void cell, not a model result; its why is read in the tool results it got (`bench/cells.py` over hai-context's exchanges), never its call list alone.
 
 - A test that fakes a big download writes a sparse file (`truncate -s`), never `head -c … /dev/zero`: `/tmp` is a 7.6 GB tmpfs, and parallel workers writing real GGUF-sized files filled it.

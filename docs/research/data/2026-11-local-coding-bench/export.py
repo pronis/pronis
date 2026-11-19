@@ -31,7 +31,7 @@ PLANS = ("runA4", "runD", "runH", "runC", "runE", "runG", "runI", "runJ")
 CELLS_HEADER = (
     "plan\tvariant\ttask\tresult\twall_s\tcalls\tedits\ttest_runs\tlint_runs\tlast_test\t"
     "test_files_edited\ttool_errors\tgate_failing\tmax_prompt_tokens\tprefill_s\tgenerate_s\t"
-    "cloud_calls\tlength_stops"
+    "cloud_calls\tlength_stops\tcache_hit_calls\tother_calls"
 )
 
 

@@ -5,7 +5,8 @@ so a cell's whole run is already on disk: its calls fall between the row's `ts -
 `ts`, under the principal the bench ran as, and one of their user messages holds the task prompt.
 Each call carries the conversation so far, so the last one plus its reply is the whole run. Only
 rows carrying the prompt are read; another job's request in the same minutes is never opened past
-that check. Cloud calls (the `helped` tier's scout, a test-first variant's writer) are counted, not read.
+that check, and another principal's request is counted by its time only, never opened: one between the
+cell's calls on the model box evicts the agent's KV cache (`cache_hit_calls`, `other_calls`). Cloud calls (the `helped` tier's scout, a test-first variant's writer) are counted, not read.
 
     python cells.py <plan.toml> [<plan.toml> ...] [--db PATH] [--out DIR]
 
@@ -105,26 +106,40 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
         rows = con.execute(
-            "select started_at, finished_at, upstream, request_body, response_body from exchanges"
-            " where principal = ? and started_at between ? and ? order by id", (principal, *window),
+            "select started_at, finished_at, upstream, request_body, response_body, principal from exchanges"
+            " where started_at between ? and ? order by id", window,
         ).fetchall()
         cost = con.execute("select coalesce(sum(cost_usd), 0) from cloud_calls where at between ? and ?",
                            window).fetchone()[0]
     finally:
         con.close()
     calls, cloud, seconds, prefill, generate, max_prompt, lengths = [], 0, 0.0, 0.0, 0.0, 0, 0
-    for started, finished, upstream, request, response in rows:
+    # Another request on the model box between the cell's calls: with one KV slot it evicts the
+    # agent's cache, and every later call prefills its whole conversation again.
+    mine, others, cache_hits = [], [], 0
+    for started, finished, upstream, request, response, who in rows:
+        cloud_call = "openrouter" in (upstream or "")
+        if who != principal:
+            if not cloud_call:
+                others.append(started)  # counted by its time alone, never opened
+            continue
         try:
             messages = json.loads(request).get("messages") or []
         except (json.JSONDecodeError, TypeError, AttributeError):
-            continue
-        # A cloud call (a helper, a test writer) is counted, never taken for the local agent's run.
-        if "openrouter" in (upstream or ""):
+            messages = []
+        ours = any(
+            marker and marker in _text(m.get("content")) for m in messages if m.get("role") == "user")
+        if cloud_call:
+            # A cloud call (a helper, a test writer) is counted, never taken for the local agent's run.
             cloud += 1
             continue
-        if not any(marker and marker in _text(m.get("content")) for m in messages if m.get("role") == "user"):
+        if not ours:
+            if not cloud_call:
+                others.append(started)
             continue
+        mine.append(started)
         _, _, usage, timings = _reply(response)
+        cache_hits += int(timings.get("cache_n") or 0) > 0
         calls.append((messages, response))
         if started and finished:
             seconds += (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
@@ -138,7 +153,8 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
     trace["gate_failing"] = len(row.get("gate_failing") or [])
     trace.update(calls=len(calls), cloud_calls=cloud, cloud_cost_usd=round(cost, 6), call_seconds=round(seconds, 1),
                  prefill_s=round(prefill, 1), generate_s=round(generate, 1), max_prompt_tokens=max_prompt,
-                 length_stops=lengths, tools=[], files_edited=[], test_files_edited=[], tool_errors=0,
+                 length_stops=lengths, cache_hit_calls=cache_hits,
+                 other_calls=sum(1 for s in others if mine and min(mine) < s < max(mine)), tools=[], files_edited=[], test_files_edited=[], tool_errors=0,
                  test_runs=0, lint_runs=0, last_test=None, final_text=None)
     if not calls:
         return trace
@@ -212,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
                 round(row["wall_clock_s"]), trace["calls"], kinds.count("edit"), trace["test_runs"],
                 trace["lint_runs"], trace["last_test"], len(trace["test_files_edited"]), trace["tool_errors"],
                 trace["gate_failing"], trace["max_prompt_tokens"], trace["prefill_s"], trace["generate_s"],
-                trace["cloud_calls"], trace["length_stops"])))
+                trace["cloud_calls"], trace["length_stops"], trace["cache_hit_calls"], trace["other_calls"])))
     return 0
 
 
