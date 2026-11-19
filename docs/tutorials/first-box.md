@@ -10,7 +10,11 @@ One prerequisite does need an administrator, once. `hai-hands` depends on pygobj
 sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
 ```
 
-(Fedora: `cairo-devel gobject-introspection-devel pkgconf-pkg-config python3-devel`. Arch: `cairo gobject-introspection pkgconf`.) The installer checks for these in step 1 and stops there with this command if they are missing. Beyond them you do not need `sudo`: nothing else is installed outside your home directory.
+(Fedora: `cairo-devel gobject-introspection-devel pkgconf-pkg-config python3-devel`. Arch: `cairo gobject-introspection pkgconf`.) The installer checks for these in step 1 and stops there with this command if they are missing. Beyond them you do not need `sudo`: nothing else is installed outside your home directory. The installer also needs Rust (it builds the engine's memory extension) and stops in step 1 without it; rustup installs it in your home directory:
+
+```sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . "$HOME/.cargo/env"
+```
 
 ## 1. Get the composition root
 
@@ -105,14 +109,16 @@ machine/install/model-backend.sh --dry-run
 ```
 
 ```
-== 1/2  llama-server (b10853, prebuilt Vulkan build — GPU where there is one)
+== 1/3  llama-server (b10853, prebuilt Vulkan build — GPU where there is one)
    would download llama-b10853-bin-ubuntu-vulkan-x64.tar.gz  (32.7 MB)
-== 2/2  model (NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf)
+== 2/3  chat model (NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf)
    would download …NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf  (2988.0 MB)
+== 3/3  embedding model (nomic-embed-text-v1.5.Q8_0.gguf)
+   would download …nomic-embed-text-v1.5.Q8_0.gguf  (139.4 MB)
 hai-model-backend: dry run complete — nothing was downloaded
 ```
 
-Then spend it — about 3 GB, a llama.cpp server binary and the default model:
+Then spend it — about 3 GB, a llama.cpp server binary, the default chat model and the small embedding model the memory search uses:
 
 ```sh
 machine/install/model-backend.sh
@@ -125,6 +131,8 @@ Skip this step and everything still comes up green with nothing behind the proxy
 ```sh
 systemctl --user enable --now hai.target
 ```
+
+The installer's closing lines suggest `haictl up` instead: it runs this same command, also enables the sync timer, and then waits until each service answers.
 
 Nothing prints. That one target pulls up the whole composition: the model server, the context proxy, the engine, the surface gateway, the ingest door, the cockpit page, three sense adapters, and the background timer.
 

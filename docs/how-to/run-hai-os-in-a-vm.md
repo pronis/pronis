@@ -2,7 +2,7 @@
 
 This guide runs the whole composition inside a Linux virtual machine with no desktop, and uses the cockpit from a browser on the host machine. Any host that runs a Linux VM works: KVM or GNOME Boxes on Linux, UTM or Parallels on a Mac, Hyper-V or VirtualBox on Windows. On Windows, [WSL2](../windows.md#on-windows-use-wsl2) is the lighter variant of the same idea and needs no SSH tunnel; set it up from that page, then steps 5 to 8 below apply to it as written.
 
-The route was first walked by a collaborator between 29 October and 18 November 2026, in an Ubuntu 24.04 guest on a Fedora host. The problems they hit are folded in below; the ones fixed since are named as fixed. A Mac is a host like the others; [On a Mac](#on-a-mac) says what differs.
+The route was first walked by a collaborator between 29 October and 18 November 2026, in an Ubuntu 24.04 guest on a Fedora host, then from a fresh cloud image on 19 November 2026, following this page literally, in a QEMU guest on a Linux laptop that runs HAI OS itself. The problems both runs hit are folded in below; the ones the installer now handles are named as handled. A Mac is a host like the others; [On a Mac](#on-a-mac) says what differs.
 
 ## On a Mac
 
@@ -32,13 +32,16 @@ A VM rarely gets the host's GPU, so the local model runs on the CPU and answers 
 
 ## 1. Create the guest
 
-Ubuntu Server 24.04 or later. As a suggestion rather than a measured floor: 4 virtual CPUs, 16 GB of memory (the default 4B model takes about 3 GB on disk and more in memory, beside the services) and 60 GB of disk. Give it a network the host can reach over SSH.
+Ubuntu Server 24.04 or later, with 4 virtual CPUs, 60 GB of disk and as much memory as the host can spare. The 19 November run had 4 GB of memory plus a 4 GB swap file: everything worked, but the model's first answer took three minutes while it swapped, and later ones about a minute and a half. 8 GB or more is the comfortable size. The install fills about 17 GB of the disk (the voice sidecar alone pulls several GB of CUDA libraries, even without a GPU) and took 13 minutes there, plus 9 for the 3 GB model at 6 MB/s.
 
-Install the system packages once. The first line is what the installer stops on; the second covers what a minimal server image lacks and the friend's run tripped over (`unzip` for the ActivityWatch companion, Node for the gates and the engine's web UI, `tmux` for the cockpit's terminals):
+Give the guest a network the host can reach over SSH. libvirt, GNOME Boxes and Hyper-V do by default. VirtualBox's default NAT does not: add a port forward (Settings, Network, Advanced, Port Forwarding: host port 2222 to guest port 22) and use `ssh -p 2222 you@127.0.0.1` wherever this page says `ssh you@the-guest`. QEMU's user network does the same with `hostfwd=tcp:127.0.0.1:2222-:22`.
+
+Install the system packages once. The first line is what the installer stops on; the second covers what a minimal server image lacks (`unzip` for the ActivityWatch companion, Node for the gates and the engine's web UI, `tmux` for the cockpit's terminals). The third installs Rust, which the installer needs to build the engine's memory extension; it needs no administrator, and the installer stops in step 1 without it:
 
 ```sh
 sudo apt install git python3 python3-dev pkg-config libcairo2-dev libgirepository1.0-dev
 sudo apt install curl unzip nodejs npm tmux ffmpeg
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . "$HOME/.cargo/env"
 ```
 
 Then two settings a desktop box usually already has:
@@ -55,15 +58,17 @@ Linger keeps your services running while nobody is logged in and starts them at 
 
 Follow [Your first HAI OS box](../tutorials/first-box.md) from an SSH session in the guest, steps 1 to 6. The clone can live anywhere: the installer links `~/.local/share/hai/root` to it, and every unit and the cockpit's launchers go through that link.
 
-## 3. Stop the avatar window
+## 3. The avatar window stays off
 
-The avatar window (`hai-window.service`) needs a graphical session. On a guest without one it fails, restarts two seconds later, and keeps doing so: the friend's guest counted over 1,700 restarts. Mask it, so `hai.target` no longer pulls it up:
+The avatar window (`hai-window.service`) needs a graphical session. On a guest without one it fails, restarts two seconds later, and keeps doing so: the friend's guest counted over 1,700 restarts. The installer now masks it on a box with no desktop session installed, and says so ("no desktop session on this box"). On a guest installed before that change, mask it yourself; `--force` is needed because the installer has already linked the unit:
 
 ```sh
-systemctl --user mask --now hai-window.service
+systemctl --user mask --force --now hai-window.service
 ```
 
 Nothing else depends on it. `haictl status` keeps a `window` row, which then reads inactive. Undo with `systemctl --user unmask hai-window.service` if the guest later gets a desktop.
+
+The engine also needs the `anneal-memory` companion, and `hai-gateway.service` crash-loops without it. The installer now installs it when it is missing, whatever the setup card says.
 
 ## 4. Reach the cockpit from the host
 
@@ -81,9 +86,22 @@ Leave that running, and open the cockpit on the host with the token read from th
 xdg-open "http://127.0.0.1:18704/?token=$(ssh you@the-guest cat .config/hai/tokens/cockpit)"
 ```
 
-The page keeps the token after the first load and strips it from the address bar, so later visits need only `http://127.0.0.1:18704/`.
+The page keeps the token after the first load and strips it from the address bar, so later visits need only `http://127.0.0.1:18704/`. The installer prints these two commands at its end when you run it over SSH.
 
-When the page stops updating while the guest's services are fine, the tunnel dropped: `ssh` exited, or the host slept. Start it again and reload. `autossh` (`autossh -M 0` with the same arguments) restarts it by itself. A check from the host that tells the two apart: `curl -sI http://127.0.0.1:18704/` answers `200` while the tunnel is up, and `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18700/` answers `426` (the WebSocket port refusing plain HTTP, as it should).
+### When the host runs HAI OS too
+
+A host with its own HAI OS already uses ports 18704 and 18700, and the tunnel above stops with `bind [127.0.0.1]:18704: Address already in use`. Forward the guest's ports to two free ones instead, and tell the page where the guest's live connection is with `gw=`; without it, the page connects to the host's own `127.0.0.1:18700` and shows the host's system, not the guest's:
+
+```sh
+ssh -N -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
+  -L 28704:127.0.0.1:18704 -L 28700:127.0.0.1:18700 \
+  you@the-guest
+xdg-open "http://127.0.0.1:28704/?gw=ws://127.0.0.1:28700&token=$(ssh you@the-guest cat .config/hai/tokens/cockpit)"
+```
+
+The 19 November run used exactly this and chatted with the guest's model from the host's browser. The page reads `gw=` from its address on every load and does not store it; it strips only the token, so a bookmark of the address it shows keeps `gw=`. The token is kept per address, so the guest's page and the host's own never share one.
+
+When the page stops updating while the guest's services are fine, the tunnel dropped: `ssh` exited, or the host slept. Start it again and reload. `autossh` (`autossh -M 0` with the same arguments) restarts it by itself. A check from the host that tells the two apart: `curl -sI http://127.0.0.1:18704/` answers `200` while the tunnel is up (use your local port if you moved it), and `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18700/` answers `426` (the WebSocket port refusing plain HTTP, as it should).
 
 A launcher that opens a page from inside the guest (the OpenJarvis web UI entry, for instance) has no browser to open in. Forward its port too (`8000` for the engine) and open the address on the host.
 
@@ -102,6 +120,8 @@ systemctl --user restart hai-surface.service
 `machine/boot/haictl.py status` says which units are up; `machine/doctor/hai-doctor` asks each part and prints its answer. Read them as what they are: a green board means each service answers its probe, not that every feature works end to end. Some rows say how shallow they are (`agent launchers` notes "up only means each program starts"), optional companions do not turn the board red, and `hai-install: done` does not mean every companion installed. Try the features you care about once (a chat, a Talk tab, a coding run) before trusting them.
 
 The local model loads on its first request, so the first doctor run after a boot can time out on the model row. Run it again once a chat has answered.
+
+On a guest with no desktop, the board is not all green even when everything you can use works. The 19 November run ended at `19 parts: 17 up, 1 impaired, 1 absent`, and these rows are expected there: `window` inactive (masked in step 3); `agent launchers` impaired until Claude Code and omp are installed; the vault absent until step 5; `activitywatch sync` inactive, since ActivityWatch has no desktop to watch. The installer's warnings about xvfb, xdotool, openbox, pasta, Docker and Tailscale are optional parts: the window checks, the coding lane's sandbox, web search and sharing, in that order.
 
 ## 7. Use a friend's model or a cloud tier
 
