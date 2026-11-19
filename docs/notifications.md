@@ -14,6 +14,10 @@ The code lives in `hai-surface`: `src/hai_surface/dbus_daemon.py` receives the n
 | **The orange line** under the dock in the cockpit | the most important notification of the last twelve hours that you have not seen, quiet ones left out | until you have seen it (its Activity line turns dim), a more important one arrives, or twelve hours pass; then the next one down takes its place. The small orange × left of the music's track name marks the notification on the line read, as clicking its Activity line would; it stays in the same place, so clicking it again reads the next one, and it shows only while the line holds a notification |
 | **The orange line** under the small orb | the most important notification you have not seen yet, quiet ones left out | until you open the cockpit, or click it |
 
+## Answers from the box
+
+Each answer the box finishes writing in Talk, whether you typed the question into the orb, the cockpit or said it aloud, arrives as a notification from **HAI OS**: the title is your question and the text is the answer. It behaves like any other notification: a popup card beside the orb, a line in Activity, and the orange line under the small orb until you have seen it. Clicking the card or double-clicking its line opens the talk it was written in. The card shows the first two lines of the answer; the whole answer is in Talk. An answer that lands while the cockpit is on screen counts as seen at once, and the popup card does not show then. The orb no longer prints the answer under itself as it is written. An answer to an @jarvis message in a chat room never puts its text in the notification, only "Answered in Talk", since the card can show on a screen others see. A stopped answer, or a turn that wrote no text, sends nothing.
+
 ## Which one stays on the orange line
 
 The line keeps the most important notification rather than the newest, so a message from a person is still there after a dozen automatic ones arrived on top of it. Importance is a simple rule, with no model involved:
