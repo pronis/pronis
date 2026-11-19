@@ -227,7 +227,7 @@ model = "ctx-any-local"
 # the newest unread messages of each inbox it rates (30 when unset); a few hundred, then Run now, rates a backlog
 # once. `model` (`HAI_JOB_MODEL`) is `ctx-any-local`: the inference box's model first.
 [jobs.morning-brief]
-description = "Rates the unread mail for the Morning page's Important list with the model, against your note What mail matters, and writes the morning text before you open the page."
+description = "Rates the unread mail for the Morning page's Important list with the model, against your note What mail matters, and writes the morning text before you open the page, ranking your tasks by WHY.md."
 enabled = true
 repo = "~/.local/share/hai/root/hai-surface"
 entrypoint = "scripts/morning_brief.py"
