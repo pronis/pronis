@@ -14,7 +14,7 @@
 | `machine/system/`, `machine/doctor/` | the system map, the all-gates run, `hai-doctor` |
 | `background/` | the dream tick, the observer, the trust dial, the coding lane |
 | `memory/` | the instruction-grade memory policy |
-| `docs/` | documentation for people: tutorials, how-tos, `ARCHITECTURE.md`, `coding-lane.md` |
+| `docs/` | documentation for people and agents: six subject hubs (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`) each linking its pages, tutorials, how-tos, `ARCHITECTURE.md` |
 | `.hai-shared/` | state carried between boxes, one writer per file (its hostname) |
 | `hai-memoryfield/` | learned pages and the `hai-kit` plugin marketplace, its own repo on Forgejo |
 | `hai-surface/` | everything the owner sees and touches: the AG-UI gateway, the cockpit page and its panels (Messages included), the avatar, the native window |
@@ -38,7 +38,7 @@ New code or config lands in the repo whose row above names its domain; no row fi
 | a choice weighed, with what it rejected | `DECISIONS.md` (`B.n` open, `D.n` decided) |
 | a fact true on any box: a measured number, a seam unlike its docs, an incident's cause | a memoryfield page, through `memory_write`; it reaches other people's boxes ([memory](docs/memory.md#what-belongs-on-a-page)) |
 | a fact about one box or the owner (names, paths, people, his hardware and schedule) | private memory: the agent's own (Claude memory) or the owner's vault, never a page |
-| how a part of the system works today | that part's docs, in the same change; a page keeps only the measurement that taught it |
+| how a part of the system works today | that part's docs, linked from its subject's hub, in the same change; a page keeps only the measurement that taught it |
 | a step a person runs | `docs/` how-to or runbook, in the same change |
 | a task finished | one line in that repo's `PROGRESS.md` |
 | what the box itself values | `SOUL.md` / `USER.md`, edited from the cockpit |

@@ -7,6 +7,7 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 ## Before any task
 
 - `WHERE.md` says what each directory owns and where each kind of knowledge goes; `SYSTEM.md` names the processes, ports and contracts; `RULES.md` the fixed values and hard stops.
+- How a part works today starts at its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), which links the page that answers it; load only that page.
 - Search the memoryfield (`hai-memory` MCP) before asking where something lives or building it: it holds a page per skill, repo, tool and script, and the facts agents learned here.
 - In a repo carrying `.codegraph/` (hai-os, hai-surface, hai-context), `codegraph_explore` before Read or grep.
 - `DECISIONS.md` runs to thousands of lines: grep it for the D-number or the keyword, never read it whole, and read the entry before proposing a shape it already weighed.
