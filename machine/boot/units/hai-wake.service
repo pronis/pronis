@@ -14,6 +14,7 @@ WorkingDirectory=%h/.local/share/hai/root/hai-voice
 # Off in the cockpit's "hey jarvis" choice, it holds no microphone. It never
 # records from a Bluetooth headset (D.145); `HAI_WAKE_ARGS=--source <node.name>`
 # in wake.env names another microphone.
+Environment=HAI_WAKE_ARGS=
 EnvironmentFile=-%h/.config/hai/wake.env
 ExecStart=%h/.local/share/hai/root/hai-voice/.venv-live/bin/python -m hai_voice --wake-service $HAI_WAKE_ARGS
 Restart=on-failure
