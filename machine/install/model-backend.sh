@@ -63,15 +63,22 @@ EMBED_UNIT="$ROOT/machine/boot/units/hai-llama-embed.service"
 # HAI_LLAMA_ASSET takes the plain `llama-$BUILD-bin-ubuntu-x64.tar.gz` for a box
 # where the 33 MB matters more than the GPU; HAI_LLAMA_BUILD moves builds.
 BUILD="${HAI_LLAMA_BUILD:-b10853}"
-ASSET="${HAI_LLAMA_ASSET:-llama-$BUILD-bin-ubuntu-vulkan-x64.tar.gz}"
+# An arm64 guest (Linux in a VM on an Apple-silicon Mac) cannot run the x64 asset.
+# The plain arm64 build is the CPU one, and a VM has no GPU to offload to anyway.
+case "$(uname -m)" in
+  aarch64|arm64) DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-arm64.tar.gz" ;;
+  *) DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-vulkan-x64.tar.gz" ;;
+esac
+ASSET="${HAI_LLAMA_ASSET:-$DEFAULT_ASSET}"
 ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
-# sha256 of the two b10853 assets, measured 2026-10-22. Any other build or asset
+# sha256 of the three b10853 assets, measured 2026-10-22. Any other build or asset
 # has no known hash here and needs HAI_LLAMA_SHA256.
 LLAMA_SHA256="${HAI_LLAMA_SHA256:-}"
 if [ -z "$LLAMA_SHA256" ]; then
   case "$BUILD/$ASSET" in
     b10853/llama-b10853-bin-ubuntu-vulkan-x64.tar.gz) LLAMA_SHA256=f3a66c8e676f4aa2f5a7c9383590f6937ba00df3948b7496f7a64bf1ae9f70a6 ;;
     b10853/llama-b10853-bin-ubuntu-x64.tar.gz) LLAMA_SHA256=e995f96f3b82732e831ffbb540161cc2e45e0a7ee33db9340925563b37ecb3b6 ;;
+    b10853/llama-b10853-bin-ubuntu-arm64.tar.gz) LLAMA_SHA256=130ca602ab4a12a31f9594e3ecc5637199ddaeb279f11c89908d1a40ad7014ba ;;
   esac
 fi
 # The GGUF defaults are pinned to a commit, not `main`, so the bytes the hash

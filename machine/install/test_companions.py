@@ -141,3 +141,16 @@ def test_probe_that_cannot_run_is_not_outdated(home):
     (home / "activitywatch/aw-server-rust/aw-sync").chmod(0o644)  # exists, cannot execute
     row = next(r for r in companions.TABLE if r["id"] == "activitywatch")
     assert companions.installed(row) and companions.outdated(row) is False
+
+
+def test_x86_assets_are_not_planned_on_an_arm_box(home, monkeypatch):
+    """An aarch64 box (a Linux VM on an Apple-silicon Mac) would otherwise unpack an x86_64 binary that cannot run."""
+    companions.choose("syncthing,anneal")
+    monkeypatch.setattr(companions, "machine", lambda: "aarch64")
+    plan = companions.plan()
+    assert not any(l.startswith("asset\tsyncthing") for l in plan)
+    assert "cmd\tsyncthing\t# no pinned aarch64 build: install Syncthing by hand" in plan
+    # An asset with no arch tag (a pure-Python wheel) still installs.
+    assert any(l.startswith("asset\tanneal") for l in plan)
+    monkeypatch.setattr(companions, "machine", lambda: "x86_64")
+    assert any(l.startswith("asset\tsyncthing") for l in companions.plan())

@@ -243,3 +243,14 @@ def test_an_override_url_without_a_hash_installs_with_a_warning(box: dict) -> No
     assert result.returncode == 0, result.stdout + result.stderr
     assert "WARNING" in result.stdout and "unverified" in result.stdout
     assert (box["home"] / "models" / "test.gguf").stat().st_size == MODEL_BYTES
+
+
+def test_an_arm64_box_gets_the_arm64_asset_with_its_pinned_hash(box: dict) -> None:
+    """A Linux VM on an Apple-silicon Mac is aarch64; the x64 asset would extract
+    and then fail to exec, leaving no model."""
+    stub(box["tmp"] / "bin", "uname", 'echo aarch64')
+    box["env"].pop("HAI_LLAMA_SHA256")
+    result = run(box, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert "bin-ubuntu-arm64.tar.gz" in result.stdout, result.stdout
+    assert "x64" not in result.stdout

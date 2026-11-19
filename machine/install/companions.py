@@ -35,7 +35,8 @@ from pathlib import Path
 
 GITHUB = "https://github.com"
 
-# Asset fields: url, sha256, dest (relative to $HOME; a directory for zip/tar, the
+# Asset fields: arch (optional: the `uname -m` it was built for; `plan` skips it on any other),
+# url, sha256, dest (relative to $HOME; a directory for zip/tar, the
 # file for "file"), unpack ("zip" | "tar" | "file"), members (tar paths to keep,
 # with `strip` leading components dropped).
 # detect: "/abs/path", "which:cmd" or a path relative to $HOME; any hit = installed.
@@ -55,6 +56,7 @@ TABLE: list[dict] = [
         "release": [
             {
                 "url": f"{GITHUB}/ActivityWatch/activitywatch/releases/download/v0.14.1/activitywatch-v0.14.1-linux-x86_64.zip",
+                "arch": "x86_64",
                 "sha256": "211514a8912c0a399a8c7048101b699e0a2fedb5e81b5ed224304d5c8e091f2a",
                 "dest": ".",
                 "unpack": "zip",
@@ -62,6 +64,7 @@ TABLE: list[dict] = [
             {
                 # The stock watchers only see X11 windows; awatcher also sees Wayland.
                 "url": f"{GITHUB}/2e3s/awatcher/releases/download/v0.4.0/aw-awatcher.zip",
+                "arch": "x86_64",
                 "sha256": "8cdbb99916800bc509afc28785d85d5a1f74fdcea0d378d8019e2244df507eca",
                 "dest": "activitywatch/aw-awatcher",
                 "unpack": "zip",
@@ -77,6 +80,7 @@ TABLE: list[dict] = [
         "release": [
             {
                 "url": f"{GITHUB}/syncthing/syncthing/releases/download/v2.1.7/syncthing-linux-amd64-v2.1.7.tar.gz",
+                "arch": "x86_64",
                 "sha256": "2edc416e7ed136b7c858ed5f3f02a3b8316589605e54c380228ceea7acbf0142",
                 "dest": ".local/bin",
                 "unpack": "tar",
@@ -94,6 +98,7 @@ TABLE: list[dict] = [
         "release": [
             {
                 "url": f"{GITHUB}/obsidianmd/obsidian-releases/releases/download/v1.14.4/Obsidian-1.14.4.AppImage",
+                "arch": "x86_64",
                 "sha256": "6362ddbeeeebb7bbccb48fae009572cf2284ef92f5c919c1332aba48de6ffeaa",
                 "dest": ".local/bin/Obsidian.AppImage",
                 "unpack": "file",
@@ -112,6 +117,7 @@ TABLE: list[dict] = [
             {
                 # A single static binary with bun inside; no runtime to install.
                 "url": f"{GITHUB}/can1357/oh-my-pi/releases/download/v18.18.1/omp-linux-x64",
+                "arch": "x86_64",
                 "sha256": "2a75e16550676783b3bc8be0e06513478dd5881efc647954642ab30db8f9be06",
                 "dest": ".local/bin/omp",
                 "unpack": "file",
@@ -131,6 +137,7 @@ TABLE: list[dict] = [
                 # moves it under its own updater. Checksum from that version's manifest.json.
                 "url": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819"
                 "/claude-code-releases/2.1.311/linux-x64/claude",
+                "arch": "x86_64",
                 "sha256": "86dc1fcc69498159eaf15f446613e847010f9036bfbbdffd4c49350be8489ada",
                 "dest": ".local/bin/claude",
                 "unpack": "file",
@@ -394,6 +401,10 @@ def choose(value: str) -> list[str]:
     return ids
 
 
+def machine() -> str:
+    return os.uname().machine
+
+
 def plan(update: bool = False) -> list[str]:
     """Tab lines for companions.sh, one app after another, ticked apps only; with
     `update`, also every installed app older than its pin, planned as not installed.
@@ -410,7 +421,11 @@ def plan(update: bool = False) -> list[str]:
             continue
         have = installed(r) and not old
         out.append("\t".join(["app", r["id"], r["label"], "1" if have else "0", r["version"]]))
-        for a in r.get("release", []):
+        built = [a for a in r.get("release", []) if a.get("arch", machine()) == machine()]
+        if r.get("release") and not built:
+            # An x86_64 binary on an aarch64 box (a Linux VM on an Apple-silicon Mac) extracts and then fails to run.
+            out.append("\t".join(["cmd", r["id"], f"# no pinned {machine()} build: install {r['label']} by hand"]))
+        for a in built:
             url = mirror.rstrip("/") + a["url"][len(GITHUB):] if mirror and a["url"].startswith(GITHUB) else a["url"]
             out.append("\t".join(["asset", r["id"], url, a["sha256"], a["dest"], a["unpack"],
                                   str(a.get("strip", 0)), " ".join(a.get("members", [])) or "-"]))
