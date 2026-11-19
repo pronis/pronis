@@ -148,9 +148,10 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
         assert "would: git clone --origin forgejo --branch " in out
         assert f"{box['repos']}/{name}\n" in out or f"{box['repos']}/{name} " in out
         assert f"would: cd {box['repos']}/{name} && " in out
-    assert out.count("uv sync --locked ") == len(REPO_NAMES)
-    # Only the engine keeps what uv.lock does not name: its Rust extension.
-    assert out.count("uv sync --locked --inexact --python 3.12") == 1
+    # One sync per repo, plus hai-voice's second environment (.venv-live, D.145).
+    assert out.count("uv sync --locked ") == len(REPO_NAMES) + 1
+    # The engine keeps what uv.lock does not name (its Rust extension), and so does .venv-live.
+    assert out.count("uv sync --locked --inexact --python 3.12") == 2
     assert "would: umask 077 && python3 -c" in out
     tokens = box["home"] / ".config" / "hai" / "tokens"
     for principal in PRINCIPALS:
@@ -286,7 +287,7 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # crash-loops, while every other command in the repo works fine — so the
     # gap only shows on a box nobody ever ran the extra on by hand.
     syncs = [c for c in calls if c.startswith("uv sync")]
-    assert len(syncs) == len(REPO_NAMES)
+    assert len(syncs) == len(REPO_NAMES) + 1  # + hai-voice's .venv-live
     assert syncs[0] == ("uv sync --locked --inexact --python 3.12 --extra server --extra dev"
                         " --extra documents --extra browser")
     assert "systemctl --user daemon-reload" in calls
