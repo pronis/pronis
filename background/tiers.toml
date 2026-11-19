@@ -158,6 +158,20 @@ edit = "replace"
 max_time_s = 3600
 bench_only = true
 
+# The tiiny tier with a 16384-token reply cap instead of omp's own 4096: one of run I's early
+# stops ended on that cap before lint ran (run N, docs/plans/2026-11-16-local-coding-night.md).
+[tiers.tiiny-reply16k]
+runner = "omp"
+model = "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
+window = 131072
+use_for = "the tiiny tier with a 16384-token reply cap"
+edit = "replace"
+max_time_s = 1800
+bench_only = true
+
+[tiers.tiiny-reply16k.omp_model]
+maxTokens = 16384
+
 # Whichever model a friend lends right now through his sharing door (hai-context resolves
 # `any-shared` to the first remote in remotes.json with a model). Bench-only: never offered to
 # a planner or a picker, so the owner's code reaches a friend's computer only in a bench plan
