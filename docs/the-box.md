@@ -8,5 +8,5 @@ The box is the computer HAI OS runs on: the window and cockpit you see, the serv
 - [Find out what is broken](how-to/find-out-what-is-broken.md): step by step, the status, the doctor and the failures worth knowing.
 - [Back up and restore](how-to/back-up-and-restore.md): step by step, what to save, how to prove it restores, and how to delete it.
 - [Share it over Tailscale](how-to/share-hai-os-over-tailscale.md): step by step, the repositories on a private git server another box can pull from.
-- [Run HAI OS in a virtual machine](how-to/run-hai-os-in-a-vm.md): step by step, the whole system inside a Linux virtual machine, used from a browser on the host.
+- [Run HAI OS in a virtual machine](how-to/run-hai-os-in-a-vm.md): step by step, the whole system inside a Linux virtual machine, used from a browser on the host, on a Mac too.
 - [HAI OS and Windows](windows.md): what runs on Windows, and running the full system inside WSL2.

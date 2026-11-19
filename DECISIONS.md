@@ -2469,3 +2469,17 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** No echo cancellation: the box's own voice through the speakers could wake it, unmeasured. A microphone plugged in later is picked at the next setting change or restart. A false wake ends after the quiet seconds with nobody speaking, but a continuous voice (a TV) records until the gateway's 4 MB cap.
 
 **Who:** the owner, 2026-11-19: "the wake word needs to work even when I'm not in the cockpit ... make it so the wake word always records from the mic ... can't we just make it so this specific thing never turns on autoswitch for any device whatsoever?"; chose the hai-voice service, one voice turn answered by the avatar, the first non-Bluetooth microphone with other devices possible later.
+
+## D.146 — No native macOS port; a Mac runs HAI OS in a Linux VM, and the installer picks the VM's architecture
+
+**Date:** 2026-11-19 · **Files:** `docs/how-to/run-hai-os-in-a-vm.md` ("On a Mac"), `machine/install/model-backend.sh`, `machine/install/companions.py`, `COLLABORATING.md`
+
+**What.** The full system stays Linux-only, as D.137 decided for Windows. A Mac user runs the headless Linux guest of the VM guide. On an Apple-silicon Mac that guest is aarch64, so the model installer takes upstream's `ubuntu-arm64` llama-server build (its sha256 pinned from the release's own digest) and `companions.py` plans no x86_64-only asset on an aarch64 box: it prints a "no pinned aarch64 build" note instead of unpacking a binary that cannot run.
+
+**Why.** A native port was sized at one to two months by extrapolating D.137's inventory (systemd, the bwrap coding-lane sandbox, hai-hands, D-Bus notifications and the GTK cockpit window have no macOS equivalent), with no Mac to verify on and no requester. Before this change the installer fetched x86_64 binaries on any box, so the VM route would have ended with a local model that could not start.
+
+**Rejected.** A native port (D.137's reasons). Pinning arm64 builds of Syncthing, omp and Claude Code now: each needs its own checked hash, and all four are optional companions. Serving the guest from a llama-server on the Mac's Metal GPU: plausible through a box entry, never tried.
+
+**Known limits.** Not walked on a real Mac: the arm64 asset is covered by a stubbed dry run, not an install. The guest has no GPU, so the local model runs on the CPU.
+
+**Who:** the owner, 2026-11-19: "let's just point mac ppl to the linux vm on the mac and to run hai os in a vm handling their specific mac case right".

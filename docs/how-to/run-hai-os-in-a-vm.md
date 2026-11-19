@@ -2,7 +2,27 @@
 
 This guide runs the whole composition inside a Linux virtual machine with no desktop, and uses the cockpit from a browser on the host machine. Any host that runs a Linux VM works: KVM or GNOME Boxes on Linux, UTM or Parallels on a Mac, Hyper-V or VirtualBox on Windows. On Windows, [WSL2](../windows.md#on-windows-use-wsl2) is the lighter variant of the same idea and needs no SSH tunnel; set it up from that page, then steps 5 to 8 below apply to it as written.
 
-The route was first walked by a collaborator between 29 October and 18 November 2026, in an Ubuntu 24.04 guest on a Fedora host. The problems they hit are folded in below; the ones fixed since are named as fixed.
+The route was first walked by a collaborator between 29 October and 18 November 2026, in an Ubuntu 24.04 guest on a Fedora host. The problems they hit are folded in below; the ones fixed since are named as fixed. A Mac is a host like the others; [On a Mac](#on-a-mac) says what differs.
+
+## On a Mac
+
+HAI OS has no native macOS version (D.146); a Mac runs the Linux guest below and uses the cockpit in its own browser. Read this section first, then follow steps 1 to 8 with the changes it names.
+
+- **Pick the guest's architecture by the Mac's chip.** An Apple-silicon Mac (M1 and later) runs an arm64 guest: download the arm64 Ubuntu Server 24.04 image, and in UTM choose **Virtualize**, never **Emulate**, which runs an x86 guest in software and is far too slow for a model. An Intel Mac runs the x86_64 image as any other host does. UTM, Parallels and Lima all work; UTM is free.
+- **The installer handles arm64.** On an aarch64 guest the model step downloads llama.cpp's arm64 build (CPU only) instead of the x86_64 one. The optional companions Syncthing, ActivityWatch, omp and Claude Code are pinned only for x86_64, so there the installer prints "no pinned aarch64 build" and leaves them out: install them by hand if you want them. The chat bridges ship both architectures.
+- **The guest has no GPU.** A Linux guest on a Mac cannot use the Mac's GPU, so the local model runs on the CPU and answers slowly; step 7 (a friend's model or a cloud tier) is the way round it. Serving the guest from a llama-server running on the Mac's own GPU has never been tried here.
+- **Size the guest against the Mac.** Give it at most half the Mac's memory: 16 GB for the guest is a lot on a 16 GB Mac. A smaller guest needs a smaller model.
+- **Keep the checkout on the guest's own disk**, not in a folder shared from macOS: the installer's token files rely on Linux permissions, as with `/mnt/c/` under WSL2.
+- **Open the cockpit with `open`** in step 4, where the Linux commands say `xdg-open`:
+
+  ```sh
+  open "http://127.0.0.1:18704/?token=$(ssh you@the-guest cat .config/hai/tokens/cockpit)"
+  ```
+
+- **A sleeping Mac pauses the guest.** Its services stop, the tunnel drops and nothing runs overnight. On mains power, `caffeinate -s` in a Terminal tab keeps the Mac awake while it runs; after a sleep, restart the tunnel and reload the page.
+- **What a Mac cannot reach:** the vault in step 5 lives in the guest. Seeing it in Obsidian on the Mac is not covered (the Syncthing companion is not installed on arm64).
+
+Nobody has yet run this on an Apple-silicon Mac. The arm64 model download is checked by a stubbed script test, and the rest of this section comes from how the tools work, not from a walk-through. Report the first install's differences here.
 
 ## What you get and what you lose
 
