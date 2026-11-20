@@ -65,6 +65,8 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | I | test shown, all 17, fixed sandbox | Qwen Code | 9/17 | 16.5 min |
 | J | symptom, all 11, fixed sandbox | `helped`, `long` against run G's `noted` | queued |  |
 | L | symptom, all 11, fixed sandbox | `told`, asked to reproduce the symptom in a failing test first | 4/11 | 16.6 min |
+| M | symptom, all 11, fixed sandbox | little-coder, not told its sandbox | 4/8 (3 void) | 14.5 min |
+| M | symptom, all 11, fixed sandbox | Villani Code, not told its sandbox | 1/8 (3 void) | 26.6 min |
 
 Runs A to E ran in a sandbox with a defect (next section); run E was stopped after its first task when the defect was found, and everything after it reruns on new plan names in the fixed sandbox, so no comparison mixes the two.
 
@@ -101,6 +103,17 @@ What run L shows, on run G's 11 symptom tasks with run G's `told` agent, now als
 - **The agent did what it was asked, and the clock took the rest.** It wrote or edited a test file in 8 of 11 cells (run G's `told` in 6). Three of the four lost tasks ended at the 30-minute limit while it was still running and debugging its own test (6 to 7 test runs each); one of them had changed the right files and left one golden test failing, the other two had changed the wrong files and left ruff findings. It ran the lint in 3 cells, against 8 for run G's `told`.
 - **The fourth loss was the run monitor.** On 014a041 the agent tried five ways to read an `ARCHITECTURE.md` the repository does not have, and the monitor stopped it after 49 seconds at its limit of five failed commands in a row. The file is named nowhere in the prompt, so that cell is the model's.
 - **No cell was void.** No other job's calls reached the model during any cell's calls except one (3 calls, cache kept), and every failed grade shows golden tests that ran and failed or a ruff finding.
+
+What run M shows, on run G's 11 symptom tasks with two other harnesses (little-coder and Villani Code), each given only the symptom, like run G's `noted` and unlike `told`:
+
+- **little-coder did a little better than omp, Villani Code a little worse, and neither difference is above the noise.** On the 8 tasks where both cells are clean, little-coder passed 4 against `noted`'s 2 (2 gained, none lost); Villani Code passed 1 (none gained, 1 lost). Both gaps are well inside run I's floor of 4.
+- **Neither ran the lint, in any cell.** Like `noted`, which ran it in none of its 11 cells, the bare harnesses were never told the lane's test command, so run G's main lever (telling the agent its sandbox) is missing from all three variants here.
+- **Villani Code ran out of time.** It reached the 30-minute limit in 4 of its 8 clean cells (little-coder in 1, `noted` in 2 of 10), three of them with its own last test run still failing, and its cells took 27 minutes on average against 14 to 17.
+- **The model worked about half of each cell's clock.** In every variant, the median cell spent 47 to 49% of its wall time in model calls (prompt reading plus generation); only short cells of 4 to 15 calls went above half. The cause is the box's pacing on this setup: after each call the model box rests at least 5 seconds and as long as the call took (`rest_ratio = 1.0` in this box's `boxes.json`; the code's default is no rest). A 30-minute limit is therefore about 15 minutes of model time, and an agent that needs more calls, as Villani Code does here, meets the limit first.
+- **7 of the 33 cells are void.** Six were crowded: other callers held the model box during the cell, either throwing away its conversation cache or keeping it waiting at the gate for a quarter of its clock or more (three during a guest's coding agent's use of the lent box, one during the cockpit's own calls, one during an engine job, and run G's `noted` on 56a46a2, from 11-17). The seventh was cut when hai-context restarted for a fix to its connection handling. The six harness cells run again later; until then, run M is read on 8 tasks a variant.
+- **This touches run G's headline.** `noted` on 56a46a2 was one of the six tasks `told` won over `noted`, and it is void; run G's `told` 4d7e228 (a fail) is void too. On the clean pairs, `told` beat `noted` on 5 of 5 flips (p = 0.06) until both cells run again with run J and run K's reruns.
+
+The same check, run over every earlier plan, also flags 10 of run I's 82 cells (three of them in omp's pair with its twin, which sets the noise floor) and 3 of run A's 8. Run A's are rerun with run A4; run I's wait until another job on the box has run.
 
 ## Noise
 
