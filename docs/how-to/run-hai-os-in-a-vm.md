@@ -32,7 +32,7 @@ A VM rarely gets the host's GPU, so the local model runs on the CPU and answers 
 
 ## 1. Create the guest
 
-Ubuntu Server 24.04 or later, with 4 virtual CPUs, 60 GB of disk and as much memory as the host can spare. The 19 November run had 4 GB of memory plus a 4 GB swap file: everything worked, but the model's first answer took three minutes while it swapped, and later ones about a minute and a half. 8 GB or more is the comfortable size. The install fills about 17 GB of the disk (the voice sidecar alone pulls several GB of CUDA libraries, even without a GPU) and took 13 minutes there, plus 9 for the 3 GB model at 6 MB/s.
+Ubuntu Server 24.04 or later, with 4 virtual CPUs, 60 GB of disk and as much memory as the host can spare. The 19 November run had 4 GB of memory plus a 4 GB swap file: everything worked, but the model's first answer took three minutes while it swapped, and later ones about a minute and a half. 8 GB or more is the comfortable size. The install filled about 17 GB of the disk there and took 13 minutes, plus 9 for the 3 GB model at 6 MB/s. About 6 GB of that was the voice engines with CUDA libraries the guest never used; voice is now an optional tick on the setup card (1.7 GB, CPU builds only), so an install without it should fill about 11 GB (estimated from that run, not measured again).
 
 Give the guest a network the host can reach over SSH. libvirt, GNOME Boxes and Hyper-V do by default. VirtualBox's default NAT does not: add a port forward (Settings, Network, Advanced, Port Forwarding: host port 2222 to guest port 22) and use `ssh -p 2222 you@127.0.0.1` wherever this page says `ssh you@the-guest`. QEMU's user network does the same with `hostfwd=tcp:127.0.0.1:2222-:22`.
 
@@ -121,9 +121,11 @@ systemctl --user restart hai-surface.service
 
 The local model loads on its first request, so the first doctor run after a boot can time out on the model row. Run it again once a chat has answered.
 
-On a guest with no desktop, the board is not all green even when everything you can use works. The 19 November run ended at `19 parts: 17 up, 1 impaired, 1 absent`, and these rows are expected there: `window` inactive (masked in step 3); `agent launchers` impaired until Claude Code and omp are installed; the vault absent until step 5; `activitywatch sync` inactive, since ActivityWatch has no desktop to watch. The installer's warnings about xvfb, xdotool, openbox, pasta, Docker and Tailscale are optional parts: the window checks, the coding lane's sandbox, web search and sharing, in that order.
+On a guest with no desktop, the board is not all green even when everything you can use works. The 19 November run ended at `19 parts: 17 up, 1 impaired, 1 absent`, and these rows are expected there: `window` inactive (masked in step 3); `agent launchers` until Claude Code and omp are installed (that run counted it `impaired`; it now reads `missing`, an amber note in the cockpit rather than a red chip, and no longer counts as a fault); the vault absent until step 5; `activitywatch sync` inactive, since ActivityWatch has no desktop to watch. The installer's warnings about xvfb, xdotool, openbox, pasta, Docker and Tailscale are optional parts: the window checks, the coding lane's sandbox, web search and sharing, in that order.
 
 ## 7. Use a friend's model or a cloud tier
+
+The local model in the tutorial's step 4 is optional: the gateway starts without one and reaches a model when a chat is sent, so a guest can skip the 3 GB download and use one of the routes below instead.
 
 A friend who shares their model over Tailscale does not show up by itself: discovery covers only your own tailnet's machines. Add theirs in the cockpit's **Sharing** panel (a short name and the address they give you), as [Sharing](../sharing.md) describes.
 

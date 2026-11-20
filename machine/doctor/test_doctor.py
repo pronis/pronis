@@ -577,10 +577,16 @@ def test_agent_launchers_row_names_the_program_a_tab_cannot_start(tmp_path, monk
     result = doctor.check(part)
     assert result["status"] == doctor.UP, result["output"]
     assert "claude 9.9 (claude)" in result["output"]
+    good.write_text("#!/bin/sh\necho 'bun: not found' >&2\nexit 127\n")
+    result = doctor.check(part)
+    assert result["status"] == doctor.IMPAIRED, result["output"]
+    assert "--version exit 127 bun: not found" in result["output"]
     good.unlink()
     result = doctor.check(part)
-    assert result["status"] == doctor.IMPAIRED
+    # Claude Code and omp are optional companions: never installed is a note, not a red line.
+    assert result["status"] == doctor.MISSING, result["output"]
     assert "not installed where the cockpit looks, so the claude tabs cannot open" in result["output"]
+    assert doctor.failures([{**result, "wired": True}]) == []
 
 
 def system_md_components() -> dict[str, str]:

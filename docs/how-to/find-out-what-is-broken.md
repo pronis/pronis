@@ -26,6 +26,7 @@ machine/doctor/hai-doctor --require context,senses
 | `up`       | answered the way its own supervision config expects          |
 | `impaired` | there, and answered wrongly — wedged, empty, mispermissioned |
 | `absent`   | nothing there at all: not started, not built, not minted     |
+| `missing`  | an optional program never installed here: a note, no fault   |
 
 The distinction that matters is the last two. `impaired` is a live process you can fix; `absent` is a missing one you must install or start. A `503` from a model server still loading its weights, a token file that exists but is world-readable, a unit `active` whose port never opened — all `impaired`, all invisible to a boolean health check.
 
@@ -35,7 +36,7 @@ A row marked `wired: false` in `last.json` is a part nothing in the composition 
 
 The **System** panel shows the doctor's last answer without a terminal. Its first line reads "N of M up, checked Xm ago", counting the parts that answered and the age of the doctor's last run. Below it is one row per part: the part's name and its status, `up`, `impaired` or `absent`, coloured to match. A part nothing in the composition calls yet has "(unwired)" after its status, for example `absent (unwired)`, which is its correct state. The part's raw probe output, the verbatim line described above, is not a column: hover the name or the status to read it.
 
-The impaired strip in the cockpit's header reads the same report: each part not `up` becomes a red chip with its status and the report's age, for example `voice impaired · 2d ago`, since the doctor runs only when someone starts it. An unwired part that is `absent` gets no chip.
+The impaired strip in the cockpit's header reads the same report: each part not `up` becomes a red chip with its status and the report's age, for example `voice impaired · 2d ago`, since the doctor runs only when someone starts it. An unwired part that is `absent` gets no chip. A `missing` part (today only `agent launchers`, when Claude Code or omp is not installed) is an amber chip under the label "missing" instead: the strip turns amber rather than red, and the title's dot too when nothing else is wrong.
 
 ## 3. Match the exact text
 

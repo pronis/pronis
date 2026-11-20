@@ -62,14 +62,14 @@ Environment=OPENJARVIS_TOKEN_DIR=%h/.config/hai/tokens
 # be authenticated to"). It was the gateway's until 2026-10-21, which let an
 # agent answer its own parked calls; empty until install.sh mints the file, and
 # then the gate blocks rather than borrowing the gateway's secret.
-ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$(cat %h/.config/hai/tokens/omp 2>/dev/null)"; exec %h/.local/share/hai/root/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp'
+ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$(cat %h/.config/hai/tokens/omp 2>/dev/null)"; exec %h/.local/share/hai/root/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp --allow-engine-down'
 # /livez, not /health: /health asks the engine, and the engine's first connection
 # starts the chat model (D.63), so the gate would load it at every login (D.66).
-# 195 s: jarvis waits up to 180 s for the pinned engine's cold load before it
-# binds :8000, and TimeoutStartSec bounds both. A cold load under a busy box took
-# over 60 s (2026-10-07, load average 12-15), and the old 60 s wait failed every
-# such start, leaving the retry to succeed.
-Environment=OPENJARVIS_ENGINE_WAIT_S=180
+# --allow-engine-down: a local model is optional (a friend's model, an own model box or a
+# cloud tier serve instead), and the engine's address answers only once one is there. Without
+# it jarvis waited for the engine, exited 1 and restart-looped in "activating" on a box with no
+# model, or one whose model-backend.sh had not finished (VM run, 2026-11-19). It binds :8000 at
+# once and each chat reaches the engine when it is sent, so a model that loads later just works.
 TimeoutStartSec=240
 ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:8000/livez 195 strict
 Restart=on-failure

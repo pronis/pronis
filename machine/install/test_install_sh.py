@@ -179,6 +179,27 @@ def test_a_box_without_a_gpu_skips_gpu_transcription_in_one_line(tmp_path: Path)
     assert result.stdout.count("GPU transcription is skipped") == 1
 
 
+def test_voice_engines_sync_only_when_ticked_or_already_there(tmp_path: Path) -> None:
+    """Voice is an optional companion (1.7 GB): a fresh box gets a note, not the download."""
+    path = _with_nvidia_smi(tmp_path, "echo 'No devices were found'")
+    fresh = _dry_run(tmp_path, path)
+    assert fresh.returncode == 0, fresh.stderr
+    assert ".venv-live" not in fresh.stdout
+    assert fresh.stdout.count("voice not installed (optional, 1.7 GB)") == 1
+
+    home = tmp_path / "ticked"
+    (home / ".config/hai").mkdir(parents=True)
+    (home / ".config/hai/companions").write_text("obsidian voice\n")
+    env = dict(os.environ, PATH=path, HOME=str(home), HAI_REPOS=str(tmp_path / "repos"))
+    for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
+        env.pop(key, None)
+    ticked = subprocess.run(["sh", str(INSTALL), "--dry-run"], env=env, capture_output=True, text=True, timeout=60)
+    assert ticked.returncode == 0, ticked.stderr
+    live = [l for l in ticked.stdout.splitlines() if "UV_PROJECT_ENVIRONMENT=.venv-live" in l]
+    assert len(live) == 1 and "--group live --group stt" in live[0], live
+    assert "voice not installed" not in ticked.stdout
+
+
 def _dry_run_with(tmp_path: Path, sessions: Path) -> subprocess.CompletedProcess:
     """A dry run with a fake cargo and `sessions` as the box's desktop-session directory."""
     bin_dir = tmp_path / "bin"

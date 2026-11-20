@@ -158,6 +158,17 @@ Type=Application
 EOF
 }
 
+post_voice() {
+  # hai-voice's own environment, as install.sh's step 3 and git_sync's ENVIRONMENTS keep it;
+  # 3.12 is install.sh's PYTHON_PIN (HAI_PYTHON here names an interpreter, not a version).
+  local dir="${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}/hai-voice"
+  command -v uv >/dev/null || { bad "voice: uv is not on the PATH (install.sh needs it too)"; return 1; }
+  [ -f "$dir/pyproject.toml" ] || { bad "voice: no hai-voice checkout at $dir"; return 1; }
+  (cd "$dir" && UV_PROJECT_ENVIRONMENT=.venv-live uv sync --locked --inexact --quiet --python 3.12 --group live --group stt) \
+    || { bad "voice: uv sync of $dir/.venv-live failed"; return 1; }
+  if [ "${HAI_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user start hai-wake.service || true; fi
+}
+
 # True when app $1 ships a zip and this box has no unzip (a minimal Ubuntu VM lacks it).
 needs_unzip() {
   command -v unzip >/dev/null && return 1

@@ -14,6 +14,7 @@ Two scripts, both stdlib-only, both runnable on a box with nothing started.
 | `up`       | answered the way its own supervision config expects          |
 | `impaired` | there, and answered wrongly — wedged, empty, mispermissioned |
 | `absent`   | nothing there at all: not started, not built, not minted     |
+| `missing`  | an optional program never installed here: a note, no fault   |
 
 `impaired` is the state a boolean health check loses. A `503` from a llama-server still loading its weights, a token file that exists but is world-readable, a unit `active` whose port never opened: each is a live process you can fix, not a missing one you must install.
 
@@ -45,7 +46,7 @@ A broken import, a raised exception, or a call that returns the wrong answer is 
 
 `anneal mcp` is `kind: "command"`: `probe_command` runs `anneal-memory --version` and reads the exit status (`RULES.md` still forbids touching the store — `--version` never opens it). A present-but-broken binary is `impaired` instead of the old "present, not invoked" `up`.
 
-`agent launchers` is `kind: "command"` too, but the command is hai-surface's own check, run by its interpreter: `python -m hai_surface.terminals.records --check`. For every launcher that takes a task (Claude Code, omp and their variants, the tabs Talk's `code` tool can open), it looks the program up on the PATH a cockpit tab gets and runs it with `--version`, and prints one line, problems first, each naming the tabs it breaks. A program that is not installed is `impaired`, not `absent`: its button is still in the Terminal panel and fails on click. Only the program is checked, not its own setup (an omp profile, a login). omp is a bun script whose start took 3 to 6 seconds cold, so the row's timeout is 15 seconds and the programs run at once.
+`agent launchers` is `kind: "command"` too, but the command is hai-surface's own check, run by its interpreter: `python -m hai_surface.terminals.records --check`. For every launcher that takes a task (Claude Code, omp and their variants, the tabs Talk's `code` tool can open), it looks the program up on the PATH a cockpit tab gets and runs it with `--version`, and prints one line, problems first, each naming the tabs it breaks. A program that is not installed is `missing` (exit 3 from the check): its button is still in the Terminal panel and fails on click, but nobody has to install every launcher, so it is an amber note in the cockpit and never fails the exit code. A program that is installed and fails to start is `impaired`, and outranks a missing one. Only the program is checked, not its own setup (an omp profile, a login). omp is a bun script whose start took 3 to 6 seconds cold, so the row's timeout is 15 seconds and the programs run at once.
 
 Verified 2026-09-07, `machine/doctor/doctor.py` run directly (not `hai-smoke` — that loads a 639 MB model and starts five services), sandboxed, no HAI services running on this box (the five HTTP rows are correctly `absent` — connection refused — not the point of this excerpt):
 

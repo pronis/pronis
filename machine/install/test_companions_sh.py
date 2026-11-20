@@ -146,6 +146,37 @@ def test_anneal_wheel_goes_to_uv_tool_install(box, tmp_path):
     assert "already installed" in run(env).stdout
 
 
+def test_voice_syncs_its_own_environment_only_when_ticked(box, tmp_path):
+    env, home, _ = box
+    repos = tmp_path / "repos"
+    (repos / "hai-voice").mkdir(parents=True)
+    (repos / "hai-voice/pyproject.toml").write_text("")
+    (home / ".local/share/hai").mkdir(parents=True)
+    (home / ".local/share/hai/root").symlink_to(repos)
+    voice = {"id": "voice", "label": "Voice", "why": "w", "version": "1.7 GB",
+             "detect": [".local/share/hai/root/hai-voice/.venv-live/bin/python"]}
+    cat = tmp_path / "voice.json"
+    cat.write_text(json.dumps([voice]))
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    # Stands in for `uv sync`: records where and how it ran, and leaves the interpreter detect looks for.
+    (fake / "uv").write_text('#!/bin/sh\necho "$PWD $UV_PROJECT_ENVIRONMENT $*" >"$HOME/uv-args"\n'
+                             'mkdir -p "$UV_PROJECT_ENVIRONMENT/bin" && touch "$UV_PROJECT_ENVIRONMENT/bin/python"\n')
+    (fake / "uv").chmod(0o755)
+    env.update(PATH=f"{fake}:{env['PATH']}", HAI_REPOS=str(repos), HAI_COMPANIONS_CATALOGUE=str(cat))
+
+    assert "nothing ticked" in run(env).stdout
+    assert not (home / "uv-args").exists()
+
+    tick(env, "voice")
+    r = run(env)
+    assert r.returncode == 0, r.stderr
+    assert (home / "uv-args").read_text().split() == [
+        str(repos / "hai-voice"), ".venv-live", "sync", "--locked", "--inexact", "--quiet",
+        "--python", "3.12", "--group", "live", "--group", "stt"]
+    assert "already installed" in run(env).stdout
+
+
 def test_sudo_app_keeps_an_existing_bar(box):
     env, home, _ = box
     (home / ".config/polybar/scripts").mkdir(parents=True)

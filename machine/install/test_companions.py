@@ -27,7 +27,10 @@ def test_table_shape():
     assert len(set(ids)) == len(ids)
     for r in rows:
         assert re.fullmatch(r"[a-z][a-z-]*", r["id"])
-        assert ("release" in r) != ("command" in r), r["id"]
+        assert not ("release" in r and "command" in r), r["id"]
+        # A row with neither is installed by its post_<id> step alone.
+        if "release" not in r and "command" not in r:
+            assert f"post_{r['id']}() {{" in SCRIPT.with_name("companions.sh").read_text(), r["id"]
         assert r["detect"] and r["why"] and r["label"] and r["version"]
         for a in r.get("release", []):
             assert re.fullmatch(r"[0-9a-f]{64}", a["sha256"])

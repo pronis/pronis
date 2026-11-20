@@ -13,9 +13,10 @@ what is ticked and missing. Unticking never uninstalls anything.
     machine/install/companions.py outdated        # the installed apps older than their pin
 
 The table below is the only place a pin or a sudo command is written; `companions.sh`
-reads it back through `plan`. Each row carries EITHER a `release` (what to download
-and where it unpacks under $HOME, no sudo) OR a `command` (printed for the owner to
-run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs).
+reads it back through `plan`. Each row carries a `release` (what to download
+and where it unpacks under $HOME, no sudo), OR a `command` (printed for the owner to
+run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs),
+OR neither, when its `post_<id>` step is the whole install (voice syncs a uv environment).
 A `command` may be a {package manager: command} map; the first manager on the PATH wins.
 `HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
 table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
@@ -195,6 +196,16 @@ TABLE: list[dict] = [
         "echo 'ACTION==\"add\", SUBSYSTEM==\"powercap\", KERNEL==\"intel-rapl:1\", RUN+=\"/bin/chmod 0444 /sys%p/energy_uj\"'"
         " | sudo tee /etc/udev/rules.d/70-rapl-psys-readable.rules\n"
         "sudo udevadm trigger --action=add --subsystem-match=powercap",
+    },
+    {
+        "id": "voice",
+        "label": "Voice",
+        "why": "Speech in and out: the \"hey jarvis\" wake word, Talk's microphone and its spoken replies. hai-voice's engines (Kokoro, Whisper, Silero), CPU builds.",
+        # The size, not a release: the pins are hai-voice's uv.lock (live + stt groups), measured 2026-11-20.
+        "version": "1.7 GB",
+        # The interpreter hai-wake.service's condition and hai-surface's voice commands run.
+        "detect": [".local/share/hai/root/hai-voice/.venv-live/bin/python"],
+        # No release and no command: companions.sh's post_voice syncs the environment.
     },
     {
         "id": "gliner-pii-large",

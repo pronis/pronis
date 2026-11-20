@@ -148,10 +148,11 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
         assert "would: git clone --origin forgejo --branch " in out
         assert f"{box['repos']}/{name}\n" in out or f"{box['repos']}/{name} " in out
         assert f"would: cd {box['repos']}/{name} && " in out
-    # One sync per repo, plus hai-voice's second environment (.venv-live, D.145).
-    assert out.count("uv sync --locked ") == len(REPO_NAMES) + 1
-    # The engine keeps what uv.lock does not name (its Rust extension), and so does .venv-live.
-    assert out.count("uv sync --locked --inexact --python 3.12") == 2
+    # One sync per repo; hai-voice's .venv-live is optional and this box never ticked Voice.
+    assert out.count("uv sync --locked ") == len(REPO_NAMES)
+    assert ".venv-live" not in out
+    # The engine keeps what uv.lock does not name (its Rust extension).
+    assert out.count("uv sync --locked --inexact --python 3.12") == 1
     assert "would: umask 077 && python3 -c" in out
     tokens = box["home"] / ".config" / "hai" / "tokens"
     for principal in PRINCIPALS:
@@ -233,7 +234,19 @@ def test_the_installer_says_whether_forgejo_accepts_a_push(box: dict, tmp_path: 
     git("remote", "set-url", "--push", "forgejo", str(tmp_path / "gone.git"))
     out = install(box).stdout
     assert "forgejo refuses a push from this box" in out
-    assert "user/settings/applications" in out
+    # A path (or git://, ssh) remote has no web page to mint a token on.
+    assert "user/settings/applications" not in out
+    assert f"git -C {repo} config hai.push false" in out
+
+    # An https remote gets its server's token page, without the token stored in the URL.
+    forge = "https://someone:s3cret@forge.invalid/owner/hai-context.git"
+    git("remote", "set-url", "forgejo", forge)
+    git("remote", "set-url", "--push", "forgejo", str(tmp_path / "gone.git"))
+    git("config", f"url.{bare}.insteadOf", forge)
+    out = install(box).stdout
+    assert "forgejo refuses a push from this box" in out
+    assert "scope at https://forge.invalid/user/settings/applications," in out
+    assert "s3cret" not in out
 
 
 def test_real_run_installs_the_whole_box_then_says_unchanged(
@@ -287,7 +300,7 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # crash-loops, while every other command in the repo works fine — so the
     # gap only shows on a box nobody ever ran the extra on by hand.
     syncs = [c for c in calls if c.startswith("uv sync")]
-    assert len(syncs) == len(REPO_NAMES) + 1  # + hai-voice's .venv-live
+    assert len(syncs) == len(REPO_NAMES)  # no .venv-live: Voice is not ticked
     assert syncs[0] == ("uv sync --locked --inexact --python 3.12 --extra server --extra dev"
                         " --extra documents --extra browser")
     assert "systemctl --user daemon-reload" in calls

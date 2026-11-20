@@ -349,7 +349,12 @@ fi
 # a laptop) and never fails the install.
 if [ "$DRY" = 0 ] && [ -n "${PUSH_PROBE:-}" ]; then
   probe_out="$(GIT_TERMINAL_PROMPT=0 git -C "$PUSH_PROBE" push --dry-run forgejo HEAD 2>&1)" && probe=0 || probe=$?
-  dashboard="$(git -C "$PUSH_PROBE" remote get-url forgejo | sed 's|/[^/]*/[^/]*$||')/user/settings/applications"
+  # Only an http(s) remote has a web page to mint a token on; the userinfo (a stored token) never reaches the screen.
+  remote="$(git -C "$PUSH_PROBE" config --get remote.forgejo.url)"
+  case "$remote" in
+    http://*|https://*) dashboard="$(echo "$remote" | sed 's|//[^/@]*@|//|; s|/[^/]*/[^/]*$||')/user/settings/applications" ;;
+    *) dashboard="" ;;
+  esac
   if [ "$probe" = 0 ]; then
     note "forgejo accepts a push from this box — the sync can move commits both ways"
   elif echo "$probe_out" | grep -qiE "could not resolve|couldn't connect|failed to connect|timed out|no route to host"; then
@@ -357,9 +362,14 @@ if [ "$DRY" = 0 ] && [ -n "${PUSH_PROBE:-}" ]; then
   else
     note "forgejo refuses a push from this box:"
     echo "$probe_out" | sed 's/^/     /'
-    note "that is usually a read-only or missing access token. Mint one with write"
-    note "scope at $dashboard, then store it and re-run this script:"
-    note "  git config --global credential.helper store && git -C $PUSH_PROBE fetch forgejo"
+    if [ -n "$dashboard" ]; then
+      note "that is usually a read-only or missing access token. Mint one with write"
+      note "scope at $dashboard, then store it and re-run this script:"
+      note "  git config --global credential.helper store && git -C $PUSH_PROBE fetch forgejo"
+    else
+      note "the remote is not an http(s) address, so this box only pulls; turn its pushes off per checkout:"
+      note "  git -C $PUSH_PROBE config hai.push false"
+    fi
   fi
 fi
 
@@ -402,7 +412,12 @@ done
 
 # hai-voice's engines (the wake word, speech in and out) in their own environment:
 # a plain sync of .venv would prune them (hai-voice README). git_sync's ENVIRONMENTS.
-run "cd $REPOS/hai-voice && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
+# Optional (1.7 GB): kept current where it exists or Voice is ticked, never downloaded unasked.
+if [ -d "$REPOS/hai-voice/.venv-live" ] || grep -qw voice "$HOME/.config/hai/companions" 2>/dev/null; then
+  run "cd $REPOS/hai-voice && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
+else
+  note "voice not installed (optional, 1.7 GB): tick Voice on the cockpit's setup card, or: machine/install/companions.py add voice && machine/install/companions.sh"
+fi
 
 # --------------------------------------------------------------------------
 step "4/6  local tokens (one per principal)"
@@ -907,9 +922,9 @@ fi
 # a cold reader has to be told the step exists.
 if [ ! -x "$HOME/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server" ]; then
   echo
-  echo "  no model backend on this box yet — hai-llama-server will skip."
-  echo "  size first:  $ROOT/machine/install/model-backend.sh --dry-run"
-  echo "  then:        $ROOT/machine/install/model-backend.sh"
+  echo "  no local model on this box (optional) — chat needs one model somewhere:"
+  echo "  a friend's shared model or a cloud tier (docs/sharing.md, docs/talk-and-models.md),"
+  echo "  or one here, a few GB:  $ROOT/machine/install/model-backend.sh --dry-run  (sizes it), then without --dry-run"
 fi
 # Over SSH (a VM, a box with no screen) the cockpit opens in the browser of the
 # machine the person sits at, through a tunnel; xdg-open here would reach nobody.

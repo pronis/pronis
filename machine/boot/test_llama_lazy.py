@@ -56,15 +56,17 @@ def _setting(unit: str, pattern: str) -> int:
     return int(found.group(1))
 
 
-def test_the_gateway_gate_outlasts_jarvis_waiting_for_a_cold_model():
-    """jarvis waits for the pinned engine before binding :8000, because a cold load
-    holds its first probe; a gate shorter than that wait failed every cold start and
-    only the Restart= retry got through (2026-10-07, D.66). The start timeout must
-    outlast the gate, or systemd ends the start first (D.72)."""
-    engine_wait = _setting("hai-gateway.service", r"OPENJARVIS_ENGINE_WAIT_S=(\d+)")
+def test_the_gateway_starts_without_a_model_inside_its_start_timeout():
+    """A local model is optional: jarvis used to wait for the pinned engine and exit 1
+    without it, so a box with no model restart-looped in "activating" (VM run,
+    2026-11-19). It now binds :8000 at once; the start timeout must still outlast the
+    gate, or systemd ends the start first (D.72)."""
+    unit = read("hai-gateway.service")
+    assert re.search(r"jarvis serve [^']*-e llamacpp --allow-engine-down'", unit)
+    assert "OPENJARVIS_ENGINE_WAIT_S" not in unit
     gate = _setting("hai-gateway.service", r"wait-healthy\.sh \S+ (\d+)")
     timeout = _setting("hai-gateway.service", r"TimeoutStartSec=(\d+)")
-    assert engine_wait < gate < timeout
+    assert gate < timeout
 
 
 def test_the_model_gets_its_cold_load_inside_the_start_timeout():

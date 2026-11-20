@@ -100,9 +100,9 @@ hai-install: done
   status:  …/machine/doctor/hai-doctor
 ```
 
-## 4. Put a model on it
+## 4. Put a model on it (optional)
 
-The installer deliberately stops at a box that boots — it never spends your bandwidth without asking. Check the price first:
+The installer deliberately stops at a box that boots — it never spends your bandwidth without asking. Chat needs one model somewhere, and it need not be on this box: a friend's model shared with you ([Sharing](../sharing.md)), a model box of your own, or a cloud tier through hai-context ([Talk and models](../talk-and-models.md)) work instead. To run one here, check the price first:
 
 ```sh
 machine/install/model-backend.sh --dry-run
@@ -124,7 +124,9 @@ Then spend it — about 3 GB, a llama.cpp server binary, the default chat model 
 machine/install/model-backend.sh
 ```
 
-Skip this step and everything still comes up green with nothing behind the proxy: `hai-llama-server.service` has a `ConditionPathExists` on that binary, so with no model it is _skipped_, silently and successfully.
+Skip this step and everything still comes up with nothing behind the proxy: `hai-llama-server.service` has a `ConditionPathExists` on that binary, so with no model it is _skipped_, silently and successfully, and the gateway starts without a model and reaches one when a chat is sent.
+
+Voice (the "hey jarvis" wake word, Talk's microphone and spoken replies) is optional too, and is not installed by this page: tick **Voice** on the cockpit's setup card the first time you open the cockpit, or run `machine/install/companions.py add voice && machine/install/companions.sh` (about 1.7 GB).
 
 ## 5. Start it
 
@@ -162,7 +164,7 @@ Then, _what did each part actually say_:
 machine/doctor/hai-doctor
 ```
 
-The doctor asks every part of the composition and prints its answer verbatim — the HTTP status line, the first bytes of the body, the exact error. On a started box every line reads `up` (a green `●`; `◐` is impaired, `○` absent) and the command exits `0`:
+The doctor asks every part of the composition and prints its answer verbatim — the HTTP status line, the first bytes of the body, the exact error. On a started box every line reads `up` (a green `●`; `◐` is impaired, `○` absent, a yellow `◌` missing: optional programs this box never installed, such as Claude Code or omp, which do not fail the exit code) and the command exits `0`:
 
 ```
 hai-doctor  19 parts: 19 up

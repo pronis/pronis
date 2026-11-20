@@ -154,6 +154,15 @@ def test_a_part_the_owner_turned_off_is_not_reported_down(box):
     assert "all 2 parts up" not in out
 
 
+def test_an_optional_program_never_installed_is_a_note_not_down(box):
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+    (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
+        {"name": "agent launchers", "status": "missing"}, {"name": "embeddings", "status": "up"}]}))
+    out = status.summary()
+    assert "agent launchers is missing: optional programs never installed on this box, not a fault." in out
+    assert "all 2 parts up" not in out
+
+
 def fake_doctor(box: Path, body: str) -> Path:
     script = box / "hai-doctor"
     script.write_text(f"#!/bin/sh\n{body}\n")

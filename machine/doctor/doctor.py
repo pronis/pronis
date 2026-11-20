@@ -67,6 +67,8 @@ QUEUE_DEPTH_LIMIT = 1000
 QUEUE_STALL_S = 3600.0
 
 UP, IMPAIRED, ABSENT = "up", "impaired", "absent"
+#: An optional program never installed (Claude Code, omp): a note, never a red line.
+MISSING = "missing"
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,7 @@ class Part:
     require: str = ""  # path: a name that must exist directly under target
     args: tuple[str, ...] = ("--version",)  # command: invoked, exit status read
     timeout: float = 5.0  # command, http: seconds before it counts as hung
+    missing_exit: int | None = None  # command: the exit status that means missing, not impaired
     module: str = ""  # import: dotted module imported with target on sys.path
     call: Callable[[object], str] | None = None  # import: run against the module
     off_switch: str = ""  # a file whose presence means the owner turned this part off on this box
@@ -170,6 +173,8 @@ PARTS: tuple[Part, ...] = (
     # `--version`. hai-surface runs the check, since its table and PATH are the tabs' own.
     Part("agent launchers", "command", "~/.local/share/hai/root/hai-surface/.venv/bin/python",
          args=("-m", "hai_surface.terminals.records", "--check"), timeout=15.0,
+         # Exit 3: only programs never installed, optional companions; one installed and failing is impaired.
+         missing_exit=3,
          note="up only means each program starts; a tab that still fails has a cause this "
               "check cannot see (an omp profile, a login), still unknown until a `code` run finds it"),
     Part("vault", "path", "~/Documents/vault", require="AGENTS.md"),
@@ -367,7 +372,8 @@ def probe_queue(
     return Result(UP, detail)
 
 
-def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeout: float = 5.0) -> Result:
+def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeout: float = 5.0,
+                  missing_exit: int | None = None) -> Result:
     path = Path(target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: not installed")
@@ -381,6 +387,8 @@ def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeou
     except Exception as exc:
         return Result(IMPAIRED, f"{cmd} -> {type(exc).__name__}: {exc}")
     first_line = next((line for line in (proc.stdout + proc.stderr).splitlines() if line.strip()), "")
+    if missing_exit is not None and proc.returncode == missing_exit:
+        return Result(MISSING, f"{cmd} -> {first_line}".rstrip())
     if proc.returncode != 0:
         return Result(IMPAIRED, f"{cmd} -> exit {proc.returncode} {first_line}".rstrip())
     return Result(UP, f"{cmd} -> exit 0 {first_line}".rstrip())
@@ -449,7 +457,8 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
     elif part.kind == "messages":
         result = probe_messages(part.target, urlopen=urlopen)
     elif part.kind == "command":
-        result = probe_command(part.target, args=part.args, timeout=part.timeout)
+        result = probe_command(part.target, args=part.args, timeout=part.timeout,
+                               missing_exit=part.missing_exit)
     elif part.kind == "import":
         result = probe_import(part.target, part.module, part.call)
     else:
@@ -484,7 +493,7 @@ def collect(
 
 
 #: Glyph and ANSI colour per status; a row that cannot fail the run (off, or unwired and not up) is dimmed.
-STYLE = {UP: ("●", "32"), IMPAIRED: ("◐", "33"), ABSENT: ("○", "31")}
+STYLE = {UP: ("●", "32"), IMPAIRED: ("◐", "33"), ABSENT: ("○", "31"), MISSING: ("◌", "33")}
 
 
 def render(rows: list[dict], *, color: bool = False, width: int = 100) -> str:
@@ -518,7 +527,7 @@ def twin(rows: list[dict]) -> dict:
 
 def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
     """Red lines, in table order. With no ``--require``, every wired part must be
-    up — an unwired part is never a failure, nothing calls it yet, so absent is
+    up, or missing (an optional program never installed) — an unwired part is never a failure, nothing calls it yet, so absent is
     its correct state. With ``--require``, exactly the named parts are judged
     (substring match), which is how hai-smoke asserts its own scope green without
     demanding parts it never started."""
@@ -528,7 +537,7 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
             row for row in rows
             if row["status"] != UP and any(name in row["name"] for name in names)
         ]
-    return [row for row in rows if row["status"] != UP and row["wired"]]
+    return [row for row in rows if row["status"] not in (UP, MISSING) and row["wired"]]
 
 
 def main(argv: list[str] | None = None) -> int:
