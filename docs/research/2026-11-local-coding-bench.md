@@ -64,6 +64,7 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | I | test shown, all 17, fixed sandbox | Villani Code | 11/14 (3 void) | 18.0 min |
 | I | test shown, all 17, fixed sandbox | Qwen Code | 9/17 | 16.5 min |
 | J | symptom, all 11, fixed sandbox | `helped`, `long` against run G's `noted` | queued |  |
+| L | symptom, all 11, fixed sandbox | `told`, asked to reproduce the symptom in a failing test first | 4/11 | 16.6 min |
 
 Runs A to E ran in a sandbox with a defect (next section); run E was stopped after its first task when the defect was found, and everything after it reruns on new plan names in the fixed sandbox, so no comparison mixes the two.
 
@@ -93,6 +94,13 @@ What run I shows, on all 17 test-shown tasks in the fixed sandbox:
 - **Otherwise no cell was void.** Every failed grade shows golden tests that ran and failed an assertion, or a ruff finding; the network errors in some test output (503, connection refused) are the tests' own scenarios and appear in the untouched start state too.
 
 Run J (a cloud helper the agent may ask, `helped`, and an hour instead of 30 minutes, `long`, on run G's 11 symptom tasks, against run G's `noted`) is not yet judged as a whole: 11 of its 22 new cells are void and queued to run again. For about eight hours every model call hung inside the bench's proxy, which had leaked every connection in its pool after a change to how it stops a reply (fixed in hai-context c103be7); those cells timed out with no call answered. Ten more are void for a second reason, found later: from 01:22 a classification job of another project shared the same model, and since the model server keeps one conversation's cache at a time, each of the job's requests between two agent calls threw the agent's cache away, so every call reprocessed the whole conversation from the start (no call served from the cache, against 95 to 100% in the runs before). Only one run J cell ran in clean conditions (`helped` on 14c31b0, a pass). In every `helped` request the helper tool was offered and in none was it called, so the helper cost nothing. All 21 cells run again once the other jobs are stopped; the same check found 3 crowded cells in runs A and C (all fails), which run again too.
+
+What run L shows, on run G's 11 symptom tasks with run G's `told` agent, now also asked to reproduce the symptom in a failing test before changing code (the request run E's note made):
+
+- **Asking for a failing test first did not help, and may cost passes.** `told` with the request passed 4 of 11, against 8 of 11 without it; it lost 4 tasks and gained none. Four one-way flips is exactly run I's noise floor (p = 0.125, exact sign test), so this does not show the request hurts, but it shows no gain.
+- **The agent did what it was asked, and the clock took the rest.** It wrote or edited a test file in 8 of 11 cells (run G's `told` in 6). Three of the four lost tasks ended at the 30-minute limit while it was still running and debugging its own test (6 to 7 test runs each); one of them had changed the right files and left one golden test failing, the other two had changed the wrong files and left ruff findings. It ran the lint in 3 cells, against 8 for run G's `told`.
+- **The fourth loss was the run monitor.** On 014a041 the agent tried five ways to read an `ARCHITECTURE.md` the repository does not have, and the monitor stopped it after 49 seconds at its limit of five failed commands in a row. The file is named nowhere in the prompt, so that cell is the model's.
+- **No cell was void.** No other job's calls reached the model during any cell's calls except one (3 calls, cache kept), and every failed grade shows golden tests that ran and failed or a ruff finding.
 
 ## Noise
 
