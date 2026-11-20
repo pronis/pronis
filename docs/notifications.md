@@ -64,7 +64,7 @@ Without `classes`, work stays quiet under do not disturb like everything else. A
 
 **Calendar reminders** also come through do not disturb. The box reads the same calendars as the Morning page's Today panel (Thunderbird's and the ones added in the Agenda panel) once a minute and announces each timed event once, as a notification from "Calendar":
 
-- an event with a physical place (its location is an address or a room, not a meeting link) in time to leave, titled "Leave for …" with the place in the text: one hour before it starts, or, with travel times turned on (below), the trip time plus ten minutes;
+- an event with a physical place (its location is an address or a room, not a meeting link) in time to leave, titled "Leave for …" with the place in the text: one hour before it starts, or, with travel times turned on (below), the trip time plus twenty minutes;
 - any other timed event, online or with no location, ten minutes before.
 
 When an event has both a room and a video link, the room wins: Google adds a Meet link to most invitations, including ones held in person. All-day events get no reminder. A box that wakes up inside the window still announces the event, and a restart of hai-surface does not announce it twice. Calendar reminders are on by default; `HAI_REMIND=off` turns them off.
@@ -84,7 +84,7 @@ All of these go in `~/.config/hai/surface.env`, which hai-surface reads when it 
 | `HAI_REMIND_PLACE_MIN` | 60 | Minutes before an in-person event when no trip time is known. |
 | `HAI_TRAVEL` | off | `on` works out trip times for in-person events. |
 | `HAI_TRAVEL_MODE` | transit | `transit`, `walk`, `bike` or `car`. |
-| `HAI_REMIND_BUFFER_MIN` | 10 | Minutes added to the trip time, so you are told before you must leave. |
+| `HAI_REMIND_BUFFER_MIN` | 20 | Minutes added to the trip time, so you are told before you must leave, with room for a late bus or a slow start. |
 
 A click on a reminder's popup card, or a double-click on its Activity line, opens where the event happens in your browser: the trip in Transitous's planner (or openstreetmap.org's directions, for walking, cycling or driving) when the trip time is known, the place on openstreetmap.org for any other event with a place, or the meeting link (Meet, Zoom, Teams and the like) for an online one. The link comes from the event's conference field, its location, or a meeting link in its description. An event with neither opens nothing.
 
