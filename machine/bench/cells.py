@@ -5,8 +5,8 @@ so a cell's whole run is already on disk: its calls fall between the row's `ts -
 `ts`, under the principal the bench ran as, and one of their user messages holds the task prompt.
 Each call carries the conversation so far, so the last one plus its reply is the whole run. Only
 rows carrying the prompt are read; another job's request in the same minutes is never opened past
-that check, and another principal's request is counted by its time only, never opened: one between the
-cell's calls on the model box evicts the agent's KV cache (`cache_hit_calls`, `other_calls`). Cloud calls (the `helped` tier's scout, a test-first variant's writer) are counted, not read.
+that check, and another principal's request is counted by its time only, never opened, and so is a guest's call (`guest_usage`,
+its counts alone; the door stores no guest chat): one between the cell's calls on the model box evicts the agent's KV cache (`cache_hit_calls`, `other_calls`), and the time they held the box is time the agent waited (`other_held_s`). Cloud calls (the `helped` tier's scout, a test-first variant's writer) are counted, not read.
 
     python cells.py <plan.toml> [<plan.toml> ...] [--db PATH] [--out DIR]
 
@@ -31,6 +31,7 @@ DB = Path.home() / ".local/share/hai/context/transcripts.sqlite3"
 #: Seconds before the cell's start and after its end still searched: a cell's clock starts after
 #: its copy is checked out, and the row is written after the grade.
 SLACK_BEFORE, SLACK_AFTER = 30, 5
+GUEST_CALL_S = 30.0  # a guest agent's call on the Tiiny, 2026-11-20: 10 to 40 s
 TEST_RE = re.compile(r"pytest|run_tests|unittest|conductor-check|cargo test|npm test")
 LINT_RE = re.compile(r"\bruff\b|flake8|pylint|mypy|conductor-check")
 OUTCOME_RE = re.compile(r"(\d+ failed(?:, \d+ passed)?|\d+ passed(?:, \d+ failed)?|\d+ errors?)(?= in |\b)")
@@ -100,6 +101,7 @@ def _edited(args: dict) -> list[str]:
 def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dict:
     """One cell's trace: what the agent did, what it saw, and what it claimed."""
     end = datetime.fromisoformat(row["ts"])
+    begin = end - timedelta(seconds=float(row.get("wall_clock_s") or 0))
     start = end - timedelta(seconds=float(row.get("wall_clock_s") or 0) + SLACK_BEFORE)
     window = (start.isoformat(), (end + timedelta(seconds=SLACK_AFTER)).isoformat())
     marker = _marker(prompt)
@@ -111,17 +113,31 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
         ).fetchall()
         cost = con.execute("select coalesce(sum(cost_usd), 0) from cloud_calls where at between ? and ?",
                            window).fetchone()[0]
+        # The door stores no guest chat as an exchange, only its counts and when it ended.
+        try:
+            guests = [at for (at,) in con.execute("select at from guest_usage where at between ? and ?", window)]
+        except sqlite3.OperationalError:  # a database from before the guest door
+            guests = []
     finally:
         con.close()
     calls, cloud, seconds, prefill, generate, max_prompt, lengths = [], 0, 0.0, 0.0, 0.0, 0, 0
     # Another request on the model box between the cell's calls: with one KV slot it evicts the
     # agent's cache, and every later call prefills its whole conversation again.
-    mine, others, cache_hits = [], [], 0
+    mine, others, cache_hits = [], list(guests), 0
+    # How long other callers held the box inside the cell: the agent waited that long at its gate.
+    # shortcut: a guest's call has no start time, so it counts GUEST_CALL_S; upgrade when the door
+    # stores one.
+    held = GUEST_CALL_S * sum(1 for at in guests if begin.isoformat() < at < row["ts"])
+
+    def hold(started: str, finished: str | None) -> float:
+        a, b = max(datetime.fromisoformat(started), begin), min(datetime.fromisoformat(finished or started), end)
+        return max(0.0, (b - a).total_seconds())
     for started, finished, upstream, request, response, who in rows:
         cloud_call = "openrouter" in (upstream or "")
         if who != principal:
             if not cloud_call:
                 others.append(started)  # counted by its time alone, never opened
+                held += hold(started, finished)
             continue
         try:
             messages = json.loads(request).get("messages") or []
@@ -136,6 +152,7 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
         if not ours:
             if not cloud_call:
                 others.append(started)
+                held += hold(started, finished)
             continue
         mine.append(started)
         _, _, usage, timings = _reply(response)
@@ -154,7 +171,9 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
     trace.update(calls=len(calls), cloud_calls=cloud, cloud_cost_usd=round(cost, 6), call_seconds=round(seconds, 1),
                  prefill_s=round(prefill, 1), generate_s=round(generate, 1), max_prompt_tokens=max_prompt,
                  length_stops=lengths, cache_hit_calls=cache_hits,
-                 other_calls=sum(1 for s in others if mine and min(mine) < s < max(mine)), tools=[], files_edited=[], test_files_edited=[], tool_errors=0,
+                 other_calls=sum(1 for s in others if mine and min(mine) < s < max(mine)),
+                 other_held_s=round(held, 1),
+                 tools=[], files_edited=[], test_files_edited=[], tool_errors=0,
                  test_runs=0, lint_runs=0, last_test=None, final_text=None)
     if not calls:
         return trace

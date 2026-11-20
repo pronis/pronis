@@ -1,10 +1,12 @@
 """Move a plan's crowded cells out of its results file, so `plan.py` runs them again.
 
-A cell is crowded when another job's requests reached the model box between its calls and none
-but a few of its calls were served from the KV cache: with one llama-server slot, each such request evicts
-the agent's cache, and every later call prefills its whole conversation again (run K, 2026-11-19,
-a classify job: 0 cache hits on every call, against 22 of 23 to 66 of 67 in clean cells). Such a
-cell measures the box's other load, not the model. Its row is appended to `--void` and dropped
+A cell is crowded in either of two ways. Another job's requests reached the model box between its
+calls and none but a few of its calls were served from the KV cache: with one llama-server slot,
+each such request evicts the agent's cache, and every later call prefills its whole conversation
+again (run K, 2026-11-19, a classify job: 0 cache hits on every call, against 22 of 23 to 66 of 67
+in clean cells). Or other callers held the box for a quarter of its clock or more (`other_held_s`,
+twice over, as the box rests as long as each call worked): it waited at the box's gate, so its
+clock measured the queue (run M, 2026-11-20). Such a cell measures the box's other load, not the model. Its row is appended to `--void` and dropped
 from the results file, written atomically.
 
     python void_cells.py <plan.toml> --void <file.jsonl> [--since 2026-11-19T08:00] [--dry-run]
@@ -25,7 +27,13 @@ import cells
 
 def crowded(trace: dict) -> bool:
     # Clean cells read 95 to 100% of their calls from the cache; a crowded one almost none.
-    return trace["calls"] > 0 and trace["other_calls"] > 0 and trace["cache_hit_calls"] * 2 < trace["calls"]
+    cold = trace["calls"] > 0 and trace["other_calls"] > 0 and trace["cache_hit_calls"] * 2 < trace["calls"]
+    # Others held the box for a quarter of the cell's clock or more: the box rests as long as each
+    # call worked, so each costs the agent twice its length (run M, 2026-11-20: 49% beside the
+    # engine's calls, 9 calls in 32 minutes).
+    held = trace.get("other_held_s", 0)
+    starved = trace["calls"] > 0 and held > 0 and 2 * held >= 0.25 * float(trace.get("wall_clock_s") or 0)
+    return cold or starved
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,4 +73,7 @@ if __name__ == "__main__":
     assert not crowded({"calls": 35, "cache_hit_calls": 34, "other_calls": 9})  # a guest's call, cache kept
     assert not crowded({"calls": 0, "cache_hit_calls": 0, "other_calls": 3})
     assert crowded({"calls": 41, "cache_hit_calls": 1, "other_calls": 40})  # the first call after a restart hit
+    waited = {"calls": 9, "cache_hit_calls": 6, "other_calls": 53, "wall_clock_s": 1923}
+    assert crowded({**waited, "other_held_s": 935}) and not crowded({**waited, "other_held_s": 83})
+    assert not crowded({"calls": 0, "cache_hit_calls": 0, "other_calls": 0, "wall_clock_s": 600, "other_held_s": 300})
     sys.exit(main())

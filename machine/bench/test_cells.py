@@ -111,6 +111,28 @@ def test_another_jobs_calls_on_the_box_and_a_lost_cache_are_counted(tmp_path):
     ])
     trace = cells.rebuild(ROW, PROMPT, db)
     assert trace["calls"] == 2 and (trace["cache_hit_calls"], trace["other_calls"]) == (0, 1)
+    assert trace["other_held_s"] == 10.0  # both held the box 5 s inside the cell's clock
+
+
+def test_a_guests_calls_on_the_box_are_counted_though_never_stored(tmp_path):
+    """2026-11-20: a guest's coding agent on the lent Tiiny ran beside run M. The door stores no
+    guest chat as an exchange, only its counts in `guest_usage`, so the cell looked clean."""
+    cold = STREAM.replace('"cache_n":17931', '"cache_n":0')
+    db = _db(tmp_path, [
+        ("2026-11-17T12:57:30+00:00", "2026-11-17T12:57:40+00:00", "gateway", "box", {"messages": CONVERSATION[:2]}, cold),
+        ("2026-11-17T13:01:30+00:00", "2026-11-17T13:01:36+00:00", "gateway", "box", {"messages": CONVERSATION}, cold),
+    ])
+    con = sqlite3.connect(db)
+    con.execute("create table guest_usage (day text, at text, login text, model text, prompt_tokens integer,"
+                " completion_tokens integer)")
+    con.executemany("insert into guest_usage values ('2026-11-17', ?, 'friend@github', 'Qwen', 9, 9)",
+                    [("2026-11-17T12:59:00+00:00",), ("2026-11-17T13:00:00+00:00",),
+                     ("2026-11-17T13:01:50+00:00",)])  # the last one after the cell's last call
+    con.commit()
+    con.close()
+    trace = cells.rebuild(ROW, PROMPT, db)
+    assert trace["calls"] == 2 and (trace["cache_hit_calls"], trace["other_calls"]) == (0, 2)
+    assert trace["other_held_s"] == 90.0  # all three inside the cell's clock, 30 s each
 
 
 def test_a_cell_with_no_stored_call_says_so(tmp_path):
