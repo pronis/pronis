@@ -75,7 +75,7 @@ Turning travel times on sends data out of the box. For each in-person event in t
 
 Home is only as precise as the coordinates you wrote. Two decimals (`50.85`) are about a kilometre, enough for the weather but not for a trip: the trip would start at the wrong street, possibly the wrong stop. Write four decimals (`50.8466`, about ten metres) before turning travel times on; the box logs a warning when there are fewer than three. Where you are right now is never detected.
 
-All of these go in `~/.config/hai/surface.env` and are read once a minute, so an edit takes effect without a restart:
+All of these go in `~/.config/hai/surface.env`, which hai-surface reads when it starts, so an edit takes effect after `systemctl --user restart hai-surface`. To set home without typing coordinates, run `EvolveJarvis/.venv/bin/python hai-surface/scripts/set_home.py` in your own terminal: it asks for the address, writes the coordinates at four decimals and turns travel times on, and prints neither.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
