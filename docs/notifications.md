@@ -64,12 +64,29 @@ Without `classes`, work stays quiet under do not disturb like everything else. A
 
 **Calendar reminders** also come through do not disturb. The box reads the same calendars as the Morning page's Today panel (Thunderbird's and the ones added in the Agenda panel) once a minute and announces each timed event once, as a notification from "Calendar":
 
-- an event with a physical place (its location is an address or a room, not a meeting link) one hour before it starts, titled "Leave for …" with the place in the text, so there is time to get there;
+- an event with a physical place (its location is an address or a room, not a meeting link) in time to leave, titled "Leave for …" with the place in the text: one hour before it starts, or, with travel times turned on (below), the trip time plus ten minutes;
 - any other timed event, online or with no location, ten minutes before.
 
-When an event has both a room and a video link, the room wins: Google adds a Meet link to most invitations, including ones held in person. All-day events get no reminder. A box that wakes up inside the window still announces the event, and a restart of hai-surface does not announce it twice. The two leads are the settings `HAI_REMIND_PLACE_MIN` (default 60) and `HAI_REMIND_ONLINE_MIN` (default 10), in minutes, in hai-surface's environment. The hour is fixed for now, not the travel time from where you are.
+When an event has both a room and a video link, the room wins: Google adds a Meet link to most invitations, including ones held in person. All-day events get no reminder. A box that wakes up inside the window still announces the event, and a restart of hai-surface does not announce it twice. Calendar reminders are on by default; `HAI_REMIND=off` turns them off.
 
-A click on a reminder's popup card, or a double-click on its Activity line, opens where the event happens in your browser: the place on Google Maps for an event with a place, or the meeting link (Meet, Zoom, Teams and the like) for an online one. The link comes from the event's conference field, its location, or a meeting link in its description. An event with neither opens nothing.
+**Travel times** are off by default. Turned on, the reminder for an in-person event comes when you need to leave plus a margin, instead of a fixed hour before. The box works out how long the trip takes from where you will be: the previous in-person event of the day if it ends before this one starts, otherwise home. Home is the weather's coordinates, `HAI_WEATHER_LAT` and `HAI_WEATHER_LON`. The trip time is the latest departure that still arrives on time, so the wait for a bus or tram counts, not only the ride. The reminder text says it, for example "39 min by transit". When the time cannot be worked out (the location is a room name, the place is not found, the service does not answer), the reminder falls back to the fixed hour.
+
+Turning travel times on sends data out of the box. For each in-person event in the next four hours, the event's location text goes to OpenStreetMap's Nominatim, which says where it is. The two ends of the trip, rounded to about 100 metres, go to Transitous, a free public-transport planner run on open timetable data, which says how long the trip takes. Neither needs an account. Both answers are kept in `~/.local/state/hai/travel.json`, so each place is looked up once, and each trip once per event. A place found more than 150 km from home is treated as a wrong match and not used.
+
+Home is only as precise as the coordinates you wrote. Two decimals (`50.85`) are about a kilometre, enough for the weather but not for a trip: the trip would start at the wrong street, possibly the wrong stop. Write four decimals (`50.8466`, about ten metres) before turning travel times on; the box logs a warning when there are fewer than three. Where you are right now is never detected.
+
+All of these go in `~/.config/hai/surface.env` and are read once a minute, so an edit takes effect without a restart:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `HAI_REMIND` | on | `off` turns calendar reminders off. |
+| `HAI_REMIND_ONLINE_MIN` | 10 | Minutes before an online event, or one with no location. |
+| `HAI_REMIND_PLACE_MIN` | 60 | Minutes before an in-person event when no trip time is known. |
+| `HAI_TRAVEL` | off | `on` works out trip times for in-person events. |
+| `HAI_TRAVEL_MODE` | transit | `transit`, `walk`, `bike` or `car`. |
+| `HAI_REMIND_BUFFER_MIN` | 10 | Minutes added to the trip time, so you are told before you must leave. |
+
+A click on a reminder's popup card, or a double-click on its Activity line, opens where the event happens in your browser: the trip in Transitous's planner (or openstreetmap.org's directions, for walking, cycling or driving) when the trip time is known, the place on openstreetmap.org for any other event with a place, or the meeting link (Meet, Zoom, Teams and the like) for an online one. The link comes from the event's conference field, its location, or a meeting link in its description. An event with neither opens nothing.
 
 Once the event is over (at its end time, or its start when it has none), its reminder marks itself read: the Activity line dims as if you had clicked it, without opening anything. This holds across a restart of hai-surface.
 
