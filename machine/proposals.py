@@ -279,12 +279,35 @@ def approve(proposal_id: str) -> dict:
     return _close(record, APPROVED)
 
 
+#: Mirrors hai-context `memoryfield._GENERIC_NAMES`: a distro's default hostname is no name.
+_GENERIC_NAMES = frozenset({
+    "localhost", "linux", "ubuntu", "debian", "fedora", "arch", "archlinux", "omarchy",
+    "manjaro", "pop-os", "mint", "raspberrypi", "user", "admin", "root",
+})
+
+
+def _private_words() -> list[tuple[str, str]]:
+    """Mirrors hai-context `memoryfield._private_words` (this file may not import it): the
+    hostname, the username and the owner's own list, read on every check."""
+    path = Path(os.environ.get("HAI_PRIVATE_WORDS")
+                or Path.home() / ".config" / "hai" / "private-words.txt")
+    pairs = [(label, word) for label, word in (("the hostname", socket.gethostname()),
+                                               ("the username", getpass.getuser()))
+             if word.lower() not in _GENERIC_NAMES]
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        lines = []
+    return pairs + [(f"{line.strip()!r} from {path.name}", line.strip())
+                    for line in lines if line.strip() and not line.lstrip().startswith("#")]
+
+
 def _personal(text: str) -> str | None:
     """What in `text` names this box or its owner, which a shared skill must not carry."""
     home = str(Path.home())
-    if home and home in text:
+    if home not in ("", "/") and home in text:
         return "a home path"
-    for label, word in (("the hostname", socket.gethostname()), ("the username", getpass.getuser())):
+    for label, word in _private_words():
         if word and re.search(rf"(?<![\w.-]){re.escape(word)}(?![\w-])", text, re.IGNORECASE):
             return label
     return None

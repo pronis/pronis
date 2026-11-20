@@ -300,12 +300,18 @@ def test_a_second_share_lists_the_package_once(tmp_path, market):
     assert (market / "plugins" / "hai-learned" / "skills" / "pdf-tables" / "SKILL.md").is_file()
 
 
-@pytest.mark.parametrize("leak", ["home", "host", "user"])
-def test_a_skill_naming_this_box_or_its_owner_is_never_shared(tmp_path, market, leak):
+@pytest.mark.parametrize("leak", ["home", "host", "user", "listed"])
+def test_a_skill_naming_this_box_or_its_owner_is_never_shared(tmp_path, market, leak, monkeypatch):
     import getpass
-    import socket
 
-    word = {"home": str(Path.home()), "host": socket.gethostname(), "user": getpass.getuser()}[leak]
+    # The owner's list (`~/.config/hai/private-words.txt`), the one hai-context's page check reads.
+    words = tmp_path / "private-words.txt"
+    words.write_text("# other boxes\nGalaxy Book\n")
+    monkeypatch.setenv("HAI_PRIVATE_WORDS", str(words))
+    # A distro's default hostname is not checked, so the test names a box of its own.
+    monkeypatch.setattr(proposals.socket, "gethostname", lambda: "box-7f3a")
+    word = {"home": str(Path.home()), "host": "box-7f3a", "user": getpass.getuser(),
+            "listed": "galaxy book"}[leak]
     record = drafted(tmp_path, text=f"---\nname: html-to-md\n---\nsee {word}/notes\n")
 
     with pytest.raises(ValueError, match="personal"):
