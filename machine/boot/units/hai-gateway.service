@@ -41,6 +41,11 @@ Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/.local/share/hai/root/hai-memoryfield
 # this server has none, so the dream's nightly wrap would never land. A pre-1.0 binary
 # rejects the flag before creating anything and its plain `init` is already open.
 ExecStartPre=/bin/sh -c 'test -f %h/.local/state/hai/anneal/memory.db || { mkdir -p %h/.local/state/hai/anneal && { %h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db --project-name "HAI OS" init --no-baton || %h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db --project-name "HAI OS" init; }; }'
+# Web search's SearXNG (D.100) is a Docker container, and docker.service can be left
+# disabled with only docker.socket on: the daemon, and so the container, then stays down
+# after boot until something touches the socket (2026-11-20, research fell to ddgs).
+# This touch starts both; `-` so a box without Docker starts anyway.
+ExecStartPre=-/bin/sh -c 'command -v docker >/dev/null && timeout 30 docker start hai-searxng >/dev/null'
 # The per-principal store the installer writes, one secret per caller. `jarvis
 # serve` reads it here (OPENJARVIS_TOKEN_DIR, else [server.auth] token_dir) and
 # authenticates each caller by the file its secret came from, so an approval

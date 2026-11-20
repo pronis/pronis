@@ -117,7 +117,7 @@ If the box you ask has unloaded its model to save power ("load when needed" in i
 
 ## Web search
 
-A friend's laptop searches the web with the keyless engines the app ships with, which rate-limit quickly. This box runs one SearXNG instead (D.100): the official Docker image as the container `hai-searxng`, started and kept current by `machine/install/install.sh`, listening on `127.0.0.1:18711` and nowhere else. It is the search backend of your own agent and of hai-research, and the guest door passes a friend's queries to the same instance.
+A friend's laptop searches the web with the keyless engines the app ships with, which rate-limit quickly. This box runs one SearXNG instead (D.100): the official Docker image as the container `hai-searxng`, started and kept current by `machine/install/install.sh` and brought up at each boot by `hai-gateway.service` (Docker's daemon may start only on demand), listening on `127.0.0.1:18711` and nowhere else. It is the search backend of your own agent and of hai-research, and the guest door passes a friend's queries to the same instance.
 
 A search query is as private as a prompt, so nothing records it: the container runs with Docker's `none` log driver, so `docker logs` and the journal never see a line; the settings file turns off statistics and autocomplete; and a contract test (`machine/contracts/test_searxng_keeps_no_query_log.py`) sends a unique query and looks for it in the container log, the journal and every file the service could write. Every search still leaves from your internet address, to the public search engines SearXNG asks.
 
