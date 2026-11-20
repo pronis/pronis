@@ -2485,3 +2485,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** Not walked on a real Mac: the arm64 asset is covered by a stubbed dry run, not an install. The guest has no GPU, so the local model runs on the CPU.
 
 **Who:** the owner, 2026-11-19: "let's just point mac ppl to the linux vm on the mac and to run hai os in a vm handling their specific mac case right".
+
+## D.147 — A shared memoryfield page names its Forgejo account, never the box
+
+**Date:** 2026-11-20 · **Files:** `hai-context/src/hai_context/memory/memoryfield.py` (`_forgejo_login`, `write`, `_commit`), `hai-context/README.md`
+
+**What.** A page written to the shared repository carries no `host:`, and its `author:` is the login the box pushes that repository as, read through `git credential fill` for the `forgejo` remote with prompts off. Its commit is made under the same name with a `<login>@noreply.forgejo` address. A local page (generated, never shared) keeps `host:` and `author:` as D.35 set them. A box with no stored credential writes no `author:` and commits as its git identity.
+
+**Why.** D.35 and D.52 stamped the hostname and the Unix username on every page, so every shared page told every box that pulls it the name of the box it came from; the commits carried the box's git identity, a personal email included. The Forgejo account is already shown on every push to everyone with access, so it reveals nothing new, and it names the person, which is what D.52 wanted `author:` for.
+
+**Rejected.** An opaque per-box id: stable but meaningless to a reader, and one more thing to set up per box. Dropping both fields: a collaborator could no longer tell whose page it is without the git log. Rewriting the pages already out: the writer's rebase is safe only because each commit adds or removes its own file (D.52), and an edit of every existing page breaks that; it waits for the owner's word.
+
+**Who:** the owner, 2026-11-20: "can't you make memoryfield use the forgejo identity simply instead of saying the machine name?"
