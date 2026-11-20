@@ -66,8 +66,8 @@ CHAIN_BREAKERS = frozenset(
     {
         "HTTPError", "URLError", "Timeout", "Limits", "URL", "Response", "Headers",
         "Cookies", "QueryParams", "ASGITransport", "MockTransport", "HTTPStatus",
-        "urlsplit", "urlparse", "urljoin", "urlencode", "quote", "unquote", "error",
-        "gethostname",
+        "urlsplit", "urlunsplit", "urlparse", "urlunparse", "urljoin", "urlencode", "quote",
+        "unquote", "error", "gethostname",
     }
 )
 NOT_A_REQUEST = CLIENT_CTORS | CHAIN_BREAKERS
