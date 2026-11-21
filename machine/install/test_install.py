@@ -137,6 +137,8 @@ def make_checkouts(box: dict) -> None:
         subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
     # The shared memoryfield (D.52): cloned by the installer, never synced.
     subprocess.run(["git", "init", "--quiet", str(box["repos"] / "hai-memoryfield")], check=True)
+    # hai-money (Node, optional): cloned by the installer when the server has it.
+    subprocess.run(["git", "init", "--quiet", str(box["repos"] / "hai-money")], check=True)
 
 
 def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
@@ -854,6 +856,18 @@ def test_a_box_without_a_reachable_docker_warns_and_installs_on(box: dict):
     assert missing.returncode == 0, missing.stdout + missing.stderr
     assert "docker is missing" in missing.stdout
     assert "pacman -S docker" in missing.stdout and "apt install docker.io" in missing.stdout
+
+
+def test_hai_money_gets_npm_ci_and_nothing_else_runs(box: dict):
+    make_checkouts(box)
+    (box["repos"] / "hai-money" / "package-lock.json").write_text("{}", encoding="utf-8")
+    stub(Path(box["env"]["PATH"].split(":")[0]), "npm", f'echo "npm $* in $PWD" >> {box["calls"]}\nexit 0')
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = box["calls"].read_text(encoding="utf-8")
+    assert f"npm ci --no-audit --no-fund in {box['repos'] / 'hai-money'}" in calls
+    # Installing never starts Actual or the classifier, and hai-money is no uv repo.
+    assert not [l for l in calls.splitlines() if "hai-money" in l and not l.startswith("npm ci")]
 
 
 def test_units_installed_through_the_root_link_point_the_link_at_the_checkout(box, tmp_path):

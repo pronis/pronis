@@ -335,6 +335,22 @@ fi
 if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
   run "GIT_TERMINAL_PROMPT=0 git clone --quiet --origin forgejo $GIT_BASE/hai-memoryfield.git $REPOS/hai-memoryfield 2>/dev/null || echo '   no hai-memoryfield at $GIT_BASE — learned pages stay on this box'"
 fi
+# hai-money (bank statements into Actual Budget): a Node sidecar, so not in REPO_LIST,
+# whose step 3 is `uv sync`. Optional: a base without it is a note, never a failure,
+# and nothing runs by itself — the owner starts it with hai-money/bin/run (Docker needed).
+if [ ! -d "$REPOS/hai-money/.git" ]; then
+  run "GIT_TERMINAL_PROMPT=0 git clone --quiet --origin forgejo --branch main $GIT_BASE/hai-money.git $REPOS/hai-money 2>/dev/null || echo '   no hai-money at $GIT_BASE — the statements tool is not installed here'"
+fi
+if [ -f "$REPOS/hai-money/package-lock.json" ]; then
+  if command -v npm >/dev/null 2>&1; then
+    run "cd $REPOS/hai-money && npm ci --no-audit --no-fund"
+  else
+    note "WARNING: npm is missing; hai-money cannot install its dependencies"
+    note "  sudo pacman -S nodejs npm"
+    note "  sudo apt install nodejs npm"
+  fi
+  command -v docker >/dev/null 2>&1 || note "WARNING: docker is missing; hai-money's Actual Budget server and classifier need it (see the docker note in step 5)"
+fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
 if [ -f "$REPOS/hai-memoryfield/vault.py" ] || [ "$DRY" = 1 ]; then
