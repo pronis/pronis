@@ -2504,13 +2504,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **What.** When the Whisper worker does not fit beside the chat model, the card lease it takes is held, with the worker warm, until no clip has arrived for `whisper_keep_s` (default 30 s). Then the worker is stopped and the card given back, as before.
 
-**Why.** Hypers' HyperMeet sends a live-caption clip every ~11 s. With a 27B chat model on the card, every clip took its own lease: wait for in-flight work, unload llama-server, cold-start the worker, transcribe, stop it. Measured from the work laptop through the door on 2026-11-21: a 9 s clip took 13.7 to 24.7 s and a 1 s clip 7.8 to 15.4 s, and clips sent together were served one after another (10, 19.5, 28 s). Captions fell further behind the speakers all meeting.
+**Why.** Hypers' HyperMeet sends a live-caption clip every ~11 s. With the card's chat model awake (the unit's Nemotron 3 Nano 4B; the door's `local` label names the Tiiny's 27B, which first misled this entry and its commit message), every clip took its own lease: wait for in-flight work, unload llama-server, cold-start the worker, transcribe, stop it. Measured from the work laptop through the door on 2026-11-21: a 9 s clip took 13.7 to 24.7 s and a 1 s clip 7.8 to 15.4 s, and clips sent together were served one after another (10, 19.5, 28 s). Captions fell further behind the speakers all meeting.
 
 **Rejected.** Sending clips in parallel from the page: the door serialises them, so it buys nothing. Falling back to OpenRouter when the door is slow: Hypers sends to the cloud only when the own server does not answer, and a meeting is the owner's data. A smaller Whisper model that fits beside the chat model: worse Dutch, and the owner chose large-v3-turbo.
 
 **Cost.** For the length of a meeting the owner's chat on this card waits in `Gate.clear` and guests stay queued; the `local` model answers from a box first, so chat on the Tiiny is untouched.
 
-**Known limits.** Unit-tested with a faked card; the speed on the home laptop is measured again through the door once git_sync has restarted hai-context there.
+**Known limits.** Unit-tested with a faked card. 35 min after the push a 9 s clip still took ~18.5 s through the door, and whether the restart had landed, or which target heard the clip, cannot be read from outside: the door says neither. Nothing unloads the card model once woken unless the cockpit's "load when needed" is on (`hai-llama-proxy.service`).
 
 **Who:** the owner, 2026-11-21: "if the computer is available it should run the transcription on it and make sure it goes fast enough".
 
