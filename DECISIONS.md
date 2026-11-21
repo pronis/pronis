@@ -2497,3 +2497,20 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Rejected.** An opaque per-box id: stable but meaningless to a reader, and one more thing to set up per box. Dropping both fields: a collaborator could no longer tell whose page it is without the git log. Rewriting the pages already out: the writer's rebase is safe only because each commit adds or removes its own file (D.52), and an edit of every existing page breaks that; it waits for the owner's word.
 
 **Who:** the owner, 2026-11-20: "can't you make memoryfield use the forgejo identity simply instead of saying the machine name?"
+
+## D.148 — A GPU transcription lease is kept while clips keep coming
+
+**Date:** 2026-11-21 · **Files:** `hai-context/src/hai_context/gpu_speech.py` (`send`, `_lease`, `_give_back`, `_idle`), `hai-context/src/hai_context/config.py` (`whisper_keep_s`), `hai-context/docs/ARCHITECTURE.md`
+
+**What.** When the Whisper worker does not fit beside the chat model, the card lease it takes is held, with the worker warm, until no clip has arrived for `whisper_keep_s` (default 30 s). Then the worker is stopped and the card given back, as before.
+
+**Why.** Hypers' HyperMeet sends a live-caption clip every ~11 s. With a 27B chat model on the card, every clip took its own lease: wait for in-flight work, unload llama-server, cold-start the worker, transcribe, stop it. Measured from the work laptop through the door on 2026-11-21: a 9 s clip took 13.7 to 24.7 s and a 1 s clip 7.8 to 15.4 s, and clips sent together were served one after another (10, 19.5, 28 s). Captions fell further behind the speakers all meeting.
+
+**Rejected.** Sending clips in parallel from the page: the door serialises them, so it buys nothing. Falling back to OpenRouter when the door is slow: Hypers sends to the cloud only when the own server does not answer, and a meeting is the owner's data. A smaller Whisper model that fits beside the chat model: worse Dutch, and the owner chose large-v3-turbo.
+
+**Cost.** For the length of a meeting the owner's chat on this card waits in `Gate.clear` and guests stay queued; the `local` model answers from a box first, so chat on the Tiiny is untouched.
+
+**Known limits.** Unit-tested with a faked card; the speed on the home laptop is measured again through the door once git_sync has restarted hai-context there.
+
+**Who:** the owner, 2026-11-21: "if the computer is available it should run the transcription on it and make sure it goes fast enough".
+
