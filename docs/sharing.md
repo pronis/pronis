@@ -113,7 +113,7 @@ The model menu in the header then has a **Shared** group directly below your loc
 
 Every call you make to a friend's box is written to the egress record, like any other call that leaves your machine.
 
-If the box you ask has unloaded its model to save power ("load when needed" in its model menu), asking what it lends does not wake it: the box answers from its owner's list. Your first message loads the model, so that answer starts a few seconds later than the next ones.
+If the box you ask has unloaded its model to save power ("load when needed" in its model menu), asking what it lends does not wake it: the box answers from its owner's list, with the context window (`context_length`) its model had the last time it ran, kept in `~/.local/state/hai/door-windows.json`; a model that has never run since sharing began is listed without one. Your first message loads the model, so that answer starts a few seconds later than the next ones.
 
 ## Web search
 
