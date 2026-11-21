@@ -2513,4 +2513,3 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** Unit-tested with a faked card. 35 min after the push a 9 s clip still took ~18.5 s through the door, and whether the restart had landed, or which target heard the clip, cannot be read from outside: the door says neither. Nothing unloads the card model once woken unless the cockpit's "load when needed" is on (`hai-llama-proxy.service`).
 
 **Who:** the owner, 2026-11-21: "if the computer is available it should run the transcription on it and make sure it goes fast enough".
-
