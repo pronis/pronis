@@ -11,6 +11,8 @@ PartOf=hai.target
 Type=exec
 # The proxy's own default upstream is :8080; the backend unit moved off it.
 Environment=HAI_CONTEXT_UPSTREAM=http://127.0.0.1:18703
+# This computer's own model's window: must equal LLAMA_CTX_SIZE in hai-llama-server.service.
+Environment=HAI_CONTEXT_WINDOW=32768
 # The cloud escalation key, in the one shape cloud.py's read_api_key looks for:
 # $CREDENTIALS_DIRECTORY/openrouter (DEFAULT_CREDENTIAL). Never an Environment=
 # line — a unit file is world-readable and `systemctl show` prints it.

@@ -776,6 +776,9 @@ link_profile_file "$REPOS/hai-surface/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/prof
 # mcp.json of the owner's yet.
 link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/hai/agent/mcp.json"
 link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/cloud/agent/mcp.json"
+# The theme omp-hai-config.yml and omp-cloud-config.yml name: the owner's messages on their own bubble.
+link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/hai/agent/themes/hai-titanium.json"
+link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/cloud/agent/themes/hai-titanium.json"
 if [ -e "$HOME/.omp/agent/mcp.json" ] && ! [ -L "$HOME/.omp/agent/mcp.json" ]; then
   note "$HOME/.omp/agent/mcp.json is your own — left as it is (context7 there is yours to add)"
 else
