@@ -55,7 +55,7 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | E | symptom | omp + note (`noted`) | 0/1 | 18.4 min |
 | E | symptom | `noted` + cloud helper (`helped`) | 0/1 | 24.5 min |
 | E | symptom | `noted` with 60 minutes (`long`) | 0/1 | 20.4 min |
-| G | symptom, fixed sandbox | `noted` | 2/11 | 18.1 min |
+| G | symptom, fixed sandbox | `noted` | 3/11 | 16.0 min |
 | G | symptom, fixed sandbox | `noted` + a cloud model writes the failing test (`planned-test`) | 7/11 | 11.3 min |
 | G | symptom, fixed sandbox | `noted` + told its sandbox (`told`) | 8/11 | 17.2 min |
 | I | test shown, all 17, fixed sandbox | omp | 12/17 | 13.8 min |
@@ -68,8 +68,8 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | K | symptom, all 11, fixed sandbox | `told` + the memoryfield mounted (`told-memory`) | 4/11 | 19.3 min |
 | K | symptom, all 11, fixed sandbox | `told` + both mounted (`told-both`) | 6/11 | 18.5 min |
 | L | symptom, all 11, fixed sandbox | `told`, asked to reproduce the symptom in a failing test first | 4/11 | 16.6 min |
-| M | symptom, all 11, fixed sandbox | little-coder, not told its sandbox | 4/8 (3 void) | 14.5 min |
-| M | symptom, all 11, fixed sandbox | Villani Code, not told its sandbox | 1/8 (3 void) | 26.6 min |
+| M | symptom, all 11, fixed sandbox | little-coder, not told its sandbox | 6/11 | 15.2 min |
+| M | symptom, all 11, fixed sandbox | Villani Code, not told its sandbox | 2/11 | 23.3 min |
 
 Runs A to E ran in a sandbox with a defect (next section); run E was stopped after its first task when the defect was found, and everything after it reruns on new plan names in the fixed sandbox, so no comparison mixes the two.
 
@@ -82,12 +82,12 @@ What runs A to D show, on 4 tasks:
 
 What run G shows, on all 11 gradeable symptom tasks in the fixed sandbox:
 
-- **Telling the agent its sandbox turns 2 of 11 into 8 of 11.** Against `noted`, `told` passed 6 more tasks and lost none. With one run per task that is still a small sample, but six one-way flips out of six have a probability of 0.03 under a coin flip (exact sign test). The text it was given is the one the coding lane already gives its own agents (`agent_context` in `background/coder.py`): no network, the dependencies are installed, and the test command to run.
-- **Much of that is the lint.** The lane's test command also runs ruff on the changed files. `noted` ran a lint in none of its 11 cells, `told` in 8 and `planned-test` in 9. Three of `noted`'s nine failures were a single ruff finding (E501, I001, F401) on a fix the other two variants also made; three more ran out of time.
-- **A cloud-written test does about as well, faster.** `planned-test` passed 7 of 11 (5 more than `noted`, none fewer; p = 0.06) and took 11 minutes a task against 17 to 18. The cloud stage wrote a test in 10 of 11 tasks; in one the local agent edited that test and the bench put it back before grading. Its cost was $0.30 for the 11 tasks, $0.010 to $0.080 each, because the cloud model explores the repository with its own tool calls before writing the test.
+- **Telling the agent its sandbox turns 3 of 11 into 8 of 11.** Against `noted`, `told` passed 5 more tasks and lost none. With one run per task that is still a small sample, but five one-way flips out of five have a probability of 0.06 under a coin flip (exact sign test). (First read as 2 of 11 and six flips; `noted`'s cell on 56a46a2 was crowded, and its rerun on 2026-11-22 passed.) The text it was given is the one the coding lane already gives its own agents (`agent_context` in `background/coder.py`): no network, the dependencies are installed, and the test command to run.
+- **Much of that is the lint.** The lane's test command also runs ruff on the changed files. `noted` ran a lint in none of its 11 cells, `told` in 8 and `planned-test` in 9. Three of `noted`'s eight failures were a single ruff finding (E501, I001, F401) on a fix the other two variants also made; two more ran out of time.
+- **A cloud-written test does about as well, faster.** `planned-test` passed 7 of 11 (4 more than `noted`, none fewer; p = 0.13) and took 11 minutes a task against 17 to 18. The cloud stage wrote a test in 10 of 11 tasks; in one the local agent edited that test and the bench put it back before grading. Its cost was $0.30 for the 11 tasks, $0.010 to $0.080 each, because the cloud model explores the repository with its own tool calls before writing the test.
 - **Between the two levers there is no difference yet**: `told` alone passed 2 tasks `planned-test` failed, and `planned-test` alone passed 1. Together they cover 9 of 11.
 - **Two tasks no variant solved.** One golden test asserts an exact number (8000 completion tokens) for a symptom that asks only for "enough room", so it cannot be inferred. The other is a text-merging bug where two agents ran out of output in a single reply while reasoning aloud and the third could not find the test file.
-- **No cell was void.** One grade hit a network time-out while installing a lint tool on the host, on a cell where the agent had changed nothing, so its failure stands. One `told` pass was stopped by the 30-minute clock with its work already passing; the grade counts the end state.
+- **Two cells were void, found later** by the crowding check (run M below): `noted` on 56a46a2, rerun and counted above, and `told` on 4d7e228 (a fail), which runs again with run K's reruns. One grade hit a network time-out while installing a lint tool on the host, on a cell where the agent had changed nothing, so its failure stands. One `told` pass was stopped by the 30-minute clock with its work already passing; the grade counts the end state.
 
 What run I shows, on all 17 test-shown tasks in the fixed sandbox:
 
@@ -116,12 +116,12 @@ What run L shows, on run G's 11 symptom tasks with run G's `told` agent, now als
 
 What run M shows, on run G's 11 symptom tasks with two other harnesses (little-coder and Villani Code), each given only the symptom, like run G's `noted` and unlike `told`:
 
-- **little-coder did a little better than omp, Villani Code a little worse, and neither difference is above the noise.** On the 8 tasks where both cells are clean, little-coder passed 4 against `noted`'s 2 (2 gained, none lost); Villani Code passed 1 (none gained, 1 lost). Both gaps are well inside run I's floor of 4.
-- **Neither ran the lint, in any cell.** Like `noted`, which ran it in none of its 11 cells, the bare harnesses were never told the lane's test command, so run G's main lever (telling the agent its sandbox) is missing from all three variants here.
-- **Villani Code ran out of time.** It reached the 30-minute limit in 4 of its 8 clean cells (little-coder in 1, `noted` in 2 of 10), three of them with its own last test run still failing, and its cells took 27 minutes on average against 14 to 17.
-- **The model worked about half of each cell's clock.** In every variant, the median cell spent 47 to 49% of its wall time in model calls (prompt reading plus generation); only short cells of 4 to 15 calls went above half. The cause is the box's pacing on this setup: after each call the model box rests at least 5 seconds and as long as the call took (`rest_ratio = 1.0` in this box's `boxes.json`; the code's default is no rest). A 30-minute limit is therefore about 15 minutes of model time, and an agent that needs more calls, as Villani Code does here, meets the limit first.
-- **7 of the 33 cells are void.** Six were crowded: other callers held the model box during the cell, either throwing away its conversation cache or keeping it waiting at the gate for a quarter of its clock or more (three during a guest's coding agent's use of the lent box, one during the cockpit's own calls, one during an engine job, and run G's `noted` on 56a46a2, from 11-17). The seventh was cut when hai-context restarted for a fix to its connection handling. The six harness cells run again later; until then, run M is read on 8 tasks a variant.
-- **This touches run G's headline.** `noted` on 56a46a2 was one of the six tasks `told` won over `noted`, and it is void; run G's `told` 4d7e228 (a fail) is void too. On the clean pairs, `told` beat `noted` on 5 of 5 flips (p = 0.06) until both cells run again with run J and run K's reruns.
+- **little-coder did a little better than omp, Villani Code a little worse, and neither difference is above the noise.** On all 11 tasks, little-coder passed 6 against `noted`'s 3 (3 gained, none lost; p = 0.25); Villani Code passed 2 (1 gained, 2 lost). Both gaps are inside run I's floor of 4.
+- **Neither ran the lint, but for one cell.** little-coder ran it in none of its 11 cells and Villani Code in one. Like `noted`, which ran it in none of its 11 cells, the bare harnesses were never told the lane's test command, so run G's main lever (telling the agent its sandbox) is missing from all three variants here.
+- **Villani Code ran out of time.** It reached the 30-minute limit in 4 of its 11 cells (little-coder and `noted` in 2 each), three of them with its own last test run still failing, and its cells took 23 minutes on average against 15 to 16.
+- **The model worked about half of each cell's clock.** In every variant, the median cell spent 47 to 49% of its wall time in model calls (prompt reading plus generation); only a few short cells went above half. The cause is the box's pacing on this setup: after each call the model box rests at least 5 seconds and as long as the call took (`rest_ratio = 1.0` in this box's `boxes.json`; the code's default is no rest). A 30-minute limit is therefore about 15 minutes of model time, and an agent that needs more calls, as Villani Code does here, meets the limit first.
+- **All 33 cells are now clean; 7 had to run again.** Six were crowded at first: other callers held the model box during the cell, either throwing away its conversation cache or keeping it waiting at the gate for a quarter of its clock or more (three during a guest's coding agent's use of the lent box, one during the cockpit's own calls, one during an engine job, and run G's `noted` on 56a46a2, from 11-17). The seventh was cut when hai-context restarted for a fix to its connection handling. All seven ran again on 2026-11-22, and the same check found none of the reruns crowded. The numbers above are the reruns; on the first, partial read (8 tasks a variant) little-coder passed 4 and Villani Code 1.
+- **This touched run G's headline.** `noted` on 56a46a2 was one of the six tasks `told` won over `noted`; its rerun passed, so `told`'s lead is 5 flips of 5 (p = 0.06), as the run G section now says. Run G's `told` 4d7e228 (a fail) is still void and runs again with run K's reruns.
 
 The same check, run over every earlier plan, also flags 10 of run I's 82 cells (three of them in omp's pair with its twin, which sets the noise floor) and 3 of run A's 8. Run A's were rerun with run A4; run I's (9 by the time they were moved) run again from 2026-11-22, with run M's six and the void cells of runs J and K.
 
@@ -157,7 +157,7 @@ Fixed in hai-os 3bc9c33: the repository is also mounted at its host path and its
 
 ## Two levers built from the traces
 
-**The agent is not told its sandbox.** The coding lane tells its own agents that they have no network, that the dependencies are installed and which test command to run (`background/coder.py`, `agent_context`); the bare agent the bench ran was told none of it. Variant `told` gives it the same text; in run G it took the agent from 2 to 8 of 11.
+**The agent is not told its sandbox.** The coding lane tells its own agents that they have no network, that the dependencies are installed and which test command to run (`background/coder.py`, `agent_context`); the bare agent the bench ran was told none of it. Variant `told` gives it the same text; in run G it took the agent from 3 to 8 of 11.
 
 **A cloud model writes the failing test.** Run D says the test is what the local model lacks; on a symptom task nobody has written it yet. Variant `planned-test` asks a cloud model (DeepSeek V4.1 Flash, through the same gateway and its caps) to write one failing test that reproduces the symptom and to change nothing else. Only its test files are kept; then the local model makes that test pass, and the test is put back as the cloud model wrote it before grading, so a weakened test cannot pass the cell. The golden tests still grade it, so a wrong test that the local model fits does not pass either. On a toy repository the cloud stage took 48 seconds and cost $0.025; on run G's tasks it took 24 to 111 seconds and $0.010 to $0.080.
 
