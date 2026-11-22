@@ -202,7 +202,7 @@ def omp_result(i: str, name: str, *, error: bool = False) -> dict:
 def run_watched_omp(tmp_path: Path, rows: list[dict], limits: MonitorLimits, monkeypatch, *, hang: bool = True):
     # run_step builds a bwrap argv from the owner's profile; the fake agent ignores it.
     monkeypatch.setattr(coder, "sandbox_argv", lambda *a, **k: ["bwrap"])
-    monkeypatch.setattr(coder, "sandbox_profile", lambda root, model=coder.MODEL, edit="", window=0, omp_model=None, helper="": root)
+    monkeypatch.setattr(coder, "sandbox_profile", lambda root, model=coder.MODEL, edit="", window=0, omp_model=None, helper="", kind="": root)
     monkeypatch.setattr(coder, "bridged_ports", lambda root: ())
     session_dir = tmp_path / "s"
     script = (

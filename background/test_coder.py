@@ -2136,7 +2136,7 @@ def omp_planner_lane(tmp_path: Path, monkeypatch, *, read: str | None, answer):
             "\n".join(json.dumps(r) for r in omp_planner_session(read=read)), encoding="utf-8")
         return subprocess.CompletedProcess(argv, 1, "", "")
 
-    def ask(prompt, *, model, timeout):
+    def ask(prompt, *, model, timeout, **_):
         asked.append((model, prompt))
         return answer(json.dumps(plan))
 

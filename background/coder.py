@@ -283,6 +283,12 @@ class StepResult:
     #: Set when the run monitor stopped the agent (`run_monitor.py`): `{"kind", "detail"}`.
     #: A triggered step is never ok, and its `text` says what fired.
     trigger: dict | None = None
+    #: The model hai-context says answered (`x-hai-answered-by`), for a `ctx` run. None for
+    #: the others: omp's session records the model name it asked for, not who answered.
+    answered_by: str | None = None
+    #: hai-context refused the call as 422 `model_not_cleared`: no model on that route is cleared
+    #: for code. The ladder moves on without counting an attempt (`_run_task`).
+    not_cleared: bool = False
 
     @property
     def handover(self) -> str:
@@ -420,7 +426,7 @@ def argv_for(
 
 
 def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int = 0,
-                    omp_model: dict | None = None, helper: str = "") -> Path:
+                    omp_model: dict | None = None, helper: str = "", kind: str = "") -> Path:
     """A throwaway `~/.omp` for one run, carrying the model catalogue and one setting.
 
     omp's profile directory holds auth, sessions and caches as well as the
@@ -460,13 +466,16 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     if not models.exists():
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     text = models.read_text(encoding="utf-8")
-    if os.environ.get(RUNNER_JOB_ENV, "").strip():
+    marks = ([f"{PRIORITY_HEADER}: background"] if os.environ.get(RUNNER_JOB_ENV, "").strip() else []) + (
+        [f"x-hai-kind: {kind}"] if kind else [])
+    if marks:
         # A scheduled run waits behind the owner and his guests at the model's gate, as its
-        # ctx calls do (`ask_model`); omp sends a provider's `headers` on every request.
+        # ctx calls do (`ask_model`); omp sends a provider's `headers` on every request, and
+        # `resolveConfigValue` sends a literal as is (an env var of that exact name wins, none is set).
         anchor = "    authHeader: true\n"
         if text.count(anchor) != 1:
-            raise CoderError(f"{models} has no single `hai` provider block to mark as background")
-        text = text.replace(anchor, f"{anchor}    headers:\n      {PRIORITY_HEADER}: background\n")
+            raise CoderError(f"{models} has no single `hai` provider block to mark with headers")
+        text = text.replace(anchor, anchor + "    headers:\n" + "".join(f"      {m}\n" for m in marks))
     if window:
         text = _with_model(text, model, window, models, omp_model or {})
     (agent / "models.yml").write_text(text, encoding="utf-8")
@@ -600,8 +609,11 @@ def run_step(
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
     helper: str = "",
     mounts: Sequence[tuple[Path, str]] = (),
+    kind: str = "",
 ) -> StepResult:
     """Run one level to completion in its own omp process.
+
+    `kind` is the `x-hai-kind` the run's provider headers send.
 
     `mounts` are `(folder, sandbox path)` pairs bound read-only beside the repo.
 
@@ -616,7 +628,7 @@ def run_step(
     with contextlib.ExitStack() as scope:
         profile_root = sandbox_profile(Path(scope.enter_context(
             tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model,
-            helper=helper)
+            helper=helper, kind=kind)
         ports = bridged_ports(profile_root)
         argv = sandbox_argv(
             instruction,
@@ -1627,6 +1639,7 @@ def run_ctx(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     read_only: bool = False,
     ask: Callable[..., str] | None = None,
+    kind: str | None = None,
 ) -> StepResult:
     """One completion through hai-context, and the files it answered with, written.
 
@@ -1658,10 +1671,13 @@ def run_ctx(
                                      files=ctx_context(shown, cwd, scale=scale)))
     )
     started = time.monotonic()
+    meta: dict = {}
+    not_cleared = False
     try:
-        answer = ask(framed, model=tier.model, timeout=float(max_time_s))
+        answer = ask(framed, model=tier.model, timeout=float(max_time_s), kind=kind, meta=meta)
     except (RuntimeError, OSError) as err:
         answer, failed = "", str(err)
+        not_cleared = "answered 422" in failed and "model_not_cleared" in failed
     else:
         failed = ""
     files, said = ({}, answer.strip()) if read_only else parse_answer(answer)
@@ -1694,6 +1710,8 @@ def run_ctx(
         tier=tier.name,
         cost_usd=0.0,
         seconds=round(time.monotonic() - started, 1),
+        answered_by=meta.get("answered_by"),
+        not_cleared=not_cleared,
     )
 
 
@@ -1756,8 +1774,13 @@ def run_tier(
     monitor: MonitorLimits | None = None,
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
     mounts: Sequence[tuple[Path, str]] = (),
+    kind: str | None = "code",
 ) -> StepResult:
     """One agent run on one tier, whatever runs that tier.
+
+    `kind` is the `x-hai-kind` a `ctx` call and an `omp` run send, so hai-context serves
+    it only from a model cleared for it; the lane's work is `code`. A `claude` run does
+    not go through hai-context and sends nothing.
 
     Both branches end at `record_run`, because this is the one function every
     lane goes through — `run_levels`, `orchestrate` and the bench arms all call
@@ -1777,7 +1800,7 @@ def run_tier(
         return record_run(
             run_ctx(
                 tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
-                read_only=read_only,
+                read_only=read_only, kind=kind,
             ),
             tier,
             path=runs,
@@ -1804,7 +1827,7 @@ def run_tier(
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
             thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
-            helper=tier.helper, mounts=mounts,
+            helper=tier.helper, mounts=mounts, kind=kind or "",
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(
@@ -2591,6 +2614,8 @@ def ledger_row(
         "control": control,
         "tier": tier.name,
         "model": tier.model,
+        # Who actually answered: `any-local` is a route, one model on the Tiiny and another here.
+        "answered_by": step.answered_by,
         "runner": tier.runner,
         "check": "pass" if checked.ok else "fail",
         "verdict": "keep" if verdict == "pass" else "reject",
@@ -3007,6 +3032,10 @@ def _run_task(
         catalogue.attempts(task.tier), task.tier, task.klass, tier_records or {}, catalogue.selection)
     for tier_name in climb:
         head, step, checked, verdict, why = attempt(tier_name, skill_block, why)
+        if step.not_cleared:
+            # No model on this route may take code: nothing was tried, so no attempt, no ledger row.
+            _undo(cwd, head)
+            continue
         task.attempts.append(
             Attempt(tier_name, step.ok, checked.ok, verdict, why, step.cost_usd, step.seconds,
                     str(step.session_path or ""), step.trigger)
@@ -3177,7 +3206,7 @@ def ask_once(
         raise CoderError(f"tier {tier_name!r} runs omp, which cannot answer without tools")
     with tempfile.TemporaryDirectory(prefix="hai-ask-") as cwd:
         step = run_tier(tier, prompt, cwd=Path(cwd), session_dir=session_dir, read_only=True, tools="",
-                        runner=runner, runs=runs)
+                        runner=runner, runs=runs, kind=None)
     return {"ok": step.ok, "text": step.text, "tier": tier.name, "runner": tier.runner,
             "cost_usd": step.cost_usd, "seconds": step.seconds, "rate_limits": rate_limits(step.session_path)}
 

@@ -41,6 +41,11 @@ class Selection:
 def fold_tiers(rows: list[dict]) -> dict[tuple[str, str], dict]:
     """The ledger as `{(class, tier): {"runs", "passes", "mean_cost_usd"}}`.
 
+    A row that names the model that answered (`answered_by`, D.150) is keyed
+    `(class, "<tier>@<model>")`, so `any-local` on the Tiiny and on the laptop are two
+    records; a row from before that stays under the bare tier. `_record` and `record_lines`
+    read the keys back together by tier name.
+
     A pass is a check that passed and a judge that said keep, as in `track_record`.
     A control run is a real attempt on its tier, so it counts."""
     out: dict[tuple[str, str], dict] = {}
@@ -48,6 +53,8 @@ def fold_tiers(rows: list[dict]) -> dict[tuple[str, str], dict]:
         klass, tier = row.get("class"), row.get("tier")
         if not klass or not tier:
             continue
+        if row.get("answered_by"):
+            tier = f"{tier}@{row['answered_by']}"
         entry = out.setdefault((str(klass), str(tier)), {"runs": 0, "passes": 0, "cost": 0.0})
         entry["runs"] += 1
         entry["passes"] += row["check"] == "pass" and row["verdict"] == "keep"
@@ -63,14 +70,22 @@ def load_records(directory: Path) -> dict[tuple[str, str], dict]:
 def record_lines(tier: str, records: dict) -> list[str]:
     """One line per class this tier has run, for the planner to read beside its `use_for`."""
     return [
-        f"{klass}: {r['runs']} runs, {r['passes']} kept, ${r['mean_cost_usd']:.2f} mean"
-        for (klass, name), r in sorted(records.items()) if name == tier
+        f"{klass}{f' ({name.partition('@')[2]})' if '@' in name else ''}: {r['runs']} runs,"
+        f" {r['passes']} kept, ${r['mean_cost_usd']:.2f} mean"
+        for (klass, name), r in sorted(records.items()) if name.partition("@")[0] == tier
     ]
+
+
+def _record(records: dict, klass: str, tier: str) -> dict | None:
+    """The tier's record for a class: of the models that answered it, the one with the
+    most runs (the model that mostly answers that route), or the bare-tier record."""
+    found = [r for (k, name), r in records.items() if k == klass and name.partition("@")[0] == tier]
+    return max(found, key=lambda r: r["runs"], default=None)
 
 
 def _rate(records: dict, klass: str, tier: str, sel: Selection) -> float | None:
     """The pass rate once the record is long enough to trust, else None."""
-    r = records.get((klass, tier))
+    r = _record(records, klass, tier)
     return r["passes"] / r["runs"] if r and r["runs"] >= sel.min_runs else None
 
 

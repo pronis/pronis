@@ -200,6 +200,7 @@ After every attempt the runner appends one JSON line to the usage ledger. No mod
   "control": false,
   "tier": "openrouter-selfhost",
   "model": "qwen/qwen3.8-27b",
+  "answered_by": null,
   "runner": "omp",
   "check": "pass",
   "verdict": "keep",
@@ -209,6 +210,10 @@ After every attempt the runner appends one JSON line to the usage ledger. No mod
   "session": "<path to the transcript>"
 }
 ```
+
+`answered_by` names the model that actually answered, from hai-context's `x-hai-answered-by` header, because a route such as `any-local` is one model on the Tiiny and another on a laptop. It is filled for a `ctx` run; an `omp` run leaves it null, since omp's session records the model name it asked for, not the one that answered. Tier selection folds a row that has it under `(class, "<tier>@<model>")`, so the two are separate records, and a tier's record is read from the model that has answered it most; a row without it stays under the bare tier name, as before.
+
+The lane sends `x-hai-kind: code` on every executor, judge and planner call that goes through hai-context: a `ctx` call sends the header itself, and an `omp` run sends it through the `hai` provider's `headers` in that run's throwaway `models.yml` (omp sends a literal header value as it is written; the shipped `hai-surface/omp-hai-models.yml` the owner's terminal uses is left without it). A `claude` run does not go through hai-context and sends nothing. hai-context serves the call only from a model cleared for code (D.150); when none on the route is, it answers 422 `model_not_cleared`, and the ladder moves to the next tier without counting an attempt there and without writing a ledger row, so a laptop that has only its small Nemotron climbs past `ctx-any-local` with that tier's record untouched.
 
 The ledger is one file per box, `.hai-shared/usage/<host>.jsonl` in this repo. That directory crosses the boxes through Syncthing and is ignored by git, like the memoryfield pages beside it (D.35). Syncthing cannot merge a file two boxes append to, so each box writes only its own file and a reader sums them. This is the low-weight record. It says an element was used and what happened; on its own it decides nothing.
 

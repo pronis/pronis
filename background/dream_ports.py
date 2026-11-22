@@ -71,11 +71,13 @@ def context_call(
     urlopen: Callable | None = None,
     base: str = CONTEXT,
     headers: dict[str, str] | None = None,
+    response_headers: dict[str, str] | None = None,
 ) -> Any:
     """One authenticated call as the scheduler, to hai-context unless `base` says the engine.
 
     Raises on any failure; a refusal carries the server's own reason, which
-    urllib's HTTPError leaves out of its message.
+    urllib's HTTPError leaves out of its message. `response_headers`, when given,
+    is filled with the answer's headers, lower-cased.
     """
     token = token_for(read_tokens(TOKEN_DIR, TOKEN_FILE), SCHEDULER)
     if token is None:
@@ -91,6 +93,8 @@ def context_call(
         request.add_header("Content-Type", "application/json")
     try:
         with (urlopen or urllib.request.urlopen)(request, timeout=timeout) as response:
+            if response_headers is not None:
+                response_headers.update((k.lower(), v) for k, v in getattr(response, "headers", {}).items())
             return json.loads(response.read())
     except urllib.error.HTTPError as refused:
         reason = refused.read().decode(errors="replace")[:500]
@@ -270,6 +274,8 @@ def _write_atomic(target: Path, text: str) -> None:
 
 #: The job id `runner.py` exports to the job it launches (`runner.GATED_ENV`).
 RUNNER_JOB_ENV = "HAI_RUNNER_JOB"
+#: The kind of work a scheduler job declared in `jobs.toml` (`kind`), sent as `x-hai-kind`.
+RUNNER_KIND_ENV = "HAI_RUNNER_KIND"
 #: The tier the Background panel picked for the job (`runner.MODEL_ENV`).
 JOB_MODEL_ENV = "HAI_JOB_MODEL"
 #: Sent by a call made inside a scheduled job: the model's gate holds it behind the
@@ -303,9 +309,15 @@ def ask_model(
     escalate: str | None = None,
     session: str | None = None,
     model: str = MODEL,
+    kind: str | None = None,
+    meta: dict | None = None,
 ) -> str:
     """One non-streaming completion through hai-context: the local model, or with
     `escalate` the cloud model hai-context pins to that purpose.
+
+    `kind` is `x-hai-kind`: hai-context serves it only from a model cleared for that kind,
+    else with 422 `model_not_cleared`. None sends the running job's kind (`HAI_RUNNER_KIND`)
+    or nothing. `meta`, when given, gains `answered_by`, the model that answered.
 
     `model` is a name hai-context routes on, never a GGUF path and never omp's
     `provider/slug` (`coder.py`'s `ctx` runner passes a tier's model through here)."""
@@ -321,6 +333,9 @@ def ask_model(
         headers["x-hai-session"] = session
     if os.environ.get(RUNNER_JOB_ENV, "").strip():
         headers[PRIORITY_HEADER] = "background"
+    if kind := kind or os.environ.get(RUNNER_KIND_ENV, "").strip():
+        headers["x-hai-kind"] = kind
+    seen: dict[str, str] = {}
     answer = context_call(
         "/v1/chat/completions",
         {
@@ -334,7 +349,10 @@ def ask_model(
         timeout=timeout,
         urlopen=urlopen,
         headers=headers,
+        response_headers=seen,
     )
+    if meta is not None and seen.get("x-hai-answered-by"):
+        meta["answered_by"] = seen["x-hai-answered-by"]
     text = str(answer["choices"][0]["message"].get("content") or "").strip()
     if not text:
         raise RuntimeError(f"the {escalate or 'local'} model answered with nothing")

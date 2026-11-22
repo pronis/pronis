@@ -131,6 +131,9 @@ class Job:
     #: Background panel and handed to the entrypoint as `HAI_JOB_MODEL`. Empty
     #: for a job that calls no model, or one that has not been taught to read it.
     model: str = ""
+    #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-hai-kind` so
+    #: hai-context serves them only from a model cleared for it. Empty sends none.
+    kind: str = ""
     #: Variables added to the entrypoint's environment, set in this machine's
     #: `jobs.local.toml` (`[jobs.<id>.env]`) for a setting that differs per box,
     #: such as the folder `meeting-inbox` reads. The cockpit panel sets only the
@@ -216,6 +219,9 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                 raise JobManifestError(
                     f"{job_id}: priority must be a whole number, got {priority!r}"
                 )
+            kind = entry.get("kind") or ""
+            if kind and kind not in JOB_KINDS:
+                raise JobManifestError(f"{job_id}: unknown kind {kind!r}, expected one of {list(JOB_KINDS)}")
             env = entry.get("env", {})
             if not isinstance(env, dict) or not all(
                 isinstance(k, str) and isinstance(v, str) for k, v in env.items()
@@ -237,6 +243,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     enabled=enabled,
                     priority=priority,
                     model=str(entry.get("model") or ""),
+                    kind=kind,
                     env=tuple(sorted(env.items())),
                     args=tuple(args),
                     command=str(entry.get("command") or ""),
@@ -364,6 +371,10 @@ JOB_RUNS = Path.home() / ".local" / "state" / "hai" / "jobs" / "runs.jsonl"
 PARENT_ENV = "HAI_RUN_PARENT"
 #: The job's picked tier name (`Job.model`), set only when the manifest names one.
 MODEL_ENV = "HAI_JOB_MODEL"
+#: The job's `kind`, which `dream_ports.ask_model` sends as `x-hai-kind`.
+KIND_ENV = "HAI_RUNNER_KIND"
+#: hai-context's kind vocabulary (`identity.KINDS`, D.84): a job may name one of these.
+JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 #: A file the child may write what it did into. A run that leaves text there is
 #: announced as finished on Activity, quietly; one that leaves it empty did
 #: nothing worth a row (observe every five minutes, an empty meeting inbox).
@@ -608,6 +619,8 @@ def _launch(job: Job) -> None:
     env = {**os.environ, **dict(job.env), GATED_ENV: job.id, PARENT_ENV: run_id, REPORT_ENV: str(report)}
     if job.model:
         env[MODEL_ENV] = job.model
+    if job.kind:
+        env[KIND_ENV] = job.kind
     status = "failed"
     argv = job.argv
     try:

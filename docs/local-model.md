@@ -38,6 +38,10 @@ hai-context (`:18701`) is the proxy every model call goes through: it keeps the 
 
 The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then names who asked, for example `GPU llama-server: morning`; hovering the cockpit's GPU dot shows the same names (`hai-surface/src/hai_surface/gpu.py` finds them for both). A caller says what it is with the `x-hai-task` header, which hai-context records on each exchange beside the token that sent it: `llm.complete` sends its `parent` (`morning`, `inbox`), the research lane sends `research`, and a scheduler job sends its own id. A caller that sends no task is shown by its token's name (`surface`, `gateway`). `context` means hai-context's own work, such as counting a request's tokens before forwarding it; that count is often what wakes the model. A new caller should send a task, so the label never reads only `surface`. A call made inside a scheduled job also sends `x-hai-priority: background`: it then waits for the model behind your own requests and, unless the Sharing panel's "background jobs give way to" says otherwise, behind friends' (D.121).
 
+## Which callers send which kind
+
+hai-context serves a request that carries `x-hai-kind` (code, research, reasoning, human or memory) only from a model cleared for that kind (D.150); the laptop's Nemotron 4B is cleared for human and memory. The coding lane sends `code` on its `ctx` and `omp` calls, Talk sends nothing new (a chat is `human`), and a scheduler job names its kind with an optional `kind = "<kind>"` in `background/jobs.toml` (or the owner's `jobs.local.toml`); the runner hands it to the job as `HAI_RUNNER_KIND` and `dream_ports.ask_model` sends it, so an unknown kind is refused when the manifest loads. A job with no `kind` sends none and behaves as before.
+
 ## Where it lives
 
 `hai-surface/src/hai_surface/stages.py` holds the shape: a `Pipeline` is a list of `Stage`s and a final prompt. `brief.PIPELINES` in the same package declares the morning and evening texts, and is the example to copy. The steps of those two texts are listed in [The Morning page](morning.md#small-questions-first-then-the-note).
