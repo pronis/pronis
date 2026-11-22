@@ -407,6 +407,7 @@ def run(directory: Path, *, sleep=time.sleep) -> int:
         raise BenchError(f"{directory} holds no meta.json")
     box, tiers, tasks = meta["box"], meta["models"], meta["tasks"]
     per_cell, load = meta["cost"]["seconds_per_cell"], meta["cost"]["load_seconds_per_model"] or 0
+    cells = tasks * (meta["cost"].get("repeats") or 1)
     status = {"stamp": meta["stamp"], "state": "running", "box": box, "skipped": None, "was_running": None,
               "busy": None, "put_back": None, "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
               "finished_at": None, "models": {m: {"state": "pending", "rows": 0, "minutes": None, "load_seconds": None,
@@ -432,7 +433,7 @@ def run(directory: Path, *, sleep=time.sleep) -> int:
             entry = status["models"][model]
             entry["state"] = "running"
             left = len(tiers) - index
-            remaining = None if per_cell is None else left * (tasks * per_cell + load)
+            remaining = None if per_cell is None else left * (cells * per_cell + load)
             status["busy"] = declare(box, remaining) if remaining is not None else {
                 "declared": False, "error": "no measured seconds per cell, so no end to declare"}
             declared = declared or bool(status["busy"].get("declared"))

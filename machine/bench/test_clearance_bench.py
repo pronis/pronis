@@ -5,6 +5,7 @@ the box and hai-context are monkeypatched, and the plan subprocess is faked.
 """
 
 import json
+import time
 import os
 import stat
 import sys
@@ -188,7 +189,7 @@ class Fakes:
 def prepared(tmp_path) -> Path:
     directory = tmp_path / "state" / "clearance-20261122-130000"
     directory.mkdir(parents=True)
-    cost = {"seconds_per_cell": 100.0, "load_seconds_per_model": None}
+    cost = {"seconds_per_cell": 100.0, "load_seconds_per_model": None, "repeats": 3}
     (directory / "meta.json").write_text(json.dumps({
         "stamp": "20261122-130000", "box": "tiiny", "tasks": 2, "cost": cost,
         "models": {"A-30B": "a-30b", "B-30B": "b-30b"}}))
@@ -204,6 +205,8 @@ def test_run_waits_while_busy_then_declares_benches_and_puts_back(prepared, monk
         ("load", "A-30B"), ("plan", "a-30b"), ("load", "B-30B"), ("plan", "b-30b"), ("put_back", ["Chat-Main-4B"])]
     assert [d["until"] is None for d in fakes.declared] == [False, False, True]
     assert all(d["box"] == "tiiny" and d["label"] == "clearance bench" for d in fakes.declared)
+    # two models left x 2 tasks x 3 repeats x 100 s: the declared end counts the repeats
+    assert fakes.declared[0]["until"] - time.time() == pytest.approx(1200, abs=60)
     status = json.loads((prepared / "status.json").read_text())
     assert status["state"] == "finished" and status["skipped"] is None
     assert {m: (e["state"], e["rows"], e["load_seconds"]) for m, e in status["models"].items()} == {
