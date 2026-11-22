@@ -35,6 +35,43 @@ A box that is unplugged, locked or has no key is left out of the menu; the Shari
 
 A laptop with a box can go without a local model of its own. Anything that names no model (the Morning text, reply drafts, the engine's default, the coding lane's bottom rung) asks hai-context for "whichever local model", which answers on the box first and only falls back to the laptop's own model when no box is plugged in. To stop the laptop's model from ever loading, add a drop-in `~/.config/systemd/user/hai-llama-server.service.d/off.conf` holding `[Unit]` and `ConditionPathExists=/nonexistent/hai-local-model-off`, then run `systemctl --user daemon-reload` and `systemctl --user stop hai-llama-proxy.service hai-llama-server.service`. From then on systemd skips the server ("unmet condition"), and a request that would have needed it gets an error instead of the small model. The engine still starts, because hai-context's model list then names "any-local". The doctor reads the same file: it reports the model endpoint as turned off, without asking it (which would start the model), and the cockpit shows no impaired chip for it. Delete the file and reload to bring the laptop's model back. The **local** group in the menu still lists its files, but picking one fails while the drop-in is there.
 
+## A model server on your tailnet
+
+Besides the Tiiny on its USB link, a box can be any computer on your tailnet that runs only an OpenAI-compatible server, for example llama-server published with `tailscale serve`. Mark it `"kind": "openai"` in `~/.config/hai/boxes.json`, with the HTTPS address `tailscale serve` gives it:
+
+```json
+{
+  "boxes": {
+    "studio": { "kind": "openai", "url": "https://studio.your-tailnet.ts.net" }
+  }
+}
+```
+
+Its models then appear as `box/studio/<model>` beside the Tiiny's and count as local: nothing is redacted or logged as leaving, so list only a computer you control. Your requests go first there and guests wait, as on the Tiiny. If the server wants a key, save it as `~/.config/hai/credentials/box-studio`; with no file, none is sent.
+
+An `openai` box only lists its models and answers chats. It cannot load or switch models, speak, transcribe or draw, and what it lists is what it is running. HAI OS does not turn its thinking off, so start its llama-server with `--reasoning off` (or `LLAMA_ARG_REASONING=off`) if you want short answers. Its address must be an `https://` name ending in `.ts.net`: a LAN address, a plain `http://` URL, an IP address or a public site is ignored. A Tiiny entry (no `kind`, or `"kind": "tiiny"`) still takes only the USB range. Only you edit this file; no chat, tool or guest can.
+
+## Which model may take which work
+
+A request can say what kind of work it carries with the header `x-hai-kind`: `code`, `research`, `reasoning`, `human` (a chat with you) or `memory`. hai-context then serves it only with a model cleared for that kind. `any-local` passes over a model that is not cleared and takes the next one in its usual order; a model named outright that is not cleared is refused. A request with no `x-hai-kind`, or a kind outside that list, is not checked. The clearances come from testing, not from a guess about each task (D.150):
+
+| Model | Cleared for |
+| --- | --- |
+| Nemotron 3 Nano 4B, plain or omni (the laptop's default model) | `human`, `memory` |
+| Qwen3 0.6B (the test model) | nothing |
+| Qwen3 27B, Qwen3.6 35B-A3B (the Tiiny) | everything |
+| a model not listed | everything: an unknown model is never assumed small, so add a new small model before relying on this |
+
+While the laptop's model server sleeps, its alias `hai-local` counts as the default Nemotron 4B. If your card runs a bigger model, clear `hai-local` yourself.
+
+To change what a model is cleared for, write `~/.config/hai/capabilities.json`. It is read on every request; a file or entry that cannot be read is ignored and the table stands:
+
+```json
+{ "models": { "nemotron-3-nano-4b": ["human", "memory", "research"] } }
+```
+
+When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cleared`, naming the model and the kind and saying that a cloud tier or a bigger box can take it. Every completion carries the header `x-hai-answered-by` with the id of the model that served it; a request to the laptop's model with no kind reports the name the caller sent. The door your phone and other boxes reach does not pass a kind on yet.
+
 ## Your other boxes on the tailnet
 
 Every computer of yours that runs HAI OS can use the models of every other one: its own model, and the models of a box such as a Tiiny plugged into it. Nothing needs setting up. Each time you open the model menu, HAI OS asks Tailscale which other computers on your tailnet belong to you (the same login as this one, switched on, and not a tagged server) and asks each of them, through its sharing door, what it runs. A computer that does not answer, like your phone, is left out.
@@ -42,6 +79,8 @@ Every computer of yours that runs HAI OS can use the models of every other one: 
 Each such computer is a group of its own in the menu, named after it, directly below **local**: first its own model (by its file name when it is loaded), then the models of any box plugged into it, the one running there marked ✓. Picking a box model that is not running loads it there first, which can take a minute or two. Chat then answers there; this laptop's own model stays loaded, and picking it again in **local** points chat back.
 
 The other computer knows it is you from the login Tailscale puts on the request, so it serves you whether its sharing is on or off, with no daily limit, and your requests go before any friend's there, as they do on this computer. It counts as local: nothing is redacted or written to the egress ledger, and privacy mode allows it, because the link is Tailscale's encrypted tunnel between two of your own machines. If an entry in your list of friends' boxes has the same name as one of your computers, your computer is used.
+
+When two of your other computers could both answer a job sent to **any loaded, box first**, HAI OS sends it to the less busy one. Each computer's door reports two counts: whether its model is answering right now (0 or 1) and how many friends are waiting; it never names who. If either computer does not answer within a second, the choice falls back to the usual order, so a slow link never hides a computer, and equal counts keep the usual order too. Boxes plugged into this computer are still taken in the usual order. The one-second wait is `HAI_OWN_LOAD_S` on `hai-context.service`.
 
 Pictures follow the same path. With the Image chip on in the web chat or the desktop app, the assistant's `image_generate` tool asks hai-context on this computer for a picture: a box that draws pictures (the Tiiny, with Z-Image-Turbo) plugged in here makes it; otherwise the computer of yours that has one plugged in makes it through its door, as you, ahead of any friend. When no such box is reachable, the tool reports that no AI box that draws pictures is reachable; when the tool itself is missing from this computer's tool list, the chat answers in one line that it is not available, without sending the message to the model. A phone or a friend's app with a door address set still asks that door directly. The tool is in every computer's tool list from 2026-11-14 (an install rerun or the cockpit's setup card adds it to an older one).
 
