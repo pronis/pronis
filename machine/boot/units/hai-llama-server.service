@@ -59,11 +59,15 @@ Environment=LLAMA_ARG_CACHE_RAM=2048
 # drop-in (hai-surface/models.py): the model unloads after N idle seconds and
 # reloads on the next request; /health answers without waking it.
 Environment=LLAMA_SLEEP_ARGS=
+# Empty: the model runs on this box alone. Pooling (D.149, docs/how-to/pool-laptops.md)
+# sets `--rpc <host>:<port>,...` in a drop-in, and the layers that do not fit here are
+# placed on those hai-rpc-worker boxes; every caller still reaches it as `hai-local`.
+Environment=LLAMA_RPC_ARGS=
 # Every caller but /health and /v1/models presents this key (machine/boot/llama-key.sh,
 # which mints it on a box that has none yet). hai-context sends it on each forward.
 Environment=HAI_LLAMA_KEY_FILE=%h/.config/hai/credentials/llama
 ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh
-ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_BACKEND_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" --api-key-file "$HAI_LLAMA_KEY_FILE" $LLAMA_SLEEP_ARGS'
+ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_BACKEND_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" --api-key-file "$HAI_LLAMA_KEY_FILE" $LLAMA_SLEEP_ARGS $LLAMA_RPC_ARGS'
 # 180 s: loading the model took over 60 s on a busy box (2026-10-07). The
 # start timeout must outlast this wait, or systemd kills the start first.
 TimeoutStartSec=210

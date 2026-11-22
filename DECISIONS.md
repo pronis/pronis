@@ -2513,3 +2513,19 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** Unit-tested with a faked card. 35 min after the push a 9 s clip still took ~18.5 s through the door, and whether the restart had landed, or which target heard the clip, cannot be read from outside: the door says neither. Nothing unloads the card model once woken unless the cockpit's "load when needed" is on (`hai-llama-proxy.service`).
 
 **Who:** the owner, 2026-11-21: "if the computer is available it should run the transcription on it and make sure it goes fast enough".
+
+## D.149 — Many machines serve many models; pooling one model across laptops ships as an off-by-default kit
+
+**Date:** 2026-11-22 · **Files:** `docs/plans/2026-11-22-fleet.md`, `docs/research/2026-11-22-distributed-inference.md`, `machine/boot/units/hai-rpc-worker.service`, `machine/boot/units/hai-llama-server.service` (`LLAMA_RPC_ARGS`), `docs/how-to/pool-laptops.md`
+
+**What.** HAI OS scales by many machines each serving a model, reached through hai-context's existing lanes (own nodes, friends' doors, boxes), with load-aware choice between nodes, a plain OpenAI server as a box, and a planner that runs independent tasks at once on different models (the plan's chunks 2 to 4). Pooling several laptops' memory into one model is premade but off on every box: llama.cpp's own `ggml-rpc-server` as a worker unit bound to loopback, and an empty `--rpc` argument on the head box's `llama-server`, so the pooled model is that box's `local` model and every lane reaches it unchanged.
+
+**Why.** Pooling adds capacity, never speed: llama.cpp RPC over 10 GbE halved decode on a 72B (11.1 to 5.9 tok/s, third-party benchmark), and 1 GbE is slower still. It pays only for a model no single machine fits, such as a dense 27B (about 16 GB at 4-bit) on two 8 GB laptop GPUs. The owner will not run it himself (his laptop has no Ethernet port, and the Tiiny runs a 35B MoE from RAM at about 24 tok/s) but wants it ready for someone who will. llama.cpp RPC is the binary every box already installs, keeps hai-context the only router, and rides the tailnet for the authentication it lacks.
+
+**Rejected.** superfluid (basecompute): it replicates the model on every node and does not split it. Mesh-LLM: closest second, with discovery and NAT traversal, but a second router beside hai-context and a patched llama.cpp. exo: CPU only on Linux. distributed-llama: tensor split, CPU and Vulkan, 2^n nodes. A `pool/` lane in hai-context: the head box's own `llama-server` already is the lane.
+
+**Constraint.** No model-facing tool may add a box, add a pooling peer, start a model server or move weights; only the owner's config and the cockpit write them. Anthropic's Frontier Red Team (2026-10-12) had GLM-5.2 copy itself across eight machines using pipeline-split inference on cheap devices and expects a ≤30B model to reach that level by the end of 2026.
+
+**Known limits.** The kit is proven on one box over loopback only; no two-laptop speed has been measured on HAI OS. The worker has no auth of its own: the tailnet policy rule in the how-to is what keeps it from shared-in guests.
+
+**Who:** the owner, 2026-11-22: "let's not build pooling I'm not going to use myself but make it not too hard for someone else to pick up the laptop pooling by already having it partly or mostly premade for them".
