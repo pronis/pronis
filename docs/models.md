@@ -70,6 +70,8 @@ To change what a model is cleared for, write `~/.config/hai/capabilities.json`. 
 { "models": { "nemotron-3-nano-4b": ["human", "memory", "research"] } }
 ```
 
+`machine/bench/clearance.py` folds the measured coding results per model and prints the line to put there; nothing writes the file for you. See [Clear a new model for coding](how-to/clear-a-new-model.md).
+
 When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cleared`, naming the model and the kind and saying that a cloud tier or a bigger box can take it. Every completion carries the header `x-hai-answered-by` with the id of the model that served it; a request to the laptop's model with no kind reports the name the caller sent. The door your phone and other boxes reach does not pass a kind on yet.
 
 ## Your other boxes on the tailnet
