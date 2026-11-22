@@ -390,7 +390,7 @@ def systemctl(*args: str) -> subprocess.CompletedProcess:
 #: A model bench (`machine/scripts/tiiny_night.sh`, a split's launcher) runs in a transient
 #: user unit named this way. Its lane calls hai-context between steps and its omp tools go
 #: through the gateway's gate, so restarting either voids the cell (split4, 2026-11-13).
-BENCH_UNITS = "tiiny-*"
+BENCH_UNITS = "tiiny-*.service"
 
 
 def bench_running() -> bool:

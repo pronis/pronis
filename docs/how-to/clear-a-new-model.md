@@ -12,6 +12,8 @@ Nothing clears a model on its own. The fold below prints evidence and a suggeste
 
 Run the model on the shared tasks as `machine/bench/README.md` describes in "Measuring a whole setup": build the task set, write a plan whose variant names a tier for the model (add the tier to `background/tiers.toml` first, with `bench_only = true`), check the grader with `plan.py plan.toml --checks-only`, then run `plan.py plan.toml`. Every graded row lands in the plan's results file with the tier's name after an `@` in its `model` field.
 
+To bench a model without writing a plan, tick it in the cockpit's Local model panel and queue the bench for a time, or run `machine/bench/clearance_bench.py queue MODEL --at HH:MM` yourself; "Benching a model for clearance from the cockpit" in `machine/bench/README.md` says what it costs and how it runs. It uses the same 12 symptom tasks and the `agent/told` setup as the published rows, starts only when the box is idle, and leaves its rows in `results.jsonl` in its run directory, which you fold with `--results` as below.
+
 A model also builds a record without a bench: each run of the coding lane is written to the ledger under `.hai-shared/usage/`, with the model that answered. Both sources count.
 
 ## Fold the results

@@ -1297,7 +1297,7 @@ def test_bench_running_reads_the_active_tiiny_units(monkeypatch):
 
     monkeypatch.setattr(git_sync, "systemctl", fake)
     assert REAL_BENCH_RUNNING() is True
-    assert seen == [("list-units", "--state=active", "--no-legend", "--plain", "tiiny-*")]
+    assert seen == [("list-units", "--state=active", "--no-legend", "--plain", "tiiny-*.service")]
     monkeypatch.setattr(git_sync, "systemctl",
                         lambda *a: subprocess.CompletedProcess(a, 0, "", ""))
     assert REAL_BENCH_RUNNING() is False
