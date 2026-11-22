@@ -51,6 +51,7 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 - A hai-gateway or hai-surface restart first checks for an open Talk exchange and a running lane run (a `runs/<stamp>/repo` worktree without `result.json`); an EvolveJarvis or hai-research commit restarts the gateway through git_sync, so the check comes before that commit.
 - The desktop guest app runs its tools in its own engine and uses the door's `/v1/chat/completions` for the model only; a door test of a guest tool goes through `/agent/`.
 - Launching, stopping or stressing a model on a model box (the Tiiny) waits until neither the owner nor a peer's job is using it; afterwards, every model that ran is running again (a near-full load evicts the small ones silently; `tiiny_bench.put_back`).
+- A long job on a model box is sized first (calls × seconds per call on an idle box) and runs only in a window the owner picks; its calls evict the box's single cache between everyone else's.
 
 ## Other boxes
 
