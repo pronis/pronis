@@ -3030,11 +3030,13 @@ def _run_task(
     why = ""
     climb = tier_selection.attempts_after_skips(
         catalogue.attempts(task.tier), task.tier, task.klass, tier_records or {}, catalogue.selection)
+    refused: list[str] = []
     for tier_name in climb:
         head, step, checked, verdict, why = attempt(tier_name, skill_block, why)
         if step.not_cleared:
             # No model on this route may take code: nothing was tried, so no attempt, no ledger row.
             _undo(cwd, head)
+            refused.append(tier_name)
             continue
         task.attempts.append(
             Attempt(tier_name, step.ok, checked.ok, verdict, why, step.cost_usd, step.seconds,
@@ -3052,6 +3054,10 @@ def _run_task(
             return
         _undo(cwd, head)
     task.status = "failed"
+    if refused and not task.attempts:
+        # Else a failed task with no attempt says nothing to the person reviewing the run.
+        task.handover = (f"not tried: no model behind {', '.join(refused)} is cleared for code"
+                         " (hai-context 422 model_not_cleared); a cloud tier or a bigger box can take it")
 
 
 #: Where a goal run started from the CLI or the cockpit keeps its worktree, its

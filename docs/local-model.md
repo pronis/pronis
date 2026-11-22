@@ -40,7 +40,7 @@ The NVIDIA card wakes whenever the local model loads, and the bar's GPU label th
 
 ## Which callers send which kind
 
-hai-context serves a request that carries `x-hai-kind` (code, research, reasoning, human or memory) only from a model cleared for that kind (D.150); the laptop's Nemotron 4B is cleared for human and memory. The coding lane sends `code` on its `ctx` and `omp` calls, Talk sends nothing new (a chat is `human`), and a scheduler job names its kind with an optional `kind = "<kind>"` in `background/jobs.toml` (or the owner's `jobs.local.toml`); the runner hands it to the job as `HAI_RUNNER_KIND` and `dream_ports.ask_model` sends it, so an unknown kind is refused when the manifest loads. A job with no `kind` sends none and behaves as before.
+hai-context serves a request that carries `x-hai-kind` (code, research, reasoning, human or memory) only from a model cleared for that kind (D.150); the laptop's Nemotron 4B is cleared for human and memory. The coding lane sends `code` on its `ctx` and `omp` calls, Talk sends nothing new (a chat is `human`), and a scheduler job names its kind with an optional `kind = "<kind>"` in `background/jobs.toml` (or the owner's `jobs.local.toml`); the runner hands it to the job as `HAI_RUNNER_KIND` and `dream_ports.ask_model` sends it. An unknown kind is refused when the manifest loads. A job with no `kind` sends none and behaves as before.
 
 ## Where it lives
 

@@ -204,3 +204,17 @@ def test_a_job_naming_an_unknown_kind_is_refused_at_load(tmp_path: Path):
 
 def test_the_runner_and_ask_model_name_the_same_variable():
     assert job_runner.KIND_ENV == dream_ports.RUNNER_KIND_ENV
+
+
+def test_a_task_every_tier_refuses_says_why_it_was_not_tried(tmp_path: Path):
+    root = repo(tmp_path)
+    task = coder.TaskRecord("t", "haiku", "edit a.txt")
+    result = coder.OrchestraResult(tasks=[task])
+
+    def run(tier_name, prompt, **kw):
+        return coder.StepResult("i", False, "s", None, "the model could not be asked: " + REFUSAL, 1,
+                                tier=tier_name, not_cleared=True)
+
+    coder._run_task(task, 1, result, goal="g", cwd=root, catalogue=catalogue(), check=None, run=run)
+    assert task.status == "failed" and task.attempts == []
+    assert task.handover.startswith("not tried: no model behind haiku, sonnet, opus is cleared for code")
