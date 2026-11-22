@@ -70,9 +70,30 @@ To change what a model is cleared for, use `machine/install/capabilities.py` (`l
 { "models": { "nemotron-3-nano-4b": ["human", "memory", "research"] } }
 ```
 
-`machine/bench/clearance.py` folds the measured coding results per model and per bench setup, judges them on the setup the lane runs, and prints the kinds to set; nothing applies them for you. See [Clear a new model for coding](how-to/clear-a-new-model.md).
+`machine/bench/clearance.py` folds the measured coding results per model and per bench setup, judges them on the setup the lane runs, and prints the kinds to set; nothing applies them for you. See [Clear a new model for coding](how-to/clear-a-new-model.md). The cockpit's Local model panel does the same from switches (below).
 
 When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cleared`, naming the model and the kind and saying that a cloud tier or a bigger box can take it. Every completion carries the header `x-hai-answered-by` with the id of the model that served it; a request to the laptop's model with no kind reports the name the caller sent. The door your phone and other boxes reach does not pass a kind on yet.
+
+### The switches in the Local model panel
+
+Under the file facts, the **Local model** panel lists every model the header menu offers from this computer and from your own model boxes. Each one has a switch for each kind of work: `code`, `research`, `reasoning`, `human` and `memory`. A ticked kind means hai-context may give that model that kind of work.
+
+Under the switches a line says who decided:
+
+- **set by you.** You flipped a switch, and the choice is stored in `~/.config/hai/capabilities.json`. A "reset to default" button appears only on these models and removes your choice.
+- **built-in table.** The model is in the table above.
+- **by size (24B or more codes).** The model is not in the table, so its name decides: it may code only if its name gives a size of at least 24B.
+- **default: everything but code.** The name gives no size, so every kind is allowed except code.
+
+Where benchmark rows exist for a model, a line per setup shows the measured rate, such as `agent/told, code: 8/11 (73%), needs 20 runs to judge`. A rate is only judged once it rests on 20 runs. The line under it is the verdict `clearance.py` gives. Rows from your own finished benchmarks are added to the published ones.
+
+#### Benchmark coding
+
+The size rule is a guess about a model's name. The **Benchmark coding** section tests it: tick the models on one of your boxes, choose a start time (`02:00` means the next 02:00) and a number of tasks per model, then press **Estimate**. The estimate says how many tasks and repeats will run, how many runs that is, and about how many hours it takes (a 35B model takes about 5 hours). It also lists what could not be measured, for example a model whose load time has not been timed yet. **Queue** stays greyed out until an estimate exists for exactly the models and task count ticked; changing either asks for a new estimate.
+
+A queued benchmark starts only at the time you chose and only while the box is idle. Its requests take the box's single cache away from everyone else's, so choose an hour when nobody is using it. The list under "Benchmark runs" shows each run's stamp, state (queued, running or finished), start time, box, models and task count; a queued or running one has a **cancel** button. When a run finishes, its rows join the rates shown above.
+
+Nothing here changes routing by itself: the benchmark only adds measurements. You flip the switch yourself after reading the rate.
 
 ## Your other boxes on the tailnet
 
