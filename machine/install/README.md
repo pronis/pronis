@@ -236,3 +236,15 @@ Four failures worth recognising by their exact text.
 | `No model available on engine.` from `jarvis ask`, preceded by `Default engine 'llamacpp' is unavailable; using 'vllm'` | `LLAMACPP_API_KEY` is not exported in your shell. See the interfaces section above. |
 
 A part that is silently missing rather than failing is usually a `ConditionPathExists`: a unit whose condition is unmet is _skipped_, and `systemctl --user status` reports it as inactive with no error. `hai-llama-server` with no model backend and `hai-cockpit` with no token file both do that. `haictl.py status` and `hai-doctor` name them; the journal does not.
+
+## Which kinds of work a model may take — `capabilities.py`
+
+hai-context reads the owner's `~/.config/hai/capabilities.json` on every request to decide which kinds of work (`code`, `research`, `reasoning`, `human`, `memory`) a model may take. `capabilities.py` is the only writer of that file, and the cockpit's Local model panel goes through it.
+
+```sh
+machine/install/capabilities.py list [MODEL ...]       # kinds and the rule that decided them
+machine/install/capabilities.py set MODEL [KIND ...]   # no kinds clears the model for nothing
+machine/install/capabilities.py reset MODEL            # the table or the size rule applies again
+```
+
+An unknown kind is refused (exit 2) and a file that does not parse is refused (exit 1); in both the file is left as it was. A write goes to a temp file in the same folder and is renamed into place. `test_capabilities.py` runs it against a file in `tmp_path`. See [Clear a new model for coding](../../docs/how-to/clear-a-new-model.md).

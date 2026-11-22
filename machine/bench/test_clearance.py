@@ -37,13 +37,15 @@ def test_the_real_tiers_file_maps_the_aliases_the_published_bench_used():
     assert len(rows) > 200, "the published results are missing"
     runs = clearance.bench_runs(rows, tiers)
     assert runs and {r[0] for r in runs} == {"qwen3.6-35b-a3b"}
+    assert clearance.JUDGED_SETUP in {r[1] for r in runs}, "the judged setup has no published rows"
 
 
 def test_controls_are_skipped_and_both_task_types_are_code():
     rows = [bench("(golden)", True), bench("(start)", False), bench("agent/coder@tiiny", True),
             bench("agent/coder@tiiny", False, "test")]
     runs = clearance.bench_runs(rows, TIERS)
-    assert runs == [("qwen3.6-35b-a3b", "code", True, False), ("qwen3.6-35b-a3b", "code", False, False)]
+    assert runs == [("qwen3.6-35b-a3b", "agent/coder", "code", True, False),
+                    ("qwen3.6-35b-a3b", "agent/coder", "code", False, False)]
 
 
 def test_an_alias_maps_through_the_tier_and_a_suffix_is_dropped():
@@ -58,18 +60,19 @@ def test_the_ledger_prefers_answered_by_strips_the_provider_and_flags_cloud():
     rows = [ledger("hai/any-local", answered_by="Qwen/Qwen3.8-27B"), ledger("hai/hai-local", ok=False),
             ledger("sonnet", runner="claude")]
     runs = clearance.ledger_runs(rows)
-    assert runs == [("qwen3.8-27b", "code", True, False), ("hai-local", "code", False, False),
-                    ("sonnet", "code", True, True)]
+    assert runs == [("qwen3.8-27b", "lane", "code", True, False), ("hai-local", "lane", "code", False, False),
+                    ("sonnet", "lane", "code", True, True)]
 
 
 def test_a_pass_needs_the_check_and_the_judge():
     row = ledger("hai/x")
     row["verdict"] = "drop"
-    assert clearance.ledger_runs([row])[0][2] is False
+    assert clearance.ledger_runs([row])[0][3] is False
 
 
 def folded(model, runs, passes, cloud=False):
     return {(model, "code"): {"runs": runs, "passes": passes, "cloud": cloud}}
+
 
 
 def test_too_few_runs_gives_no_line():
@@ -92,7 +95,7 @@ def test_a_good_rate_adds_code_to_a_small_models_kinds():
 
 def test_thresholds_are_flags(tmp_path, capsys):
     results = tmp_path / "r.jsonl"
-    results.write_text("\n".join(json.dumps(bench("agent/coder@tiiny", i < 3)) for i in range(5)))
+    results.write_text("\n".join(json.dumps(bench("agent/told@tiiny", i < 3)) for i in range(5)))
     usage = tmp_path / "usage"
     usage.mkdir()
     assert clearance.main(["--results", str(results), "--usage", str(usage),
@@ -113,3 +116,56 @@ def test_a_cloud_model_is_listed_and_gets_no_line_or_file_entry(tmp_path, capsys
     assert clearance.main(["--results", str(results), "--usage", str(usage)]) == 0
     out = capsys.readouterr().out
     assert "sonnet  code: 25/25 (100%)" in out and '"models"' not in out
+
+
+def test_fold_is_per_setup_and_the_verdict_uses_only_the_judged_setup_and_the_lane():
+    rows = ([bench("agent/told@tiiny", i < 4) for i in range(5)]
+            + [bench("agent/coder@tiiny", False) for _ in range(30)]
+            + [bench("cli/pi:pi@tiiny", True) for _ in range(3)])
+    runs = clearance.bench_runs(rows, TIERS) + clearance.ledger_runs(
+        [ledger("hai/box/tiiny/Qwen/Qwen3.6-35B-A3B") for _ in range(3)])
+    f = clearance.fold(runs)
+    m = "qwen3.6-35b-a3b"
+    assert f[(m, "agent/told", "code")]["runs"] == 5 and f[(m, "agent/coder", "code")]["passes"] == 0
+    assert f[(m, "cli/pi:pi", "code")]["passes"] == 3 and f[(m, "lane", "code")]["runs"] == 3
+    # 4/5 judged + 3/3 lane; the 30 failing agent/coder runs are evidence only
+    assert clearance.judged(f, m, "code") == {"runs": 8, "passes": 7, "cloud": False}
+    lines, _ = clearance.report(f, 5, 0.5)
+    text = "\n".join(lines)
+    assert "7/8 (88%) on agent/told + lane" in text
+    assert "agent/coder: 0/30 (0%) [evidence]" in text and "agent/told: 4/5 (80%) [judged]" in text
+    assert "cleared for code" in text
+
+
+def test_a_model_with_only_evidence_rows_has_no_judged_runs_and_no_line():
+    f = clearance.fold(clearance.bench_runs([bench("agent/coder@tiiny", True) for _ in range(30)], TIERS))
+    lines, models = clearance.report(f, 20, 0.5)
+    assert models == {} and "0/0 on agent/told + lane" in lines[0]
+    assert "not enough runs" in lines[-1]
+
+
+def test_json_is_the_only_stdout_and_has_the_panels_shape(tmp_path, capsys):
+    results = tmp_path / "r.jsonl"
+    rows = [bench("agent/told@tiiny", i < 4) for i in range(5)] + [bench("agent/coder@tiiny", False)]
+    results.write_text("\n".join(json.dumps(r) for r in rows))
+    usage = tmp_path / "usage"
+    usage.mkdir()
+    assert clearance.main(["--results", str(results), "--usage", str(usage), "--min-runs", "5", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["models"], "no models in the json"
+    entry = data["models"]["qwen3.6-35b-a3b"]
+    assert set(entry) == {"kinds", "source", "setups", "verdict", "suggested"}
+    assert entry["source"] == "table" and entry["kinds"] == ["code", "research", "reasoning", "human", "memory"]
+    assert entry["setups"] == {"agent/told": {"code": {"runs": 5, "passes": 4}},
+                               "agent/coder": {"code": {"runs": 1, "passes": 0}}}
+    assert entry["verdict"] == "cleared for code" and entry["suggested"] == entry["kinds"]
+
+
+def test_json_suggested_is_null_without_a_line(tmp_path, capsys):
+    results = tmp_path / "r.jsonl"
+    results.write_text(json.dumps(bench("agent/told@tiiny", True)))
+    usage = tmp_path / "usage"
+    usage.mkdir()
+    clearance.main(["--results", str(results), "--usage", str(usage), "--json"])
+    entry = json.loads(capsys.readouterr().out)["models"]["qwen3.6-35b-a3b"]
+    assert entry["suggested"] is None and "not enough runs" in entry["verdict"]

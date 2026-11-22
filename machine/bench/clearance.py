@@ -13,7 +13,12 @@ evidence and a suggestion. Two sources, both read-only:
 A model's id is its last path part (`modeltier._name`), the key hai-context matches.
 
     EvolveJarvis/.venv/bin/python machine/bench/clearance.py [--results PATH ...]
-        [--usage DIR] [--min-runs N] [--min-pass X]
+        [--usage DIR] [--min-runs N] [--min-pass X] [--json]
+
+A bench row's setup is the part of its `model` before `@` (`agent/told`); a ledger row's is
+`lane`. Rates are folded per model, setup and kind and shown per setup, but the verdict and
+the suggested line use only the lane's rows and `JUDGED_SETUP`'s; the other setups are evidence.
+`--json` prints `{"models": {id: {kinds, source, setups, verdict, suggested}}}` and nothing else.
 """
 
 from __future__ import annotations
@@ -40,6 +45,12 @@ TIERS = ROOT / "background/tiers.toml"
 CONTROLS = {"(golden)", "(start)"}
 # Both bench task types test code work. The ledger's rows are lane runs, all code.
 BENCH_KINDS = {"code": "code", "test": "code"}
+#: The bench setup the verdict rests on: omp told its sandbox with the lane's own `agent_context`
+#: text, the nearest bench variant to the lane's omp runner (research/2026-11-local-coding-bench.md,
+#: run G: "The text it was given is the one the coding lane already gives its own agents").
+JUDGED_SETUP = "agent/told"
+#: The setup name of a ledger row: a real lane run.
+LANE = "lane"
 CLOUD = re.compile(r"^(claude|sonnet|opus|haiku|fable)")
 
 
@@ -55,8 +66,9 @@ def tier_models(path: Path = TIERS) -> dict[str, str]:
     return {name: _id(str(raw["model"])) for name, raw in tiers.items() if raw.get("model")}
 
 
-def bench_runs(rows: list[dict], tiers: dict[str, str]) -> list[tuple[str, str, bool, bool]]:
-    """`(model id, kind, passed, cloud)` per model attempt. `agent/planned-test@tiiny+test-by-x`
+def bench_runs(rows: list[dict], tiers: dict[str, str]) -> list[tuple[str, str, str, bool, bool]]:
+    """`(model id, setup, kind, passed, cloud)` per model attempt. The setup is the part of the
+    row's `model` before `@` (`agent/told`, `cli/pi:pi`). `agent/planned-test@tiiny+test-by-x`
     and `...@tiiny+context` are the alias `tiiny`; a cloud model that only wrote the test
     does not answer."""
     out = []
@@ -65,13 +77,13 @@ def bench_runs(rows: list[dict], tiers: dict[str, str]) -> list[tuple[str, str, 
         kind = BENCH_KINDS.get(row.get("task_type"))
         if not isinstance(model, str) or model in CONTROLS or not kind or "@" not in model:
             continue
-        alias = model.rpartition("@")[2].partition("+")[0]
-        name = tiers.get(alias, alias)
-        out.append((name, kind, row.get("resolved") is True, bool(CLOUD.match(name))))
+        setup, _, alias = model.partition("@")
+        name = tiers.get(alias.partition("+")[0], alias.partition("+")[0])
+        out.append((name, setup, kind, row.get("resolved") is True, bool(CLOUD.match(name))))
     return out
 
 
-def ledger_runs(rows: list[dict]) -> list[tuple[str, str, bool, bool]]:
+def ledger_runs(rows: list[dict]) -> list[tuple[str, str, str, bool, bool]]:
     out = []
     for row in rows:
         model = row.get("answered_by") or row.get("model")
@@ -79,23 +91,32 @@ def ledger_runs(rows: list[dict]) -> list[tuple[str, str, bool, bool]]:
             continue
         name = _id(model[4:] if model.startswith("hai/") else model)
         cloud = row.get("runner") == "claude" or bool(CLOUD.match(name))
-        out.append((name, "code", row["check"] == "pass" and row["verdict"] == "keep", cloud))
+        out.append((name, LANE, "code", row["check"] == "pass" and row["verdict"] == "keep", cloud))
     return out
 
 
-def fold(runs) -> dict[tuple[str, str], dict]:
-    out: dict[tuple[str, str], dict] = {}
-    for model, kind, passed, cloud in runs:
-        entry = out.setdefault((model, kind), {"runs": 0, "passes": 0, "cloud": False})
+def fold(runs) -> dict[tuple[str, str, str], dict]:
+    """`{(model, setup, kind): {runs, passes, cloud}}`."""
+    out: dict[tuple[str, str, str], dict] = {}
+    for model, setup, kind, passed, cloud in runs:
+        entry = out.setdefault((model, setup, kind), {"runs": 0, "passes": 0, "cloud": False})
         entry["runs"] += 1
         entry["passes"] += passed
         entry["cloud"] |= cloud
     return out
 
 
-def current_kinds(model: str) -> list[str]:
-    """What hai-context clears this model for today, the owner's file included."""
-    return [k for k in KINDS if modeltier.cleared(model, k)]
+def judged(folded: dict, model: str, kind: str) -> dict:
+    """The rows the verdict rests on: the lane's own and the judged bench setup's, pooled.
+    Every other setup is evidence only. `cloud` is true if any setup saw the model as cloud."""
+    entry = {"runs": 0, "passes": 0, "cloud": False}
+    for (m, setup, k), e in folded.items():
+        if m == model and k == kind:
+            entry["cloud"] |= e["cloud"]
+            if setup in (JUDGED_SETUP, LANE):
+                entry["runs"] += e["runs"]
+                entry["passes"] += e["passes"]
+    return entry
 
 
 def judge(model: str, kind: str, entry: dict, min_runs: int, min_pass: float):
@@ -105,17 +126,26 @@ def judge(model: str, kind: str, entry: dict, min_runs: int, min_pass: float):
         return "a cloud model: hai-context's table governs local models, no line", None
     if runs < min_runs:
         return f"not enough runs to clear for {kind} (need {min_runs})", None
-    have = current_kinds(model)
+    have = sorted(modeltier.clearance(model)[0], key=KINDS.index)
     if passes / runs < min_pass:
         return f"not cleared for {kind}", [k for k in have if k != kind]
     return f"cleared for {kind}", [k for k in KINDS if k in have or k == kind]
 
 
+def _rate(entry: dict) -> str:
+    runs, passes = entry["runs"], entry["passes"]
+    return f"{passes}/{runs}" + (f" ({100 * passes / runs:.0f}%)" if runs else "")
+
+
 def report(folded: dict, min_runs: int, min_pass: float) -> tuple[list[str], dict]:
     lines, models = [], {}
-    for (model, kind), entry in sorted(folded.items()):
-        runs, passes = entry["runs"], entry["passes"]
-        lines.append(f"{model}  {kind}: {passes}/{runs} ({100 * passes / runs:.0f}%)")
+    for model, kind in sorted({(m, k) for m, _, k in folded}):
+        entry = judged(folded, model, kind)
+        lines.append(f"{model}  {kind}: {_rate(entry)} on {JUDGED_SETUP} + {LANE}")
+        for (m, setup, k), e in sorted(folded.items()):
+            if m == model and k == kind:
+                role = "judged" if setup in (JUDGED_SETUP, LANE) else "evidence"
+                lines.append(f"  {setup}: {_rate(e)} [{role}]")
         message, kinds = judge(model, kind, entry, min_runs, min_pass)
         lines.append(f"  {message}")
         if kinds is not None:
@@ -124,12 +154,29 @@ def report(folded: dict, min_runs: int, min_pass: float) -> tuple[list[str], dic
     return lines, models
 
 
+def as_json(folded: dict, min_runs: int, min_pass: float) -> dict:
+    """The cockpit panel's input: per model what it is cleared for now, the counts per setup
+    and kind, and the verdict on `code` with the kinds to set (null when none is suggested)."""
+    out = {}
+    for model in sorted({m for m, _, _ in folded}):
+        kinds, source = modeltier.clearance(model)
+        message, suggested = judge(model, "code", judged(folded, model, "code"), min_runs, min_pass)
+        setups: dict[str, dict] = {}
+        for (m, setup, kind), e in sorted(folded.items()):
+            if m == model:
+                setups.setdefault(setup, {})[kind] = {"runs": e["runs"], "passes": e["passes"]}
+        out[model] = {"kinds": [k for k in KINDS if k in kinds], "source": source, "setups": setups,
+                      "verdict": message, "suggested": suggested}
+    return {"models": out}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--results", type=Path, nargs="+", default=[PUBLISHED])
     ap.add_argument("--usage", type=Path, default=USAGE)
     ap.add_argument("--min-runs", type=int, default=20)
     ap.add_argument("--min-pass", type=float, default=0.5)
+    ap.add_argument("--json", action="store_true", help="print only the panel's JSON")
     args = ap.parse_args(argv)
     tiers = tier_models()
     runs = [r for path in args.results for r in bench_runs(read_rows(path), tiers)]
@@ -137,7 +184,11 @@ def main(argv: list[str] | None = None) -> int:
     if not runs:
         print("no measured runs found", file=sys.stderr)
         return 1
-    lines, models = report(fold(runs), args.min_runs, args.min_pass)
+    folded = fold(runs)
+    if args.json:
+        print(json.dumps(as_json(folded, args.min_runs, args.min_pass)))
+        return 0
+    lines, models = report(folded, args.min_runs, args.min_pass)
     print("\n".join(lines))
     if models:
         print("\nWhole file (WARNING: this replaces ~/.config/hai/capabilities.json, merge by hand if you have one):")
