@@ -133,16 +133,18 @@ def task_count(taskset: Path) -> int:
 def cost(models: list[str], tasks: int = 20, *, results: Path = clearance.PUBLISHED,
          taskset: Path = TASKSET, base: Path | None = None) -> dict:
     """What the bench would take, from numbers measured earlier; a number never measured is null and
-    named under `absent`, never defaulted. `tasks` is capped by what the taskset holds."""
+    named under `absent`, never defaulted. A taskset smaller than `tasks` is repeated until it reaches
+    `tasks` runs, since clearance.py counts every graded row and needs `--min-runs` (20) of them."""
     if not models:
         raise BenchError("name at least one model")
     available = task_count(taskset)
     n_tasks = min(tasks, available)
+    repeats = -(-tasks // n_tasks) if n_tasks else 1
     seconds = told_seconds(results)
     loads = measured_loads(base or state_dir())
     per_cell = round(statistics.median(seconds), 1) if seconds else None
     load = round(statistics.median(loads), 1) if loads else None
-    cells = len(models) * n_tasks
+    cells = len(models) * n_tasks * repeats
     total = None if per_cell is None else cells * per_cell + len(models) * (load or 0)
     try:
         shown = results.relative_to(ROOT).as_posix()
@@ -150,7 +152,7 @@ def cost(models: list[str], tasks: int = 20, *, results: Path = clearance.PUBLIS
         shown = results.name
     return {
         "models": models, "tasks": n_tasks, "tasks_requested": tasks, "tasks_available": available,
-        "cells": cells, "seconds_per_cell": per_cell, "load_seconds_per_model": load,
+        "repeats": repeats, "cells": cells, "seconds_per_cell": per_cell, "load_seconds_per_model": load,
         "hours": None if total is None else round(total / 3600, 2),
         "measured_from": f"{shown}: {len(seconds)} rows of {SETUP}",
         "measured": [f"seconds_per_cell: median wall_clock_s of {len(seconds)} {SETUP} rows"] * bool(seconds)
@@ -283,7 +285,8 @@ def tier_for(model: str, box: str, tiers: dict, window: int) -> tuple[str, str]:
     return alias, block
 
 
-def write_run(directory: Path, models: list[str], box: str, tasks: int, window: int, taskset: Path) -> dict[str, str]:
+def write_run(directory: Path, models: list[str], box: str, tasks: int, window: int, taskset: Path,
+              repeats: int = 1) -> dict[str, str]:
     """Everything `run` needs, in `directory`; returns `{model: tier}`."""
     tracked = (ROOT / "background" / "tiers.toml").read_text(encoding="utf-8")
     tiers = tomllib.loads(tracked).get("tiers") or {}
@@ -300,7 +303,7 @@ def write_run(directory: Path, models: list[str], box: str, tasks: int, window: 
         (directory / f"{tier}.toml").write_text(
             f'# Clearance bench of {model}: the published `{VARIANT}` variant on tier {tier!r}.\n'
             f'[plan]\nname = "{directory.name}-{tier}"\ntaskset = "{taskset}"\nresults = "results.jsonl"\n'
-            f'report = "report-{tier}.md"\nrepeats = 1\nself_comparison = false\nmax_tasks = {tasks}\n\n'
+            f'report = "report-{tier}.md"\nrepeats = {repeats}\nself_comparison = false\nmax_tasks = {tasks}\n\n'
             f'[variants.{VARIANT}]\nagent = "{tier}"\ncontext = true\n', encoding="utf-8")
     return chosen
 
@@ -333,7 +336,8 @@ def queue(models: list[str], at: str, tasks: int = 20, box: str = "tiiny", *, wi
     estimate = cost(models, tasks, taskset=taskset, base=base)
     stamp = now.strftime("%Y%m%d-%H%M%S")
     directory = run_dir(stamp, base)
-    chosen = write_run(directory, models, box, estimate["tasks"], window, taskset)
+    chosen = write_run(directory, models, box, estimate["tasks"], window, taskset,
+                       estimate.get("repeats", 1))
     try:
         check_plans(directory, chosen)
     finally:

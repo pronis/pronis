@@ -68,8 +68,9 @@ def test_cost_is_the_median_of_the_judged_setup_only(results, taskset, state):
     assert cb.told_seconds(results) == [100, 200, 900]  # population: three judged rows, not five
     assert out["seconds_per_cell"] == 200.0
     assert out["tasks"] == 5 and out["tasks_requested"] == 20  # the taskset holds five
-    assert out["cells"] == 10
-    assert out["hours"] == round(10 * 200 / 3600, 2)
+    # clearance.py needs 20 graded rows: five tasks run four times reach them
+    assert out["repeats"] == 4 and out["cells"] == 2 * 5 * 4
+    assert out["hours"] == round(40 * 200 / 3600, 2)
     assert "3 rows" in out["measured_from"] and "results.jsonl" in out["measured_from"]
     assert out["load_seconds_per_model"] is None
     assert any("load_seconds_per_model" in a for a in out["absent"])
