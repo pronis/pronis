@@ -2529,3 +2529,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** The kit is proven on one box over loopback only; no two-laptop speed has been measured on HAI OS. The worker has no auth of its own: the tailnet policy rule in the how-to is what keeps it from shared-in guests.
 
 **Who:** the owner, 2026-11-22: "let's not build pooling I'm not going to use myself but make it not too hard for someone else to pick up the laptop pooling by already having it partly or mostly premade for them".
+
+## D.150 — Which model may take which kind of work is a measured table that hai-context enforces
+
+**Decision.** A request that says what kind of work it carries (`x-hai-kind`, D.84's vocabulary: code, research, reasoning, human, memory) is served only by a model cleared for that kind. The clearance lives in one table, `hai-context/src/hai_context/modeltier.py`, next to the size each model already has there, and the owner's `~/.config/hai/capabilities.json` overrides it. `any-local` passes over a model that is not cleared; with none left, the request is refused with a reason rather than answered badly. Every completion names the model that answered, so the coding lane's ledger records the real model instead of the route (`any-local` was one record for the laptop's 4B and the Tiiny's 35B).
+
+**Why.** The owner, 2026-11-22: the laptop's Nemotron 4B can take only small, broken-down tasks and should never be asked to code. The coding ladder's first rung was `ctx-any-local`, which on a laptop with no box is that 4B, and its record was mixed with the Tiiny's. Enforcing in hai-context reaches every caller (lane, jobs, Talk) through the one proxy they already use.
+
+**Rejected.** Estimating per task how much intelligence it needs with a model call: a model's opinion of fit is the least reliable number in the lane (D.83), and the kind plus the measured record already say it. A second kind vocabulary for capabilities: the persona kinds are reused. Clearing a model automatically from bench results: the bench prints the line, the owner applies it.
+
+**Known limits.** A model the table does not list is cleared for everything (`tier_for`'s rule: unknown never guesses small), so a new small model must be added before it is safe. A caller that sends no kind is not checked.
+
+**Who:** the owner, 2026-11-22: "we also need something to evaluate the intelligence required for a given task, or we can also just know from testing which model is capable of doing what"; scope chosen: every model user.
