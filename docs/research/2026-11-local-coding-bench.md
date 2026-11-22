@@ -64,6 +64,9 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | I | test shown, all 17, fixed sandbox | Villani Code | 11/14 (3 void) | 18.0 min |
 | I | test shown, all 17, fixed sandbox | Qwen Code | 9/17 | 16.5 min |
 | J | symptom, all 11, fixed sandbox | `helped`, `long` against run G's `noted` | queued |  |
+| K | symptom, all 11, fixed sandbox | `told` + the help pages mounted (`told-docs`) | 8/10 (1 void) | 18.4 min |
+| K | symptom, all 11, fixed sandbox | `told` + the memoryfield mounted (`told-memory`) | 4/11 | 19.3 min |
+| K | symptom, all 11, fixed sandbox | `told` + both mounted (`told-both`) | 6/11 | 18.5 min |
 | L | symptom, all 11, fixed sandbox | `told`, asked to reproduce the symptom in a failing test first | 4/11 | 16.6 min |
 | M | symptom, all 11, fixed sandbox | little-coder, not told its sandbox | 4/8 (3 void) | 14.5 min |
 | M | symptom, all 11, fixed sandbox | Villani Code, not told its sandbox | 1/8 (3 void) | 26.6 min |
@@ -97,6 +100,13 @@ What run I shows, on all 17 test-shown tasks in the fixed sandbox:
 
 Run J (a cloud helper the agent may ask, `helped`, and an hour instead of 30 minutes, `long`, on run G's 11 symptom tasks, against run G's `noted`) is not yet judged as a whole: 11 of its 22 new cells are void and queued to run again. For about eight hours every model call hung inside the bench's proxy, which had leaked every connection in its pool after a change to how it stops a reply (fixed in hai-context c103be7); those cells timed out with no call answered. Ten more are void for a second reason, found later: from 01:22 a classification job of another project shared the same model, and since the model server keeps one conversation's cache at a time, each of the job's requests between two agent calls threw the agent's cache away, so every call reprocessed the whole conversation from the start (no call served from the cache, against 95 to 100% in the runs before). Only one run J cell ran in clean conditions (`helped` on 14c31b0, a pass). In every `helped` request the helper tool was offered and in none was it called, so the helper cost nothing. All 21 cells run again once the other jobs are stopped; the same check found 3 crowded cells in runs A and C (all fails), which run again too.
 
+What run K shows, on run G's 11 symptom tasks with run G's `told` agent, now also given read-only copies of the project's reference pages as they stood at each task's start commit, and told in its prompt where they are: the help pages of every repository (`/docs`), the memoryfield, a page per skill, repository, tool and lesson that agents here consult (`/memory`), or both:
+
+- **The agent almost never opened them.** No `told-docs` cell read anything under `/docs`; 1 of 11 `told-memory` cells read `/memory`; 3 of 11 `told-both` cells read either. Whatever the pages hold, this agent did not go looking for it.
+- **The pages did not help, and the memoryfield variant did worse.** Against `told`'s 8 of 11, `told-docs` passed 8 of its 10 clean cells (2 tasks gained, 1 lost), `told-both` 6 of 11 (none gained, 2 lost) and `told-memory` 4 of 11 (1 gained, 5 lost). Five losses against one gain is at the edge of run I's noise floor (p = 0.22, exact sign test), so it does not show the memoryfield hurts; it shows no gain anywhere.
+- **What changed is how the agent worked, not what it read.** With a mount in the prompt, the agent ran the lint in 3 or 4 of its cells against 9 of 11 for `told`, and reached the 30-minute limit more often: 5 of 11 cells for `told-memory`, 4 for `told-both`, 2 of 10 for `told-docs`, 1 for `told`. Most failed cells ended at the clock without a test run the bench could read. One `told-memory` cell stopped after three and a half minutes of reading, with no edit. A possible reading, not tested here: the paragraph describing the mounts sits beside the sandbox text that made `told` work, and the agent follows that text less; a run with the mount paragraph and the sandbox text in another order, or the mount offered only as a tool, would tell.
+- **One cell is void and runs again.** `told-docs` on 14c31b0 was crowded twice, once by an engine job and once by the owner's own use of the box; the other four crowded run K cells have run again and are counted above.
+
 What run L shows, on run G's 11 symptom tasks with run G's `told` agent, now also asked to reproduce the symptom in a failing test before changing code (the request run E's note made):
 
 - **Asking for a failing test first did not help, and may cost passes.** `told` with the request passed 4 of 11, against 8 of 11 without it; it lost 4 tasks and gained none. Four one-way flips is exactly run I's noise floor (p = 0.125, exact sign test), so this does not show the request hurts, but it shows no gain.
@@ -113,7 +123,7 @@ What run M shows, on run G's 11 symptom tasks with two other harnesses (little-c
 - **7 of the 33 cells are void.** Six were crowded: other callers held the model box during the cell, either throwing away its conversation cache or keeping it waiting at the gate for a quarter of its clock or more (three during a guest's coding agent's use of the lent box, one during the cockpit's own calls, one during an engine job, and run G's `noted` on 56a46a2, from 11-17). The seventh was cut when hai-context restarted for a fix to its connection handling. The six harness cells run again later; until then, run M is read on 8 tasks a variant.
 - **This touches run G's headline.** `noted` on 56a46a2 was one of the six tasks `told` won over `noted`, and it is void; run G's `told` 4d7e228 (a fail) is void too. On the clean pairs, `told` beat `noted` on 5 of 5 flips (p = 0.06) until both cells run again with run J and run K's reruns.
 
-The same check, run over every earlier plan, also flags 10 of run I's 82 cells (three of them in omp's pair with its twin, which sets the noise floor) and 3 of run A's 8. Run A's are rerun with run A4; run I's wait until another job on the box has run.
+The same check, run over every earlier plan, also flags 10 of run I's 82 cells (three of them in omp's pair with its twin, which sets the noise floor) and 3 of run A's 8. Run A's were rerun with run A4; run I's (9 by the time they were moved) run again from 2026-11-22, with run M's six and the void cells of runs J and K.
 
 ## Noise
 
