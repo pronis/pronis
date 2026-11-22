@@ -64,13 +64,13 @@ A request can say what kind of work it carries with the header `x-hai-kind`: `co
 
 While the laptop's model server sleeps, its alias `hai-local` counts as the default Nemotron 4B. If your card runs a bigger model, clear `hai-local` yourself.
 
-To change what a model is cleared for, write `~/.config/hai/capabilities.json`. It is read on every request; a file or entry that cannot be read is ignored and the table stands:
+To change what a model is cleared for, use `machine/install/capabilities.py` (`list`, `set`, `reset`), the only writer of `~/.config/hai/capabilities.json`. The file is read on every request; a file or entry that cannot be read is ignored and the table stands:
 
 ```json
 { "models": { "nemotron-3-nano-4b": ["human", "memory", "research"] } }
 ```
 
-`machine/bench/clearance.py` folds the measured coding results per model and prints the line to put there; nothing writes the file for you. See [Clear a new model for coding](how-to/clear-a-new-model.md).
+`machine/bench/clearance.py` folds the measured coding results per model and per bench setup, judges them on the setup the lane runs, and prints the kinds to set; nothing applies them for you. See [Clear a new model for coding](how-to/clear-a-new-model.md).
 
 When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cleared`, naming the model and the kind and saying that a cloud tier or a bigger box can take it. Every completion carries the header `x-hai-answered-by` with the id of the model that served it; a request to the laptop's model with no kind reports the name the caller sent. The door your phone and other boxes reach does not pass a kind on yet.
 
