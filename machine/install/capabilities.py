@@ -91,11 +91,13 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         model, rest = args.args[0], args.args[1:]
         key = modeltier._name(model)
+        # hai-context matches any spelling of the id (`Org/Model-35B`), so every one goes.
+        for written in [k for k in content["models"] if modeltier._name(k) == key]:
+            del content["models"][written]
         if args.command == "reset":
             if rest:
                 print("capabilities: reset takes one model id", file=sys.stderr)
                 return 2
-            content["models"].pop(key, None)
         else:
             bad = [k for k in rest if k not in KINDS]
             if bad:

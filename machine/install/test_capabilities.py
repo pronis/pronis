@@ -92,3 +92,15 @@ def test_a_failing_write_leaves_the_old_file_and_no_temp(cap, capsys, monkeypatc
     assert code == 1 and "disk gone" in err
     assert cap.read_bytes() == before
     assert [p.name for p in cap.parent.iterdir()] == [cap.name]
+
+
+def test_reset_and_set_replace_an_entry_written_in_another_spelling(cap, capsys):
+    """The owner may have typed `Org/Ornith-1.0-35B`; hai-context matches it, so must we."""
+    cap.parent.mkdir(exist_ok=True)
+    cap.write_text(json.dumps({"models": {"Org/Ornith-1.0-35B": ["human"]}}))
+    assert run(capsys, "set", "ornith-1.0-35b", "code")[0] == 0
+    assert json.loads(cap.read_text())["models"] == {"ornith-1.0-35b": ["code"]}
+    cap.parent.mkdir(exist_ok=True)
+    cap.write_text(json.dumps({"models": {"Org/Ornith-1.0-35B": ["human"]}}))
+    assert run(capsys, "reset", "ornith-1.0-35b")[0] == 0
+    assert json.loads(cap.read_text())["models"] == {}
