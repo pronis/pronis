@@ -87,6 +87,7 @@ Each planned task carries these further fields:
 - `class`: a short label for the kind of work (`cockpit-ui`, `python-cli`, `test-fix`), which is what a track record is counted by. It defaults to `general`.
 - `skill`: the name of the one skill the executor should follow, or `null`. A name that is not among those listed sends the plan back once, like an unknown tier.
 - `needs_skill`: `{"name": ..., "docs": [one to three URLs]}` when no listed skill fits and a short one written from the primary documentation would help.
+- `after`: the 1-based numbers of the tasks this one needs done first. A task with no `after` waits for the one before it, so a plan that never says it runs as a chain, exactly as before; `"after": []` means it needs none of the others. See "Fanning out" below.
 
 ### Choosing the tier
 
@@ -163,6 +164,16 @@ While an `omp` or `claude` agent works, the lane counts what it does. It never j
 The lane reads each runner's own log as it is written: omp's session file (a tool call is a `tool_execution_start` row, its result a `toolResult` message with `isError`) and claude's `stream-json` output (a `tool_use` part, answered by a `tool_result` part, which carries `is_error` on a failure). When a count trips, the lane stops the process by its PID, first asking it to exit and killing it after five seconds. The step comes back not ok, with a `trigger` of `kind` and `detail`.
 
 A stopped attempt counts as a failed one. Its reason is the trigger, so the next attempt is told what went wrong, the task retries or climbs the ladder exactly as after a judge's fail, and its ledger row carries the `trigger` beside the reason. Executors are watched, and so is a planner on an `omp` tier, against its own `planner_step_budget` (default 30) in place of `step_budget`; the judge, and a planner on `claude`, are not. The `ctx` runner makes one completion and calls no tool, so it has nothing to count. A test that injects its own `runner` is not watched either, since it has no process.
+
+### Fanning out
+
+The planner may mark tasks that change disjoint files as independent with `after`, and `orchestrate` then runs them at the same time. Code checks the field, never the model: if any `after` is not a list of distinct task numbers, names the task itself, or makes a cycle (a number outside the plan counts, since it can never be done), every `after` is dropped and the plan runs as a chain. The plan is not refused, because its order is still the planner's.
+
+How many run at once is `concurrency` in the `[lane]` table of `tiers.toml`, 2 by default; 1 runs every task one after another, and so does any plan that is a chain. Tasks run in batches. A batch is the ready tasks (every task they wait for is done), in plan order, up to `concurrency` of them, and never two whose planned tier uses the same model string: hai-context would queue them anyway, so they would only contend. A task that climbs the ladder may reach a model another task is using; only the planned tier is compared. A batch of one runs in the run's own checkout like any other task.
+
+Each task of a batch runs in its own detached worktree, made from the run branch's current HEAD under the run's session directory, with its own `run` bound to that worktree, and the worktree is removed when the batch ends whatever happened in it. When the batch is over, each accepted task's commit is cherry-picked onto the run branch in plan order, keeping the message `task N: title [tier]`, so the history reads as the plan does even though the work overlapped. A task that depends on another sees its commit, because it only starts once that task has landed.
+
+A pick that conflicts is aborted, and that task runs once more, alone, in the run's own checkout on top of what already landed; its attempts keep the first run's record. If it is not accepted then, it is `failed` and goes to review like any rejected task. The run goes on with every task that does not depend on a failed one; tasks that do, directly or not, are marked `skipped` and never run, and the run's reason names the first failure. A task stopped by the subscription's limit is `blocked` and still ends the run, after the batch's accepted tasks have landed. Cost is summed under a lock, and the clean-up and the final check run once, on the run branch, after the last batch.
 
 ## 5. Assess — built
 

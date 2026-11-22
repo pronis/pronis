@@ -70,6 +70,11 @@ min_pass = 0.5
 # At or above this pass rate a cheaper tier is taken in place of the planned one.
 prefer_pass = 0.8
 
+# How many independent tasks of a plan run at the same time, each in its own worktree
+# (docs/coding-lane.md, "Fanning out"). 1 runs every task one after another.
+[lane]
+concurrency = 2
+
 # What stops a running agent (docs/coding-lane.md §4, background/run_monitor.py). The
 # monitor only counts what the agent did, never whether the work is good; a trigger stops
 # the process and the task counts as a failed attempt with the trigger as its reason, so

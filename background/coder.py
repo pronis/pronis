@@ -61,6 +61,7 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import contextlib
 import dataclasses
 import functools
@@ -75,6 +76,7 @@ import subprocess
 import sys
 import time
 import tempfile
+import threading
 import tomllib
 import urllib.parse
 import uuid
@@ -1024,6 +1026,8 @@ class Catalogue:
     tests: str = "during"
     #: `[roles] ask`: the claude tier the `code` tool's `ask` runner answers on; empty, it refuses.
     ask: str = ""
+    #: `[lane] concurrency`: how many independent tasks run at once; 1 is one after another.
+    concurrency: int = 2
 
     def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -1125,7 +1129,10 @@ def load_catalogue(path: Path = TIERS) -> Catalogue:
         monitor=_monitor_limits(data.get("monitor") or {}),
         tests=str(roles.get("tests", "during")),
         ask=str(roles.get("ask", "")),
+        concurrency=int((data.get("lane") or {}).get("concurrency", 2)),
     )
+    if catalogue.concurrency < 1:
+        raise CoderError("[lane] concurrency is 1 (one task at a time) or more")
     if catalogue.tests not in TEST_MODES:
         raise CoderError(f"[roles] tests = {catalogue.tests!r}; it is one of {TEST_MODES}")
     # A role or rung naming a missing or blocked tier fails here, at load, rather than
@@ -2285,8 +2292,10 @@ primary documentation would help, leave `skill` null and set
 `"needs_skill": {{"name": "kebab-case-name", "docs": ["https://..."]}}` with one to three
 URLs of the primary docs. Use this rarely.
 
+Tasks run in order, each after the one before it. Tasks that change disjoint files may run at the same time: give `"after": []` to a task that needs none of the others, or list the task numbers (1-based) it needs, such as `"after": [1, 2]`. Leave `after` out to run a task after the previous one. When in doubt, leave it out: two tasks that touch the same file conflict, and the later one is run again.
+
 Reply with the plan as one JSON object, and nothing after it:
-{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "kind": "build", "skill": null, "instruction": "..."}}]}}
+{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "kind": "build", "skill": null, "after": [], "instruction": "..."}}]}}
 
 The goal:
 {goal}"""
@@ -2421,6 +2430,9 @@ class TaskRecord:
     draft_error: str = ""
     #: The no-skill control run, when this task drew one.
     control: dict = field(default_factory=dict)
+    #: The 1-based numbers of the tasks this one waits for; `parse_plan` always fills it,
+    #: so a plan with no `after` anywhere is the chain 1 <- 2 <- 3.
+    after: list[int] = field(default_factory=list)
 
 
 @dataclass
@@ -2517,7 +2529,36 @@ def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | No
                 raise CoderError(f"task {n}'s needs_skill wants a kebab-case name and one to three doc URLs")
             record.needs_skill = {"name": need["name"], "docs": docs}
         plan.append(record)
+    for record, deps in zip(plan, _plan_deps(tasks), strict=True):
+        record.after = deps
     return plan
+
+
+def _plan_deps(raw_tasks: list) -> list[list[int]]:
+    """Each task's `after`, as numbers. A task with no `after` key waits for the one before
+    it (today's order); `"after": []` waits for none. Any invalid `after` (not a list of
+    distinct task numbers, one's own number, a cycle) drops them all: the plan runs as a
+    chain rather than being refused, since the order is still the planner's."""
+    count = len(raw_tasks)
+    chain = [[n - 1] if n > 1 else [] for n in range(1, count + 1)]
+    deps = []
+    for n, raw in enumerate(raw_tasks, 1):
+        if "after" not in raw:
+            deps.append(chain[n - 1])
+            continue
+        after = raw["after"]
+        if (not isinstance(after, list) or len(set(after)) != len(after)
+                or any(type(d) is not int or d == n for d in after)):
+            return chain
+        deps.append(sorted(after))
+    # Kahn's walk: a number outside the plan is never done, so it is stuck like a cycle.
+    done: set[int] = set()
+    while len(done) < count:
+        ready = {n for n in range(1, count + 1) if n not in done and set(deps[n - 1]) <= done}
+        if not ready:
+            return chain
+        done |= ready
+    return deps
 
 
 def record_attempt(row: dict, *, path: Path | None = None) -> None:
@@ -2599,9 +2640,11 @@ def orchestrate(
     result = OrchestraResult(base=git(cwd, "rev-parse", "HEAD").strip())
     prepared = prepare_repo(cwd)
 
+    cost_lock = threading.Lock()
+
     def run(
         tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False,
-        limits: MonitorLimits | None = None,
+        limits: MonitorLimits | None = None, cwd: Path = cwd,
     ) -> StepResult:
         step = run_tier(
             catalogue.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
@@ -2609,10 +2652,11 @@ def orchestrate(
             # An executor is counted; a read-only run only when handed its own `limits`.
             monitor=limits if read_only else catalogue.monitor,
         )
-        result.cost_usd += step.cost_usd
-        # The same split as `run_tier`'s `fenced` row key.
-        if catalogue.tier(tier_name).runner != "omp":
-            result.unfenced_cost_usd += step.cost_usd
+        with cost_lock:  # fanned-out tasks add from their own threads
+            result.cost_usd += step.cost_usd
+            # The same split as `run_tier`'s `fenced` row key.
+            if catalogue.tier(tier_name).runner != "omp":
+                result.unfenced_cost_usd += step.cost_usd
         return step
 
     tier_records = tier_selection.load_records(USAGE)
@@ -2712,15 +2756,20 @@ def orchestrate(
         json.dumps([dataclasses.asdict(t) for t in result.tasks], indent=2), encoding="utf-8"
     )
 
-    for index, task in enumerate(result.tasks, 1):
-        _run_task(task, index, result, goal=goal, cwd=cwd, catalogue=catalogue, check=check, run=run,
-                  tier_records=tier_records, prepared=prepared, max_time_s=max_time_s)
-        if task.status == "blocked":
-            result.reason = f"task {index} ({task.title}) stopped: {task.attempts[-1].why[:200]}"
-            break
-        if task.status != "done":
-            result.reason = f"task {index} ({task.title}) was rejected on every tier it tried"
-            break
+    chain = all(t.after == ([n - 1] if n > 1 else []) for n, t in enumerate(result.tasks, 1))
+    if catalogue.concurrency > 1 and not chain:
+        _run_fanned_out(result, goal=goal, cwd=cwd, session_dir=session_dir, catalogue=catalogue, check=check,
+                        run=run, tier_records=tier_records, prepared=prepared, max_time_s=max_time_s)
+    else:
+        for index, task in enumerate(result.tasks, 1):
+            _run_task(task, index, result, goal=goal, cwd=cwd, catalogue=catalogue, check=check, run=run,
+                      tier_records=tier_records, prepared=prepared, max_time_s=max_time_s)
+            if task.status == "blocked":
+                result.reason = f"task {index} ({task.title}) stopped: {task.attempts[-1].why[:200]}"
+                break
+            if task.status != "done":
+                result.reason = f"task {index} ({task.title}) was rejected on every tier it tried"
+                break
 
     done = [t for t in result.tasks if t.status == "done"]
     if done:
@@ -2751,6 +2800,93 @@ def orchestrate(
         if written:
             print(f"track record pages written: {', '.join(p.name for p in written)}", file=sys.stderr)
     return result
+
+
+def _run_fanned_out(
+    result: OrchestraResult, *, goal: str, cwd: Path, session_dir: Path, catalogue: Catalogue,
+    check: Sequence[str] | None, run: Callable[..., StepResult], tier_records: dict, prepared: str,
+    max_time_s: int,
+) -> None:
+    """Run a plan whose tasks are not a chain (docs/coding-lane.md, "Fanning out").
+
+    Ready tasks (every `after` done) run in batches of up to `catalogue.concurrency`, each
+    in its own detached worktree of the run branch's HEAD, never two on one model; each
+    batch's accepted commits are then cherry-picked onto `cwd` in plan order. A pick that
+    conflicts is aborted and the task runs once more in `cwd` on the merged tree. A task
+    that fails stays failed and its dependents are `skipped`; a `blocked` one stops the run."""
+    tasks = result.tasks
+    common = dict(goal=goal, catalogue=catalogue, check=check, tier_records=tier_records, max_time_s=max_time_s)
+    pending = set(range(1, len(tasks) + 1))
+
+    def settle(n: int) -> None:
+        """Say why the run stops, or why it goes on short of task `n`."""
+        task = tasks[n - 1]
+        if task.status == "blocked":
+            result.reason = f"task {n} ({task.title}) stopped: {task.attempts[-1].why[:200]}"
+        elif task.status != "done":
+            result.reason = result.reason or f"task {n} ({task.title}) was rejected on every tier it tried"
+
+    while pending:
+        skipped = [n for n in sorted(pending)
+                   if any(tasks[d - 1].status in ("failed", "skipped") for d in tasks[n - 1].after)]
+        for n in skipped:
+            tasks[n - 1].status = "skipped"
+            pending.discard(n)
+        ready = [n for n in sorted(pending) if all(tasks[d - 1].status == "done" for d in tasks[n - 1].after)]
+        if not ready:
+            if skipped:
+                continue
+            break
+        batch, models = [], set()
+        for n in ready:
+            model = catalogue.tier(tasks[n - 1].tier).model
+            if len(batch) < catalogue.concurrency and model not in models:
+                batch.append(n)
+                models.add(model)
+        pending -= set(batch)
+        if len(batch) == 1:
+            _run_task(tasks[batch[0] - 1], batch[0], result, cwd=cwd, run=run, prepared=prepared, **common)
+            settle(batch[0])
+            if tasks[batch[0] - 1].status == "blocked":
+                return
+            continue
+        for n in batch:
+            tasks[n - 1].status = "running"  # not `done`: a sibling's report is never read mid-batch
+        head = git(cwd, "rev-parse", "HEAD").strip()
+        paths = {n: session_dir / "tasks" / str(n) for n in batch}
+        try:
+            for path in paths.values():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                git(cwd, "worktree", "add", "-q", "--detach", str(path), head)
+                _POINTERS[path.resolve()] = (path / ".git").read_text(encoding="utf-8")
+
+            def work(n: int, path: Path) -> None:
+                _run_task(tasks[n - 1], n, result, cwd=path, run=functools.partial(run, cwd=path),
+                          prepared=prepare_repo(path), **common)
+
+            with concurrent.futures.ThreadPoolExecutor(len(batch)) as pool:
+                list(pool.map(work, batch, paths.values()))
+        finally:
+            for path in paths.values():
+                _POINTERS.pop(path.resolve(), None)
+                if path.exists():
+                    try:
+                        git(cwd, "worktree", "remove", "--force", str(path))
+                    except CoderError:
+                        shutil.rmtree(path, ignore_errors=True)
+        for n in batch:
+            task = tasks[n - 1]
+            if task.status == "done":
+                try:
+                    git(cwd, "cherry-pick", "--allow-empty", "--keep-redundant-commits", task.commit)
+                    task.commit = git(cwd, "rev-parse", "HEAD").strip()
+                except CoderError:
+                    subprocess.run(["git", "-C", str(cwd), "cherry-pick", "--abort"], capture_output=True, check=False)
+                    task.status, task.handover = "pending", ""
+                    _run_task(task, n, result, cwd=cwd, run=run, prepared=prepared, **common)
+            settle(n)
+        if any(tasks[n - 1].status == "blocked" for n in batch):
+            return
 
 
 def _context(task: TaskRecord, tier: Tier) -> dict[str, str]:
