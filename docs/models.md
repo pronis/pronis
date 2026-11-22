@@ -60,7 +60,7 @@ A request can say what kind of work it carries with the header `x-hai-kind`: `co
 | Nemotron 3 Nano 4B, plain or omni (the laptop's default model) | `human`, `memory` |
 | Qwen3 0.6B (the test model) | nothing |
 | Qwen3 27B, Qwen3.6 35B-A3B (the Tiiny) | everything |
-| a model not listed | everything: an unknown model is never assumed small, so add a new small model before relying on this |
+| a model not listed | every kind but code; code too when its name gives a size of at least 24B (`HAI_CODE_MIN_PARAMS_B`) |
 
 While the laptop's model server sleeps, its alias `hai-local` counts as the default Nemotron 4B. If your card runs a bigger model, clear `hai-local` yourself.
 
