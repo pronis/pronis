@@ -230,6 +230,10 @@ fi
 # without Node each gate stops at that line.
 if command -v npx >/dev/null 2>&1; then
   note "node     present — the gates can check Markdown with prettier"
+  if ! "$ROOT/machine/boot/modern-node.sh" >/dev/null; then
+    note "WARNING: node $(node -v) is older than the OpenJarvis web UI's engines.node; the cockpit's openjarvis entry cannot build it"
+    note "  nvm install --lts   (https://github.com/nvm-sh/nvm; the build finds nvm, mise and fnm nodes)"
+  fi
 else
   note "WARNING: node is missing; every repo's ./.conductor-check fails at its prettier line"
   note "  sudo pacman -S nodejs npm"

@@ -62,3 +62,52 @@ def test_a_snap_browser_that_cannot_read_the_runtime_dir_keeps_the_url(tmp_path:
     argv, runtime = run(tmp_path, "env BAMF_DESKTOP_FILE_HINT=x /snap/bin/firefox")
     assert argv.strip() == f"{URL}/?token={TOKEN}"
     assert not (runtime / "hai").exists()
+
+
+# The web UI build needs the frontend's engines.node; an apt box's nodejs
+# (Ubuntu 24.04: 18) is older, and the unit never loads nvm, so the build failed
+# with npm EBADENGINE on 2026-11-22 while an nvm node sat unused.
+FINDER = Path(__file__).parent / "modern-node.sh"
+REAL_NODE = "/usr/bin/node"
+
+
+def fake_node(bin_dir: Path, version: str) -> None:
+    """A node that reports `version`: the real binary with process.versions.node overridden."""
+    bin_dir.mkdir(parents=True)
+    pre = bin_dir / "pre.js"
+    pre.write_text(f'Object.defineProperty(process.versions, "node", {{value: "{version}"}});\n')
+    node = bin_dir / "node"
+    node.write_text(f'#!/bin/sh\nexec {REAL_NODE} -r {pre} "$@"\n')
+    node.chmod(0o755)
+
+
+def find(tmp_path: Path, want: str, path_node: str) -> subprocess.CompletedProcess:
+    root = tmp_path / "root"
+    (root / "machine" / "boot").mkdir(parents=True)
+    (root / "EvolveJarvis" / "frontend").mkdir(parents=True)
+    (root / "EvolveJarvis" / "frontend" / "package.json").write_text(f'{{"engines": {{"node": ">={want}"}}}}')
+    finder = root / "machine" / "boot" / "modern-node.sh"
+    finder.write_text(FINDER.read_text(encoding="utf-8"))
+    fake_node(tmp_path / "pathbin", path_node)
+    env = {"PATH": f"{tmp_path / 'pathbin'}:/usr/bin:/bin", "HOME": str(tmp_path / "home")}
+    return subprocess.run(["/bin/sh", str(finder)], env=env, capture_output=True, text=True, timeout=30)
+
+
+def test_an_nvm_node_is_used_when_the_path_node_is_too_old(tmp_path: Path) -> None:
+    assert Path(REAL_NODE).exists(), "the test needs a node at /usr/bin/node"
+    nvm = tmp_path / "home" / ".nvm" / "versions" / "node"
+    fake_node(nvm / "v20.1.0" / "bin", "20.1.0")
+    fake_node(nvm / "v24.17.0" / "bin", "24.17.0")
+    got = find(tmp_path, "22.22", "18.19.1")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.strip() == str(nvm / "v24.17.0" / "bin")
+
+
+def test_the_path_node_wins_when_it_is_new_enough(tmp_path: Path) -> None:
+    fake_node(tmp_path / "home" / ".nvm" / "versions" / "node" / "v24.17.0" / "bin", "24.17.0")
+    got = find(tmp_path, "22.22", "22.22.0")
+    assert got.stdout.strip() == str(tmp_path / "pathbin")
+
+
+def test_no_node_new_enough_fails(tmp_path: Path) -> None:
+    assert find(tmp_path, "22.22", "18.19.1").returncode == 1

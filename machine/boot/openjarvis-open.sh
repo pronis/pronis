@@ -35,6 +35,9 @@ first=0
 if [ "$first" = 1 ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$SOURCE" ]; then
   echo "web UI missing or older than the frontend source — building it"
   command -v npx >/dev/null 2>&1 || { echo "cannot build the web UI: node is missing (sudo apt install nodejs npm, or sudo pacman -S nodejs npm)"; exit 1; }
+  # the frontend's engines.node is newer than some distros' nodejs (Ubuntu 24.04: 18); use nvm/mise/fnm's when PATH's is too old
+  NODE_BIN="$("$(dirname "$0")/modern-node.sh")" || { echo "cannot build the web UI: node $(node -v) is older than the frontend's engines.node (EvolveJarvis/frontend/package.json); install a newer one without sudo: nvm install --lts"; exit 1; }
+  PATH="$NODE_BIN:$PATH"
   # node_modules is not synced between boxes, so a box can lack it or hold one
   # older than the lockfile (a dependency added since); npm records the installed
   # tree in node_modules/.package-lock.json. The frontend's .npmrc is
