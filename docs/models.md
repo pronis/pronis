@@ -37,7 +37,7 @@ A laptop with a box can go without a local model of its own. Anything that names
 
 ## A model server on your tailnet
 
-Besides the Tiiny on its USB link, a box can be any computer on your tailnet that runs only an OpenAI-compatible server, for example llama-server published with `tailscale serve`. Mark it `"kind": "openai"` in `~/.config/hai/boxes.json`, with the HTTPS address `tailscale serve` gives it:
+Besides the Tiiny on its USB link, a box can be any of your own computers on your tailnet (one your Tailscale account owns, not a friend's shared in) that runs only an OpenAI-compatible server, for example llama-server published with `tailscale serve`. Mark it `"kind": "openai"` in `~/.config/hai/boxes.json`, with the HTTPS address `tailscale serve` gives it:
 
 ```json
 {
@@ -49,7 +49,7 @@ Besides the Tiiny on its USB link, a box can be any computer on your tailnet tha
 
 Its models then appear as `box/studio/<model>` beside the Tiiny's and count as local: nothing is redacted or logged as leaving, so list only a computer you control. Your requests go first there and guests wait, as on the Tiiny. If the server wants a key, save it as `~/.config/hai/credentials/box-studio`; with no file, none is sent.
 
-An `openai` box only lists its models and answers chats. It cannot load or switch models, speak, transcribe or draw, and what it lists is what it is running. HAI OS does not turn its thinking off, so start its llama-server with `--reasoning off` (or `LLAMA_ARG_REASONING=off`) if you want short answers. Its address must be an `https://` name ending in `.ts.net`: a LAN address, a plain `http://` URL, an IP address or a public site is ignored. A Tiiny entry (no `kind`, or `"kind": "tiiny"`) still takes only the USB range. Only you edit this file; no chat, tool or guest can.
+An `openai` box only lists its models and answers chats. It cannot load or switch models, speak, transcribe or draw, and what it lists is what it is running. HAI OS does not turn its thinking off, so start its llama-server with `--reasoning off` (or `LLAMA_ARG_REASONING=off`) if you want short answers. Its address must be an `https://` name ending in `.ts.net`: a LAN address, a plain `http://` URL, an IP address or a public site is ignored. The name must also be one of your own Tailscale machines: on a machine a friend shared into your tailnet, a chat to the box is refused (`box_not_owned`) and nothing is sent; add a friend's computer under remotes instead, where its use is recorded. A Tiiny entry (no `kind`, or `"kind": "tiiny"`) still takes only the USB range. Only you edit this file; no chat, tool or guest can.
 
 ## Which model may take which work
 

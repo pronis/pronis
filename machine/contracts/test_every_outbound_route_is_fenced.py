@@ -185,6 +185,12 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "POST /v1/images/generations on the owner's own node's door: a picture his engine"
             " asked for, drawn by the box there, carrying no credential",
         ),
+        ("hai_context/own.py", "OwnLane._load"): (
+            PEER_LISTING,
+            "GET /v1/models on the owner's own node's door, read for its gate's load when"
+            " several nodes serve one model: no body, no header, no credential — only a"
+            " timeout and auth=None",
+        ),
         ("hai_context/own.py", "OwnLane._listing"): (
             PEER_LISTING,
             "GET /v1/models on the owner's own node's door: no body, no header, no"
@@ -624,11 +630,14 @@ def test_the_peer_model_list_sends_nothing_but_a_timeout() -> None:
             )
 
 
-def test_own_box_routes_stay_on_the_usb_link() -> None:
-    """An `OWN_BOX` route skips the fence because its far end is the owner's own box on a USB
-    link. That is true only while every such route lives in boxes.py and `read_boxes` takes its
-    URL through `usb_url`, which checks `USB_NET`: move a route out, or let a URL past
-    the check, and this goes red."""
+def test_own_box_routes_stay_on_the_owners_own_boxes() -> None:
+    """An `OWN_BOX` route skips the fence because its far end is the owner's own box: a Tiiny
+    on a USB link, or a bare model server (`kind: "openai"`) on one of his own Tailscale nodes.
+    That is true only while every such route lives in boxes.py, `read_boxes` takes a Tiiny's URL
+    through `usb_url` (which checks `USB_NET`) and an openai box's through `tailnet_url`, and
+    `BoxLane.owned` keeps an openai box only on a node `Tailnet.own_names` lists, since a node
+    a friend shared in passes the `*.ts.net` check too. Move a route out, or let a URL past
+    either check, and this goes red."""
     boxed = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == OWN_BOX]
     assert boxed, "no own-box route recorded — the box lane lost its record"
     assert {path for path, _ in boxed} == {"hai_context/boxes.py"}
@@ -641,9 +650,17 @@ def test_own_box_routes_stay_on_the_usb_link() -> None:
         for node in ast.walk(funcs["read_boxes"])
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
     }
-    assert "usb_url" in calls, "read_boxes no longer takes its URL through usb_url"
+    names_in_read = {n.id for n in ast.walk(funcs["read_boxes"]) if isinstance(n, ast.Name)}
+    assert {"usb_url", "tailnet_url"} <= names_in_read, (
+        "read_boxes no longer takes its URL through usb_url or tailnet_url")
     names = {n.id for n in ast.walk(funcs["usb_url"]) if isinstance(n, ast.Name)}
     assert "USB_NET" in names, "usb_url no longer checks the address against USB_NET"
+    owned = {n.attr for n in ast.walk(funcs["owned"]) if isinstance(n, ast.Attribute)}
+    assert "own_names" in owned, "BoxLane.owned no longer asks Tailnet.own_names"
+    guarded = {n.attr for n in ast.walk(funcs["_get"]) if isinstance(n, ast.Attribute)}
+    sent = {n.attr for n in ast.walk(funcs["_chat_once"]) if isinstance(n, ast.Attribute)}
+    assert "owned" in guarded and "owned" in sent, (
+        "a box's status read or chat no longer checks BoxLane.owned")
 
 
 def test_own_peer_routes_reach_only_nodes_tailscale_says_the_owner_owns() -> None:
