@@ -769,6 +769,18 @@ note "omp coding profile — $HOME/.omp/profiles/hai/agent"
 link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/hai/agent/models.yml"
 # Appended to omp's system prompt: what a local model measured it cannot do (the lane writes the same file).
 link_profile_file "$REPOS/hai-surface/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/hai/agent/APPEND_SYSTEM.md"
+# context7 in every omp tab with nothing to set up: Claude Code's plugin URL carries
+# `?client=claude-code-plugin`, which makes context7 demand an OAuth login omp would need
+# once per profile; the plain URL answers without a key (2026-11-22). The template also
+# turns the plugin's copy off. omp's own default profile gets it only where it has no
+# mcp.json of the owner's yet.
+link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/hai/agent/mcp.json"
+link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/cloud/agent/mcp.json"
+if [ -e "$HOME/.omp/agent/mcp.json" ] && ! [ -L "$HOME/.omp/agent/mcp.json" ]; then
+  note "$HOME/.omp/agent/mcp.json is your own — left as it is (context7 there is yours to add)"
+else
+  link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/agent/mcp.json"
+fi
 # The cockpit's tabs search only these directories (hai-surface's USER_BIN plus a
 # systemd unit's PATH), so an omp found elsewhere by this shell still opens no tab.
 if PATH="$HOME/.bun/bin:$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin" \
