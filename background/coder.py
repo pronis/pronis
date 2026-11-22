@@ -1087,7 +1087,10 @@ def is_local_model(model: str) -> bool:
     return provider == PROFILE and (model_id.startswith(BOX_PREFIX) or model_id in ("hai-local", "any-local", "any-shared"))
 
 
-def load_catalogue(path: Path = TIERS) -> Catalogue:
+def load_catalogue(path: Path | None = None) -> Catalogue:
+    # `HAI_TIERS_FILE` lets one bench run add tiers for models the tracked catalogue lacks
+    # (`machine/bench/clearance_bench.py`) without editing it; unset, the catalogue is `TIERS`.
+    path = path or Path(os.environ.get("HAI_TIERS_FILE") or TIERS)
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as err:
