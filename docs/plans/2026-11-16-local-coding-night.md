@@ -102,9 +102,11 @@ The owner, 2026-11-18 ~11:00, after learning that no bench agent could reach the
 - 02:20 (11-23): runK ended, 44 of 44 clean: `told-docs` 14c31b0 passed (9/11), `told` 4d7e228 failed again (8/11). Every deferred rerun is done. Written up. runN-plan started 02:20 (Opus on the subscription).
 - 05:35 (11-23): runN-plan ended (3h15): Opus wrote 17 of 17 plans (38 s each, $0.20 list price each, on the subscription), the Tiiny 16 of 17 (8.7 min each); its plan for d312304 was refused by the lane (a task of kind `test`, not adopt/build/interface), so `lane-tiiny-plan` meets no plan there: `candidate.py` raises "holds no plan for this goal", `plan.py` writes no row for a cell that raises, and the report will show that variant on 16 rows. The write-up counts it as a fail (the Tiiny planner produced no usable plan), not a void. runN started 05:35.
 - 08:22 (11-23): the cockpit's restart button (forced) restarted hai-gateway and hai-context mid-run N, cutting the model call of the cell that started after 07:18:20 UTC (the one after `lane-tiiny-plan` e054984). That cell is void when its row lands: void it by hand and rerun it after run N. The button now takes two clicks while it would cut work (hai-surface bb7e259).
+- 09:10 (11-23) chain13 declared the Tiiny busy for 59,000 s (until about 01:35 on 11-24: run N's 13 remaining tasks at about 51 minutes each, the cut cell's rerun, run L60's 12 tasks at about 25 minutes each); a watcher clears it when the unit ends.
 
 ## Constraints
 
 - The Tiiny is used only while the owner and peers are not using it; bench calls go as background; every model that ran is running again after (`tiiny_bench.put_back`).
 - hai-context and the gateway are never restarted by hand while a `tiiny-*` unit runs.
+- A chain script declares the box busy before its loop and clears it after (`clearance_bench.declare('tiiny', <seconds>)`, then `declare('tiiny', None)`), so friends and the owner's other boxes see a busy-until on the menu rows.
 - Commit with pathspecs; peers are active.
