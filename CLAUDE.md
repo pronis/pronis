@@ -14,6 +14,7 @@ Composition root of HAI OS: this repo, the `hai-*` sidecars inside it (one git r
 - Python under `machine/`, `background/`, `memory/` runs on `EvolveJarvis/.venv/bin/python`: stdlib, openjarvis and pytest only.
 - `~/Documents/GitHub/nexus` is the archived v0.3 prototype: read-only source material.
 - A task the owner asks for in his own life (a mail draft, a calendar event, a message) goes through a HAI OS engine tool; with no tool for it, say so and plan the tool, never improvise it by hand (a hand-built `.eml` in Thunderbird, 2026-11-10).
+- The owner asks about a line in the cockpit's Activity panel: run `machine/scripts/activity.py` before asking him (`docs/notifications.md`).
 - The live sidecars are `hai-os/hai-*`; the `~/Documents/GitHub/hai-*` clones beside `hai-os` are stale and run nothing.
 
 ## Memory
