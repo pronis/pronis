@@ -101,7 +101,7 @@ Repos on Forgejo are created by the owner, because push-to-create is off (D.56).
 ## Chunks (each verified before the next)
 
 0. **Plan doc.** Copy this plan to `hai-os/docs/plans/2026-11-23-addons-marketplace.md`, add a D-entry, and commit. Send the peer overlay session a note saying that the marketplace is a consumer of its mechanism.
-1. **Manifest and `addons.py`.** Schema, validation, state file, catalogue (empty except one test fixture), CLI. Done when `machine/addons/test_addons.py` passes: unknown id refused, override conflict refused, round-trip through the state file, guard 4.
+1. **Manifest and `addons.py`.** Done 2026-11-23. Schema, validation, state file, catalogue (empty except one test fixture), CLI. Done when `machine/addons/test_addons.py` passes: unknown id refused, override conflict refused, round-trip through the state file, guard 4.
 2. **Core seams.** Jobs merge, engine plugins and EnvironmentFile, `hai.target.d` drop-in, `install.sh` clone list. Done when guards 1 and 3 pass, existing contract tests stay green, and `.conductor-check` is green.
 3. **Panel seam in hai-surface.** Asset route, registry endpoint, cockpit mount, layout tolerance. Done when the hai-surface unit tests pass and one headless screenshot shows an addon panel mounted and gone after disable.
 4. **First extraction: prospects.** It is the smallest addon (jobs plus one panel), so it proves seams 2 and 3 end to end.

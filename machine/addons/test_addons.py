@@ -1,0 +1,277 @@
+"""addons.py: schema, state file, enable/disable/switch rules, contributions, the four-guard seam."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import addons
+
+SCRIPT = Path(addons.__file__)
+REAL_CATALOGUE = SCRIPT.with_name("catalogue.toml")
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for var in ("HAI_ADDONS_CATALOGUE", "HAI_REPOS", "HAI_COMPANIONS_CATALOGUE"):
+        monkeypatch.delenv(var, raising=False)
+    return tmp_path / "home"
+
+
+@pytest.fixture
+def world(tmp_path):
+    """(catalogue, repos root, state path); add addons with `add`."""
+    root, state = tmp_path / "repos", tmp_path / "state" / "addons"
+    root.mkdir()
+    cat: dict = {}
+
+    class W:
+        catalogue, repos, state_path = cat, root, state
+
+        @staticmethod
+        def add(aid, extra="", default=False, manifest=True, **fields):
+            cat[aid] = {"repo": f"https://x/{aid}.git", "commit": "", "dir": f"hai-{aid}", "default": default}
+            d = root / f"hai-{aid}"
+            d.mkdir(exist_ok=True)
+            if manifest:
+                head = {"id": f'"{aid}"', "core_api": "1", "name": f'"{aid.title()}"', "slots": '["surface"]',
+                        "tier": '"supported"'}
+                head.update(fields)
+                (d / "hai-addon.toml").write_text("".join(f"{k} = {v}\n" for k, v in head.items()) + extra)
+            return d
+
+        @staticmethod
+        def on(*ids):
+            state.parent.mkdir(parents=True, exist_ok=True)
+            state.write_text(" ".join(ids))
+
+        def args(self):
+            return self.catalogue, self.repos, self.state_path
+
+    return W()
+
+
+def contrib(w):
+    return json.dumps(addons.contributions(*w.args()), indent=1, sort_keys=True)
+
+
+def test_full_manifest_parses(world):
+    d = world.add("full", provides='["matrix-client"]', extra="""
+[requires]
+addons = ["base"]
+apps = ["syncthing"]
+[[panels]]
+id = "full-panel"
+category = "world"
+html = "cockpit/p.html"
+js = "cockpit/p.js"
+css = "cockpit/p.css"
+[jobs]
+file = "jobs.toml"
+[engine]
+plugins = ["hai_full.plugin"]
+pythonpath = ["src"]
+tools = ["t1"]
+[units]
+files = ["units/hai-full.service"]
+[setup]
+steps = "setup.py"
+[[overrides]]
+kind = "panel"
+id = "calendar"
+""")
+    for f in ("cockpit/p.html", "cockpit/p.js", "cockpit/p.css", "jobs.toml", "units/hai-full.service", "setup.py"):
+        (d / f).parent.mkdir(exist_ok=True)
+        (d / f).write_text("")
+    (d / "src").mkdir()
+    m = addons.load_manifest("full", d)
+    top = d.resolve()
+    assert m == {
+        "id": "full", "provides": ["matrix-client"], "name": "Full", "slots": ["surface"], "tier": "supported",
+        "requires": {"addons": ["base"], "apps": ["syncthing"]},
+        "panels": [{"id": "full-panel", "category": "world", "html": f"{top}/cockpit/p.html",
+                    "js": f"{top}/cockpit/p.js", "css": f"{top}/cockpit/p.css"}],
+        "jobs_file": f"{top}/jobs.toml",
+        "engine": {"plugins": ["hai_full.plugin"], "pythonpath": [f"{top}/src"], "tools": ["t1"]},
+        "units": [f"{top}/units/hai-full.service"], "setup_steps": f"{top}/setup.py",
+        "overrides": [{"kind": "panel", "id": "calendar"}],
+    }
+
+
+@pytest.mark.parametrize("fields,extra,key", [
+    ({"slots": '["nope"]'}, "", "slots"),
+    ({"core_api": "2"}, "", "core_api"),
+    ({"tier": '"x"'}, "", "tier"),
+    ({"id": '"other"'}, "", "id"),
+    ({"bogus": "1"}, "", "bogus"),
+    ({}, "default = true\n", "default"),  # the catalogue alone says what ships on
+    ({}, "[jobs]\nfile = \"../outside.toml\"\n", "jobs.file"),
+    ({}, "[engine]\nplugins = [\"Bad-Name\"]\n", "engine.plugins"),
+    ({}, "[units]\nfiles = [\"a.txt\"]\n", "units.files"),
+    ({}, "[jobs]\nfile = \"missing.toml\"\n", "jobs.file"),
+    ({}, "[jobs]\nfiles = \"x\"\n", "jobs.files"),
+])
+def test_invalid_manifest_names_the_key(world, fields, extra, key):
+    d = world.add("bad", extra=extra, **fields)
+    (d.parent / "outside.toml").write_text("")
+    with pytest.raises(addons.ManifestError) as e:
+        addons.load_manifest("bad", d)
+    assert key in str(e.value) and "hai-addon.toml" in str(e.value)
+
+
+def test_core_api_message_names_both_numbers(world):
+    d = world.add("old", core_api="7")
+    with pytest.raises(addons.ManifestError, match=r"addon says 7, this core is 1"):
+        addons.load_manifest("old", d)
+
+
+def test_unknown_id_refused(world):
+    with pytest.raises(addons.Refused, match="unknown addon 'nope'"):
+        addons.enable("nope", *world.args(), [])
+    with pytest.raises(addons.Refused, match="unknown addon 'nope'"):
+        addons.disable("nope", *world.args())
+
+
+def test_state_defaults_empty_and_corrupt(world):
+    world.add("a", default=True)
+    world.add("b")
+    assert addons.enabled(world.catalogue, world.state_path) == ["a"]  # fresh box
+    world.on()
+    assert addons.enabled(world.catalogue, world.state_path) == []  # empty file means none
+    world.on("a", "Bad_Id")
+    with pytest.raises(addons.StateError, match="Bad_Id"):
+        addons.enabled(world.catalogue, world.state_path)
+
+
+def test_round_trip_through_file(world):
+    world.add("a", default=True)
+    world.add("b")
+    assert addons.enable("b", *world.args(), []) == ["a", "b"]
+    assert world.state_path.read_text() == "a b\n"
+    assert addons.disable("a", *world.args()) == ["b"]
+    assert world.state_path.read_text() == "b\n"
+    assert not list(world.state_path.parent.glob("*.tmp"))
+
+
+def test_enable_refuses_missing_manifest_and_invalid(world):
+    world.add("gone", manifest=False)
+    world.add("bad", slots='["nope"]')
+    with pytest.raises(addons.Refused, match="no hai-addon.toml"):
+        addons.enable("gone", *world.args(), [])
+    with pytest.raises(addons.ManifestError, match="slots"):
+        addons.enable("bad", *world.args(), [])
+    assert not world.state_path.exists()
+
+
+def test_requires_refused_and_disable_refused(world):
+    world.add("base")
+    world.add("top", extra='[requires]\naddons = ["base"]\napps = ["syncthing"]\n')
+    with pytest.raises(addons.Refused, match="requires addon.*: base"):
+        addons.enable("top", *world.args(), ["syncthing"])
+    addons.enable("base", *world.args(), [])
+    with pytest.raises(addons.Refused, match="requires app.*: syncthing"):
+        addons.enable("top", *world.args(), [])
+    addons.enable("top", *world.args(), ["syncthing"])
+    with pytest.raises(addons.Refused, match="top requires base"):
+        addons.disable("base", *world.args())
+    assert addons.enabled(world.catalogue, world.state_path) == ["base", "top"]
+
+
+def test_override_and_panel_conflicts_refused(world, tmp_path):
+    ov = '[[overrides]]\nkind = "panel"\nid = "calendar"\n'
+    world.add("a", extra=ov)
+    world.add("b", extra=ov)
+    addons.enable("a", *world.args(), [])
+    with pytest.raises(addons.Refused, match="override panel 'calendar' is already claimed by a"):
+        addons.enable("b", *world.args(), [])
+    for n in ("c", "d"):
+        d = world.add(n, extra='[[panels]]\nid = "same"\ncategory = "x"\njs = "p.js"\n')
+        (d / "p.js").write_text("")
+    addons.enable("c", *world.args(), [])
+    with pytest.raises(addons.Refused, match="panel id 'same' collides with a panel of c"):
+        addons.enable("d", *world.args(), [])
+
+
+def test_provides_clash_refused(world):
+    world.add("ma", provides='["matrix-client"]')
+    world.add("mb", provides='["matrix-client"]')
+    addons.enable("ma", *world.args(), [])
+    with pytest.raises(addons.Refused, match="capability 'matrix-client' is already provided by ma"):
+        addons.enable("mb", *world.args(), [])
+
+
+def test_switch_round_trip_and_atomic_refusal(world):
+    world.add("ma", provides='["matrix-client"]')
+    world.add("mb", provides='["matrix-client"]')
+    world.add("bad", provides='["matrix-client"]', slots='["nope"]')
+    world.add("needy", extra='[requires]\naddons = ["ma"]\n')
+    addons.enable("ma", *world.args(), [])
+    assert addons.switch("ma", "mb", *world.args(), []) == ["mb"]  # mb clashes with ma only until ma leaves
+    assert world.state_path.read_text() == "mb\n"
+    assert addons.contributions(*world.args())["provides"] == {"matrix-client": "mb"}
+    assert addons.switch("mb", "ma", *world.args(), []) == ["ma"]
+    before = world.state_path.read_bytes()
+    with pytest.raises(addons.ManifestError):
+        addons.switch("ma", "bad", *world.args(), [])
+    with pytest.raises(addons.Refused, match="unknown"):
+        addons.switch("ma", "nope", *world.args(), [])
+    with pytest.raises(addons.Refused, match="not enabled"):
+        addons.switch("mb", "ma", *world.args(), [])
+    assert world.state_path.read_bytes() == before  # every refused switch left the file byte-identical
+    addons.enable("needy", *world.args(), [])
+    before = world.state_path.read_bytes()
+    with pytest.raises(addons.Refused, match="needy requires ma"):
+        addons.switch("ma", "mb", *world.args(), [])
+    assert world.state_path.read_bytes() == before
+
+
+def test_guard4_contributions_byte_stable(world):
+    world.add("base", default=True)
+    d = world.add("extra", provides='["cap"]', extra='[jobs]\nfile = "jobs.toml"\n[engine]\ntools = ["t"]\n')
+    (d / "jobs.toml").write_text("")
+    before = contrib(world)
+    addons.enable("extra", *world.args(), [])
+    during = json.loads(contrib(world))
+    assert during["addons"] == ["base", "extra"] and during["provides"] == {"cap": "extra"}
+    assert during["jobs_files"] == [str(d.resolve() / "jobs.toml")] and during["engine"]["tools"] == ["t"]
+    addons.disable("extra", *world.args())
+    assert contrib(world) == before
+
+
+def test_cli_end_to_end(world, tmp_path, home):
+    d = world.add("cli", extra='[[panels]]\nid = "cli"\ncategory = "x"\njs = "p.js"\n')
+    (d / "p.js").write_text("")
+    cat = tmp_path / "cat.toml"
+    cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "hai-cli"\ndefault = false\n')
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "HAI_ADDONS_CATALOGUE": str(cat), "HAI_REPOS": str(world.repos)}
+
+    def run(*a):
+        return subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True, env=env)
+
+    r = run()
+    assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
+        {"id": "cli", "name": "Cli", "default": False, "enabled": False, "installed": True, "slots": ["surface"],
+         "tier": "supported", "error": None}]
+    assert run("enable", "nope").returncode == 2
+    assert run("enable", "cli").returncode == 0
+    assert (home / ".config/hai/addons").read_text() == "cli\n"
+    assert json.loads(run("contributions").stdout)["panels"][0]["addon"] == "cli"
+    assert run("disable", "cli").returncode == 0
+    (home / ".config/hai/addons").write_text("BAD")
+    assert run().returncode == 1
+
+
+def test_guard2_every_catalogue_entry_validates():
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    root = addons.repos_root()
+    checked = 0
+    for aid, row in cat.items():
+        if (root / row["dir"]).is_dir():
+            m = addons.load_manifest(aid, root / row["dir"])
+            assert m is not None, f"{aid}: checkout has no hai-addon.toml"
+            checked += 1
+    if not checked:
+        pytest.skip(f"catalogue has {len(cat)} entries and none is checked out under {root}: nothing to validate yet")

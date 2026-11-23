@@ -1,0 +1,11 @@
+# The addon catalogue: one table per supported addon, read by addons.py.
+#
+#   [addons.<id>]
+#   repo    = "https://git.example/hai-<name>.git"   # git URL to clone
+#   commit  = "<sha>"                                 # pinned commit, or "" to follow the default branch
+#   dir     = "hai-<name>"                            # checkout directory under the repos root
+#   default = false                                   # on in a fresh install?
+#
+# The addon's own hai-addon.toml (at the root of its checkout) must carry the same id.
+# No addon is listed yet; the first one lands with the prospects extraction.
+[addons]

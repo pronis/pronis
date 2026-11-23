@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""The addons (marketplace seam): catalogue, manifests, the owner's enabled set, contributions.
+
+An addon is a repo carrying `hai-addon.toml`; `catalogue.toml` lists the supported ones.
+The enabled ids live in `~/.config/hai/addons` (space separated). No file means a fresh
+box: the catalogue's `default = true` ids are on. A file, even an empty one, is exactly
+what it says. See README.md for the manifest schema.
+
+    machine/addons/addons.py                  # {"addons": [rows]}
+    machine/addons/addons.py enable ID        # validates, then stores; prints the rows
+    machine/addons/addons.py disable ID       # stores without ID; prints the rows
+    machine/addons/addons.py switch FROM TO   # one atomic swap, only if TO passes every enable check
+    machine/addons/addons.py contributions    # what the enabled addons add, deterministic JSON
+
+`HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (tests).
+Stdlib only; one JSON object on stdout; exit 2 on a refusal, 1 on corrupt state or manifests.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ID = re.compile(r"[a-z][a-z-]*")
+MODULE = re.compile(r"[a-z_][a-z0-9_.]*")
+SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connectors", "hands", "surface",
+         "voice", "security", "alignment", "background", "knowhow", "owner", "machine"}
+TIERS = {"supported", "community"}
+CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
+KEYS = {"id", "core_api", "provides", "name", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
+        "overrides"}
+
+
+class ManifestError(ValueError):
+    """A catalogue or manifest that breaks its schema; the message names the file and key."""
+
+
+class StateError(ValueError):
+    """A corrupt enabled-ids file; never read as empty."""
+
+
+class Refused(ValueError):
+    """An enable or disable the rules turn down."""
+
+
+# --- locations, read when called -------------------------------------------------------------
+
+def catalogue_path() -> Path:
+    return Path(os.environ.get("HAI_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
+
+
+def repos_root() -> Path:
+    return Path(os.environ.get("HAI_REPOS") or HERE.parents[1])
+
+
+def state_path() -> Path:
+    return Path.home() / ".config/hai/addons"
+
+
+def ticked_apps() -> list[str]:
+    """The companion ids the owner ticked, read through companions.py so there is one reader."""
+    spec = importlib.util.spec_from_file_location("hai_companions", HERE.parent / "install/companions.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.chosen()
+
+
+# --- catalogue and manifests -----------------------------------------------------------------
+
+def load_catalogue(path: Path | None = None) -> dict[str, dict]:
+    path = path or catalogue_path()
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ManifestError(f"{path}: {exc}") from exc
+    if set(data) - {"addons"}:
+        raise ManifestError(f"{path}: unknown key '{sorted(set(data) - {'addons'})[0]}'")
+    out = {}
+    for aid, row in data.get("addons", {}).items():
+        if not ID.fullmatch(aid) or not isinstance(row, dict):
+            raise ManifestError(f"{path}: addons.{aid}: bad id or not a table")
+        if set(row) != {"repo", "commit", "dir", "default"}:
+            raise ManifestError(f"{path}: addons.{aid}: keys must be exactly repo, commit, dir, default")
+        if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
+                or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
+            raise ManifestError(f"{path}: addons.{aid}: bad value")
+        out[aid] = row
+    return out
+
+
+def _rel(base: Path, where: str, key: str, value, *, dir_: bool = False) -> Path:
+    """An existing path inside the addon dir; absolute or escaping paths are errors."""
+    if not isinstance(value, str) or not value or Path(value).is_absolute():
+        raise ManifestError(f"{where}: {key}: must be a relative path")
+    p = (base / value).resolve()
+    if not p.is_relative_to(base.resolve()):
+        raise ManifestError(f"{where}: {key}: '{value}' escapes the addon directory")
+    if not (p.is_dir() if dir_ else p.is_file()):
+        raise ManifestError(f"{where}: {key}: '{value}' does not exist")
+    return p
+
+
+def _table(data, where: str, key: str, allowed: set[str]) -> dict:
+    if not isinstance(data, dict) or set(data) - allowed:
+        extra = sorted(set(data) - allowed)[0] if isinstance(data, dict) and set(data) - allowed else ""
+        raise ManifestError(f"{where}: {key}{'.' + extra if extra else ''}: unknown key or not a table")
+    return data
+
+
+def _strs(value, where: str, key: str, pattern: re.Pattern | None = None) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) and (not pattern or pattern.fullmatch(v))
+                                              for v in value):
+        raise ManifestError(f"{where}: {key}: must be a list of valid strings")
+    return value
+
+
+def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
+    """The validated manifest with every path made absolute, or None when the checkout has none."""
+    file = addon_dir / "hai-addon.toml"
+    if not file.is_file():
+        return None
+    where = str(file)
+    try:
+        m = tomllib.loads(file.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ManifestError(f"{where}: {exc}") from exc
+    for key in sorted(set(m) - KEYS):
+        raise ManifestError(f"{where}: unknown key '{key}'")
+    if m.get("id") != addon_id or not ID.fullmatch(str(m.get("id"))):
+        raise ManifestError(f"{where}: id: must match [a-z][a-z-]* and equal the catalogue key '{addon_id}'")
+    api = m.get("core_api")
+    if not isinstance(api, int) or isinstance(api, bool) or api != CORE_API:
+        raise ManifestError(f"{where}: core_api: addon says {api!r}, this core is {CORE_API}")
+    if not isinstance(m.get("name"), str) or not m["name"].strip():
+        raise ManifestError(f"{where}: name: must be a non-empty string")
+    slots = m.get("slots")
+    if not isinstance(slots, list) or not slots or not all(isinstance(s, str) and s in SLOTS for s in slots):
+        raise ManifestError(f"{where}: slots: must be a non-empty list drawn from {sorted(SLOTS)}")
+    if m.get("tier") not in TIERS:
+        raise ManifestError(f"{where}: tier: must be one of {sorted(TIERS)}")
+    req = _table(m.get("requires", {}), where, "requires", {"addons", "apps"})
+    out = {"id": addon_id, "provides": _strs(m.get("provides", []), where, "provides", ID), "name": m["name"], "slots": slots, "tier": m["tier"],
+           "requires": {"addons": _strs(req.get("addons", []), where, "requires.addons", ID),
+                        "apps": _strs(req.get("apps", []), where, "requires.apps", ID)}}
+    panels = []
+    for p in m.get("panels", []):
+        p = _table(p, where, "panels", {"id", "category", "html", "js", "css"})
+        if not ID.fullmatch(str(p.get("id"))) or not isinstance(p.get("category"), str) or "js" not in p:
+            raise ManifestError(f"{where}: panels: needs a valid id, a category and js")
+        panels.append({"id": p["id"], "category": p["category"],
+                       **{k: str(_rel(addon_dir, where, f"panels.{p['id']}.{k}", p[k])) if k in p else None
+                          for k in ("html", "js", "css")}})
+    out["panels"] = panels
+    jobs = _table(m.get("jobs", {}), where, "jobs", {"file"})
+    out["jobs_file"] = str(_rel(addon_dir, where, "jobs.file", jobs["file"])) if "file" in jobs else None
+    eng = _table(m.get("engine", {}), where, "engine", {"plugins", "pythonpath", "tools"})
+    out["engine"] = {"plugins": _strs(eng.get("plugins", []), where, "engine.plugins", MODULE),
+                     "pythonpath": [str(_rel(addon_dir, where, "engine.pythonpath", d, dir_=True))
+                                    for d in _strs(eng.get("pythonpath", []), where, "engine.pythonpath")],
+                     "tools": _strs(eng.get("tools", []), where, "engine.tools")}
+    units = _table(m.get("units", {}), where, "units", {"files"})
+    out["units"] = []
+    for u in _strs(units.get("files", []), where, "units.files"):
+        if not u.endswith((".service", ".socket", ".timer")):
+            raise ManifestError(f"{where}: units.files: '{u}' must end in .service, .socket or .timer")
+        out["units"].append(str(_rel(addon_dir, where, "units.files", u)))
+    setup = _table(m.get("setup", {}), where, "setup", {"steps"})
+    out["setup_steps"] = str(_rel(addon_dir, where, "setup.steps", setup["steps"])) if "steps" in setup else None
+    out["overrides"] = []
+    for o in m.get("overrides", []):
+        o = _table(o, where, "overrides", {"kind", "id"})
+        if o.get("kind") not in ("panel", "job") or not ID.fullmatch(str(o.get("id"))):
+            raise ManifestError(f"{where}: overrides: kind must be panel or job, id must match [a-z][a-z-]*")
+        out["overrides"].append({"kind": o["kind"], "id": o["id"]})
+    return out
+
+
+# --- state -----------------------------------------------------------------------------------
+
+def enabled(catalogue: dict, state: Path | None = None) -> list[str]:
+    """Sorted enabled ids: the stored file when present, else the catalogue defaults."""
+    state = state or state_path()
+    try:
+        text = state.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return sorted(i for i, r in catalogue.items() if r["default"])
+    ids = text.split()
+    for i in ids:
+        if not ID.fullmatch(i):
+            raise StateError(f"{state}: '{i}' is not an addon id")
+    return sorted(set(ids))
+
+
+def _store(ids: list[str], state: Path) -> None:
+    state.parent.mkdir(parents=True, exist_ok=True)
+    tmp = state.with_name(state.name + ".tmp")
+    tmp.write_text(" ".join(sorted(ids)) + "\n" if ids else "", encoding="utf-8")
+    os.replace(tmp, state)
+
+
+def _manifest(catalogue: dict, root: Path, aid: str) -> dict | None:
+    return load_manifest(aid, root / catalogue[aid]["dir"])
+
+
+def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]) -> None:
+    """Raises Refused unless `aid` may join the enabled set `on`."""
+    if aid not in catalogue:
+        raise Refused(f"unknown addon '{aid}'")
+    new = _manifest(catalogue, root, aid)
+    if new is None:
+        raise Refused(f"{aid}: no hai-addon.toml in {root / catalogue[aid]['dir']}")
+    missing = [r for r in new["requires"]["addons"] if r not in on]
+    if missing:
+        raise Refused(f"{aid} requires addon(s) not enabled: {', '.join(missing)}")
+    missing = [a for a in new["requires"]["apps"] if a not in apps]
+    if missing:
+        raise Refused(f"{aid} requires app(s) not ticked in the marketplace: {', '.join(missing)}")
+    for other in (o for o in on if o != aid):
+        theirs = _manifest(catalogue, root, other)
+        if theirs is None:
+            continue
+        for c in (x for x in new["overrides"] if x in theirs["overrides"]):
+            raise Refused(f"{aid}: override {c['kind']} '{c['id']}' is already claimed by {other}")
+        clash = {p["id"] for p in new["panels"]} & {p["id"] for p in theirs["panels"]}
+        if clash:
+            raise Refused(f"{aid}: panel id '{sorted(clash)[0]}' collides with a panel of {other}")
+        both = set(new["provides"]) & set(theirs["provides"])
+        if both:
+            raise Refused(f"{aid}: capability '{sorted(both)[0]}' is already provided by {other}")
+
+
+def enable(aid: str, catalogue: dict, root: Path, state: Path, apps: list[str]) -> list[str]:
+    on = enabled(catalogue, state)
+    _check(aid, on, catalogue, root, apps)
+    _store([*on, aid], state)
+    return enabled(catalogue, state)
+
+
+def _blocked(aid: str, on: list[str], catalogue: dict, root: Path) -> None:
+    for other in (o for o in on if o != aid):
+        m = _manifest(catalogue, root, other)
+        if m and aid in m["requires"]["addons"]:
+            raise Refused(f"{other} requires {aid}; disable it first")
+
+
+def switch(old: str, new: str, catalogue: dict, root: Path, state: Path, apps: list[str]) -> list[str]:
+    """Replace `old` by `new` in one state write, only when `new` passes every enable check without `old`."""
+    on = enabled(catalogue, state)
+    if old not in on:
+        raise Refused(f"{old} is not enabled")
+    _blocked(old, on, catalogue, root)
+    rest = [i for i in on if i != old]
+    _check(new, rest, catalogue, root, apps)
+    _store([*rest, new], state)
+    return enabled(catalogue, state)
+
+
+def disable(aid: str, catalogue: dict, root: Path, state: Path) -> list[str]:
+    if aid not in catalogue:
+        raise Refused(f"unknown addon '{aid}'")
+    on = enabled(catalogue, state)
+    _blocked(aid, on, catalogue, root)
+    _store([i for i in on if i != aid], state)
+    return enabled(catalogue, state)
+
+
+def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
+    on = enabled(catalogue, state)
+    out = []
+    for aid, row in sorted(catalogue.items()):
+        try:
+            m, err = _manifest(catalogue, root, aid), None
+        except ManifestError as exc:
+            m, err = None, str(exc)
+        out.append({"id": aid, "name": m["name"] if m else aid, "default": row["default"], "enabled": aid in on,
+                    "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
+                    "tier": m["tier"] if m else None, "error": err})
+    return out
+
+
+def contributions(catalogue: dict, root: Path, state: Path) -> dict:
+    """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
+    out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
+           "units": [], "setup_steps": [], "overrides": [], "provides": {}}
+    for aid in enabled(catalogue, state):
+        if aid not in catalogue:
+            raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
+        m = _manifest(catalogue, root, aid)
+        if m is None:
+            raise ManifestError(f"{aid}: enabled but its hai-addon.toml is missing")
+        out["addons"].append(aid)
+        out["panels"] += [{"addon": aid, **p} for p in m["panels"]]
+        out["jobs_files"] += [m["jobs_file"]] if m["jobs_file"] else []
+        for k in ("plugins", "pythonpath", "tools"):
+            out["engine"][k] += m["engine"][k]
+        out["provides"].update({c: aid for c in m["provides"]})
+        out["units"] += m["units"]
+        out["setup_steps"] += [m["setup_steps"]] if m["setup_steps"] else []
+        out["overrides"] += [{**o, "addon": aid} for o in m["overrides"]]
+    return out
+
+
+def main(argv: list[str]) -> int:
+    try:
+        cat, root, state = load_catalogue(), repos_root(), state_path()
+        if argv[:1] == ["switch"] and len(argv) == 3:
+            switch(argv[1], argv[2], cat, root, state, ticked_apps())
+            argv = []
+        elif argv[:1] in (["enable"], ["disable"]) and len(argv) == 2:
+            if argv[0] == "enable":
+                enable(argv[1], cat, root, state, ticked_apps())
+            else:
+                disable(argv[1], cat, root, state)
+            argv = []
+        if argv == ["contributions"]:
+            print(json.dumps(contributions(cat, root, state), indent=1, sort_keys=True))
+        elif not argv:
+            print(json.dumps({"addons": rows(cat, root, state)}))
+        else:
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions]", file=sys.stderr)
+            return 2
+    except Refused as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 2
+    except (ManifestError, StateError) as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
