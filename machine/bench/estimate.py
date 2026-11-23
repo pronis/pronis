@@ -213,7 +213,10 @@ def start(model: str, ids: list[str], *, clock: datetime | None = None) -> dict:
              "step": "starting", "models": ids, "facts": None, "research": {}, "verdict": None,
              "proposals": {}, "error": None}
     write_state(state)
-    argv = ["systemd-run", "--user", f"--unit={unit}", "--collect", sys.executable, str(Path(__file__).resolve()),
+    # The unit gets the user manager's environment, not the caller's: hai-research's settings
+    # (its SearXNG above all) are handed over by name, so no value reaches a command line.
+    research_env = [f"--setenv={name}" for name in sorted(os.environ) if name.startswith("HAI_RESEARCH_")]
+    argv = ["systemd-run", "--user", f"--unit={unit}", "--collect", *research_env, sys.executable, str(Path(__file__).resolve()),
             "run", "--model", model, "--stamp", stamp, *ids]
     done = systemd_run(argv)
     if done.returncode != 0:

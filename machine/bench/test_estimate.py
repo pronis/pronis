@@ -114,6 +114,19 @@ def test_start_writes_running_then_launches_a_unit(monkeypatch):
     assert est.show()["state"] == "running" and est.show()["unit"] == out["unit"]
 
 
+def test_start_hands_the_unit_the_research_settings_by_name_only(monkeypatch):
+    """The unit started with the user manager's environment, without hai-surface's
+    HAI_RESEARCH_SEARXNG_URL, so every search went to duckduckgo alone and came back
+    'No results found.' behind its CAPTCHA (2026-11-23)."""
+    seen = []
+    monkeypatch.setattr(est, "systemd_run", lambda argv: seen.append(argv) or subprocess.CompletedProcess(argv, 0, "", ""))
+    monkeypatch.setenv("HAI_RESEARCH_SEARXNG_URL", "http://127.0.0.1:18711")
+    monkeypatch.setenv("HAI_SURFACE_UPSTREAM_KEY", "secret-value")
+    est.start("cheap", IDS)
+    assert "--setenv=HAI_RESEARCH_SEARXNG_URL" in seen[0]
+    assert not any("HAI_SURFACE" in a or "18711" in a or "secret" in a for a in seen[0])
+
+
 def test_start_refuses_while_the_running_unit_is_active(monkeypatch):
     est.write_state({"state": "running", "stamp": "20261123-090000", "unit": "u"})
     monkeypatch.setattr(est, "unit_active", lambda unit: True)
