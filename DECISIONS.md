@@ -2564,4 +2564,6 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Known limits.** The community tier (installing from any git URL) is not built yet. Overrides make a conflict between two addons possible; it is refused at enable time.
 
+**Shipped (chunk 9), 2026-11-23.** The marketplace is an overlay panel in the cockpit; enabling an addon clones its checkout, then runs `apply.sh` in a terminal tab, which asks before restarting the gateway. See `docs/marketplace.md`.
+
 **Who:** the owner, 2026-11-23: "a marketplace where everyone could contribute to it (sort of like plugins) … the addons would still need to fit within the blueprint".

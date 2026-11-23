@@ -109,7 +109,7 @@ Repos on Forgejo are created by the owner, because push-to-create is off (D.56).
 6. **voice:** move the wake unit and panels.
 7. **messages:** the largest move, out of hai-surface into hai-texting. Run by subagent, then reviewed.
 8. **morning brief and senses parts.**
-9. **Marketplace overlay.** Built on the peer's mechanism. Addons tab and Apps tab (companions folded in, plus the OpenJarvis desktop app as a new companion row). It opens from the setup card (the companions row becomes "Marketplace"), from the header, and from the panel add-picker. Enabling an addon runs `addons.py enable` and then its install in a terminal tab, the way `companions.sh` does.
+9. **Marketplace overlay.** Done 2026-11-23, except the OpenJarvis companion row, which stays open until the owner decides which build it installs (hai-os `ab04e3a`, `5881306` and the marketplace docs commit; hai-surface the socket routes and cockpit panel commits on `addons-9`). Built on the peer's mechanism. Addons tab and Apps tab (companions folded in, plus the OpenJarvis desktop app as a new companion row). It opens from the setup card (the companions row becomes "Marketplace"), from the header, and from the panel add-picker. Enabling an addon runs `addons.py enable` and then its install in a terminal tab, the way `companions.sh` does.
 10. **Fresh-install flow and docs.** A fresh install sets up core plus the default-on addons, and the setup card offers the marketplace. Update `SYSTEM.md`, `docs/tutorials/first-box.md`, `machine/install/README.md`, and a new `docs/addons.md` that tells a contributor how to write a manifest.
 
 Bounded chunks (1, 4, 5, 6, 7) go to Sonnet subagents with full context, and each one is verified here before the next starts.
