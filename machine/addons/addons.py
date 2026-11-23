@@ -96,15 +96,20 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
     for aid, row in data.get("addons", {}).items():
         if not ID.fullmatch(aid) or not isinstance(row, dict):
             raise ManifestError(f"{path}: addons.{aid}: bad id or not a table")
-        if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts"}:
-            raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally adopts")
+        if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts",
+                                                                     "name", "description", "from_core"}:
+            raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
+                                "adopts, name, description, from_core")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
+        if not all(isinstance(row.get(k, ""), str) for k in ("name", "description")) \
+                or not isinstance(row.get("from_core", False), bool):
+            raise ManifestError(f"{path}: addons.{aid}: name and description are text, from_core true or false")
         adopts = row.get("adopts", [])
         if not isinstance(adopts, list) or not all(isinstance(j, str) and j for j in adopts):
             raise ManifestError(f"{path}: addons.{aid}: adopts must be a list of job ids")
-        out[aid] = {**row, "adopts": adopts}
+        out[aid] = {"name": aid, "description": None, "from_core": False, **row, "adopts": adopts}
     return out
 
 
@@ -247,6 +252,38 @@ def adopt(catalogue: dict, root: Path, state: Path) -> list[str]:
     if added:
         _store(sorted(on_now + added), state)
     return added
+
+
+def seen_path() -> Path:
+    return Path.home() / ".local/state/hai/addons-seen"
+
+
+def news(catalogue: dict, state: Path, seen: Path) -> list[str]:
+    """One line per catalogue addon this box has not been told about yet, then all marked told.
+
+    A feature that left core says where it went and whether it is still on here, so an update never
+    takes something away without saying so; a new addon says it can be switched on. The first run
+    on a box tells it only about what left core: the rest of the catalogue is what it installed with."""
+    try:
+        told, first = set(seen.read_text(encoding="utf-8").split()), False
+    except FileNotFoundError:
+        told, first = set(), True
+    on = enabled(catalogue, state)
+    out = []
+    for aid, row in sorted(catalogue.items()):
+        if aid in told or (first and not row["from_core"]):
+            continue
+        name = row["name"]
+        if row["from_core"] and aid in on:
+            out.append(f"{name} is now an addon. It stays on here; the Marketplace switches it off.")
+        elif row["from_core"]:
+            out.append(f"{name} is now an addon, and it is off on this box: its panel and jobs are gone until "
+                       "you switch it on in the Marketplace.")
+        else:
+            out.append(f"New addon: {name}. It is off; the Marketplace switches it on.")
+    if set(catalogue) - told:
+        _store(sorted(told | set(catalogue)), seen)
+    return out
 
 
 def _store(ids: list[str], state: Path) -> None:
@@ -412,8 +449,8 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
             m, err = _manifest(catalogue, root, aid), None
         except ManifestError as exc:
             m, err = None, str(exc)
-        out.append({"id": aid, "name": m["name"] if m else aid,
-                    "description": m["description"] if m else None, "default": row["default"], "enabled": aid in on,
+        out.append({"id": aid, "name": m["name"] if m else row["name"],
+                    "description": m["description"] if m else row["description"], "default": row["default"], "enabled": aid in on,
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
                     "tier": m["tier"] if m else None, "error": err})
     return out
@@ -587,7 +624,8 @@ def main(argv: list[str]) -> int:
             changed = sync_files(contrib)
             if changed or cloned:
                 apply(contrib, cat, root)
-            print(json.dumps({"adopted": adopted, "cloned": cloned, "pinned": pinned, "applied": bool(changed or cloned), "errors": errors}))
+            print(json.dumps({"adopted": adopted, "news": news(cat, state, seen_path()), "cloned": cloned,
+                              "pinned": pinned, "applied": bool(changed or cloned), "errors": errors}))
         elif argv == ["inputs"]:
             print(json.dumps(unit_inputs(contributions(cat, root, state), cat, root, state)))
         elif argv == ["apply"]:

@@ -540,3 +540,32 @@ def test_a_pin_bump_moves_a_detached_checkout_and_never_a_branch_one(world, remo
     assert addons.pin("far", world.catalogue, world.repos) is True and head() == remote[2]
     subprocess.run(["git", "-C", str(dest), "checkout", "-q", "-b", "mine", remote[1]], check=True)
     assert addons.pin("far", world.catalogue, world.repos) is False and head() == remote[1]
+
+
+def test_the_catalogue_says_what_each_present_manifest_says():
+    """A box that has not cloned an addon reads its name and description from the catalogue."""
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    present = {a: addons.load_manifest(a, SCRIPT.parents[2] / row["dir"]) for a, row in cat.items()}
+    present = {a: m for a, m in present.items() if m}
+    if not present:
+        pytest.skip("no addon checked out beside this hai-os")
+    for aid, m in present.items():
+        assert (cat[aid]["name"], cat[aid]["description"]) == (m["name"], m["description"]), aid
+
+
+def test_news_tells_a_box_once_what_left_core_and_what_is_new(world, tmp_path):
+    seen = tmp_path / "seen"
+    world.add("kept", default=True)
+    world.add("gone")
+    world.add("old")
+    world.catalogue["kept"].update(name="Kept", from_core=True)
+    world.catalogue["gone"].update(name="Gone", from_core=True)
+    world.catalogue["old"].update(name="Old", from_core=False)
+    assert addons.news(world.catalogue, world.state_path, seen) == [
+        "Gone is now an addon, and it is off on this box: its panel and jobs are gone until you switch it on in the Marketplace.",
+        "Kept is now an addon. It stays on here; the Marketplace switches it off."]
+    assert addons.news(world.catalogue, world.state_path, seen) == [], "told once"
+    world.add("fresh")
+    world.catalogue["fresh"].update(name="Fresh", from_core=False)
+    assert addons.news(world.catalogue, world.state_path, seen) == ["New addon: Fresh. It is off; the Marketplace switches it on."]
+    assert set(seen.read_text().split()) == {"kept", "gone", "old", "fresh"}

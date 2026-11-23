@@ -1745,7 +1745,9 @@ def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(compositi
     change(composition, "machine/boot/units/hai-context.service")
     reports = git_sync.restart_stale(composition)
     assert log.read_text() == "sync"
-    assert reports[:2] == ["addons: cloned research", "addons: money: git clone failed: x"]
+    assert reports[:2] == ["addons: cloned research",
+                           "addon money: git clone failed: x; this box's git login may have no access to that repository"]
+    assert git_sync.notice_reason(reports[1]) == "addon-not-installed"
     assert git_sync.addons_stale(composition, dry_run=True) == []
     script.write_text("import sys\nprint('boom', file=sys.stderr)\nsys.exit(1)\n")
     assert git_sync.addons_stale(composition) == ["addons: sync failed — boom"]
@@ -1778,3 +1780,20 @@ def test_an_addon_checkout_on_its_pin_is_routine_and_any_other_detached_head_a_n
     (clone / "hai-addon.toml").write_text('id = "x"\n')
     line = git_sync.sync(clone)
     assert line == "clone: at its addons catalogue pin" and git_sync.notice_reason(line) is None
+
+
+def test_addon_news_is_one_notice_each_and_never_a_condition(composition, no_real_units, monkeypatch):
+    script = composition / "machine/addons/addons.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text("import json, sys\n"
+                      "print(json.dumps({'news': ['Gone is now an addon.'], 'cloned': [], 'applied': False, 'errors': []}"
+                      " if sys.argv[1:] == ['sync'] else {}))\n")
+    # addons_stale runs only on a box whose hai.target is up.
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
+    sent, notices = [], []
+    monkeypatch.setattr(git_sync.notify, "send", lambda *a, **k: sent.append(a))
+    monkeypatch.setattr(git_sync.notify, "notice", lambda *a, **k: notices.append(a))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **k: None)
+    monkeypatch.setattr(git_sync, "repos", lambda root: [])
+    git_sync.main(["--root", str(composition), "--restart-only"])
+    assert sent == [("HAI OS addons", "Gone is now an addon.")] and notices == []

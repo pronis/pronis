@@ -162,6 +162,8 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
     ("fetch failed", "fetch-failed"),
     ("push failed", "push-failed"),
     ("detached HEAD", "detached"),
+    (": git clone failed", "addon-not-installed"),
+    (": git checkout failed", "addon-not-installed"),
     ("restart failed", "restart-failed"),
     ("dependencies not synced", "deps-failed"),
     ("restart deferred", "held"),
@@ -813,9 +815,12 @@ def addons_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         tail = (done.stderr or done.stdout).strip().splitlines()
         return [f"addons: sync failed — {tail[-1] if tail else f'exit {done.returncode}'}"]
     out = json.loads(done.stdout)
-    lines = [f"addons: cloned {', '.join(out['cloned'])}"] if out["cloned"] else []
+    # "addon news:" lines are one-off notices (main); "addon <id>:" names the addon a failure is about.
+    lines = [f"addon news: {n}" for n in out.get("news", [])]
+    lines += [f"addons: cloned {', '.join(out['cloned'])}"] if out["cloned"] else []
     lines += [f"addons: moved {', '.join(out['pinned'])} to the catalogue pin"] if out.get("pinned") else []
-    lines += [f"addons: {e}" for e in out["errors"]]
+    lines += [f"addon {e}; this box's git login may have no access to that repository" if " clone failed" in e
+              else f"addon {e}" for e in out["errors"]]
     return lines + (["addons: applied"] if out["applied"] and not out["cloned"] else [])
 
 
@@ -1262,6 +1267,12 @@ def main(argv: list[str] | None = None) -> int:
                 notify.send(f"git sync: {name} merged", report, "low")
             except Exception as exc:  # noqa: BLE001 - a lost notice must not stop the sync
                 print(f"{name}: merge notice not sent ({exc})", flush=True)
+        if report.startswith("addon news: "):
+            try:
+                notify.send("HAI OS addons", report.removeprefix("addon news: "))
+            except Exception as exc:  # noqa: BLE001 - a lost notice must not stop the sync
+                print(f"addon news not sent ({exc})", flush=True)
+            continue
         reason = notice_reason(report)
         if reason is None:
             continue

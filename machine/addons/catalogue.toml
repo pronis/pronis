@@ -5,29 +5,44 @@
 #   commit  = "<sha>"                                 # pinned commit, or "" to follow the default branch
 #   dir     = "hai-<name>"                            # checkout directory under the repos root
 #   default = false                                   # on in a fresh install?
+#   name, description                                 # what the Marketplace and the notices say before a clone
+#   from_core = true                                  # was part of core: every box is told it moved (addons.py news)
+#   adopts = ["job-id"]                               # former core jobs: a box with one on keeps the addon
 #
 # The addon's own hai-addon.toml (at the root of its checkout) must carry the same id.
 [addons]
 
 [addons.money]
+name    = "Bank statements"
+description = "Imports bank statements into a local Actual Budget, sorts each transaction with the local model, and writes the Spending notes into the vault."
+from_core = true
 repo    = "hai-money"
 commit  = "68bc8ab717019f243b906a10bd0dc88d013f42ea"
 dir     = "hai-money"
 default = false
 
 [addons.research]
+name    = "Research"
+description = "Cited web research and private vault search for the agent: the research, research_private, vault_find and vault_read tools, plus the LLM-Wiki behind them."
+from_core = true
 repo    = "hai-research"
 commit  = "5e18bcc059624a24a3cf8f4dd242566a2b0b7dd1"
 dir     = "hai-research"
 default = true
 
 [addons.hands]
+name    = "Desktop control"
+description = "An MCP server that lets an agent take screenshots and drive the pointer and keyboard, with every input gated by approval and a window blocklist."
+from_core = true
 repo    = "hai-hands"
 commit  = "05497e5294cbed2d131446d98eb5fef88e380455"
 dir     = "hai-hands"
 default = true
 
 [addons.prospects]
+name    = "Events and news"
+description = "Finds events and reads the news for you, and leaves suggestions on the Morning page and clippings in your vault."
+from_core = true
 repo    = "hai-prospects"
 commit  = "13a48835b5d79a16f468cac91fbbb006ad4d69b0"
 dir     = "hai-prospects"
