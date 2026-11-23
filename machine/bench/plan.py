@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import statistics
 import subprocess
 import sys
 import tomllib
@@ -376,6 +377,54 @@ def plan_rows(plan: Plan, rows: Iterable[Mapping]) -> list[dict]:
     `bench()` runs and with every other plan ever run against it."""
     names = {v.name for v in plan.variants} | set(CHECKS)
     return [dict(r) for r in rows if r.get("plan") == plan.name and r.get("variant") in names]
+
+
+TIERS = Path(__file__).resolve().parents[2] / "background" / "tiers.toml"
+
+#: What a cell is guessed to take before the plan has rows of its own: the agent's 30-minute clock.
+CELL_GUESS_S = 1800.0
+
+#: Set by a runner that declares the box busy over several plans: each plan then leaves it alone.
+BUSY_OWNED = "HAI_BUSY_DECLARED"
+
+
+def boxes_used(plan: Plan, tiers: Path = TIERS) -> set[str]:
+    """The model boxes (a tier whose model is `hai/box/<name>/...`) this plan's variants call."""
+    table = tomllib.loads(Path(os.environ.get("HAI_TIERS_FILE") or tiers).read_text(encoding="utf-8")).get("tiers", {})
+    named = set()
+    for v in plan.variants:
+        named |= {v.agent, v.test_by}
+        if v.lane is not None:
+            named |= {v.lane.planner, v.lane.coder, v.lane.judge}
+    models = [str(table.get(n, {}).get("model", "")) for n in named - {""}]
+    return {m.split("/")[2] for m in models if m.startswith("hai/box/") and m.count("/") >= 3}
+
+
+def seconds_left(plan: Plan, tasks: Sequence[Task], rows: Iterable[Mapping]) -> float:
+    """The cells still to run times this plan's median cell so far (`CELL_GUESS_S` before
+    any). It counts every missing cell, the ones the checks will skip too, so it errs long."""
+    mine = plan_rows(plan, rows)
+    done = {cell(r) for r in mine}
+    left = sum((plan.name, t.turn_id, v.name, rep) not in done
+               for rep in range(plan.repeats) for t in tasks for v in plan.variants)  # fmt: skip
+    walls = [r["wall_clock_s"] for r in mine if r.get("variant") not in CHECKS
+             and isinstance(r.get("wall_clock_s"), (int, float))]  # fmt: skip
+    return left * (statistics.median(walls) if walls else CELL_GUESS_S)
+
+
+def declare_busy(plan: Plan, seconds: float | None) -> None:
+    """Tell hai-context when each box this plan uses frees (None clears it), so the owner's
+    other boxes and his friends see `busy until HH:MM` on its models. A refusal is printed,
+    never fatal: the bench runs the same without it. A runner that declared a longer end
+    around this plan (`clearance_bench.run`, a chain of plans) sets `HAI_BUSY_DECLARED` to keep it."""
+    if os.environ.get(BUSY_OWNED):
+        return
+    import clearance_bench  # here: it imports this module
+
+    for box in sorted(boxes_used(plan)):
+        said = clearance_bench.declare(box, seconds, label=f"bench {plan.name}")
+        if "error" in said:
+            print(f"busy-until for {box} not declared: {said['error']}", file=sys.stderr)
 
 
 def harness_candidate(variant: Variant) -> Candidate:
@@ -830,7 +879,17 @@ def main(argv: list[str] | None = None) -> int:
     # guest's. As a job, hai-context holds them while the owner or a guest is using the model
     # (`dream_ports.ask_model`, `coder.sandbox_profile`); the wait counts in `wall_clock_s`.
     os.environ.setdefault("HAI_RUNNER_JOB", f"bench-{plan.name}")
-    rows = plan_rows(plan, read_rows(plan.results)) if args.report_only else run_plan(plan, checks_only=args.checks_only)
+    if args.report_only:
+        rows = plan_rows(plan, read_rows(plan.results))
+    elif args.checks_only:
+        rows = run_plan(plan, checks_only=True)
+    else:
+        tasks = load_tasks(plan.taskset, limit=plan.max_tasks)
+        declare_busy(plan, seconds_left(plan, tasks, read_rows(plan.results)))
+        try:
+            rows = run_plan(plan, tasks=tasks)
+        finally:
+            declare_busy(plan, None)
     if args.checks_only:
         print(check_summary(rows))
         return 0

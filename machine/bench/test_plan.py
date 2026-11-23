@@ -572,3 +572,30 @@ def test_a_bench_run_is_marked_as_a_background_job_so_its_model_calls_yield(benc
     _plan(bench_fixture, variants=TWO_VARIANTS, name="tiiny")
     assert plan_mod.main([str(bench_fixture["tmp"] / "plan.toml"), "--report-only"]) == 0
     assert os.environ["HAI_RUNNER_JOB"] == "bench-tiiny"
+
+
+def test_a_plan_names_the_boxes_its_tiers_call_and_sizes_what_is_left(tmp_path):
+    """The busy-until a run declares: only boxes a variant's tier names (`hai/box/<name>/`),
+    and the missing cells times the plan's median cell, the 30-minute guess before any."""
+    from candidate import Lane
+    from plan import Task, Variant, boxes_used, seconds_left
+
+    tiers = tmp_path / "tiers.toml"
+    tiers.write_text('[tiers.tiiny]\nmodel = "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"\n'
+                     '[tiers.opus]\nmodel = "claude-opus"\n[tiers.local]\nmodel = "local"\n')
+    variants = (Variant(name="lane", lane=Lane(planner="opus", coder="tiiny", judge="opus")),
+                Variant(name="bare", agent="tiiny"))
+    p = Plan(name="p", taskset=tmp_path / "t.json", variants=variants, repeats=1,
+             results=tmp_path / "r.jsonl", report=tmp_path / "r.md")
+    assert boxes_used(p, tiers) == {"tiiny"}
+    cloud_only = Plan(**{**p.__dict__, "variants": (Variant(name="c", agent="opus"),)})
+    assert boxes_used(cloud_only, tiers) == set()
+
+    tasks = [Task(turn_id=t, repo=tmp_path, transcript=None) for t in ("a", "b", "c")]
+    assert seconds_left(p, tasks, []) == 6 * plan_mod.CELL_GUESS_S
+    rows = [{"plan": "p", "turn_id": "a", "variant": "lane", "repeat": 0, "wall_clock_s": 100.0},
+            {"plan": "p", "turn_id": "a", "variant": "bare", "repeat": 0, "wall_clock_s": 300.0},
+            {"plan": "p", "turn_id": "a", "variant": "(golden)", "repeat": 0, "wall_clock_s": 0.1},
+            {"plan": "p", "turn_id": "b", "variant": "lane", "repeat": 0, "wall_clock_s": 800.0},
+            {"plan": "other", "turn_id": "b", "variant": "bare", "repeat": 0, "wall_clock_s": 9e9}]
+    assert seconds_left(p, tasks, rows) == 3 * 300.0  # the median, not the mean (400)

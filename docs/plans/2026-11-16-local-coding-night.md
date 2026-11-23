@@ -108,5 +108,5 @@ The owner, 2026-11-18 ~11:00, after learning that no bench agent could reach the
 
 - The Tiiny is used only while the owner and peers are not using it; bench calls go as background; every model that ran is running again after (`tiiny_bench.put_back`).
 - hai-context and the gateway are never restarted by hand while a `tiiny-*` unit runs.
-- A chain script declares the box busy before its loop and clears it after (`clearance_bench.declare('tiiny', <seconds>)`, then `declare('tiiny', None)`), so friends and the owner's other boxes see a busy-until on the menu rows.
+- `plan.py` declares each model box its plan calls busy until its estimated end and clears it after (`machine/bench/README.md`, step 5); a chain that wants one end over all its plans declares it itself (`clearance_bench.declare`) and exports `HAI_BUSY_DECLARED=1`.
 - Commit with pathspecs; peers are active.

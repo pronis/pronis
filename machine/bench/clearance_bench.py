@@ -235,11 +235,11 @@ def wait_until_idle(box: str, *, sleep=time.sleep, clock=time.monotonic) -> str 
         sleep(POLL_S)
 
 
-def declare(box: str, seconds: float | None, *, clock=time.time) -> dict:
+def declare(box: str, seconds: float | None, *, clock=time.time, label: str = BUSY_LABEL) -> dict:
     """Tell hai-context when the box frees (`seconds` from now), or clear it with None."""
     until = None if seconds is None else clock() + min(max(seconds, BUSY_FLOOR_S), BUSY_CAP_S)
     try:
-        context_call("POST", "/v1/guests/busy", {"box": box, "until": until, "label": BUSY_LABEL})
+        context_call("POST", "/v1/guests/busy", {"box": box, "until": until, "label": label})
     except (Refused, ConnectionError) as exc:
         return {"declared": False, "error": str(exc)}
     return {"declared": until is not None}
@@ -469,7 +469,8 @@ def bench_model(handle, box: str, model: str, tier: str, directory: Path, entry:
                 entry.update(state="failed", error="the model did not load")
                 return
             loaded_here = True
-        env = {**os.environ, "HAI_TIERS_FILE": str(directory / "tiers.toml")}
+        # Its own declared end spans every model; each plan.py leaves it alone.
+        env = {**os.environ, "HAI_TIERS_FILE": str(directory / "tiers.toml"), "HAI_BUSY_DECLARED": "1"}
         with (directory / f"{tier}.log").open("ab") as log:
             code = subprocess.run([sys.executable, str(HERE / "plan.py"), str(directory / f"{tier}.toml")],
                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
