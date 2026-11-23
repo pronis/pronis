@@ -194,7 +194,12 @@ def test_apply_links_units_and_unlinks_the_disabled_ones(box):
     enable(box, "demo")
     assert run().returncode == 0
     assert (box / "calls").read_text().splitlines() == [
-        f"--user link {d.resolve() / 'units/hai-demo.service'}", "--user daemon-reload"]
+        f"--user link {d.resolve() / 'units/hai-demo.service'}", "--user daemon-reload",
+        "--user is-active --quiet hai.target", "--user start --no-block hai-demo.service"]
+    (box / "calls").unlink()
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n[ "$2" != is-active ]\n')  # target down
+    assert run().returncode == 0
+    assert (box / "calls").read_text().splitlines()[-1] == "--user is-active --quiet hai.target"
 
 
 def test_install_sh_runs_addons_clone_before_apply(box):

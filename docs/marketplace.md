@@ -16,7 +16,7 @@ Pressing the switch on an addon sends the change to the gateway, which does thre
 
 1. It downloads the addon's repository next to the HAI OS checkout, at the commit the catalogue pins, if it is not on the box yet. A download that fails, or an addon whose manifest does not validate, leaves nothing behind and the row shows the reason beside it.
 2. It records the choice in `~/.config/hai/addons`.
-3. It opens a terminal tab named "addons" that runs `machine/addons/apply.sh`. That script downloads anything still missing, links the addon's panels, jobs and plugins into place, and then asks "Restart hai-gateway now so the engine loads the change? [y/N]". Answer `y` to restart the gateway at once; any other answer leaves the box running and prints the command to run later. The cockpit shows the addon's panel without a restart, but the engine only loads a new plugin or tool when the gateway restarts.
+3. It opens a terminal tab named "addons" that runs `machine/addons/apply.sh`. That script downloads anything still missing, links the addon's panels, jobs, plugins and services into place, starts its services, and then asks "Restart hai-gateway now so the engine loads the change? [y/N]". Answer `y` to restart the gateway at once; any other answer leaves the box running and prints the command to run later. The cockpit shows the addon's panel without a restart, but the engine only loads a new plugin or tool when the gateway restarts.
 
 ## Switching it off
 

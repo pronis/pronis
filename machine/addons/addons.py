@@ -438,6 +438,11 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> None:
     for unit in contrib["units"]:
         subprocess.run([systemctl, "--user", "link", unit], check=True)
     subprocess.run([systemctl, "--user", "daemon-reload"], check=True)
+    # A running box starts what it just linked; during install.sh the target is not up yet and
+    # starts them itself later, and starting hai.target here would also restart core units stopped on purpose.
+    names = unit_names(contrib)
+    if names and subprocess.run([systemctl, "--user", "is-active", "--quiet", "hai.target"]).returncode == 0:
+        subprocess.run([systemctl, "--user", "start", "--no-block", *names], check=True)
 
 
 def main(argv: list[str]) -> int:
