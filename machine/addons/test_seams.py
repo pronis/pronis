@@ -212,3 +212,11 @@ def test_install_sh_clones_enabled_addons_pinned(box):
     assert f"would: git clone --origin forgejo https://x/demo.git {box}/repos/hai-demo" in out.stdout
     assert f"would: git -C {box}/repos/hai-demo checkout --quiet abc123" in out.stdout
     assert "would: python3" in out.stdout and "addons.py apply" in out.stdout
+
+
+def test_clone_list_names_a_default_addon_not_yet_cloned(box, capsys):
+    # A fresh box: the default addon is enabled but has no checkout, so no manifest yet.
+    (box / "catalogue.toml").write_text('[addons.fresh]\nrepo = "https://x/fresh.git"\ncommit = "abc"\n'
+                                        'dir = "hai-fresh"\ndefault = true\n')
+    assert addons.main(["clone-list"]) == 0
+    assert capsys.readouterr().out == "hai-fresh\thttps://x/fresh.git\tabc\n"

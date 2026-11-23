@@ -411,7 +411,8 @@ def main(argv: list[str]) -> int:
         if argv == ["contributions"]:
             print(json.dumps(contributions(cat, root, state), indent=1, sort_keys=True))
         elif argv == ["clone-list"]:
-            for aid in contributions(cat, root, state)["addons"]:
+            # Not contributions(): on a fresh box the enabled addons have no checkout, hence no manifest, yet.
+            for aid in (a for a in enabled(cat, state) if a in cat):
                 print(f"{cat[aid]['dir']}\t{cat[aid]['repo']}\t{cat[aid]['commit']}")
         elif argv == ["apply"]:
             apply(contributions(cat, root, state), cat, root)
