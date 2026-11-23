@@ -26,3 +26,9 @@ repo    = "hai-hands"
 commit  = "05497e5294cbed2d131446d98eb5fef88e380455"
 dir     = "hai-hands"
 default = true
+
+[addons.prospects]
+repo    = "hai-prospects"
+commit  = "13a48835b5d79a16f468cac91fbbb006ad4d69b0"
+dir     = "hai-prospects"
+default = false

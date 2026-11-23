@@ -2570,6 +2570,8 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Shipped (chunk 5), 2026-11-23.** money, research and hands are addons (research and hands on by default, money off); a manifest gained `[install] script`, the hook `install.sh` runs for each enabled addon, which took over the hands pygobject check, the money `npm ci` and the per-repo `uv sync`.
 
+**Shipped (chunk 4), 2026-11-23.** Events and news are the first extracted addon (`hai-prospects`, catalogue row `prospects`, off by default). The static panel seam could not carry a panel with server calls, so the manifest gained an optional `[surface] handlers` table and hai-surface imports those modules at startup into the same handler table, after core's (a collision with a core kind or a kind open to every token is refused, a failing import is skipped); the addon imports core, never the reverse, and core's Morning page reads suggestions through a provider registry. Chunk 7's messages will reuse this seam.
+
 **Who:** the owner, 2026-11-23: "a marketplace where everyone could contribute to it (sort of like plugins) … the addons would still need to fit within the blueprint".
 
 ## D.153 — Google connects through the owner's own Google app, on his engine as in the guest app; connectors carry a trust badge
