@@ -45,6 +45,7 @@ sys.path[:0] = [str(HERE), str(ROOT / "machine" / "install"), str(ROOT / "hai-co
 
 import capabilities  # noqa: E402
 import clearance  # noqa: E402
+import clearance_bench  # noqa: E402
 from hai_context import boxes, cloud, modeltier  # noqa: E402
 from hai_context.identity import KINDS  # noqa: E402
 
@@ -173,11 +174,37 @@ def unit_active(unit: str) -> bool:
     return subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit], check=False).returncode == 0
 
 
+def box_queue() -> dict:
+    """hai-context's `/v1/guests/queue` boxes, as the surface principal. The seam a test replaces."""
+    try:
+        return clearance_bench.context_call("GET", "/v1/guests/queue").get("boxes") or {}
+    except (clearance_bench.Refused, ConnectionError) as exc:
+        raise EstimateError(str(exc)) from None
+
+
+def refuse_held_boxes(model: str, ids: list[str]) -> None:
+    """Each box the run would load models on must not be declared busy by a job: the research runs
+    would load its models over that job's (a benchmark's cells go cold, its model is evicted)."""
+    used = sorted({i.split("/", 2)[1] for i in [*ids, model] if i.startswith("box/")})
+    if not used:
+        return
+    try:
+        queue = box_queue()
+    except EstimateError as exc:
+        raise EstimateError(f"cannot tell whether {', '.join(used)} is free: {exc}") from None
+    for box in used:
+        snapshot = queue.get(box) or {}
+        if "busy_until" in snapshot:
+            until = datetime.fromtimestamp(snapshot["busy_until"]).astimezone().strftime("%H:%M on %d %b")
+            raise EstimateError(f"{box} is declared busy by a job until {until}; start the estimate after it")
+
+
 def start(model: str, ids: list[str], *, clock: datetime | None = None) -> dict:
     check_args(model, ids)
     prior = read_state()
     if prior and prior.get("state") == "running" and prior.get("unit") and unit_active(prior["unit"]):
         raise EstimateError(f"an estimate is already running ({prior.get('stamp')})")
+    refuse_held_boxes(model, ids)
     stamp = (clock or datetime.now().astimezone()).strftime("%Y%m%d-%H%M%S")
     unit = UNIT_PREFIX + stamp
     state = {"state": "running", "stamp": stamp, "unit": unit, "model": model, "started": now(), "finished": None,

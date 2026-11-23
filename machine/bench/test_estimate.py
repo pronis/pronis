@@ -27,6 +27,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
     monkeypatch.setattr(est.boxes, "read_boxes", lambda *a, **k: {})
     monkeypatch.setattr(est, "rates", lambda ids: {})
+    monkeypatch.setattr(est, "box_queue", lambda: {"tiiny": {"running": None}})
     monkeypatch.setattr(est.subprocess, "run", _no_subprocess_but_research)
     return tmp_path
 
@@ -119,6 +120,26 @@ def test_start_refuses_while_the_running_unit_is_active(monkeypatch):
     monkeypatch.setattr(est, "systemd_run", lambda argv: pytest.fail("launched"))
     with pytest.raises(est.EstimateError, match="already running"):
         est.start("reason", IDS)
+
+
+@pytest.mark.parametrize("queue, said", [
+    ({"tiiny": {"running": None, "busy_until": 2e9}}, "declared busy"),
+    (est.EstimateError("hai-context answered 401"), "cannot tell"),
+])
+def test_start_refuses_a_box_a_job_holds(monkeypatch, queue, said):
+    # the research runs would load the box's models over a peer's benchmark (2026-11-23)
+    def box_queue():
+        if isinstance(queue, Exception):
+            raise queue
+        return queue
+    monkeypatch.setattr(est, "box_queue", box_queue)
+    monkeypatch.setattr(est, "systemd_run", lambda argv: pytest.fail("launched"))
+    with pytest.raises(est.EstimateError, match=said):
+        est.start("reason", IDS)
+    assert est.show()["state"] == "none"
+    monkeypatch.setattr(est, "box_queue", lambda: pytest.fail("asked with no box model"))
+    monkeypatch.setattr(est, "systemd_run", lambda argv: subprocess.CompletedProcess(argv, 0, "", ""))
+    assert est.start("reason", [LOCAL])["stamp"], "only the boxes the run uses are asked"
 
 
 def test_start_goes_on_when_the_running_unit_is_gone(monkeypatch):
