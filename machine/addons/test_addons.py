@@ -21,6 +21,21 @@ def home(tmp_path, monkeypatch):
     return tmp_path / "home"
 
 
+@pytest.fixture(autouse=True)
+def no_network_git(monkeypatch):
+    """No test reaches a real git server: a clone or fetch of a network URL fails the test at once
+    (an unattended clone against a server that wants credentials once opened password dialogs)."""
+    real = subprocess.run
+    network = ("http://", "https://", "ssh://", "git@", "git://")
+
+    def guarded(argv, *a, **kw):
+        if isinstance(argv, list) and argv[:1] == ["git"] and any(str(x).startswith(network) for x in argv):
+            raise AssertionError(f"test would reach a git server: {argv}")
+        return real(argv, *a, **kw)
+
+    monkeypatch.setattr(addons.subprocess, "run", guarded)
+
+
 @pytest.fixture
 def world(tmp_path):
     """(catalogue, repos root, state path); add addons with `add`."""
@@ -470,6 +485,10 @@ def test_guard4_real_addon_enable_then_disable_is_byte_stable(aid, tmp_path):
     """The shipped manifests, read from the real checkouts: turning one on then off leaves no trace."""
     cat = addons.load_catalogue(REAL_CATALOGUE)
     assert aid in cat, "the catalogue lists it"
+    # enable() clones a missing checkout from the box's git server: a test never does, so a tree
+    # without the real checkout (a worktree) skips instead of reaching the network.
+    if not (REPO_ROOT / cat[aid]["dir"]).is_dir():
+        pytest.skip(f"no {cat[aid]['dir']} checkout beside this tree; enable would clone it")
     state = tmp_path / "state" / "addons"
     state.parent.mkdir()
     state.write_text("")  # a box that keeps exactly its list, here none
@@ -483,7 +502,11 @@ def test_guard4_real_addon_enable_then_disable_is_byte_stable(aid, tmp_path):
 
 def test_a_fresh_box_gets_research_and_hands_with_research_s_engine_entries(tmp_path):
     """Owner-confirmed defaults: research and hands on, money off, from the real manifests."""
-    got = addons.contributions(addons.load_catalogue(REAL_CATALOGUE), REPO_ROOT, tmp_path / "no-state-file")
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    absent = [r["dir"] for r in cat.values() if r["default"] and not (REPO_ROOT / r["dir"]).is_dir()]
+    if absent:
+        pytest.skip(f"no {absent} checkout beside this tree")
+    got = addons.contributions(cat, REPO_ROOT, tmp_path / "no-state-file")
     assert got["addons"] == ["hands", "research"]
     assert got["engine"]["plugins"] == ["hai_research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
