@@ -1,6 +1,6 @@
 # The run ledger
 
-The run ledger is the cockpit panel that lists the work the machine has done recently, one row per run: a conversation turn, a coding agent, a research question, a background job. It answers three questions at a glance: what is running right now, did what ran finish or fail, and what did it cost.
+The run ledger is the cockpit panel that lists the work the machine has done recently, one row per run: a conversation turn, a coding agent, a research question, a background job. It answers three questions at a glance: what is running right now, did what ran finish or fail, and what did it cost. It sits on no page: the **runs** button on the Background panel's heading (Setup page) opens it on top of the screen.
 
 The code lives in `hai-surface/src/hai_surface/runs.py` (reads the lanes' records), `hai-surface/src/hai_surface/translate.py` (turns them into ledger rows) and the ledger section of `hai-surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
 

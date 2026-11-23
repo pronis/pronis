@@ -4,6 +4,8 @@
 
 Everything this machine does on a schedule is listed in the **Background** panel: the jobs HAI OS ships (the dream, the mail rating, the store dumps), the jobs systemd runs on timers of their own (git sync), and any job you added yourself, such as a command that deploys your website every day or a prompt a model answers every morning. Each row says when the job last ran, how that run ended and when it runs next, and has a Run now button. Nothing that runs on a schedule should be missing from this panel; the panel itself points out a timer that is.
 
+The **runs** button on the panel's heading opens the run ledger on top of the screen: every run a job, a talk or an agent made, with its time and cost ([run ledger](run-ledger.md)). Close, Escape or a click beside it puts it away.
+
 ## The runner's line
 
 The top line is the runner: the timer (`hai-scheduler.timer`) that passes over the job list every five minutes and starts each job whose turn has come. It shows when it last passed and when it passes next. When it reads "runner stopped", none of the jobs in the first list run; `systemctl --user start hai-scheduler.timer` starts it again.
