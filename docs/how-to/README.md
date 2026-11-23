@@ -15,6 +15,7 @@ For _what is this made of_, read [`SYSTEM.md`](../../SYSTEM.md). For _how does t
 - [**Give a panel text from the local model**](give-a-panel-text-from-the-local-model.md) — one gather function and one short question per source, a final prompt that reads only their notes, and keeping those notes so a rerun asks only what changed.
 - [**Back up, restore, export, delete**](back-up-and-restore.md) — restic to a second machine, a verify step that is more than "the command exited 0", a restore drill, and an export/delete story per store rather than one blanket "back up `~`".
 
+- [**Connect your Google account**](connect-google.md) — one sign-in for Gmail, Drive, Calendar, Contacts and Tasks: using the owner's Google app on a box or making your own in the Cloud console, the test-user list, and Google's 7-day limit for an app in Testing.
 - [**Connect your messaging apps**](how-to-connect-your-messaging-apps.md) — what a bridge is and what it costs you (decrypted on your box, the box must be on, an app may object), connecting one from the cockpit, Telegram's own `api_id`, and enabling bridges by setup on another box.
 
 ## Elsewhere, because the code they drive lives there

@@ -28,6 +28,9 @@ EnvironmentFile=-%h/.config/hai/addons.env
 # the Syncthing set (D.9, closed 2026-09-08).
 Environment="HAI_ANNEAL_MCP_COMMAND=%h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db serve"
 Environment=HAI_ANNEAL_OPERATOR=hai
+# The owner's own Google app (Desktop client download); absent file = no Google sign-in,
+# the engine behaves as upstream. Read by `oauth.get_client_credentials` at call time.
+Environment=OPENJARVIS_GOOGLE_CLIENT_FILE=%h/.config/hai/google-client.json
 # Pages sync across the two boxes (D.35): the composition root is a Syncthing
 # folder, so pages live under its gitignored `.hai-shared/`. The index stays
 # per-box at HAI_MEMORYFIELD_INDEX_ROOT's default (unset here on purpose —

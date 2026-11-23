@@ -59,7 +59,11 @@ context = "autonomous"
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
            "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth",
-           "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type"]
+           "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type",
+           "gmail_search_emails", "gmail_get_thread", "gmail_list_unread", "gmail_draft", "gmail_move",
+           "calendar_get_events_today", "calendar_search_events", "calendar_next_meeting", "calendar_add_event",
+           "gdrive_search_files", "gdrive_get_document", "gdrive_list_recent", "gdrive_save", "gdrive_bin",
+           "gdocs_append", "gdocs_replace", "contacts_find", "contacts_get_info"]
 [tools.web_search]
 engine = "searxng"
 searxng_url = "http://127.0.0.1:18711"
