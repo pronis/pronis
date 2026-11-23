@@ -95,6 +95,18 @@ A queued benchmark starts only at the time you chose and only while the box is i
 
 Nothing here changes routing by itself: the benchmark only adds measurements. You flip the switch yourself after reading the rate.
 
+#### Ask a model what fits
+
+Rates cover coding only. The estimator asks a model to judge the whole fleet: which of your models suit which kinds of work, and which ones add nothing because a bigger model you already have does the same work better. The panel shows its result; the work itself is done by `machine/bench/estimate.py`, which the panel starts.
+
+You pick the model that judges. `reason` and `cheap` are cloud models, reached through hai-context under its spending caps, and they read public web pages only; `local`, or a model on one of your boxes, keeps everything on your machines but is much slower.
+
+Before anything starts, the panel shows what it would cost: how many model calls it makes (five per model you ask about, plus one for the verdict), the most hai-context would reserve for them on a cloud model, and a rough number of minutes. The money figure is a ceiling; hai-context's own caps also bound it and its ledger records what was really spent. Starting takes a second press.
+
+It then runs in the background, as a transient user unit, so the panel never waits and you can close it. The estimator first gathers facts with plain code: this computer's memory, processor count, graphics and free disk, each box's device and storage, every listed model's size and kinds, the measured coding rates, and the cloud tiers; a fact it cannot read is recorded as unknown with the reason, and the run goes on. It then searches the web once per model (`hai-research ask --where web`) for what the model is built for, how it scores and where it is weak, and finally asks the judge once for a verdict and each model's proposed kinds as strict JSON. Code checks that answer: only your listed models, only the five known kinds, a verdict of at most 1500 characters. A bad answer is asked for once more; if it is bad again the run is marked failed and keeps the research it gathered.
+
+The result is the file `~/.local/state/hai/model-estimate.json` (`HAI_ESTIMATE_FILE` moves it), written atomically, with the verdict, each model's proposal (kinds, keep or not, one sentence why) and what each web search found. Nothing is applied on its own: the panel shows each proposal and you apply the ones you agree with, which writes `capabilities.json` as the switches do.
+
 ## Your other boxes on the tailnet
 
 Every computer of yours that runs HAI OS can use the models of every other one: its own model, and the models of a box such as a Tiiny plugged into it. Nothing needs setting up. Each time you open the model menu, HAI OS asks Tailscale which other computers on your tailnet belong to you (the same login as this one, switched on, and not a tagged server) and asks each of them, through its sharing door, what it runs. A computer that does not answer, like your phone, is left out.
