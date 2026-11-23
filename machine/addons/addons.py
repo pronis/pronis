@@ -69,12 +69,16 @@ def state_path() -> Path:
     return Path.home() / ".config/hai/addons"
 
 
-def ticked_apps() -> list[str]:
-    """The companion ids the owner ticked, read through companions.py so there is one reader."""
+def _companions():
     spec = importlib.util.spec_from_file_location("hai_companions", HERE.parent / "install/companions.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.chosen()
+    return mod
+
+
+def ticked_apps() -> list[str]:
+    """The companion ids the owner ticked, read through companions.py so there is one reader."""
+    return _companions().chosen()
 
 
 # --- catalogue and manifests -----------------------------------------------------------------
@@ -225,12 +229,9 @@ def repo_url(repo: str, root: Path) -> str:
     so a box built from one server takes its addons from the same one."""
     if "/" in repo:
         return repo
-    base = os.environ.get("HAI_GIT_BASE")
+    base = _companions().git_base(root)
     if not base:
-        got = subprocess.run(["git", "-C", str(root), "remote", "get-url", "forgejo"], capture_output=True, text=True)
-        if got.returncode:
-            raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no forgejo remote on {root} to take the git server from")
-        base = got.stdout.strip().rsplit("/", 1)[0]
+        raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no forgejo remote on {root} to take the git server from")
     return f"{base}/{repo}.git"
 
 
