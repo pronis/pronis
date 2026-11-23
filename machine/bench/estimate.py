@@ -34,6 +34,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -65,6 +66,8 @@ PROMPT_TOKENS, DEFAULT_OUT_TOKENS = 6000, 2000
 MINUTES_CLOUD, MINUTES_LOCAL = 1, 6
 RESEARCH_TIMEOUT_S = {"cloud": 20 * 60, "local": 60 * 60}
 VERDICT_TIMEOUT_S = 600
+#: The wait before a research step whose web search found nothing is tried once more.
+SEARCH_RETRY_S = 60
 VERDICT_CHARS, WHY_CHARS, MAX_CLAIMS = 1500, 300, 8
 FACT_CHARS = 3000
 KIND_MEANINGS = {
@@ -492,7 +495,11 @@ def run(model: str, stamp: str, ids: list[str]) -> int:
             state["step"] = f"researching {readable_name(model_id)} ({index} of {len(ids)})"
             write_state(state)
             params = (listed.get(model_id) or {}).get("params_b")
-            state["research"][model_id] = research_one(model, model_id, params)
+            found = research_one(model, model_id, params)
+            if not found["ok"] and found["error"].startswith("search failed"):
+                time.sleep(SEARCH_RETRY_S)  # the search engines came back empty in a burst, and answered later
+                found = research_one(model, model_id, params)
+            state["research"][model_id] = found
         state["step"] = "asking for the verdict"
         write_state(state)
         state["verdict"], state["proposals"] = ask_verdict(model, ids, state["facts"], state["research"])

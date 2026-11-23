@@ -232,6 +232,19 @@ def test_one_research_failure_is_noted_and_the_run_goes_on(isolated, monkeypatch
     assert state["research"][LOCAL] == {"ok": False, "error": "search down"} and state["research"][BOX]["ok"]
 
 
+def test_a_search_that_found_nothing_is_tried_once_more(isolated, monkeypatch):
+    """Four of seven searches came back "No results found." within two seconds on 2026-11-23,
+    and the same questions found three sources each by hand ten minutes later."""
+    answers = {LOCAL: [{"ok": False, "error": "search failed: No results found."}, {"ok": True, "digest": "d", "claims": []}],
+               BOX: [{"ok": False, "error": "model returned no answer"}, {"ok": True, "digest": "never", "claims": []}]}
+    monkeypatch.setattr(est, "research_one", lambda model, model_id, params: answers[model_id].pop(0))
+    monkeypatch.setattr(est, "SEARCH_RETRY_S", 0)
+    model_seam(monkeypatch, json.dumps(GOOD))
+    code, state = run()
+    assert code == 0 and state["research"][LOCAL]["ok"]
+    assert state["research"][BOX] == {"ok": False, "error": "model returned no answer"} and len(answers[BOX]) == 1
+
+
 def test_a_facts_failure_is_recorded_not_fatal(isolated, monkeypatch):
     fake_research(isolated, monkeypatch, OK_BODY)
     model_seam(monkeypatch, json.dumps(GOOD))
