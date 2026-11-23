@@ -320,7 +320,7 @@ fi
 # only on the Forgejo instance, so a base without it is a note, not a failure;
 # pages stay local until it is cloned.
 if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
-  run "GIT_TERMINAL_PROMPT=0 git clone --quiet --origin forgejo $GIT_BASE/hai-memoryfield.git $REPOS/hai-memoryfield 2>/dev/null || echo '   no hai-memoryfield at $GIT_BASE — learned pages stay on this box'"
+  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin forgejo $GIT_BASE/hai-memoryfield.git $REPOS/hai-memoryfield 2>/dev/null || echo '   no hai-memoryfield at $GIT_BASE — learned pages stay on this box'"
 fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
@@ -335,7 +335,7 @@ fi
 # access token fails. A server that does not answer is the ordinary case (it is
 # a laptop) and never fails the install.
 if [ "$DRY" = 0 ] && [ -n "${PUSH_PROBE:-}" ]; then
-  probe_out="$(GIT_TERMINAL_PROMPT=0 git -C "$PUSH_PROBE" push --dry-run forgejo HEAD 2>&1)" && probe=0 || probe=$?
+  probe_out="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git -C "$PUSH_PROBE" push --dry-run forgejo HEAD 2>&1)" && probe=0 || probe=$?
   # Only an http(s) remote has a web page to mint a token on; the userinfo (a stored token) never reaches the screen.
   remote="$(git -C "$PUSH_PROBE" config --get remote.forgejo.url)"
   case "$remote" in

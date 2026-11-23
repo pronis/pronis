@@ -193,7 +193,7 @@ def rank(candidates: list[dict], need: str, run_id: str) -> tuple[list[dict], st
 def clone(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "clone", "-q", "--depth", "1", url, str(dest)], check=True,
-                   timeout=CLONE_TIMEOUT_S, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+                   timeout=CLONE_TIMEOUT_S, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"})
 
 
 def detect(src: Path) -> str | None:

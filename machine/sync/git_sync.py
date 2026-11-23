@@ -205,7 +205,7 @@ def git(repo: Path, *args: str, check: bool = True) -> str:
         # Nothing here is attended, so a remote that wants a password must fail
         # rather than block: without this git opens /dev/tty and waits forever
         # under a timer, and the next tick queues up behind it.
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"},
     )
     if check and done.returncode != 0:
         raise GitError(f"git {' '.join(args)}: {done.stderr.strip() or done.returncode}")

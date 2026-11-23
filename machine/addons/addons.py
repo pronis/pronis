@@ -319,8 +319,8 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
     dest = root / row["dir"]
     if dest.exists():
         return False
-    # GIT_TERMINAL_PROMPT=0: a repo that wants credentials must fail, not wait on a tty nobody sees.
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    # A repo that wants credentials must fail: no tty wait, and no askpass window (SSH_ASKPASS) on the desktop.
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}
     steps = [("clone", ["git", "clone", "--quiet", "--origin", "forgejo", repo_url(row["repo"], root), str(dest)])]
     if row["commit"]:
         steps.append(("checkout", ["git", "-C", str(dest), "checkout", "--quiet", row["commit"]]))
@@ -346,7 +346,7 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     if not row["commit"] or not (dest / ".git").exists():
         return False
     git = ["git", "-C", str(dest)]
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}
     if subprocess.run([*git, "symbolic-ref", "-q", "HEAD"], capture_output=True).returncode == 0:
         return False
     head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
