@@ -315,8 +315,8 @@ def test_cli_end_to_end(world, tmp_path, home):
 
     r = run()
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
-        {"id": "cli", "name": "Cli", "description": None, "default": False, "enabled": False, "installed": True, "slots": ["surface"],
-         "tier": "supported", "error": None}]
+        {"id": "cli", "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
+         "slots": ["surface"], "tier": "supported", "error": None}]
     assert run("enable", "nope").returncode == 2
     assert run("enable", "cli").returncode == 0
     assert (home / ".config/hai/addons").read_text() == "cli\n"
@@ -569,3 +569,43 @@ def test_news_tells_a_box_once_what_left_core_and_what_is_new(world, tmp_path):
     world.catalogue["fresh"].update(name="Fresh", from_core=False)
     assert addons.news(world.catalogue, world.state_path, seen) == ["New addon: Fresh. It is off; the Marketplace switches it on."]
     assert set(seen.read_text().split()) == {"kept", "gone", "old", "fresh"}
+
+
+def test_an_addon_is_new_until_the_owner_switches_or_dismisses_it(world):
+    for a in ("aa", "bb", "cc", "dd", "ee"):
+        world.add(a)
+    new = lambda: {r["id"] for r in addons.rows(*world.args()) if r["new"]}
+    world.on("aa", "ee")  # on before anyone answered: state alone does not address
+    assert new() == {"aa", "bb", "cc", "dd", "ee"}, "a fresh box has addressed nothing"
+    addons.switch("aa", "bb", *world.args(), [])
+    assert new() == {"cc", "dd", "ee"}, "switch addresses both ends"
+    addons.enable("cc", *world.args(), [])
+    assert new() == {"dd", "ee"}
+    addons.disable("ee", *world.args())
+    assert new() == {"dd"}, "switching an addon off is an answer too"
+    assert addons.dismiss(["dd"], world.catalogue, world.state_path) == ["aa", "bb", "cc", "dd", "ee"]
+    assert new() == set() and world.state_path.read_text() == "bb cc\n", "dismissing changes nothing enabled"
+
+
+def test_dismiss_refuses_an_unknown_id_before_writing_any_and_corrupt_state_is_loud(world):
+    world.add("aa")
+    with pytest.raises(addons.Refused, match="unknown addon 'zz'"):
+        addons.dismiss(["aa", "zz"], world.catalogue, world.state_path)
+    assert not addons.addressed_path(world.state_path).exists()
+    addons.addressed_path(world.state_path).parent.mkdir(parents=True, exist_ok=True)
+    addons.addressed_path(world.state_path).write_text("BAD")
+    with pytest.raises(addons.StateError):
+        addons.rows(*world.args())
+
+
+def test_cli_dismiss_writes_the_addressed_file_and_refuses_unknown(world, tmp_path, home):
+    world.add("cli")
+    cat = tmp_path / "cat.toml"
+    cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "hai-cli"\ndefault = false\n')
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "HAI_ADDONS_CATALOGUE": str(cat), "HAI_REPOS": str(world.repos)}
+    run = lambda *a: subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True, env=env)
+    assert run("dismiss", "nope").returncode == 2
+    r = run("dismiss", "cli")
+    assert r.returncode == 0 and json.loads(r.stdout)["addons"][0]["new"] is False
+    assert (home / ".config/hai/addons-addressed").read_text() == "cli\n"
+    assert not (home / ".config/hai/addons").exists(), "dismiss leaves the enabled set alone"

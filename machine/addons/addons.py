@@ -10,12 +10,15 @@ what it says. See README.md for the manifest schema.
     machine/addons/addons.py enable ID        # clones when there is no checkout, validates, then stores; prints the rows
     machine/addons/addons.py disable ID       # stores without ID; prints the rows
     machine/addons/addons.py switch FROM TO   # one atomic swap, only if TO passes every enable check
+    machine/addons/addons.py dismiss ID [ID...]  # marks ids addressed (the "new" mark and setup step go); prints the rows
     machine/addons/addons.py contributions    # what the enabled addons add, deterministic JSON
     machine/addons/addons.py clone            # clone every enabled addon that has no checkout (install.sh, apply.sh)
     machine/addons/addons.py apply            # rewrite env file and target drop-in, then link/unlink units
     machine/addons/addons.py inputs           # per unit, the files whose change means it runs stale addon code (git_sync)
     machine/addons/addons.py sync             # clone missing enabled addons, then apply only if something changed (git_sync)
     machine/addons/addons.py install-scripts  # the enabled addons' install hooks, one path per line (install.sh runs them)
+
+`~/.config/hai/addons-addressed` holds the ids the owner has switched or dismissed; the rest are "new".
 
 `HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (tests).
 Stdlib only; one JSON object on stdout; exit 2 on a refusal, 1 on corrupt state or manifests.
@@ -286,6 +289,38 @@ def news(catalogue: dict, state: Path, seen: Path) -> list[str]:
     return out
 
 
+def addressed_path(state: Path) -> Path:
+    """`~/.config/hai/addons-addressed`, beside the state file so a test's state path carries its own."""
+    return state.with_name("addons-addressed")
+
+
+def addressed(state: Path) -> set[str]:
+    """Addon ids the owner has acted on (switched or dismissed). Unlike the state file, a missing
+    file is empty: on a fresh box nothing has been addressed yet. A corrupt one is an error."""
+    path = addressed_path(state)
+    try:
+        ids = path.read_text(encoding="utf-8").split()
+    except FileNotFoundError:
+        return set()
+    for i in ids:
+        if not ID.fullmatch(i):
+            raise StateError(f"{path}: '{i}' is not an addon id")
+    return set(ids)
+
+
+def mark_addressed(ids: list[str], state: Path) -> None:
+    _store(sorted(addressed(state) | set(ids)), addressed_path(state))
+
+
+def dismiss(ids: list[str], catalogue: dict, state: Path) -> list[str]:
+    """Mark ids addressed without changing what is enabled; all ids are checked before any is written."""
+    for aid in ids:
+        if aid not in catalogue:
+            raise Refused(f"unknown addon '{aid}'")
+    mark_addressed(ids, state)
+    return sorted(addressed(state))
+
+
 def _store(ids: list[str], state: Path) -> None:
     state.parent.mkdir(parents=True, exist_ok=True)
     tmp = state.with_name(state.name + ".tmp")
@@ -410,6 +445,7 @@ def enable(aid: str, catalogue: dict, root: Path, state: Path, apps: list[str]) 
     on = enabled(catalogue, state)
     _checked(aid, on, catalogue, root, apps)
     _store([*on, aid], state)
+    mark_addressed([aid], state)
     return enabled(catalogue, state)
 
 
@@ -429,6 +465,7 @@ def switch(old: str, new: str, catalogue: dict, root: Path, state: Path, apps: l
     rest = [i for i in on if i != old]
     _checked(new, rest, catalogue, root, apps)
     _store([*rest, new], state)
+    mark_addressed([old, new], state)
     return enabled(catalogue, state)
 
 
@@ -438,11 +475,12 @@ def disable(aid: str, catalogue: dict, root: Path, state: Path) -> list[str]:
     on = enabled(catalogue, state)
     _blocked(aid, on, catalogue, root)
     _store([i for i in on if i != aid], state)
+    mark_addressed([aid], state)
     return enabled(catalogue, state)
 
 
 def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
-    on = enabled(catalogue, state)
+    on, done = enabled(catalogue, state), addressed(state)
     out = []
     for aid, row in sorted(catalogue.items()):
         try:
@@ -450,7 +488,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
         except ManifestError as exc:
             m, err = None, str(exc)
         out.append({"id": aid, "name": m["name"] if m else row["name"],
-                    "description": m["description"] if m else row["description"], "default": row["default"], "enabled": aid in on,
+                    "description": m["description"] if m else row["description"], "default": row["default"], "enabled": aid in on, "new": aid not in done,
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
                     "tier": m["tier"] if m else None, "error": err})
     return out
@@ -600,6 +638,9 @@ def main(argv: list[str]) -> int:
                 disable(argv[1], cat, root, state)
             sync_files(contributions(cat, root, state))
             argv = []
+        elif argv[:1] == ["dismiss"] and len(argv) > 1:
+            dismiss(argv[1:], cat, state)
+            argv = []
         if argv == ["contributions"]:
             print(json.dumps(contributions(cat, root, state), indent=1, sort_keys=True))
         elif argv == ["clone"]:
@@ -634,7 +675,7 @@ def main(argv: list[str]) -> int:
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone | apply | sync | inputs | install-scripts]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | clone | apply | sync | inputs | install-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))
