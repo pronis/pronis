@@ -73,7 +73,7 @@ def test_an_empty_box_is_not_done(box):
     by_id = {s["id"]: s for s in state["steps"]}
     assert [s for s in by_id if not by_id[s]["ok"]] == [
         "repositories", "dependencies", "tokens", "units", "engine", "model", "memoryfield",
-        "messages", "companions",
+        "messages", "companions", "addons",
     ]
     assert by_id["tokens"]["missing"] == list(setup_state.PRINCIPALS)
     assert by_id["engine"]["missing"] == ["the file itself"]
@@ -225,3 +225,31 @@ def test_companions_ask_nothing_when_every_app_is_already_there(box, monkeypatch
                         lambda: [{**r, "installed": True} for r in rows])
     step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "companions")
     assert step["ok"] is True and step["missing"] == []
+
+
+def test_new_addons_list_only_the_unaddressed_and_never_block(box):
+    install_everything(box)
+    addons = setup_state._addons_module()
+    cat = addons.load_catalogue()
+    assert cat
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "addons")
+    assert step["blocking"] is False and step["ok"] is False
+    assert [o["id"] for o in step["options"]] == sorted(cat)
+    assert {"id", "name", "description", "enabled", "installed"} == set(step["options"][0])
+    first, rest = sorted(cat)[0], sorted(cat)[1:]
+    addons.dismiss([first], cat, addons.state_path())
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "addons")
+    assert [o["id"] for o in step["options"]] == rest
+    addons.dismiss(rest, cat, addons.state_path())
+    state = setup_state.read(str(box))
+    step = next(s for s in state["steps"] if s["id"] == "addons")
+    assert step["ok"] is True and step["options"] == [] and state["done"] is True
+
+
+def test_a_corrupt_addressed_file_leaves_the_addons_step_short_with_the_reason(box):
+    addons = setup_state._addons_module()
+    path = addons.addressed_path(addons.state_path())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("BAD")
+    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "addons")
+    assert step["ok"] is False and step["missing"] == ["the addons check"] and "BAD" in step["detail"]

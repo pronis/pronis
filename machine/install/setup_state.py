@@ -27,6 +27,7 @@ the owner ticks.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from datetime import UTC, datetime
@@ -35,6 +36,8 @@ from pathlib import Path
 import companions
 import engine_config
 import messages_choice
+
+_ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
 
 #: The composition root: this file's own checkout, the way `install.sh` takes
 #: `$ROOT` from its own location rather than from a path written down anywhere.
@@ -75,6 +78,7 @@ def read(root: str | None = None) -> dict:
         _shared_memoryfield(here),
         _messages(here),
         _companions(here),
+        _new_addons(here),
     ]
     return {
         "checked": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -239,6 +243,32 @@ def _companions(root: Path) -> dict:
                  else None)
     step["chosen"] = [a["id"] for a in apps if a["chosen"]]
     step["options"] = apps
+    return step
+
+
+def _addons_module():
+    # By path, as addons.py loads companions.py: it is a sibling tree, not on this script's sys.path.
+    spec = importlib.util.spec_from_file_location("hai_addons", _ADDONS)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _new_addons(root: Path) -> dict:
+    """Catalogue addons this box has not addressed yet (`addons.py`, `addons-addressed`): the card
+    lists each with its switch, as it lists companions on a new install. Not blocking. Short while
+    any is unaddressed; the owner's switch or a dismiss answers it. A catalogue or state file that
+    cannot be read leaves the step short with the reason, never silently empty."""
+    addons = _addons_module()
+    try:
+        rows = addons.rows(addons.load_catalogue(), root, addons.state_path())
+    except (addons.ManifestError, addons.StateError) as exc:
+        return _step("addons", "new addons", ["the addons check"], str(exc), blocking=False)
+    new = [r for r in rows if r["new"]]
+    detail = (f"{len(new)} not looked at yet: switch any on or off, or keep them as they are"
+              if new else "every addon has been looked at")
+    step = _step("addons", "new addons", [r["name"] for r in new], detail, blocking=False)
+    step["options"] = [{k: r[k] for k in ("id", "name", "description", "enabled", "installed")} for r in new]
     return step
 
 
