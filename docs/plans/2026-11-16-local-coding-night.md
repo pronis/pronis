@@ -99,6 +99,7 @@ The owner, 2026-11-18 ~11:00, after learning that no bench agent could reach the
 - 23:19 (11-22): chain13's runM ended, 33 of 33 cells clean (void_cells finds none crowded); written up in the research doc (run M section, run G's `noted` now 3/11). runI started 23:19.
 - 01:37 (11-23): runI ended, 85 of 85 cells clean; Qwen Code's six crowded cells all passed on rerun (9/17 to 12/17), Villani Code 11/17 with its three void cells rerun. Written up. runJ started 01:37.
 - 02:07 (11-23): runJ ended, 33 of 33 clean: `helped` 5/11, `long` 4/11 against `noted` 3/11, inside the noise; the helper was called in 1 cell. Written up. runK started 02:07.
+- 02:20 (11-23): runK ended, 44 of 44 clean: `told-docs` 14c31b0 passed (9/11), `told` 4d7e228 failed again (8/11). Every deferred rerun is done. Written up. runN-plan started 02:20 (Opus on the subscription).
 
 ## Constraints
 
