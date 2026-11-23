@@ -24,6 +24,12 @@ server:
 # Bing is off by default. On 2026-11-08 every general search was answered by google cse
 # alone (duckduckgo: CAPTCHA; brave and wikipedia: suspended for too many requests), so one
 # more engine keeps a guest's search and lent research answering when another is blocked.
+# On 2026-11-23 Bing was the only one left (brave and google cse suspended for too many
+# requests, duckduckgo CAPTCHA) and research steps found nothing at all, so PrivacyWall is on
+# too: tried that day, it answered; qwant (access denied) and yep (HTTP error) did not, and
+# mojeek and startpage are inactive upstream behind a proof-of-work CAPTCHA.
 engines:
   - name: bing
+    disabled: false
+  - name: privacywall
     disabled: false
