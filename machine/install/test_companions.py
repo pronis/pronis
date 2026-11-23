@@ -157,3 +157,38 @@ def test_x86_assets_are_not_planned_on_an_arm_box(home, monkeypatch):
     assert any(l.startswith("asset\tanneal") for l in plan)
     monkeypatch.setattr(companions, "machine", lambda: "x86_64")
     assert any(l.startswith("asset\tsyncthing") for l in companions.plan())
+
+
+def test_upstream_row_is_not_offered_but_adds(home):
+    assert "openjarvis" in [c["id"] for c in companions.read()]
+    assert "openjarvis-upstream" not in [c["id"] for c in companions.read()]
+    out = subprocess.run([sys.executable, str(SCRIPT), "add", "openjarvis-upstream"],
+                         capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+    assert out.returncode == 0, out.stderr
+    assert (home / ".config/hai/companions").read_text() == "openjarvis-upstream\n"
+    assert "openjarvis-upstream" not in out.stdout
+
+
+def test_openjarvis_rows_exclude_each_other(home):
+    companions.choose("syncthing,openjarvis")
+    companions.choose(" ".join([*companions.chosen(), "openjarvis-upstream"]))
+    assert companions.chosen() == ["syncthing", "openjarvis-upstream"]
+    companions.choose("openjarvis-upstream,openjarvis")
+    assert companions.chosen() == ["openjarvis"]
+    # `add` through the CLI: the one named last displaces the stored one.
+    out = subprocess.run([sys.executable, str(SCRIPT), "add", "openjarvis-upstream"],
+                         capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+    assert out.returncode == 0, out.stderr
+    assert (home / ".config/hai/companions").read_text() == "openjarvis-upstream\n"
+
+
+def test_git_base_comes_from_hai_git_base_else_the_forgejo_remote(monkeypatch):
+    monkeypatch.setenv("HAI_GIT_BASE", "https://forge.example/hai/")
+    assert companions.git_base() == "https://forge.example/hai"
+    monkeypatch.delenv("HAI_GIT_BASE")
+    monkeypatch.setattr(companions.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a, 0, stdout="https://forge.example/hai/hai-os.git\n"))
+    assert companions.git_base() == "https://forge.example/hai"
+    monkeypatch.setattr(companions.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a, 0, stdout="https://github.com/x/hai-os.git\n"))
+    assert companions.git_base() == ""

@@ -248,3 +248,61 @@ def test_missing_unzip_stops_that_app_before_download(box, tmp_path):
     assert not (home / "activitywatch").exists()
     assert not list((home / ".cache/hai/companions").rglob("activitywatch-*"))  # nothing downloaded
     assert (home / ".local/bin/Obsidian.AppImage").is_file()  # the other app still ran
+
+
+def _openjarvis_catalogue(tmp_path, env, fork_sha, up_sha):
+    """The two real OpenJarvis rows with their pins swapped for a fake release's, URLs untouched."""
+    import companions
+    rows = [dict(r) for r in companions.TABLE if r["id"].startswith("openjarvis")]
+    assert [r["id"] for r in rows] == ["openjarvis", "openjarvis-upstream"]
+    for r, sha in zip(rows, (fork_sha, up_sha)):
+        r["release"] = [{**r["release"][0], "sha256": sha}]
+    cat = tmp_path / "oj.json"
+    cat.write_text(json.dumps(rows))
+    env.update(HAI_COMPANIONS_CATALOGUE=str(cat), HAI_GIT_BASE=env["HAI_COMPANIONS_MIRROR"] + "/hai")
+    return rows
+
+
+def _serve_openjarvis(tmp_path, rows):
+    www = tmp_path / "www"
+    for r, body in zip(rows, (b"fork-build", b"upstream-build")):
+        url = r["release"][0]["url"].replace("{git_base}", "/hai").removeprefix(GH)
+        (www / url.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
+        (www / url.lstrip("/")).write_bytes(body)
+
+
+@pytest.mark.parametrize("pick,body", [("openjarvis", b"fork-build"), ("openjarvis-upstream", b"upstream-build")])
+def test_openjarvis_rows_install_from_a_fake_release(box, tmp_path, pick, body):
+    env, home, _ = box
+    rows = _openjarvis_catalogue(tmp_path, env, hashlib.sha256(b"fork-build").hexdigest(),
+                                 hashlib.sha256(b"upstream-build").hexdigest())
+    _serve_openjarvis(tmp_path, rows)
+    tick(env, pick)
+    r = run(env)
+    assert r.returncode == 0, r.stderr
+    app = home / ".local/bin/OpenJarvis.AppImage"
+    assert app.read_bytes() == body and os.access(app, os.X_OK)
+
+
+def test_openjarvis_changed_byte_is_refused(box, tmp_path):
+    env, home, _ = box
+    rows = _openjarvis_catalogue(tmp_path, env, hashlib.sha256(b"fork-build").hexdigest(),
+                                 hashlib.sha256(b"upstream-build").hexdigest())
+    _serve_openjarvis(tmp_path, rows)
+    (tmp_path / "www/hai/EvolveJarvis/releases/download/desktop-hai-v1.0.5-hai.1"
+     / "OpenJarvis_1.0.5-hai.1_amd64.AppImage").write_bytes(b"fork-buile")
+    tick(env, "openjarvis")
+    r = run(env)
+    assert r.returncode != 0 and "sha256" in r.stderr
+    assert not (home / ".local/bin/OpenJarvis.AppImage").exists()
+
+
+def test_openjarvis_without_a_forgejo_base_is_left_for_hand_install(box, tmp_path):
+    env, home, _ = box
+    _openjarvis_catalogue(tmp_path, env, "0" * 64, "0" * 64)
+    env.pop("HAI_GIT_BASE")
+    env["GIT_DIR"] = str(tmp_path / "no-repo")  # the checkout has no forgejo remote here
+    tick(env, "openjarvis")
+    r = run(env)
+    assert not (home / ".local/bin/OpenJarvis.AppImage").exists()
+    assert "no Forgejo base" in r.stdout + r.stderr

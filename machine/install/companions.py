@@ -17,6 +17,10 @@ reads it back through `plan`. Each row carries a `release` (what to download
 and where it unpacks under $HOME, no sudo), OR a `command` (printed for the owner to
 run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs),
 OR neither, when its `post_<id>` step is the whole install (voice syncs a uv environment).
+A release url may start with `{git_base}`, the box's Forgejo organisation (HAI_GIT_BASE as install.sh reads it, else the
+hai-os checkout's `forgejo` remote minus `/hai-os.git` (a `.../hai/hai-os.git` url only)); a box with neither gets a "install by hand" line instead.
+A row with `"offer": False` is left out of the setup card's list but installs through `add`. Rows sharing a `group`
+install to the same place, so naming one in `choose` or `add` unticks the others of its group (the last named wins).
 A `command` may be a {package manager: command} map; the first manager on the PATH wins.
 `HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
 table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
@@ -40,6 +44,7 @@ GITHUB = "https://github.com"
 # url, sha256, dest (relative to $HOME; a directory for zip/tar, the
 # file for "file"), unpack ("zip" | "tar" | "file"), members (tar paths to keep,
 # with `strip` leading components dropped).
+# offer (optional, default true), group (optional): see the docstring.
 # detect: "/abs/path", "which:cmd" or a path relative to $HOME; any hit = installed.
 # current (optional): {"run": [program relative to $HOME, *args], "has": text}; an installed
 # copy whose output lacks `has` is older than the pin, and `install.sh` offers the update.
@@ -141,6 +146,42 @@ TABLE: list[dict] = [
                 "arch": "x86_64",
                 "sha256": "86dc1fcc69498159eaf15f446613e847010f9036bfbbdffd4c49350be8489ada",
                 "dest": ".local/bin/claude",
+                "unpack": "file",
+            },
+        ],
+    },
+    {
+        "id": "openjarvis",
+        "label": "OpenJarvis desktop",
+        "why": "The chat app for this box's engine, with HAI OS's additions; it attaches to the gateway already serving on this box.",
+        "version": "1.0.5-hai.1",
+        "group": "openjarvis",
+        "detect": [".local/bin/OpenJarvis.AppImage"],
+        "release": [
+            {
+                # The fork's plain build (no guest door, updater off), a release of hai/EvolveJarvis on the box's Forgejo.
+                "url": "{git_base}/EvolveJarvis/releases/download/desktop-hai-v1.0.5-hai.1/OpenJarvis_1.0.5-hai.1_amd64.AppImage",
+                "arch": "x86_64",
+                "sha256": "4b90d068e10cb4db8b78bf2d2e3296e53db3b2370451a658faf0aa04521bc93b",
+                "dest": ".local/bin/OpenJarvis.AppImage",
+                "unpack": "file",
+            },
+        ],
+    },
+    {
+        "id": "openjarvis-upstream",
+        "label": "OpenJarvis desktop (upstream)",
+        "why": "The upstream OpenJarvis release instead of the HAI OS build; installs to the same file, so remove .local/bin/OpenJarvis.AppImage first when switching.",
+        "version": "1.0.5",
+        "offer": False,
+        "group": "openjarvis",
+        "detect": [".local/bin/OpenJarvis.AppImage"],
+        "release": [
+            {
+                "url": f"{GITHUB}/open-jarvis/OpenJarvis/releases/download/desktop-v1.0.5/OpenJarvis_1.0.5_amd64.AppImage",
+                "arch": "x86_64",
+                "sha256": "636b924664a6972648c2dd02e0eff04884dcf0cec472b475418200e2a9fa2a1a",
+                "dest": ".local/bin/OpenJarvis.AppImage",
                 "unpack": "file",
             },
         ],
@@ -389,6 +430,7 @@ def read() -> list[dict]:
             "needs_sudo": "command" in r,
         }
         for r in table()
+        if r.get("offer", True)
     ]
 
 
@@ -402,8 +444,15 @@ def parse(value: str) -> list[str]:
     return ids
 
 
+def one_per_group(ids: list[str]) -> list[str]:
+    """Of the ids sharing a `group`, only the last stays: they install to the same place."""
+    group = {r["id"]: r.get("group") for r in table()}
+    last = {group[i]: i for i in ids if group[i]}
+    return [i for i in ids if not group[i] or last[group[i]] == i]
+
+
 def choose(value: str) -> list[str]:
-    ids = parse(value)
+    ids = one_per_group(parse(value))
     target = path()
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".tmp")
@@ -414,6 +463,19 @@ def choose(value: str) -> list[str]:
 
 def machine() -> str:
     return os.uname().machine
+
+
+def git_base() -> str:
+    """The Forgejo organisation URL release links hang off, or "" when this box has none."""
+    base = os.environ.get("HAI_GIT_BASE")
+    if base:
+        return base.rstrip("/")
+    try:
+        url = subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[2]), "remote", "get-url", "forgejo"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return url.removesuffix("/hai-os.git") if url.endswith("/hai/hai-os.git") else ""
 
 
 def plan(update: bool = False) -> list[str]:
@@ -436,8 +498,12 @@ def plan(update: bool = False) -> list[str]:
         if r.get("release") and not built:
             # An x86_64 binary on an aarch64 box (a Linux VM on an Apple-silicon Mac) extracts and then fails to run.
             out.append("\t".join(["cmd", r["id"], f"# no pinned {machine()} build: install {r['label']} by hand"]))
+        if any("{git_base}" in a["url"] for a in built) and not git_base():
+            out.append("\t".join(["cmd", r["id"], f"# no Forgejo base (HAI_GIT_BASE or a forgejo remote): install {r['label']} by hand"]))
+            built = []
         for a in built:
-            url = mirror.rstrip("/") + a["url"][len(GITHUB):] if mirror and a["url"].startswith(GITHUB) else a["url"]
+            url = a["url"].replace("{git_base}", git_base())
+            url = mirror.rstrip("/") + url[len(GITHUB):] if mirror and url.startswith(GITHUB) else url
             out.append("\t".join(["asset", r["id"], url, a["sha256"], a["dest"], a["unpack"],
                                   str(a.get("strip", 0)), " ".join(a.get("members", [])) or "-"]))
         for line in command(r).splitlines():
