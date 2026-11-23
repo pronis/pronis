@@ -88,8 +88,14 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict:
             "command": f"jq -r .session_id >> {ids}; "
                        "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"RULE-MARK\"}}'"}]}],
     }}))
-    env = {**os.environ, "PI_CODING_AGENT_DIR": str(agent), "OMP_HOOKS_SETTINGS": str(settings),
-           "STUB_KEY": "x", "OMP_SKIP_SETUP": "1"}
+    # A throwaway HOME, so the owner's Claude plugins and their MCP servers stay out; mise keeps
+    # its real dirs, since omp is a mise shim that re-resolves for a minute in an empty home.
+    home = Path.home()
+    env = {**os.environ, "HOME": str(root), "PI_CODING_AGENT_DIR": str(agent), "OMP_HOOKS_SETTINGS": str(settings),
+           "STUB_KEY": "x", "OMP_SKIP_SETUP": "1",
+           "MISE_CONFIG_DIR": os.environ.get("MISE_CONFIG_DIR", str(home / ".config" / "mise")),
+           "MISE_DATA_DIR": os.environ.get("MISE_DATA_DIR", str(home / ".local" / "share" / "mise")),
+           "MISE_CACHE_DIR": os.environ.get("MISE_CACHE_DIR", str(home / ".cache" / "mise"))}
     try:
         done = subprocess.run(
             [OMP, "-p", "--model", "stub/stub", "--thinking", "off", "--no-skills", "--no-lsp", "--no-rules",
@@ -99,6 +105,7 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> dict:
     finally:
         server.shutdown()
     assert done.returncode == 0, done.stderr[-2000:]
+    assert "MCP server" not in done.stderr, done.stderr[-2000:]
     tools = [[_text(m) for m in r["messages"] if m["role"] == "tool"] for r in requests]
     return {"tools": tools, "ids": ids.read_text().split() if ids.exists() else []}
 
@@ -128,3 +135,16 @@ def test_the_settings_path_takes_a_leading_tilde() -> None:
     done = subprocess.run(bun_runtime.argv("-e", script), capture_output=True, text=True, timeout=60,
                           env=bun_runtime.env({**os.environ, "OMP_HOOKS_SETTINGS": "~/.claude/settings.json"}))
     assert done.stdout.strip() == str(Path.home() / ".claude" / "settings.json"), done.stderr
+
+
+@pytest.mark.skipif(bun_runtime.RUNTIME is None, reason="executor.ts is run under bun")
+def test_a_hook_that_exits_without_reading_its_input_does_not_crash_omp() -> None:
+    # A blocking hook (`echo reason >&2; exit 2`) need not read stdin; omp wrote it
+    # after the hook had exited and died on the uncaught EPIPE, under load only.
+    # A payload past the 64 KiB pipe buffer makes the late write certain.
+    script = (f"import {{ executeHook }} from {json.dumps(str(ENTRY.parent / 'executor.ts'))};"
+              "const r = await executeHook({ type: 'command', command: 'exit 2' }, { pad: 'x'.repeat(1 << 20) }, '.');"
+              "console.log(r.exitCode)")
+    done = subprocess.run(bun_runtime.argv("-e", script), capture_output=True, text=True, timeout=60,
+                          env=bun_runtime.env())
+    assert (done.returncode, done.stdout.strip()) == (0, "2"), done.stderr[-2000:]

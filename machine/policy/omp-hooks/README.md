@@ -9,6 +9,7 @@ Each change is marked `hai-os fork` in the source, and `../test_omp_hooks_fork.p
 - A hook's `session_id` is omp's session id. Upstream passed the session file's path, and a hook that names a file after the id, as `context-rules.sh` names its once-per-context marker, failed to write it and injected its rule on every call.
 - A `PostToolUse` or `PostToolUseFailure` context is appended to that tool's result, where Claude Code puts it. Upstream queued it as a hidden `nextTurn` message, which omp delivers only with the next user prompt.
 - `OMP_HOOKS_SETTINGS` accepts a leading `~/`, since `terminals.toml` hands a launcher's env over unexpanded.
+- A hook that exits without reading its input, as a blocking `echo reason >&2; exit 2` does, no longer crashes omp. Upstream left the stdin pipe's error unhandled, so the `EPIPE` of a write landing after the hook exited killed the whole run; it showed under load only, as a flaky `test_omp_hooks_fork.py`.
 
 ## What it does not cover
 
