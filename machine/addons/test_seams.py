@@ -106,8 +106,9 @@ def test_zero_addons_jobs_table_is_the_tracked_file(box):
     assert trust.load_jobs_table(jobs_toml(box)) == HEAD_JOBS
 
 
-def test_zero_addons_clone_list_is_empty_and_repo_list_is_head():
-    assert addons.main(["clone-list"]) == 0
+def test_zero_addons_clone_is_empty_and_repo_list_is_head(capsys):
+    assert addons.main(["clone"]) == 0
+    assert capsys.readouterr().out == '{"cloned": []}\n'
     text = (ROOT / "machine/install/install.sh").read_text()
     assert f'REPO_LIST="{HEAD_REPO_LIST}"' in text
 
@@ -196,7 +197,7 @@ def test_apply_links_units_and_unlinks_the_disabled_ones(box):
         f"--user link {d.resolve() / 'units/hai-demo.service'}", "--user daemon-reload"]
 
 
-def test_install_sh_clones_enabled_addons_pinned(box):
+def test_install_sh_runs_addons_clone_before_apply(box):
     add_addon(box)
     enable(box, "demo")
     cargo = box / "bin/cargo"
@@ -209,14 +210,23 @@ def test_install_sh_clones_enabled_addons_pinned(box):
     out = subprocess.run(["sh", str(ROOT / "machine/install/install.sh"), "--dry-run"], env=env,
                          capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr
-    assert f"would: git clone --origin forgejo https://x/demo.git {box}/repos/hai-demo" in out.stdout
-    assert f"would: git -C {box}/repos/hai-demo checkout --quiet abc123" in out.stdout
+    assert f"would: python3 {ROOT}/machine/addons/addons.py clone" in out.stdout
     assert "would: python3" in out.stdout and "addons.py apply" in out.stdout
 
 
-def test_clone_list_names_a_default_addon_not_yet_cloned(box, capsys):
-    # A fresh box: the default addon is enabled but has no checkout, so no manifest yet.
-    (box / "catalogue.toml").write_text('[addons.fresh]\nrepo = "https://x/fresh.git"\ncommit = "abc"\n'
-                                        'dir = "hai-fresh"\ndefault = true\n')
-    assert addons.main(["clone-list"]) == 0
-    assert capsys.readouterr().out == "hai-fresh\thttps://x/fresh.git\tabc\n"
+@pytest.mark.parametrize("answer, restarted", [("y\n", True), ("\n", False), ("", False)])
+def test_apply_sh_restarts_the_gateway_only_on_y(box, answer, restarted):
+    add_addon(box, unit=False)
+    enable(box, "demo")
+    fake = box / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
+    (fake / "systemctl").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "HAI_ADDONS_CATALOGUE": str(box / "catalogue.toml")}
+    out = subprocess.run(["sh", str(ROOT / "machine/addons/apply.sh")], input=answer, env=env,
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert '"cloned": []' in out.stdout and '"applied": true' in out.stdout
+    assert "Restart hai-gateway now so the engine loads the change? [y/N]" in out.stdout
+    calls = (box / "calls").read_text().splitlines()
+    assert ("--user restart hai-gateway.service" in calls) is restarted
