@@ -48,8 +48,19 @@ trap cleanup EXIT
 TAB="$(printf '\t')"
 fields() { IFS="$TAB" read -r -a F <<<"$1"; }
 
+# A release on the box's own Forgejo (a private repo) needs the login git already uses for that
+# server. It reaches curl as a config on stdin, never on the command line; GIT_ASKPASS=false so
+# a box with no stored login gets an anonymous request, never a password dialog.
+auth() {
+  local cred
+  case "$1" in https://github.com/*) return 0 ;; esac
+  cred="$(printf 'url=%s\n\n' "$1" | GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false \
+    git credential fill 2>/dev/null | sed -n 's/^username=//p;s/^password=//p' | paste -sd: -)" || return 0
+  case "$cred" in *:?*) printf 'header = "Authorization: Basic %s"\n' "$(printf %s "$cred" | base64 -w0)" ;; esac
+}
+
 size() {
-  curl -sIL "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ll]ength: //p' | tail -1
+  auth "$1" | curl -K - -sIL "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ll]ength: //p' | tail -1
 }
 
 unpack() { # url sha dest unpack strip members file
@@ -193,7 +204,7 @@ install_app() {
     n=$((n + 1))
     local file="$TMP/$id-$n"
     note "downloading ${F[2]}"
-    curl -fL --retry 3 -sS -o "$file" "${F[2]}" || { bad "$id: download failed: ${F[2]}"; return 1; }
+    auth "${F[2]}" | curl -K - -fL --retry 3 -sS -o "$file" "${F[2]}" || { bad "$id: download failed: ${F[2]}"; return 1; }
     got="$(sha256sum "$file" | cut -d' ' -f1)"
     if [ "$got" != "${F[3]}" ]; then
       bad "$id: sha256 of ${F[2]} is $got, pinned ${F[3]} — nothing unpacked"

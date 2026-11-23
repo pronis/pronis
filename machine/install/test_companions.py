@@ -191,4 +191,4 @@ def test_git_base_comes_from_hai_git_base_else_the_forgejo_remote(monkeypatch):
     assert companions.git_base() == "https://forge.example/hai"
     monkeypatch.setattr(companions.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
         a, 0, stdout="https://github.com/x/hai-os.git\n"))
-    assert companions.git_base() == ""
+    assert companions.git_base() == "https://github.com/x"

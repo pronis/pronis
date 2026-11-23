@@ -18,9 +18,11 @@ and where it unpacks under $HOME, no sudo), OR a `command` (printed for the owne
 run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs),
 OR neither, when its `post_<id>` step is the whole install (voice syncs a uv environment).
 A release url may start with `{git_base}`, the box's Forgejo organisation (HAI_GIT_BASE as install.sh reads it, else the
-hai-os checkout's `forgejo` remote minus `/hai-os.git` (a `.../hai/hai-os.git` url only)); a box with neither gets a "install by hand" line instead.
+hai-os checkout's `forgejo` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
+sends the box's stored git login for that server with the download, since the repo is private.
 A row with `"offer": False` is left out of the setup card's list but installs through `add`. Rows sharing a `group`
-install to the same place, so naming one in `choose` or `add` unticks the others of its group (the last named wins).
+are alternatives, so naming one in `choose` or `add` unticks the others of its group (the last named wins); each
+installs to its own file, and unticking never uninstalls.
 A `command` may be a {package manager: command} map; the first manager on the PATH wins.
 `HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
 table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
@@ -171,17 +173,17 @@ TABLE: list[dict] = [
     {
         "id": "openjarvis-upstream",
         "label": "OpenJarvis desktop (upstream)",
-        "why": "The upstream OpenJarvis release instead of the HAI OS build; installs to the same file, so remove .local/bin/OpenJarvis.AppImage first when switching.",
+        "why": "The upstream OpenJarvis release instead of the HAI OS build; ticking it unticks that one.",
         "version": "1.0.5",
         "offer": False,
         "group": "openjarvis",
-        "detect": [".local/bin/OpenJarvis.AppImage"],
+        "detect": [".local/bin/OpenJarvis-upstream.AppImage"],
         "release": [
             {
                 "url": f"{GITHUB}/open-jarvis/OpenJarvis/releases/download/desktop-v1.0.5/OpenJarvis_1.0.5_amd64.AppImage",
                 "arch": "x86_64",
                 "sha256": "636b924664a6972648c2dd02e0eff04884dcf0cec472b475418200e2a9fa2a1a",
-                "dest": ".local/bin/OpenJarvis.AppImage",
+                "dest": ".local/bin/OpenJarvis-upstream.AppImage",
                 "unpack": "file",
             },
         ],
@@ -465,17 +467,18 @@ def machine() -> str:
     return os.uname().machine
 
 
-def git_base() -> str:
-    """The Forgejo organisation URL release links hang off, or "" when this box has none."""
+def git_base(root: Path | None = None) -> str:
+    """The box's git server organisation, or "" when it has none: HAI_GIT_BASE (install.sh's variable), else
+    the organisation of the hai-os checkout's `forgejo` remote. One reader for release links and addon clones."""
     base = os.environ.get("HAI_GIT_BASE")
     if base:
         return base.rstrip("/")
     try:
-        url = subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[2]), "remote", "get-url", "forgejo"],
+        url = subprocess.run(["git", "-C", str(root or Path(__file__).resolve().parents[2]), "remote", "get-url", "forgejo"],
                              capture_output=True, text=True, timeout=10, check=True).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
-    return url.removesuffix("/hai-os.git") if url.endswith("/hai/hai-os.git") else ""
+    return url.rsplit("/", 1)[0] if "/" in url else ""
 
 
 def plan(update: bool = False) -> list[str]:

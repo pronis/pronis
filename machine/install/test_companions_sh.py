@@ -31,6 +31,11 @@ def box(tmp_path):
         def log_message(self, *_):
             pass
 
+        def do_GET(self):
+            with open(tmp_path / "auth.log", "a") as f:
+                f.write(f"{self.path} {self.headers.get('Authorization', '-')}\n")
+            super().do_GET()
+
     handler = partial(Quiet, directory=str(www))
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -271,8 +276,9 @@ def _serve_openjarvis(tmp_path, rows):
         (www / url.lstrip("/")).write_bytes(body)
 
 
-@pytest.mark.parametrize("pick,body", [("openjarvis", b"fork-build"), ("openjarvis-upstream", b"upstream-build")])
-def test_openjarvis_rows_install_from_a_fake_release(box, tmp_path, pick, body):
+@pytest.mark.parametrize("pick,body,dest", [("openjarvis", b"fork-build", "OpenJarvis.AppImage"),
+                                            ("openjarvis-upstream", b"upstream-build", "OpenJarvis-upstream.AppImage")])
+def test_openjarvis_rows_install_from_a_fake_release(box, tmp_path, pick, body, dest):
     env, home, _ = box
     rows = _openjarvis_catalogue(tmp_path, env, hashlib.sha256(b"fork-build").hexdigest(),
                                  hashlib.sha256(b"upstream-build").hexdigest())
@@ -280,8 +286,28 @@ def test_openjarvis_rows_install_from_a_fake_release(box, tmp_path, pick, body):
     tick(env, pick)
     r = run(env)
     assert r.returncode == 0, r.stderr
-    app = home / ".local/bin/OpenJarvis.AppImage"
+    app = home / f".local/bin/{dest}"
     assert app.read_bytes() == body and os.access(app, os.X_OK)
+
+
+def test_the_fork_download_carries_the_stored_git_login_and_none_without_one(box, tmp_path):
+    """The fork's release sits in a private Forgejo repo: curl gets git's stored login for that server, on stdin."""
+    import base64
+    env, home, _ = box
+    rows = _openjarvis_catalogue(tmp_path, env, hashlib.sha256(b"fork-build").hexdigest(),
+                                 hashlib.sha256(b"upstream-build").hexdigest())
+    _serve_openjarvis(tmp_path, rows)
+    (home / ".gitconfig").write_text('[credential]\n\thelper = "!f() { echo username=u; echo password=p:w; }; f"\n')
+    tick(env, "openjarvis")
+    assert run(env).returncode == 0
+    want = "Basic " + base64.b64encode(b"u:p:w").decode()
+    sent = [line.split(" ", 1)[1] for line in (tmp_path / "auth.log").read_text().splitlines() if "EvolveJarvis" in line]
+    assert sent and all(h == want for h in sent), sent
+    (home / ".gitconfig").unlink()
+    (home / ".local/bin/OpenJarvis.AppImage").unlink()
+    (tmp_path / "auth.log").unlink()
+    assert run(env).returncode == 0
+    assert all(line.split(" ", 1)[1] == "-" for line in (tmp_path / "auth.log").read_text().splitlines())
 
 
 def test_openjarvis_changed_byte_is_refused(box, tmp_path):
