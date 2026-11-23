@@ -241,7 +241,7 @@ use_for = "a task whose files are all named, when a much larger model is wanted 
 # search and no web (D.80). OpenRouter credit, so a plan or the owner has to name it.
 [tiers.ctx-reasoner]
 runner = "ctx"
-model = "deepseek/deepseek-v4-pro"
+model = "deepseek/deepseek-v4-pro-0813"
 use_for = "a task whose files are all named and whose difficulty is the thinking (an algorithm, a subtle edge case, a design choice inside one module); a real reasoning model, dearer per token than ctx-coder"
 
 # A 1M-token window for very little (D.83): whole large files, or many of them, in one
