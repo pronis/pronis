@@ -19,6 +19,10 @@ WorkingDirectory=%h/.local/share/hai/root/EvolveJarvis
 # `background/` because the plugin module is `background.plugin` and imports its
 # sibling `coder` as a package member.
 Environment=PYTHONPATH=%h/.local/share/hai/root/hai-senses/src:%h/.local/share/hai/root/hai-context/src:%h/.local/share/hai/root/hai-research/src:%h/.local/share/hai/root
+# Environment= expands no variables, so an addon cannot append to the line above; instead
+# `addons.py` writes core + addon directories as PYTHONPATH here, which overrides it
+# (systemd.exec: EnvironmentFile settings override Environment=). Absent with no addon.
+EnvironmentFile=-%h/.config/hai/addons.env
 # The composition's own anneal store, never the one the owner's editor holds
 # open: two `serve` processes on one SQLite file unlink each other's WAL and
 # both keep reporting success. Under XDG state, so it is per-box and outside

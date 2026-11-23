@@ -27,6 +27,7 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 
 from __future__ import annotations
 
+import importlib.util
 import sys
 import tomllib
 from collections.abc import Mapping, Sequence
@@ -209,8 +210,15 @@ def valid_cap(value: object) -> float:
     return round(value, 2)
 
 
-def load_overlaid(path: str | Path) -> dict:
+class JobManifestError(Exception):
+    """`jobs.toml` named something `runner.py` does not know how to run."""
+
+
+def load_overlaid(path: str | Path, base: dict | None = None) -> dict:
     """`X.toml` with the owner's `X.local.toml` beside it merged over it.
+
+    `base` stands in for the parsed tracked file when something (the addons' jobs)
+    has already been merged into it.
 
     The overlay wins key by key. The tracked file's OSError / TOMLDecodeError
     propagate; an absent overlay is the normal state of a box nobody has turned
@@ -218,7 +226,7 @@ def load_overlaid(path: str | Path) -> dict:
     because its venv does not carry this package.
     """
     tracked = Path(path).expanduser()
-    base = tomllib.loads(tracked.read_text(encoding="utf-8"))
+    base = tomllib.loads(tracked.read_text(encoding="utf-8")) if base is None else base
     try:
         local = tomllib.loads(
             tracked.with_name(tracked.stem + ".local.toml").read_text(encoding="utf-8"))
@@ -245,13 +253,33 @@ def load_jobs_table(path: str | Path) -> dict:
     model) and stays on its own machine. A job only the overlay names is kept
     when it carries what it runs (`command`, `prompt` or `timer`: a job added on
     this box); one left over after the tracked manifest dropped it is ignored,
-    since it would have no repo or entrypoint to run.
+    since it would have no repo or entrypoint to run. Between the two sit the
+    enabled addons' jobs files: an addon job whose id is already taken is an error
+    unless that addon declares an override for it (then it replaces the other job).
     """
     tracked = tomllib.loads(Path(path).expanduser().read_text(encoding="utf-8"))
-    known = tracked.get("jobs") or {}
-    merged = load_overlaid(path).get("jobs") or {}
+    tracked["jobs"] = known = _with_addon_jobs(tracked.get("jobs") or {})
+    merged = load_overlaid(path, tracked).get("jobs") or {}
     return {job_id: spec for job_id, spec in merged.items()
             if job_id in known or (isinstance(spec, dict) and set(spec) & OWN_JOB_KEYS)}
+
+
+def _with_addon_jobs(jobs: dict) -> dict:
+    """`jobs` plus each enabled addon's jobs file, read through addons.py's one `current()`."""
+    spec = importlib.util.spec_from_file_location(
+        "hai_addons", Path(__file__).resolve().parents[1] / "machine/addons/addons.py")
+    addons = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(addons)
+    found = addons.current()
+    out = dict(jobs)
+    for file in found["jobs_files"]:
+        owner = found["jobs_owner"][file]
+        for job_id, entry in (tomllib.loads(Path(file).read_text(encoding="utf-8")).get("jobs") or {}).items():
+            if job_id in out and {"kind": "job", "id": job_id, "addon": owner} not in found["overrides"]:
+                raise JobManifestError(f"{file}: job '{job_id}' is already defined; addon '{owner}' "
+                                       f"must declare an override to replace it")
+            out[job_id] = entry
+    return out
 
 
 #: What a job added on one box (`jobs.local.toml` only) runs: a shell command, a

@@ -8,6 +8,7 @@ installer refused to do for fear of a hand-edited file, and those are the files.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -154,12 +155,16 @@ def test_a_config_that_does_not_parse_is_refused(tmp_path):
         engine_config.apply(["sandboxed"], path=config, dial=Dial.PARTNER, now=NOW)
 
 
-def test_the_values_are_install_sh_s_own():
+def test_the_values_are_install_sh_s_own(tmp_path):
+    """PROXY is still restated in the script; the two lists are read from engine_config.py itself."""
     text = INSTALL_SH.read_text()
-    for name in ("PROXY", "ENABLED_TOOLS", "PLUGIN_MODULES"):
-        found = re.search(rf"""^{name}=(["'])(.+)\1$""", text, re.MULTILINE)
-        assert found, f"install.sh no longer sets {name} on one line — this pin reads nothing"
-        assert found.group(2) == getattr(engine_config, name), name
+    found = re.search(r"""^PROXY=(["'])(.+)\1$""", text, re.MULTILINE)
+    assert found and found.group(2) == engine_config.PROXY
+    for name, command in (("ENABLED_TOOLS", "tools"), ("PLUGIN_MODULES", "plugins")):
+        assert f'{name}="$(python3 "$HERE/engine_config.py" {command})"' in text, name
+        ran = subprocess.run([sys.executable, str(INSTALL_SH.with_name("engine_config.py")), command],
+                             capture_output=True, text=True, env={**os.environ, "HOME": str(tmp_path)})
+        assert ran.stdout.strip() == getattr(engine_config, name), (name, ran.stderr)
 
 
 #: A box installed before `remember` existed, with the owner's own tool added

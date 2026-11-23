@@ -32,6 +32,8 @@ machine/addons/addons.py enable ID
 machine/addons/addons.py disable ID
 machine/addons/addons.py switch FROM TO  # one atomic swap
 machine/addons/addons.py contributions   # what the enabled addons add, byte-stable JSON
+machine/addons/addons.py clone-list      # dir, repo, commit per enabled addon (install.sh clones from it)
+machine/addons/addons.py apply           # rewrite the generated files, then systemctl --user link/unlink units
 ```
 
 Exit 2 with `{"error": ...}` means a refusal; exit 1 means corrupt state or an invalid manifest.
@@ -45,3 +47,12 @@ Enable refuses an unknown id, a missing or invalid manifest, a required addon th
 The enabled ids are in `~/.config/hai/addons`, space separated, written atomically. A missing file means a fresh box, where the catalogue's `default = true` addons are on. A present file, even an empty one, is exactly the set it lists. A corrupt id fails loudly and is never read as empty.
 
 `HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (default: the hai-os root), for tests.
+
+## Seams
+
+Every seam reads `addons.current()` (or `contributions`); none parses a manifest itself. With no addon enabled each one yields exactly what core produced before (`test_seams.py`, `test_zero_addons_*`).
+
+- Jobs: `trust.load_jobs_table` merges `jobs.toml`, each addon's jobs file, then `jobs.local.toml`. An addon job id that is already taken is a `JobManifestError` unless that addon declares a `job` override for it.
+- Engine: `engine_config.py` lists core plugins and tools first, then the addons'; `install.sh` asks `engine_config.py plugins|tools` and keeps no copy.
+- Gateway: `Environment=PYTHONPATH=` in `hai-gateway.service` stays the core default (systemd expands no variable in `Environment=`). While an addon adds a directory, `~/.config/hai/addons.env` carries the whole `PYTHONPATH` (core, then addons); `EnvironmentFile=` settings override `Environment=` (systemd.exec). No addon, no file.
+- Units: `~/.config/systemd/user/hai.target.d/addons.conf` holds `Wants=` for the enabled addons' units; `enable`, `disable` and `switch` rewrite it and the env file, `apply` also links or unlinks the units and reloads systemd. Both files are removed when empty.

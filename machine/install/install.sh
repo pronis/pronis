@@ -322,6 +322,18 @@ for entry in $REPO_LIST; do
   fi
 done
 
+# The enabled addons (machine/addons/addons.py): cloned beside the core, once. An existing
+# checkout is left as is, since each box keeps its own pin; the catalogue's commit is what a
+# fresh box takes. The loop reads the list first so a bad manifest fails here, not mid-clone.
+ADDON_CLONES="$(python3 "$ROOT/machine/addons/addons.py" clone-list)" || fail "addons.py clone-list failed"
+printf '%s\n' "$ADDON_CLONES" | while IFS="$(printf '\t')" read -r name url commit; do
+  [ -n "$name" ] || continue
+  if [ ! -d "$REPOS/$name/.git" ]; then
+    run "git clone --origin forgejo $url $REPOS/$name"
+    [ -z "$commit" ] || run "git -C $REPOS/$name checkout --quiet $commit"
+  fi
+done
+
 exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 
 # The composition root is cloned by hand before this script exists on the box
@@ -522,6 +534,8 @@ fi
 # --------------------------------------------------------------------------
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
+# The addons' generated files (gateway PYTHONPATH, hai.target drop-in) and their unit links.
+run "python3 $ROOT/machine/addons/addons.py apply"
 # With no desktop session to log in to (a server VM, WSL), the avatar window never
 # gets a display and restarts every two seconds forever. --force: the line above
 # just linked the unit, and a plain mask refuses to replace that link.
@@ -629,7 +643,7 @@ note "engine config: $ENGINE_CONFIG"
 # 2026-09-08 with a store of its own under XDG state, which the gateway unit
 # creates and points the plugin at — never the owner's, which their editor's
 # own anneal server is holding open.
-PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
+PLUGIN_MODULES="$(python3 "$HERE/engine_config.py" plugins)" || fail "engine_config.py plugins failed"
 # Registering a tool is not offering it. `ToolRegistry.register` puts a tool in
 # the process; `cli/serve.py::_resolve_allowed_tools` decides what the agent is
 # handed, and with no [tools] section it falls back to its own default
@@ -637,7 +651,7 @@ PLUGIN_MODULES='["hai_senses.plugin", "hai_context.memory.plugin", "hai_research
 # tools registered, the engine still answered "I cannot call the notify tool
 # because it is not available in my current toolset" (2026-09-14). This list
 # replaces that default rather than extending it, so the defaults are named again.
-ENABLED_TOOLS='["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type"]'
+ENABLED_TOOLS="$(python3 "$HERE/engine_config.py" tools)" || fail "engine_config.py tools failed"
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '

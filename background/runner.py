@@ -64,6 +64,7 @@ from machine.doctor.doctor import (  # noqa: E402
 )
 from trust import (  # noqa: E402
     Dial,
+    JobManifestError,
     budget_for,
     caps_for,
     daily_budget_mode,
@@ -86,10 +87,6 @@ DEFAULT_REPOS_BASE = Path(__file__).resolve().parent.parent
 
 _DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 _DURATION_RE = re.compile(r"^(\d+)([smhd])$")
-
-
-class JobManifestError(Exception):
-    """`jobs.toml` named something `runner.py` does not know how to run."""
 
 
 def _utcnow() -> datetime:

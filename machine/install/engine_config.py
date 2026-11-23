@@ -24,6 +24,7 @@ reads its config once, at start.
     engine_config.py missing              # [{"id": ..., "why": ...}, ...]
     engine_config.py notes                # install.sh's text, one key per block
     engine_config.py apply ID... [--restart]
+    engine_config.py plugins | tools      # the fresh-config lists (core, then enabled addons)
 
 Stdlib only, and the dial's bars come from `background/trust.py`, the one place
 they may live. `--config` overrides where the config is looked for, and
@@ -33,6 +34,7 @@ they may live. `--config` overrides where the config is looked for, and
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import shutil
@@ -48,8 +50,8 @@ sys.path.insert(0, str(ROOT / "background"))
 
 from trust import Dial, budget_for, load_dream  # noqa: E402
 
-#: install.sh's PROXY, ENABLED_TOOLS and PLUGIN_MODULES. Restated rather than
-#: parsed out of the shell; `test_engine_config.py` holds them together.
+#: The core's PROXY, ENABLED_TOOLS and PLUGIN_MODULES. install.sh no longer restates the
+#: last two: it asks `engine_config.py tools|plugins`, which add the enabled addons'.
 PROXY = "http://127.0.0.1:18701"
 #: The SearXNG `install.sh` starts (RULES.md); the engine's `web_search` reads it
 #: from `[tools.web_search]`, since the gateway unit sets no tool environment.
@@ -63,6 +65,28 @@ ENABLED_TOOLS = (
 PLUGIN_MODULES = (
     '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
 )
+def _with_addons(core: str, extra: list[str]) -> str:
+    """The core JSON list, then the addons' entries not already in it; the core string itself when none."""
+    held = json.loads(core)
+    added = [e for e in dict.fromkeys(extra) if e not in held]
+    return json.dumps(held + added) if added else core
+
+
+def _addon_engine() -> dict:
+    spec = importlib.util.spec_from_file_location("hai_addons", ROOT / "machine/addons/addons.py")
+    addons = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(addons)
+    return addons.current()["engine"]
+
+
+def plugin_modules() -> str:
+    return _with_addons(PLUGIN_MODULES, _addon_engine()["plugins"])
+
+
+def enabled_tools() -> str:
+    return _with_addons(ENABLED_TOOLS, _addon_engine()["tools"])
+
+
 #: `machine/alignment/config.example.toml`'s budgets: the composed owner persona
 #: fits whole (`test_alignment.py` builds the prompt at these numbers).
 PROMPT_CAPS = {
@@ -104,15 +128,15 @@ def keys(dial: Dial) -> tuple[Key, ...]:
         Key("proxy", "engine.llamacpp", {"host": f'"{PROXY}"'},
             "the engine still talks to its own default, not hai-context",
             check="host", contains="18701"),
-        Key("tools", "tools", {"enabled": ENABLED_TOOLS},
+        Key("tools", "tools", {"enabled": enabled_tools()},
             "some of research, research_private, notify, code, learn, remember and "
             "knowledge_search are registered but never offered to the agent",
-            check="enabled", includes=tuple(json.loads(ENABLED_TOOLS))),
+            check="enabled", includes=tuple(json.loads(enabled_tools()))),
         Key("web_search", "tools.web_search",
             {"engine": '"searxng"', "searxng_url": f'"{SEARXNG_URL}"'},
             "web_search goes to a vendor or DuckDuckGo instead of your own SearXNG",
             check="searxng_url"),
-        Key("plugins", "plugins", {"modules": PLUGIN_MODULES},
+        Key("plugins", "plugins", {"modules": plugin_modules()},
             "no sidecar registers with the engine"),
         Key("channel", "channel", {"enabled": "true", "default_channel": '"senses"'},
             "the senses queue never drains", check="enabled"),
@@ -360,13 +384,20 @@ def restart_gateway() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("missing", "notes", "apply"))
+    parser.add_argument("command", choices=("missing", "notes", "apply", "plugins", "tools"))
     parser.add_argument("ids", nargs="*")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--restart", action="store_true")
     # Intermixed: `apply --restart -- ID...` is how the cockpit calls it, and
     # plain parse_args has already closed `ids` by the time `--` arrives.
     args = parser.parse_intermixed_args(argv)
+    try:
+        if args.command in ("plugins", "tools"):  # install.sh's fresh-config values
+            print(plugin_modules() if args.command == "plugins" else enabled_tools())
+            return 0
+    except (ValueError, OSError) as exc:
+        print(f"engine_config: {exc}", file=sys.stderr)
+        return 1
     path = args.config or engine_config_path()
     dial = lit_dial()
     try:

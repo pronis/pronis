@@ -11,6 +11,8 @@ what it says. See README.md for the manifest schema.
     machine/addons/addons.py disable ID       # stores without ID; prints the rows
     machine/addons/addons.py switch FROM TO   # one atomic swap, only if TO passes every enable check
     machine/addons/addons.py contributions    # what the enabled addons add, deterministic JSON
+    machine/addons/addons.py clone-list       # "dir<TAB>repo<TAB>commit" per enabled addon, for install.sh
+    machine/addons/addons.py apply            # rewrite env file and target drop-in, then link/unlink units
 
 `HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (tests).
 Stdlib only; one JSON object on stdout; exit 2 on a refusal, 1 on corrupt state or manifests.
@@ -22,6 +24,8 @@ import importlib.util
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -287,7 +291,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
 def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
-           "units": [], "setup_steps": [], "overrides": [], "provides": {}}
+           "units": [], "setup_steps": [], "overrides": [], "provides": {}, "jobs_owner": {}}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
             raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
@@ -297,6 +301,7 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
         out["addons"].append(aid)
         out["panels"] += [{"addon": aid, **p} for p in m["panels"]]
         out["jobs_files"] += [m["jobs_file"]] if m["jobs_file"] else []
+        out["jobs_owner"].update({m["jobs_file"]: aid} if m["jobs_file"] else {})
         for k in ("plugins", "pythonpath", "tools"):
             out["engine"][k] += m["engine"][k]
         out["provides"].update({c: aid for c in m["provides"]})
@@ -306,24 +311,115 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     return out
 
 
+# --- generated files: the seams core reads at start ------------------------------------------
+
+#: The core's own gateway PYTHONPATH lives once, in the unit; the env file is core + addons.
+GATEWAY_UNIT = HERE.parent / "boot/units/hai-gateway.service"
+TARGET = "hai.target"
+
+
+def current() -> dict:
+    """The enabled addons' contributions: the one entry point for every seam's reader."""
+    return contributions(load_catalogue(), repos_root(), state_path())
+
+
+def env_path() -> Path:
+    return Path.home() / ".config/hai/addons.env"
+
+
+def dropin_path() -> Path:
+    return Path.home() / f".config/systemd/user/{TARGET}.d/addons.conf"
+
+
+def _write_or_remove(path: Path, text: str | None) -> None:
+    """Atomic write, or removal when there is nothing to say, so zero addons leaves no file."""
+    if text is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def core_pythonpath() -> str:
+    found = re.search(r"^Environment=PYTHONPATH=(\S+)$", GATEWAY_UNIT.read_text(encoding="utf-8"), re.MULTILINE)
+    if not found:
+        raise ManifestError(f"{GATEWAY_UNIT}: no Environment=PYTHONPATH= line to take the core path from")
+    return found.group(1).replace("%h", str(Path.home()))
+
+
+def write_env(contrib: dict, path: Path | None = None) -> None:
+    """The gateway's whole PYTHONPATH (core, then addons) as an EnvironmentFile.
+
+    systemd.exec: Environment= does no variable expansion, but settings from EnvironmentFile=
+    override Environment=. So the unit keeps the core path inline as the fallback and this file,
+    present only while an addon adds a directory, replaces it whole."""
+    extra = contrib["engine"]["pythonpath"]
+    text = None
+    if extra:
+        value = ":".join([core_pythonpath(), *extra])
+        if any(c in value for c in '"\n\\$'):
+            raise ManifestError(f"addon pythonpath holds a character an EnvironmentFile cannot carry: {value}")
+        text = f'PYTHONPATH="{value}"\n'
+    _write_or_remove(path or env_path(), text)
+
+
+def unit_names(contrib: dict) -> list[str]:
+    return [Path(u).name for u in contrib["units"]]
+
+
+def write_target_dropin(contrib: dict, path: Path | None = None) -> None:
+    names = unit_names(contrib)
+    _write_or_remove(path or dropin_path(), f"[Unit]\nWants={' '.join(names)}\n" if names else None)
+
+
+def sync_files(contrib: dict) -> None:
+    write_env(contrib)
+    write_target_dropin(contrib)
+
+
+def apply(contrib: dict, catalogue: dict, root: Path) -> None:
+    """Write both files, link the enabled addons' units, unlink those of addons no longer enabled."""
+    sync_files(contrib)
+    keep = set(unit_names(contrib))
+    homes = [(root / row["dir"]).resolve() for row in catalogue.values()]
+    stale = [p.name for p in sorted((Path.home() / ".config/systemd/user").glob("*"))
+             if p.is_symlink() and p.name not in keep and any(p.resolve().is_relative_to(h) for h in homes)]
+    systemctl = shutil.which("systemctl") or "systemctl"
+    for name in stale:
+        subprocess.run([systemctl, "--user", "disable", "--now", name], check=False)
+    for unit in contrib["units"]:
+        subprocess.run([systemctl, "--user", "link", unit], check=True)
+    subprocess.run([systemctl, "--user", "daemon-reload"], check=True)
+
+
 def main(argv: list[str]) -> int:
     try:
         cat, root, state = load_catalogue(), repos_root(), state_path()
         if argv[:1] == ["switch"] and len(argv) == 3:
             switch(argv[1], argv[2], cat, root, state, ticked_apps())
+            sync_files(contributions(cat, root, state))
             argv = []
         elif argv[:1] in (["enable"], ["disable"]) and len(argv) == 2:
             if argv[0] == "enable":
                 enable(argv[1], cat, root, state, ticked_apps())
             else:
                 disable(argv[1], cat, root, state)
+            sync_files(contributions(cat, root, state))
             argv = []
         if argv == ["contributions"]:
             print(json.dumps(contributions(cat, root, state), indent=1, sort_keys=True))
+        elif argv == ["clone-list"]:
+            for aid in contributions(cat, root, state)["addons"]:
+                print(f"{cat[aid]['dir']}\t{cat[aid]['repo']}\t{cat[aid]['commit']}")
+        elif argv == ["apply"]:
+            apply(contributions(cat, root, state), cat, root)
+            print(json.dumps({"applied": True}))
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone-list | apply]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))

@@ -1,0 +1,214 @@
+"""The core seams read `addons.current()`: zero addons leaves every core artifact as it was (guard 3),
+and an enabled addon reaches jobs, engine lists, gateway PYTHONPATH, hai.target and install.sh."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import addons
+
+ROOT = Path(addons.__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "background"), str(ROOT / "machine/install")]
+import engine_config  # noqa: E402
+import trust  # noqa: E402
+
+# Copied from HEAD before the seams existed, never recomputed.
+HEAD_PLUGIN_MODULES = '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
+HEAD_ENABLED_TOOLS = (
+    '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private",'
+    ' "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync",'
+    ' "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth",'
+    ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click",'
+    ' "browser_type"]')
+HEAD_GATEWAY_PYTHONPATH = ("%h/.local/share/hai/root/hai-senses/src:%h/.local/share/hai/root/hai-context/src:"
+                           "%h/.local/share/hai/root/hai-research/src:%h/.local/share/hai/root")
+HEAD_TARGET_WANTS = (
+    "Wants=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service"
+    " hai-surface.service hai-cockpit.service hai-window.service hai-wake.service hai-senses.service"
+    " hai-senses-activitywatch.service hai-senses-watchdog.service hai-senses-machine.service"
+    " hai-senses-dbus-notify.service hai-aw-sync.service hai-scheduler.timer hai-tiiny-login.timer"
+    " hai-night-light.service")
+HEAD_REPO_LIST = ("EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main\n"
+                  "hai-voice:main hai-texting:main hai-research:main hai-hands:main")
+HEAD_JOBS = {"a": {"repo": "hai-os", "entrypoint": "x.py", "trigger": "idle", "gates": ["g"]},
+             "b": {"repo": "hai-os", "entrypoint": "y.py", "trigger": "event", "enabled": False}}
+
+
+@pytest.fixture(autouse=True)
+def box(tmp_path, monkeypatch):
+    """Every path the seams touch lives under HOME or the two env overrides."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HAI_ADDONS_CATALOGUE", str(tmp_path / "catalogue.toml"))
+    monkeypatch.setenv("HAI_REPOS", str(tmp_path / "repos"))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    (tmp_path / "repos").mkdir()
+    (tmp_path / "catalogue.toml").write_text("[addons]\n")
+    return tmp_path
+
+
+def add_addon(box, aid="demo", *, jobs=None, override_job=None, plugins=(), tools=(), unit=True):
+    d = box / "repos" / f"hai-{aid}"
+    (d / "src").mkdir(parents=True)
+    m = f'id = "{aid}"\ncore_api = 1\nname = "{aid}"\nslots = ["background"]\ntier = "supported"\n'
+    m += f"[engine]\nplugins = {list(plugins)!r}\ntools = {list(tools)!r}\npythonpath = [\"src\"]\n".replace("'", '"')
+    if jobs is not None:
+        (d / "jobs.toml").write_text(jobs)
+        m += '[jobs]\nfile = "jobs.toml"\n'
+    if unit:
+        (d / "units").mkdir()
+        (d / "units" / f"hai-{aid}.service").write_text("[Service]\nExecStart=/bin/true\n")
+        m += f'[units]\nfiles = ["units/hai-{aid}.service"]\n'
+    if override_job:
+        m += f'[[overrides]]\nkind = "job"\nid = "{override_job}"\n'
+    (d / "hai-addon.toml").write_text(m)
+    with open(box / "catalogue.toml", "a") as f:
+        f.write(f'[addons.{aid}]\nrepo = "https://x/{aid}.git"\ncommit = "abc123"\ndir = "hai-{aid}"\ndefault = false\n')
+    return d
+
+
+def enable(box, *ids):
+    (box / "home/.config/hai").mkdir(parents=True, exist_ok=True)
+    (box / "home/.config/hai/addons").write_text(" ".join(ids))
+
+
+def jobs_toml(box):
+    p = box / "jobs.toml"
+    p.write_text("".join(f'[jobs.{k}]\n' + "".join(f"{a} = {v!r}\n".replace("'", '"').replace("True", "true").replace("False", "false")
+                                                  for a, v in spec.items()) for k, spec in HEAD_JOBS.items()))
+    return p
+
+
+# --- guard 3: zero addons, every artifact as at HEAD ------------------------------------------
+
+def test_zero_addons_engine_lists_are_the_head_strings():
+    assert engine_config.plugin_modules() == HEAD_PLUGIN_MODULES
+    assert engine_config.enabled_tools() == HEAD_ENABLED_TOOLS
+    assert engine_config.PLUGIN_MODULES == HEAD_PLUGIN_MODULES and engine_config.ENABLED_TOOLS == HEAD_ENABLED_TOOLS
+
+
+def test_zero_addons_write_no_generated_file(box):
+    addons.sync_files(addons.current())
+    assert not (box / "home/.config/hai/addons.env").exists()
+    assert not (box / "home/.config/systemd/user/hai.target.d").exists()
+
+
+def test_zero_addons_gateway_path_and_target_are_head(box):
+    unit = (ROOT / "machine/boot/units/hai-gateway.service").read_text()
+    assert f"Environment=PYTHONPATH={HEAD_GATEWAY_PYTHONPATH}\n" in unit
+    assert "EnvironmentFile=-%h/.config/hai/addons.env\n" in unit
+    assert HEAD_TARGET_WANTS in (ROOT / "machine/boot/units/hai.target").read_text()
+
+
+def test_zero_addons_jobs_table_is_the_tracked_file(box):
+    assert trust.load_jobs_table(jobs_toml(box)) == HEAD_JOBS
+
+
+def test_zero_addons_clone_list_is_empty_and_repo_list_is_head():
+    assert addons.main(["clone-list"]) == 0
+    text = (ROOT / "machine/install/install.sh").read_text()
+    assert f'REPO_LIST="{HEAD_REPO_LIST}"' in text
+
+
+def test_install_sh_has_no_second_copy_of_the_engine_lists():
+    text = (ROOT / "machine/install/install.sh").read_text()
+    assert "engine_config.py\" plugins" in text and "engine_config.py\" tools" in text
+    assert "hai_senses.plugin" not in text and '"browser_type"' not in text
+
+
+# --- jobs ----------------------------------------------------------------------------------
+
+def test_addon_jobs_sit_between_tracked_and_local(box):
+    add_addon(box, jobs='[jobs.c]\nrepo = "hai-demo"\nentrypoint = "z.py"\ntrigger = "idle"\n')
+    enable(box, "demo")
+    base = jobs_toml(box)
+    base.with_name("jobs.local.toml").write_text("[jobs.c]\nenabled = false\n")
+    table = trust.load_jobs_table(base)
+    assert list(table) == ["a", "b", "c"]
+    assert table["c"] == {"repo": "hai-demo", "entrypoint": "z.py", "trigger": "idle", "enabled": False}
+
+
+def test_addon_job_id_collision_is_an_error_without_override(box):
+    add_addon(box, jobs='[jobs.a]\nrepo = "hai-demo"\nentrypoint = "z.py"\ntrigger = "idle"\n')
+    enable(box, "demo")
+    with pytest.raises(trust.JobManifestError, match="job 'a' is already defined"):
+        trust.load_jobs_table(jobs_toml(box))
+
+
+def test_override_replaces_the_core_job_and_disable_restores_it(box):
+    add_addon(box, jobs='[jobs.a]\nrepo = "hai-demo"\nentrypoint = "z.py"\ntrigger = "idle"\n', override_job="a")
+    enable(box, "demo")
+    base = jobs_toml(box)
+    assert trust.load_jobs_table(base)["a"]["entrypoint"] == "z.py"
+    enable(box)
+    assert trust.load_jobs_table(base) == HEAD_JOBS
+
+
+# --- engine lists, PYTHONPATH, drop-in, apply --------------------------------------------------
+
+def test_engine_lists_are_core_first_then_addons_without_duplicates(box):
+    add_addon(box, plugins=["hai_demo.plugin", "hai_senses.plugin"], tools=["demo_tool", "think"])
+    enable(box, "demo")
+    assert engine_config.plugin_modules() == HEAD_PLUGIN_MODULES[:-1] + ', "hai_demo.plugin"]'
+    assert engine_config.enabled_tools() == HEAD_ENABLED_TOOLS[:-1] + ', "demo_tool"]'
+
+
+def test_env_file_is_core_then_addon_path_and_removed_with_the_addon(box):
+    d = add_addon(box)
+    enable(box, "demo")
+    addons.sync_files(addons.current())
+    core = HEAD_GATEWAY_PYTHONPATH.replace("%h", str(box / "home"))
+    assert (box / "home/.config/hai/addons.env").read_text() == f'PYTHONPATH="{core}:{d.resolve() / "src"}"\n'
+    enable(box)
+    addons.sync_files(addons.current())
+    assert not (box / "home/.config/hai/addons.env").exists()
+
+
+def test_dropin_wants_the_addon_units_and_goes_with_them(box):
+    add_addon(box)
+    enable(box, "demo")
+    addons.sync_files(addons.current())
+    assert (box / "home/.config/systemd/user/hai.target.d/addons.conf").read_text() == "[Unit]\nWants=hai-demo.service\n"
+    assert addons.main(["disable", "demo"]) == 0
+    assert not (box / "home/.config/systemd/user/hai.target.d/addons.conf").exists()
+
+
+def test_apply_links_units_and_unlinks_the_disabled_ones(box):
+    d = add_addon(box)
+    fake = box / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
+    (fake / "systemctl").chmod(0o755)
+    units = box / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    (units / "hai-demo.service").symlink_to(d / "units/hai-demo.service")  # what `link` leaves
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    run = lambda: subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
+    enable(box)  # demo off: its link is stale
+    assert run().returncode == 0
+    assert (box / "calls").read_text().splitlines() == ["--user disable --now hai-demo.service", "--user daemon-reload"]
+    (box / "calls").unlink()
+    enable(box, "demo")
+    assert run().returncode == 0
+    assert (box / "calls").read_text().splitlines() == [
+        f"--user link {d.resolve() / 'units/hai-demo.service'}", "--user daemon-reload"]
+
+
+def test_install_sh_clones_enabled_addons_pinned(box):
+    add_addon(box)
+    enable(box, "demo")
+    cargo = box / "bin/cargo"
+    cargo.parent.mkdir()
+    cargo.write_text("#!/bin/sh\necho cargo 1.94.1\n")
+    cargo.chmod(0o755)
+    env = {**os.environ, "PATH": f"{cargo.parent}:{os.environ['PATH']}"}
+    for k in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
+        env.pop(k, None)
+    out = subprocess.run(["sh", str(ROOT / "machine/install/install.sh"), "--dry-run"], env=env,
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    assert f"would: git clone --origin forgejo https://x/demo.git {box}/repos/hai-demo" in out.stdout
+    assert f"would: git -C {box}/repos/hai-demo checkout --quiet abc123" in out.stdout
+    assert "would: python3" in out.stdout and "addons.py apply" in out.stdout
