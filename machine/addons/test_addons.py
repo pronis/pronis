@@ -519,3 +519,12 @@ def test_the_real_catalogue_adopts_only_job_ids_its_addon_no_longer_leaves_in_co
     adopted = [j for row in cat.values() for j in row["adopts"]]
     assert adopted, "no catalogue row adopts anything; the check proves nothing"
     assert not set(adopted) & set(core), "an adopted job is still core: the box would run it twice"
+
+
+def test_inputs_name_the_enabled_set_the_env_file_and_each_handler_addons_checkout(world):
+    world.add("events", extra='[surface]\nhandlers = ["hai_events.handlers"]\n')
+    world.add("panel-only")
+    world.on("events", "panel-only")
+    got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
+    assert got == {"hai-gateway": [str(world.state_path), str(addons.env_path())],
+                   "hai-surface": [str(world.state_path), str(world.repos / "hai-events/.git/HEAD")]}

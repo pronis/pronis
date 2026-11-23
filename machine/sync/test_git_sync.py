@@ -1738,7 +1738,7 @@ def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(compositi
     script.parent.mkdir(parents=True, exist_ok=True)
     log = composition / "sync.log"
     script.write_text("import json, pathlib, sys\n"
-                      f"pathlib.Path({str(log)!r}).write_text(' '.join(sys.argv[1:]))\n"
+                      f"sys.argv[1:] == ['inputs'] or pathlib.Path({str(log)!r}).write_text(' '.join(sys.argv[1:]))\n"
                       "print(json.dumps({'cloned': ['research'], 'applied': True, 'errors': ['money: git clone failed: x']}))\n")
     assert git_sync.addons_stale(composition) == [] and not log.exists()
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: 0)
@@ -1749,3 +1749,23 @@ def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(compositi
     assert git_sync.addons_stale(composition, dry_run=True) == []
     script.write_text("import sys\nprint('boom', file=sys.stderr)\nsys.exit(1)\n")
     assert git_sync.addons_stale(composition) == ["addons: sync failed — boom"]
+
+
+def test_an_addon_enabled_or_cloned_after_a_unit_started_restarts_that_unit(composition, no_real_units, monkeypatch):
+    """A newly adopted addon's checkout holds commits older than the unit and an enable is no commit,
+    so only the files `addons.py inputs` names can tell hai-surface it never imported the handlers."""
+    head = composition / "hai-addon/.git/HEAD"
+    head.parent.mkdir(parents=True)
+    head.write_text("ref\n")
+    script = composition / "machine/addons/addons.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text("import json, sys\n"
+                      f"print(json.dumps({{'cloned': [], 'applied': False, 'errors': []}} if sys.argv[1:] == ['sync'] "
+                      f"else {{'hai-surface': [{str(head)!r}, {str(composition / 'absent')!r}]}}))\n")
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-surface" else None)
+    os.utime(head, (STARTED - 60, STARTED - 60))
+    assert git_sync.restart_stale(composition) == []
+    os.utime(head, (STARTED + 60, STARTED + 60))
+    reports = git_sync.restart_stale(composition)
+    assert restarted(no_real_units) == ["hai-surface.service"]
+    assert reports == ["hai-surface: restarted — addons changed since it started"]

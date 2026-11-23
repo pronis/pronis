@@ -13,6 +13,7 @@ what it says. See README.md for the manifest schema.
     machine/addons/addons.py contributions    # what the enabled addons add, deterministic JSON
     machine/addons/addons.py clone            # clone every enabled addon that has no checkout (install.sh, apply.sh)
     machine/addons/addons.py apply            # rewrite env file and target drop-in, then link/unlink units
+    machine/addons/addons.py inputs           # per unit, the files whose change means it runs stale addon code (git_sync)
     machine/addons/addons.py sync             # clone missing enabled addons, then apply only if something changed (git_sync)
     machine/addons/addons.py install-scripts  # the enabled addons' install hooks, one path per line (install.sh runs them)
 
@@ -489,6 +490,17 @@ def sync_files(contrib: dict) -> bool:
     return write_env(contrib) | write_target_dropin(contrib)
 
 
+def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict[str, list[str]]:
+    """Per running unit, the files that, changed after it started, leave it on addon code it did not
+    load (git_sync restarts it): the enabled set, the gateway's addons.env, and for hai-surface the
+    checkout HEAD of each addon whose handlers it imports (a clone or a new pin).
+
+    shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
+    it per contribution kind if toggles become frequent."""
+    heads = [str(root / catalogue[e["addon"]]["dir"] / ".git/HEAD") for e in contrib["surface"]]
+    return {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
+
+
 def apply(contrib: dict, catalogue: dict, root: Path) -> None:
     """Write both files, link the enabled addons' units, unlink those of addons no longer enabled."""
     sync_files(contrib)
@@ -546,13 +558,15 @@ def main(argv: list[str]) -> int:
             if changed or cloned:
                 apply(contrib, cat, root)
             print(json.dumps({"adopted": adopted, "cloned": cloned, "applied": bool(changed or cloned), "errors": errors}))
+        elif argv == ["inputs"]:
+            print(json.dumps(unit_inputs(contributions(cat, root, state), cat, root, state)))
         elif argv == ["apply"]:
             apply(contributions(cat, root, state), cat, root)
             print(json.dumps({"applied": True}))
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone | apply | sync | install-scripts]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone | apply | sync | inputs | install-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))

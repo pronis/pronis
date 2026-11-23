@@ -818,6 +818,32 @@ def addons_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     return lines + (["addons: applied"] if out["applied"] and not out["cloned"] else [])
 
 
+def addon_inputs(root: Path = ROOT) -> dict[str, list[str]]:
+    """`addons.py inputs`: per unit, the files whose change after its start leaves it on addon code it
+    never loaded. A commit-based check misses these: a newly enabled addon's checkout holds commits
+    older than the unit, and an enable is no commit at all. A failing seam answers nothing here;
+    `addons_stale` already reports it."""
+    script = root / "machine/addons/addons.py"
+    if not script.is_file():
+        return {}
+    try:
+        done = subprocess.run([sys.executable, str(script), "inputs"], capture_output=True, text=True, timeout=TIMEOUT)
+        return json.loads(done.stdout) if done.returncode == 0 else {}
+    except (subprocess.TimeoutExpired, ValueError):
+        return {}
+
+
+def _newer(paths: list[str], when: int) -> list[str]:
+    out = []
+    for p in paths:
+        try:
+            if os.stat(p).st_mtime > when:
+                out.append(Path(p).name)
+        except FileNotFoundError:
+            continue
+    return out
+
+
 def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """What a box running the composition needs and a pull alone does not install:
     Syncthing's ignore list and the aw-sync unit (D.93), and the machine senses unit."""
@@ -879,6 +905,7 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     restarts it anyway and names what it cut off.
     """
     stale: dict[str, dict[str, list[str]]] = {}
+    inputs = addon_inputs(root)
     for unit, pairs in RUNS.items():
         pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"))
         present = [(name, prefix) for name, prefix in pairs if (root / name / ".git").exists()]
@@ -892,6 +919,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
                 by_repo[name] = changed
         if unit == "hai-gateway" and _rust_stale(root / "EvolveJarvis"):
             by_repo.setdefault("EvolveJarvis", []).append("rust/ (build out of date)")
+        if newer := _newer(inputs.get(unit, []), started):
+            by_repo["addons"] = newer
         if by_repo:
             stale[unit] = by_repo
     if not stale:
