@@ -2468,7 +2468,7 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Rejected.** Turning autoswitch off for every device: calls would stay on A2DP with no microphone. Pinning the source from the page: a browser cannot reliably name a PipeWire node. A second listening loop beside `VoicePipeline.hear`: the service reuses it with a transcriber that asks the gateway.
 
-**Known limits.** No echo cancellation: the box's own voice through the speakers could wake it, unmeasured. A microphone plugged in later is picked at the next setting change or restart. A false wake ends after the quiet seconds with nobody speaking, but a continuous voice (a TV) records until the gateway's 4 MB cap.
+**Known limits.** The mic is cleaned by WebRTC echo cancellation (hai-voice fb5803d) against the monitor of the first non-Bluetooth output, pinned like the mic (bf66430): an unpinned reference followed the default output, held a connected headset's A2DP stream open and stopped what the owner's phone played through multipoint earbuds (2026-11-23). A microphone plugged in later is picked at the next setting change or restart. A false wake ends after the quiet seconds with nobody speaking, but a continuous voice (a TV) records until the gateway's 4 MB cap.
 
 **Who:** the owner, 2026-11-19: "the wake word needs to work even when I'm not in the cockpit ... make it so the wake word always records from the mic ... can't we just make it so this specific thing never turns on autoswitch for any device whatsoever?"; chose the hai-voice service, one voice turn answered by the avatar, the first non-Bluetooth microphone with other devices possible later.
 
