@@ -40,7 +40,7 @@ SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connecto
 TIERS = {"supported", "community"}
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
 KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
-        "install", "overrides"}
+        "install", "overrides", "surface"}
 
 
 class ManifestError(ValueError):
@@ -177,6 +177,15 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
                      "pythonpath": [str(_rel(addon_dir, where, "engine.pythonpath", d, dir_=True))
                                     for d in _strs(eng.get("pythonpath", []), where, "engine.pythonpath")],
                      "tools": _strs(eng.get("tools", []), where, "engine.tools")}
+    out["surface"] = None
+    if "surface" in m:
+        sf = _table(m["surface"], where, "surface", {"handlers", "pythonpath"})
+        handlers = _strs(sf.get("handlers"), where, "surface.handlers", MODULE)
+        if not handlers:
+            raise ManifestError(f"{where}: surface.handlers: must be a non-empty list")
+        out["surface"] = {"handlers": handlers,
+                          "pythonpath": [str(_rel(addon_dir, where, "surface.pythonpath", d, dir_=True))
+                                         for d in _strs(sf.get("pythonpath", ["."]), where, "surface.pythonpath")]}
     units = _table(m.get("units", {}), where, "units", {"files"})
     out["units"] = []
     for u in _strs(units.get("files", []), where, "units.files"):
@@ -357,7 +366,8 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
 def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
-           "units": [], "setup_steps": [], "install_scripts": [], "overrides": [], "provides": {}, "jobs_owner": {}}
+           "units": [], "setup_steps": [], "install_scripts": [], "overrides": [], "provides": {}, "jobs_owner": {},
+           "surface": []}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
             raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
@@ -375,6 +385,8 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
         out["setup_steps"] += [m["setup_steps"]] if m["setup_steps"] else []
         out["install_scripts"] += [m["install_script"]] if m["install_script"] else []
         out["overrides"] += [{**o, "addon": aid} for o in m["overrides"]]
+        if m["surface"]:
+            out["surface"].append({"addon": aid, **m["surface"]})
     return out
 
 

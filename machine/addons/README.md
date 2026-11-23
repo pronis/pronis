@@ -24,6 +24,7 @@ Unknown keys, at the top level or inside a table, are errors, and the message na
 | `[units]` | no | `files`: relative paths ending `.service`, `.socket` or `.timer`. |
 | `[setup]` | no | `steps`: a relative path to the setup-card step provider. |
 | `[install]` | no | `script`: a relative path to a shell script `install.sh` runs after the dependency step, with `UV` and `PYTHON_PIN` in its environment, from the install's own shell. It must be idempotent: the hook syncs the addon's dependencies, checks the system packages it needs, or runs its package manager. |
+| `[surface]` | no | `handlers` (required, non-empty list of dotted module names) and `pythonpath` (relative directories that must exist, default `["."]`, the addon directory itself): modules whose `@handles(...)` message handlers hai-surface registers. |
 | `[[overrides]]` | no | `kind` (`panel` or `job`) and `id`: replaces a core item while the addon is enabled. One addon per overridden id. |
 
 ## CLI
@@ -61,4 +62,5 @@ Every seam reads `addons.current()` (or `contributions`); none parses a manifest
 - Engine: `engine_config.py` lists core plugins and tools first, then the addons'; `install.sh` asks `engine_config.py plugins|tools` and keeps no copy.
 - Gateway: `Environment=PYTHONPATH=` in `hai-gateway.service` stays the core default (systemd expands no variable in `Environment=`). While an addon adds a directory, `~/.config/hai/addons.env` carries the whole `PYTHONPATH` (core, then addons); `EnvironmentFile=` settings override `Environment=` (systemd.exec). No addon, no file.
 - Install hooks: `install.sh` runs each enabled addon's `[install] script` after its own `uv sync` loop, so the clone list and the dependency loop name core repos only. A dry run prints the hooks as `would:` lines.
+- Surface: `contributions["surface"]` lists, per enabled addon with a `[surface]` table, `{"addon", "pythonpath", "handlers"}`; hai-surface imports those modules after its core handlers, a failing import skips that addon, and a kind that collides with a core handler is refused.
 - Units: `~/.config/systemd/user/hai.target.d/addons.conf` holds `Wants=` for the enabled addons' units; `enable`, `disable` and `switch` rewrite it and the env file, `apply` also links or unlinks the units and reloads systemd. Both files are removed when empty.

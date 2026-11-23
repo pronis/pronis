@@ -100,7 +100,7 @@ id = "calendar"
         "engine": {"plugins": ["hai_full.plugin"], "pythonpath": [f"{top}/src"], "tools": ["t1"]},
         "units": [f"{top}/units/hai-full.service"], "setup_steps": f"{top}/setup.py",
         "install_script": f"{top}/bin/install.sh",
-        "overrides": [{"kind": "panel", "id": "calendar"}],
+        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None,
     }
 
 
@@ -125,6 +125,52 @@ def test_invalid_manifest_names_the_key(world, fields, extra, key):
     (d.parent / "outside.toml").write_text("")
     with pytest.raises(addons.ManifestError) as e:
         addons.load_manifest("bad", d)
+    assert key in str(e.value) and "hai-addon.toml" in str(e.value)
+
+
+SURF = '[surface]\nhandlers = ["hai_x.handlers", "hai_x.more"]\n'
+
+
+def surface_addon(world, extra=SURF, aid="srf"):
+    d = world.add(aid, extra=extra)
+    (d / "src").mkdir(exist_ok=True)
+    return d
+
+
+def test_surface_contributed_with_absolute_pythonpath(world):
+    d = surface_addon(world, SURF + 'pythonpath = ["src", "."]\n')
+    world.add("plain")
+    world.on("plain", "srf")
+    c = addons.contributions(*world.args())
+    top = str(d.resolve())
+    assert c["surface"] == [{"addon": "srf", "pythonpath": [f"{top}/src", top],
+                             "handlers": ["hai_x.handlers", "hai_x.more"]}]
+
+
+def test_surface_pythonpath_defaults_to_the_addon_dir(world):
+    d = surface_addon(world)
+    assert addons.load_manifest("srf", d)["surface"]["pythonpath"] == [str(d.resolve())]
+
+
+def test_surface_empty_with_no_addon_enabled(world):
+    surface_addon(world)
+    world.on()
+    assert addons.contributions(*world.args())["surface"] == []
+
+
+@pytest.mark.parametrize("extra,key", [
+    ('[surface]\nhandlers = ["Bad-Name"]\n', "surface.handlers"),
+    ('[surface]\nhandlers = ["a..b", "A"]\n', "surface.handlers"),
+    ('[surface]\nhandlers = []\n', "surface.handlers"),
+    ('[surface]\n', "surface.handlers"),
+    ('[surface]\nhandlers = ["ok"]\nbogus = 1\n', "surface.bogus"),
+    ('[surface]\nhandlers = ["ok"]\npythonpath = ["nope"]\n', "surface.pythonpath"),
+    ('[surface]\nhandlers = ["ok"]\npythonpath = [".."]\n', "surface.pythonpath"),
+])
+def test_invalid_surface_names_the_key(world, extra, key):
+    d = surface_addon(world, extra)
+    with pytest.raises(addons.ManifestError) as e:
+        addons.load_manifest("srf", d)
     assert key in str(e.value) and "hai-addon.toml" in str(e.value)
 
 
@@ -244,6 +290,16 @@ def test_guard4_contributions_byte_stable(world):
     assert during["addons"] == ["base", "extra"] and during["provides"] == {"cap": "extra"}
     assert during["jobs_files"] == [str(d.resolve() / "jobs.toml")] and during["engine"]["tools"] == ["t"]
     addons.disable("extra", *world.args())
+    assert contrib(world) == before
+
+
+def test_guard4_byte_stable_with_surface(world):
+    world.add("base", default=True)
+    surface_addon(world)
+    before = contrib(world)
+    addons.enable("srf", *world.args(), [])
+    assert json.loads(contrib(world))["surface"][0]["addon"] == "srf"
+    addons.disable("srf", *world.args())
     assert contrib(world) == before
 
 
