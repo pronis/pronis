@@ -15,6 +15,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import doctor
+
+#: The real reader; the autouse fixture stands an empty one in for every other test.
+ADDON_PARTS = doctor.addon_parts
 import pytest
 
 
@@ -27,8 +30,9 @@ def _never_the_real_token_store(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _never_the_real_messages_choice(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_MESSAGES_FILE", str(tmp_path / "no-messages-choice"))
+def _never_the_real_addons(monkeypatch):
+    """`collect()` adds the enabled addons' rows; no test reads this box's own."""
+    monkeypatch.setattr(doctor, "addon_parts", lambda root=None: [])
 
 
 class FakeResponse:
@@ -865,46 +869,42 @@ def test_main_sends_the_doctors_own_token_not_the_gateways(tmp_path, monkeypatch
     assert bearers == {"Bearer doctor-secret"}
 
 
-MESSAGES_PART = next(p for p in doctor.PARTS if p.kind == "messages")
+# --- addon rows: [[doctor]] in hai-addon.toml, expected only while the owner's choice says so ----------
 
 
-# --- messages row (D.76): the owner's choice decides what is expected --------
+@pytest.fixture
+def addon_box(tmp_path, monkeypatch):
+    """A catalogue with one enabled addon whose manifest carries two doctor rows, in a fake HOME."""
+    home = tmp_path / "home"
+    (home / ".config/hai").mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
+    repos = tmp_path / "repos"
+    (repos / "stand-in").mkdir(parents=True)
+    (repos / "stand-in/hai-addon.toml").write_text(
+        'core_api = 1\nid = "stand-in"\nname = "Stand-in"\ndescription = "Test addon."\n'
+        'slots = ["connectors"]\ntier = "supported"\n'
+        '[[doctor]]\nname = "chosen :1"\nurl = "http://127.0.0.1:1/v"\nnote = "only when chosen"\n'
+        'when_file = "stand-in-choice"\nwhen_words = ["own"]\n'
+        '[[doctor]]\nname = "always :2"\nurl = "http://127.0.0.1:2/v"\n')
+    catalogue = tmp_path / "catalogue.toml"
+    catalogue.write_text('[addons.stand-in]\nrepo = "x"\ncommit = "0" \ndir = "stand-in"\ndefault = true\n')
+    monkeypatch.setenv("HAI_ADDONS_CATALOGUE", str(catalogue))
+    monkeypatch.setenv("HAI_REPOS", str(repos))
+    monkeypatch.setattr(doctor, "addon_parts", ADDON_PARTS)
+    return home / ".config/hai"
 
 
-def test_messages_off_or_unset_is_up_and_says_so(tmp_path):
-    for text in (None, "off\n", "friend\n"):
-        if text:
-            Path(os.environ["HAI_MESSAGES_FILE"]).write_text(text)
-        row = doctor.check(MESSAGES_PART)
-        assert row["status"] == doctor.UP
-        assert "no server" in row["output"], row
+def test_an_addon_row_with_a_condition_appears_only_while_the_choice_says_so(addon_box):
+    assert [p.name for p in doctor.addon_parts()] == ["always :2"]
+    (addon_box / "stand-in-choice").write_text("off\n")
+    assert [p.name for p in doctor.addon_parts()] == ["always :2"]
+    (addon_box / "stand-in-choice").write_text("own\n")
+    parts = doctor.addon_parts()
+    assert [(p.name, p.kind, p.target, p.note) for p in parts] == [
+        ("chosen :1", "http", "http://127.0.0.1:1/v", "only when chosen"),
+        ("always :2", "http", "http://127.0.0.1:2/v", ""),
+    ]
 
 
-def test_messages_own_probes_versions_on_18707(tmp_path, monkeypatch):
-    Path(os.environ["HAI_MESSAGES_FILE"]).write_text("own\n")
-    seen = []
-
-    def stub(request, timeout=None):
-        seen.append(request.full_url)
-        return FakeResponse(200, b'{"versions":["v1.12"]}')
-
-    patch_urlopen(monkeypatch, stub)
-    row = doctor.check(MESSAGES_PART)
-    assert seen == ["http://127.0.0.1:18707/_matrix/client/versions"]
-    assert row["status"] == doctor.UP and "v1.12" in row["output"]
-
-
-def test_messages_own_with_nothing_listening_is_absent_and_a_red_line(monkeypatch):
-    Path(os.environ["HAI_MESSAGES_FILE"]).write_text("own\n")
-
-    def refuse(request, timeout=None):
-        raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
-
-    patch_urlopen(monkeypatch, refuse)
-    rows = doctor.collect([MESSAGES_PART])
-    assert rows[0]["status"] == doctor.ABSENT
-    assert doctor.failures(rows) == rows
-
-
-def test_the_real_table_carries_the_messages_row():
-    assert [p for p in doctor.PARTS if p is MESSAGES_PART]
+def test_a_box_with_no_addon_rows_has_none_and_core_lists_no_messages_row():
+    assert not [p for p in doctor.PARTS if "messages" in p.name or p.kind == "messages"]

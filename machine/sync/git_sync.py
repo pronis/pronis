@@ -47,7 +47,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
-import hashlib
 import json
 import os
 import re
@@ -338,7 +337,6 @@ AGENT_TICK_STALE = timedelta(minutes=10)
 LEDGERS = {
     "research": "research/runs.jsonl",
     "goal": "coder/goals.jsonl",
-    "bridge": "bridges/runs.jsonl",
     "job": "jobs/runs.jsonl",
     # hai-surface's `runs.TALK_TURNS`: kept for this file alone, not one of `SOURCES`.
     "talk": "talk/turns.jsonl",
@@ -348,11 +346,9 @@ LEDGERS = {
 #: which every unit gets: (probe, reason, *probe arguments). Every unit in `RUNS` is listed, so
 #: a new unit needs a decision here (test_git_sync checks both sets are the same).
 UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
-    # A research run, a coding goal and a bridge install run in hai-surface's cgroup; the first
-    # two call hai-context between steps, as a scheduled job does.
+    # A research run and a coding goal run in hai-surface's cgroup; both call hai-context between steps, as a scheduled job does.
     "hai-surface": (("ledger_running", "a research run is live", "research"),
                     ("ledger_running", "a coding goal is running", "goal"),
-                    ("ledger_running", "a bridge install is running", "bridge"),
                     ("talk_turn_running", "a Talk turn is running"),
                     ("jarvis_turn_running", "an @jarvis turn is running"),
                     ("brief_writing", "a Morning page text is being written")),
@@ -670,121 +666,6 @@ def changed_since(repo: Path, when: int, prefixes: list[str]) -> list[str]:
             and "/tests/" not in f"/{p}"]
 
 
-def texting(root: Path, *args: str) -> subprocess.CompletedProcess:
-    """`hai-texting matrix <args>` from that checkout's own venv."""
-    py = root / "hai-texting/.venv/bin/python"
-    cmd = [str(py), "-m", "hai_texting.cli", "matrix", *args]
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-    except (OSError, subprocess.SubprocessError) as exc:
-        # A missing venv or a hang is reported by the caller's "failed (...)" line;
-        # letting it out aborted the whole tick before the notices were written.
-        return subprocess.CompletedProcess(cmd, 1, "", str(exc))
-
-
-#: The hash of the `uv.lock` hai-texting's venv was last synced to. hai-texting runs no
-#: unit of its own, so `_restart_units` never syncs it.
-TEXTING_STAMP = ".venv/.hai-uv-lock"
-
-
-def texting_synced(repo: Path) -> bool:
-    """`uv sync` hai-texting's venv once its `uv.lock` differs from the last one synced."""
-    lock, stamp = repo / "uv.lock", repo / TEXTING_STAMP
-    if not lock.is_file() or not stamp.parent.is_dir():
-        return True
-    want = hashlib.sha256(lock.read_bytes()).hexdigest()
-    if stamp.is_file() and stamp.read_text().strip() == want:
-        return True
-    if not _uv_sync(repo, ()):
-        return False
-    stamp.write_text(want + "\n")
-    return True
-
-
-def messages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
-    """Catch the Messages pieces a pull left behind; one line each.
-
-    An enabled bridge whose binary is not the pinned one (`bridges.toml`), or
-    whose `bridge_run.py` changed since its unit started, is re-enabled (replaces
-    the binary, keeps its secrets, rewrites the config) and restarted. Cinny's
-    install is a no-op unless its pin moved, so a running `hai-cinny` simply asks.
-    A running `hai-tuwunel` whose `matrix.py` changed since it started gets `init`
-    (rewrites its config) and a `try-restart` only when `tuwunel.toml` came out different.
-    A running `hai-tuwunel` also gets `backup-keys` every tick: the bridges' megolm keys
-    go into the owner's server-side key backup, so no Cinny device can lose the history.
-    """
-    texting_repo = root / "hai-texting"
-    if not (texting_repo / ".git").exists():
-        return []
-    reports = []
-    if not dry_run and not texting_synced(texting_repo):
-        reports.append("hai-texting: dependencies not synced (uv sync failed)")
-    data = Path.home() / ".local/share/hai-texting/bridges"
-    try:
-        pins = tomllib.loads((texting_repo / "src/hai_texting/bridges.toml").read_text())
-    except (OSError, tomllib.TOMLDecodeError):
-        pins = {}
-    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(os.uname().machine, "")
-    bridged = False
-    for net in sorted(d.name for d in data.iterdir()) if data.is_dir() else []:
-        d = data / net
-        unit = f"hai-bridge@{net}"
-        if not (d / ".registered.sha256").is_file() or (started := unit_started(unit)) is None:
-            continue
-        bridged = True
-        want = pins.get(net, {}).get("sha256", {}).get(arch)
-        stamp = d / ".binary.sha256"
-        old_pin = bool(want) and (not stamp.is_file() or stamp.read_text().strip() != want)
-        if not old_pin and not changed_since(texting_repo, started,
-                                             ["src/hai_texting/bridge_run.py"]):
-            continue
-        if dry_run:
-            reports.append(f"{unit}: would re-enable — its pin or config shape changed")
-            continue
-        done = texting(root, "bridges", "enable", net)
-        if done.returncode != 0:
-            reports.append(f"{unit}: re-enable failed ({(done.stderr or done.stdout).strip()[:200]})")
-            continue
-        systemctl("try-restart", f"{unit}.service")
-        reports.append(f"{unit}: re-enabled and restarted — its pin or config shape changed")
-    started = unit_started("hai-tuwunel")
-    if started is not None and changed_since(texting_repo, started, ["src/hai_texting/matrix.py"]):
-        if dry_run:
-            reports.append("hai-tuwunel: would re-render its config — matrix.py changed")
-        else:
-            toml = Path.home() / ".config/hai/tuwunel/tuwunel.toml"
-            before = toml.read_bytes() if toml.is_file() else None
-            done = texting(root, "init")
-            if done.returncode != 0:
-                reports.append(f"hai-tuwunel: init failed ({(done.stderr or done.stdout).strip()[:200]})")
-            elif (toml.read_bytes() if toml.is_file() else None) != before:
-                systemctl("try-restart", "hai-tuwunel.service")
-                reports.append("hai-tuwunel: config rewritten and restarted — matrix.py changed")
-    if started is not None and not dry_run:
-        # Every tick: the command is incremental and prints "uploaded N" first.
-        done = texting(root, "backup-keys")
-        first = (done.stdout.split("\n", 1)[0]).strip()
-        if done.returncode != 0:
-            reports.append(f"hai-tuwunel: key backup failed ({(done.stderr or done.stdout).strip()[:200]})")
-        elif first.startswith("uploaded ") and first != "uploaded 0":
-            reports.append(f"hai-tuwunel: {first} room keys to the server backup")
-    if unit_started("hai-cinny") is not None and not dry_run:
-        done = texting(root, "install-cinny")
-        if done.returncode != 0:
-            reports.append(f"hai-cinny: install failed ({(done.stderr or done.stdout).strip()[:200]})")
-        elif done.stdout.startswith("installed"):
-            reports.append(f"hai-cinny: {done.stdout.strip()}")
-        # A box that enabled hai-cinny before B11 has neither the unit's link nor its enablement.
-        if (done.returncode == 0 and unit_started("hai-cinny-other") is None
-                and _enable_new_unit(root, "hai-cinny-other.service")):
-            reports.append("hai-cinny-other: enabled — the owner's other Matrix account")
-    # A box running a bridge gets the restart-after-wake unit once (bridges-resume.sh).
-    if (bridged and not dry_run and not (_user_units() / "hai-bridges-resume.service").is_symlink()
-            and _enable_new_unit(root, "hai-bridges-resume.service")):
-        reports.append("hai-bridges-resume: enabled — the bridges reconnect after the box wakes")
-    return reports
-
-
 def _user_units() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd/user"
 
@@ -799,6 +680,34 @@ def _enable_new_unit(root: Path, name: str) -> bool:
     (dest / unit.name).symlink_to(unit)
     systemctl("daemon-reload")
     return systemctl("enable", "--now", unit.name).returncode == 0
+
+
+def addon_sync(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Run each enabled addon's `[sync] script` (`addons.py sync-scripts`) after the pull: what an addon
+    needs kept in line with its code (a venv, a config, a unit restart) is its own, core knows only
+    that the script exists. A script prints one report line per change; a failing or hung one is one
+    line and never stops the tick."""
+    script = root / "machine/addons/addons.py"
+    if not script.is_file() or unit_started("hai.target") is None:
+        return []
+    try:
+        done = subprocess.run([sys.executable, str(script), "sync-scripts"], capture_output=True, text=True, timeout=TIMEOUT)
+        scripts = done.stdout.splitlines() if done.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError):
+        return []
+    reports: list[str] = []
+    for path in scripts:
+        cmd = [sys.executable, path, "--root", str(root), *(["--dry-run"] if dry_run else [])]
+        try:
+            ran = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        except (OSError, subprocess.SubprocessError) as exc:
+            reports.append(f"addon sync {Path(path).name}: {str(exc)[:200]}")
+            continue
+        reports += [line for line in ran.stdout.splitlines() if line.strip()]
+        if ran.returncode:
+            tail = (ran.stderr or ran.stdout).strip().splitlines()
+            reports.append(f"addon sync {Path(path).name}: exit {ran.returncode}" + (f" ({tail[-1][:200]})" if tail else ""))
+    return reports
 
 
 def addons_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
@@ -875,9 +784,9 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
 
 def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
                   force: bool = False) -> list[str]:
-    """Restart the stale units (`_restart_units`), then catch up Messages (`messages_stale`)
+    """Restart the stale units (`_restart_units`), then the enabled addons' own sync scripts (`addon_sync`)
     and the pieces shared between boxes (`shared_stale`)."""
-    return (addons_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force) + messages_stale(root, dry_run)
+    return (addons_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force) + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run))
 
 

@@ -35,7 +35,6 @@ from pathlib import Path
 
 import companions
 import engine_config
-import messages_choice
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
 
@@ -76,7 +75,7 @@ def read(root: str | None = None) -> dict:
         _engine_config(),
         _model(here),
         _shared_memoryfield(here),
-        _messages(here),
+        *_addon_steps(here),
         _companions(here),
         _new_addons(here),
     ]
@@ -196,33 +195,27 @@ def _engine_config() -> dict:
     return step
 
 
-def _messages(root: Path) -> dict:
-    """The *Messages* question (D.76). Not blocking: off is a fine answer, so
-    only an unanswered question, or *own* whose server was never set up, is short.
-    Each answer is an option the setup card offers as a button."""
-    chosen = messages_choice.read()
-    config = Path.home() / ".config/hai/tuwunel/tuwunel.toml"
-    if chosen is None:
-        missing, detail = ["a choice"], "chat between HAI OS boxes is off until you choose"
-    elif chosen == "own" and not config.is_file():
-        missing, detail = ["the server"], "your own chat server is chosen but not set up yet"
-    elif chosen == "own" and messages_choice.other_read() is None:
-        missing, detail = ["an answer"], "do you already have a Matrix account? (your own chat server is set up)"
-    else:
-        missing, detail = [], {"off": "off", "own": "your own chat server",
-                               "friend": "an account on a friend's server"}[chosen]
-    step = _step("messages", "messages", missing, detail, blocking=False,
-                 fix=f"{root / 'machine/install/install.sh'} --messages own" if missing == ["the server"]
-                 else None)
-    step["chosen"] = chosen
-    step["other"] = messages_choice.other_read()  # B11: yes shows the second account in Messages
-    step["bridges"] = messages_choice.bridges_read()  # enabled by install.sh under own (B5)
-    step["options"] = [
-        {"id": "off", "why": "no chat server on this box; nothing reachable"},
-        {"id": "own", "why": "your box runs its own encrypted chat server (recommended)"},
-        {"id": "friend", "why": "sign in to an account on a friend's box (not built yet)"},
-    ]
-    return step
+def _addon_steps(root: Path) -> list[dict]:
+    """The setup-card steps the enabled addons contribute (`[setup] steps` in hai-addon.toml): each is a
+    Python file with `steps(root) -> list[dict]`, rows shaped like `_step`'s. A box with no addon that
+    has one asks nothing. A catalogue or state file that cannot be read adds none here, `_new_addons`
+    says why; a provider that raises leaves its own short, non-blocking row naming the error."""
+    addons = _addons_module()
+    try:
+        files = addons.contributions(addons.load_catalogue(), root, addons.state_path())["setup_steps"]
+    except (addons.ManifestError, addons.StateError):
+        return []
+    rows = []
+    for file in files:
+        try:
+            spec = importlib.util.spec_from_file_location(f"hai_setup_{Path(file).parent.name}", file)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            rows += mod.steps(root)
+        except Exception as exc:  # noqa: BLE001 (any provider fault must leave the card readable)
+            rows.append(_step(f"addon-{Path(file).parent.name}", Path(file).parent.name, ["its setup step"],
+                              f"{file}: {exc}", blocking=False))
+    return rows
 
 
 def _companions(root: Path) -> dict:

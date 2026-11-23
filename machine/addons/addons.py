@@ -44,7 +44,7 @@ SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connecto
 TIERS = {"supported", "community"}
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
 KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
-        "install", "overrides", "surface"}
+        "install", "sync", "doctor", "overrides", "surface"}
 
 
 class ManifestError(ValueError):
@@ -186,12 +186,15 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
                         "apps": _strs(req.get("apps", []), where, "requires.apps", ID)}}
     panels = []
     for p in m.get("panels", []):
-        p = _table(p, where, "panels", {"id", "category", "html", "js", "css"})
+        p = _table(p, where, "panels", {"id", "category", "html", "js", "css", "place"})
         if not ID.fullmatch(str(p.get("id"))) or not isinstance(p.get("category"), str) or "js" not in p:
             raise ManifestError(f"{where}: panels: needs a valid id, a category and js")
+        if p.get("place", "grid") not in ("grid", "page"):
+            raise ManifestError(f"{where}: panels.{p['id']}.place must be grid or page")
         panels.append({"id": p["id"], "category": p["category"],
                        **{k: str(_rel(addon_dir, where, f"panels.{p['id']}.{k}", p[k])) if k in p else None
-                          for k in ("html", "js", "css")}})
+                          for k in ("html", "js", "css")},
+                       **({"place": "page"} if p.get("place") == "page" else {})})
     out["panels"] = panels
     jobs = _table(m.get("jobs", {}), where, "jobs", {"file"})
     out["jobs_file"] = str(_rel(addon_dir, where, "jobs.file", jobs["file"])) if "file" in jobs else None
@@ -219,6 +222,18 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
     out["setup_steps"] = str(_rel(addon_dir, where, "setup.steps", setup["steps"])) if "steps" in setup else None
     inst = _table(m.get("install", {}), where, "install", {"script"})
     out["install_script"] = str(_rel(addon_dir, where, "install.script", inst["script"])) if "script" in inst else None
+    sync = _table(m.get("sync", {}), where, "sync", {"script"})
+    out["sync_script"] = str(_rel(addon_dir, where, "sync.script", sync["script"])) if "script" in sync else None
+    out["doctor"] = []
+    for d in m.get("doctor", []):
+        d = _table(d, where, "doctor", {"name", "url", "note", "when_file", "when_words"})
+        if not all(isinstance(d.get(k), str) and d[k] for k in ("name", "url")):
+            raise ManifestError(f"{where}: doctor: needs a name and an http url")
+        words = _strs(d.get("when_words", []), where, "doctor.when_words")
+        if bool(words) != bool(d.get("when_file")) or (d.get("when_file") and "/" in d["when_file"]):
+            raise ManifestError(f"{where}: doctor: when_file (a name under ~/.config/hai) and when_words go together")
+        out["doctor"].append({"name": d["name"], "url": d["url"], "note": d.get("note", ""),
+                              "when_file": d.get("when_file", ""), "when_words": words})
     out["overrides"] = []
     for o in m.get("overrides", []):
         o = _table(o, where, "overrides", {"kind", "id"})
@@ -523,7 +538,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
 def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
-           "units": [], "setup_steps": [], "install_scripts": [], "overrides": [], "provides": {}, "jobs_owner": {},
+           "units": [], "setup_steps": [], "install_scripts": [], "sync_scripts": [], "doctor": [], "overrides": [], "provides": {}, "jobs_owner": {},
            "surface": [], "missing": []}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
@@ -545,6 +560,8 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
         out["units"] += m["units"]
         out["setup_steps"] += [m["setup_steps"]] if m["setup_steps"] else []
         out["install_scripts"] += [m["install_script"]] if m["install_script"] else []
+        out["sync_scripts"] += [m["sync_script"]] if m["sync_script"] else []
+        out["doctor"] += m["doctor"]
         out["overrides"] += [{**o, "addon": aid} for o in m["overrides"]]
         if m["surface"]:
             out["surface"].append({"addon": aid, **m["surface"]})
@@ -613,8 +630,14 @@ def unit_names(contrib: dict) -> list[str]:
     return [Path(u).name for u in contrib["units"]]
 
 
+def startable(contrib: dict) -> list[str]:
+    """The units a target `Wants=` and a start can name: a template (`hai-bridge@.service`) is linked,
+    but only its instances run, and systemd refuses the bare template name."""
+    return [n for n in unit_names(contrib) if "@." not in n]
+
+
 def write_target_dropin(contrib: dict, path: Path | None = None) -> bool:
-    names = unit_names(contrib)
+    names = startable(contrib)
     return _write_or_remove(path or dropin_path(), f"[Unit]\nWants={' '.join(names)}\n" if names else None)
 
 
@@ -679,7 +702,7 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> None:
     subprocess.run([systemctl, "--user", "daemon-reload"], check=True)
     # A running box starts what it just linked; during install.sh the target is not up yet and
     # starts them itself later, and starting hai.target here would also restart core units stopped on purpose.
-    names = unit_names(contrib)
+    names = startable(contrib)
     if names and subprocess.run([systemctl, "--user", "is-active", "--quiet", "hai.target"]).returncode == 0:
         subprocess.run([systemctl, "--user", "start", "--no-block", *names], check=True)
 
@@ -708,6 +731,8 @@ def main(argv: list[str]) -> int:
             print(json.dumps({"cloned": [a for a in enabled(cat, state) if a in cat and clone(a, cat, root)]}))
         elif argv == ["install-scripts"]:
             print("\n".join(contributions(cat, root, state)["install_scripts"]))
+        elif argv == ["sync-scripts"]:
+            print("\n".join(contributions(cat, root, state)["sync_scripts"]))
         elif argv == ["sync"]:
             # git_sync after each pull: a pull can change the core PYTHONPATH, a pin or the catalogue's
             # defaults, and the gateway must not restart onto an addons.env that no longer matches.
@@ -735,7 +760,7 @@ def main(argv: list[str]) -> int:
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | clone | apply | sync | inputs | install-scripts]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))

@@ -839,137 +839,6 @@ def test_a_change_the_unit_already_started_on_restarts_nothing(composition, no_r
     assert git_sync.restart_stale(composition) == []
 
 
-# ---- Messages: a bridge's pin or config shape, and Cinny's pin ------------
-
-@pytest.fixture
-def messages_box(composition, tmp_path, monkeypatch, no_real_units):
-    """The composition plus a hai-texting sidecar and one enabled bridge, `signal`."""
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    arch = {"x86_64": "amd64", "aarch64": "arm64"}[os.uname().machine]
-    repo = composition / "hai-texting"
-    (repo / "src/hai_texting").mkdir(parents=True)
-    run(repo, "init", "--quiet", "--initial-branch=main")
-    run(repo, "config", "user.email", "t@example.invalid")
-    run(repo, "config", "user.name", "Test")
-    (repo / "src/hai_texting/bridges.toml").write_text(f'[signal]\n[signal.sha256]\n{arch} = "pinned1"\n')
-    (repo / "src/hai_texting/bridge_run.py").write_text("one\n")
-    run(repo, "add", "src")
-    run(repo, "commit", "--quiet", "-m", "one")
-    backdate(repo)
-    d = tmp_path / "home/.local/share/hai-texting/bridges/signal"
-    d.mkdir(parents=True)
-    (d / ".registered.sha256").write_text("x\n")
-    (d / ".binary.sha256").write_text("pinned1\n")
-    monkeypatch.setattr(git_sync, "unit_started",
-                        lambda unit: STARTED if unit == "hai-bridge@signal" else None)
-    calls: list[tuple] = []
-    monkeypatch.setattr(git_sync, "texting", lambda root, *a: calls.append(a)
-                        or subprocess.CompletedProcess(a, 0, "", ""))
-    return composition, d, calls
-
-
-def test_a_bridge_on_its_pinned_binary_is_left_alone(messages_box, no_real_units):
-    root, _, calls = messages_box
-    assert git_sync.restart_stale(root) == [] and calls == []
-
-
-def test_a_moved_pin_re_enables_and_restarts_that_bridge(messages_box, no_real_units):
-    root, d, calls = messages_box
-    (d / ".binary.sha256").write_text("older\n")
-
-    reports = git_sync.restart_stale(root)
-
-    assert calls == [("bridges", "enable", "signal")]
-    assert "hai-bridge@signal.service" in restarted(no_real_units)
-    assert any("hai-bridge@signal: re-enabled" in r for r in reports)
-
-
-def test_a_changed_bridge_run_re_enables_it(messages_box, no_real_units):
-    root, _, calls = messages_box
-    change(root / "hai-texting", "src/hai_texting/bridge_run.py")
-
-    git_sync.restart_stale(root)
-
-    assert calls == [("bridges", "enable", "signal")]
-
-
-def test_a_failed_re_enable_is_reported_and_does_not_restart(messages_box, no_real_units, monkeypatch):
-    root, d, _ = messages_box
-    (d / ".binary.sha256").write_text("older\n")
-    monkeypatch.setattr(git_sync, "texting", lambda root, *a: subprocess.CompletedProcess(a, 1, "", "boom"))
-
-    reports = git_sync.restart_stale(root)
-
-    assert restarted(no_real_units) == [] and any("re-enable failed (boom)" in r for r in reports)
-
-
-def test_a_disabled_bridge_is_not_re_enabled(messages_box, no_real_units):
-    root, d, calls = messages_box
-    (d / ".registered.sha256").unlink()
-    (d / ".binary.sha256").write_text("older\n")
-    assert git_sync.restart_stale(root) == [] and calls == []
-
-
-def test_a_running_cinny_asks_for_its_install_and_reports_a_new_one(messages_box, monkeypatch):
-    root, _, calls = messages_box
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-cinny" else None)
-    monkeypatch.setattr(git_sync, "texting", lambda root, *a: calls.append(a)
-                        or subprocess.CompletedProcess(a, 0, "installed cinny 9 at x", ""))
-
-    reports = git_sync.restart_stale(root)
-
-    assert calls == [("install-cinny",)] and reports == ["hai-cinny: installed cinny 9 at x"]
-
-
-def test_a_running_cinny_gets_the_other_cinny_enabled_once(messages_box, no_real_units, monkeypatch, tmp_path):
-    root, _, calls = messages_box
-    unit = root / "machine/boot/units/hai-cinny-other.service"
-    unit.parent.mkdir(parents=True, exist_ok=True)
-    unit.write_text("[Unit]\n")
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-cinny" else None)
-
-    reports = git_sync.restart_stale(root)
-
-    assert ("enable", "--now", "hai-cinny-other.service") in no_real_units
-    assert (tmp_path / "xdg/systemd/user/hai-cinny-other.service").resolve() == unit
-    assert reports == ["hai-cinny-other: enabled — the owner's other Matrix account"]
-
-
-def test_a_running_bridge_gets_the_wake_restart_enabled_once(messages_box, no_real_units, monkeypatch, tmp_path):
-    root, _, _ = messages_box
-    unit = root / "machine/boot/units/hai-bridges-resume.service"
-    unit.parent.mkdir(parents=True, exist_ok=True)
-    unit.write_text("[Unit]\n")
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-
-    reports = git_sync.restart_stale(root)
-
-    assert ("enable", "--now", "hai-bridges-resume.service") in no_real_units
-    assert (tmp_path / "xdg/systemd/user/hai-bridges-resume.service").resolve() == unit
-    assert "hai-bridges-resume: enabled — the bridges reconnect after the box wakes" in reports
-    no_real_units.clear()
-    git_sync.restart_stale(root)
-    assert not any("hai-bridges-resume" in " ".join(c) for c in no_real_units), "once linked, not asked again"
-
-
-def test_no_running_bridge_means_no_wake_restart(messages_box, no_real_units, monkeypatch, tmp_path):
-    root, _, _ = messages_box
-    unit = root / "machine/boot/units/hai-bridges-resume.service"
-    unit.parent.mkdir(parents=True, exist_ok=True)
-    unit.write_text("[Unit]\n")
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
-    git_sync.restart_stale(root)
-    assert not any("hai-bridges-resume" in " ".join(c) for c in no_real_units)
-
-
-def test_no_cinny_means_no_other_cinny(messages_box, no_real_units):
-    root, _, _ = messages_box
-    git_sync.restart_stale(root)
-    assert not any("hai-cinny-other" in " ".join(c) for c in no_real_units)
-
-
 def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
         composition, no_real_units, monkeypatch, tmp_path):
     """D.93: the other box has to join the ActivityWatch sync with no one at its
@@ -1022,135 +891,6 @@ def test_a_box_not_running_the_composition_gets_no_aw_sync(composition, no_real_
     git_sync.restart_stale(composition)
     assert no_real_units == []
     assert (composition / ".stignore").read_text() == "old\n"
-
-
-def _tuwunel_box(messages_box, monkeypatch, rewrite):
-    root, _, calls = messages_box
-    toml = Path.home() / ".config/hai/tuwunel/tuwunel.toml"
-    toml.parent.mkdir(parents=True)
-    toml.write_text("old\n")
-    change(root / "hai-texting", "src/hai_texting/matrix.py")
-    monkeypatch.setattr(git_sync, "unit_started",
-                        lambda unit: STARTED if unit == "hai-tuwunel" else None)
-
-    def fake(root, *a):
-        calls.append(a)
-        if rewrite:
-            toml.write_text("new\n")
-        return subprocess.CompletedProcess(a, 0, "", "")
-    monkeypatch.setattr(git_sync, "texting", fake)
-    return root, calls
-
-
-def test_a_changed_matrix_py_re_renders_and_restarts_tuwunel(messages_box, no_real_units, monkeypatch):
-    root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=True)
-
-    reports = git_sync.restart_stale(root)
-
-    assert calls == [("init",), ("backup-keys",)]
-    assert "hai-tuwunel.service" in restarted(no_real_units)
-    assert any("hai-tuwunel: config rewritten" in r for r in reports)
-
-
-def test_an_identical_config_does_not_restart_tuwunel(messages_box, no_real_units, monkeypatch):
-    root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=False)
-
-    assert git_sync.restart_stale(root) == [] and calls == [("init",), ("backup-keys",)]
-    assert restarted(no_real_units) == []
-
-
-def test_a_stopped_tuwunel_is_left_alone(messages_box, no_real_units, monkeypatch):
-    root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=True)
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
-
-    assert git_sync.restart_stale(root) == [] and calls == []
-
-
-def test_dry_run_runs_nothing_for_tuwunel(messages_box, no_real_units, monkeypatch):
-    root, calls = _tuwunel_box(messages_box, monkeypatch, rewrite=True)
-
-    reports = git_sync.restart_stale(root, dry_run=True)
-
-    assert calls == [] and restarted(no_real_units) == []
-    assert any("hai-tuwunel: would" in r for r in reports)
-
-
-def _backup_box(messages_box, monkeypatch, returncode, out, err=""):
-    root, _, calls = messages_box
-    monkeypatch.setattr(git_sync, "unit_started",
-                        lambda unit: STARTED if unit == "hai-tuwunel" else None)
-    monkeypatch.setattr(git_sync, "texting", lambda root, *a: calls.append(a)
-                        or subprocess.CompletedProcess(a, returncode, out, err))
-    return root, calls
-
-
-def test_a_running_tuwunel_backs_up_keys_every_tick_and_reports_only_new_ones(
-        messages_box, monkeypatch):
-    root, calls = _backup_box(messages_box, monkeypatch, 0, "uploaded 7\nwhatsapp: 7\n")
-    assert git_sync.restart_stale(root) == ["hai-tuwunel: uploaded 7 room keys to the server backup"]
-    assert calls == [("backup-keys",)]
-
-    monkeypatch.setattr(git_sync, "texting", lambda root, *a: subprocess.CompletedProcess(a, 0, "uploaded 0\n", ""))
-    assert git_sync.restart_stale(root) == []
-
-
-def test_a_failed_key_backup_is_reported(messages_box, monkeypatch):
-    root, _ = _backup_box(messages_box, monkeypatch, 1, "", "boom")
-    assert git_sync.restart_stale(root) == ["hai-tuwunel: key backup failed (boom)"]
-
-
-def test_a_dry_run_or_stopped_tuwunel_backs_up_nothing(messages_box, monkeypatch):
-    root, calls = _backup_box(messages_box, monkeypatch, 0, "uploaded 7\n")
-    git_sync.restart_stale(root, dry_run=True)
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
-    git_sync.restart_stale(root)
-    assert calls == []
-
-
-def test_hai_texting_venv_is_synced_once_per_lock_change(messages_box, monkeypatch):
-    root, _, _ = messages_box
-    repo = root / "hai-texting"
-    (repo / ".venv").mkdir()
-    (repo / "uv.lock").write_text("one\n")
-    synced = []
-    monkeypatch.setattr(git_sync, "_uv_sync", lambda repo, extras: synced.append(repo) or True)
-
-    git_sync.restart_stale(root)
-    git_sync.restart_stale(root)
-    assert synced == [repo]
-
-    (repo / "uv.lock").write_text("two\n")
-    git_sync.restart_stale(root, dry_run=True)
-    assert synced == [repo]
-    git_sync.restart_stale(root)
-    assert synced == [repo, repo]
-
-
-def test_a_failed_hai_texting_sync_is_reported_and_retried(messages_box, monkeypatch):
-    root, _, _ = messages_box
-    repo = root / "hai-texting"
-    (repo / ".venv").mkdir()
-    (repo / "uv.lock").write_text("one\n")
-    monkeypatch.setattr(git_sync, "_uv_sync", lambda repo, extras: False)
-
-    assert "hai-texting: dependencies not synced (uv sync failed)" in git_sync.restart_stale(root)
-    assert not (repo / git_sync.TEXTING_STAMP).exists()
-
-
-def test_texting_without_its_venv_is_a_failed_result_not_an_exception(tmp_path):
-    done = git_sync.texting(tmp_path, "init")
-    assert done.returncode != 0
-    assert "hai-texting/.venv/bin/python" in done.stderr
-
-
-def test_texting_that_times_out_is_a_failed_result(tmp_path, monkeypatch):
-    def hang(*a, **k):
-        raise subprocess.TimeoutExpired(a[0], 300)
-
-    monkeypatch.setattr(git_sync.subprocess, "run", hang)
-    done = git_sync.texting(tmp_path, "backup-keys")
-    assert done.returncode != 0
-    assert "timed out after 300" in done.stderr
 
 
 def test_a_merge_refused_over_a_peers_edit_is_transient_not_a_conflict(pair, monkeypatch):
@@ -1738,7 +1478,7 @@ def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(compositi
     script.parent.mkdir(parents=True, exist_ok=True)
     log = composition / "sync.log"
     script.write_text("import json, pathlib, sys\n"
-                      f"sys.argv[1:] == ['inputs'] or pathlib.Path({str(log)!r}).write_text(' '.join(sys.argv[1:]))\n"
+                      f"sys.argv[1:] in (['inputs'], ['sync-scripts']) or pathlib.Path({str(log)!r}).write_text(' '.join(sys.argv[1:]))\n"
                       "print(json.dumps({'cloned': ['research'], 'applied': True, 'errors': ['money: git clone failed: x']}))\n")
     assert git_sync.addons_stale(composition) == [] and not log.exists()
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: 0)
@@ -1797,3 +1537,45 @@ def test_addon_news_is_one_notice_each_and_never_a_condition(composition, no_rea
     monkeypatch.setattr(git_sync, "repos", lambda root: [])
     git_sync.main(["--root", str(composition), "--restart-only"])
     assert sent == [("HAI OS addons", "Gone is now an addon.")] and notices == []
+
+
+# ---- addons' own sync scripts: git_sync only runs what `addons.py sync-scripts` names ----
+
+@pytest.fixture
+def sync_scripts(composition, no_real_units, monkeypatch, tmp_path):
+    """A composition whose addons.py names two stand-in `[sync]` scripts: one that reports and one that fails."""
+    ok = tmp_path / "ok.py"
+    ok.write_text("import sys\nprint('stand-in: ran with', ' '.join(sys.argv[1:]))\nprint()\n")
+    bad = tmp_path / "bad.py"
+    bad.write_text("import sys\nsys.stderr.write('boom\\n')\nsys.exit(3)\n")
+    addons = composition / "machine/addons/addons.py"
+    addons.parent.mkdir(parents=True, exist_ok=True)
+    addons.write_text(f"import sys\nassert sys.argv[1:] == ['sync-scripts']\nprint({str(ok)!r})\nprint({str(bad)!r})\n")
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
+    return composition, ok, bad
+
+
+def test_an_addons_sync_script_runs_with_the_root_and_its_lines_are_reported(sync_scripts):
+    root, ok, bad = sync_scripts
+    reports = git_sync.addon_sync(root)
+    assert reports[0] == f"stand-in: ran with --root {root}"
+    assert f"addon sync bad.py: exit 3 (boom)" in reports
+    assert len(reports) == 2
+
+
+def test_a_dry_run_passes_dry_run_to_the_script(sync_scripts):
+    root, _, _ = sync_scripts
+    assert git_sync.addon_sync(root, dry_run=True)[0] == f"stand-in: ran with --root {root} --dry-run"
+
+
+def test_addon_sync_waits_for_the_target_and_for_the_seam(sync_scripts, monkeypatch, tmp_path):
+    root, _, _ = sync_scripts
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
+    assert git_sync.addon_sync(root) == []
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED)
+    assert git_sync.addon_sync(tmp_path / "nowhere") == []
+
+
+def test_restart_stale_runs_the_addon_sync_scripts(sync_scripts):
+    root, _, _ = sync_scripts
+    assert f"stand-in: ran with --root {root}" in git_sync.restart_stale(root)

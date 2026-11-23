@@ -18,12 +18,14 @@ Unknown keys, at the top level or inside a table, are errors, and the message na
 | `tier` | yes | `supported` or `community`. |
 | `provides` | no | List of capability names (same pattern as ids), such as `matrix-client`. Two enabled addons may never provide the same capability. |
 | `requires` | no | Table with `addons` (addon ids that must be enabled first) and `apps` (companion ids that must be ticked). |
-| `[[panels]]` | no | `id`, `category`, `js` (required), `html` and `css` (optional), all relative paths. |
+| `[[panels]]` | no | `id`, `category`, `js` (required), `html` and `css` (optional), all relative paths; `place` (optional): `grid` (default, a panel in the grid) or `page` (no grid panel: the html goes into the page body and the script wires it, as the Messages dialog does). |
 | `[jobs]` | no | `file`: a jobs file in the schema of `background/jobs.toml`. |
 | `[engine]` | no | `plugins` (dotted module names), `pythonpath` (relative directories), `tools` (strings). |
 | `[units]` | no | `files`: relative paths ending `.service`, `.socket` or `.timer`. |
 | `[setup]` | no | `steps`: a relative path to the setup-card step provider. |
 | `[install]` | no | `script`: a relative path to a shell script `install.sh` runs after the dependency step, with `UV` and `PYTHON_PIN` in its environment, from the install's own shell. It must be idempotent: the hook syncs the addon's dependencies, checks the system packages it needs, or runs its package manager. |
+| `[sync]` | no | `script`: a relative path to a Python script `git_sync` runs after every pull when the addon is enabled, as `python script --root <hai-os root> [--dry-run]`. It keeps the addon's own running pieces in line with what the pull brought (a re-rendered config, a pinned binary, a unit's first enablement) and prints one report line per change, nothing when there is none; exit 0 even for a failure it reports. It may import `git_sync` from `<root>/machine/sync` for its helpers. |
+| `[[doctor]]` | no | `name`, `url` (an http health probe) and `note`: a row in `hai-doctor` while the addon is enabled. `when_file` (a bare name under `~/.config/hai/`) with `when_words` makes the row appear only while that file reads one of the words, so a choice the owner made decides whether the thing is expected at all; without them the row is always there. |
 | `[surface]` | no | `handlers` (required, non-empty list of dotted module names) and `pythonpath` (relative directories that must exist, default `["."]`, the addon directory itself): modules whose `@handles(...)` message handlers hai-surface registers. |
 | `[[overrides]]` | no | `kind` (`panel` or `job`) and `id`: replaces a core item while the addon is enabled. One addon per overridden id. |
 
@@ -46,7 +48,7 @@ Exit 2 with `{"error": ...}` means a refusal; exit 1 means corrupt state or an i
 
 Enable and switch first clone the target when its directory under the repos root does not exist (`git clone --origin forgejo`, then a checkout of the catalogue's `commit` when it names one), so the manifest checks run on the fresh clone. A failed clone, a failed pin or a manifest that fails its checks removes what the call created and leaves the state file as it was. An existing directory is never touched: each box keeps its own pin. Enable then refuses an unknown id, a missing or invalid manifest, a required addon that is not enabled (nothing is enabled for you), a required app that is not ticked, an override already claimed by another enabled addon, a panel id used by another enabled addon, and a capability another enabled addon already provides. Disable refuses while another enabled addon requires the addon. Switch disables FROM and enables TO in one state write, and only when TO passes every enable check with FROM removed; otherwise nothing changes.
 
-`contributions` lists the enabled addons sorted by id, with their panels (absolute asset paths), jobs files, engine plugins, pythonpath and tools, units, setup steps, install hooks (`install_scripts`), overrides, and `provides` mapping each capability to its addon.
+`contributions` lists the enabled addons sorted by id, with their panels (absolute asset paths), jobs files, engine plugins, pythonpath and tools, units, setup steps, install hooks (`install_scripts`), sync scripts (`sync_scripts`), doctor rows (`doctor`), overrides, and `provides` mapping each capability to its addon.
 
 ## State
 

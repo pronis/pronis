@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.util
 import json
 import os
 import re
@@ -78,7 +79,7 @@ class Part:
     calls this part."""
 
     name: str
-    kind: str  # http | token | path | command | import | queue | messages
+    kind: str  # http | token | path | command | import | queue
     target: str
     wired: bool = True
     unit: str | None = None
@@ -161,9 +162,6 @@ PARTS: tuple[Part, ...] = (
          note="hai-scheduler.service is a oneshot the .timer fires, not a daemon"),
     Part("memory", "path", str(REPO_ROOT / "memory"), wired=False,
          note="in-process library consumed by background/dream_tick.py, no daemon"),
-    # Expected only when the owner's *Messages* choice is "own" (D.76); the probe reads it.
-    Part("messages :18707", "messages", "~/.config/hai/messages",
-         note="this box's own Matrix server; off is not a fault"),
     Part("local tokens", "token", "~/.config/hai/token"),
     Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
          note="version only — RULES.md forbids touching the store, and no part of the "
@@ -422,23 +420,6 @@ def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Re
         return Result(IMPAIRED, f"{module} imported, check failed — {type(exc).__name__}: {exc}")
 
 
-MESSAGES_URL = "http://127.0.0.1:18707/_matrix/client/versions"
-
-
-def probe_messages(target: str, *, urlopen: Callable | None = None) -> Result:
-    """The *Messages* choice (D.76) decides what is expected: only "own" runs a
-    server, so off and friend are never a fault. ``target`` is the choice file."""
-    path = Path(os.environ.get("HAI_MESSAGES_FILE") or target).expanduser()
-    try:
-        choice = path.read_text(encoding="utf-8").strip()
-    except OSError:
-        choice = "off"
-    if choice != "own":
-        return Result(UP, "messages are off — no server expected" if choice != "friend"
-                      else "messages use an account on a friend's server — no server here")
-    return probe_http(MESSAGES_URL, urlopen=urlopen)
-
-
 def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
     switch = Path(part.off_switch).expanduser() if part.off_switch else None
     if switch is not None and switch.exists():
@@ -454,8 +435,6 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
         result = probe_token(part.target)
     elif part.kind == "queue":
         result = probe_queue(part.target)
-    elif part.kind == "messages":
-        result = probe_messages(part.target, urlopen=urlopen)
     elif part.kind == "command":
         result = probe_command(part.target, args=part.args, timeout=part.timeout,
                                missing_exit=part.missing_exit)
@@ -486,10 +465,38 @@ def resolve(parts: tuple[Part, ...] = PARTS, table: dict[str, tuple[str, str]] |
     return resolved
 
 
+def addon_parts(root: Path = REPO_ROOT) -> list[Part]:
+    """The rows the enabled addons add (`[[doctor]]` in hai-addon.toml). A row with a `when_file` is expected
+    only while that file under ~/.config/hai reads one of its words: the owner's choice decides whether the
+    thing runs, so a box that chose otherwise has no row, never a red one. A seam that cannot be read adds
+    none; the addons step of the setup card says why."""
+    spec = importlib.util.spec_from_file_location("hai_addons", root / "machine/addons/addons.py")
+    if not spec or not (root / "machine/addons/addons.py").is_file():
+        return []
+    addons = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(addons)
+    try:
+        rows = addons.contributions(addons.load_catalogue(), addons.repos_root(), addons.state_path())["doctor"]
+    except (addons.ManifestError, addons.StateError):
+        return []
+    config = Path.home() / ".config/hai"
+    parts = []
+    for row in rows:
+        if row["when_file"]:
+            try:
+                word = (config / row["when_file"]).read_text(encoding="utf-8").strip()
+            except OSError:
+                word = ""
+            if word not in row["when_words"]:
+                continue
+        parts.append(Part(row["name"], "http", row["url"], note=row["note"]))
+    return parts
+
+
 def collect(
     parts: list[Part] | None = None, *, token: str | None = None, urlopen: Callable | None = None
 ) -> list[dict]:
-    return [check(part, token=token, urlopen=urlopen) for part in (parts or resolve())]
+    return [check(part, token=token, urlopen=urlopen) for part in (parts or [*resolve(), *addon_parts()])]
 
 
 #: Glyph and ANSI colour per status; a row that cannot fail the run (off, or unwired and not up) is dimmed.

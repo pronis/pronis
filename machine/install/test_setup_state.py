@@ -73,7 +73,7 @@ def test_an_empty_box_is_not_done(box):
     by_id = {s["id"]: s for s in state["steps"]}
     assert [s for s in by_id if not by_id[s]["ok"]] == [
         "repositories", "dependencies", "tokens", "units", "engine", "model", "memoryfield",
-        "messages", "companions", "addons",
+        "companions", "addons",
     ]
     assert by_id["tokens"]["missing"] == list(setup_state.PRINCIPALS)
     assert by_id["engine"]["missing"] == ["the file itself"]
@@ -128,75 +128,40 @@ def test_the_principals_and_repos_are_install_sh_s_own():
     assert named == list(setup_state.REPOS)
 
 
-def test_messages_is_asked_until_answered_and_never_blocks(box):
+def test_an_enabled_addons_setup_steps_join_the_card_and_a_broken_one_leaves_a_short_row(box, tmp_path, monkeypatch):
+    good = tmp_path / "good/setup_steps.py"
+    good.parent.mkdir()
+    good.write_text("def steps(root):\n    return [{'id': 'stand-in', 'ok': True, 'blocking': False, 'root': str(root)}]\n")
+    bad = tmp_path / "bad/setup_steps.py"
+    bad.parent.mkdir()
+    bad.write_text("def steps(root):\n    raise RuntimeError('boom')\n")
+
+    class Addons:
+        ManifestError = StateError = ValueError
+
+        @staticmethod
+        def load_catalogue():
+            return {}
+
+        @staticmethod
+        def state_path():
+            return tmp_path / "state"
+
+        @staticmethod
+        def contributions(*_):
+            return {"setup_steps": [str(good), str(bad)]}
+
+    monkeypatch.setattr(setup_state, "_addons_module", lambda: Addons)
+    rows = setup_state._addon_steps(box)
+    assert rows[0] == {"id": "stand-in", "ok": True, "blocking": False, "root": str(box)}
+    assert rows[1]["id"] == "addon-bad" and rows[1]["ok"] is False and rows[1]["blocking"] is False
+    assert "boom" in rows[1]["detail"]
+
+
+def test_without_a_messages_addon_the_card_has_no_messages_step(box):
     install_everything(box)
-    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
-    assert step["ok"] is False and step["blocking"] is False and step["chosen"] is None
-    assert [o["id"] for o in step["options"]] == list(setup_state.messages_choice.CHOICES)
+    assert "messages" not in [s["id"] for s in setup_state.read(str(box))["steps"]]
     assert setup_state.read(str(box))["done"] is True
-
-    setup_state.messages_choice.choose("off")
-    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
-    assert step["ok"] is True and step["chosen"] == "off"
-
-
-def test_own_without_its_server_stays_short_with_the_command(box):
-    setup_state.messages_choice.choose("own")
-    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
-    assert step["missing"] == ["the server"]
-    assert step["fix"] == f"{box / 'machine/install/install.sh'} --messages own"
-    config = Path.home() / ".config/hai/tuwunel/tuwunel.toml"
-    config.parent.mkdir(parents=True)
-    config.write_text("")
-    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
-    assert step["ok"] is False and step["missing"] == ["an answer"] and step["other"] is None
-    setup_state.messages_choice.choose_other("yes")
-    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
-    assert step["ok"] is True and step["other"] is True
-    setup_state.messages_choice.choose_other("no")
-    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
-    assert step["ok"] is True and step["other"] is False
-    with pytest.raises(ValueError, match="yes or no"):
-        setup_state.messages_choice.choose_other("maybe")
-
-
-def test_the_choice_script_refuses_an_unknown_answer_and_writes_the_file(box):
-    script = Path(__file__).resolve().parent / "messages_choice.py"
-    env = {**setup_state.os.environ}
-    bad = subprocess.run([sys.executable, str(script), "choose", "everyone"],
-                         capture_output=True, text=True, env=env, check=False)
-    assert bad.returncode == 2 and not setup_state.messages_choice.path().exists()
-    ok = subprocess.run([sys.executable, str(script), "choose", "friend"],
-                        capture_output=True, text=True, env=env, check=False)
-    assert ok.returncode == 0 and '"friend"' in ok.stdout
-    assert setup_state.messages_choice.path().read_text() == "friend\n"
-
-
-def test_the_bridge_setting_is_validated_against_the_catalogue_and_shown_on_the_card(box):
-    assert setup_state.messages_choice.choose_bridges("signal, telegram,signal") == ["signal", "telegram"]
-    step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "messages")
-    assert step["bridges"] == ["signal", "telegram"]
-    for bad, why in (("myspace", "unknown network"),):
-        with pytest.raises(ValueError, match=why):
-            setup_state.messages_choice.choose_bridges(bad)
-    unavailable = [k for k, ok in setup_state.messages_choice.catalogue().items() if not ok]
-    assert unavailable, "the catalogue should still carry a network with no release"
-    with pytest.raises(ValueError, match="cannot be enabled"):
-        setup_state.messages_choice.choose_bridges(unavailable[0])
-    assert setup_state.messages_choice.bridges_read() == ["signal", "telegram"]
-    setup_state.messages_choice.choose_bridges("")
-    assert setup_state.messages_choice.bridges_read() == []
-
-
-def test_the_other_account_answer_is_stored_by_the_script_and_a_bad_one_refused(box):
-    script = Path(__file__).resolve().parent / "messages_choice.py"
-    bad = subprocess.run([sys.executable, str(script), "choose-other", "maybe"],
-                         capture_output=True, text=True, check=False)
-    assert bad.returncode == 2 and not setup_state.messages_choice.other_path().exists()
-    ok = subprocess.run([sys.executable, str(script), "choose-other", "yes"],
-                        capture_output=True, text=True, check=False)
-    assert ok.returncode == 0 and '"other": true' in ok.stdout
-    assert setup_state.messages_choice.other_path().read_text() == "yes\n"
 
 
 def test_companions_never_block_and_name_what_is_ticked_but_missing(box):
