@@ -218,6 +218,28 @@ def test_apply_links_units_and_unlinks_the_disabled_ones(box):
     assert (box / "calls").read_text().splitlines()[-1] == "--user is-active --quiet hai.target"
 
 
+def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
+    """hai-wake was linked to machine/boot/units/, which the pull that made it an addon deleted."""
+    d = add_addon(box)
+    fake = box / "bin"
+    fake.mkdir()
+    # Like the real one: `link` refuses a name that already exists, even a dangling link.
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n'
+                                    f'[ "$2" != link ] || [ ! -L {box}/home/.config/systemd/user/hai-demo.service ]\n')
+    (fake / "systemctl").chmod(0o755)
+    units = box / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    (units / "hai-demo.service").symlink_to(box / "core/machine/boot/units/hai-demo.service")  # gone
+    live = units / "hai-other.service"
+    live.symlink_to(d / "units/hai-demo.service")
+    enable(box, "demo")
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert f"--user link {d.resolve() / 'units/hai-demo.service'}" in (box / "calls").read_text().splitlines()
+    assert live.is_symlink()  # a live link of another name is never touched
+
+
 def test_install_sh_runs_addons_clone_before_apply(box):
     add_addon(box)
     enable(box, "demo")

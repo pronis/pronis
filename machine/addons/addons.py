@@ -509,13 +509,17 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
            "units": [], "setup_steps": [], "install_scripts": [], "overrides": [], "provides": {}, "jobs_owner": {},
-           "surface": []}
+           "surface": [], "missing": []}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
             raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
         m = _manifest(catalogue, root, aid)
         if m is None:
-            raise ManifestError(f"{aid}: enabled but its hai-addon.toml is missing")
+            # Enabled before its checkout exists (a fresh box's defaults, an adoption, a clone that
+            # failed, a pull of core that came before the addon's): it contributes nothing yet, and
+            # every other addon's jobs and plugins still load. `sync` clones it and reports a failure.
+            out["missing"].append(aid)
+            continue
         out["addons"].append(aid)
         out["panels"] += [{"addon": aid, **p} for p in m["panels"]]
         out["jobs_files"] += [m["jobs_file"]] if m["jobs_file"] else []
@@ -631,6 +635,11 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> None:
     for name in stale:
         subprocess.run([systemctl, "--user", "disable", "--now", name], check=False)
     for unit in contrib["units"]:
+        # A unit that left core (hai-wake) is still linked to the file the pull deleted, and
+        # `systemctl link` refuses a name that exists; only a dangling link is cleared, never a live one.
+        old = Path.home() / ".config/systemd/user" / Path(unit).name
+        if old.is_symlink() and not old.exists():
+            old.unlink()
         subprocess.run([systemctl, "--user", "link", unit], check=True)
     subprocess.run([systemctl, "--user", "daemon-reload"], check=True)
     # A running box starts what it just linked; during install.sh the target is not up yet and

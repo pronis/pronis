@@ -710,3 +710,13 @@ def test_cli_dismiss_writes_the_addressed_file_and_refuses_unknown(world, tmp_pa
     assert r.returncode == 0 and json.loads(r.stdout)["addons"][0]["new"] is False
     assert (home / ".config/hai/addons-addressed").read_text() == "cli\n"
     assert not (home / ".config/hai/addons").exists(), "dismiss leaves the enabled set alone"
+
+
+def test_an_enabled_addon_with_no_checkout_yet_blocks_no_other(world):
+    """A fresh box's defaults, an adoption or a failed clone: on, but nothing on disk to read yet."""
+    world.add("aa", '[engine]\nplugins = ["hai_aa.plugin"]\n')
+    world.add("gone", manifest=False)
+    world.on("aa", "gone")
+    c = addons.contributions(*world.args())
+    assert c["addons"] == ["aa"] and c["missing"] == ["gone"]
+    assert c["engine"]["plugins"] == ["hai_aa.plugin"]
