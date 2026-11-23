@@ -44,7 +44,7 @@ DEFAULT_ROOT = str(Path(__file__).resolve().parents[2])
 #: shell; `test_setup_state.py` is what holds the two together.
 REPOS = (
     "EvolveJarvis", "hai-context", "hai-surface", "hai-senses",
-    "hai-voice", "hai-texting", "hai-research", "hai-hands",
+    "hai-voice", "hai-texting",
 )
 
 #: install.sh's PRINCIPALS: one token file per caller under ~/.config/hai/tokens.

@@ -57,13 +57,13 @@ PROXY = "http://127.0.0.1:18701"
 #: from `[tools.web_search]`, since the gateway unit sets no tool environment.
 SEARXNG_URL = "http://127.0.0.1:18711"
 ENABLED_TOOLS = (
-    '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",'
-    ' "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft",'
+    '["think", "calculator", "web_search", "notify", "code", "learn", "remember",'
+    ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft",'
     ' "document_write", "image_generate", "bluetooth",'
     ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type"]'
 )
 PLUGIN_MODULES = (
-    '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
+    '["hai_senses.plugin", "hai_context.memory.plugin", "background.plugin"]'
 )
 def _with_addons(core: str, extra: list[str]) -> str:
     """The core JSON list, then the addons' entries not already in it; the core string itself when none."""
@@ -129,7 +129,7 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "the engine still talks to its own default, not hai-context",
             check="host", contains="18701"),
         Key("tools", "tools", {"enabled": enabled_tools()},
-            "some of research, research_private, notify, code, learn, remember and "
+            "some of notify, code, learn, remember and "
             "knowledge_search are registered but never offered to the agent",
             check="enabled", includes=tuple(json.loads(enabled_tools()))),
         Key("web_search", "tools.web_search",

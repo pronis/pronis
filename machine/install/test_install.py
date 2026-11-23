@@ -34,8 +34,10 @@ PRINCIPALS = tuple(
 )
 REPO_NAMES = (
     "EvolveJarvis", "hai-context", "hai-surface", "hai-senses",
-    "hai-voice", "hai-texting", "hai-research", "hai-hands",
+    "hai-voice", "hai-texting",
 )
+# The catalogue's default-on addons: the checkouts a box with no ~/.config/hai/addons has.
+ADDON_NAMES = ("hai-research", "hai-hands")  # hai-money is off by default
 
 
 def stub(bin_dir: Path, name: str, body: str) -> None:
@@ -128,8 +130,26 @@ def install_on_a_tty(box: dict, keystrokes: str) -> str:
     return out
 
 
+def add_addon_checkout(box: dict, name: str) -> None:
+    """A checkout of an addon repo: the real manifest and install hook, nothing else the seams need."""
+    import tomllib
+    repo = box["repos"] / name
+    repo.mkdir(parents=True)
+    manifest = tomllib.loads((ROOT / name / "hai-addon.toml").read_text(encoding="utf-8"))
+    for rel in manifest.get("engine", {}).get("pythonpath", []):
+        (repo / rel).mkdir(parents=True)
+    hook = manifest["install"]["script"]
+    (repo / hook).parent.mkdir(parents=True, exist_ok=True)
+    for rel in ("hai-addon.toml", hook):
+        (repo / rel).write_bytes((ROOT / name / rel).read_bytes())
+    (repo / hook).chmod(0o755)
+    subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+
+
 def make_checkouts(box: dict) -> None:
     """Checkouts as Syncthing leaves them: real git repos with no origin."""
+    for name in ADDON_NAMES:
+        add_addon_checkout(box, name)
     for name in REPO_NAMES:
         repo = box["repos"] / name
         repo.mkdir(parents=True)
@@ -137,8 +157,6 @@ def make_checkouts(box: dict) -> None:
         subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
     # The shared memoryfield (D.52): cloned by the installer, never synced.
     subprocess.run(["git", "init", "--quiet", str(box["repos"] / "hai-memoryfield")], check=True)
-    # hai-money (Node, optional): cloned by the installer when the server has it.
-    subprocess.run(["git", "init", "--quiet", str(box["repos"] / "hai-money")], check=True)
 
 
 def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
@@ -302,7 +320,8 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # crash-loops, while every other command in the repo works fine — so the
     # gap only shows on a box nobody ever ran the extra on by hand.
     syncs = [c for c in calls if c.startswith("uv sync")]
-    assert len(syncs) == len(REPO_NAMES)  # no .venv-live: Voice is not ticked
+    # The core repos, then the two default-on addons' install hooks; no .venv-live: Voice is not ticked.
+    assert len(syncs) == len(REPO_NAMES) + len(ADDON_NAMES)
     assert syncs[0] == ("uv sync --locked --inexact --python 3.12 --extra server --extra dev"
                         " --extra documents --extra browser")
     assert "systemctl --user daemon-reload" in calls
@@ -860,6 +879,10 @@ def test_a_box_without_a_reachable_docker_warns_and_installs_on(box: dict):
 
 def test_hai_money_gets_npm_ci_and_nothing_else_runs(box: dict):
     make_checkouts(box)
+    add_addon_checkout(box, "hai-money")
+    # The owner turned money on: a state file keeps exactly its list.
+    (box["home"] / ".config" / "hai").mkdir(parents=True, exist_ok=True)
+    (box["home"] / ".config" / "hai" / "addons").write_text("money research hands\n", encoding="utf-8")
     (box["repos"] / "hai-money" / "package-lock.json").write_text("{}", encoding="utf-8")
     stub(Path(box["env"]["PATH"].split(":")[0]), "npm", f'echo "npm $* in $PWD" >> {box["calls"]}\nexit 0')
     result = install(box)

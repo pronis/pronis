@@ -43,8 +43,8 @@ def test_dry_run_trust_flag_prints_the_dials_own_approval_bars(tmp_path: Path) -
     assert 'autonomous = "none"' in result.stdout
 
 
-def test_missing_cairo_headers_fail_in_step_1_with_the_apt_line(tmp_path: Path) -> None:
-    """The pygobject build dependencies are checked before anything is cloned."""
+def test_missing_cairo_headers_fail_the_hands_install_hook_with_the_apt_line(tmp_path: Path) -> None:
+    """The pygobject build dependencies belong to the hands addon: its hook checks them before syncing."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     # A pkg-config that answers "not installed" for everything, which is what a
@@ -52,18 +52,29 @@ def test_missing_cairo_headers_fail_in_step_1_with_the_apt_line(tmp_path: Path) 
     stub = bin_dir / "pkg-config"
     stub.write_text("#!/bin/sh\nexit 1\n")
     stub.chmod(0o755)
-    env = dict(os.environ)
-    env["PATH"] = f"{bin_dir}:{env['PATH']}"
-    env["HOME"] = str(tmp_path / "home")
-    (tmp_path / "home").mkdir()
+    uv = bin_dir / "uv"
+    uv.write_text(f"#!/bin/sh\necho ran > {tmp_path}/uv-ran\n")
+    uv.chmod(0o755)
+    hook = INSTALL.parents[2] / "hai-hands" / "scripts" / "addon-install.sh"
     result = subprocess.run(
-        ["sh", str(INSTALL), "--dry-run"],
-        env=env, capture_output=True, text=True, timeout=60,
+        ["sh", str(hook)], env=dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}"),
+        capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 1, result.stdout
     assert "libcairo2-dev libgirepository1.0-dev" in result.stderr
-    # Step 1 — nothing was cloned or synced first.
-    assert "2/6" not in result.stdout
+    assert not (tmp_path / "uv-ran").exists(), "the sync ran before the check"
+
+
+def test_the_core_install_no_longer_checks_pygobject_headers(tmp_path: Path) -> None:
+    """A box without the hands addon needs no cairo headers, so the installer's step 1 stays silent about them."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "pkg-config"
+    stub.write_text("#!/bin/sh\nexit 1\n")
+    stub.chmod(0o755)
+    result = _dry_run(tmp_path, f"{bin_dir}:{os.environ['PATH']}")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "pygobject" not in result.stdout + result.stderr
 
 
 def _dry_run(tmp_path: Path, path: str) -> subprocess.CompletedProcess:

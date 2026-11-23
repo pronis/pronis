@@ -7,5 +7,22 @@
 #   default = false                                   # on in a fresh install?
 #
 # The addon's own hai-addon.toml (at the root of its checkout) must carry the same id.
-# No addon is listed yet; the first one lands with the prospects extraction.
 [addons]
+
+[addons.money]
+repo    = "https://github.com/Hurleveur/hai-money.git"
+commit  = "68bc8ab717019f243b906a10bd0dc88d013f42ea"
+dir     = "hai-money"
+default = false
+
+[addons.research]
+repo    = "https://github.com/Hurleveur/hai-research.git"
+commit  = "5e18bcc059624a24a3cf8f4dd242566a2b0b7dd1"
+dir     = "hai-research"
+default = true
+
+[addons.hands]
+repo    = "https://github.com/Hurleveur/hai-hands.git"
+commit  = "05497e5294cbed2d131446d98eb5fef88e380455"
+dir     = "hai-hands"
+default = true

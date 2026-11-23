@@ -2568,4 +2568,6 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Shipped (chunk 9), 2026-11-23.** The marketplace is an overlay panel in the cockpit; enabling an addon clones its checkout, then runs `apply.sh` in a terminal tab, which asks before restarting the gateway. See `docs/marketplace.md`.
 
+**Shipped (chunk 5), 2026-11-23.** money, research and hands are addons (research and hands on by default, money off); a manifest gained `[install] script`, the hook `install.sh` runs for each enabled addon, which took over the hands pygobject check, the money `npm ci` and the per-repo `uv sync`.
+
 **Who:** the owner, 2026-11-23: "a marketplace where everyone could contribute to it (sort of like plugins) … the addons would still need to fit within the blueprint".

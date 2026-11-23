@@ -15,16 +15,17 @@ sys.path[:0] = [str(ROOT / "background"), str(ROOT / "machine/install")]
 import engine_config  # noqa: E402
 import trust  # noqa: E402
 
-# Copied from HEAD before the seams existed, never recomputed.
-HEAD_PLUGIN_MODULES = '["hai_senses.plugin", "hai_context.memory.plugin", "hai_research.plugin", "background.plugin"]'
+# Copied from HEAD before the seams existed, never recomputed; chunk 5 then took the
+# research entries out of core, so these are HEAD minus what the research addon brings.
+HEAD_PLUGIN_MODULES = '["hai_senses.plugin", "hai_context.memory.plugin", "background.plugin"]'
 HEAD_ENABLED_TOOLS = (
-    '["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember", "research_private",'
-    ' "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync",'
+    '["think", "calculator", "web_search", "notify", "code", "learn", "remember",'
+    ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync",'
     ' "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth",'
     ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click",'
     ' "browser_type"]')
 HEAD_GATEWAY_PYTHONPATH = ("%h/.local/share/hai/root/hai-senses/src:%h/.local/share/hai/root/hai-context/src:"
-                           "%h/.local/share/hai/root/hai-research/src:%h/.local/share/hai/root")
+                           "%h/.local/share/hai/root")
 HEAD_TARGET_WANTS = (
     "Wants=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service"
     " hai-surface.service hai-cockpit.service hai-window.service hai-wake.service hai-senses.service"
@@ -32,7 +33,7 @@ HEAD_TARGET_WANTS = (
     " hai-senses-dbus-notify.service hai-aw-sync.service hai-scheduler.timer hai-tiiny-login.timer"
     " hai-night-light.service")
 HEAD_REPO_LIST = ("EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main\n"
-                  "hai-voice:main hai-texting:main hai-research:main hai-hands:main")
+                  "hai-voice:main hai-texting:main")
 HEAD_JOBS = {"a": {"repo": "hai-os", "entrypoint": "x.py", "trigger": "idle", "gates": ["g"]},
              "b": {"repo": "hai-os", "entrypoint": "y.py", "trigger": "event", "enabled": False}}
 

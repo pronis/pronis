@@ -46,7 +46,7 @@ PYTHON_PIN="${HAI_PYTHON:-3.12}"
 
 # "<directory>:<branch>", the engine first — the sidecars are peers.
 REPO_LIST="EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main
-hai-voice:main hai-texting:main hai-research:main hai-hands:main"
+hai-voice:main hai-texting:main"
 
 # GPU transcription (hai-whisper.socket) exists only where an NVIDIA GPU does; its CUDA
 # wheels are hai-voice's `gpu` group, which a plain sync would prune.
@@ -162,28 +162,6 @@ command -v git >/dev/null || fail "git is not installed (apt install git — nee
 command -v python3 >/dev/null || fail "python3 is not installed"
 note "git      $(git --version)"
 note "python3  $(python3 --version 2>&1)"
-# pygobject (hai-hands) publishes no wheel, so step 3's `uv sync` builds it —
-# and pycairo under it — from source against the system cairo and
-# gobject-introspection headers. A stock Ubuntu/Mint desktop has neither, and
-# the failure otherwise lands deep in step 3 as
-# `meson.build:31:12: ERROR: Dependency "cairo" not found (tried pkg-config)`
-# (reported 2026-09-18 on Linux Mint 22). Checked here so it costs a second,
-# not seven syncs.
-MISSING=""
-if command -v pkg-config >/dev/null 2>&1; then
-  for mod in cairo gobject-introspection-1.0; do
-    pkg-config --exists "$mod" 2>/dev/null || MISSING="$MISSING $mod"
-  done
-else
-  MISSING=" pkg-config"
-fi
-if [ -n "$MISSING" ]; then
-  fail "missing build dependencies for pygobject (hai-hands):$MISSING
-   These are system packages, so this is the one step that needs an admin:
-     sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
-   (or your distribution's equivalent). Then re-run this script."
-fi
-note "headers  cairo, gobject-introspection-1.0 — pygobject builds from source"
 # hai-surface's window checks open the avatar window on a virtual X display
 # under a window manager; without these they print SKIP and the gate passes
 # the window ungraded. The box runs without them, so this warns, never fails.
@@ -344,22 +322,6 @@ fi
 if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
   run "GIT_TERMINAL_PROMPT=0 git clone --quiet --origin forgejo $GIT_BASE/hai-memoryfield.git $REPOS/hai-memoryfield 2>/dev/null || echo '   no hai-memoryfield at $GIT_BASE — learned pages stay on this box'"
 fi
-# hai-money (bank statements into Actual Budget): a Node sidecar, so not in REPO_LIST,
-# whose step 3 is `uv sync`. Optional: a base without it is a note, never a failure,
-# and nothing runs by itself — the owner starts it with hai-money/bin/run (Docker needed).
-if [ ! -d "$REPOS/hai-money/.git" ]; then
-  run "GIT_TERMINAL_PROMPT=0 git clone --quiet --origin forgejo --branch main $GIT_BASE/hai-money.git $REPOS/hai-money 2>/dev/null || echo '   no hai-money at $GIT_BASE — the statements tool is not installed here'"
-fi
-if [ -f "$REPOS/hai-money/package-lock.json" ]; then
-  if command -v npm >/dev/null 2>&1; then
-    run "cd $REPOS/hai-money && npm ci --no-audit --no-fund"
-  else
-    note "WARNING: npm is missing; hai-money cannot install its dependencies"
-    note "  sudo pacman -S nodejs npm"
-    note "  sudo apt install nodejs npm"
-  fi
-  command -v docker >/dev/null 2>&1 || note "WARNING: docker is missing; hai-money's Actual Budget server and classifier need it (see the docker note in step 5)"
-fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
 if [ -f "$REPOS/hai-memoryfield/vault.py" ] || [ "$DRY" = 1 ]; then
@@ -433,6 +395,19 @@ for entry in $REPO_LIST; do
       note "  pacman boxes: install the libraries this names: $dir/.venv/bin/python -c 'from playwright.sync_api import sync_playwright as p; p().start().chromium.launch()'"
     fi
   fi
+done
+
+# The enabled addons' install hooks (their manifests' [install] script), after the clones above:
+# an addon's own dependency step, such as hai-research's uv sync or hai-money's npm ci. UV and
+# PYTHON_PIN are the core's, so an addon syncs with the same uv and Python as the repos above.
+# A dry run on a fresh box has no manifest to read yet, so it lists none.
+if [ "$DRY" = 1 ]; then
+  ADDON_HOOKS="$(python3 "$ROOT/machine/addons/addons.py" install-scripts 2>/dev/null || true)"
+else
+  ADDON_HOOKS="$(python3 "$ROOT/machine/addons/addons.py" install-scripts)"
+fi
+for hook in $ADDON_HOOKS; do
+  run "UV=$UV PYTHON_PIN=$PYTHON_PIN sh $hook"
 done
 
 # hai-voice's engines (the wake word, speech in and out) in their own environment:
@@ -636,7 +611,8 @@ note "engine config: $ENGINE_CONFIG"
 # 2026-09-08 with a store of its own under XDG state, which the gateway unit
 # creates and points the plugin at — never the owner's, which their editor's
 # own anneal server is holding open.
-PLUGIN_MODULES="$(python3 "$HERE/engine_config.py" plugins)" || fail "engine_config.py plugins failed"
+# A dry run on a fresh box has no addon checkout to read yet, so the list stays empty there.
+PLUGIN_MODULES="$(python3 "$HERE/engine_config.py" plugins)" || [ "$DRY" = 1 ] || fail "engine_config.py plugins failed"
 # Registering a tool is not offering it. `ToolRegistry.register` puts a tool in
 # the process; `cli/serve.py::_resolve_allowed_tools` decides what the agent is
 # handed, and with no [tools] section it falls back to its own default
@@ -644,7 +620,7 @@ PLUGIN_MODULES="$(python3 "$HERE/engine_config.py" plugins)" || fail "engine_con
 # tools registered, the engine still answered "I cannot call the notify tool
 # because it is not available in my current toolset" (2026-09-14). This list
 # replaces that default rather than extending it, so the defaults are named again.
-ENABLED_TOOLS="$(python3 "$HERE/engine_config.py" tools)" || fail "engine_config.py tools failed"
+ENABLED_TOOLS="$(python3 "$HERE/engine_config.py" tools)" || [ "$DRY" = 1 ] || fail "engine_config.py tools failed"
 # The dial's approval bars, rendered by the one place they are allowed to
 # live (background/trust.py) — never a second copy of the table in shell.
 SECURITY_TOML="$(PYTHONPATH="$ROOT/background" python3 -c '

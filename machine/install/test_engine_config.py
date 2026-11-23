@@ -164,7 +164,9 @@ def test_the_values_are_install_sh_s_own(tmp_path):
         assert f'{name}="$(python3 "$HERE/engine_config.py" {command})"' in text, name
         ran = subprocess.run([sys.executable, str(INSTALL_SH.with_name("engine_config.py")), command],
                              capture_output=True, text=True, env={**os.environ, "HOME": str(tmp_path)})
-        assert ran.stdout.strip() == getattr(engine_config, name), (name, ran.stderr)
+        # The core list plus the enabled addons' (the catalogue defaults, here): what a fresh config gets.
+        want = engine_config.enabled_tools() if name == "ENABLED_TOOLS" else engine_config.plugin_modules()
+        assert ran.stdout.strip() == want, (name, ran.stderr)
 
 
 #: A box installed before `remember` existed, with the owner's own tool added
@@ -190,7 +192,7 @@ def test_a_tool_introduced_later_is_missing_and_merged_in(tmp_path):
     parsed = tomllib.loads(config.read_text())
     enabled = parsed["tools"]["enabled"]
     assert enabled[:2] == ["think", "my_own_tool"]
-    assert set(enabled) == {"my_own_tool", *engine_config.json.loads(engine_config.ENABLED_TOOLS)}
+    assert set(enabled) == {"my_own_tool", *engine_config.json.loads(engine_config.enabled_tools())}
     assert parsed["plugins"] == {"modules": []}
     assert "tools" not in [k.id for k in engine_config.missing(config.read_text(), Dial.PARTNER)]
 

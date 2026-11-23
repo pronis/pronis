@@ -13,6 +13,7 @@ what it says. See README.md for the manifest schema.
     machine/addons/addons.py contributions    # what the enabled addons add, deterministic JSON
     machine/addons/addons.py clone            # clone every enabled addon that has no checkout (install.sh, apply.sh)
     machine/addons/addons.py apply            # rewrite env file and target drop-in, then link/unlink units
+    machine/addons/addons.py install-scripts  # the enabled addons' install hooks, one path per line (install.sh runs them)
 
 `HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (tests).
 Stdlib only; one JSON object on stdout; exit 2 on a refusal, 1 on corrupt state or manifests.
@@ -38,7 +39,7 @@ SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connecto
 TIERS = {"supported", "community"}
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
 KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
-        "overrides"}
+        "install", "overrides"}
 
 
 class ManifestError(ValueError):
@@ -179,6 +180,8 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
         out["units"].append(str(_rel(addon_dir, where, "units.files", u)))
     setup = _table(m.get("setup", {}), where, "setup", {"steps"})
     out["setup_steps"] = str(_rel(addon_dir, where, "setup.steps", setup["steps"])) if "steps" in setup else None
+    inst = _table(m.get("install", {}), where, "install", {"script"})
+    out["install_script"] = str(_rel(addon_dir, where, "install.script", inst["script"])) if "script" in inst else None
     out["overrides"] = []
     for o in m.get("overrides", []):
         o = _table(o, where, "overrides", {"kind", "id"})
@@ -337,7 +340,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
 def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
-           "units": [], "setup_steps": [], "overrides": [], "provides": {}, "jobs_owner": {}}
+           "units": [], "setup_steps": [], "install_scripts": [], "overrides": [], "provides": {}, "jobs_owner": {}}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
             raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
@@ -353,6 +356,7 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
         out["provides"].update({c: aid for c in m["provides"]})
         out["units"] += m["units"]
         out["setup_steps"] += [m["setup_steps"]] if m["setup_steps"] else []
+        out["install_scripts"] += [m["install_script"]] if m["install_script"] else []
         out["overrides"] += [{**o, "addon": aid} for o in m["overrides"]]
     return out
 
@@ -464,13 +468,15 @@ def main(argv: list[str]) -> int:
         elif argv == ["clone"]:
             # Not contributions(): on a fresh box the enabled addons have no checkout, hence no manifest, yet.
             print(json.dumps({"cloned": [a for a in enabled(cat, state) if a in cat and clone(a, cat, root)]}))
+        elif argv == ["install-scripts"]:
+            print("\n".join(contributions(cat, root, state)["install_scripts"]))
         elif argv == ["apply"]:
             apply(contributions(cat, root, state), cat, root)
             print(json.dumps({"applied": True}))
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone | apply]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone | apply | install-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))

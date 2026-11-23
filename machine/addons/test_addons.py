@@ -79,11 +79,13 @@ tools = ["t1"]
 files = ["units/hai-full.service"]
 [setup]
 steps = "setup.py"
+[install]
+script = "bin/install.sh"
 [[overrides]]
 kind = "panel"
 id = "calendar"
 """)
-    for f in ("cockpit/p.html", "cockpit/p.js", "cockpit/p.css", "jobs.toml", "units/hai-full.service", "setup.py"):
+    for f in ("cockpit/p.html", "cockpit/p.js", "cockpit/p.css", "jobs.toml", "units/hai-full.service", "setup.py", "bin/install.sh"):
         (d / f).parent.mkdir(exist_ok=True)
         (d / f).write_text("")
     (d / "src").mkdir()
@@ -97,6 +99,7 @@ id = "calendar"
         "jobs_file": f"{top}/jobs.toml",
         "engine": {"plugins": ["hai_full.plugin"], "pythonpath": [f"{top}/src"], "tools": ["t1"]},
         "units": [f"{top}/units/hai-full.service"], "setup_steps": f"{top}/setup.py",
+        "install_script": f"{top}/bin/install.sh",
         "overrides": [{"kind": "panel", "id": "calendar"}],
     }
 
@@ -113,6 +116,9 @@ id = "calendar"
     ({}, "[units]\nfiles = [\"a.txt\"]\n", "units.files"),
     ({}, "[jobs]\nfile = \"missing.toml\"\n", "jobs.file"),
     ({}, "[jobs]\nfiles = \"x\"\n", "jobs.files"),
+    ({}, "[install]\nscript = \"missing.sh\"\n", "install.script"),
+    ({}, "[install]\nscript = \"../outside.toml\"\n", "install.script"),
+    ({}, "[install]\nrun = \"x.sh\"\n", "run"),
 ])
 def test_invalid_manifest_names_the_key(world, fields, extra, key):
     d = world.add("bad", extra=extra, **fields)
@@ -364,3 +370,40 @@ def test_description_is_validated(world, value):
     world.add("d", description=value)
     with pytest.raises(addons.ManifestError, match="description"):
         addons.load_manifest("d", world.repos / "hai-d")
+
+
+def test_install_hooks_are_contributed_in_addon_order(world, capsys):
+    for aid in ("zeta", "alpha"):
+        d = world.add(aid, default=True, extra='[install]\nscript = "hook.sh"\n')
+        (d / "hook.sh").write_text("")
+    world.add("quiet", default=True)
+    got = addons.contributions(*world.args())["install_scripts"]
+    assert got == [str(world.repos.resolve() / f"hai-{a}" / "hook.sh") for a in ("alpha", "zeta")]
+
+
+REPO_ROOT = SCRIPT.parents[2]
+
+
+@pytest.mark.parametrize("aid", ["money", "research", "hands"])
+def test_guard4_real_addon_enable_then_disable_is_byte_stable(aid, tmp_path):
+    """The shipped manifests, read from the real checkouts: turning one on then off leaves no trace."""
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    assert aid in cat, "the catalogue lists it"
+    state = tmp_path / "state" / "addons"
+    state.parent.mkdir()
+    state.write_text("")  # a box that keeps exactly its list, here none
+    args = (cat, REPO_ROOT, state)
+    before = json.dumps(addons.contributions(*args), indent=1, sort_keys=True)
+    addons.enable(aid, *args, [])
+    assert aid in addons.contributions(*args)["addons"]
+    addons.disable(aid, *args)
+    assert json.dumps(addons.contributions(*args), indent=1, sort_keys=True) == before
+
+
+def test_a_fresh_box_gets_research_and_hands_with_research_s_engine_entries(tmp_path):
+    """Owner-confirmed defaults: research and hands on, money off, from the real manifests."""
+    got = addons.contributions(addons.load_catalogue(REAL_CATALOGUE), REPO_ROOT, tmp_path / "no-state-file")
+    assert got["addons"] == ["hands", "research"]
+    assert got["engine"]["plugins"] == ["hai_research.plugin"]
+    assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
+    assert [Path(p).parent.name for p in got["engine"]["pythonpath"]] == ["hai-research"]
