@@ -1031,18 +1031,31 @@ def test_mail_is_outside_content_and_reads_through_the_surface_script(tmp_path: 
     from openjarvis.tools._stubs import ToolExecutor
 
     tool._run = _ran("2 messages found\n[a1b2c3] Ada: Lunch?")
+    tool._engine = lambda unread: {"accounts": []}
     result = ToolExecutor([tool], taint_tracking=True).execute(ToolCall(id="1", name="mail", arguments="{}"))
     assert result.success and "external" in result.metadata["taint"]
-    for params, argv in (
-        ({}, []),
-        ({"unread": True, "find": "lunch", "account": "me@"}, ["--unread", "--find", "lunch", "--account", "me@"]),
-        ({"unread": "false", "find": "  "}, []),
-        ({"open": " a1b2c3 ", "unread": True}, ["--open", "a1b2c3"]),
+    for params, argv, unread in (
+        ({}, [], (False,)),
+        ({"unread": True, "find": "lunch", "account": "me@"}, ["--unread", "--find", "lunch", "--account", "me@"], (True,)),
+        ({"unread": "false", "find": "  "}, [], (False,)),
+        # An unread message older than the newest few is opened too.
+        ({"open": " a1b2c3 ", "unread": True}, ["--open", "a1b2c3"], (False, True)),
     ):
-        fake = _ran()
-        plugin.MailTool(run=fake).execute(**params)
+        fake, asked = _ran(), []
+        plugin.MailTool(run=fake, engine=lambda u: asked.append(u) or {"accounts": [], "u": u}).execute(**params)
         cmd, kw = fake.calls[0]
-        assert cmd == [str(surface / ".venv/bin/python"), str(surface / "scripts/mail.py"), *argv], params
-        assert kw["timeout"] == plugin.MAIL_TIMEOUT_S
-    failed = plugin.MailTool(run=_ran("", 1)).execute()
+        assert cmd == [str(surface / ".venv/bin/python"), str(surface / "scripts/mail.py"), "--engine", *argv], params
+        assert kw["timeout"] == plugin.MAIL_TIMEOUT_S and tuple(asked) == unread
+        assert json.loads(kw["input"])["accounts"] == []
+    failed = plugin.MailTool(run=_ran("", 1), engine=lambda u: {"accounts": []}).execute()
     assert not failed.success and failed.content.endswith("the mail could not be read: the reader failed")
+
+
+def test_an_open_reaches_unread_mail_older_than_the_newest() -> None:
+    newest = {"accounts": [{"connector": "imap", "account": "a@x", "messages": [{"uid": "9"}, {"uid": "8"}]},
+                           {"connector": "imap", "account": "b@x", "messages": []}]}
+    unread = {"accounts": [{"connector": "imap", "account": "a@x", "messages": [{"uid": "9"}, {"uid": "2"}]},
+                           {"connector": "imap", "account": "c@x", "messages": [{"uid": "1"}]}]}
+    merged = plugin._with_unread(newest, unread)
+    assert [a["account"] for a in merged["accounts"]] == ["a@x", "b@x"], "places stay those of the list"
+    assert [m["uid"] for m in merged["accounts"][0]["messages"]] == ["9", "8", "2"]
