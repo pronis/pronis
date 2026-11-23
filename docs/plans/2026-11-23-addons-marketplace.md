@@ -67,6 +67,15 @@ id = "prospects"; category = "world"; html = "cockpit/prospects.html"; js = "coc
   - **Blueprint:** `docs/hai-os-blueprint.html` SLOTS shows, for each slot, the addons that fill it.
 - **Overrides:** an override takes effect only while the addon is enabled. Disabling the addon restores core's original. Only one addon may override a given id.
 
+### Boxes that differ (owner, 2026-11-23)
+
+People run different versions of HAI OS. Two boxes should be able to differ without stepping on each other. The core stays common, and everything else can be switched on or off.
+
+- **`core_api`** (an integer, required in every manifest) names the version of the seams the addon was written against. Core refuses an addon whose number differs, so an older addon never half-works on a newer core. A seam change that breaks addons raises the number in core. The D-entry for that change says what changed.
+- **`provides`** names a capability, such as `matrix-client`. Alternatives for one blueprint slot option are separate addons that provide the same capability, and only one of them is enabled at a time. `addons.py switch <from> <to>` swaps them in one write. Example: the stock Cinny and a forked Cinny are two addons providing `matrix-client`. Each serves its own build, today through `hai-cinny.service` and `hai-cinny-other.service`.
+- **Pins are per box.** Each box keeps its own enabled set and its own checkout of each addon. The catalogue's pin is what a fresh install takes, not a version every box is forced onto.
+- **Shared data is namespaced.** What an addon writes to a store that crosses boxes (the memoryfield, `.hai-shared/`) goes under its own id. A box without that addon ignores that data and never fails on it.
+
 ### Clean-code guards, written as tests in hai-os so they fail loudly
 
 1. Core never imports an addon. A test scans core repos for imports of addon packages and addon unit names.
