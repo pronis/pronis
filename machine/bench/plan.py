@@ -49,7 +49,7 @@ from candidate import (
     pinned_catalogue,
 )
 from reconstruct import reconstruct_task
-from run import RESULTS, bench, golden_patch
+from run import RESULTS, append_row, bench, golden_patch
 
 #: The observables `run.py` writes beside the gate. `resolved` is not here: it
 #: is the floor, reported as a pass rate, never averaged in with the rest.
@@ -443,6 +443,27 @@ def harness_candidate(variant: Variant) -> Candidate:
     return HarnessCandidate(variant.as_harness_variant())
 
 
+#: The services every model call of a cell goes through: one that restarts mid-cell cuts a call, and
+#: the row would grade the cut, not the model (the owner's forced restarts, 2026-11-23, 08:22 and 10:03).
+CUT_BY = ("hai-context",)
+
+#: How many times a cut cell runs again in the same run; after that it is left for the next resume.
+CUT_RETRIES = 2
+
+
+def service_starts() -> tuple[str, ...] | None:
+    """When each of `CUT_BY` last started (systemd's monotonic stamp; "0" while it is down), or
+    None where systemctl cannot say, so a box without systemd runs every cell once, unchecked."""
+    try:
+        done = subprocess.run(
+            ["systemctl", "--user", "show", *CUT_BY, "-p", "ExecMainStartTimestampMonotonic", "--value"],
+            capture_output=True, text=True, timeout=10, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return tuple(done.stdout.split()) if done.returncode == 0 else None
+
+
 def run_plan(
     plan: Plan,
     *,
@@ -483,23 +504,39 @@ def run_plan(
     ran = 0
 
     def attempt(task: Task, candidate: Candidate, variant: Variant, repeat: int) -> dict | None:
+        if variant.name == GOLDEN:
+            graded = {"reference": True}
+        else:
+            graded = {"baseline": baselines.get(task.turn_id, [])}
+        # The row lands in a scratch file first, and in the results only if no service every
+        # call goes through restarted meanwhile; a cut row goes to `<results>.cut.jsonl` instead.
+        scratch = plan.results.with_name(plan.results.name + ".cell")
+        cut = plan.results.with_name(plan.results.stem + ".cut.jsonl")
         try:
-            if variant.name == GOLDEN:
-                graded = {"reference": True}
-            else:
-                graded = {"baseline": baselines.get(task.turn_id, [])}
-            return bench(
-                task.transcript,
-                task.repo,
-                candidate,
-                task_type=task.task_type,
-                turn_id=task.turn_id,
-                results=plan.results,
-                file_history_root=file_history_root,
-                extra={"plan": plan.name, "variant": variant.name, "repeat": repeat},
-                prompt=task.prompt or None,
-                **graded,
-            )
+            for _ in range(CUT_RETRIES + 1):
+                before = service_starts() if variant.name not in CHECKS else None
+                scratch.unlink(missing_ok=True)
+                row = bench(
+                    task.transcript,
+                    task.repo,
+                    candidate,
+                    task_type=task.task_type,
+                    turn_id=task.turn_id,
+                    results=scratch,
+                    file_history_root=file_history_root,
+                    extra={"plan": plan.name, "variant": variant.name, "repeat": repeat},
+                    prompt=task.prompt or None,
+                    **graded,
+                )
+                scratch.unlink(missing_ok=True)
+                if before is None or service_starts() == before:
+                    return append_row(row, plan.results)
+                append_row({**row, "cut_by_restart": list(CUT_BY)}, cut)
+                print(f"cell cut by a restart of {', '.join(CUT_BY)}: {task.turn_id} {variant.name}"
+                      f" #{repeat}; running it again", file=sys.stderr)  # fmt: skip
+            print(f"cell cut {CUT_RETRIES + 1} times, left for the next resume: {task.turn_id}"
+                  f" {variant.name} #{repeat}", file=sys.stderr)  # fmt: skip
+            return None
         except Exception as exc:  # noqa: BLE001 - one dead cell must not kill the matrix
             # No row is written, so the next resume retries this cell.
             if on_error is not None:

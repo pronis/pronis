@@ -149,6 +149,12 @@ def _plan(bench_fixture, *, variants: str, repeats: int = 2, self_comparison: bo
     return load_plan(_write_plan(bench_fixture["tmp"], body, filename))
 
 
+@pytest.fixture(autouse=True)
+def _no_restart_check(monkeypatch):
+    """No test reads this box's real hai-context start time; the cut-cell test sets its own."""
+    monkeypatch.setattr(plan_mod, "service_starts", lambda: None)
+
+
 def _factory(stubs: dict[str, WriteStub]):
     return lambda variant: stubs[variant.name]
 
@@ -599,3 +605,28 @@ def test_a_plan_names_the_boxes_its_tiers_call_and_sizes_what_is_left(tmp_path):
             {"plan": "p", "turn_id": "b", "variant": "lane", "repeat": 0, "wall_clock_s": 800.0},
             {"plan": "other", "turn_id": "b", "variant": "bare", "repeat": 0, "wall_clock_s": 9e9}]
     assert seconds_left(p, tasks, rows) == 3 * 300.0  # the median, not the mean (400)
+
+
+def test_a_cell_a_restart_cut_runs_again_and_only_the_clean_row_counts(bench_fixture, monkeypatch, capsys):
+    """hai-context restarted mid-cell (the owner's forced restarts, 2026-11-23): that row goes to
+    `results.cut.jsonl`, the cell runs again at once, and the results hold the clean row only."""
+    plan = _plan(bench_fixture, variants='[variants.alpha]\nmodel = "m"\n', repeats=1)
+    stamps = iter(["1", "2"] + ["2"] * 99)  # the first cell's before/after differ: a restart
+    monkeypatch.setattr(plan_mod, "service_starts", lambda: (next(stamps),))
+    stubs = {"alpha": WriteStub("alpha")}
+    rows = run_plan(plan, candidate_factory=_factory(stubs))
+    assert len(_runs(rows)) == 2 and len({cell(r) for r in _runs(rows)}) == 2
+    assert len(stubs["alpha"].calls) == 3, "the cut cell ran twice, the other once"
+    cut = [json.loads(line) for line in plan.results.with_name("results.cut.jsonl").read_text().splitlines()]
+    assert len(cut) == 1 and cut[0]["cut_by_restart"] == ["hai-context"]
+    assert not plan.results.with_name("results.jsonl.cell").exists()
+    assert "cell cut by a restart" in capsys.readouterr().err
+
+
+def test_a_cell_cut_every_time_is_left_for_the_next_resume(bench_fixture, monkeypatch):
+    plan = _plan(bench_fixture, variants='[variants.alpha]\nmodel = "m"\n', repeats=1)
+    counter = iter(range(10**6))
+    monkeypatch.setattr(plan_mod, "service_starts", lambda: (str(next(counter)),))
+    rows = run_plan(plan, candidate_factory=_factory({"alpha": WriteStub("alpha")}))
+    assert _runs(rows) == []
+    assert len(plan.results.with_name("results.cut.jsonl").read_text().splitlines()) == 2 * (plan_mod.CUT_RETRIES + 1)
