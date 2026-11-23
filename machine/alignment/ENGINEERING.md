@@ -18,6 +18,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - A tool reply a local model reads states each negative outright ("none waiting", "no match does not mean it is absent") and labels every field; a small model fills an unstated one with a guess.
 - Work a small local model carries is cut by code into small steps: each distinct item judged once and cached, against a fixed list it must pick from, its answer checked by code; group and overall steps read numbers the code computed, never compute them.
 - A pipeline handed off runs to its end unattended: a step that fails retries or is marked for review, and the run goes on; a person reviews the result, never a step.
+- A control that deletes, overwrites, sends or spends something hard to take back is armed by its first press and acts only on a second press of the same control; the armed state says what will happen and falls back after a few seconds.
 - Never work around a rule, a gate or a check; blocked means report blocked.
 
 ## Plan and verify
