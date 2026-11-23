@@ -147,6 +147,10 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             OWN_BOX,
             "POST that stops or starts a model on the box, with its key",
         ),
+        ("hai_context/boxes.py", "BoxLane._delete"): (
+            OWN_BOX,
+            "DELETE that removes an installed model from the box, with its key",
+        ),
         ("hai_context/boxes.py", "BoxLane._load"): (
             OWN_BOX,
             "the one-token chat that proves a model started on the box",
