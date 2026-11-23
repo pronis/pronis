@@ -100,7 +100,7 @@ The owner, 2026-11-18 ~11:00, after learning that no bench agent could reach the
 - 01:37 (11-23): runI ended, 85 of 85 cells clean; Qwen Code's six crowded cells all passed on rerun (9/17 to 12/17), Villani Code 11/17 with its three void cells rerun. Written up. runJ started 01:37.
 - 02:07 (11-23): runJ ended, 33 of 33 clean: `helped` 5/11, `long` 4/11 against `noted` 3/11, inside the noise; the helper was called in 1 cell. Written up. runK started 02:07.
 - 02:20 (11-23): runK ended, 44 of 44 clean: `told-docs` 14c31b0 passed (9/11), `told` 4d7e228 failed again (8/11). Every deferred rerun is done. Written up. runN-plan started 02:20 (Opus on the subscription).
-- 05:35 (11-23): runN-plan ended (3h15): Opus wrote 17 of 17 plans (38 s each, $0.20 list price each, on the subscription), the Tiiny 16 of 17 (8.7 min each); its plan for d312304 was refused by the lane (a task of kind `test`, not adopt/build/interface), so `lane-tiiny-plan` meets no plan there and that cell fails with "holds no plan for this goal", a planner failure, not a void. runN started 05:35.
+- 05:35 (11-23): runN-plan ended (3h15): Opus wrote 17 of 17 plans (38 s each, $0.20 list price each, on the subscription), the Tiiny 16 of 17 (8.7 min each); its plan for d312304 was refused by the lane (a task of kind `test`, not adopt/build/interface), so `lane-tiiny-plan` meets no plan there: `candidate.py` raises "holds no plan for this goal", `plan.py` writes no row for a cell that raises, and the report will show that variant on 16 rows. The write-up counts it as a fail (the Tiiny planner produced no usable plan), not a void. runN started 05:35.
 
 ## Constraints
 
