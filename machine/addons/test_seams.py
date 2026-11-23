@@ -23,7 +23,12 @@ HEAD_ENABLED_TOOLS = (
     ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync",'
     ' "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth",'
     ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click",'
-    ' "browser_type"]')
+    ' "browser_type",'
+    # D.153 then added the Google tools to core.
+    ' "gmail_search_emails", "gmail_get_thread", "gmail_list_unread", "gmail_draft", "gmail_move",'
+    ' "calendar_get_events_today", "calendar_search_events", "calendar_next_meeting", "calendar_add_event",'
+    ' "gdrive_search_files", "gdrive_get_document", "gdrive_list_recent", "gdrive_save", "gdrive_bin",'
+    ' "gdocs_append", "gdocs_replace", "contacts_find", "contacts_get_info"]')
 HEAD_GATEWAY_PYTHONPATH = ("%h/.local/share/hai/root/hai-senses/src:%h/.local/share/hai/root/hai-context/src:"
                            "%h/.local/share/hai/root")
 HEAD_TARGET_WANTS = (
