@@ -126,8 +126,8 @@ def test_start_refuses_while_the_running_unit_is_active(monkeypatch):
     ({"tiiny": {"running": None, "busy_until": 2e9}}, "declared busy"),
     (est.EstimateError("hai-context answered 401"), "cannot tell"),
 ])
-def test_start_refuses_a_box_a_job_holds(monkeypatch, queue, said):
-    # the research runs would load the box's models over a peer's benchmark (2026-11-23)
+def test_start_refuses_a_judge_on_a_box_a_job_holds(monkeypatch, queue, said):
+    # every step runs on the judge, and would take a peer's benchmark's cache (2026-11-23)
     def box_queue():
         if isinstance(queue, Exception):
             raise queue
@@ -135,11 +135,11 @@ def test_start_refuses_a_box_a_job_holds(monkeypatch, queue, said):
     monkeypatch.setattr(est, "box_queue", box_queue)
     monkeypatch.setattr(est, "systemd_run", lambda argv: pytest.fail("launched"))
     with pytest.raises(est.EstimateError, match=said):
-        est.start("reason", IDS)
+        est.start(BOX, IDS)
     assert est.show()["state"] == "none"
-    monkeypatch.setattr(est, "box_queue", lambda: pytest.fail("asked with no box model"))
+    monkeypatch.setattr(est, "box_queue", lambda: pytest.fail("asked for a cloud judge"))
     monkeypatch.setattr(est, "systemd_run", lambda argv: subprocess.CompletedProcess(argv, 0, "", ""))
-    assert est.start("reason", [LOCAL])["stamp"], "only the boxes the run uses are asked"
+    assert est.start("reason", IDS)["stamp"], "a box model judged is only read about, never called"
 
 
 def test_start_goes_on_when_the_running_unit_is_gone(monkeypatch):

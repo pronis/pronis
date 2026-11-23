@@ -182,21 +182,20 @@ def box_queue() -> dict:
         raise EstimateError(str(exc)) from None
 
 
-def refuse_held_boxes(model: str, ids: list[str]) -> None:
-    """Each box the run would load models on must not be declared busy by a job: the research runs
-    would load its models over that job's (a benchmark's cells go cold, its model is evicted)."""
-    used = sorted({i.split("/", 2)[1] for i in [*ids, model] if i.startswith("box/")})
-    if not used:
+def refuse_held_box(model: str) -> None:
+    """A judge on a box a job has declared busy is refused: every research step and the verdict
+    run on the judge, and they would take the box's one cache from under that job (a benchmark's
+    cells go cold). The models judged are only read about, never called, so they need no check."""
+    if not model.startswith("box/"):
         return
+    box = model.split("/", 2)[1]
     try:
-        queue = box_queue()
+        snapshot = box_queue().get(box) or {}
     except EstimateError as exc:
-        raise EstimateError(f"cannot tell whether {', '.join(used)} is free: {exc}") from None
-    for box in used:
-        snapshot = queue.get(box) or {}
-        if "busy_until" in snapshot:
-            until = datetime.fromtimestamp(snapshot["busy_until"]).astimezone().strftime("%H:%M on %d %b")
-            raise EstimateError(f"{box} is declared busy by a job until {until}; start the estimate after it")
+        raise EstimateError(f"cannot tell whether {box} is free: {exc}") from None
+    if "busy_until" in snapshot:
+        until = datetime.fromtimestamp(snapshot["busy_until"]).astimezone().strftime("%H:%M on %d %b")
+        raise EstimateError(f"{box} is declared busy by a job until {until}; judge with another model or after it")
 
 
 def start(model: str, ids: list[str], *, clock: datetime | None = None) -> dict:
@@ -204,7 +203,7 @@ def start(model: str, ids: list[str], *, clock: datetime | None = None) -> dict:
     prior = read_state()
     if prior and prior.get("state") == "running" and prior.get("unit") and unit_active(prior["unit"]):
         raise EstimateError(f"an estimate is already running ({prior.get('stamp')})")
-    refuse_held_boxes(model, ids)
+    refuse_held_box(model)
     stamp = (clock or datetime.now().astimezone()).strftime("%Y%m%d-%H%M%S")
     unit = UNIT_PREFIX + stamp
     state = {"state": "running", "stamp": stamp, "unit": unit, "model": model, "started": now(), "finished": None,
