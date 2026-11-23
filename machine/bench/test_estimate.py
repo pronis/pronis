@@ -273,7 +273,7 @@ def test_a_facts_failure_is_recorded_not_fatal(isolated, monkeypatch):
 def test_a_long_verdict_is_cut_at_a_sentence_and_a_missing_model_has_no_proposal():
     long = ("A sentence that repeats. " * 100).strip()
     verdict, proposals = est.check_answer(json.dumps({"verdict": long, "models": {}}), IDS)
-    assert len(verdict) <= 1500 and verdict.endswith(".") and proposals[LOCAL]["why"] == "no proposal"
+    assert len(verdict) <= 500 and verdict.endswith(".") and proposals[LOCAL]["why"] == "no proposal"
     why = est.check_answer(json.dumps({"verdict": "v", "models": {
         LOCAL: {"kinds": [], "keep": False, "why": "w" * 900}}}), IDS)[1][LOCAL]["why"]
     assert len(why) == 300
