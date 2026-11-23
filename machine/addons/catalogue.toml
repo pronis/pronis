@@ -9,6 +9,7 @@
 #   from_core = true                                  # was part of core: every box is told it moved (addons.py news)
 #   adopts = ["job-id"]                               # former core jobs: a box with one on keeps the addon
 #   adopts_apps = ["companion-id"]                    # companions: a box with one installed keeps the addon
+#   adopts_config = { file = ["word"] }               # a file under ~/.config/hai holding one of the words keeps the addon
 #
 # The addon's own hai-addon.toml (at the root of its checkout) must carry the same id.
 [addons]
@@ -59,3 +60,14 @@ commit  = "d8eab349d6ccc5406f3b1c66cf4ee1069498b9ac"
 dir     = "hai-voice"
 default = false
 adopts_apps = ["voice"]
+
+[addons.messages]
+name    = "Messages"
+description = "Your own Matrix server, the Signal, Slack, Telegram and WhatsApp bridges, the Messages dialog in the cockpit and @jarvis in your chats."
+from_core = true
+repo    = "hai-texting"
+commit  = "7c6b062a8480415a75a4c4942aeaaec8fa48ea58"
+dir     = "hai-texting"
+default = false
+adopts  = ["bridges-update"]
+adopts_config = { messages = ["own", "friend"] }

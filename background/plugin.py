@@ -369,7 +369,7 @@ class TabMessagesTool(BaseTool):
 
     A tab started by `code` never reports back into the talk or chat that started it; this
     reads its answer on demand from its transcript, through hai-surface, which knows the tabs.
-    Read only, and owner only: `jarvis_live.TRUSTED_TOOLS` never lists it.
+    Read only, and owner only: the messages addon's `jarvis_live.TRUSTED_TOOLS` never lists it.
     """
 
     tool_id = "tab_messages"
@@ -485,7 +485,7 @@ class GitSyncTool(BaseTool):
 
     It runs in a transient unit of its own (`systemd-run`), as the timer's pass does, never in
     the gateway's cgroup, and with `--from-chat`, so it does not restart the units the asking
-    chat runs through; the next tick does. Owner only: `jarvis_live.TRUSTED_TOOLS` never lists it.
+    chat runs through; the next tick does. Owner only: the messages addon's `jarvis_live.TRUSTED_TOOLS` never lists it.
     """
 
     tool_id = "git_sync"

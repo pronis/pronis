@@ -96,11 +96,18 @@ files = ["units/hai-full.service"]
 steps = "setup.py"
 [install]
 script = "bin/install.sh"
+[sync]
+script = "bin/sync.py"
+[[doctor]]
+name = "full :1"
+url = "http://127.0.0.1:1/v"
+when_file = "full-choice"
+when_words = ["own"]
 [[overrides]]
 kind = "panel"
 id = "calendar"
 """)
-    for f in ("cockpit/p.html", "cockpit/p.js", "cockpit/p.css", "jobs.toml", "units/hai-full.service", "setup.py", "bin/install.sh"):
+    for f in ("cockpit/p.html", "cockpit/p.js", "cockpit/p.css", "jobs.toml", "units/hai-full.service", "setup.py", "bin/install.sh", "bin/sync.py"):
         (d / f).parent.mkdir(exist_ok=True)
         (d / f).write_text("")
     (d / "src").mkdir()
@@ -114,7 +121,9 @@ id = "calendar"
         "jobs_file": f"{top}/jobs.toml",
         "engine": {"plugins": ["hai_full.plugin"], "pythonpath": [f"{top}/src"], "tools": ["t1"]},
         "units": [f"{top}/units/hai-full.service"], "setup_steps": f"{top}/setup.py",
-        "install_script": f"{top}/bin/install.sh",
+        "install_script": f"{top}/bin/install.sh", "sync_script": f"{top}/bin/sync.py",
+        "doctor": [{"name": "full :1", "url": "http://127.0.0.1:1/v", "note": "",
+                    "when_file": "full-choice", "when_words": ["own"]}],
         "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None,
     }
 
@@ -134,6 +143,11 @@ id = "calendar"
     ({}, "[install]\nscript = \"missing.sh\"\n", "install.script"),
     ({}, "[install]\nscript = \"../outside.toml\"\n", "install.script"),
     ({}, "[install]\nrun = \"x.sh\"\n", "run"),
+    ({}, '[[panels]]\nid = "p"\ncategory = "x"\njs = "p.js"\nplace = "dock"\n', "panels.p.place"),
+    ({}, '[[doctor]]\nname = "n"\n', "doctor"),
+    ({}, '[[doctor]]\nname = "n"\nurl = "u"\nwhen_file = "f"\n', "when_file"),
+    ({}, '[[doctor]]\nname = "n"\nurl = "u"\nwhen_file = "../f"\nwhen_words = ["a"]\n', "when_file"),
+    ({}, '[[doctor]]\nname = "n"\nurl = "u"\nport = 1\n', "port"),
 ])
 def test_invalid_manifest_names_the_key(world, fields, extra, key):
     d = world.add("bad", extra=extra, **fields)
@@ -612,6 +626,21 @@ def test_a_config_file_holding_an_adopting_word_adopts_the_addon(world, text, ad
     assert addons.adopt(*world.args(), seen(world)) == adopted
 
 
+@pytest.mark.parametrize("text, adopted", [("own\n", ["messages"]), ("friend\n", ["messages"]), ("off\n", []), (None, [])])
+def test_the_real_messages_row_is_adopted_by_an_own_or_friend_box_only(world, text, adopted):
+    row = addons.load_catalogue(REAL_CATALOGUE)["messages"]
+    assert row["from_core"] and not row["default"] and row["adopts_config"] == {"messages": ["own", "friend"]}
+    assert row["adopts"] == ["bridges-update"] and row["repo"] == "hai-texting"
+    world.add("messages")
+    world.catalogue["messages"].update(from_core=True, adopts_config=row["adopts_config"])
+    world.add("hands", default=True)
+    world.on("hands")
+    seen(world).write_text("hands\n")
+    if text is not None:
+        (world.state_path.parent / "messages").write_text(text)
+    assert addons.adopt(*world.args(), seen(world)) == adopted
+
+
 def test_a_config_adopted_addon_the_box_has_seen_is_not_adopted_again(world):
     config_world(world, "own\n")
     seen(world).write_text("hands chat\n")
@@ -742,3 +771,28 @@ def test_an_enabled_addon_with_no_checkout_yet_blocks_no_other(world):
     c = addons.contributions(*world.args())
     assert c["addons"] == ["aa"] and c["missing"] == ["gone"]
     assert c["engine"]["plugins"] == ["hai_aa.plugin"]
+
+
+def test_a_page_panel_keeps_its_place_and_a_grid_panel_names_none(world):
+    d = world.add("pg", extra='[[panels]]\nid = "a"\ncategory = "x"\njs = "p.js"\nplace = "page"\n'
+                              '[[panels]]\nid = "b"\ncategory = "x"\njs = "p.js"\nplace = "grid"\n')
+    (d / "p.js").write_text("")
+    a, b = addons.load_manifest("pg", d)["panels"]
+    assert (a.get("place"), "place" in b) == ("page", False)
+
+
+def test_sync_scripts_are_contributed_in_addon_order(world):
+    for aid in ("zeta", "alpha"):
+        d = world.add(aid, default=True, extra='[sync]\nscript = "sync.py"\n')
+        (d / "sync.py").write_text("")
+    world.add("quiet", default=True)
+    got = addons.contributions(*world.args())["sync_scripts"]
+    assert got == [str(world.repos.resolve() / f"hai-{a}" / "sync.py") for a in ("alpha", "zeta")]
+
+
+def test_doctor_rows_are_contributed_in_addon_order(world):
+    for aid in ("zeta", "alpha"):
+        world.add(aid, default=True, extra=f'[[doctor]]\nname = "{aid} :1"\nurl = "http://127.0.0.1:1/"\n')
+    world.add("quiet", default=True)
+    got = addons.contributions(*world.args())["doctor"]
+    assert [r["name"] for r in got] == ["alpha :1", "zeta :1"]

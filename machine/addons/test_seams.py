@@ -241,7 +241,7 @@ def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
 
 
 def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_core(box):
-    """hai-bridge@signal was enabled against the core template; the pull deleted the template, so the
+    """the four bridge instances (signal, slack, telegram, whatsapp) were enabled against the core template; the pull deleted the template, so the
     instance and its hai.target.wants entry dangle, and `systemctl link` only recreates the template."""
     d = add_addon(box, unit=False)
     (d / "units").mkdir()
@@ -254,7 +254,9 @@ def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_cor
     units = box / "home/.config/systemd/user"
     (units / "hai.target.wants").mkdir(parents=True)
     gone = box / "core/machine/boot/units/hai-bridge@.service"  # deleted by the pull
-    for link in (units / "hai-bridge@signal.service", units / "hai.target.wants/hai-bridge@signal.service"):
+    links = [units / d_ / f"hai-bridge@{net}.service" for net in ("signal", "slack", "telegram", "whatsapp")
+             for d_ in (".", "hai.target.wants")]
+    for link in links:
         link.symlink_to(gone)
     unrelated = units / "hai.target.wants/hai-other.service"
     unrelated.symlink_to(box / "core/machine/boot/units/hai-other.service")  # dangling, not the addon's
@@ -263,9 +265,14 @@ def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_cor
     out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     want = d.resolve() / "units/hai-bridge@.service"
-    for link in (units / "hai-bridge@signal.service", units / "hai.target.wants/hai-bridge@signal.service"):
+    assert len(links) == 8
+    for link in links:
         assert link.exists() and link.resolve() == want, link
     assert os.readlink(unrelated) == str(box / "core/machine/boot/units/hai-other.service")
+    # The bare template is linked and nothing else: `start` and the target's Wants= cannot name it.
+    calls = (box / "calls").read_text().splitlines()
+    assert not any(c.startswith("--user start") for c in calls), calls
+    assert addons.startable({"units": [str(want)]}) == []
 
 
 def test_install_sh_runs_addons_clone_before_apply(box):

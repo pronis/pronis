@@ -12,7 +12,8 @@
 # --trust chooses the autonomy preset once, the run that first writes the
 # engine config; change it later by hand, not by a different --trust.
 # --messages is stored in ~/.config/hai/messages and kept by a re-run without
-# the flag: off installs nothing, own runs this box's Matrix server (D.76).
+# the flag. Chat is the `messages` addon (hai-texting): own or friend also enables it, and its
+# install hook then runs this box's Matrix server (own, D.76); off enables nothing.
 #
 # What it leaves behind, and nothing else the owner must learn:
 #   one command   this script
@@ -127,7 +128,9 @@ while [ $# -gt 0 ]; do
       shift ;;
     --bridges)
       shift
-      BRIDGES_FLAG="$(python3 "$HERE/messages_choice.py" check-bridges "${1:-}")" || exit 2
+      # Only the shape is checked here; the addon's install hook says which names it cannot enable.
+      BRIDGES_FLAG="$(printf '%s' "${1:-}" | tr ',' ' ' | xargs)"
+      case "$BRIDGES_FLAG" in *[!a-z0-9_\ ]*) echo "hai-install: --bridges needs network names such as signal,whatsapp" >&2; exit 2 ;; esac
       BRIDGES_SET=1
       shift ;;
     -h|--help) sed -n '2,20p' "$0" | cut -c3- ; exit 0 ;;
@@ -150,8 +153,13 @@ run() {
   fi
 }
 
-. "$HERE/messages.sh"
-messages_resolve
+# MESSAGES_FLAG (from --messages) wins and is stored; with no flag the stored answer stands, and a
+# missing or unreadable one means off. BRIDGES likewise (`~/.config/hai/bridges`, space separated).
+MESSAGES_FILE="$HOME/.config/hai/messages"
+BRIDGES_FILE="$HOME/.config/hai/bridges"
+MESSAGES="${MESSAGES_FLAG:-$(cat "$MESSAGES_FILE" 2>/dev/null || true)}"
+case "$MESSAGES" in off|own|friend) ;; *) MESSAGES=off ;; esac
+if [ "$BRIDGES_SET" = 1 ]; then BRIDGES="$BRIDGES_FLAG"; else BRIDGES="$(cat "$BRIDGES_FILE" 2>/dev/null || true)"; fi
 . "$HERE/push.sh"
 push_resolve
 
@@ -302,6 +310,18 @@ for entry in $REPO_LIST; do
   fi
 done
 
+# Chat is the `messages` addon. The answer is recorded here; own or friend also switches the addon on
+# (cloned and linked just below), off leaves the addon as it is.
+if [ "$(cat "$MESSAGES_FILE" 2>/dev/null || true)" != "$MESSAGES" ]; then
+  run "mkdir -p $HOME/.config/hai && printf '%s\\n' $MESSAGES > $MESSAGES_FILE"
+fi
+if [ "$BRIDGES_SET" = 1 ] && [ "$(cat "$BRIDGES_FILE" 2>/dev/null || true)" != "$BRIDGES" ]; then
+  run "mkdir -p $HOME/.config/hai && printf '%s\\n' '$BRIDGES' > $BRIDGES_FILE"
+fi
+if [ "$MESSAGES" != off ] && [ "$DRY" != 1 ]; then
+  python3 "$ROOT/machine/addons/addons.py" enable messages >/dev/null || note "messages addon not enabled (see above); enable it in the Marketplace"
+fi
+
 # The enabled addons (machine/addons/addons.py): cloned beside the core, once, by the same
 # function the marketplace's enable runs. An existing checkout is left as is, since each box
 # keeps its own pin; the catalogue's commit is what a fresh box takes.
@@ -397,19 +417,6 @@ for entry in $REPO_LIST; do
       note "  pacman boxes: install the libraries this names: $dir/.venv/bin/python -c 'from playwright.sync_api import sync_playwright as p; p().start().chromium.launch()'"
     fi
   fi
-done
-
-# The enabled addons' install hooks (their manifests' [install] script), after the clones above:
-# an addon's own dependency step, such as hai-research's uv sync or hai-money's npm ci. UV and
-# PYTHON_PIN are the core's, so an addon syncs with the same uv and Python as the repos above.
-# A dry run on a fresh box has no manifest to read yet, so it lists none.
-if [ "$DRY" = 1 ]; then
-  ADDON_HOOKS="$(python3 "$ROOT/machine/addons/addons.py" install-scripts 2>/dev/null || true)"
-else
-  ADDON_HOOKS="$(python3 "$ROOT/machine/addons/addons.py" install-scripts)"
-fi
-for hook in $ADDON_HOOKS; do
-  run "UV=$UV PYTHON_PIN=$PYTHON_PIN sh $hook"
 done
 
 # hai-voice's engines (the wake word, speech in and out) in their own environment:
@@ -559,7 +566,20 @@ if [ -n "${PUSH_PROBE:-}" ]; then
   run "systemctl --user enable --now hai-git-sync.timer"
 fi
 
-messages_install
+# --------------------------------------------------------------------------
+step "5b/6  addon hooks (messages: $MESSAGES)"
+# The enabled addons' install hooks (their manifests' [install] script), after the units are linked (step 5), since an addon may start one:
+# an addon's own dependency step, such as hai-research's uv sync or hai-money's npm ci. UV and
+# PYTHON_PIN are the core's, so an addon syncs with the same uv and Python as the repos above.
+# A dry run on a fresh box has no manifest to read yet, so it lists none.
+if [ "$DRY" = 1 ]; then
+  ADDON_HOOKS="$(python3 "$ROOT/machine/addons/addons.py" install-scripts 2>/dev/null || true)"
+else
+  ADDON_HOOKS="$(python3 "$ROOT/machine/addons/addons.py" install-scripts)"
+fi
+for hook in $ADDON_HOOKS; do
+  run "UV=$UV PYTHON_PIN=$PYTHON_PIN sh $hook"
+done
 
 # Pin the engine's home to ~/.openjarvis, where every hai-os reader looks. Left
 # to XDG_DATA_HOME it split by boot order: systemd's user manager learns that

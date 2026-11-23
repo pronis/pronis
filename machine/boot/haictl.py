@@ -277,8 +277,9 @@ def cmd_start(
 # hai-git-sync.timer is deliberately absent: it is not PartOf=hai.target either
 # (its unit says why), so `down` takes the interface down and leaves the
 # checkouts' fifteen-minute sync with Forgejo running.
-# Messages and the activity sync are PartOf the target too (owner, 2026-10-24:
-# down stops all of hai.target). The wake-restarter goes first so it cannot
+# The messages addon's units and the activity sync are PartOf the target too (owner,
+# 2026-10-24: down stops all of hai.target); a Messages entry is a no-op on a box
+# without the addon, like hai-wake for voice. The wake-restarter goes first so it cannot
 # restart a bridge being stopped; bridges (a template, stopped by glob) go before
 # the Tuwunel they run against, Cinny and aw-sync depend on nothing here.
 STOP_ORDER: tuple[str, ...] = (

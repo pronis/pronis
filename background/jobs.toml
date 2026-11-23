@@ -147,24 +147,6 @@ entrypoint = "scripts/calendar_mirror.py"
 trigger = "idle"
 min_interval = "15m"
 
-# B12 (hai-texting/docs/MESSAGING.md): the weekly check of the pinned Matrix bridges. A
-# release a week old is pinned through bridges-pin.py, audited on a throwaway server,
-# read by a model with no tools (`model` is the first reviewer; Opus gives the second
-# opinion) and committed to hai-texting; a bridge that does not come up healthy is rolled
-# back. Problems and a bump held 14 days show in Activity. Off until the owner turns it on:
-# a landed bump restarts a live bridge.
-# Off by default: one box lands a bump and git_sync carries the new pin to every other,
-# so the box that maintains the composition switches it on in its Background panel.
-[jobs.bridges-update]
-description = "Weekly, checks the pinned Matrix bridges for a new release, audits and has a model review it, then commits the bump to hai-texting and rolls back if the bridge is unhealthy."
-enabled = false
-repo = "~/.local/share/hai/root"
-entrypoint = "background/bridges_update.py"
-trigger = "idle"
-gates = ["afk", "battery", "soft-budget"]
-min_interval = "7d"
-model = "sonnet"
-
 # The Morning page's evening Work list (hai-surface `brief.work`): one local-model
 # summary per repository committed to today, kept in the day's brief cache. The page
 # only reads that cache. Start time and frequency are set in the Background panel.

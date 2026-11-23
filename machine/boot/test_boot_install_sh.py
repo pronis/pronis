@@ -130,44 +130,6 @@ if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
 
 
-def test_the_bridge_template_runs_the_binary_the_bridge_runner_installs() -> None:
-    unit = (ROOT / "machine/boot/units/hai-bridge@.service").read_text()
-    # hai-texting's bridge_run.bridge_dir(): the directory enable writes the binary
-    # and config into, one per network, named by the instance (%i).
-    here = "%h/.local/share/hai-texting/bridges/%i"
-    assert f"ConditionPathExists={here}/config.yaml" in unit
-    assert f"WorkingDirectory={here}" in unit
-    assert f"ExecStart={here}/mautrix-%i -c config.yaml" in unit
-    assert "PartOf=hai.target" in unit and "WantedBy=hai.target" in unit
-    readme = (ROOT / "machine/boot/README.md").read_text()
-    assert "`hai-bridge@<net>.service`" in readme
-
-
-def _bridge_wait(tmp_path: Path, nm_state: str) -> int:
-    """Run the template's network wait against a fake nmcli printing `nm_state`."""
-    unit = (ROOT / "machine/boot/units/hai-bridge@.service").read_text()
-    pre = [l for l in unit.splitlines() if l.startswith("ExecStartPre=")]
-    assert len(pre) == 1, pre
-    prefix = "ExecStartPre=-/usr/bin/timeout 60 sh -c '"
-    assert pre[0].startswith(prefix) and pre[0].endswith("'"), pre[0]
-    # systemd unescapes $$ to $ before running the command.
-    script = pre[0][len(prefix) : -1].replace("$$", "$")
-    fake = tmp_path / "bin"
-    fake.mkdir(exist_ok=True)
-    (fake / "nmcli").write_text(f"#!/bin/sh\necho '{nm_state}'\n")
-    (fake / "nmcli").chmod(0o755)
-    env = {**os.environ, "PATH": f"{fake}:/usr/bin:/bin"}
-    return subprocess.run(["timeout", "3", "sh", "-c", script], env=env).returncode
-
-
-def test_the_bridge_waits_for_global_connectivity_not_a_local_link(tmp_path: Path) -> None:
-    # 2026-10-16 cold boot: tailscale0 put NetworkManager at CONNECTED_LOCAL 3 s
-    # before Wi-Fi, nm-online passed at once and mautrix-slack failed DNS at login.
-    assert _bridge_wait(tmp_path, "connected (local only)") == 124
-    assert _bridge_wait(tmp_path, "connected (site only)") == 124
-    assert _bridge_wait(tmp_path, "connected") == 0
-
-
 def test_every_socket_starts_a_proxy_not_the_server_behind_it() -> None:
     """A socket starts the service it names, else the one of its own name; a server there
     cannot take the socket and, StopWhenUnneeded, is stopped as soon as it starts."""
