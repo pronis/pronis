@@ -70,20 +70,10 @@ def write(path: Path, content: dict) -> None:
         raise
 
 
-def _params_b(model: str) -> float | None:
-    """The size the rules judge from: hai-context's public helper when it has one, else the
-    table row's count, else the size the id names."""
-    public = getattr(modeltier, "params_b", None)
-    if public:
-        return public(model)
-    spec = modeltier.spec_for(model)
-    return spec.parameter_count_b if spec else modeltier._named_size(modeltier._name(model))
-
-
 def describe(model: str) -> dict:
     kinds, source = modeltier.clearance(model)
     return {"id": model, "kinds": [k for k in KINDS if k in kinds], "source": source,
-            "params_b": _params_b(model)}
+            "params_b": modeltier.params_b(model)}
 
 
 def main(argv: list[str] | None = None) -> int:
