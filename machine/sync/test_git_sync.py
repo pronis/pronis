@@ -1769,3 +1769,12 @@ def test_an_addon_enabled_or_cloned_after_a_unit_started_restarts_that_unit(comp
     reports = git_sync.restart_stale(composition)
     assert restarted(no_real_units) == ["hai-surface.service"]
     assert reports == ["hai-surface: restarted — addons changed since it started"]
+
+
+def test_an_addon_checkout_on_its_pin_is_routine_and_any_other_detached_head_a_notice(pair):
+    _, clone = pair
+    run(clone, "checkout", "--quiet", "--detach")
+    assert git_sync.notice_reason(git_sync.sync(clone)) == "detached"
+    (clone / "hai-addon.toml").write_text('id = "x"\n')
+    line = git_sync.sync(clone)
+    assert line == "clone: at its addons catalogue pin" and git_sync.notice_reason(line) is None

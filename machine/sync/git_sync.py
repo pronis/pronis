@@ -814,6 +814,7 @@ def addons_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         return [f"addons: sync failed — {tail[-1] if tail else f'exit {done.returncode}'}"]
     out = json.loads(done.stdout)
     lines = [f"addons: cloned {', '.join(out['cloned'])}"] if out["cloned"] else []
+    lines += [f"addons: moved {', '.join(out['pinned'])} to the catalogue pin"] if out.get("pinned") else []
     lines += [f"addons: {e}" for e in out["errors"]]
     return lines + (["addons: applied"] if out["applied"] and not out["cloned"] else [])
 
@@ -1085,6 +1086,9 @@ def sync(repo: Path, dry_run: bool = False) -> str:
 
     branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if branch == "HEAD":
+        if (repo / "hai-addon.toml").is_file():
+            # An addon cloned from the catalogue sits on its pin; `addons.py sync` moves it, not a pull.
+            return f"{name}: at its addons catalogue pin"
         return f"{name}: detached HEAD, skipped"
 
     try:

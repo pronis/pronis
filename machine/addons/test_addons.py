@@ -528,3 +528,15 @@ def test_inputs_name_the_enabled_set_the_env_file_and_each_handler_addons_checko
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
     assert got == {"hai-gateway": [str(world.state_path), str(addons.env_path())],
                    "hai-surface": [str(world.state_path), str(world.repos / "hai-events/.git/HEAD")]}
+
+
+def test_a_pin_bump_moves_a_detached_checkout_and_never_a_branch_one(world, remote):
+    far(world, remote)
+    addons.enable("far", *world.args(), [])
+    dest = world.repos / "hai-far"
+    head = lambda: subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    assert addons.pin("far", world.catalogue, world.repos) is False, "already at the pin"
+    world.catalogue["far"]["commit"] = remote[2]
+    assert addons.pin("far", world.catalogue, world.repos) is True and head() == remote[2]
+    subprocess.run(["git", "-C", str(dest), "checkout", "-q", "-b", "mine", remote[1]], check=True)
+    assert addons.pin("far", world.catalogue, world.repos) is False and head() == remote[1]

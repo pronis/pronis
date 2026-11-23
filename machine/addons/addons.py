@@ -275,8 +275,8 @@ def repo_url(repo: str, root: Path) -> str:
 def clone(aid: str, catalogue: dict, root: Path) -> bool:
     """Clone the addon's repo into its dir and check out the pinned commit; False when a checkout exists.
 
-    Any existing directory counts as a checkout and is never touched: each box keeps its own pin,
-    and the catalogue's commit is only what a box with nothing takes. A failed clone or pin removes
+    Any existing directory counts as a checkout and is never cloned over; `pin` moves a detached
+    one to a newer catalogue commit. A failed clone or pin removes
     what this call created, so a retry starts clean."""
     row = catalogue[aid]
     dest = root / row["dir"]
@@ -295,6 +295,34 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
             failure = str(exc)
         if failure:
             shutil.rmtree(dest, ignore_errors=True)
+            raise CloneFailed(f"{aid}: git {label} failed: {failure.splitlines()[-1]}")
+    return True
+
+
+def pin(aid: str, catalogue: dict, root: Path) -> bool:
+    """Move a detached checkout (what `clone` leaves) to the catalogue's commit; True when it moved.
+
+    A checkout on a branch is someone's working clone, or one made before the addon left core,
+    and git_sync keeps that one level with its remote; it is never touched here. So a pin bump in
+    the catalogue reaches every box that took the addon from it."""
+    row, dest = catalogue[aid], root / catalogue[aid]["dir"]
+    if not row["commit"] or not (dest / ".git").exists():
+        return False
+    git = ["git", "-C", str(dest)]
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    if subprocess.run([*git, "symbolic-ref", "-q", "HEAD"], capture_output=True).returncode == 0:
+        return False
+    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    if head == row["commit"]:
+        return False
+    for label, argv in (("fetch", [*git, "fetch", "--quiet", "forgejo"]),
+                        ("checkout", [*git, "checkout", "--quiet", row["commit"]])):
+        try:
+            done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=100)
+            failure = (done.stderr.strip() or f"exit {done.returncode}") if done.returncode else None
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            failure = str(exc)
+        if failure:
             raise CloneFailed(f"{aid}: git {label} failed: {failure.splitlines()[-1]}")
     return True
 
@@ -546,18 +574,20 @@ def main(argv: list[str]) -> int:
             # git_sync after each pull: a pull can change the core PYTHONPATH, a pin or the catalogue's
             # defaults, and the gateway must not restart onto an addons.env that no longer matches.
             adopted = adopt(cat, root, state)
-            cloned, errors = [], []
+            cloned, pinned, errors = [], [], []
             for a in enabled(cat, state):
                 try:
                     if a in cat and clone(a, cat, root):
                         cloned.append(a)
+                    elif a in cat and pin(a, cat, root):
+                        pinned.append(a)
                 except CloneFailed as exc:
                     errors.append(str(exc))
             contrib = contributions(cat, root, state)
             changed = sync_files(contrib)
             if changed or cloned:
                 apply(contrib, cat, root)
-            print(json.dumps({"adopted": adopted, "cloned": cloned, "applied": bool(changed or cloned), "errors": errors}))
+            print(json.dumps({"adopted": adopted, "cloned": cloned, "pinned": pinned, "applied": bool(changed or cloned), "errors": errors}))
         elif argv == ["inputs"]:
             print(json.dumps(unit_inputs(contributions(cat, root, state), cat, root, state)))
         elif argv == ["apply"]:
