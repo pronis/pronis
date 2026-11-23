@@ -2571,3 +2571,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Shipped (chunk 5), 2026-11-23.** money, research and hands are addons (research and hands on by default, money off); a manifest gained `[install] script`, the hook `install.sh` runs for each enabled addon, which took over the hands pygobject check, the money `npm ci` and the per-repo `uv sync`.
 
 **Who:** the owner, 2026-11-23: "a marketplace where everyone could contribute to it (sort of like plugins) … the addons would still need to fit within the blueprint".
+
+## D.153 — Google connects through the owner's own Google app, on his engine as in the guest app; connectors carry a trust badge
+
+**What.** The engine reads the Google OAuth client the guest app embeds (`~/.config/hai/google-client.json`, named by `OPENJARVIS_GOOGLE_CLIENT_FILE` on `hai-gateway.service`), so on the owner's box and in his friends' guest apps Google is one "Sign in with Google" covering Gmail, Drive, Calendar, Contacts and Tasks. Anyone else makes their own Google Cloud project, following `docs/how-to/connect-google.md`. A new chat offers three cards, Mail, Calendar and Files, until each is connected. The Data Sources page hides connectors that cannot work on the box's OS (iMessage, the Apple apps) or whose card does not match its backend (WhatsApp, Outlook). Every other card carries a badge: **Tested**, **Beta** or **Needs your own app**. Plan: `docs/plans/2026-11-23-connectors-onboarding.md`.
+
+**Why.** An audit on 2026-11-23 found that only Email (IMAP), Upload and Hacker News had ever run live. Every Google connector was complete but needed each user to make a Cloud project. The owner, 2026-11-23: "I don't mind 100 user and 7 day limits. I guess that for someone who is not me or a direct friend they'd have to make their own google cloud project, just document how to go about that."
+
+**Rejected.** Publishing a verified HAI OS Google app: `gmail.modify` is a restricted scope, so verification needs a paid security assessment, and the app would run under the owner's name. Calendar over CalDAV through the mail login: it does not reach Google accounts. Showing every card and adding badges only: a card that can never connect stays a trap.
+
+**Known limits.** The owner's app is in Testing: at most 100 named test users, and each sign-in lasts 7 days. A Google token saved before this change has no record of its granted scopes, so it still reads as granting all of them.
+
+**Who:** the owner, 2026-11-23.

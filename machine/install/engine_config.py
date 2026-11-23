@@ -60,7 +60,12 @@ ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "notify", "code", "learn", "remember",'
     ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft",'
     ' "document_write", "image_generate", "bluetooth",'
-    ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type"]'
+    ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type",'
+    # Google tools are hidden from the model until their account is connected (`BaseTool.available`).
+    ' "gmail_search_emails", "gmail_get_thread", "gmail_list_unread", "gmail_draft", "gmail_move",'
+    ' "calendar_get_events_today", "calendar_search_events", "calendar_next_meeting", "calendar_add_event",'
+    ' "gdrive_search_files", "gdrive_get_document", "gdrive_list_recent", "gdrive_save", "gdrive_bin",'
+    ' "gdocs_append", "gdocs_replace", "contacts_find", "contacts_get_info"]'
 )
 PLUGIN_MODULES = (
     '["hai_senses.plugin", "hai_context.memory.plugin", "background.plugin"]'
