@@ -240,6 +240,34 @@ def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
     assert live.is_symlink()  # a live link of another name is never touched
 
 
+def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_core(box):
+    """hai-bridge@signal was enabled against the core template; the pull deleted the template, so the
+    instance and its hai.target.wants entry dangle, and `systemctl link` only recreates the template."""
+    d = add_addon(box, unit=False)
+    (d / "units").mkdir()
+    (d / "units/hai-bridge@.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (d / "hai-addon.toml").write_text((d / "hai-addon.toml").read_text() + '[units]\nfiles = ["units/hai-bridge@.service"]\n')
+    fake = box / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
+    (fake / "systemctl").chmod(0o755)
+    units = box / "home/.config/systemd/user"
+    (units / "hai.target.wants").mkdir(parents=True)
+    gone = box / "core/machine/boot/units/hai-bridge@.service"  # deleted by the pull
+    for link in (units / "hai-bridge@signal.service", units / "hai.target.wants/hai-bridge@signal.service"):
+        link.symlink_to(gone)
+    unrelated = units / "hai.target.wants/hai-other.service"
+    unrelated.symlink_to(box / "core/machine/boot/units/hai-other.service")  # dangling, not the addon's
+    enable(box, "demo")
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    want = d.resolve() / "units/hai-bridge@.service"
+    for link in (units / "hai-bridge@signal.service", units / "hai.target.wants/hai-bridge@signal.service"):
+        assert link.exists() and link.resolve() == want, link
+    assert os.readlink(unrelated) == str(box / "core/machine/boot/units/hai-other.service")
+
+
 def test_install_sh_runs_addons_clone_before_apply(box):
     add_addon(box)
     enable(box, "demo")

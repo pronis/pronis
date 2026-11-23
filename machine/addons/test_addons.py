@@ -596,6 +596,28 @@ def test_a_box_without_the_voice_companion_does_not_adopt_voice(world, monkeypat
         "Voice is now an addon, and it is off on this box until you switch it on in the Marketplace."]
 
 
+def config_world(world, text):
+    world.add("chat")
+    world.catalogue["chat"].update(name="Chat", from_core=True, adopts_config={"chat-choice": ["own", "friend"]})
+    world.add("hands", default=True)
+    world.on("hands")
+    seen(world).write_text("hands\n")
+    if text is not None:
+        (world.state_path.parent / "chat-choice").write_text(text)
+
+
+@pytest.mark.parametrize("text, adopted", [("own\n", ["chat"]), ("friend", ["chat"]), ("off\n", []), ("", []), (None, [])])
+def test_a_config_file_holding_an_adopting_word_adopts_the_addon(world, text, adopted):
+    config_world(world, text)
+    assert addons.adopt(*world.args(), seen(world)) == adopted
+
+
+def test_a_config_adopted_addon_the_box_has_seen_is_not_adopted_again(world):
+    config_world(world, "own\n")
+    seen(world).write_text("hands chat\n")
+    assert addons.adopt(*world.args(), seen(world)) == []
+
+
 def test_the_real_catalogue_adopts_only_apps_the_companions_table_has():
     cat = addons.load_catalogue(REAL_CATALOGUE)
     apps = [a for row in cat.values() for a in row["adopts_apps"]]

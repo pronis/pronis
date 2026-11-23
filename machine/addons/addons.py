@@ -100,10 +100,10 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         if not ID.fullmatch(aid) or not isinstance(row, dict):
             raise ManifestError(f"{path}: addons.{aid}: bad id or not a table")
         if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts",
-                                                                     "adopts_apps", "name", "description",
-                                                                     "from_core"}:
+                                                                     "adopts_apps", "adopts_config", "name",
+                                                                     "description", "from_core"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, adopts_apps, name, description, from_core")
+                                "adopts, adopts_apps, adopts_config, name, description, from_core")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
@@ -116,8 +116,14 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         apps = row.get("adopts_apps", [])
         if not isinstance(apps, list) or not all(isinstance(a, str) and ID.fullmatch(a) for a in apps):
             raise ManifestError(f"{path}: addons.{aid}: adopts_apps must be a list of companion ids")
+        cfg = row.get("adopts_config", {})
+        if not isinstance(cfg, dict) or not all(
+                isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9-]*", k) and isinstance(v, list) and v
+                and all(isinstance(x, str) and x for x in v) for k, v in cfg.items()):
+            raise ManifestError(f"{path}: addons.{aid}: adopts_config maps a file name under ~/.config/hai "
+                                "to the list of words that adopt the addon")
         out[aid] = {"name": aid, "description": None, "from_core": False, **row, "adopts": adopts,
-                    "adopts_apps": apps}
+                    "adopts_apps": apps, "adopts_config": cfg}
     return out
 
 
@@ -238,12 +244,20 @@ def enabled(catalogue: dict, state: Path | None = None) -> list[str]:
     return sorted(set(ids))
 
 
+def _config_word(path: Path) -> str:
+    """The first word of a config file; empty when it is absent."""
+    try:
+        return path.read_text(encoding="utf-8").split()[0]
+    except (FileNotFoundError, IndexError):
+        return ""
+
+
 def adopt(catalogue: dict, root: Path, state: Path, seen: Path | None = None) -> list[str]:
     """Switch on, once per addon, each addon that took over something this box was using, so a pull
     that moves a feature out of core does not take it away. An addon is adopted when a job in its
-    `adopts` is on in `background/jobs.local.toml`, or a companion in its `adopts_apps` is installed
-    here, and only until this box has seen its catalogue row (`addons-seen`, which `news` writes after
-    this): from then on the owner's switch stands. Returns the ids it added."""
+    `adopts` is on in `background/jobs.local.toml`, a companion in its `adopts_apps` is installed
+    here, or a file in its `adopts_config` (`~/.config/hai/<name>`) holds one of the listed words, and only until this box has seen its catalogue row
+    (`addons-seen`, which `news` writes after this): from then on the owner's switch stands. Returns the ids it added."""
     told = _told(seen or seen_path())[0]
     try:
         local = tomllib.loads((root / "background/jobs.local.toml").read_text(encoding="utf-8")).get("jobs", {})
@@ -257,7 +271,8 @@ def adopt(catalogue: dict, root: Path, state: Path, seen: Path | None = None) ->
         r.get("adopts_apps") for r in catalogue.values()) else set()
     on_now = enabled(catalogue, state)
     added = sorted(a for a, row in catalogue.items()
-                   if a not in told and a not in on_now and (jobs & set(row.get("adopts", ())) or apps & set(row.get("adopts_apps", ()))))
+                   if a not in told and a not in on_now and (jobs & set(row.get("adopts", ())) or apps & set(row.get("adopts_apps", ()))
+                        or any(_config_word(state.parent / n) in w for n, w in row.get("adopts_config", {}).items())))
     if added:
         _store(sorted(on_now + added), state)
     return added
@@ -624,6 +639,25 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
     return out
 
 
+def _repoint_dangling(contrib: dict) -> None:
+    """A unit that left core leaves more dangling links than its own name: an instance of a template
+    (`hai-bridge@signal.service`) and the `hai.target.wants/` entries `systemctl enable` made all point at
+    the file the pull deleted, and `systemctl link` only recreates the template. Each dangling link whose
+    target file name is one of the addon's units is pointed at the addon's file (made beside it, then
+    renamed over it), so the instances stay enabled and nothing has to be stopped."""
+    new = {Path(u).name: u for u in contrib["units"]}
+    base = Path.home() / ".config/systemd/user"
+    for link in [*base.glob("*"), *base.glob("*.wants/*")]:
+        if not link.is_symlink() or link.exists():
+            continue
+        target = new.get(Path(os.readlink(link)).name)
+        if target:
+            tmp = link.with_name(f".{link.name}.new")
+            tmp.unlink(missing_ok=True)
+            tmp.symlink_to(target)
+            tmp.replace(link)
+
+
 def apply(contrib: dict, catalogue: dict, root: Path) -> None:
     """Write both files, link the enabled addons' units, unlink those of addons no longer enabled."""
     sync_files(contrib)
@@ -641,6 +675,7 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> None:
         if old.is_symlink() and not old.exists():
             old.unlink()
         subprocess.run([systemctl, "--user", "link", unit], check=True)
+    _repoint_dangling(contrib)
     subprocess.run([systemctl, "--user", "daemon-reload"], check=True)
     # A running box starts what it just linked; during install.sh the target is not up yet and
     # starts them itself later, and starting hai.target here would also restart core units stopped on purpose.
