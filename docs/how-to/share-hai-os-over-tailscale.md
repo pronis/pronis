@@ -1,6 +1,6 @@
 # Sharing HAI OS over Tailscale with Forgejo
 
-Docs only — nothing here has been executed. Every command is written for a cold reader to run on the machine named in its heading, not run by the task that wrote this file. Facts were checked against live Tailscale and Forgejo documentation on 2026-09-17; the version numbers and config keys below are from that date, not from memory.
+This recipe was run on one box on 2026-09-17 and 2026-09-18; [As built](#as-built-2026-09-17) records where that install differs from the recipe. Every command is written for a cold reader to run on the machine named in its heading. Facts were checked against live Tailscale and Forgejo documentation on 2026-09-17; the version numbers and config keys below are from that date, not from memory.
 
 The goal: the nine git repositories that make up HAI OS become pullable by a small number of trusted people, over a private network, without any of it touching the public internet — and without the code travelling through infrastructure belonging to anyone else.
 
