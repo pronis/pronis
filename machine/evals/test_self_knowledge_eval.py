@@ -11,9 +11,14 @@ import self_knowledge_eval as sk
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "install"))
 import engine_config  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons"))
+import addons  # noqa: E402
 
-def test_every_expected_tool_is_one_the_engine_is_given():
-    offered = set(json.loads(engine_config.ENABLED_TOOLS)) | {"system_status"}
+
+def test_every_expected_tool_is_one_the_engine_is_given(tmp_path):
+    # The eval grades a fresh box: core plus the addons on by default (no state file means the defaults).
+    defaults = addons.contributions(addons.load_catalogue(), addons.repos_root(), tmp_path / "no-state")
+    offered = set(json.loads(engine_config.ENABLED_TOOLS)) | set(defaults["engine"]["tools"]) | {"system_status"}
     expected = {tool for case in sk.CASES for tool in case.expect}
     # Population first: a case table that expects nothing would pass the subset check.
     assert {"knowledge_search", "system_status", "today", "research", "notify"} <= expected
