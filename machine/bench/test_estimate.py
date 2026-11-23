@@ -293,3 +293,11 @@ def test_the_token_is_never_in_the_state(isolated, monkeypatch):
     assert run()[0] == 0
     assert sent["headers"]["authorization"] == "Bearer sekrit-token-value"
     assert "sekrit" not in est.state_path().read_text()
+
+
+def test_the_judge_is_told_untested_is_not_worse_and_the_owners_picks_stand():
+    """Run 4 (2026-11-23) proposed removing Ornith for having no local runs though its public scores beat the
+    model it kept, Lucy though the owner cleared it, and the heretic 27B for its base's measurements."""
+    system = est.verdict_messages(IDS, {}, {})[0]["content"]
+    for rule in ("untested, not worse", 'source is "yours"', "an id starting local/", "A variant of a base model"):
+        assert rule in system
