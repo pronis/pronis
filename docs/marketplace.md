@@ -8,7 +8,7 @@ An app is a companion program installed next to HAI OS, such as a desktop client
 
 ## Open it
 
-Three places open it. The "Marketplace" button on the setup card, next to "Save and install". The shop-front icon in the header, before the edit button. And the "add a panel" picker, where it is listed like any other panel. The question mark on the panel opens this page.
+Three places open it. The "Marketplace" button on the setup card, next to "Save and install". The Jump button (⌘K) in the header: type "market" and it opens on top of the page you are on. And the "add a panel" picker, where it is listed like any other panel. The question mark on the panel opens this page.
 
 ## What switching an addon on does
 
