@@ -17,7 +17,7 @@ The surface is four systemd user units, all under `hai.target`:
 | `hai-surface.service` | the gateway, `hai-surface/src/hai_surface/gateway.py` | `127.0.0.1:18700`, WebSocket |
 | `hai-cockpit.service` | a static file server (`machine/boot/cockpit_server.py`) over `hai-surface/cockpit/` | `127.0.0.1:18704`, HTTP |
 | `hai-window.service` | the native window, `hai-surface/window/hai_window.py` (GTK and WebKitGTK) | none |
-| `hai-cinny.service` | the Matrix web client the Messages view embeds | its own |
+| `hai-cinny.service` | the Matrix web client the Messages view embeds (a unit of the messages addon) | its own |
 
 The cockpit server only serves files. The avatar's pages are reached through a symlink inside the cockpit directory, so one origin (`:18704`) serves both. A page loaded from there opens a WebSocket to `:18700`, and from then on every piece of live data and every action the owner takes travels over that socket.
 

@@ -1170,7 +1170,7 @@ hai-doctor</pre>
 <tr><td><strong>Embedder</strong></td><td><code>18706</code> &rarr; <code>18716</code></td><td><code>hai-llama-embed</code> serves nomic-embed-text for the memoryfield; <code>hai-llama-embed-proxy.socket</code> on 18706 starts it on demand.</td></tr>
 <tr><td><strong>git-sync</strong></td><td>none</td><td><code>hai-git-sync.service</code>, started by a timer every fifteen minutes, keeps this box&rsquo;s checkouts level with the Forgejo instance (<code>machine/sync/git_sync.py</code>).</td></tr>
 <tr><td><strong>aw-sync</strong></td><td>none</td><td><code>hai-aw-sync.service</code> copies ActivityWatch buckets between boxes about every five minutes (D.93, 2026-10-22).</td></tr>
-<tr><td><strong>Matrix units</strong></td><td><code>18707</code>&ndash;<code>18709</code></td><td><code>hai-tuwunel</code>, <code>hai-cinny</code> and <code>hai-cinny-other</code>, plus one <code>hai-bridge@</code> instance per connected network; opt-in (D.76).</td></tr>
+<tr><td><strong>Matrix units</strong></td><td><code>18707</code>&ndash;<code>18709</code></td><td><code>hai-tuwunel</code>, <code>hai-cinny</code> and <code>hai-cinny-other</code>, plus one <code>hai-bridge@</code> instance per connected network; the messages addon's units, opt-in (D.76).</td></tr>
         </tbody>
       </table></div>
       <p>How each one enters the engine differs by design. hai-context is named as the engine&rsquo;s

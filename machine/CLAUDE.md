@@ -38,7 +38,7 @@ Install, boot and policy for the box. The composition's own rules are in `../CLA
 
 ## Units
 
-- A user unit whose first act is a network call waits for `nmcli -t -g STATE general` to print `connected` (as `hai-bridge@.service`) or retries; it cannot order after the system's `network-online.target`.
+- A user unit whose first act is a network call waits for `nmcli -t -g STATE general` to print `connected` (as the messages addon's `hai-bridge@.service`) or retries; it cannot order after the system's `network-online.target`.
 - Never `nm-online` for that: it passes at `CONNECTED_LOCAL`, which tailscale0 reaches before Wi-Fi.
 
 ## Checks
