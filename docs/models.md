@@ -88,7 +88,7 @@ Under the switches a line says who decided:
 - **by its size.** The model is not in the table, so the size its name gives decides, kind by kind, as the table above says.
 - **default: everything but code.** The name gives no size, so every kind is allowed except code.
 
-A model cleared for nothing says it has no job here. A model whose every kind is also given to a bigger model you have says it is only a fallback: that is advice to remove it, and routing never reads it.
+A model cleared for nothing says it has no job here. A model whose every kind is also given to a bigger model you have says it is only a fallback: that is advice to remove it, and routing never reads it. A mixture-of-experts model (its name gives an active size, as in `35B-A3B`) counts against an ordinary model as the square root of its total size times its active size, a rule of thumb that puts a 35B-A3B near an ordinary 10B; an ordinary model never makes a mixture-of-experts one a fallback, because the latter answers several times faster.
 
 **Remove** deletes the model: a GGUF from this computer's disk, or an installed model from the box's storage. The first press only arms it, and the button then says what the second press will do, for example "press again to delete Qwen3.8-27B (17.0 GB) from the tiiny"; it falls back after five seconds. A model that is running is refused (load another first), and so is a model on a box that is busy: someone's request running or waiting there, a declared long job, or a benchmark queued or running on it.
 
