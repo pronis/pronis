@@ -59,8 +59,11 @@ A request can say what kind of work it carries with the header `x-hai-kind`: `co
 | --- | --- |
 | Nemotron 3 Nano 4B, plain or omni (the laptop's default model) | `human`, `memory` |
 | Qwen3 0.6B (the test model) | nothing |
+| Lucy 1.7B (a web-search model) | `research` |
+| an embedding model (its name says `embed`) | nothing: it returns vectors, not answers |
 | Qwen3 27B, Qwen3.6 35B-A3B (the Tiiny) | everything |
-| a model not listed | every kind but code; code too when its name gives a size of at least 24B (`HAI_CODE_MIN_PARAMS_B`) |
+| a model not listed whose name gives a size | each kind whose smallest size it reaches: `research`, `human` and `memory` from 3B, `reasoning` from 14B, `code` from 24B (`HAI_CODE_MIN_PARAMS_B`); under 3B, nothing |
+| a model not listed whose name gives no size | every kind but code |
 
 While the laptop's model server sleeps, its alias `hai-local` counts as the default Nemotron 4B. If your card runs a bigger model, clear `hai-local` yourself.
 
@@ -76,20 +79,24 @@ When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cl
 
 ### The switches in the Local model panel
 
-Under the file facts, the **Local model** panel lists every model the header menu offers from this computer and from your own model boxes. Each one has a switch for each kind of work: `code`, `research`, `reasoning`, `human` and `memory`. A ticked kind means hai-context may give that model that kind of work.
+Under the file facts, the **Local model** panel lists every model on this computer and on each model box plugged in here, without your opening a model menu first. Each row names where the model is, whether it is running, and the size the rules judge it by. A chat model has a switch for each kind of work: `code`, `research`, `reasoning`, `human` and `memory`. A ticked kind means hai-context may give that model that kind of work. A model on a box that does not chat (speech, transcription, images, music) shows only its status and its **remove** button.
 
 Under the switches a line says who decided:
 
 - **set by you.** You flipped a switch, and the choice is stored in `~/.config/hai/capabilities.json`. A "reset to default" button appears only on these models and removes your choice.
 - **built-in table.** The model is in the table above.
-- **by size (24B or more codes).** The model is not in the table, so its name decides: it may code only if its name gives a size of at least 24B.
+- **by its size.** The model is not in the table, so the size its name gives decides, kind by kind, as the table above says.
 - **default: everything but code.** The name gives no size, so every kind is allowed except code.
+
+A model cleared for nothing says it has no job here. A model whose every kind is also given to a bigger model you have says it is only a fallback: that is advice to remove it, and routing never reads it.
+
+**Remove** deletes the model: a GGUF from this computer's disk, or an installed model from the box's storage. The first press only arms it, and the button then says what the second press will do, for example "press again to delete Qwen3.8-27B (17.0 GB) from the tiiny"; it falls back after five seconds. A model that is running is refused (load another first), and so is a model on a box that is busy: someone's request running or waiting there, a declared long job, or a benchmark queued or running on it.
 
 Where benchmark rows exist for a model, a line per setup shows the measured rate, such as `agent/told, code: 8/11 (73%), needs 20 runs to judge`. A rate is only judged once it rests on 20 runs. The line under it is the verdict `clearance.py` gives. Rows from your own finished benchmarks are added to the published ones.
 
 #### Benchmark coding
 
-The size rule is a guess about a model's name. The **Benchmark coding** section tests it: tick the models on one of your boxes, choose a start time (`02:00` means the next 02:00) and a number of tasks per model, then press **Estimate**. The estimate says how many tasks and repeats will run, how many runs that is, and about how many hours it takes (a 35B model takes about 5 hours). It also lists what could not be measured, for example a model whose load time has not been timed yet. **Queue** stays greyed out until an estimate exists for exactly the models and task count ticked; changing either asks for a new estimate.
+The size rule is a guess about a model's name. The benchmark bar, at the top of the panel under the judge's bar, tests it; hovering it explains what it does. Tick **benchmark** on the rows of models on one of your boxes (a model on this computer cannot be benchmarked), choose a start time (`02:00` means the next 02:00) and a number of tasks per model, then press **Cost**. The answer says how many tasks and repeats will run, how many runs that is, and about how many hours it takes (a 35B model takes about 5 hours). It also lists what could not be measured, for example a model whose load time has not been timed yet. **Queue** stays greyed out until a cost has been shown for exactly the models and task count ticked; changing either asks for it again.
 
 A queued benchmark starts only at the time you chose and only while the box is idle. Its requests take the box's single cache away from everyone else's, so choose an hour when nobody is using it. The list under "Benchmark runs" shows each run's stamp, state (queued, running or finished), start time, box, models and task count; a queued or running one has a **cancel** button. When a run finishes, its rows join the rates shown above.
 
@@ -99,13 +106,13 @@ Nothing here changes routing by itself: the benchmark only adds measurements. Yo
 
 Rates cover coding only. The estimator asks a model to judge the whole fleet: which of your models suit which kinds of work, and which ones add nothing because a bigger model you already have does the same work better. The panel shows its result; the work itself is done by `machine/bench/estimate.py`, which the panel starts.
 
-You pick the model that judges. `reason` and `cheap` are cloud models, reached through hai-context under its spending caps, and they read public web pages only; `local`, or a model on one of your boxes, keeps everything on your machines but is much slower.
+The **Judge my models** button sits at the top of the panel, with the model that judges picked beside it: DeepSeek V4 Pro (`reason`) unless you choose otherwise. `reason` and `cheap` are cloud models, reached through hai-context under its spending caps, and they read public web pages only; `local`, or a model on one of your boxes, keeps everything on your machines but is much slower. Only a box model already running is offered, because judging with another would load it and push out the one in use.
 
-Before anything starts, the panel shows what it would cost: how many model calls it makes (five per model you ask about, plus one for the verdict), the most hai-context would reserve for them on a cloud model, and a rough number of minutes. The money figure is a ceiling; hai-context's own caps also bound it and its ledger records what was really spent. Starting takes a second press.
+The first press asks what it would cost and shows it on the button: how many model calls it makes (five per model you ask about, plus one for the verdict), the most hai-context would reserve for them on a cloud model, and a rough number of minutes. The money figure is a ceiling; hai-context's own caps also bound it and its ledger records what was really spent. The second press of the same button starts it; left alone, the button falls back after eight seconds.
 
 It then runs in the background, as a transient user unit, so the panel never waits and you can close it. The estimator first gathers facts with plain code: this computer's memory, processor count, graphics and free disk, each box's device and storage, every listed model's size and kinds, the measured coding rates, and the cloud tiers; a fact it cannot read is recorded as unknown with the reason, and the run goes on. It then searches the web once per model (`hai-research ask --where web`) for what the model is built for, how it scores and where it is weak, and finally asks the judge once for a verdict and each model's proposed kinds as strict JSON. Code checks that answer: only your listed models, only the five known kinds, a verdict of at most 1500 characters. A bad answer is asked for once more; if it is bad again the run is marked failed and keeps the research it gathered.
 
-The result is the file `~/.local/state/hai/model-estimate.json` (`HAI_ESTIMATE_FILE` moves it), written atomically, with the verdict, each model's proposal (kinds, keep or not, one sentence why) and what each web search found. Nothing is applied on its own: the panel shows each proposal and you apply the ones you agree with, which writes `capabilities.json` as the switches do.
+The result is the file `~/.local/state/hai/model-estimate.json` (`HAI_ESTIMATE_FILE` moves it), written atomically, with the verdict, each model's proposal (kinds, keep or not, one sentence why) and what each web search found. Nothing is applied on its own: the verdict appears under the judge's bar, each model's proposal under its row, and a **use this** button beside a proposal that differs from the model's current switches writes `capabilities.json` as the switches do.
 
 ## Your other boxes on the tailnet
 
