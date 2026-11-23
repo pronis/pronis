@@ -32,6 +32,8 @@ def run(tmp: Path, **env: str) -> tuple[dict, Path]:
         env={
             **os.environ,
             "HAI_HOME_OVERRIDE": str(tmp / "home"),
+            # The jobs table merges the addons ~/.config/hai/addons turns on: the defaults here.
+            "HOME": str(tmp / "home"),
             "OPENJARVIS_HOME": str(tmp / "home/.openjarvis"),
             "HAI_DOCTOR_JSON": str(tmp / "missing-doctor.json"),
             "HAI_VAULT": str(tmp / "missing-vault"),

@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import coder  # noqa: E402
 import runner  # noqa: E402
+import trust  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -49,3 +50,6 @@ def runs_elsewhere(tmp_path, monkeypatch):
     # A job that writes notes writes into the owner's vault unless pointed away.
     monkeypatch.setenv("HAI_VAULT", str(tmp_path / "vault"))
     monkeypatch.delenv("HAI_JOB_MODEL", raising=False)
+    # The jobs table merges the owner's enabled addons (~/.config/hai/addons); the suite runs
+    # on jobs.toml alone, and machine/addons/test_seams.py covers the merge.
+    monkeypatch.setattr(trust, "_with_addon_jobs", dict)
