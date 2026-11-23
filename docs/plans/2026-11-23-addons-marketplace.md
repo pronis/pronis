@@ -1,0 +1,119 @@
+# HAI OS addons and marketplace
+
+Started 2026-11-23. Decision: D.152. Each chunk is ticked here as it lands.
+
+## Context
+
+The owner wants HAI OS to be ready for release. A fresh install should run only the core. Features not everyone needs become addons, offered from a marketplace that sits next to the companion apps. Addons are mostly separate `hai-*` repos. "Supported" addons are maintained by us, and others can contribute their own. Every addon must still fit the blueprint's slots. The restriction is also meant to keep the code clean: an addon reaches core only through declared seams, never by reaching into core code.
+
+Today there is no seam for this. Every contribution is a hardcoded list in core:
+
+- the repos cloned: `machine/install/install.sh:48` (`REPO_LIST`)
+- the units: `machine/boot/units/hai.target` (static `Wants=`)
+- the 41 panels: `hai-surface/cockpit/index.html`
+- the jobs: `background/jobs.toml`, the only place jobs are declared
+- the engine plugins: `machine/install/engine_config.py:63` (`PLUGIN_MODULES`), plus the PYTHONPATH in `machine/boot/units/hai-gateway.service:21`
+
+The only existing optional mechanism is the companions: side apps such as ActivityWatch, Syncthing, voice and anneal. They are listed in `machine/install/companions.py` and installed by `companions.sh`. Plan: `docs/plans/2026-10-22-companions.md`.
+
+## Owner's decisions (2026-11-23)
+
+- **Reach: seams plus overrides.** An addon contributes through declared seams. It may also replace a core panel or job by id. It never patches core files.
+- **UI:** the marketplace opens on top of the cockpit as an overlay, the way the library opens, not as a page. It has two tabs: Addons, and Apps (the companions). A peer session (47aec97a) is building the general "open a panel on top of a panel" mechanism. The marketplace uses that mechanism and builds no overlay of its own.
+- **Addons:** messages with @jarvis, voice with hey jarvis, events and news (prospects), hai-money, hai-research, hai-hands, morning brief and mail, and some parts of hai-senses. Some of these are on by default and can be switched off.
+- **Catalogue:** an index file in hai-os for now, to revisit at release.
+- **OpenJarvis desktop app** (`EvolveJarvis/desktop/src-tauri`): offered as a companion app.
+
+## Design
+
+### Words
+
+- **Core:** what every box runs: engine, hai-context, hai-surface shell, background runner, doctor, policy, memory.
+- **Addon:** a HAI feature with a `hai-addon.toml` manifest, usually its own repo.
+- **App:** a companion, meaning a third-party program HAI OS works with. The existing companions mechanism stays as it is.
+
+### The manifest: `hai-addon.toml` at the root of each addon repo
+
+```toml
+id = "prospects"            # [a-z][a-z-]*
+name = "Events and news"
+slots = ["background", "surface"]   # blueprint slot ids; at least one
+tier = "supported"          # supported | community
+default = false             # on in a fresh install?
+requires = { addons = [], apps = [] }   # apps are companion ids
+
+[[panels]]                  # cockpit surfaces
+id = "prospects"; category = "world"; html = "cockpit/prospects.html"; js = "cockpit/prospects.js"; css = "cockpit/prospects.css"
+[jobs]  file = "jobs.toml"               # same schema as background/jobs.toml
+[engine] plugins = ["hai_prospects.plugin"]; pythonpath = ["src"]; tools = []
+[units]  files = ["units/hai-prospects.service"]
+[setup]  steps = "setup.py"              # optional setup-card step provider
+[[overrides]] kind = "panel"; id = "calendar"    # replaces a core id, see below
+```
+
+### The core seam: `machine/addons/` (stdlib only, like `companions.py`)
+
+- `addons.py` provides `catalogue`, `read`, `enable <id>`, `disable <id>`, `plan` and `contributions --json`.
+  - The enabled ids are stored in `~/.config/hai/addons`, written atomically, the same pattern as `~/.config/hai/companions`.
+  - It validates every manifest against the schema and the blueprint slot ids.
+  - It refuses an enable when a required addon or app is missing, or when two addons override the same id.
+- `catalogue.toml` holds one entry per supported addon: repo URL, pinned commit, default flag.
+- Each hardcoded list reads `contributions` instead:
+  - **Clone and install:** `install.sh` uses `REPO_LIST` for core plus the enabled addons' repos, then runs each addon's install hook. The best-effort hai-money special case goes away.
+  - **Units:** a generated drop-in, `~/.config/systemd/user/hai.target.d/addons.conf`, adds `Wants=` for the enabled addons. Core `hai.target` lists core only.
+  - **Jobs:** `background/runner.py:167 load_jobs` merges files in this order: `jobs.toml`, then each addon's jobs file, then `jobs.local.toml`. A job id that collides with another is an error unless the addon declares it as an override.
+  - **Engine:** `engine_config.py` builds `PLUGIN_MODULES` and `[tools] enabled` from core plus the addons. The gateway's PYTHONPATH moves from the hardcoded unit line into a generated `EnvironmentFile`.
+  - **Panels:** hai-surface serves addon assets under `/addons/<id>/`. A registry endpoint lists the enabled panels, and the cockpit mounts them. `layout.py` and `test_layout.py` accept addon surfaces, and a layout item for a disabled addon is hidden, not counted as an error. Addon `<section>` blocks leave `index.html`.
+  - **Blueprint:** `docs/hai-os-blueprint.html` SLOTS shows, for each slot, the addons that fill it.
+- **Overrides:** an override takes effect only while the addon is enabled. Disabling the addon restores core's original. Only one addon may override a given id.
+
+### Clean-code guards, written as tests in hai-os so they fail loudly
+
+1. Core never imports an addon. A test scans core repos for imports of addon packages and addon unit names.
+2. Every manifest in the catalogue validates. The test enumerates the whole set and asserts it is not empty.
+3. Core boots with zero addons. `hai-smoke` runs with an empty `~/.config/hai/addons`: doctor green, cockpit loads, no 404 for any panel.
+4. Enabling then disabling an addon returns `contributions` byte for byte to what it was before.
+
+### Addon list (suggested by Claude; defaults are the owner's to confirm)
+
+| Addon | Repo | Default | What moves |
+| --- | --- | --- | --- |
+| messages (+ @jarvis) | hai-texting | off | hai-surface `bridges.py`, `matrix_tunnel.py`, `matrix_notify.py`, `jarvis_watch.py` move into hai-texting; the messages dialog; tuwunel, cinny and bridge units; `messages.sh` becomes its setup step |
+| voice (+ hey jarvis) | hai-voice | off | the hai-wake unit and voice panels; the companion row stays as its required app |
+| prospects (events and news) | new hai-prospects | off | `background/prospect_*.py` and `prospects.py`; the `prospects` panel |
+| money | hai-money | off | manifest only; the Docker run becomes a unit |
+| research | hai-research | on | manifest; its plugin leaves `PLUGIN_MODULES` |
+| hands | hai-hands | on | manifest; its MCP server entry |
+| morning brief and mail | in hai-surface for now, a separate repo later | on | `morning-brief` job and its page |
+| senses parts | hai-senses | to settle in the chunk | which of the five units are core and which are optional, decided after reading them |
+
+Repos on Forgejo are created by the owner, because push-to-create is off (D.56).
+
+## Chunks (each verified before the next)
+
+0. **Plan doc.** Copy this plan to `hai-os/docs/plans/2026-11-23-addons-marketplace.md`, add a D-entry, and commit. Send the peer overlay session a note saying that the marketplace is a consumer of its mechanism.
+1. **Manifest and `addons.py`.** Schema, validation, state file, catalogue (empty except one test fixture), CLI. Done when `machine/addons/test_addons.py` passes: unknown id refused, override conflict refused, round-trip through the state file, guard 4.
+2. **Core seams.** Jobs merge, engine plugins and EnvironmentFile, `hai.target.d` drop-in, `install.sh` clone list. Done when guards 1 and 3 pass, existing contract tests stay green, and `.conductor-check` is green.
+3. **Panel seam in hai-surface.** Asset route, registry endpoint, cockpit mount, layout tolerance. Done when the hai-surface unit tests pass and one headless screenshot shows an addon panel mounted and gone after disable.
+4. **First extraction: prospects.** It is the smallest addon (jobs plus one panel), so it proves seams 2 and 3 end to end.
+5. **money**, then **research** and **hands** as manifests: default on, and switching off works.
+6. **voice:** move the wake unit and panels.
+7. **messages:** the largest move, out of hai-surface into hai-texting. Run by subagent, then reviewed.
+8. **morning brief and senses parts.**
+9. **Marketplace overlay.** Built on the peer's mechanism. Addons tab and Apps tab (companions folded in, plus the OpenJarvis desktop app as a new companion row). It opens from the setup card (the companions row becomes "Marketplace"), from the header, and from the panel add-picker. Enabling an addon runs `addons.py enable` and then its install in a terminal tab, the way `companions.sh` does.
+10. **Fresh-install flow and docs.** A fresh install sets up core plus the default-on addons, and the setup card offers the marketplace. Update `SYSTEM.md`, `docs/tutorials/first-box.md`, `machine/install/README.md`, and a new `docs/addons.md` that tells a contributor how to write a manifest.
+
+Bounded chunks (1, 4, 5, 6, 7) go to Sonnet subagents with full context, and each one is verified here before the next starts.
+
+## Verification end to end
+
+- Fresh account, `install.sh` with no addons: doctor green, cockpit has no messages, voice or prospects, and no engine warnings for missing plugins.
+- From the marketplace overlay, enable prospects: the job appears in the Background panel, the panel is in the add-picker, the unit is up. Disable it: all three are gone, and `contributions` matches the state from before.
+- An override: a fixture addon replaces a core panel, and disabling it restores the original.
+- All four guards and every repo's `.conductor-check` are green.
+
+## Open items, settled during the chunks
+
+- Which senses units are core.
+- Whether morning brief gets its own repo now or later.
+- Community tier: installing from any git URL with a warning is not built now. It is revisited at release, together with the catalogue's location.

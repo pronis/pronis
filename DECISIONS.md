@@ -2553,3 +2553,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** The cost shown before starting is a ceiling from the route's prices and a fixed token guess; the ledger records the real cost. Research is web-only, so a model with little written about it gets a thin digest. The size floors are not measured yet.
 
 **Who:** the owner, 2026-11-23, Local model panel redesign (fleet plan chunk 10).
+
+## D.152 — Features not everyone needs are addons, declared by a manifest and offered from a marketplace
+
+**Decision.** A fresh install runs only the core (engine, hai-context, the hai-surface shell, the background runner, doctor, policy, memory). Messages with @jarvis, voice with hey jarvis, events and news, hai-money, hai-research, hai-hands, the morning brief and some senses become addons. Each addon is a repo carrying a `hai-addon.toml` that names its blueprint slots and declares what it contributes: panels, jobs, engine plugins and tools, units, setup steps. An addon may also override a core panel or job by id. Core reads the enabled addons through `machine/addons/addons.py` in place of today's hardcoded lists (`install.sh` REPO_LIST, `hai.target`, `index.html` sections, `jobs.toml`, `engine_config.py` PLUGIN_MODULES, the gateway's PYTHONPATH). The catalogue is an index file in hai-os. The marketplace opens as an overlay with an Addons tab and an Apps tab, where Apps are the existing companions. Some addons are on by default and can be switched off. Plan: `docs/plans/2026-11-23-addons-marketplace.md`.
+
+**Why.** The owner, 2026-11-23, preparing for release: the base install should carry only the core, with the rest offered alongside the companions, and contributions should be easy while still fitting the blueprint. Declared seams also keep the code clean: four tests guard them (core never imports an addon, every manifest validates, core boots with zero addons, enabling and then disabling an addon leaves no trace).
+
+**Rejected.** Free code patches into core, because they break on every core update and give no blueprint guarantee. A separate marketplace repo or a public registry for now, to be revisited at release.
+
+**Known limits.** The community tier (installing from any git URL) is not built yet. Overrides make a conflict between two addons possible; it is refused at enable time.
+
+**Who:** the owner, 2026-11-23: "a marketplace where everyone could contribute to it (sort of like plugins) … the addons would still need to fit within the blueprint".
