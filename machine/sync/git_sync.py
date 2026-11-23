@@ -337,6 +337,8 @@ AGENT_TICK_STALE = timedelta(minutes=10)
 LEDGERS = {
     "research": "research/runs.jsonl",
     "goal": "coder/goals.jsonl",
+    # The messages addon's bridge installs; a state path, so core imports nothing of the addon.
+    "bridge": "bridges/runs.jsonl",
     "job": "jobs/runs.jsonl",
     # hai-surface's `runs.TALK_TURNS`: kept for this file alone, not one of `SOURCES`.
     "talk": "talk/turns.jsonl",
@@ -346,9 +348,11 @@ LEDGERS = {
 #: which every unit gets: (probe, reason, *probe arguments). Every unit in `RUNS` is listed, so
 #: a new unit needs a decision here (test_git_sync checks both sets are the same).
 UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
-    # A research run and a coding goal run in hai-surface's cgroup; both call hai-context between steps, as a scheduled job does.
+    # A research run, a coding goal and a bridge install (the messages addon, a QR or login the owner
+    # is in the middle of) run in hai-surface's cgroup; the first two call hai-context between steps.
     "hai-surface": (("ledger_running", "a research run is live", "research"),
                     ("ledger_running", "a coding goal is running", "goal"),
+                    ("ledger_running", "a bridge install is running", "bridge"),
                     ("talk_turn_running", "a Talk turn is running"),
                     ("jarvis_turn_running", "an @jarvis turn is running"),
                     ("brief_writing", "a Morning page text is being written")),

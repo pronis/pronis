@@ -978,6 +978,20 @@ def test_a_live_research_run_defers_the_units_it_runs_through(composition, no_re
     assert ("ledger_running", "a research run is live", "research") in git_sync.UNIT_HOLDERS["hai-surface"]
 
 
+def test_a_running_bridge_install_holds_the_surface_restart(tmp_path, monkeypatch):
+    # The messages addon's bridge login runs in hai-surface; a restart would cut the owner's QR scan off.
+    # The row is the shape hai-surface's runs.start writes into the addon's ledger.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    ledger = tmp_path / "hai" / git_sync.LEDGERS["bridge"]
+    ledger.parent.mkdir(parents=True)
+    argv = Path(f"/proc/{os.getpid()}/cmdline").read_bytes().decode().split("\0")[:-1]
+    ledger.write_text(json.dumps({"id": "r1", "status": "running", "pid": os.getpid(), "argv": argv}) + "\n")
+
+    assert git_sync.LEDGERS["bridge"] == "bridges/runs.jsonl"
+    assert REAL_LEDGER_RUNNING("bridge")
+    assert ("ledger_running", "a bridge install is running", "bridge") in git_sync.UNIT_HOLDERS["hai-surface"]
+
+
 def test_every_unit_git_sync_restarts_has_a_holders_entry():
     # A new unit needs a decision on what in it a restart would cut off, even "nothing".
     assert git_sync.RUNS
@@ -997,7 +1011,9 @@ def test_every_ledger_lane_with_a_pid_is_read_and_held_on():
     # `coder` is one row per finished agent step: no pid, nothing in flight to see.
     assert {lane: state / rel for lane, rel in git_sync.LEDGERS.items()} == {
         **{lane: path for lane, path in runs.SOURCES.items() if lane != "coder"},
-        "talk": runs.TALK_TURNS}
+        "talk": runs.TALK_TURNS,
+        # The messages addon's lane: it adds itself to SOURCES when hai-surface loads it.
+        "bridge": state / "bridges" / "runs.jsonl"}
     held = {args[0] for probes in git_sync.UNIT_HOLDERS.values()
             for probe, _, *args in probes if probe == "ledger_running"}
     assert held | {"talk"} == set(git_sync.LEDGERS)  # `talk_turn_running` reads the talk lane
