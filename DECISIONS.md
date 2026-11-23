@@ -2566,6 +2566,8 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Known limits.** The community tier (installing from any git URL) is not built yet. Overrides make a conflict between two addons possible; it is refused at enable time.
 
+**Shipped (chunk 6), 2026-11-23.** Voice is an addon (`hai-voice`, catalogue row `voice`, off by default) that contributes only the wake unit and the hey jarvis choice in the composer; hai-voice stays in the core clone list because Talk's speech, `hai-whisper` and the `voice-transcribe` job use it, so the git_sync `hai-wake` row stays and the unit file's change reaches the restart through the addon's `inputs`. `adopt()` runs per addon off `addons-seen`, and a new catalogue key `adopts_apps` adopts an addon when a companion app is installed, so a box that had Voice keeps the wake word on and is told it stays on. The cockpit hides the wake choice while the addon is off, from the `addons.read` rows it already receives.
+
 **Shipped (chunk 9), 2026-11-23.** The marketplace is an overlay panel in the cockpit; enabling an addon clones its checkout, then runs `apply.sh` in a terminal tab, which asks before restarting the gateway. See `docs/marketplace.md`.
 
 **Shipped (chunk 5), 2026-11-23.** money, research and hands are addons (research and hands on by default, money off); a manifest gained `[install] script`, the hook `install.sh` runs for each enabled addon, which took over the hands pygobject check, the money `npm ci` and the per-repo `uv sync`.

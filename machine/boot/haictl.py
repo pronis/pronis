@@ -80,7 +80,6 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("senses: dbus notify", "hai-senses-dbus-notify.service"),
     ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False),
     ServiceCheck("scheduler", "hai-scheduler.timer"),
-    ServiceCheck("wake word", "hai-wake.service"),
     ServiceCheck(
         "mcp servers",
         None,
@@ -296,7 +295,7 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-scheduler.timer",
     "hai-tiiny-login.timer",
     "hai-night-light.service",
-    "hai-wake.service",
+    "hai-wake.service",  # the voice addon's unit: stopped here when linked, a no-op when not
     "hai-window.service",
     "hai-cockpit.service",
     "hai-senses.service",

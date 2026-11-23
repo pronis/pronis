@@ -100,9 +100,10 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         if not ID.fullmatch(aid) or not isinstance(row, dict):
             raise ManifestError(f"{path}: addons.{aid}: bad id or not a table")
         if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts",
-                                                                     "name", "description", "from_core"}:
+                                                                     "adopts_apps", "name", "description",
+                                                                     "from_core"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, name, description, from_core")
+                                "adopts, adopts_apps, name, description, from_core")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
@@ -112,7 +113,11 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         adopts = row.get("adopts", [])
         if not isinstance(adopts, list) or not all(isinstance(j, str) and j for j in adopts):
             raise ManifestError(f"{path}: addons.{aid}: adopts must be a list of job ids")
-        out[aid] = {"name": aid, "description": None, "from_core": False, **row, "adopts": adopts}
+        apps = row.get("adopts_apps", [])
+        if not isinstance(apps, list) or not all(isinstance(a, str) and ID.fullmatch(a) for a in apps):
+            raise ManifestError(f"{path}: addons.{aid}: adopts_apps must be a list of companion ids")
+        out[aid] = {"name": aid, "description": None, "from_core": False, **row, "adopts": adopts,
+                    "adopts_apps": apps}
     return out
 
 
@@ -233,25 +238,26 @@ def enabled(catalogue: dict, state: Path | None = None) -> list[str]:
     return sorted(set(ids))
 
 
-def adopt(catalogue: dict, root: Path, state: Path) -> list[str]:
-    """On a box that has never chosen its addons, switch on each addon whose `adopts` names a job
-    `background/jobs.local.toml` turned on while that job was still core, so a pull that moves a
-    feature out of core does not take it away. Returns the ids it added; once the state file
-    exists (any enable or disable), the owner's choice stands and this does nothing.
-
-    shortcut: keyed on the state file's absence, so a box that already chose its addons before a
-    later extraction is not adopted; upgrade to a per-addon "decided" record if that case appears."""
-    if state.exists():
-        return []
+def adopt(catalogue: dict, root: Path, state: Path, seen: Path | None = None) -> list[str]:
+    """Switch on, once per addon, each addon that took over something this box was using, so a pull
+    that moves a feature out of core does not take it away. An addon is adopted when a job in its
+    `adopts` is on in `background/jobs.local.toml`, or a companion in its `adopts_apps` is installed
+    here, and only until this box has seen its catalogue row (`addons-seen`, which `news` writes after
+    this): from then on the owner's switch stands. Returns the ids it added."""
+    told = _told(seen or seen_path())[0]
     try:
         local = tomllib.loads((root / "background/jobs.local.toml").read_text(encoding="utf-8")).get("jobs", {})
     except FileNotFoundError:
-        return []
+        local = {}
     except tomllib.TOMLDecodeError as exc:
         raise ManifestError(f"{root / 'background/jobs.local.toml'}: {exc}") from exc
-    on = {j for j, t in local.items() if isinstance(t, dict) and t.get("enabled") is True}
+    jobs = {j for j, t in local.items() if isinstance(t, dict) and t.get("enabled") is True}
+    # shortcut: companions are read only when a row asks, so an ordinary box never loads companions.py here.
+    apps = {r["id"] for r in _companions().read() if r["installed"]} if any(
+        r.get("adopts_apps") for r in catalogue.values()) else set()
     on_now = enabled(catalogue, state)
-    added = sorted(a for a, row in catalogue.items() if a not in on_now and on & set(row["adopts"]))
+    added = sorted(a for a, row in catalogue.items()
+                   if a not in told and a not in on_now and (jobs & set(row.get("adopts", ())) or apps & set(row.get("adopts_apps", ()))))
     if added:
         _store(sorted(on_now + added), state)
     return added
@@ -261,16 +267,21 @@ def seen_path() -> Path:
     return Path.home() / ".local/state/hai/addons-seen"
 
 
+def _told(seen: Path) -> tuple[set[str], bool]:
+    """The ids in `addons-seen`, and whether the file was missing (a box's first run)."""
+    try:
+        return set(seen.read_text(encoding="utf-8").split()), False
+    except FileNotFoundError:
+        return set(), True
+
+
 def news(catalogue: dict, state: Path, seen: Path) -> list[str]:
     """One line per catalogue addon this box has not been told about yet, then all marked told.
 
     A feature that left core says where it went and whether it is still on here, so an update never
     takes something away without saying so; a new addon says it can be switched on. The first run
     on a box tells it only about what left core: the rest of the catalogue is what it installed with."""
-    try:
-        told, first = set(seen.read_text(encoding="utf-8").split()), False
-    except FileNotFoundError:
-        told, first = set(), True
+    told, first = _told(seen)
     on = enabled(catalogue, state)
     out = []
     for aid, row in sorted(catalogue.items()):
@@ -601,7 +612,12 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
     shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
     heads = [str(root / catalogue[e["addon"]]["dir"] / ".git/HEAD") for e in contrib["surface"]]
-    return {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
+    out = {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
+    # An addon's own unit restarts when its unit file changes (the file is a symlink target, so its
+    # mtime moves with a checkout); the code the unit runs is git_sync's RUNS row for it.
+    for unit in contrib["units"]:
+        out[Path(unit).stem] = [unit]
+    return out
 
 
 def apply(contrib: dict, catalogue: dict, root: Path) -> None:

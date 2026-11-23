@@ -8,6 +8,7 @@
 #   name, description                                 # what the Marketplace and the notices say before a clone
 #   from_core = true                                  # was part of core: every box is told it moved (addons.py news)
 #   adopts = ["job-id"]                               # former core jobs: a box with one on keeps the addon
+#   adopts_apps = ["companion-id"]                    # companions: a box with one installed keeps the addon
 #
 # The addon's own hai-addon.toml (at the root of its checkout) must carry the same id.
 [addons]
@@ -48,3 +49,13 @@ commit  = "13a48835b5d79a16f468cac91fbbb006ad4d69b0"
 dir     = "hai-prospects"
 default = false
 adopts  = ["prospect-event", "prospect-news"]
+
+[addons.voice]
+name    = "Voice"
+description = "Talk to the box by voice without opening a page: say \"hey jarvis\" and ask, and the answer is read aloud."
+from_core = true
+repo    = "hai-voice"
+commit  = "d8eab349d6ccc5406f3b1c66cf4ee1069498b9ac"
+dir     = "hai-voice"
+default = false
+adopts_apps = ["voice"]

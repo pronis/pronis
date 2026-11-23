@@ -33,7 +33,7 @@ HEAD_GATEWAY_PYTHONPATH = ("%h/.local/share/hai/root/hai-senses/src:%h/.local/sh
                            "%h/.local/share/hai/root")
 HEAD_TARGET_WANTS = (
     "Wants=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service"
-    " hai-surface.service hai-cockpit.service hai-window.service hai-wake.service hai-senses.service"
+    " hai-surface.service hai-cockpit.service hai-window.service hai-senses.service"
     " hai-senses-activitywatch.service hai-senses-watchdog.service hai-senses-machine.service"
     " hai-senses-dbus-notify.service hai-aw-sync.service hai-scheduler.timer hai-tiiny-login.timer"
     " hai-night-light.service")

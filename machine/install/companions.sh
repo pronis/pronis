@@ -177,6 +177,7 @@ post_voice() {
   [ -f "$dir/pyproject.toml" ] || { bad "voice: no hai-voice checkout at $dir"; return 1; }
   (cd "$dir" && UV_PROJECT_ENVIRONMENT=.venv-live uv sync --locked --inexact --quiet --python 3.12 --group live --group stt) \
     || { bad "voice: uv sync of $dir/.venv-live failed"; return 1; }
+  # hai-wake.service belongs to the Voice addon: with it off the unit is not linked and this start fails harmlessly.
   if [ "${HAI_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user start hai-wake.service || true; fi
 }
 

@@ -44,7 +44,9 @@ REPOS="${HAI_REPOS:-$ROOT}"
 GIT_BASE="${HAI_GIT_BASE:-https://github.com/Hurleveur}"
 PYTHON_PIN="${HAI_PYTHON:-3.12}"
 
-# "<directory>:<branch>", the engine first — the sidecars are peers.
+# "<directory>:<branch>", the engine first — the sidecars are peers. hai-voice stays core: Talk's
+# speech in and out (hai-surface voice.py) and hai-whisper.socket run its engines; only the wake word
+# (hai-wake.service, the voice addon) is optional.
 REPO_LIST="EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main
 hai-voice:main hai-texting:main"
 

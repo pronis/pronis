@@ -201,7 +201,6 @@ def test_every_registered_unit_check_covers_all_real_services():
         "senses daemon",
         "cockpit page",
         "window",
-        "wake word",
         "senses: activitywatch",
         "senses: watchdog",
         "senses: machine",

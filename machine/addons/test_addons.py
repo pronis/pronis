@@ -513,7 +513,11 @@ def test_a_fresh_box_gets_research_and_hands_with_research_s_engine_entries(tmp_
     assert [Path(p).parent.name for p in got["engine"]["pythonpath"]] == ["hai-research"]
 
 
-def test_a_box_with_no_choice_yet_adopts_the_addon_whose_former_core_job_it_turned_on(world):
+def seen(world):
+    return world.state_path.with_name("addons-seen")
+
+
+def test_a_box_adopts_the_addon_whose_former_core_job_it_turned_on_until_it_has_seen_the_row(world):
     world.add("base", default=True)
     world.add("events")
     world.add("other")
@@ -522,17 +526,81 @@ def test_a_box_with_no_choice_yet_adopts_the_addon_whose_former_core_job_it_turn
     local = world.repos / "background/jobs.local.toml"
     local.parent.mkdir()
     local.write_text('[jobs.news-job]\nenabled = true\n[jobs.off-job]\nenabled = false\n[jobs.core-job]\nenabled = true\n')
-    assert addons.adopt(*world.args()) == ["events"]
+    assert addons.adopt(*world.args(), seen(world)) == ["events"]
     assert world.state_path.read_text().split() == ["base", "events"]
-    assert addons.adopt(*world.args()) == [], "once the state file exists the owner's choice stands"
+    assert addons.adopt(*world.args(), seen(world)) == [], "already on"
+    seen(world).write_text("base events other\n")  # what news() records after adopt
     addons.disable("events", *world.args())
-    assert addons.adopt(*world.args()) == [] and addons.enabled(world.catalogue, world.state_path) == ["base"]
+    assert addons.adopt(*world.args(), seen(world)) == [] and addons.enabled(world.catalogue, world.state_path) == ["base"]
+
+
+def test_a_box_that_chose_its_addons_earlier_still_adopts_a_later_one(world):
+    """The state file exists (an earlier extraction), but this row is new to the box."""
+    world.add("old", default=True)
+    world.add("later")
+    world.catalogue["later"]["adopts"] = ["later-job"]
+    world.on("old")
+    seen(world).write_text("old\n")
+    local = world.repos / "background/jobs.local.toml"
+    local.parent.mkdir()
+    local.write_text("[jobs.later-job]\nenabled = true\n")
+    assert addons.adopt(*world.args(), seen(world)) == ["later"]
+    assert addons.enabled(world.catalogue, world.state_path) == ["later", "old"]
 
 
 def test_adopt_leaves_a_box_without_a_local_jobs_file_on_the_defaults(world):
     world.add("events")
     world.catalogue["events"]["adopts"] = ["ev-job"]
-    assert addons.adopt(*world.args()) == [] and not world.state_path.exists()
+    assert addons.adopt(*world.args(), seen(world)) == [] and not world.state_path.exists()
+
+
+def voice_world(world, monkeypatch, installed):
+    """A catalogue row that adopts the companion `voice`, with the companion's probe file present or not."""
+    world.add("voice")
+    world.catalogue["voice"].update(name="Voice", from_core=True, adopts_apps=["voice"])
+    probe = world.repos.parent / "voice-engine"
+    cats = world.repos.parent / "companions.json"
+    cats.write_text(json.dumps([{"id": "voice", "label": "Voice", "why": "", "version": "", "detect": [str(probe)]}]))
+    monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
+    if installed:
+        probe.write_text("")
+
+
+def test_a_box_with_the_voice_companion_adopts_voice_and_is_told_it_stays_on(world, monkeypatch):
+    world.add("hands", default=True)
+    voice_world(world, monkeypatch, installed=True)
+    world.on("hands")  # a state file from an earlier extraction
+    seen(world).write_text("hands\n")
+    assert addons.adopt(*world.args(), seen(world)) == ["voice"]
+    assert addons.enabled(world.catalogue, world.state_path) == ["hands", "voice"]
+    assert addons.news(world.catalogue, world.state_path, seen(world)) == [
+        "Voice is now an addon. It stays on here; the Marketplace switches it off."]
+
+
+def test_voice_the_box_has_seen_and_switched_off_is_not_adopted_again(world, monkeypatch):
+    world.add("hands", default=True)
+    voice_world(world, monkeypatch, installed=True)
+    world.on("hands")
+    seen(world).write_text("hands voice\n")
+    assert addons.adopt(*world.args(), seen(world)) == []
+    assert addons.enabled(world.catalogue, world.state_path) == ["hands"]
+
+
+def test_a_box_without_the_voice_companion_does_not_adopt_voice(world, monkeypatch):
+    world.add("hands", default=True)
+    voice_world(world, monkeypatch, installed=False)
+    world.on("hands")
+    seen(world).write_text("hands\n")
+    assert addons.adopt(*world.args(), seen(world)) == []
+    assert addons.news(world.catalogue, world.state_path, seen(world)) == [
+        "Voice is now an addon, and it is off on this box until you switch it on in the Marketplace."]
+
+
+def test_the_real_catalogue_adopts_only_apps_the_companions_table_has():
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    apps = [a for row in cat.values() for a in row["adopts_apps"]]
+    assert apps == ["voice"], "the voice row is the one adopting a companion"
+    assert set(apps) <= {r["id"] for r in addons._companions().TABLE}
 
 
 def test_the_real_catalogue_adopts_only_job_ids_its_addon_no_longer_leaves_in_core():
@@ -551,6 +619,16 @@ def test_inputs_name_the_enabled_set_the_env_file_and_each_handler_addons_checko
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
     assert got == {"hai-gateway": [str(world.state_path), str(addons.env_path())],
                    "hai-surface": [str(world.state_path), str(world.repos / "hai-events/.git/HEAD")]}
+
+
+def test_inputs_name_an_enabled_addons_unit_file_under_the_unit_s_own_name(world):
+    """git_sync restarts `hai-wake` when its unit file, which lives in the addon, changes."""
+    d = world.add("voice", extra='[units]\nfiles = ["units/hai-wake.service"]\n')
+    (d / "units").mkdir()
+    (d / "units/hai-wake.service").write_text("[Unit]\n")
+    world.on("voice")
+    got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
+    assert got["hai-wake"] == [str(d / "units/hai-wake.service")]
 
 
 def test_a_pin_bump_moves_a_detached_checkout_and_never_a_branch_one(world, remote):

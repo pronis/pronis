@@ -279,6 +279,8 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "hai-window": tuple(("hai-surface", f"window/{m}.py") for m in (
         "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
         "shared", "tray")) + (("hai-surface", "cockpit/snapshot.js"),),
+    # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
+    # file is an `addons.py inputs` entry, not a path under machine/boot/units.
     "hai-wake": (("hai-voice", "src/"), ("hai-voice", "uv.lock")),
     # The server process, not the files it serves: those are read per request.
     "hai-cockpit": ((".", "machine/boot/cockpit_server.py"),),
