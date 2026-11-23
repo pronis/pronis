@@ -820,7 +820,7 @@ body,.sidebar,.status-bar,.mobile-bar,.card,.pv-bezel,.pv-widget,.acc-item,
             <li><a class="doc-link" data-doc="messages" href="messages.md">Messages</a> — chat between boxes and bridged networks.</li>
             <li><a class="doc-link" data-doc="inbox" href="inbox.md">Inbox</a> — chosen apps and people, with drafted replies.</li>
             <li><a class="doc-link" data-doc="morning" href="morning.md">Morning page</a> — start of day and end of day.</li>
-            <li><a class="doc-link" data-doc="prospects" href="prospects.md">Prospecting</a> — weekly events and daily news for a target list.</li>
+            <li><a class="doc-link" data-doc="calendars" href="calendars.md">Calendars</a> — the Morning calendar, its links and the calendar mirror. Weekly events and daily news come from the prospects addon (hai-prospects).</li>
             <li><a class="doc-link" data-doc="research" href="research.md">Research</a> — cited claim pages, a draft and never a belief.</li>
             <li><a class="doc-link" data-doc="talk" href="talk.md">Talk</a> — conversations and past talks.</li>
             <li><a class="doc-link" data-doc="terminal" href="terminal.md">Terminal and launchers</a> — named launchers, tabs that survive.</li>
@@ -1237,7 +1237,7 @@ hai-doctor</pre>
 <tr><td><a class="doc-link" data-doc="messages" href="messages.md"><strong>Messages</strong></a></td><td><code>docs/messages.md</code></td><td>Documentation</td><td>Chat between boxes and bridged networks.</td></tr>
 <tr><td><a class="doc-link" data-doc="inbox" href="inbox.md"><strong>Inbox</strong></a></td><td><code>docs/inbox.md</code></td><td>Documentation</td><td>Chosen apps and people, with drafted replies.</td></tr>
 <tr><td><a class="doc-link" data-doc="morning" href="morning.md"><strong>The Morning page</strong></a></td><td><code>docs/morning.md</code></td><td>Documentation</td><td>Start of day before 17:00, end of day after.</td></tr>
-<tr><td><a class="doc-link" data-doc="prospects" href="prospects.md"><strong>Prospecting</strong></a></td><td><code>docs/prospects.md</code></td><td>Documentation</td><td>Weekly events and daily news for a target list.</td></tr>
+<tr><td><a class="doc-link" data-doc="calendars" href="calendars.md"><strong>Calendars</strong></a></td><td><code>docs/calendars.md</code></td><td>Documentation</td><td>The Morning calendar, its links and the calendar mirror.</td></tr>
 <tr><td><a class="doc-link" data-doc="research" href="research.md"><strong>Research</strong></a></td><td><code>docs/research.md</code></td><td>Documentation</td><td>Cited claim pages, a draft and never a belief.</td></tr>
 <tr><td><a class="doc-link" data-doc="talk" href="talk.md"><strong>Talk</strong></a></td><td><code>docs/talk.md</code></td><td>Documentation</td><td>Conversations, and past talks kept across boxes.</td></tr>
 <tr><td><a class="doc-link" data-doc="terminal" href="terminal.md"><strong>Terminal and launchers</strong></a></td><td><code>docs/terminal.md</code></td><td>Documentation</td><td>Named launchers, tabs that survive a reload.</td></tr>
@@ -1360,7 +1360,7 @@ hai-doctor</pre>
         model only (<a class="doc-link" data-doc="morning" href="morning.md">docs/morning.md</a>, D.70).</p>
       <p style="margin-bottom:10px;"><strong>Prospecting.</strong> Two background jobs, <code>prospect-event</code> weekly and
         <code>prospect-news</code> daily, run on the local model by default and divide the work into small steps
-        (<a class="doc-link" data-doc="prospects" href="prospects.md">docs/prospects.md</a>, D.85 and D.87).</p>
+        (the prospects addon, hai-prospects, D.85 and D.87).</p>
       <p style="margin-bottom:10px;"><strong>The coding lane and its tiers.</strong> A coding task is planned, given a
         verdict, defined, executed, assessed, recorded and then promoted. The executor tier is Qwen3.8-27B through omp,
         or a Claude runner; the lane runs unattended in a sandbox with one writable repository and the HAI gate

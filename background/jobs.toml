@@ -118,38 +118,6 @@ trigger = "idle"
 gates = []
 min_interval = "1h"
 
-# Prospecting (docs/prospects.md): two jobs that write into the vault's
-# `Prospects/` folder and the Morning page's suggestions, steered by the notes in
-# `Prospects/Profile/`. `model` is the tier each runs on (tiers.toml), picked in
-# the Background panel and handed over as HAI_JOB_MODEL. Neither browses: plain code
-# fetches and the model only reads, so both run on `ctx-any-local`, whichever local model
-# is loaded, the inference box's first (a job is the scheduler to hai-context, which
-# refuses it every cloud `ctx-*` tier).
-#
-# Events worth his time, for the Morning page to suggest (cyberspace's Event Radar).
-# Plain code fetches the source list and the model reads one chunk at a time, about
-# 72 s a chunk on ctx-local, so a run takes minutes to a quarter hour.
-[jobs.prospect-event]
-description = "Weekly, finds events worth your time and leaves them as suggestions on the Morning page, learning from the ones you accepted or refused."
-enabled = false
-repo = "~/.local/share/hai/root"
-entrypoint = "background/prospect_event.py"
-trigger = "idle"
-gates = ["afk", "battery", "soft-budget"]
-min_interval = "7d"
-model = "ctx-any-local"
-
-# The day's reading out of RSS and news pages, graded, the best clipped into Prospects/News.
-[jobs.prospect-news]
-description = "Daily, reads your RSS feeds and news pages, grades the new items against your interests and clips the best into the vault's Prospects/News."
-enabled = false
-repo = "~/.local/share/hai/root"
-entrypoint = "background/prospect_news.py"
-trigger = "idle"
-gates = ["afk", "battery", "soft-budget"]
-min_interval = "1d"
-model = "ctx-any-local"
-
 # Episodes the client laptop recorded offline into the server's anneal store (the
 # server wraps; the client never does). One entry serves both boxes: the runner
 # passes no arguments, so the script picks push or import by hostname and the
@@ -166,7 +134,7 @@ gates = ["afk", "battery"]
 min_interval = "15m"
 
 # Copies a calendar added on Home into a calendar of a connected mail account over
-# CalDAV (docs/prospects.md "Copying a calendar into another", D.106, D.142). Off here,
+# CalDAV (docs/calendars.md "Copying a calendar into another", D.106, D.142). Off here,
 # and a box whose Home has no "Copy into" chosen exits at once: it copies nothing nobody
 # set up. The pairings are per box (calendars.json).
 # No gates: an unchanged run is one fetch and no write, and a copy that waits for the

@@ -46,7 +46,6 @@ def runs_elsewhere(tmp_path, monkeypatch):
         raise RuntimeError(f"the suite reaches no live hai-context ({path})")
 
     monkeypatch.setattr(coder, "context_call", no_hai_context)
-    # The prospecting jobs write into the owner's vault and their own store.
+    # A job that writes notes writes into the owner's vault unless pointed away.
     monkeypatch.setenv("HAI_VAULT", str(tmp_path / "vault"))
-    monkeypatch.setenv("HAI_PROSPECT_STATE", str(tmp_path / "prospect"))
     monkeypatch.delenv("HAI_JOB_MODEL", raising=False)

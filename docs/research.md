@@ -49,7 +49,7 @@ The model is reached only through `hai-context`, like every other model call on 
 
 ## Divide and conquer
 
-Divide and conquer is how HAI OS gets long work out of a small local model. Plain code does everything that is not judgement: it searches, downloads, cuts long text into chunks, remembers what was already seen, and keeps the books. The model is handed one small piece at a time (one page, one chunk of a page, one batch of fifteen items) and answers only about that piece. Every call therefore fits inside the local model's window whatever the size of the job: a bigger run takes longer, never a bigger call. Research builds its report this way, one source per call, and prospecting (`docs/prospects.md`) finds events and grades news the same way.
+Divide and conquer is how HAI OS gets long work out of a small local model. Plain code does everything that is not judgement: it searches, downloads, cuts long text into chunks, remembers what was already seen, and keeps the books. The model is handed one small piece at a time (one page, one chunk of a page, one batch of fifteen items) and answers only about that piece. Every call therefore fits inside the local model's window whatever the size of the job: a bigger run takes longer, never a bigger call. Research builds its report this way, one source per call, and prospecting (the prospects addon, hai-prospects) finds events and grades news the same way.
 
 ## Reading a page
 
@@ -81,7 +81,7 @@ The model call stays local (or goes through the cloud fence like any other). The
 
 ## Prospecting: research you did not ask for
 
-The background prospecting jobs (events, news and the weekly web dig) are described in [prospecting](prospects.md); they write to your vault and the Morning page, not to this wiki.
+The background prospecting jobs (events, news and the weekly web dig) belong to the prospects addon (hai-prospects); they write to your vault and the Morning page, not to this wiki.
 
 ## Research and the coding lane
 
