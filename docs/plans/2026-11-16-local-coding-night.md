@@ -98,6 +98,7 @@ The owner, 2026-11-18 ~11:00, after learning that no bench agent could reach the
 - 21:42 (11-22) on the owner's go, after hai-money's full rerun ended at 18:11: unit `tiiny-claude1-chain13` (`chain13.sh`) voids run I's 9 crowded cells, then reruns runM, runI, runJ and runK for every voided cell, then run N (`runN-plan`, then `runN`, Opus on the subscription) and run L60. A file `claude1/hold` pauses it between plans, for the omp-hai rollover test on the Tiiny (`docs/plans/2026-11-22-omp-tabs.md` chunk 4).
 - 23:19 (11-22): chain13's runM ended, 33 of 33 cells clean (void_cells finds none crowded); written up in the research doc (run M section, run G's `noted` now 3/11). runI started 23:19.
 - 01:37 (11-23): runI ended, 85 of 85 cells clean; Qwen Code's six crowded cells all passed on rerun (9/17 to 12/17), Villani Code 11/17 with its three void cells rerun. Written up. runJ started 01:37.
+- 02:07 (11-23): runJ ended, 33 of 33 clean: `helped` 5/11, `long` 4/11 against `noted` 3/11, inside the noise; the helper was called in 1 cell. Written up. runK started 02:07.
 
 ## Constraints
 

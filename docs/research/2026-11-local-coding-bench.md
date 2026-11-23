@@ -63,7 +63,8 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | I | test shown, all 17, fixed sandbox | little-coder | 13/17 | 12.8 min |
 | I | test shown, all 17, fixed sandbox | Villani Code | 11/17 | 20.2 min |
 | I | test shown, all 17, fixed sandbox | Qwen Code | 12/17 | 13.5 min |
-| J | symptom, all 11, fixed sandbox | `helped`, `long` against run G's `noted` | queued |  |
+| J | symptom, all 11, fixed sandbox | `noted` + a cloud helper it may ask (`helped`) | 5/11 | 18.2 min |
+| J | symptom, all 11, fixed sandbox | `noted` with 60 minutes instead of 30 (`long`) | 4/11 | 26.7 min |
 | K | symptom, all 11, fixed sandbox | `told` + the help pages mounted (`told-docs`) | 8/10 (1 void) | 18.4 min |
 | K | symptom, all 11, fixed sandbox | `told` + the memoryfield mounted (`told-memory`) | 4/11 | 19.3 min |
 | K | symptom, all 11, fixed sandbox | `told` + both mounted (`told-both`) | 6/11 | 18.5 min |
@@ -98,7 +99,13 @@ What run I shows, on all 17 test-shown tasks in the fixed sandbox:
 - **One task no variant solved.** All five cells on it ended with one golden test failing; in the four read first it was the same one (the 61st review post within an hour must be refused with 429).
 - **Nine more cells were crowded**, found later by the crowding check (run M below): Qwen Code's six and three in omp's pair with its twin. All nine ran again on 2026-11-22, none of the reruns crowded, and the numbers above are the reruns; omp's pair still reads 12 and 8. Every failed grade shows golden tests that ran and failed an assertion, or a ruff finding; the network errors in some test output (503, connection refused) are the tests' own scenarios and appear in the untouched start state too.
 
-Run J (a cloud helper the agent may ask, `helped`, and an hour instead of 30 minutes, `long`, on run G's 11 symptom tasks, against run G's `noted`) is not yet judged as a whole: 11 of its 22 new cells are void and queued to run again. For about eight hours every model call hung inside the bench's proxy, which had leaked every connection in its pool after a change to how it stops a reply (fixed in hai-context c103be7); those cells timed out with no call answered. Ten more are void for a second reason, found later: from 01:22 a classification job of another project shared the same model, and since the model server keeps one conversation's cache at a time, each of the job's requests between two agent calls threw the agent's cache away, so every call reprocessed the whole conversation from the start (no call served from the cache, against 95 to 100% in the runs before). Only one run J cell ran in clean conditions (`helped` on 14c31b0, a pass). In every `helped` request the helper tool was offered and in none was it called, so the helper cost nothing. All 21 cells run again once the other jobs are stopped; the same check found 3 crowded cells in runs A and C (all fails), which run again too.
+What run J shows, on run G's 11 symptom tasks, each variant given only the symptom like `noted`:
+
+- **Neither a helper nor more time moved the pass rate beyond the noise.** `helped` passed 5 of 11 against `noted`'s 3 (3 gained, 1 lost); `long` passed 4 (1 gained, none lost). Both gaps are inside run I's floor of 4, and well short of what telling the agent its sandbox did on the same tasks (8 of 11).
+- **The agent almost never asked the helper.** The tool was offered in every `helped` request and called in one cell of 11, a fail; the cloud model behind it then made 11 calls of its own exploring the repository, for $0.016, the whole cost of the variant.
+- **An extra half hour bought one task.** `long` went past 30 minutes in 3 cells: one passed after 50 minutes (the task it gained), and two ran into the 60-minute limit and failed. Its cells took 27 minutes on average against 16 to 18.
+- **Neither ran the lint, but for one cell each**, like `noted`, which ran it in none: without the lane's test command in their prompt, the bare variants miss run G's main lever.
+- **All 33 cells are clean, after a long rerun.** Of the 22 new cells, 11 first timed out with no call answered while the bench's proxy leaked every connection in its pool (fixed in hai-context c103be7), and ten more were crowded by another project's classification job sharing the model, which threw away the agent's cache between its calls. All of them ran again in quiet conditions by 2026-11-23, and the crowding check finds none of the 33 crowded.
 
 What run K shows, on run G's 11 symptom tasks with run G's `told` agent, now also given read-only copies of the project's reference pages as they stood at each task's start commit, and told in its prompt where they are: the help pages of every repository (`/docs`), the memoryfield, a page per skill, repository, tool and lesson that agents here consult (`/memory`), or both:
 
@@ -123,7 +130,7 @@ What run M shows, on run G's 11 symptom tasks with two other harnesses (little-c
 - **All 33 cells are now clean; 7 had to run again.** Six were crowded at first: other callers held the model box during the cell, either throwing away its conversation cache or keeping it waiting at the gate for a quarter of its clock or more (three during a guest's coding agent's use of the lent box, one during the cockpit's own calls, one during an engine job, and run G's `noted` on 56a46a2, from 11-17). The seventh was cut when hai-context restarted for a fix to its connection handling. All seven ran again on 2026-11-22, and the same check found none of the reruns crowded. The numbers above are the reruns; on the first, partial read (8 tasks a variant) little-coder passed 4 and Villani Code 1.
 - **This touched run G's headline.** `noted` on 56a46a2 was one of the six tasks `told` won over `noted`; its rerun passed, so `told`'s lead is 5 flips of 5 (p = 0.06), as the run G section now says. Run G's `told` 4d7e228 (a fail) is still void and runs again with run K's reruns.
 
-The same check, run over every earlier plan, also flags 10 of run I's 82 cells (three of them in omp's pair with its twin, which sets the noise floor) and 3 of run A's 8. Run A's were rerun with run A4; run I's (9 by the time they were moved) ran again on 2026-11-22 with run M's six, and the void cells of runs J and K follow.
+The same check, run over every earlier plan, also flags 10 of run I's 82 cells (three of them in omp's pair with its twin, which sets the noise floor) and 3 of run A's 8. Run A's were rerun with run A4; run I's (9 by the time they were moved) ran again on 2026-11-22 with run M's six, then run J's last void cell; run K's follow.
 
 ## Noise
 
