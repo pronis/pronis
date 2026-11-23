@@ -34,6 +34,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from system_map import components, repo_path  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons"))
+from addons import load_catalogue  # noqa: E402
+
 # A gate inherits the caller's environment. Strip the display the same way every
 # `.conductor-check` does at its top, so a suite behaves here as it does under
 # conductor, which has no display at all.
@@ -43,11 +46,16 @@ OK, FAILED, ABSENT, TIMEOUT = "ok", "FAILED", "absent", "TIMED OUT"
 
 
 def gate_repos() -> list[str]:
-    """Every distinct repo the map names, in page order."""
+    """Every distinct repo the map names, in page order, then each catalogue addon's repo the map
+    does not name (machine/addons/catalogue.toml): an addon is no component of the map, yet its
+    code runs on every box that enables it, so its gate counts toward "the composition is green"."""
     seen: list[str] = []
     for component in components():
         if component.root not in seen:
             seen.append(component.root)
+    for row in load_catalogue().values():
+        if row["dir"] not in seen:
+            seen.append(row["dir"])
     return seen
 
 
