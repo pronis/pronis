@@ -797,6 +797,27 @@ def _enable_new_unit(root: Path, name: str) -> bool:
     return systemctl("enable", "--now", unit.name).returncode == 0
 
 
+def addons_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Bring the enabled addons in line with what the pull brought, before any unit restarts: clone a
+    missing one and rewrite addons.env and the target drop-in (`addons.py sync`). The gateway's core
+    PYTHONPATH lives in its unit, so a pull that changes it would otherwise restart the gateway onto
+    a stale addons.env, or none, and drop every addon's plugin."""
+    script = root / "machine/addons/addons.py"
+    if dry_run or not script.is_file() or unit_started("hai.target") is None:
+        return []
+    try:
+        done = subprocess.run([sys.executable, str(script), "sync"], capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return ["addons: sync timed out"]
+    if done.returncode:
+        tail = (done.stderr or done.stdout).strip().splitlines()
+        return [f"addons: sync failed — {tail[-1] if tail else f'exit {done.returncode}'}"]
+    out = json.loads(done.stdout)
+    lines = [f"addons: cloned {', '.join(out['cloned'])}"] if out["cloned"] else []
+    lines += [f"addons: {e}" for e in out["errors"]]
+    return lines + (["addons: applied"] if out["applied"] and not out["cloned"] else [])
+
+
 def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """What a box running the composition needs and a pull alone does not install:
     Syncthing's ignore list and the aw-sync unit (D.93), and the machine senses unit."""
@@ -822,7 +843,7 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = Fa
                   force: bool = False) -> list[str]:
     """Restart the stale units (`_restart_units`), then catch up Messages (`messages_stale`)
     and the pieces shared between boxes (`shared_stale`)."""
-    return (_restart_units(root, dry_run, from_chat, force) + messages_stale(root, dry_run)
+    return (addons_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force) + messages_stale(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run))
 
 

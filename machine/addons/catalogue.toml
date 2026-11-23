@@ -1,7 +1,7 @@
 # The addon catalogue: one table per supported addon, read by addons.py.
 #
 #   [addons.<id>]
-#   repo    = "https://git.example/hai-<name>.git"   # git URL to clone
+#   repo    = "hai-<name>"                            # a name on the box's git server, or a full git URL
 #   commit  = "<sha>"                                 # pinned commit, or "" to follow the default branch
 #   dir     = "hai-<name>"                            # checkout directory under the repos root
 #   default = false                                   # on in a fresh install?
@@ -10,19 +10,19 @@
 [addons]
 
 [addons.money]
-repo    = "https://github.com/Hurleveur/hai-money.git"
+repo    = "hai-money"
 commit  = "68bc8ab717019f243b906a10bd0dc88d013f42ea"
 dir     = "hai-money"
 default = false
 
 [addons.research]
-repo    = "https://github.com/Hurleveur/hai-research.git"
+repo    = "hai-research"
 commit  = "5e18bcc059624a24a3cf8f4dd242566a2b0b7dd1"
 dir     = "hai-research"
 default = true
 
 [addons.hands]
-repo    = "https://github.com/Hurleveur/hai-hands.git"
+repo    = "hai-hands"
 commit  = "05497e5294cbed2d131446d98eb5fef88e380455"
 dir     = "hai-hands"
 default = true

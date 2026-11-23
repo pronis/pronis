@@ -315,6 +315,31 @@ def test_enable_clones_a_missing_checkout_at_the_pin(world, remote):
     assert addons.rows(*world.args())[0]["description"] == "Lives elsewhere."
 
 
+def test_a_bare_repo_name_resolves_on_the_boxs_own_git_server(world, remote, tmp_path, monkeypatch):
+    """The catalogue names supported addons by repo name; HAI_GIT_BASE wins, else hai-os's forgejo remote."""
+    src = Path(remote[0])
+    base = tmp_path / "server"
+    base.mkdir()
+    src.rename(base / "hai-far.git")
+    world.catalogue["far"] = {"repo": "hai-far", "commit": remote[1], "dir": "hai-far", "default": False}
+    monkeypatch.setenv("HAI_GIT_BASE", str(base))
+    assert addons.clone("far", world.catalogue, world.repos) is True
+    monkeypatch.delenv("HAI_GIT_BASE")
+    subprocess.run(["git", "init", "-q", str(world.repos)], check=True)
+    subprocess.run(["git", "-C", str(world.repos), "remote", "add", "forgejo", f"{base}/hai-os.git"], check=True)
+    assert addons.repo_url("hai-far", world.repos) == f"{base}/hai-far.git"
+    assert addons.repo_url("https://elsewhere/x.git", world.repos) == "https://elsewhere/x.git"
+    subprocess.run(["git", "-C", str(world.repos), "remote", "remove", "forgejo"], check=True)
+    with pytest.raises(addons.CloneFailed, match="no HAI_GIT_BASE and no forgejo remote"):
+        addons.repo_url("hai-far", world.repos)
+
+
+def test_the_real_catalogue_names_repos_on_the_boxs_server():
+    """A full URL would send every box to one server; the owner's repos are not on a public host."""
+    rows = addons.load_catalogue(REAL_CATALOGUE)
+    assert rows and all("/" not in r["repo"] for r in rows.values())
+
+
 def test_clone_never_touches_an_existing_checkout(world, remote):
     far(world, remote)
     addons.enable("far", *world.args(), [])

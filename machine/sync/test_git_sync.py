@@ -1730,3 +1730,22 @@ def test_no_unit_creates_a_directory_through_a_missing_link():
         for line in unit.read_text().splitlines():
             if "mkdir" in line and ".local/share/hai/root/" in line:
                 assert "test -L %h/.local/share/hai/root &&" in line, f"{unit.name}: {line}"
+
+
+def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(composition, no_real_units, monkeypatch):
+    """A pull that changes the gateway's core PYTHONPATH must rewrite addons.env before the gateway restarts."""
+    script = composition / "machine/addons/addons.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    log = composition / "sync.log"
+    script.write_text("import json, pathlib, sys\n"
+                      f"pathlib.Path({str(log)!r}).write_text(' '.join(sys.argv[1:]))\n"
+                      "print(json.dumps({'cloned': ['research'], 'applied': True, 'errors': ['money: git clone failed: x']}))\n")
+    assert git_sync.addons_stale(composition) == [] and not log.exists()
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: 0)
+    change(composition, "machine/boot/units/hai-context.service")
+    reports = git_sync.restart_stale(composition)
+    assert log.read_text() == "sync"
+    assert reports[:2] == ["addons: cloned research", "addons: money: git clone failed: x"]
+    assert git_sync.addons_stale(composition, dry_run=True) == []
+    script.write_text("import sys\nprint('boom', file=sys.stderr)\nsys.exit(1)\n")
+    assert git_sync.addons_stale(composition) == ["addons: sync failed — boom"]

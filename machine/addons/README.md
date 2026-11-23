@@ -2,7 +2,7 @@
 
 An addon is a HAI feature that a fresh install does not need. It lives in its own repo and carries a `hai-addon.toml` manifest at its root. The manifest names the blueprint slots the addon fills and declares what it contributes through seams: panels, jobs, engine plugins, units and setup steps. An addon never patches core files. Decision: D.152; plan: `docs/plans/2026-11-23-addons-marketplace.md`.
 
-`catalogue.toml` lists the supported addons (repo URL, pinned commit, checkout directory, default flag). Apps (the companions in `machine/install/companions.py`) are a separate thing: third-party programs an addon may require.
+`catalogue.toml` lists the supported addons (repo, pinned commit, checkout directory, default flag). A `repo` with no `/` is a repository name on the box's own git server: `HAI_GIT_BASE` when it is set, otherwise the server the hai-os checkout's `forgejo` remote points at, so a box built from one server takes its addons from the same server. A full git URL is used as written. Apps (the companions in `machine/install/companions.py`) are a separate thing: third-party programs an addon may require.
 
 ## Manifest
 
@@ -48,6 +48,8 @@ Enable and switch first clone the target when its directory under the repos root
 ## State
 
 The enabled ids are in `~/.config/hai/addons`, space separated, written atomically. A missing file means a fresh box, where the catalogue's `default = true` addons are on. A present file, even an empty one, is exactly the set it lists. A corrupt id fails loudly and is never read as empty.
+
+`machine/sync/git_sync.py` runs `addons.py sync` on a running box before it restarts any unit: it clones an enabled addon that has no checkout, then rewrites `~/.config/hai/addons.env` and the `hai.target` drop-in and relinks units, but only when one of those files would change. A pull that changes the gateway's core `PYTHONPATH` or the catalogue's defaults therefore never restarts the gateway onto a stale `addons.env`.
 
 `HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (default: the hai-os root), for tests.
 

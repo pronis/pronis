@@ -13,6 +13,7 @@ what it says. See README.md for the manifest schema.
     machine/addons/addons.py contributions    # what the enabled addons add, deterministic JSON
     machine/addons/addons.py clone            # clone every enabled addon that has no checkout (install.sh, apply.sh)
     machine/addons/addons.py apply            # rewrite env file and target drop-in, then link/unlink units
+    machine/addons/addons.py sync             # clone missing enabled addons, then apply only if something changed (git_sync)
     machine/addons/addons.py install-scripts  # the enabled addons' install hooks, one path per line (install.sh runs them)
 
 `HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (tests).
@@ -218,6 +219,21 @@ class CloneFailed(Refused):
     """The addon's repo could not be cloned or pinned; nothing was left on disk."""
 
 
+def repo_url(repo: str, root: Path) -> str:
+    """A catalogue `repo` holding no "/" is a name on the box's own git server: `HAI_GIT_BASE` when set
+    (install.sh's variable), else the server the hai-os checkout itself pulls from (its `forgejo` remote),
+    so a box built from one server takes its addons from the same one."""
+    if "/" in repo:
+        return repo
+    base = os.environ.get("HAI_GIT_BASE")
+    if not base:
+        got = subprocess.run(["git", "-C", str(root), "remote", "get-url", "forgejo"], capture_output=True, text=True)
+        if got.returncode:
+            raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no forgejo remote on {root} to take the git server from")
+        base = got.stdout.strip().rsplit("/", 1)[0]
+    return f"{base}/{repo}.git"
+
+
 def clone(aid: str, catalogue: dict, root: Path) -> bool:
     """Clone the addon's repo into its dir and check out the pinned commit; False when a checkout exists.
 
@@ -230,7 +246,7 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
         return False
     # GIT_TERMINAL_PROMPT=0: a repo that wants credentials must fail, not wait on a tty nobody sees.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    steps = [("clone", ["git", "clone", "--quiet", "--origin", "forgejo", row["repo"], str(dest)])]
+    steps = [("clone", ["git", "clone", "--quiet", "--origin", "forgejo", repo_url(row["repo"], root), str(dest)])]
     if row["commit"]:
         steps.append(("checkout", ["git", "-C", str(dest), "checkout", "--quiet", row["commit"]]))
     for label, argv in steps:
@@ -381,15 +397,19 @@ def dropin_path() -> Path:
     return Path.home() / f".config/systemd/user/{TARGET}.d/addons.conf"
 
 
-def _write_or_remove(path: Path, text: str | None) -> None:
-    """Atomic write, or removal when there is nothing to say, so zero addons leaves no file."""
+def _write_or_remove(path: Path, text: str | None) -> bool:
+    """Atomic write, or removal when there is nothing to say, so zero addons leaves no file; True when it changed."""
+    old = path.read_text(encoding="utf-8") if path.is_file() else None
+    if text == old:
+        return False
     if text is None:
         path.unlink(missing_ok=True)
-        return
+        return True
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
+    return True
 
 
 def core_pythonpath() -> str:
@@ -399,7 +419,7 @@ def core_pythonpath() -> str:
     return found.group(1).replace("%h", str(Path.home()))
 
 
-def write_env(contrib: dict, path: Path | None = None) -> None:
+def write_env(contrib: dict, path: Path | None = None) -> bool:
     """The gateway's whole PYTHONPATH (core, then addons) as an EnvironmentFile.
 
     systemd.exec: Environment= does no variable expansion, but settings from EnvironmentFile=
@@ -412,21 +432,21 @@ def write_env(contrib: dict, path: Path | None = None) -> None:
         if any(c in value for c in '"\n\\$'):
             raise ManifestError(f"addon pythonpath holds a character an EnvironmentFile cannot carry: {value}")
         text = f'PYTHONPATH="{value}"\n'
-    _write_or_remove(path or env_path(), text)
+    return _write_or_remove(path or env_path(), text)
 
 
 def unit_names(contrib: dict) -> list[str]:
     return [Path(u).name for u in contrib["units"]]
 
 
-def write_target_dropin(contrib: dict, path: Path | None = None) -> None:
+def write_target_dropin(contrib: dict, path: Path | None = None) -> bool:
     names = unit_names(contrib)
-    _write_or_remove(path or dropin_path(), f"[Unit]\nWants={' '.join(names)}\n" if names else None)
+    return _write_or_remove(path or dropin_path(), f"[Unit]\nWants={' '.join(names)}\n" if names else None)
 
 
-def sync_files(contrib: dict) -> None:
-    write_env(contrib)
-    write_target_dropin(contrib)
+def sync_files(contrib: dict) -> bool:
+    """Both files; True when either changed."""
+    return write_env(contrib) | write_target_dropin(contrib)
 
 
 def apply(contrib: dict, catalogue: dict, root: Path) -> None:
@@ -470,13 +490,28 @@ def main(argv: list[str]) -> int:
             print(json.dumps({"cloned": [a for a in enabled(cat, state) if a in cat and clone(a, cat, root)]}))
         elif argv == ["install-scripts"]:
             print("\n".join(contributions(cat, root, state)["install_scripts"]))
+        elif argv == ["sync"]:
+            # git_sync after each pull: a pull can change the core PYTHONPATH, a pin or the catalogue's
+            # defaults, and the gateway must not restart onto an addons.env that no longer matches.
+            cloned, errors = [], []
+            for a in enabled(cat, state):
+                try:
+                    if a in cat and clone(a, cat, root):
+                        cloned.append(a)
+                except CloneFailed as exc:
+                    errors.append(str(exc))
+            contrib = contributions(cat, root, state)
+            changed = sync_files(contrib)
+            if changed or cloned:
+                apply(contrib, cat, root)
+            print(json.dumps({"cloned": cloned, "applied": bool(changed or cloned), "errors": errors}))
         elif argv == ["apply"]:
             apply(contributions(cat, root, state), cat, root)
             print(json.dumps({"applied": True}))
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone | apply | install-scripts]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone | apply | sync | install-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))

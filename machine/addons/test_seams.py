@@ -168,6 +168,16 @@ def test_env_file_is_core_then_addon_path_and_removed_with_the_addon(box):
     assert not (box / "home/.config/hai/addons.env").exists()
 
 
+def test_sync_files_reports_a_change_only_once(box):
+    """git_sync runs `addons.py sync` every pass; it applies only when a file actually changed."""
+    add_addon(box)
+    enable(box, "demo")
+    assert addons.sync_files(addons.current()) is True
+    assert addons.sync_files(addons.current()) is False
+    enable(box)
+    assert addons.sync_files(addons.current()) is True
+
+
 def test_dropin_wants_the_addon_units_and_goes_with_them(box):
     add_addon(box)
     enable(box, "demo")
