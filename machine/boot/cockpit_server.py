@@ -7,10 +7,15 @@ Usage: cockpit_server.py PORT DIRECTORY (binds 127.0.0.1 only).
 Two refusals, because loopback is reachable by more than the window: a `Host`
 other than this server's own is a DNS-rebinding page (403, for every file), and
 `data/` (the board snapshot) needs the cockpit's token (401).
+
+`/addons/` is answered by hai-surface's `addon_routes.py` (D.152): the enabled
+addons' panel list (token-gated) and only the panel files they declare.
 """
 
 import functools
 import hmac
+import importlib.util
+import io
 import posixpath
 import re
 import sys
@@ -48,10 +53,32 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN)
             return None
         path = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(self.path).path))
+        if path.startswith("/addons/"):
+            return self.addon_answer()
         if path.lstrip("/").split("/")[0] == "data" and not self.token_ok():
             self.send_error(HTTPStatus.UNAUTHORIZED)
             return None
         return super().send_head()
+
+    def addon_answer(self):
+        """An enabled addon's panel file or the panel list, decided by hai-surface's `addon_routes.py`.
+
+        The cockpit directory is `<hai-os root>/hai-surface/cockpit`, so the root is two up."""
+        cockpit = Path(self.directory).resolve()
+        spec = importlib.util.spec_from_file_location(
+            "addon_routes", cockpit.parent / "src/hai_surface/addon_routes.py")
+        if spec is None or spec.loader is None or not Path(spec.origin or "").is_file():
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return None
+        routes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(routes)
+        status, kind, body = routes.respond(cockpit.parents[1], self.path, self.token_ok())
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")  # an enable or disable shows on the next load
+        self.end_headers()
+        return io.BytesIO(body)
 
     def token_ok(self) -> bool:
         presented = presented_token(self.headers)
