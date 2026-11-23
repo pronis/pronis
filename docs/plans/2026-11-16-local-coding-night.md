@@ -97,6 +97,7 @@ The owner, 2026-11-18 ~11:00, after learning that no bench agent could reach the
 - 01:10 (11-21) chain12 ended (runA4, runC, runJ, runK rerun, all exit 0) after voiding under the widened rule: 1 crowded cell in run C, 10 in run J's plan rows, 5 in run K's. All five Tiiny models running; hai-money told to resume. Two reruns were crowded again by the owner's own calls on the box (run J `helped` b220748, run K `told-docs` 14c31b0) and are voided too. Not yet judged: cells, export and `cells-all.tsv` regenerate when the owner's remaining reruns (run M's 6, run I's 10) have run.
 - 21:42 (11-22) on the owner's go, after hai-money's full rerun ended at 18:11: unit `tiiny-claude1-chain13` (`chain13.sh`) voids run I's 9 crowded cells, then reruns runM, runI, runJ and runK for every voided cell, then run N (`runN-plan`, then `runN`, Opus on the subscription) and run L60. A file `claude1/hold` pauses it between plans, for the omp-hai rollover test on the Tiiny (`docs/plans/2026-11-22-omp-tabs.md` chunk 4).
 - 23:19 (11-22): chain13's runM ended, 33 of 33 cells clean (void_cells finds none crowded); written up in the research doc (run M section, run G's `noted` now 3/11). runI started 23:19.
+- 01:37 (11-23): runI ended, 85 of 85 cells clean; Qwen Code's six crowded cells all passed on rerun (9/17 to 12/17), Villani Code 11/17 with its three void cells rerun. Written up. runJ started 01:37.
 
 ## Constraints
 
