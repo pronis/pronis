@@ -33,13 +33,15 @@ def test_set_list_reset_round_trip(cap, capsys):
     rows = json.loads(out)
     assert code == 0 and [r["source"] for r in rows] == ["size", "table"]
     assert rows[0]["kinds"] == ["code", "research", "reasoning", "human", "memory"]
+    assert [r["params_b"] for r in rows] == [27.0, 4.0]
+    assert json.loads(run(capsys, "list", "mystery-model")[1])[0]["params_b"] is None
 
     code, out, _ = run(capsys, "set", "box/tiiny/Nemotron-3-Nano-4B", "memory", "code")
     assert code == 0 and json.loads(out)["source"] == "yours"
     assert json.loads(cap.read_text()) == {"models": {"nemotron-3-nano-4b": ["code", "memory"]}}
 
     _, out, _ = run(capsys, "list", "nemotron-3-nano-4b")
-    assert json.loads(out) == [{"id": "nemotron-3-nano-4b", "kinds": ["code", "memory"], "source": "yours"}]
+    assert json.loads(out) == [{"id": "nemotron-3-nano-4b", "kinds": ["code", "memory"], "source": "yours", "params_b": 4.0}]
     _, out, _ = run(capsys, "list")
     assert [r["id"] for r in json.loads(out)] == ["nemotron-3-nano-4b"]
 

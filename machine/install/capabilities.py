@@ -7,12 +7,13 @@ moves it), so a write here takes effect with no restart. The file is
 the key hai-context matches (`modeltier._name`). Nothing else writes it: the cockpit's
 Local model panel and a person at a shell both come through this tool.
 
-    capabilities.py list [ID ...]      # JSON, one object per model: id, kinds, source
+    capabilities.py list [ID ...]      # JSON, one object per model: id, kinds, source, params_b
     capabilities.py set ID [KIND ...]  # that model's kinds; none at all clears it for nothing
     capabilities.py reset ID           # drop the entry, so the table or the size rule applies again
 
 `source` is the rule that decided: `yours` (this file), `table` (hai-context's built-in row),
-`size` (an unlisted model whose id names a size) or `default`. `list` with no ids names the
+`size` (an unlisted model whose id names a size) or `default`. `params_b` is the size it
+judged from (the table row's, else the id's named size, else null). `list` with no ids names the
 models in the file. A write copies the file whole and renames it into place; a file that does
 not parse is refused (exit 1) and left as it is, and an unknown kind is refused (exit 2).
 
@@ -69,9 +70,20 @@ def write(path: Path, content: dict) -> None:
         raise
 
 
+def _params_b(model: str) -> float | None:
+    """The size the rules judge from: hai-context's public helper when it has one, else the
+    table row's count, else the size the id names."""
+    public = getattr(modeltier, "params_b", None)
+    if public:
+        return public(model)
+    spec = modeltier.spec_for(model)
+    return spec.parameter_count_b if spec else modeltier._named_size(modeltier._name(model))
+
+
 def describe(model: str) -> dict:
     kinds, source = modeltier.clearance(model)
-    return {"id": model, "kinds": [k for k in KINDS if k in kinds], "source": source}
+    return {"id": model, "kinds": [k for k in KINDS if k in kinds], "source": source,
+            "params_b": _params_b(model)}
 
 
 def main(argv: list[str] | None = None) -> int:
