@@ -488,3 +488,34 @@ def test_a_fresh_box_gets_research_and_hands_with_research_s_engine_entries(tmp_
     assert got["engine"]["plugins"] == ["hai_research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
     assert [Path(p).parent.name for p in got["engine"]["pythonpath"]] == ["hai-research"]
+
+
+def test_a_box_with_no_choice_yet_adopts_the_addon_whose_former_core_job_it_turned_on(world):
+    world.add("base", default=True)
+    world.add("events")
+    world.add("other")
+    world.catalogue["events"]["adopts"] = ["ev-job", "news-job"]
+    world.catalogue["other"]["adopts"] = ["off-job"]
+    local = world.repos / "background/jobs.local.toml"
+    local.parent.mkdir()
+    local.write_text('[jobs.news-job]\nenabled = true\n[jobs.off-job]\nenabled = false\n[jobs.core-job]\nenabled = true\n')
+    assert addons.adopt(*world.args()) == ["events"]
+    assert world.state_path.read_text().split() == ["base", "events"]
+    assert addons.adopt(*world.args()) == [], "once the state file exists the owner's choice stands"
+    addons.disable("events", *world.args())
+    assert addons.adopt(*world.args()) == [] and addons.enabled(world.catalogue, world.state_path) == ["base"]
+
+
+def test_adopt_leaves_a_box_without_a_local_jobs_file_on_the_defaults(world):
+    world.add("events")
+    world.catalogue["events"]["adopts"] = ["ev-job"]
+    assert addons.adopt(*world.args()) == [] and not world.state_path.exists()
+
+
+def test_the_real_catalogue_adopts_only_job_ids_its_addon_no_longer_leaves_in_core():
+    import tomllib
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    core = tomllib.loads((SCRIPT.parents[2] / "background/jobs.toml").read_text())["jobs"]
+    adopted = [j for row in cat.values() for j in row["adopts"]]
+    assert adopted, "no catalogue row adopts anything; the check proves nothing"
+    assert not set(adopted) & set(core), "an adopted job is still core: the box would run it twice"

@@ -95,12 +95,15 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
     for aid, row in data.get("addons", {}).items():
         if not ID.fullmatch(aid) or not isinstance(row, dict):
             raise ManifestError(f"{path}: addons.{aid}: bad id or not a table")
-        if set(row) != {"repo", "commit", "dir", "default"}:
-            raise ManifestError(f"{path}: addons.{aid}: keys must be exactly repo, commit, dir, default")
+        if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts"}:
+            raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally adopts")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
-        out[aid] = row
+        adopts = row.get("adopts", [])
+        if not isinstance(adopts, list) or not all(isinstance(j, str) and j for j in adopts):
+            raise ManifestError(f"{path}: addons.{aid}: adopts must be a list of job ids")
+        out[aid] = {**row, "adopts": adopts}
     return out
 
 
@@ -219,6 +222,30 @@ def enabled(catalogue: dict, state: Path | None = None) -> list[str]:
         if not ID.fullmatch(i):
             raise StateError(f"{state}: '{i}' is not an addon id")
     return sorted(set(ids))
+
+
+def adopt(catalogue: dict, root: Path, state: Path) -> list[str]:
+    """On a box that has never chosen its addons, switch on each addon whose `adopts` names a job
+    `background/jobs.local.toml` turned on while that job was still core, so a pull that moves a
+    feature out of core does not take it away. Returns the ids it added; once the state file
+    exists (any enable or disable), the owner's choice stands and this does nothing.
+
+    shortcut: keyed on the state file's absence, so a box that already chose its addons before a
+    later extraction is not adopted; upgrade to a per-addon "decided" record if that case appears."""
+    if state.exists():
+        return []
+    try:
+        local = tomllib.loads((root / "background/jobs.local.toml").read_text(encoding="utf-8")).get("jobs", {})
+    except FileNotFoundError:
+        return []
+    except tomllib.TOMLDecodeError as exc:
+        raise ManifestError(f"{root / 'background/jobs.local.toml'}: {exc}") from exc
+    on = {j for j, t in local.items() if isinstance(t, dict) and t.get("enabled") is True}
+    on_now = enabled(catalogue, state)
+    added = sorted(a for a, row in catalogue.items() if a not in on_now and on & set(row["adopts"]))
+    if added:
+        _store(sorted(on_now + added), state)
+    return added
 
 
 def _store(ids: list[str], state: Path) -> None:
@@ -506,6 +533,7 @@ def main(argv: list[str]) -> int:
         elif argv == ["sync"]:
             # git_sync after each pull: a pull can change the core PYTHONPATH, a pin or the catalogue's
             # defaults, and the gateway must not restart onto an addons.env that no longer matches.
+            adopted = adopt(cat, root, state)
             cloned, errors = [], []
             for a in enabled(cat, state):
                 try:
@@ -517,7 +545,7 @@ def main(argv: list[str]) -> int:
             changed = sync_files(contrib)
             if changed or cloned:
                 apply(contrib, cat, root)
-            print(json.dumps({"cloned": cloned, "applied": bool(changed or cloned), "errors": errors}))
+            print(json.dumps({"adopted": adopted, "cloned": cloned, "applied": bool(changed or cloned), "errors": errors}))
         elif argv == ["apply"]:
             apply(contributions(cat, root, state), cat, root)
             print(json.dumps({"applied": True}))

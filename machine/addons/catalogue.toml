@@ -32,3 +32,4 @@ repo    = "hai-prospects"
 commit  = "13a48835b5d79a16f468cac91fbbb006ad4d69b0"
 dir     = "hai-prospects"
 default = false
+adopts  = ["prospect-event", "prospect-news"]

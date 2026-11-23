@@ -48,7 +48,7 @@ Enable and switch first clone the target when its directory under the repos root
 
 ## State
 
-The enabled ids are in `~/.config/hai/addons`, space separated, written atomically. A missing file means a fresh box, where the catalogue's `default = true` addons are on. A present file, even an empty one, is exactly the set it lists. A corrupt id fails loudly and is never read as empty.
+The enabled ids are in `~/.config/hai/addons`, space separated, written atomically. A missing file means a fresh box, where the catalogue's `default = true` addons are on. A present file, even an empty one, is exactly the set it lists. A corrupt id fails loudly and is never read as empty. `sync` writes that file once on a box that has none when `background/jobs.local.toml` turns on a job listed in some row's optional `adopts` (job ids that were core before the addon took them), so a pull that moves a feature into an addon leaves it on where it was in use: the catalogue defaults plus each such addon.
 
 `machine/sync/git_sync.py` runs `addons.py sync` on a running box before it restarts any unit: it clones an enabled addon that has no checkout, then rewrites `~/.config/hai/addons.env` and the `hai.target` drop-in and relinks units, but only when one of those files would change. A pull that changes the gateway's core `PYTHONPATH` or the catalogue's defaults therefore never restarts the gateway onto a stale `addons.env`.
 
