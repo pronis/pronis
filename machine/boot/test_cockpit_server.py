@@ -77,3 +77,47 @@ def test_a_missing_token_file_refuses_data(tmp_path):
         assert get(server.server_port, "/data/snapshot.json", token="")[0] == 401
     finally:
         server.shutdown()
+
+
+def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monkeypatch):
+    """`/addons/` goes through hai-surface's addon_routes.py against the real addons.py (D.152)."""
+    import json
+    import shutil
+    from pathlib import Path
+
+    real = Path(__file__).resolve().parents[2]
+    root = tmp_path / "root"
+    for rel in ("machine/addons/addons.py", "machine/install/companions.py",
+                "hai-surface/src/hai_surface/addon_routes.py", "hai-surface/src/hai_surface/addon_seam.py"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(real / rel, root / rel)
+    (root / "hai-surface/cockpit").mkdir()
+    addon = tmp_path / "repos/hai-demo"
+    (addon / "cockpit").mkdir(parents=True)
+    (addon / "cockpit/demo.js").write_text("console.log(1)")
+    (addon / "cockpit/secret.js").write_text("undeclared")
+    (addon / "hai-addon.toml").write_text(
+        'id = "demo"\ncore_api = 1\nname = "Demo"\nslots = ["surface"]\ntier = "supported"\n'
+        '[[panels]]\nid = "demo"\ncategory = "world"\njs = "cockpit/demo.js"\n')
+    catalogue = tmp_path / "catalogue.toml"
+    catalogue.write_text('[addons.demo]\nrepo = "https://x/demo.git"\ncommit = ""\ndir = "hai-demo"\ndefault = true\n')
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HAI_ADDONS_CATALOGUE", str(catalogue))
+    monkeypatch.setenv("HAI_REPOS", str(tmp_path / "repos"))
+    token_file = tmp_path / "token"
+    token_file.write_text(SECRET)
+    server = make_server(0, str(root / "hai-surface/cockpit"), token_file)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_port
+    try:
+        assert get(port, "/addons/panels.json")[0] == 401
+        status, body = get(port, "/addons/panels.json", token=SECRET)
+        assert status == 200
+        assert json.loads(body) == [{"addon": "demo", "id": "demo", "category": "world", "html": None,
+                                     "js": "/addons/demo/demo.js", "css": None}]
+        assert get(port, "/addons/demo/demo.js") == (200, b"console.log(1)")
+        assert get(port, "/addons/demo/secret.js")[0] == 404
+        assert get(port, "/addons/demo/..%2fhai-addon.toml")[0] == 404
+        assert get(port, "/addons/demo/demo.js", host="evil.example:1")[0] == 403
+    finally:
+        server.shutdown()
