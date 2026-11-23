@@ -34,6 +34,7 @@ machine/addons/addons.py                 # the catalogue rows as JSON
 machine/addons/addons.py enable ID
 machine/addons/addons.py disable ID
 machine/addons/addons.py switch FROM TO  # one atomic swap
+machine/addons/addons.py dismiss ID...   # mark addons addressed without changing them; an unknown id exits 2
 machine/addons/addons.py contributions   # what the enabled addons add, byte-stable JSON
 machine/addons/addons.py install-scripts  # the enabled addons' install hooks, one path per line (install.sh runs them)
 machine/addons/addons.py inputs          # per running unit, the files whose change leaves it on stale addon code (git_sync)
@@ -50,6 +51,8 @@ Enable and switch first clone the target when its directory under the repos root
 ## State
 
 The enabled ids are in `~/.config/hai/addons`, space separated, written atomically. A missing file means a fresh box, where the catalogue's `default = true` addons are on. A present file, even an empty one, is exactly the set it lists. A corrupt id fails loudly and is never read as empty. `sync` writes that file once on a box that has none when `background/jobs.local.toml` turns on a job listed in some row's optional `adopts` (job ids that were core before the addon took them), so a pull that moves a feature into an addon leaves it on where it was in use: the catalogue defaults plus each such addon. `sync` also tells each box once, as a notification, about every catalogue addon it has not heard of (`~/.local/state/hai/addons-seen`): one marked `from_core` says it is now an addon and whether it is still on here, any other says it can be switched on; a box's first run hears only about the `from_core` ones. A clone that fails is a notice naming the addon. git_sync restarts hai-surface and the gateway when a file `inputs` names for them (the enabled set, `addons.env`, a handler addon's checkout `HEAD`) is newer than the unit's start, since an enable or a fresh clone is no commit in the unit's own repos. A checkout `clone` made sits detached on the catalogue's commit; `sync` moves it to a newer pin, so bumping `commit` in the catalogue is how an addon update reaches boxes. A checkout on a branch (a working clone, or one made before the addon left core) is left to git_sync's pull.
+
+A second file, `~/.config/hai/addons-addressed` (space separated, written atomically, kept apart from the enabled set and from `~/.local/state/hai/addons-seen`), lists the addons the owner has addressed: switched on or off by any path, or dismissed with `dismiss`. `rows()` carries `new: true` for a catalogue addon not in it, and a corrupt file fails loudly. The cockpit's setup card lists the new ones in a non-blocking "new addons" step (`setup_state.py`) and the Marketplace marks them, so a box learns of an addon without opening anything; the step disappears once every one is addressed.
 
 `machine/sync/git_sync.py` runs `addons.py sync` on a running box before it restarts any unit: it clones an enabled addon that has no checkout, then rewrites `~/.config/hai/addons.env` and the `hai.target` drop-in and relinks units, but only when one of those files would change. A pull that changes the gateway's core `PYTHONPATH` or the catalogue's defaults therefore never restarts the gateway onto a stale `addons.env`.
 

@@ -18,6 +18,10 @@ Pressing the switch on an addon sends the change to the gateway, which does thre
 2. It records the choice in `~/.config/hai/addons`.
 3. It opens a terminal tab named "addons" that runs `machine/addons/apply.sh`. That script downloads anything still missing, links the addon's panels, jobs, plugins and services into place, starts its services, and then asks "Restart hai-gateway now so the engine loads the change? [y/N]". Answer `y` to restart the gateway at once; any other answer leaves the box running and prints the command to run later. The cockpit shows the addon's panel without a restart, but the engine only loads a new plugin or tool when the gateway restarts.
 
+## New addons
+
+An addon your box has never looked at is called new. While any exist, the setup card shows a "new addons" step listing each with its name, what it does and a switch already set to whether it is on, and the Addons tab marks the same rows with "new". Flipping a switch, switching an addon in the Marketplace, or pressing "Keep as is" on the step counts as looking at it: the mark and the listing go away, and the step disappears when none are left. "Keep as is" changes nothing on the box.
+
 ## Switching it off
 
 Switching an addon off stops the box using it, and it never deletes the checkout. That is why the switch needs one press and no confirmation: turning it on again later is instant and needs no download.
