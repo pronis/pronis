@@ -90,7 +90,7 @@ id = "calendar"
     m = addons.load_manifest("full", d)
     top = d.resolve()
     assert m == {
-        "id": "full", "provides": ["matrix-client"], "name": "Full", "slots": ["surface"], "tier": "supported",
+        "id": "full", "provides": ["matrix-client"], "name": "Full", "description": None, "slots": ["surface"], "tier": "supported",
         "requires": {"addons": ["base"], "apps": ["syncthing"]},
         "panels": [{"id": "full-panel", "category": "world", "html": f"{top}/cockpit/p.html",
                     "js": f"{top}/cockpit/p.js", "css": f"{top}/cockpit/p.css"}],
@@ -253,7 +253,7 @@ def test_cli_end_to_end(world, tmp_path, home):
 
     r = run()
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
-        {"id": "cli", "name": "Cli", "default": False, "enabled": False, "installed": True, "slots": ["surface"],
+        {"id": "cli", "name": "Cli", "description": None, "default": False, "enabled": False, "installed": True, "slots": ["surface"],
          "tier": "supported", "error": None}]
     assert run("enable", "nope").returncode == 2
     assert run("enable", "cli").returncode == 0
@@ -275,3 +275,92 @@ def test_guard2_every_catalogue_entry_validates():
             checked += 1
     if not checked:
         pytest.skip(f"catalogue has {len(cat)} entries and none is checked out under {root}: nothing to validate yet")
+
+
+@pytest.fixture
+def remote(tmp_path):
+    """A local repo standing in for the Forgejo one: (url, pinned commit, later commit)."""
+    src = tmp_path / "src"
+    src.mkdir()
+    git = lambda *a: subprocess.run(["git", "-C", str(src), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                    check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q", "-b", "main")
+    (src / "hai-addon.toml").write_text('id = "far"\ncore_api = 1\nname = "Far"\ndescription = "Lives elsewhere."\n'
+                                        'slots = ["surface"]\ntier = "supported"\n')
+    git("add", "."), git("commit", "-q", "-m", "one")
+    pinned = git("rev-parse", "HEAD")
+    (src / "later.txt").write_text("x")
+    git("add", "."), git("commit", "-q", "-m", "two")
+    return str(src), pinned, git("rev-parse", "HEAD")
+
+
+def far(world, remote, commit=None):
+    world.catalogue["far"] = {"repo": remote[0], "commit": remote[1] if commit is None else commit,
+                              "dir": "hai-far", "default": False}
+
+
+def test_enable_clones_a_missing_checkout_at_the_pin(world, remote):
+    far(world, remote)
+    assert addons.enable("far", *world.args(), []) == ["far"]
+    dest = world.repos / "hai-far"
+    head = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    assert head == remote[1] and not (dest / "later.txt").exists()
+    assert subprocess.run(["git", "-C", str(dest), "remote"], capture_output=True, text=True).stdout.split() == ["forgejo"]
+    assert addons.rows(*world.args())[0]["description"] == "Lives elsewhere."
+
+
+def test_clone_never_touches_an_existing_checkout(world, remote):
+    far(world, remote)
+    addons.enable("far", *world.args(), [])
+    (world.repos / "hai-far/mine.txt").write_text("local")
+    assert addons.clone("far", world.catalogue, world.repos) is False
+    assert (world.repos / "hai-far/mine.txt").read_text() == "local"
+
+
+def test_failed_clone_and_failed_pin_leave_state_and_disk_untouched(world, remote, tmp_path):
+    world.catalogue["far"] = {"repo": str(tmp_path / "nowhere"), "commit": "", "dir": "hai-far", "default": False}
+    with pytest.raises(addons.Refused, match="clone failed"):
+        addons.enable("far", *world.args(), [])
+    far(world, remote, commit="0" * 40)
+    with pytest.raises(addons.Refused, match="checkout failed"):
+        addons.enable("far", *world.args(), [])
+    assert not (world.repos / "hai-far").exists() and not world.state_path.exists()
+
+
+def test_invalid_manifest_after_clone_removes_the_clone(world, remote):
+    far(world, remote)
+    world.catalogue["far"]["dir"] = "hai-far"
+    # the cloned manifest says id "far": catalogue key differs, so the manifest check fails
+    world.catalogue["other"] = world.catalogue.pop("far")
+    with pytest.raises(addons.ManifestError):
+        addons.enable("other", *world.args(), [])
+    assert not (world.repos / "hai-far").exists() and not world.state_path.exists()
+
+
+def test_switch_clones_the_target(world, remote):
+    world.add("old")
+    world.on("old")
+    far(world, remote)
+    assert addons.switch("old", "far", *world.args(), []) == ["far"]
+    assert (world.repos / "hai-far/hai-addon.toml").is_file()
+
+
+def test_clone_subcommand_clones_every_enabled_missing_addon(world, remote, tmp_path, home, capsys):
+    far(world, remote)
+    world.on("far")
+    cat = tmp_path / "cat.toml"
+    cat.write_text(f'[addons.far]\nrepo = "{remote[0]}"\ncommit = "{remote[1]}"\ndir = "hai-far"\ndefault = false\n')
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "HAI_ADDONS_CATALOGUE": str(cat), "HAI_REPOS": str(world.repos)}
+    state = home / ".config/hai/addons"
+    state.parent.mkdir(parents=True)
+    state.write_text("far\n")
+    run = lambda: subprocess.run([sys.executable, str(SCRIPT), "clone"], capture_output=True, text=True, env=env)
+    assert json.loads(run().stdout) == {"cloned": ["far"]}
+    assert json.loads(run().stdout) == {"cloned": []}
+
+
+@pytest.mark.parametrize("value", ['""', '"' + "x" * 201 + '"', "3"])
+def test_description_is_validated(world, value):
+    world.add("d", description=value)
+    with pytest.raises(addons.ManifestError, match="description"):
+        addons.load_manifest("d", world.repos / "hai-d")

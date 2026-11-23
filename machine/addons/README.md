@@ -13,6 +13,7 @@ Unknown keys, at the top level or inside a table, are errors, and the message na
 | `id` | yes | Matches `[a-z][a-z-]*` and equals the catalogue key. |
 | `core_api` | yes | Integer. Must equal `CORE_API` in `addons.py` (currently 1); otherwise the manifest is invalid and the message names both numbers. |
 | `name` | yes | Non-empty string shown in the marketplace. |
+| `description` | no | One sentence, at most 200 characters, shown under the name in the marketplace. |
 | `slots` | yes | Non-empty list from: core, router, context, memory, knowledge, senses, connectors, hands, surface, voice, security, alignment, background, knowhow, owner, machine. |
 | `tier` | yes | `supported` or `community`. |
 | `provides` | no | List of capability names (same pattern as ids), such as `matrix-client`. Two enabled addons may never provide the same capability. |
@@ -32,13 +33,13 @@ machine/addons/addons.py enable ID
 machine/addons/addons.py disable ID
 machine/addons/addons.py switch FROM TO  # one atomic swap
 machine/addons/addons.py contributions   # what the enabled addons add, byte-stable JSON
-machine/addons/addons.py clone-list      # dir, repo, commit per enabled addon (install.sh clones from it)
+machine/addons/addons.py clone           # clone each enabled addon that has no checkout (install.sh and apply.sh run it)
 machine/addons/addons.py apply           # rewrite the generated files, then systemctl --user link/unlink units
 ```
 
 Exit 2 with `{"error": ...}` means a refusal; exit 1 means corrupt state or an invalid manifest.
 
-Enable refuses an unknown id, a missing or invalid manifest, a required addon that is not enabled (nothing is enabled for you), a required app that is not ticked, an override already claimed by another enabled addon, a panel id used by another enabled addon, and a capability another enabled addon already provides. Disable refuses while another enabled addon requires the addon. Switch disables FROM and enables TO in one state write, and only when TO passes every enable check with FROM removed; otherwise nothing changes.
+Enable and switch first clone the target when its directory under the repos root does not exist (`git clone --origin forgejo`, then a checkout of the catalogue's `commit` when it names one), so the manifest checks run on the fresh clone. A failed clone, a failed pin or a manifest that fails its checks removes what the call created and leaves the state file as it was. An existing directory is never touched: each box keeps its own pin. Enable then refuses an unknown id, a missing or invalid manifest, a required addon that is not enabled (nothing is enabled for you), a required app that is not ticked, an override already claimed by another enabled addon, a panel id used by another enabled addon, and a capability another enabled addon already provides. Disable refuses while another enabled addon requires the addon. Switch disables FROM and enables TO in one state write, and only when TO passes every enable check with FROM removed; otherwise nothing changes.
 
 `contributions` lists the enabled addons sorted by id, with their panels (absolute asset paths), jobs files, engine plugins, pythonpath and tools, units, setup steps, overrides, and `provides` mapping each capability to its addon.
 

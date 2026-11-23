@@ -322,17 +322,10 @@ for entry in $REPO_LIST; do
   fi
 done
 
-# The enabled addons (machine/addons/addons.py): cloned beside the core, once. An existing
-# checkout is left as is, since each box keeps its own pin; the catalogue's commit is what a
-# fresh box takes. The loop reads the list first so a bad manifest fails here, not mid-clone.
-ADDON_CLONES="$(python3 "$ROOT/machine/addons/addons.py" clone-list)" || fail "addons.py clone-list failed"
-printf '%s\n' "$ADDON_CLONES" | while IFS="$(printf '\t')" read -r name url commit; do
-  [ -n "$name" ] || continue
-  if [ ! -d "$REPOS/$name/.git" ]; then
-    run "git clone --origin forgejo $url $REPOS/$name"
-    [ -z "$commit" ] || run "git -C $REPOS/$name checkout --quiet $commit"
-  fi
-done
+# The enabled addons (machine/addons/addons.py): cloned beside the core, once, by the same
+# function the marketplace's enable runs. An existing checkout is left as is, since each box
+# keeps its own pin; the catalogue's commit is what a fresh box takes.
+run "python3 $ROOT/machine/addons/addons.py clone"
 
 exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 

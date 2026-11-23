@@ -7,11 +7,11 @@ box: the catalogue's `default = true` ids are on. A file, even an empty one, is 
 what it says. See README.md for the manifest schema.
 
     machine/addons/addons.py                  # {"addons": [rows]}
-    machine/addons/addons.py enable ID        # validates, then stores; prints the rows
+    machine/addons/addons.py enable ID        # clones when there is no checkout, validates, then stores; prints the rows
     machine/addons/addons.py disable ID       # stores without ID; prints the rows
     machine/addons/addons.py switch FROM TO   # one atomic swap, only if TO passes every enable check
     machine/addons/addons.py contributions    # what the enabled addons add, deterministic JSON
-    machine/addons/addons.py clone-list       # "dir<TAB>repo<TAB>commit" per enabled addon, for install.sh
+    machine/addons/addons.py clone            # clone every enabled addon that has no checkout (install.sh, apply.sh)
     machine/addons/addons.py apply            # rewrite env file and target drop-in, then link/unlink units
 
 `HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (tests).
@@ -37,7 +37,7 @@ SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connecto
          "voice", "security", "alignment", "background", "knowhow", "owner", "machine"}
 TIERS = {"supported", "community"}
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
-KEYS = {"id", "core_api", "provides", "name", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
+KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
         "overrides"}
 
 
@@ -143,13 +143,16 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
         raise ManifestError(f"{where}: core_api: addon says {api!r}, this core is {CORE_API}")
     if not isinstance(m.get("name"), str) or not m["name"].strip():
         raise ManifestError(f"{where}: name: must be a non-empty string")
+    desc = m.get("description")
+    if desc is not None and (not isinstance(desc, str) or not desc.strip() or len(desc) > 200):
+        raise ManifestError(f"{where}: description: must be one sentence of at most 200 characters")
     slots = m.get("slots")
     if not isinstance(slots, list) or not slots or not all(isinstance(s, str) and s in SLOTS for s in slots):
         raise ManifestError(f"{where}: slots: must be a non-empty list drawn from {sorted(SLOTS)}")
     if m.get("tier") not in TIERS:
         raise ManifestError(f"{where}: tier: must be one of {sorted(TIERS)}")
     req = _table(m.get("requires", {}), where, "requires", {"addons", "apps"})
-    out = {"id": addon_id, "provides": _strs(m.get("provides", []), where, "provides", ID), "name": m["name"], "slots": slots, "tier": m["tier"],
+    out = {"id": addon_id, "provides": _strs(m.get("provides", []), where, "provides", ID), "name": m["name"], "description": desc, "slots": slots, "tier": m["tier"],
            "requires": {"addons": _strs(req.get("addons", []), where, "requires.addons", ID),
                         "apps": _strs(req.get("apps", []), where, "requires.apps", ID)}}
     panels = []
@@ -208,6 +211,48 @@ def _store(ids: list[str], state: Path) -> None:
     os.replace(tmp, state)
 
 
+class CloneFailed(Refused):
+    """The addon's repo could not be cloned or pinned; nothing was left on disk."""
+
+
+def clone(aid: str, catalogue: dict, root: Path) -> bool:
+    """Clone the addon's repo into its dir and check out the pinned commit; False when a checkout exists.
+
+    Any existing directory counts as a checkout and is never touched: each box keeps its own pin,
+    and the catalogue's commit is only what a box with nothing takes. A failed clone or pin removes
+    what this call created, so a retry starts clean."""
+    row = catalogue[aid]
+    dest = root / row["dir"]
+    if dest.exists():
+        return False
+    # GIT_TERMINAL_PROMPT=0: a repo that wants credentials must fail, not wait on a tty nobody sees.
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    steps = [("clone", ["git", "clone", "--quiet", "--origin", "forgejo", row["repo"], str(dest)])]
+    if row["commit"]:
+        steps.append(("checkout", ["git", "-C", str(dest), "checkout", "--quiet", row["commit"]]))
+    for label, argv in steps:
+        try:
+            done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=100)
+            failure = done.stderr.strip() or f"exit {done.returncode}" if done.returncode else None
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            failure = str(exc)
+        if failure:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise CloneFailed(f"{aid}: git {label} failed: {failure.splitlines()[-1]}")
+    return True
+
+
+def _checked(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]) -> None:
+    """`_check` after cloning a missing checkout; a fresh clone that fails the check is removed again."""
+    fresh = aid in catalogue and clone(aid, catalogue, root)
+    try:
+        _check(aid, on, catalogue, root, apps)
+    except (Refused, ManifestError):
+        if fresh:
+            shutil.rmtree(root / catalogue[aid]["dir"], ignore_errors=True)
+        raise
+
+
 def _manifest(catalogue: dict, root: Path, aid: str) -> dict | None:
     return load_manifest(aid, root / catalogue[aid]["dir"])
 
@@ -241,7 +286,7 @@ def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]
 
 def enable(aid: str, catalogue: dict, root: Path, state: Path, apps: list[str]) -> list[str]:
     on = enabled(catalogue, state)
-    _check(aid, on, catalogue, root, apps)
+    _checked(aid, on, catalogue, root, apps)
     _store([*on, aid], state)
     return enabled(catalogue, state)
 
@@ -260,7 +305,7 @@ def switch(old: str, new: str, catalogue: dict, root: Path, state: Path, apps: l
         raise Refused(f"{old} is not enabled")
     _blocked(old, on, catalogue, root)
     rest = [i for i in on if i != old]
-    _check(new, rest, catalogue, root, apps)
+    _checked(new, rest, catalogue, root, apps)
     _store([*rest, new], state)
     return enabled(catalogue, state)
 
@@ -282,7 +327,8 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
             m, err = _manifest(catalogue, root, aid), None
         except ManifestError as exc:
             m, err = None, str(exc)
-        out.append({"id": aid, "name": m["name"] if m else aid, "default": row["default"], "enabled": aid in on,
+        out.append({"id": aid, "name": m["name"] if m else aid,
+                    "description": m["description"] if m else None, "default": row["default"], "enabled": aid in on,
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
                     "tier": m["tier"] if m else None, "error": err})
     return out
@@ -410,17 +456,16 @@ def main(argv: list[str]) -> int:
             argv = []
         if argv == ["contributions"]:
             print(json.dumps(contributions(cat, root, state), indent=1, sort_keys=True))
-        elif argv == ["clone-list"]:
+        elif argv == ["clone"]:
             # Not contributions(): on a fresh box the enabled addons have no checkout, hence no manifest, yet.
-            for aid in (a for a in enabled(cat, state) if a in cat):
-                print(f"{cat[aid]['dir']}\t{cat[aid]['repo']}\t{cat[aid]['commit']}")
+            print(json.dumps({"cloned": [a for a in enabled(cat, state) if a in cat and clone(a, cat, root)]}))
         elif argv == ["apply"]:
             apply(contributions(cat, root, state), cat, root)
             print(json.dumps({"applied": True}))
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone-list | apply]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | contributions | clone | apply]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))
