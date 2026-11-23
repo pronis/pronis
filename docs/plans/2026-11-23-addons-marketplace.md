@@ -83,7 +83,7 @@ People run different versions of HAI OS. Two boxes should be able to differ with
 3. Core boots with zero addons. `hai-smoke` runs with an empty `~/.config/hai/addons`: doctor green, cockpit loads, no 404 for any panel.
 4. Enabling then disabling an addon returns `contributions` byte for byte to what it was before.
 
-### Addon list (suggested by Claude; defaults are the owner's to confirm)
+### Addon list (defaults confirmed by the owner 2026-11-23)
 
 | Addon | Repo | Default | What moves |
 | --- | --- | --- | --- |
