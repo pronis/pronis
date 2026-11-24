@@ -2,7 +2,7 @@
 
 An addon is a HAI feature that a fresh install does not need. It lives in its own repo and carries a `hai-addon.toml` manifest at its root. The manifest names the blueprint slots the addon fills and declares what it contributes through seams: panels, jobs, engine plugins, units and setup steps. An addon never patches core files. Decision: D.152; plan: `docs/plans/2026-11-23-addons-marketplace.md`.
 
-`catalogue.toml` lists the supported addons (repo, pinned commit, checkout directory, default flag, and optionally the name and description the Marketplace shows before the addon is cloned, `from_core`, `adopts`, `adopts_apps` and `adopts_config`). A `repo` with no `/` is a repository name on the box's own git server: `HAI_GIT_BASE` when it is set, otherwise the server the hai-os checkout's `forgejo` remote points at, so a box built from one server takes its addons from the same server. A full git URL is used as written. Apps (the companions in `machine/install/companions.py`) are a separate thing: third-party programs an addon may require.
+`catalogue.toml` lists the supported addons (repo, pinned commit, checkout directory, default flag, and optionally the name and description the Marketplace shows before the addon is cloned, the card's `art` from `art/` (served at `/addon-art/<file>`; `art/make_art.py` draws it), `from_core`, `adopts`, `adopts_apps` and `adopts_config`). A `repo` with no `/` is a repository name on the box's own git server: `HAI_GIT_BASE` when it is set, otherwise the server the hai-os checkout's `forgejo` remote points at, so a box built from one server takes its addons from the same server. A full git URL is used as written. Apps (the companions in `machine/install/companions.py`) are a separate thing: third-party programs an addon may require.
 
 ## Manifest
 
@@ -14,7 +14,7 @@ Unknown keys, at the top level or inside a table, are errors, and the message na
 | `core_api` | yes | Integer. Must equal `CORE_API` in `addons.py` (currently 1); otherwise the manifest is invalid and the message names both numbers. |
 | `name` | yes | Non-empty string shown in the marketplace. |
 | `description` | no | One sentence, at most 200 characters, shown under the name in the marketplace. |
-| `image` | no | A picture for the addon's Marketplace card: a png, webp or jpg inside the repo, at most 150 KB (a headless screenshot of its own panel works well). The page loads it from `/addons/<id>/<file>` whether the addon is on or not; `addons.py images` lists the files. |
+| `image` | no | A screenshot for the addon's Marketplace details (the card itself shows the catalogue's `art`): a png, webp or jpg inside the repo, at most 150 KB (a headless screenshot of its own panel works well). The page loads it from `/addons/<id>/<file>` whether the addon is on or not; `addons.py images` lists the files. |
 | `docs` | no | A Markdown page for the addon's users, inside the repo (`docs/<page>.md`). The Marketplace's card details show a "Documentation" button that opens it in the reader; `addons.py docs` lists the files of the checked-out addons that declare one. |
 | `slots` | yes | Non-empty list from: core, router, context, memory, knowledge, senses, connectors, hands, surface, voice, security, alignment, background, knowhow, owner, machine. |
 | `tier` | yes | `supported` or `community`. |

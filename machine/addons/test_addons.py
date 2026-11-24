@@ -351,7 +351,7 @@ def test_cli_end_to_end(world, tmp_path, home):
 
     r = run()
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
-        {"id": "cli", "image": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
+        {"id": "cli", "image": None, "art": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
          "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
          "requires": {"addons": [], "apps": []}}]
@@ -926,6 +926,35 @@ def test_an_addon_image_is_a_validated_file_that_rows_and_images_name(world):
     assert by_id["pic"]["image"] == "/addons/pic/shot.png" and by_id["plain"]["image"] is None
     assert addons.images(*world.args()) == {"pic": str((d / "docs/shot.png").resolve())}, "enabled or not"
     assert "pic" not in addons.enabled(world.catalogue, world.state_path)
+
+
+def test_card_art_is_a_flat_picture_beside_the_catalogue_shown_before_any_clone(tmp_path, world):
+    (tmp_path / "art").mkdir()
+    (tmp_path / "art/x.webp").write_bytes(b"RIFF....WEBP")
+    assert addons.load_catalogue(write_rows(tmp_path, 'art = "x.webp"\n'))["x"]["art"] == "x.webp"
+    world.catalogue["far"] = {"repo": "hai-far", "commit": "", "dir": "hai-far", "default": False, "art": "far.webp",
+                              "name": "Far", "description": "A catalogue row not cloned yet."}
+    world.add("plain")
+    by_id = {r["id"]: r for r in addons.rows(*world.args())}
+    assert by_id["far"]["installed"] is False and by_id["far"]["art"] == "/addon-art/far.webp", "no checkout needed"
+    assert by_id["plain"]["art"] is None
+
+
+@pytest.mark.parametrize("bad", ['art = "gone.png"', 'art = "../x.webp"', 'art = "sub/x.webp"', 'art = "x.svg"',
+                                 'art = "big.png"', "art = 3"])
+def test_card_art_must_be_a_small_picture_in_the_art_folder(tmp_path, bad):
+    (tmp_path / "art/sub").mkdir(parents=True)
+    for name in ("x.webp", "x.svg", "sub/x.webp"):
+        (tmp_path / "art" / name).write_bytes(b"pic")
+    (tmp_path / "x.webp").write_bytes(b"pic")
+    (tmp_path / "art/big.png").write_bytes(b"\0" * (addons.IMAGE_MAX + 1))
+    with pytest.raises(addons.ManifestError, match="art must"):
+        addons.load_catalogue(write_rows(tmp_path, bad + "\n"))
+
+
+def test_every_catalogue_addon_has_card_art():
+    cat = addons.load_catalogue(REAL_CATALOGUE)  # validates each file too
+    assert cat and [aid for aid, row in cat.items() if not row.get("art")] == []
 
 
 def test_a_docs_page_is_validated_listed_and_shown_on_the_row(world):

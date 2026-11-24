@@ -10,7 +10,8 @@ other than this server's own is a DNS-rebinding page (403, for every file), and
 
 `/addons/` is answered by hai-surface's `addon_routes.py` (D.152): the enabled
 addons' panel list (token-gated) and only the panel files they declare. `/companion-images/<file>`
-is a card picture from `machine/install/companion-images/` (a flat folder of png/webp/jpg; nothing else).
+is a card picture from `machine/install/companion-images/` and `/addon-art/<file>` one from
+`machine/addons/art/` (flat folders of png/webp/jpg; nothing else).
 """
 
 import functools
@@ -56,8 +57,9 @@ class Handler(SimpleHTTPRequestHandler):
         path = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(self.path).path))
         if path.startswith("/addons/"):
             return self.addon_answer()
-        if path.startswith("/companion-images/"):
-            return self.companion_image(path[len("/companion-images/"):])
+        for prefix, folder in self.PICTURES.items():
+            if path.startswith(prefix):
+                return self.picture(folder, path[len(prefix):])
         if path.lstrip("/").split("/")[0] == "data" and not self.token_ok():
             self.send_error(HTTPStatus.UNAUTHORIZED)
             return None
@@ -84,11 +86,13 @@ class Handler(SimpleHTTPRequestHandler):
         return io.BytesIO(body)
 
     COMPANION_IMAGES = {".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg"}
+    #: URL prefix -> its flat picture folder under the composition root.
+    PICTURES = {"/companion-images/": "machine/install/companion-images", "/addon-art/": "machine/addons/art"}
 
-    def companion_image(self, name: str):
+    def picture(self, where: str, name: str):
         """A Marketplace card picture. The folder is flat and the name is matched against its listing,
         so `..`, a subfolder or any other file type misses."""
-        folder = Path(self.directory).resolve().parents[1] / "machine/install/companion-images"
+        folder = Path(self.directory).resolve().parents[1] / where
         kind = self.COMPANION_IMAGES.get(Path(name).suffix)
         if not kind or "/" in name or not (folder / name).is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
