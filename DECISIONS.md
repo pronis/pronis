@@ -2609,3 +2609,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Rejected.** Tagging SOUL paragraphs per tool and stripping them per turn in the engine: a second mechanism for what the tool's description already does, and a SOUL that keeps growing with each tool. Narrowing `[tools] enabled` in the engine config: a restart per click, and every caller loses the tool, not just Talk. Hiding the tool from the offer only: a model can still name a tool it saw earlier in the talk, so the executor refuses it too.
 
 **Who:** the owner, 2026-11-24.
+
+## D.156 — A room bot is pinned to its vaults; the owner's `vaults.toml`, never the agent, says which it reads without a card
+
+**Decision.** A room bot (`docs/plans/2026-11-24-room-bots.md`) runs the `@jarvis` turn behind its own Matrix account and creates its managed agent with `vaults = [...]` in its config. The engine sets that list per run (`talk_scope.VAULTS`, cleared by every `begin_agent`), and hai-research's `vault_find` and `vault_read` refuse any vault outside it. A `vault_read` skips its approval card only when the tool's `skips_card` says so: the agent is pinned, the vault named is in the pin, and the owner's `vaults.toml` lists it in `cardless`; the private vault never. Taint asks are never skipped this way.
+
+**Why.** The owner, 2026-11-24: a bot in the hyper team room of his test server that can use only the sandbox office vault, with no card on its reads (the room's people already share that vault). Any holder of an engine token can create a managed agent, so a pin in the agent's record must not be what grants a cardless read; the permission sits in a file only the owner writes.
+
+**Rejected.** Cardless reads keyed on the agent record alone (any token holder could mint one). A card on every read (the bot stalls whenever the owner is away; he chose against it). A per-talk grant like the cockpit's (the first read of each conversation would still wait on him). An E2EE bot client such as maubot: the room is not encrypted, and the @jarvis path already does the rest.
+
+**Who:** the owner, 2026-11-24.
