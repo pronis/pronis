@@ -235,11 +235,16 @@ def wait_until_idle(box: str, *, sleep=time.sleep, clock=time.monotonic) -> str 
         sleep(POLL_S)
 
 
-def declare(box: str, seconds: float | None, *, clock=time.time, label: str = BUSY_LABEL) -> dict:
-    """Tell hai-context when the box frees (`seconds` from now), or clear it with None."""
+def declare(box: str, seconds: float | None, *, clock=time.time, label: str = BUSY_LABEL,
+            models: list[str] | None = None) -> dict:
+    """Tell hai-context when the box frees (`seconds` from now), or clear it with None. `models`
+    are the box's models the job runs; any other may be removed meanwhile."""
     until = None if seconds is None else clock() + min(max(seconds, BUSY_FLOOR_S), BUSY_CAP_S)
+    body = {"box": box, "until": until, "label": label}
+    if models is not None and until is not None:
+        body["models"] = models
     try:
-        context_call("POST", "/v1/guests/busy", {"box": box, "until": until, "label": label})
+        context_call("POST", "/v1/guests/busy", body)
     except (Refused, ConnectionError) as exc:
         return {"declared": False, "error": str(exc)}
     return {"declared": until is not None}
@@ -434,7 +439,7 @@ def run(directory: Path, *, sleep=time.sleep) -> int:
             entry["state"] = "running"
             left = len(tiers) - index
             remaining = None if per_cell is None else left * (cells * per_cell + load)
-            status["busy"] = declare(box, remaining) if remaining is not None else {
+            status["busy"] = declare(box, remaining, models=[*list(tiers)[index:], *status["was_running"]]) if remaining is not None else {
                 "declared": False, "error": "no measured seconds per cell, so no end to declare"}
             declared = declared or bool(status["busy"].get("declared"))
             save()

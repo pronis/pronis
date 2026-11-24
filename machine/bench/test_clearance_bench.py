@@ -205,6 +205,9 @@ def test_run_waits_while_busy_then_declares_benches_and_puts_back(prepared, monk
         ("load", "A-30B"), ("plan", "a-30b"), ("load", "B-30B"), ("plan", "b-30b"), ("put_back", ["Chat-Main-4B"])]
     assert [d["until"] is None for d in fakes.declared] == [False, False, True]
     assert all(d["box"] == "tiiny" and d["label"] == "clearance bench" for d in fakes.declared)
+    # what it still benches, and what it puts back: any other model of the box may be removed meanwhile
+    assert [d.get("models") for d in fakes.declared] == [
+        ["A-30B", "B-30B", "Chat-Main-4B"], ["B-30B", "Chat-Main-4B"], None]
     # two models left x 2 tasks x 3 repeats x 100 s: the declared end counts the repeats
     assert fakes.declared[0]["until"] - time.time() == pytest.approx(1200, abs=60)
     status = json.loads((prepared / "status.json").read_text())

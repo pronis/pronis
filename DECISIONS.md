@@ -2589,3 +2589,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** The owner's app is in Testing: at most 100 named test users, and each sign-in lasts 7 days. A Google token saved before this change has no record of its granted scopes, so it still reads as granting all of them.
 
 **Who:** the owner, 2026-11-23.
+
+## D.154 — A box model can be removed while the box is busy, unless something needs it
+
+**Decision.** Removing an installed model from a model box (the Local model panel's **remove**) is refused only for a model something needs: the model running there, one a tier of `background/tiers.toml` or an enabled job names (by `model`, through such a tier, or in a setting such as `LLM_MODEL`), one a queued or running clearance benchmark runs, and one a long job's busy declaration names. A busy declaration (`POST /v1/guests/busy`) may now carry `models`; one without them still blocks every remove on its box, as before. The bench runners declare theirs: `plan.py` the box models its tiers name, `clearance_bench.run` the models it still has to bench plus the ones it will put back. The remove takes the box's slot at the front of the queue (`BoxLane.slot`), so it waits for the request being answered and its rest, and can never delete a model a request is starting.
+
+**Why.** On 2026-11-23 the owner pressed remove on Qwen3.8-27B while an agentic bench chain held the Tiiny for hours on Qwen3.6-35B-A3B. hai-context refused because a job had declared the box busy, although nothing used or needed that model. The owner, 2026-11-24: "it should be possible to delete in those circumstances if not used and not needed for any jobs."
+
+**Rejected.** Dropping the busy check outright: a clearance bench loads each model it benches in turn and puts back what ran before, so a model idle now can be needed an hour later. Reading the catalogue's `status` alone to tell whether a request is starting the model: the only values seen are `downloaded` and `running`, and what the box reports while it loads a model is not known; the slot settles it instead.
+
+**Who:** the owner, 2026-11-24.

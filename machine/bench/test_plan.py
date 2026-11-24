@@ -595,7 +595,7 @@ def test_a_plan_names_the_boxes_its_tiers_call_and_sizes_what_is_left(tmp_path):
     """The busy-until a run declares: only boxes a variant's tier names (`hai/box/<name>/`),
     and the missing cells times the plan's median cell, the 30-minute guess before any."""
     from candidate import Lane
-    from plan import Task, Variant, boxes_used, seconds_left
+    from plan import Task, Variant, box_models, boxes_used, seconds_left
 
     tiers = tmp_path / "tiers.toml"
     tiers.write_text('[tiers.tiiny]\nmodel = "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"\n'
@@ -605,6 +605,7 @@ def test_a_plan_names_the_boxes_its_tiers_call_and_sizes_what_is_left(tmp_path):
     p = Plan(name="p", taskset=tmp_path / "t.json", variants=variants, repeats=1,
              results=tmp_path / "r.jsonl", report=tmp_path / "r.md")
     assert boxes_used(p, tiers) == {"tiiny"}
+    assert box_models(p, tiers) == {"tiiny": {"Qwen/Qwen3.6-35B-A3B"}}
     cloud_only = Plan(**{**p.__dict__, "variants": (Variant(name="c", agent="opus"),)})
     assert boxes_used(cloud_only, tiers) == set()
 

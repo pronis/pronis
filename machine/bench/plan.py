@@ -390,6 +390,11 @@ BUSY_OWNED = "HAI_BUSY_DECLARED"
 
 def boxes_used(plan: Plan, tiers: Path = TIERS) -> set[str]:
     """The model boxes (a tier whose model is `hai/box/<name>/...`) this plan's variants call."""
+    return set(box_models(plan, tiers))
+
+
+def box_models(plan: Plan, tiers: Path = TIERS) -> dict[str, set[str]]:
+    """Per model box this plan's variants call, the box's model ids its tiers name."""
     table = tomllib.loads(Path(os.environ.get("HAI_TIERS_FILE") or tiers).read_text(encoding="utf-8")).get("tiers", {})
     named = set()
     for v in plan.variants:
@@ -397,7 +402,12 @@ def boxes_used(plan: Plan, tiers: Path = TIERS) -> set[str]:
         if v.lane is not None:
             named |= {v.lane.planner, v.lane.coder, v.lane.judge}
     models = [str(table.get(n, {}).get("model", "")) for n in named - {""}]
-    return {m.split("/")[2] for m in models if m.startswith("hai/box/") and m.count("/") >= 3}
+    used: dict[str, set[str]] = {}
+    for m in models:
+        if m.startswith("hai/box/") and m.count("/") >= 3:
+            _, _, box, model = m.split("/", 3)
+            used.setdefault(box, set()).add(model)
+    return used
 
 
 def seconds_left(plan: Plan, tasks: Sequence[Task], rows: Iterable[Mapping]) -> float:
@@ -421,8 +431,8 @@ def declare_busy(plan: Plan, seconds: float | None) -> None:
         return
     import clearance_bench  # here: it imports this module
 
-    for box in sorted(boxes_used(plan)):
-        said = clearance_bench.declare(box, seconds, label=f"bench {plan.name}")
+    for box, models in sorted(box_models(plan).items()):
+        said = clearance_bench.declare(box, seconds, label=f"bench {plan.name}", models=sorted(models))
         if "error" in said:
             print(f"busy-until for {box} not declared: {said['error']}", file=sys.stderr)
 
