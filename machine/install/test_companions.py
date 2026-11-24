@@ -37,17 +37,34 @@ def test_table_shape():
             assert not a["dest"].startswith("/")
 
 
+# No picture: no licence found that allows a copy (Obsidian, Claude Code), or no logo of its own (Voice); see SOURCES.md.
+NO_IMAGE = {"obsidian", "claude", "voice"}
+
+
 def test_a_row_image_is_a_real_small_file_and_read_gives_its_url():
     images = SCRIPT.with_name("companion-images")
+    assert companions.TABLE
     named = {r["id"]: r["image"] for r in companions.TABLE if r.get("image")}
-    assert named, "no row has an image: the cards would all be placeholders"
+    assert {r["id"] for r in companions.TABLE if not r.get("image")} == NO_IMAGE
     for rid, name in named.items():
         file = images / name
-        assert file.suffix in {".png", ".webp", ".jpg"} and file.is_file() and file.stat().st_size < 150 * 1024, rid
-    assert sorted(p.name for p in images.iterdir()) == sorted(named.values()), "a file no row names"
+        assert file.suffix in {".png", ".webp", ".jpg"} and file.is_file() and file.stat().st_size <= 150 * 1024, rid
+    pictures = {p.name for p in images.iterdir()} - {"SOURCES.md"}
+    assert pictures == set(named.values()), "a file no row names"
+    sources = (images / "SOURCES.md").read_text(encoding="utf-8")
+    for name in pictures:
+        assert f"`{name}`" in sources, f"{name} has no row in SOURCES.md"
     rows = {r["id"]: r for r in companions.read()}
     assert rows["syncthing"]["image"] == "/companion-images/syncthing.png"
-    assert rows["omp"]["image"] is None
+    assert rows["omp"]["image"] == "/companion-images/omp.png"
+    assert rows["obsidian"]["image"] is None
+
+
+def test_every_row_has_an_https_docs_url_and_read_carries_it():
+    assert companions.TABLE
+    for r in companions.TABLE:
+        assert re.fullmatch(r"https://[^\s/]+\.[^\s/]+(/\S*)?", r.get("docs", "")), r["id"]
+    assert all(r["docs"].startswith("https://") for r in companions.read())
 
 
 def test_unknown_id_refused(home):

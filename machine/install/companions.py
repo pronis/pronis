@@ -48,7 +48,8 @@ GITHUB = "https://github.com"
 # with `strip` leading components dropped).
 # offer (optional, default true), group (optional): see the docstring.
 # image (optional): a file in companion-images/ shown on the Marketplace card (served at /companion-images/<file>);
-# a row without one gets the card's initial-letter placeholder. A logo is used only with its license named in a comment beside the row.
+# a row without one gets the card's initial-letter placeholder. A logo is used only with its source and license named in companion-images/SOURCES.md.
+# docs: the project's official documentation, an https URL, shown on the card and carried through `read`.
 # detect: "/abs/path", "which:cmd" or a path relative to $HOME; any hit = installed.
 # current (optional): {"run": [program relative to $HOME, *args], "has": text}; an installed
 # copy whose output lacks `has` is older than the pin, and `install.sh` offers the update.
@@ -56,6 +57,8 @@ TABLE: list[dict] = [
     {
         "id": "activitywatch",
         "label": "ActivityWatch",
+        "docs": "https://docs.activitywatch.net/",
+        "image": "activitywatch.png",
         "why": "Window and away-from-keyboard history the engine reads; its aw-sync shares it between boxes (D.93).",
         "version": "0.14.1",
         # aw-sync is what hai-aw-sync.service runs; a box serving :5600 from a bundled awatcher has it without aw-qt.
@@ -84,7 +87,7 @@ TABLE: list[dict] = [
     {
         "id": "syncthing",
         "label": "Syncthing",
-        # Logo from github.com/syncthing/syncthing assets/logo-only.svg (MPL-2.0, the repo's license), rasterised to 256 px.
+        "docs": "https://docs.syncthing.net/",
         "image": "syncthing.png",
         "why": "Carries .hai-shared and ~/.claude between boxes.",
         "version": "2.1.7",
@@ -104,6 +107,7 @@ TABLE: list[dict] = [
     {
         "id": "obsidian",
         "label": "Obsidian",
+        "docs": "https://help.obsidian.md/",
         "why": "Opens the vault notes the engine writes.",
         "version": "1.14.4",
         "detect": ["which:obsidian", "/opt/obsidian/obsidian", ".local/bin/Obsidian.AppImage"],
@@ -120,6 +124,8 @@ TABLE: list[dict] = [
     {
         "id": "omp",
         "label": "oh-my-pi (omp)",
+        "docs": "https://omp.sh/docs",
+        "image": "omp.png",
         "why": "The coding agent behind the cockpit's omp, omp-hai and omp-cloud tabs, and the Coder panel's runs.",
         "version": "18.18.1",
         # Where omp lands when installed by hand (bun, mise, npm), and where the cockpit's tabs look.
@@ -139,6 +145,7 @@ TABLE: list[dict] = [
     {
         "id": "claude",
         "label": "Claude Code",
+        "docs": "https://code.claude.com/docs/en/overview",
         "why": "The coding agent behind the cockpit's claude and claude-hai tabs; signs in with your own Claude account.",
         "version": "2.1.311",
         # The native installer's symlink, mise's shim (both ~/.local/bin) and the old npm-local install.
@@ -159,6 +166,8 @@ TABLE: list[dict] = [
     {
         "id": "openjarvis",
         "label": "OpenJarvis desktop",
+        "docs": "https://open-jarvis.github.io/OpenJarvis/",
+        "image": "openjarvis.png",
         "why": "The chat app for this box's engine, with HAI OS's additions; it attaches to the gateway already serving on this box.",
         "version": "1.0.5-hai.1",
         "group": "openjarvis",
@@ -177,6 +186,8 @@ TABLE: list[dict] = [
     {
         "id": "openjarvis-upstream",
         "label": "OpenJarvis desktop (upstream)",
+        "docs": "https://open-jarvis.github.io/OpenJarvis/",
+        "image": "openjarvis.png",
         "why": "The upstream OpenJarvis release instead of the HAI OS build; ticking it unticks that one.",
         "version": "1.0.5",
         "offer": False,
@@ -195,6 +206,8 @@ TABLE: list[dict] = [
     {
         "id": "sunshine",
         "label": "Sunshine",
+        "docs": "https://docs.lizardbyte.dev/projects/sunshine/",
+        "image": "sunshine.png",
         "why": "Streams this desktop to another device.",
         "version": "2026.516.143833",
         "detect": ["which:sunshine"],
@@ -208,6 +221,8 @@ TABLE: list[dict] = [
     {
         "id": "tailscale",
         "label": "Tailscale",
+        "docs": "https://tailscale.com/kb",
+        "image": "tailscale.png",
         "why": "Reaches this box from outside the LAN.",
         "version": "1.104.2",
         "detect": ["which:tailscale"],
@@ -216,6 +231,8 @@ TABLE: list[dict] = [
     {
         "id": "anneal",
         "label": "anneal-memory",
+        "docs": "https://github.com/phillipclapham/anneal-memory#readme",
+        "image": "anneal-memory.png",
         "why": "The episodic memory the engine files episodes and dream wraps in (hai-gateway.service), and Claude Code's MCP memory.",
         "version": "1.0.1",
         # The path hai-gateway.service runs; any copy already there (e.g. levain's) is left alone.
@@ -233,6 +250,8 @@ TABLE: list[dict] = [
     {
         "id": "polybar",
         "label": "Polybar",
+        "docs": "https://github.com/polybar/polybar/wiki",
+        "image": "polybar.png",
         "why": "The owner's status bar: CPU, memory, temperature, NVIDIA card, power draw (X11 and XWayland).",
         "version": "3.7.2",
         # Installed = the bar's config is in place; companions.sh links the tracked one from polybar/.
@@ -247,6 +266,7 @@ TABLE: list[dict] = [
     {
         "id": "voice",
         "label": "Voice",
+        "docs": "https://huggingface.co/hexgrad/Kokoro-82M",
         "why": "Speech in and out: the \"hey jarvis\" wake word, Talk's microphone and its spoken replies. hai-voice's engines (Kokoro, Whisper, Silero), CPU builds.",
         # The size, not a release: the pins are hai-voice's uv.lock (live + stt groups), measured 2026-11-20.
         "version": "1.7 GB",
@@ -257,6 +277,8 @@ TABLE: list[dict] = [
     {
         "id": "gliner-pii-large",
         "label": "GLiNER PII large (texting, recommended)",
+        "docs": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0",
+        "image": "gliner.png",
         "why": "The personal-data model masking will use by default: finds names, phones, addresses, IBANs and more in chat text; best of three on a French and English test (docs/PII.md in hai-texting). Weights and tokenizer, 1.77 GB; nothing calls it yet.",
         # Hugging Face revision of knowledgator/gliner-pii-large-v1.0 (Apache-2.0); sha256 is the LFS oid, or the file's own for small git files.
         "version": "f847f54",
@@ -297,6 +319,8 @@ TABLE: list[dict] = [
     {
         "id": "gliner-pii-base",
         "label": "GLiNER PII base (texting)",
+        "docs": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0",
+        "image": "gliner.png",
         "why": "A smaller, faster personal-data model for a box short on memory: more false alarms than the large one. Weights and tokenizer, 0.68 GB; nothing calls it yet.",
         # Hugging Face revision of knowledgator/gliner-pii-base-v1.0 (Apache-2.0); sha256 is the LFS oid, or the file's own for small git files.
         "version": "61726e0",
@@ -349,6 +373,8 @@ TABLE: list[dict] = [
     {
         "id": "gliner-pii",
         "label": "GLiNER PII urchade (texting)",
+        "docs": "https://huggingface.co/urchade/gliner_multi_pii-v1",
+        "image": "gliner.png",
         "why": "The first personal-data model offered, kept for boxes that ticked it: as many finds as the large one with more false alarms; fetches its tokenizer on first use. Weights only, 1.16 GB; nothing calls it yet.",
         # Hugging Face revision of urchade/gliner_multi_pii-v1 (Apache-2.0); the sha256 is the file's LFS oid.
         "version": "1fcf13e",
@@ -435,6 +461,7 @@ def read() -> list[dict]:
             "chosen": r["id"] in ticked,
             "needs_sudo": "command" in r,
             "image": f"/companion-images/{r['image']}" if r.get("image") else None,
+            "docs": r.get("docs"),
         }
         for r in table()
         if r.get("offer", True)
