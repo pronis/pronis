@@ -729,8 +729,10 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> None:
     sync_files(contrib)
     keep = set(unit_names(contrib))
     homes = [addon_dir(row, root).resolve() for row in catalogue.values()]
+    # `enable x@net.service` links the instance name to the template too: it is the template's to keep.
     stale = [p.name for p in sorted((Path.home() / ".config/systemd/user").glob("*"))
-             if p.is_symlink() and p.name not in keep and any(p.resolve().is_relative_to(h) for h in homes)]
+             if p.is_symlink() and p.name not in keep and re.sub(r"@[^.]+\.", "@.", p.name) not in keep
+             and any(p.resolve().is_relative_to(h) for h in homes)]
     systemctl = shutil.which("systemctl") or "systemctl"
     for name in stale:
         subprocess.run([systemctl, "--user", "disable", "--now", name], check=False)

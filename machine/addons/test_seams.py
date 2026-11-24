@@ -242,6 +242,35 @@ def test_apply_never_unlinks_a_core_unit_of_a_repo_that_hosts_a_subfolder_addon(
     assert (box / "calls").read_text().splitlines() == ["--user daemon-reload"]
 
 
+@pytest.mark.parametrize("on", [True, False])
+def test_apply_keeps_the_instances_of_an_enabled_addons_template_unit(box, on):
+    """messages ships hai-bridge@.service; `enable hai-bridge@whatsapp` links the instance name to the
+    template, and an apply took that link for a stale unit and stopped the bridges (2026-11-24 10:16)."""
+    d = add_addon(box)
+    (d / "units" / "hai-demo@.service").write_text("[Service]\nExecStart=/bin/true\n")
+    m = d / "hai-addon.toml"
+    m.write_text(m.read_text().replace('files = ["units/hai-demo.service"]',
+                                       'files = ["units/hai-demo.service", "units/hai-demo@.service"]'))
+    fake = box / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
+    (fake / "systemctl").chmod(0o755)
+    units = box / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    for name in ("hai-demo@.service", "hai-demo@one.service", "hai-demo@two.service"):
+        (units / name).symlink_to(d / "units/hai-demo@.service")
+    enable(box, *(["demo"] if on else []))
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    disabled = [c for c in (box / "calls").read_text().splitlines() if c.startswith("--user disable")]
+    if on:
+        assert disabled == []
+    else:  # an addon switched off still takes its instances down with it
+        assert disabled == [f"--user disable --now {n}"
+                            for n in ("hai-demo@.service", "hai-demo@one.service", "hai-demo@two.service")]
+
+
 def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
     """hai-wake was linked to machine/boot/units/, which the pull that made it an addon deleted."""
     d = add_addon(box)
