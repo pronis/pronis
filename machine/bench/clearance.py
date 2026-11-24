@@ -69,7 +69,8 @@ def tier_models(path: Path = TIERS) -> dict[str, str]:
 def bench_runs(rows: list[dict], tiers: dict[str, str]) -> list[tuple[str, str, str, bool, bool]]:
     """`(model id, setup, kind, passed, cloud)` per model attempt. The setup is the part of the
     row's `model` before `@` (`agent/told`, `cli/pi:pi`). `agent/planned-test@tiiny+test-by-x`
-    and `...@tiiny+context` are the alias `tiiny`; a cloud model that only wrote the test
+    and `...@tiiny+context` are the alias `tiiny`; a lane cell `lane/x@opus+tiiny` is its coder
+    `tiiny`; a cloud model that only wrote the test
     does not answer."""
     out = []
     for row in rows:
@@ -78,7 +79,9 @@ def bench_runs(rows: list[dict], tiers: dict[str, str]) -> list[tuple[str, str, 
         if not isinstance(model, str) or model in CONTROLS or not kind or "@" not in model:
             continue
         setup, _, alias = model.partition("@")
-        name = tiers.get(alias.partition("+")[0], alias.partition("+")[0])
+        # A lane cell is `@<planner>+<coder>` (candidate.py): its coder wrote the fix.
+        alias = alias.partition("+")[2 if setup.startswith("lane/") else 0]
+        name = tiers.get(alias, alias)
         out.append((name, setup, kind, row.get("resolved") is True, bool(CLOUD.match(name))))
     return out
 

@@ -56,6 +56,14 @@ def test_an_alias_maps_through_the_tier_and_a_suffix_is_dropped():
         "qwen3.6-35b-a3b", "qwen3.6-35b-a3b", "any-local", "mystery"]
 
 
+def test_a_lane_row_counts_for_its_coder_not_its_planner():
+    # candidate.py labels a lane cell `lane/<variant>@<planner>+<coder>`; the coder wrote the fix.
+    rows = [bench("lane/lane-opus-plan@opus+tiiny", True), bench("lane/lane-tiiny-plan@tiiny+tiiny", False)]
+    assert clearance.bench_runs(rows, TIERS) == [
+        ("qwen3.6-35b-a3b", "lane/lane-opus-plan", "code", True, False),
+        ("qwen3.6-35b-a3b", "lane/lane-tiiny-plan", "code", False, False)]
+
+
 def test_the_ledger_prefers_answered_by_strips_the_provider_and_flags_cloud():
     rows = [ledger("hai/any-local", answered_by="Qwen/Qwen3.8-27B"), ledger("hai/hai-local", ok=False),
             ledger("sonnet", runner="claude")]
