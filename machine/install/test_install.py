@@ -140,7 +140,10 @@ def add_addon_checkout(box: dict, name: str) -> None:
         (repo / rel).mkdir(parents=True)
     hook = manifest["install"]["script"]
     (repo / hook).parent.mkdir(parents=True, exist_ok=True)
-    for rel in ("hai-addon.toml", hook):
+    for rel in ("hai-addon.toml", hook, manifest.get("image")):
+        if rel is None:
+            continue
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_bytes((ROOT / name / rel).read_bytes())
     (repo / hook).chmod(0o755)
     subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
