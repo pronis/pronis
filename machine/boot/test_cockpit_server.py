@@ -121,3 +121,25 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
         assert get(port, "/addons/demo/demo.js", host="evil.example:1")[0] == 403
     finally:
         server.shutdown()
+
+
+def test_companion_images_serve_only_the_flat_picture_folder(tmp_path):
+    root = tmp_path / "root"
+    (root / "hai-surface/cockpit").mkdir(parents=True)
+    folder = root / "machine/install/companion-images"
+    folder.mkdir(parents=True)
+    (folder / "app.png").write_bytes(b"\x89PNG app")
+    (folder / "notes.txt").write_text("not a picture")
+    (root / "machine/secret.png").write_bytes(b"outside the folder")
+    token_file = tmp_path / "token"
+    token_file.write_text(SECRET)
+    server = make_server(0, str(root / "hai-surface/cockpit"), token_file)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_port
+    try:
+        assert get(port, "/companion-images/app.png") == (200, b"\x89PNG app")
+        for miss in ("notes.txt", "gone.png", "..%2fsecret.png", "../secret.png", "sub/app.png"):
+            assert get(port, "/companion-images/" + miss)[0] == 404, miss
+        assert get(port, "/companion-images/app.png", host="evil.example:1")[0] == 403
+    finally:
+        server.shutdown()

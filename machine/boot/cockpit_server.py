@@ -9,7 +9,8 @@ other than this server's own is a DNS-rebinding page (403, for every file), and
 `data/` (the board snapshot) needs the cockpit's token (401).
 
 `/addons/` is answered by hai-surface's `addon_routes.py` (D.152): the enabled
-addons' panel list (token-gated) and only the panel files they declare.
+addons' panel list (token-gated) and only the panel files they declare. `/companion-images/<file>`
+is a card picture from `machine/install/companion-images/` (a flat folder of png/webp/jpg; nothing else).
 """
 
 import functools
@@ -55,6 +56,8 @@ class Handler(SimpleHTTPRequestHandler):
         path = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(self.path).path))
         if path.startswith("/addons/"):
             return self.addon_answer()
+        if path.startswith("/companion-images/"):
+            return self.companion_image(path[len("/companion-images/"):])
         if path.lstrip("/").split("/")[0] == "data" and not self.token_ok():
             self.send_error(HTTPStatus.UNAUTHORIZED)
             return None
@@ -77,6 +80,24 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")  # an enable or disable shows on the next load
+        self.end_headers()
+        return io.BytesIO(body)
+
+    COMPANION_IMAGES = {".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg"}
+
+    def companion_image(self, name: str):
+        """A Marketplace card picture. The folder is flat and the name is matched against its listing,
+        so `..`, a subfolder or any other file type misses."""
+        folder = Path(self.directory).resolve().parents[1] / "machine/install/companion-images"
+        kind = self.COMPANION_IMAGES.get(Path(name).suffix)
+        if not kind or "/" in name or not (folder / name).is_file():
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return None
+        body = (folder / name).read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "max-age=3600")
         self.end_headers()
         return io.BytesIO(body)
 

@@ -5,7 +5,7 @@ HAI OS works with a few side apps. The setup card offers each one; the ticked id
 live in `~/.config/hai/companions` (space separated) and `companions.sh` installs
 what is ticked and missing. Unticking never uninstalls anything.
 
-    machine/install/companions.py                 # {"companions": [...]}
+    machine/install/companions.py                 # {"companions": [...]}, each with its card image URL or null
     machine/install/companions.py choose a,b      # stores the ids ("" for none), prints the same
     machine/install/companions.py add a           # adds the ids to those stored, prints the same
     machine/install/companions.py plan            # tab lines for companions.sh, ticked apps only
@@ -47,6 +47,8 @@ GITHUB = "https://github.com"
 # file for "file"), unpack ("zip" | "tar" | "file"), members (tar paths to keep,
 # with `strip` leading components dropped).
 # offer (optional, default true), group (optional): see the docstring.
+# image (optional): a file in companion-images/ shown on the Marketplace card (served at /companion-images/<file>);
+# a row without one gets the card's initial-letter placeholder. A logo is used only with its license named in a comment beside the row.
 # detect: "/abs/path", "which:cmd" or a path relative to $HOME; any hit = installed.
 # current (optional): {"run": [program relative to $HOME, *args], "has": text}; an installed
 # copy whose output lacks `has` is older than the pin, and `install.sh` offers the update.
@@ -82,6 +84,8 @@ TABLE: list[dict] = [
     {
         "id": "syncthing",
         "label": "Syncthing",
+        # Logo from github.com/syncthing/syncthing assets/logo-only.svg (MPL-2.0, the repo's license), rasterised to 256 px.
+        "image": "syncthing.png",
         "why": "Carries .hai-shared and ~/.claude between boxes.",
         "version": "2.1.7",
         "detect": ["which:syncthing", ".local/bin/syncthing"],
@@ -430,6 +434,7 @@ def read() -> list[dict]:
             "installed": installed(r),
             "chosen": r["id"] in ticked,
             "needs_sudo": "command" in r,
+            "image": f"/companion-images/{r['image']}" if r.get("image") else None,
         }
         for r in table()
         if r.get("offer", True)

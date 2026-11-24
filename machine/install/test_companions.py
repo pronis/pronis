@@ -37,6 +37,19 @@ def test_table_shape():
             assert not a["dest"].startswith("/")
 
 
+def test_a_row_image_is_a_real_small_file_and_read_gives_its_url():
+    images = SCRIPT.with_name("companion-images")
+    named = {r["id"]: r["image"] for r in companions.TABLE if r.get("image")}
+    assert named, "no row has an image: the cards would all be placeholders"
+    for rid, name in named.items():
+        file = images / name
+        assert file.suffix in {".png", ".webp", ".jpg"} and file.is_file() and file.stat().st_size < 150 * 1024, rid
+    assert sorted(p.name for p in images.iterdir()) == sorted(named.values()), "a file no row names"
+    rows = {r["id"]: r for r in companions.read()}
+    assert rows["syncthing"]["image"] == "/companion-images/syncthing.png"
+    assert rows["omp"]["image"] is None
+
+
 def test_unknown_id_refused(home):
     with pytest.raises(ValueError):
         companions.choose("activitywatch,nope")
