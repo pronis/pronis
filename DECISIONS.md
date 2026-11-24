@@ -2599,3 +2599,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Rejected.** Dropping the busy check outright: a clearance bench loads each model it benches in turn and puts back what ran before, so a model idle now can be needed an hour later. Reading the catalogue's `status` alone to tell whether a request is starting the model: the only values seen are `downloaded` and `running`, and what the box reports while it loads a model is not known; the slot settles it instead.
 
 **Who:** the owner, 2026-11-24.
+
+## D.155 — Talk's tools menu switches engine tools off per turn; a tool's guidance lives in its own description
+
+**Decision.** Talk's heading starts with a **tools** menu listing every tool the engine's chat agent offers (read from `/v1/info`), each with a tick box, plus all on and all off. The names switched off are the box's choice, kept beside the speak switch (`surface/model.json` key `tools_off`), and every engine turn sends them in `x-hai-tools-off`. The engine (EvolveJarvis `talk_scope.TOOLS_OFF`, read in `ToolExecutor`) leaves those tools out of what the model is offered and refuses a call that names one anyway. What the model is told about when and how to use a tool sits only in that tool's own description, so a tool switched off takes its guidance out of the prompt with it: the tool paragraphs of `SOUL.shared.md`'s "What you are running on" (research, notify, code, docs, system_status, mail, the broken-thing flow) moved into those tools' descriptions, which already held most of it, and SOUL now names no tool.
+
+**Why.** The owner, 2026-11-24: a selector "to turn all of them off or on and that to automatically add or remove the relevant bit of information for said tools that goes into the agent's prompt", and a better organised, shorter SOUL. The tool description is already the one text that travels with a tool; a second copy in SOUL is what would have to be added and removed.
+
+**Rejected.** Tagging SOUL paragraphs per tool and stripping them per turn in the engine: a second mechanism for what the tool's description already does, and a SOUL that keeps growing with each tool. Narrowing `[tools] enabled` in the engine config: a restart per click, and every caller loses the tool, not just Talk. Hiding the tool from the offer only: a model can still name a tool it saw earlier in the talk, so the executor refuses it too.
+
+**Who:** the owner, 2026-11-24.
