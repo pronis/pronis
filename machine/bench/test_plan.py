@@ -580,6 +580,17 @@ def test_a_bench_run_is_marked_as_a_background_job_so_its_model_calls_yield(benc
     assert os.environ["HAI_RUNNER_JOB"] == "bench-tiiny"
 
 
+def test_a_run_without_the_token_refuses_to_start_and_writes_no_row(bench_fixture, monkeypatch, capsys):
+    # Launched without HAI_TOKEN, every cell got a 401 from hai-context in seconds and was
+    # recorded as a failed cell (run N's rerun, 2026-11-24).
+    monkeypatch.setenv("HAI_TOKEN", "")
+    monkeypatch.setenv("HAI_RUNNER_JOB", "")
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS)
+    assert plan_mod.main([str(bench_fixture["tmp"] / "plan.toml")]) == 2
+    assert "HAI_TOKEN is not set" in capsys.readouterr().err
+    assert not plan.results.exists() or plan.results.read_text() == ""
+
+
 def test_a_plan_names_the_boxes_its_tiers_call_and_sizes_what_is_left(tmp_path):
     """The busy-until a run declares: only boxes a variant's tier names (`hai/box/<name>/`),
     and the missing cells times the plan's median cell, the 30-minute guess before any."""

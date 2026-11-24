@@ -921,6 +921,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.checks_only:
         rows = run_plan(plan, checks_only=True)
     else:
+        if not os.environ.get("HAI_TOKEN"):
+            # Without it hai-context answers 401 in seconds and every cell lands as a fail (2026-11-24).
+            print("HAI_TOKEN is not set; launch the plan from a unit that reads it (README)", file=sys.stderr)
+            return 2
         tasks = load_tasks(plan.taskset, limit=plan.max_tasks)
         declare_busy(plan, seconds_left(plan, tasks, read_rows(plan.results)))
         try:
