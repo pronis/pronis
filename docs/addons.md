@@ -1,0 +1,128 @@
+# Writing an addon
+
+This page is for someone who wants to add a feature to HAI OS without touching its core. It explains what an addon is, what the manifest may say, which rules keep core clean, how to test an addon, and how a supported one gets into the catalogue. If you only want to switch addons on and off, read [The Marketplace](marketplace.md) instead.
+
+## Core and addons
+
+Core is what every box runs: the engine, the context proxy, the surface shell, the background runner, the doctor, the policy and the memory. An addon is everything else: a feature a box can do without. An addon is usually its own repository with a file called `hai-addon.toml` at its root, and sometimes a folder inside a core repository (the morning brief lives in `hai-surface/addons/morning`).
+
+An addon never patches core files and core never names an addon. The addon declares what it brings in its manifest, and core reads those declarations through one module, `machine/addons/addons.py`. A box keeps its own list of enabled addons in `~/.config/hai/addons`, and the catalogue (`machine/addons/catalogue.toml`) lists the supported addons a box can be offered. A fresh install takes the catalogue rows marked `default = true` and nothing else; [Your first HAI OS box](tutorials/first-box.md) shows what that gives you.
+
+## The manifest
+
+Every table and key below is validated by `load_manifest` in `machine/addons/addons.py`. An unknown key, at the top level or inside a table, is an error that names the file and the key. Every path is relative to the addon directory, must exist, and must stay inside it.
+
+Top-level keys:
+
+- `id` (required): matches `[a-z][a-z-]*` and equals the catalogue key.
+- `core_api` (required): an integer that must equal `CORE_API` in `addons.py`, currently 1. Core raises that number when a seam changes in a way that breaks addons, and refuses an addon built for another number.
+- `name` (required): a non-empty string, shown on the addon's card.
+- `description` (optional): one sentence of at most 200 characters, shown under the name.
+- `slots` (required): a non-empty list of blueprint slot ids, the places in the system the addon fills. The ids are `core`, `router`, `context`, `memory`, `knowledge`, `senses`, `connectors`, `hands`, `surface`, `voice`, `security`, `alignment`, `background`, `knowhow`, `owner` and `machine` (`SLOTS` in `addons.py`; the [blueprint](hai-os-blueprint.html) explains each).
+- `tier` (required): `supported` (maintained by the HAI OS team) or `community`.
+- `image` (optional): the picture on the addon's Marketplace card. A png, webp or jpg inside the repository, at most 150 KB; SVG is refused because it can carry script. The cockpit serves it from `/addons/<id>/<file>` whether the addon is on or not.
+- `provides` (optional): a list of capability names such as `matrix-client`. Two enabled addons may never provide the same capability, which is how alternatives for one slot option exclude each other (`addons.py switch FROM TO` swaps them in one write).
+- `requires` (optional): a table with `addons` (ids that must be enabled first) and `apps` (companion app ids that must be installed or ticked). Enabling is refused while one is missing.
+
+Tables:
+
+- `[[panels]]`: cockpit surfaces. Each has `id`, `category` and `js` (all required), `html` and `css` (optional), and `place`: `grid` (the default, a panel in the cockpit grid) or `page` (no grid panel; the html goes into the page body and the script wires it, as the Messages dialog does).
+- `[jobs]`: `file`, a jobs file in the schema of `background/jobs.toml`. Its job ids must not collide with another job unless an override says so.
+- `[engine]`: `plugins` (dotted module names the engine loads), `pythonpath` (directories that must exist, added to the gateway's `PYTHONPATH`) and `tools` (tool names added to the engine's enabled list).
+- `[units]`: `files`, paths ending in `.service`, `.socket` or `.timer`. They are linked into the user's systemd and pulled in by `hai.target` while the addon is on.
+- `[setup]`: `steps`, a path to a Python file that adds steps to the setup card.
+- `[install]`: `script`, a shell script that `install.sh` runs for each enabled addon, with `UV` and `PYTHON_PIN` in its environment. It must be safe to run twice. See [the installer's README](../machine/install/README.md).
+- `[sync]`: `script`, a Python script that `git_sync` runs after every pull while the addon is on, to keep the addon's running parts in line with what the pull brought.
+- `[surface]`: `handlers` (a required, non-empty list of dotted module names whose message handlers hai-surface registers; a kind that collides with a core handler is refused) and `pythonpath` (directories that must exist, default the addon directory itself).
+- `[[doctor]]`: a row in the doctor while the addon is on. `name` and `url` are required (`url` is an HTTP health probe), `note` is optional. `when_file` (a bare file name under `~/.config/hai/`) and `when_words` go together: the row appears only while that file reads one of the words.
+- `[[overrides]]`: `kind` (`panel` or `job`) and `id`. While the addon is on, it replaces that core panel or job; turning it off restores core's. Only one addon may override a given id.
+
+Here is a complete manifest that validates. It is an addon called `weather` that adds a panel, a job, a health row and a card picture:
+
+```toml
+id = "weather"
+core_api = 1
+name = "Weather"
+description = "Shows the forecast for your day on the cockpit and refreshes it every hour."
+slots = ["background", "surface"]
+tier = "community"
+image = "docs/card.png"
+provides = ["weather-forecast"]
+
+[requires]
+addons = []
+apps = []
+
+[[panels]]
+id = "weather"
+category = "world"
+html = "cockpit/weather.html"
+js = "cockpit/weather.js"
+css = "cockpit/weather.css"
+
+[jobs]
+file = "jobs.toml"
+
+[engine]
+plugins = ["hai_weather.plugin"]
+pythonpath = ["src"]
+tools = ["weather"]
+
+[units]
+files = ["units/hai-weather.service"]
+
+[setup]
+steps = "setup.py"
+
+[install]
+script = "scripts/addon-install.sh"
+
+[sync]
+script = "scripts/addon-sync.py"
+
+[surface]
+handlers = ["hai_weather.handlers"]
+pythonpath = ["src"]
+
+[[doctor]]
+name = "weather :18720"
+url = "http://127.0.0.1:18720/healthz"
+note = "the forecast cache"
+
+[[overrides]]
+kind = "panel"
+id = "calendar"
+```
+
+The files it names (`cockpit/weather.*`, `jobs.toml`, `units/hai-weather.service`, `setup.py`, the two scripts, `src/` and the picture) must exist. Leave out every table you do not need; only `id`, `core_api`, `name`, `slots` and `tier` are required.
+
+## The guards that keep core clean
+
+Four tests in `machine/addons/` fail loudly when the separation slips.
+
+1. Core never imports an addon. `test_guards.py` scans the core repositories for imports of any addon's engine plugin package, so a shortcut from core into an addon fails the build.
+2. Every manifest in the catalogue validates, and the catalogue itself is not empty (`test_guard2_every_catalogue_entry_validates` in `test_addons.py`).
+3. Core boots with zero addons: with no addon enabled, every generated file and list is exactly what core produced before addons existed (the `test_zero_addons_*` tests in `test_seams.py`).
+4. Enabling then disabling an addon returns the contributions byte for byte to what they were (`test_guard4_*` in `test_addons.py`, including each real catalogue addon).
+
+Two more rules come with them. An addon reaches core only through the seams above, never by editing a core file. And what an addon writes to a store that crosses boxes (the memoryfield, `.hai-shared/`) goes under its own id, so a box without the addon ignores that data and never fails on it.
+
+## Testing an addon
+
+Put the addon's own tests in its repository and run them with its own gate. To check the manifest against core, point `addons.py` at a throwaway home and a repos folder holding your checkout, then enable it:
+
+```sh
+HOME=$(mktemp -d) HAI_REPOS=/path/to/folder-with-your-checkout \
+  HAI_ADDONS_CATALOGUE=/path/to/your-catalogue.toml \
+  machine/addons/addons.py enable weather
+```
+
+`HAI_ADDONS_CATALOGUE` replaces the catalogue file, so a draft addon can be tried without a row in the real one. A refusal prints `{"error": ...}` and exits 2; an invalid manifest exits 1 and names the file and key. `machine/addons/addons.py contributions` then shows exactly what the addon adds, and `disable` followed by `contributions` must read as before. Then run the `machine/addons` tests from the hai-os checkout.
+
+## Adding a catalogue row
+
+A supported addon needs a row in `machine/addons/catalogue.toml`. The required keys are `repo` (a repository name on the box's own git server, or a full URL), `commit` (the full hash a fresh install checks out), `dir` (the checkout folder beside the others) and `default` (whether a fresh install turns it on). Optional keys are `name` and `description` (shown before the addon is downloaded), `from_core` (the feature used to live in core), `path` (the manifest sits in a subfolder of a core repository; such a row carries no `commit`) and the adoption keys `adopts`, `adopts_apps`, `adopts_config`, `adopts_unless_off` and `adopts_all`, which keep a feature on for boxes that were already using it when it left core.
+
+A new row is off by default unless there is a reason, because a fresh install should run only the core plus the addons nearly everyone wants. Repositories on the box's git server are created by the owner, so ask before assuming one exists. A community addon cannot yet be installed from an arbitrary git URL; that is revisited at release.
+
+For the commands (`enable`, `disable`, `switch`, `dismiss`, `contributions`, `clone`, `apply`, `sync`) and the state files, see `machine/addons/README.md`.

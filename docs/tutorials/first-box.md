@@ -136,7 +136,7 @@ systemctl --user enable --now hai.target
 
 The installer's closing lines suggest `haictl up` instead: it runs this same command, also enables the sync timer, and then waits until each service answers.
 
-Nothing prints. That one target pulls up the whole composition: the model server, the context proxy, the engine, the surface gateway, the ingest door, the cockpit page, three sense adapters, and the background timer.
+Nothing prints. That one target pulls up the whole composition: the model server, the context proxy, the engine, the surface gateway, the ingest door, the cockpit page, the machine sense adapter, and the background timer.
 
 ### If the repositories are hosted on someone else's machine
 
@@ -206,6 +206,12 @@ env LLAMACPP_API_KEY="$(cat ~/.config/hai/tokens/gateway)" \
 The key has to be in the environment of _your_ shell — the gateway unit exports it for itself only. Without it you get `Default engine 'llamacpp' is unavailable; using 'vllm'` and then `No model available on engine.`
 
 That question travelled from your shell to the engine, out to `hai-context` on `:18701`, through the context window and the ledger, to a model file on your own disk, and back. No account, no API key, no network.
+
+## Add more from the Marketplace
+
+A fresh install runs the core plus the addons the catalogue turns on by default: research (cited web research and vault search for the agent), desktop control and the morning brief. Everything else, such as messages, voice, events and news, money and the desktop senses, is off until you switch it on. The first time you open the cockpit after the install, the Marketplace opens by itself, and the setup card has a Marketplace button too.
+
+To open it later, press the + button in the cockpit header, just left of the pencil that edits the layout. It has three tabs: Addons (switch a feature on or off), Companions (programs that work with HAI OS, installed from a tick-list) and Blueprint (the one-page map of the system). Switching an addon on downloads it, links its panels, jobs and services, and opens a terminal tab that finishes the install. [The Marketplace](../marketplace.md) describes each step.
 
 ## What you have now
 
