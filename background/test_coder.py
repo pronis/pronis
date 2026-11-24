@@ -2220,6 +2220,9 @@ def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_it
     assert f'read {{"path": "src/server.py"}}:\n{FOUND}' in prompt
     assert "grep {} failed:\npattern is required" in prompt
     assert "I need to use bash to write" in prompt
+    # The Tiiny's plans quoted no code in 8 of 16 and gave a why in 1 (run N, 2026-11-19).
+    assert "the test to write first" in prompt and "quoted in a fenced block" in prompt
+    assert "why the change is needed" in prompt
     assert [t.title for t in result.tasks] == ["swap"]
     assert result.ok, result.as_dict()
     assert [p.get("role") for p in result.planning] == [None, "plan-from-notes"]
