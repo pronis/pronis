@@ -21,7 +21,7 @@ Each job is one line that wraps when the panel is narrow, each setting staying b
 
 A job that works on a folder of yours (`meeting-inbox`, which takes the recordings dropped in a meetings folder) has a **folder** box on that line: the full path of that folder on this machine, such as `~/Documents/meetings`. It is saved in this machine's `background/jobs.local.toml`, so another box sharing the folder through sync does not take the same files; an empty box means the job does nothing here. A path that is not a folder on this machine is refused, and the refusal shows under the panel's title.
 
-A job that reads a number of items (`morning-brief`, the Morning brief and mail addon's job, which rates the newest unread messages of each inbox for the Morning page) has a **reads** box on that line: how many it reads per inbox on this machine, from 1 to 2000, saved in `background/jobs.local.toml` like the folder. Empty is the job's own default, shown greyed in the box (30). Raise it for one deep **Run now** and clear it after.
+A job that reads a number of items (`morning-brief`, the job of the "Morning brief, mail" addon, which rates the newest unread messages of each inbox for the Morning page) has a **reads** box on that line: how many it reads per inbox on this machine, from 1 to 2000, saved in `background/jobs.local.toml` like the folder. Empty is the job's own default, shown greyed in the box (30). Raise it for one deep **Run now** and clear it after.
 
 The runner's last pass is the grey text just before **Run now**. In a narrow panel it is cut short with an ellipsis; hovering it shows the whole line and when the runner last looked at the job.
 
