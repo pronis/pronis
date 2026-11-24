@@ -19,17 +19,17 @@ Separate sliders for spending, daily usage, which commands run unasked and how o
 | Dreaming's own changes approved for it | none | informational ones | informational and reviewed ones | same as partner |
 | Your Claude Code terminal asks permission | yes | yes | yes | **no** |
 
-A fresh machine starts on **assistant**. Experimental is partner plus one thing: the Claude Code terminal in the cockpit runs without its permission prompts. It never opens the cloud any further; only the main conversation lane may ever ask for a cloud model, whatever the dial says.
+In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. Experimental is partner plus one thing: the Claude Code terminal in the cockpit runs without its permission prompts. It never opens the cloud any further; only the main conversation lane may ever ask for a cloud model, whatever the dial says.
 
 ## Turning the dial
 
-Open the **Trust** panel in the cockpit and click a position. The click takes effect at once, with no restart:
+Open the **Trust** panel in the cockpit and click a position in its heading, between the panel's name and its **?**. The click takes effect at once, with no restart:
 
 - the money caps for that position are published to `hai-context`, which checks them before the next cloud call;
 - the engine's approval bars (below) are set to that position's values;
 - dreaming reads the new position on its next run.
 
-Under the dial are that position's three money caps. Type over one to hold your own number for that position only; empty the box to go back to the preset. The bar underneath is today's spend against the daily cap, and the lines below it show today's local tokens and the cloud ledger.
+Under the heading are that position's three money caps. Type over one to hold your own number for that position only; empty the box to go back to the preset. The bar underneath is today's spend against the daily cap, and the lines below it show today's local tokens and the cloud ledger.
 
 The lines of the panel, top to bottom, read as follows.
 
