@@ -24,7 +24,13 @@ Pressing the switch on an addon sends the change to the gateway, which does thre
 
 The cockpit shows the addon's panel without a restart, but the engine only loads an addon's tools when the gateway restarts. So when an addon you switched in the Marketplace adds engine tools and the gateway has not restarted since, a "Restart engine" button appears at the right of the tabs, naming the addon. It does not appear for an addon without engine tools, nor because the gateway is waiting to restart for some other reason (a sync that held its restart back while a model test ran, say); the header's refresh covers that. The button is the header's refresh with the same safety: if something is running that a restart would cut (an open Talk exchange, a coding run), the first press only says what would be cut and a second press within a few seconds restarts anyway. The page reloads itself afterwards.
 
-The Companions tab works the same way: "Save and install" runs `machine/install/companions.sh` in the background, the line under the tabs shows its progress and result with a "Log" button, and no terminal tab opens. A companion that needs sudo prints its command in that log for you to run yourself. The setup card still opens a terminal tab for its own install button.
+The Companions tab works the same way: "Save and install" runs `machine/install/companions.sh` in the background, the line under the tabs shows its progress and result with a "Log" button, and no terminal tab opens. A companion that needs sudo prints its command in that log for you to run yourself. The setup card's "Save and install" and the terminal's "Install claude" and "Install omp" buttons use the same background run: the card's note line and the button show what is being downloaded, and no tab opens.
+
+Only one companions install runs on the box at a time. The box's own update keeps ticked companions current too (see below); if it is installing one when you press "Save and install", the run line says it is waiting and carries on when that finishes, and it never fails for that reason.
+
+## Companions keep themselves current
+
+Every few minutes the box's sync (`machine/sync/git_sync.py`) checks the companions you ticked. One that is missing is installed, and one older than the version HAI OS pins is updated, with no question asked, in a background unit of its own so the sync never waits on a download. A companion that fails to install is not tried again for an hour, so a broken download does not repeat every few minutes; the sync line says what failed and why. An app that needs sudo is never attempted: it stays on the setup card with its command. Re-running `install.sh` does the same, retries an addon whose install step failed, and names whatever still did not finish in its closing summary.
 
 ## Card details
 

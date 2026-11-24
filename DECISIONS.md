@@ -2631,3 +2631,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** The Time spent tile and the AFK gate need ActivityWatch running, whether or not the addon is on; the addon only adds its events to the engine's context. `senses-sources` follows the hai-senses branch (no pin), so its manifest and the units change with git_sync's pull.
 
 **Who:** the owner, 2026-11-24 (morning brief stays in hai-surface); the senses split is Claude's reading of the code, suggested by Claude.
+
+## D.158 — Companion installs run in the background and keep themselves current; no terminal tab installs anything
+
+**Decision.** The `companions` and `addons` terminal kinds are removed. The setup card's Save and install, the terminal's "download into ~/.local/bin" offer and the Marketplace all send the gateway's one background companions run (`marketplace.py`), whose state the card and the button show. `git_sync.py` heals ticked companions each tick after `addons_stale`: a missing one is installed and an outdated one updated by a detached `hai-companions-heal` unit, so a tick never waits on a download; `install.sh` updates outdated companions without asking and names anything that did not finish. A failing app is retried at most hourly (`companions-heal.json`), a sudo-only app is never attempted. `companions.sh` takes a `flock` (`companions.lock`) on a real run, so the heal, the Marketplace run and a run by hand never install together; the Marketplace run waits behind a heal and says so.
+
+**Why.** A terminal tab asked the owner to watch a download and answer questions that no longer exist, and another box (a friend's) never opened it, so a missing or stale companion stayed that way until someone noticed. Other boxes heal on the next sync tick or install run, as this repo's rule for other boxes requires.
+
+**Rejected.** Healing inside the tick (a 10-minute download inside a 600 s oneshot unit); a lock file as a marker without `flock` (stale after a crash); retrying a failed app every tick (a broken release URL would hammer the server and bury the sync line). Retrying a failed addon install hook from the tick: the hook needs `UV` and `PYTHON_PIN` from `install.sh`, so it is retried by the next install run instead.
+
+**Known limits.** A failed addon install hook waits for the next `install.sh` run. The heal runs only on a box under `hai.target`. The first heal after a failure waits out the hour even if the cause was fixed a minute later; the Marketplace's run is the immediate retry.
+
+**Who:** the owner's plan (9f of `docs/plans/2026-11-23-addons-marketplace.md`), built by Claude.

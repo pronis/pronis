@@ -739,6 +739,177 @@ def addons_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     return lines + (["addons: applied"] if out["applied"] and not out["cloned"] else [])
 
 
+#: A companion app the heal tried is not tried again for this long, whether it worked or not.
+HEAL_RETRY_S = 3600.0
+#: The transient unit the heal worker runs in: git-sync's own is a oneshot and its cgroup is cleared when
+#: the tick ends, so a download that outlives the tick needs a unit of its own (and the name is the guard
+#: against a second one).
+HEAL_UNIT = "hai-companions-heal"
+#: Longest one app may take (voice is 1.7 GB).
+HEAL_APP_TIMEOUT_S = 3600
+
+
+def _state_dir() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "hai"
+
+
+def companions_lock_path() -> Path:
+    """companions.sh's lock (`HAI_COMPANIONS_LOCK`, else `companions.lock` in the state dir): held by a
+    heal worker, by the gateway's Marketplace run and by every hand-run companions.sh while it works."""
+    return Path(os.environ.get("HAI_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
+
+
+def heal_state_path() -> Path:
+    return _state_dir() / "companions-heal.json"
+
+
+def _try_lock():
+    """The companions lock held (the caller closes it), or None when someone else holds it."""
+    path = companions_lock_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
+
+
+def _heal_state() -> dict:
+    """`{app id: {at, ok, what, reason, reported}}`; a missing file is empty, a corrupt one raises ValueError."""
+    try:
+        state = json.loads(heal_state_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{heal_state_path()} is unreadable ({exc})") from exc
+    if not isinstance(state, dict):
+        raise ValueError(f"{heal_state_path()} is not a table")
+    return state
+
+
+def _heal_write(state: dict) -> None:
+    path = heal_state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(state, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _companion_rows(root: Path) -> list[dict]:
+    done = subprocess.run([sys.executable, str(root / "machine/install/companions.py"), "read"],
+                          capture_output=True, text=True, timeout=TIMEOUT)
+    if done.returncode:
+        raise ValueError((done.stderr or done.stdout).strip().splitlines()[-1:] or f"exit {done.returncode}")
+    return json.loads(done.stdout)["companions"]
+
+
+def _needs_heal(row: dict) -> bool:
+    """A ticked app that is missing, or any installed one older than its pin; never one that needs sudo."""
+    return not row["needs_sudo"] and ((row["chosen"] and not row["installed"]) or row["outdated"])
+
+
+def _spawn_heal(root: Path, ids: list[str]) -> None:
+    """Start the worker in a transient user unit, so it survives this tick."""
+    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "HAI_COMPANIONS_LOCK", "HAI_GIT_BASE") if k in os.environ]
+    done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={HEAL_UNIT}", *env, "--",
+                           sys.executable, str(root / "machine/sync/git_sync.py"), "--root", str(root),
+                           "--heal-companions", *ids], capture_output=True, text=True, timeout=TIMEOUT)
+    if done.returncode:
+        raise OSError((done.stderr or done.stdout).strip() or f"systemd-run exit {done.returncode}")
+
+
+def companions_heal(root: Path = ROOT, dry_run: bool = False, now: float | None = None, spawn=None) -> list[str]:
+    """Every ticked companion that is missing is installed and every installed one older than its pin is
+    updated, in the background (D.158): this only decides and starts `heal_worker` in its own unit, so the
+    tick never waits on a download. Never while the companions lock is held (a Marketplace run, a hand run
+    or an earlier heal): that tick is skipped and says so. An app that needs sudo is never attempted; one
+    tried less than an hour ago is not tried again, whatever came of it. Reports last tick's outcomes."""
+    script = root / "machine/install/companions.py"
+    if dry_run or not script.is_file() or unit_started("hai.target") is None:
+        return []
+    try:
+        wanted = [r["id"] for r in _companion_rows(root) if _needs_heal(r)]
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        return [f"companions: heal skipped, the catalogue was not readable ({str(exc)[:200]})"]
+    lock = _try_lock()
+    if lock is None:
+        return ["companions: heal deferred, an install is running"] if wanted else []
+    try:
+        try:
+            state = _heal_state()
+        except ValueError as exc:
+            return [f"companions: heal stopped, {exc}; fix or remove it"]
+        now = time.time() if now is None else now
+        reports = []
+        for app, row in sorted(state.items()):
+            if row.get("reported"):
+                continue
+            row["reported"] = True
+            reports.append(f"companions: {row.get('what', 'installed')} {app}" if row.get("ok")
+                           else f"companions: {app} {row.get('what', 'install')} failed, {row.get('reason', 'unknown')}; next try in an hour")
+        todo = [a for a in wanted if now - state.get(a, {}).get("at", 0) >= HEAL_RETRY_S]
+        if reports:
+            _heal_write(state)
+    finally:
+        lock.close()
+    if todo:
+        try:
+            (spawn or _spawn_heal)(root, todo)
+            reports.append(f"companions: healing {', '.join(todo)} in the background")
+        except (OSError, subprocess.SubprocessError) as exc:
+            reports.append(f"companions: could not start the heal ({str(exc)[:200]})")
+    return reports
+
+
+def heal_worker(root: Path, ids: list[str], now=time.time) -> int:
+    """The detached half of `companions_heal`: `companions.sh --update --only ID` for each app, one after
+    another, holding the companions lock throughout (companions.sh is told, so it does not wait on it). Each
+    app is stamped before it runs, so a crash or a failure waits out the hour like any other."""
+    lock = _try_lock()
+    if lock is None:
+        print("companions heal: an install is running; nothing started", flush=True)
+        return 0
+    env = {**os.environ, "HAI_COMPANIONS_LOCK_HELD": "1", "HAI_PYTHON": sys.executable,
+           "PATH": f"{Path.home() / '.local/bin'}:{os.environ.get('PATH', '')}"}
+    try:
+        had = {r["id"]: r["installed"] for r in _companion_rows(root)}
+        for app in ids:
+            what = "updated" if had.get(app) else "installed"
+            state = _heal_state()
+            state[app] = {"at": now(), "ok": False, "what": what, "reason": "interrupted", "reported": False}
+            _heal_write(state)
+            reason = _heal_one(root, app, env)
+            state = _heal_state()
+            state[app] = {"at": state[app]["at"], "ok": reason is None, "what": what, "reason": reason, "reported": False}
+            _heal_write(state)
+    finally:
+        lock.close()
+    return 0
+
+
+def _heal_one(root: Path, app: str, env: dict) -> str | None:
+    """Run companions.sh for one app; why it did not end up current, or None when it did."""
+    cmd = ["bash", str(root / "machine/install/companions.sh"), "--update", "--only", app]
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=HEAL_APP_TIMEOUT_S, env=env,
+                              stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return f"timed out after {HEAL_APP_TIMEOUT_S // 60} minutes"
+    except OSError as exc:
+        return str(exc)[:200]
+    prefix = f"hai-companions: FAIL — {app}: "
+    said = next((line[len(prefix):] for line in reversed(done.stderr.splitlines()) if line.startswith(prefix)), None)
+    if done.returncode:
+        return (said or f"companions.sh exited {done.returncode}")[:300]
+    try:
+        row = next(r for r in _companion_rows(root) if r["id"] == app)
+    except (StopIteration, OSError, ValueError, subprocess.SubprocessError):
+        return "could not check it afterwards"
+    return "still not current after the install (see companions.sh)" if _needs_heal(row) else None
+
+
 def addon_inputs(root: Path = ROOT) -> dict[str, list[str]]:
     """`addons.py inputs`: per unit, the files whose change after its start leaves it on addon code it
     never loaded. A commit-based check misses these: a newly enabled addon's checkout holds commits
@@ -790,7 +961,8 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = Fa
                   force: bool = False) -> list[str]:
     """Restart the stale units (`_restart_units`), then the enabled addons' own sync scripts (`addon_sync`)
     and the pieces shared between boxes (`shared_stale`)."""
-    return (addons_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force) + addon_sync(root, dry_run)
+    return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
+            + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run))
 
 
@@ -1115,7 +1287,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="leave the units a chat runs through for the next tick (the engine's git_sync tool)")
     parser.add_argument("--force", action="store_true",
                         help="restart even units with work in flight (the owner's restart button)")
+    parser.add_argument("--heal-companions", nargs="+", metavar="ID",
+                        help="the detached worker `companions_heal` starts: install or update these apps")
     args = parser.parse_args(argv)
+    if args.heal_companions:
+        return heal_worker(args.root, args.heal_companions)
 
     if not args.dry_run and not args.restart_only:
         # Kept open for the whole pass; the kernel drops the lock when the process ends.
