@@ -489,6 +489,12 @@ def bench(
                 copy, plan.golden_commit, repo, baseline=baseline, reference=reference, gate_output=gate_output
             )
             tree_dirty = bool(_git(copy, "status", "--porcelain").stdout.strip())
+            if result.rejected:
+                # The undone work, graded the same way; the end state above stays the row's grade.
+                _git(copy, "reset", "-q", "--hard", result.rejected)
+                _git(copy, "clean", "-fdq")
+                rejected = score(copy, plan.golden_commit, repo, baseline=baseline, reference=reference)
+                extra = {**(extra or {}), "rejected_resolved": rejected[0], "rejected_gate_failing": rejected[2]}
         except (OSError, subprocess.SubprocessError, SandboxRefused) as err:
             resolved = False
             detail = getattr(err, "stderr", None) or ""

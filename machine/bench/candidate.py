@@ -54,6 +54,9 @@ class CandidateResult:
     cost_usd: float
     turns: int
     stdout: str = ""
+    #: A commit in the copy holding work the candidate undid (the lane's last rejected
+    #: attempt); `run.bench` grades it too, beside the end state.
+    rejected: str = ""
 
 
 class Candidate(Protocol):
@@ -475,7 +478,10 @@ class LaneCandidate:
             cost = result.cost_usd
         else:
             cost = after - before + result.unfenced_cost_usd
-        return CandidateResult(cost_usd=cost, turns=steps, stdout=lane_story(result))
+        # The task the lane stopped on: its last attempt is the lane's last word on it.
+        failed = next((t for t in result.tasks if t.status == "failed" and t.attempts), None)
+        return CandidateResult(cost_usd=cost, turns=steps, stdout=lane_story(result),
+                               rejected=failed.attempts[-1].kept if failed else "")
 
 
 @dataclass(frozen=True)

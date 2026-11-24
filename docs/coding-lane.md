@@ -177,7 +177,7 @@ A pick that conflicts is aborted, and that task runs once more, alone, in the ru
 
 ## 5. Assess — built
 
-After each attempt the repository's check runs, then a judge (`[roles] judge`) reads the diff read-only and answers keep or reject with a reason. A rejected attempt is reset away and retried once on the same tier with the reason attached, then climbs the ladder (`[roles] ladder`), leaving out any rung whose record for the task's class fails rule 2 above. A clean-up agent reviews the whole change at the end.
+After each attempt the repository's check runs, then a judge (`[roles] judge`) reads the diff read-only and answers keep or reject with a reason. A rejected attempt is reset away (its work is first kept as a commit on no branch, named by `kept` in the attempt's record in `result.json`, until git prunes it after about two weeks) and retried once on the same tier with the reason attached, then climbs the ladder (`[roles] ladder`), leaving out any rung whose record for the task's class fails rule 2 above. A clean-up agent reviews the whole change at the end.
 
 `[roles] ask` is not part of a run: it names the `claude` tier the chat's `code` tool uses for its `ask` runner, a single read-only `run_tier` call that answers a question inside the chat's reply, with no worktree, no judge and no tab (`docs/talk.md`). A tier with another runner is refused at load; left empty, every `ask` call is refused with that reason.
 

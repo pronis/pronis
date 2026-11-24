@@ -260,3 +260,16 @@ def test_a_lane_cell_keeps_every_attempts_verdict_and_a_failed_clean_up(repo, mo
     assert "task 1 attempt 2 [any-local] fail, 940 s: no change at all" in out
     assert "clean-up [sonnet] failed (exit 1), 6 s: API Error: overloaded" in out
     assert out.endswith("task 1 (Verify tests) was rejected on every tier it tried")
+
+
+def test_a_lane_cell_hands_the_bench_its_last_rejected_attempt(repo, monkeypatch):
+    # Run N (2026-11-24): the bench must grade the work the judge threw away, not only the start.
+    def orchestrate(goal, **_):
+        task = coder.TaskRecord("Fix it", "any-local", "i", status="failed", attempts=[
+            coder.Attempt("any-local", True, True, "fail", "docs missing", 0, 600, "", kept="aaa"),
+            coder.Attempt("any-local", True, True, "fail", "still missing", 0, 500, "", kept="bbb"),
+        ])
+        return coder.OrchestraResult(tasks=[task], reason="rejected on every tier it tried")
+
+    monkeypatch.setattr(coder, "orchestrate", orchestrate)
+    assert LaneCandidate(Lane(coder="any-local"), spent=lambda: None).run(repo, "g").rejected == "bbb"

@@ -1260,6 +1260,27 @@ def test_a_rejected_attempt_is_undone_and_the_task_climbs(tmp_path: Path) -> Non
     assert len(retry_prompt_seen) == 2
 
 
+def test_an_undone_attempt_is_kept_as_a_commit_off_the_branch(tmp_path: Path) -> None:
+    # The bench graded rejected work as the untouched start state; it must be able to grade the work.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "hard", "tier": "haiku", "instruction": "write ok.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "broken.txt").write_text(model)
+        return f"{model} tried"
+
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: "VERDICT: fail\nWHY: no ok.txt.")
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    task = result.tasks[0]
+    assert task.status == "failed" and len(task.attempts) == 3
+    assert not (root / "broken.txt").exists(), "the branch still holds rejected work"
+    for attempt in task.attempts:
+        assert attempt.kept, "a rejected attempt with a change kept no commit"
+        assert coder.git(root, "show", f"{attempt.kept}:broken.txt") == attempt.tier
+        assert attempt.kept not in coder.git(root, "log", "--format=%H")
+    assert result.as_dict()["tasks"][0]["attempts"][0]["kept"] == task.attempts[0].kept
+
+
 def ledger() -> list[dict]:
     return [json.loads(line) for f in sorted(coder.USAGE.glob("*.jsonl")) for line in f.read_text().splitlines()]
 

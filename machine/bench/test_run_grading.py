@@ -133,3 +133,33 @@ def test_a_pytest_cache_the_candidate_left_is_not_graded_as_its_work(tmp_path):
         cache.mkdir(parents=True)
         (cache / "README.md").write_text("derived\n")
     assert bench_run.score(copy, golden, repo)[:2] == (True, "fail-to-pass")
+
+
+class _RejectsItsFix:
+    """A lane whose judge rejected a working fix: the fix lives on as a commit on no
+    branch, and the tree is back at the start (`coder._keep`, then `coder._undo`)."""
+
+    name = "rejects"
+
+    def run(self, copy, prompt):
+        start = subprocess.run(["git", "-C", copy, "rev-parse", "HEAD"], capture_output=True, text=True,
+                               check=True).stdout.strip()
+        _solved(copy)
+        git = ["git", "-C", copy, "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "add", "-A"], check=True)
+        tree = subprocess.run([*git, "write-tree"], capture_output=True, text=True, check=True).stdout.strip()
+        kept = subprocess.run([*git, "commit-tree", tree, "-p", start, "-m", "rejected"], capture_output=True,
+                              text=True, check=True).stdout.strip()
+        subprocess.run([*git, "reset", "-q", "--hard", start], check=True)
+        return CandidateResult(stdout="rejected", cost_usd=0.0, turns=1, rejected=kept)
+
+
+def test_a_rejected_attempt_is_graded_beside_the_end_state(tmp_path):
+    """Run N (2026-11-24): the lane's judge rejected work in 9 cells and the lane undid it,
+    so each cell graded the untouched start; whether that work passed was never measured."""
+    repo, _, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
+    row = bench_run.bench(None, repo, _RejectsItsFix(), turn_id=golden, results=tmp_path / "r.jsonl")
+    assert row["resolved"] is False and row["diff_files_touched"] == 0
+    assert row["rejected_resolved"] is True and row["rejected_gate_failing"] == []
+    plain = bench_run.bench(None, repo, _Noop(), turn_id=golden, results=tmp_path / "r.jsonl")
+    assert "rejected_resolved" not in plain

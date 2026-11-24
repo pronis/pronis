@@ -1896,6 +1896,16 @@ def commit(repo: Path, message: str) -> str:
     return git(repo, "rev-parse", "HEAD").strip()
 
 
+def _keep(repo: Path, head: str) -> str:
+    """The work past `head` as a commit no branch points at, or "" when there is none.
+    Reachable by its id until git's gc prunes it (two weeks by default)."""
+    git(repo, "add", "-A")
+    if not git(repo, "diff", "--cached", "--name-only", head).strip():
+        return ""
+    tree = git(repo, "write-tree").strip()
+    return git(repo, "commit-tree", tree, "-p", head, "-m", "rejected attempt").strip()
+
+
 def _undo(repo: Path, head: str) -> None:
     """Throw an attempt away. Safe only because `orchestrate` refuses a tree that was
     not clean when it started: everything past `head` is the lane's own."""
@@ -2429,6 +2439,8 @@ class Attempt:
     session: str
     #: What the run monitor fired, when it stopped the agent.
     trigger: dict | None = None
+    #: The undone attempt's work as a commit on no branch (`_keep`), so it can be read or graded later.
+    kept: str = ""
 
 
 @dataclass
@@ -3045,7 +3057,8 @@ def _run_task(
             continue
         task.attempts.append(
             Attempt(tier_name, step.ok, checked.ok, verdict, why, step.cost_usd, step.seconds,
-                    str(step.session_path or ""), step.trigger)
+                    str(step.session_path or ""), step.trigger,
+                    kept="" if verdict == "pass" else _keep(cwd, head))
         )
         # Written here, by the runner, next to the judge: no model is asked to keep it.
         record_attempt(ledger_row(task, goal, catalogue.tier(tier_name), step, checked, verdict, why))
