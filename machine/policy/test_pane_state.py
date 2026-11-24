@@ -30,6 +30,7 @@ pytestmark = pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is wh
 CLAUDE_STATES = {
     "UserPromptSubmit": "working",
     "PermissionRequest": "waiting",
+    "PreToolUse": "waiting",
     "PostToolUse": "working",
     "PostToolUseFailure": "working",
     "Stop": "done",
@@ -94,6 +95,19 @@ def test_each_claude_code_hook_marks_its_moment(pane: Pane) -> None:
         pane.clear()
         subprocess.run(["sh", "-c", marking[event][0]], env=pane.env, check=True, timeout=5)
         assert pane.state() == want, event
+
+
+@pytest.mark.parametrize("name", ["claude_hooks.json", "claude_hai_settings.json"])
+def test_a_question_marks_the_tab_waiting_without_a_permission_request(name: str) -> None:
+    """Under `bypassPermissions` no `PermissionRequest` fires, so a tab asking
+    `AskUserQuestion` stayed violet (2026-11-24). PreToolUse fires in every mode,
+    and its matcher must name exactly the dialogs the permission hook leaves to
+    the terminal; a wider one would mark every tool call waiting."""
+    from claude_permission_hook import TERMINAL_ONLY
+
+    [group] = json.loads((HERE / name).read_text())["hooks"]["PreToolUse"]
+    assert set(group["matcher"].split("|")) == TERMINAL_ONLY
+    assert [h["command"].rsplit(" ", 1)[-1] for h in group["hooks"]] == ["waiting"]
 
 
 def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> None:
