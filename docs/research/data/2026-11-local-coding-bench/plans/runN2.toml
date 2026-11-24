@@ -1,0 +1,18 @@
+# Run N2 (2026-11-24): the 7 tasks where run N's lane had every attempt rejected by the Opus judge (owner:
+# "yeah run"), both lane variants replaying run N's plans, now that the lane keeps rejected work and the bench
+# grades it as rejected_resolved (hai-os 3f2ddb4). A fresh sample beside run N, which stays as published.
+[plan]
+name = "claude1-runN2-rejected"
+taskset = "taskset-spec-rejected.json"
+results = "checks.jsonl"
+report = "reportN2.md"
+repeats = 1
+self_comparison = false
+max_tasks = 7
+
+[variants.lane-opus-plan]
+lane = { planner = "opus", coder = "tiiny", judge = "opus", plans = "~/.local/state/hai/tiiny-bench/agentic/claude1/plansN-opus.json" }
+
+[variants.lane-tiiny-plan]
+lane = { planner = "tiiny", coder = "tiiny", judge = "opus", plans = "~/.local/state/hai/tiiny-bench/agentic/claude1/plansN-tiiny.json" }
+baseline = "lane-opus-plan"
