@@ -116,28 +116,40 @@ DESKTOP_APPROVALS = [
         "arguments": "Type \"Q4 summary\" into the focused field"})]
 
 SENSES = [
-    ("sense_triage_decided", {"channel": "senses", "source": "activitywatch", "kind": "window", "taint": "TRUSTED",
-                              "subject": "Spreadsheet", "action": "react", "score": 0.81, "threshold": 0.3, "spike": False,
-                              "reason": "a long session in one app"}),
-    ("sense_triage_decided", {"channel": "senses", "source": "watchdog", "kind": "file", "taint": "TRUSTED",
-                              "subject": "Notes/Quarterly figures.md", "action": "react", "score": 0.66, "threshold": 0.3,
-                              "spike": False, "reason": "a note you work in changed"}),
-    ("sense_triage_decided", {"channel": "senses", "source": "dbus-notify", "kind": "toast", "taint": "EXTERNAL",
-                              "subject": "Calendar", "action": "react", "score": 0.72, "threshold": 0.5, "spike": False,
-                              "reason": "a reminder for 14:00"})]
-RESEARCH_PANEL = {
-    "component": "panel", "children": [
+    ("sense_triage_decided", {"channel": "senses", "source": src, "kind": kind, "taint": "TRUSTED", "subject": subject,
+                              "action": "react", "score": score, "threshold": 0.3, "spike": False, "reason": reason})
+    for src, kind, subject, score, reason in [
+        ("activitywatch", "window", "Spreadsheet", 0.81, "a long session in one app"),
+        ("watchdog", "file", "Notes/Quarterly figures.md", 0.66, "a note you work in changed"),
+        ("dbus-notify", "toast", "Calendar", 0.72, "a reminder for 14:00"),
+        ("watchdog", "file", "Notes/Reading list.md", 0.58, "a note you work in changed"),
+        ("activitywatch", "window", "Browser", 0.44, "a long session in one app")]]
+RESEARCH_LIST = {"pages": [
+    {"slug": "sync-engines", "title": "Local-first sync engines compared", "updated": "2026-11-20T09:00:00",
+     "status": "proposal", "claims": 3, "questions": 1},
+    {"slug": "local-llm-eval", "title": "Local LLM eval frameworks", "updated": "2026-11-12T14:30:00",
+     "status": "proposal", "claims": 2, "questions": 0},
+    {"slug": "storage-api", "title": "New browser storage APIs", "updated": "2026-11-03T11:10:00",
+     "status": "proposal", "claims": 4, "questions": 2}]}
+
+
+def _text(text: str) -> dict:
+    return {"component": "text", "props": {"text": text}}
+
+
+RESEARCH_READ = {
+    "slug": "sync-engines", "title": "Local-first sync engines compared", "updated": "2026-11-20T09:00:00",
+    "markdown": "# Local-first sync engines compared\n\nCRDT engines merge offline edits without a server.\n",
+    "panel": {"component": "panel", "children": [
         {"component": "heading", "props": {"text": "Local-first sync engines compared"}},
+        {"component": "heading", "props": {"text": "Summary"}},
+        {"component": "claim", "props": {"confidence": 0.9, "source": "docs.example/crdt"}, "children": [
+            _text("CRDT engines merge edits made offline without a central server [1]."),
+            {"component": "badge", "props": {"text": "conf 0.90"}}]},
+        {"component": "heading", "props": {"text": "Sources"}},
         {"component": "list", "children": [
-            {"component": "listItem", "children": [{"component": "claim", "props": {"confidence": 0.9, "source": "docs.example/crdt"},
-                "children": [{"component": "text", "props": {"text": "CRDT-based engines merge edits made offline without a central server."}},
-                             {"component": "badge", "props": {"text": "conf 0.90"}}]}]},
-            {"component": "listItem", "children": [{"component": "claim", "props": {"confidence": 0.8, "source": "blog.example/sync"},
-                "children": [{"component": "text", "props": {"text": "Operation-log engines keep a readable history of every change."}},
-                             {"component": "badge", "props": {"text": "conf 0.80"}}]}]},
-            {"component": "listItem", "children": [{"component": "claim", "props": {"unverified": True},
-                "children": [{"component": "text", "props": {"text": "Most teams pick by tooling, not by benchmark."}},
-                             {"component": "badge", "props": {"text": "UNVERIFIED"}}]}]}]}]}
+            {"component": "listItem", "children": [_text("[1] docs.example/crdt - How CRDTs merge")]},
+            {"component": "listItem", "children": [_text("[2] blog.example/sync - Operation logs in practice")]}]}]}}
 SPENDING = """# Spending, October 2026
 
 Imported from two bank statements and sorted by the local model. Nothing left this computer.
@@ -244,6 +256,8 @@ def patch_fixtures() -> None:
     st.PROSPECT_LOG.update(EVENTS)
     st.PROSPECT_NEWS.clear()
     st.PROSPECT_NEWS.update(NEWS)
+    st.RESEARCH_LIST = RESEARCH_LIST
+    st.RESEARCH_READ = RESEARCH_READ
 
 
 # --- one function per addon: set the page up, then clip the part it adds ---------------------
@@ -267,17 +281,30 @@ def senses_sources(s: Shooter, out: Path) -> None:
     st.FRAMES[:] = SENSES
     s.open("cockpit")
     s.js("document.getElementById('senses-drops')?.click()")
-    s.shot(['[data-surface="senses"]'], out)
+    # The grid gives the panel a fixed short height and neighbours sit beside it: lift it out on a clear page.
+    s.js("""(() => {
+      const style = document.createElement('style');
+      style.textContent = 'body * {visibility:hidden !important} [data-surface="senses"], [data-surface="senses"] * {visibility:visible !important}';
+      document.head.append(style);
+      const me = document.querySelector('[data-surface="senses"]');
+      let box = me; while (box && !box.classList.contains('grid-stack-item')) box = box.parentElement;
+      box = box || me;
+      Object.assign(box.style, {position: 'fixed', left: '40px', top: '110px', zIndex: '99', transform: 'none', inset: '110px auto auto 40px'});
+      for (const [k, v] of [['width', '560px'], ['height', 'auto'], ['max-height', 'none'], ['overflow', 'visible']]) box.style.setProperty(k, v, 'important');
+    })()""")
+    time.sleep(1)
+    # pad 16: pad 12 to 15 rounds the scaled picture to 359 px high
+    s.shot(['[data-surface="senses"]'], out, pad=16)
 
 
 def research(s: Shooter, out: Path) -> None:
-    st.FRAMES[:] = [("a2ui_panel", {"agent": "atlas", "panel": RESEARCH_PANEL})]
+    st.FRAMES[:] = []
     s.open("cockpit")
     small(s)
-    s.js("""(() => { window.haiPanels.open('research');
-      const q = document.getElementById('research-question'); q.value = 'How do local-first sync engines compare?';
-      document.getElementById('research-deep').checked = true; })()""")
+    s.js("window.haiPanels.open('research')")
     time.sleep(1)
+    s.js("document.querySelector('#research-list .session').click()")
+    time.sleep(1.5)
     s.shot(['dialog[data-panel="research"]'], out, pad=0)
 
 
