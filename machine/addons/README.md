@@ -14,6 +14,7 @@ Unknown keys, at the top level or inside a table, are errors, and the message na
 | `core_api` | yes | Integer. Must equal `CORE_API` in `addons.py` (currently 1); otherwise the manifest is invalid and the message names both numbers. |
 | `name` | yes | Non-empty string shown in the marketplace. |
 | `description` | no | One sentence, at most 200 characters, shown under the name in the marketplace. |
+| `image` | no | A picture for the addon's Marketplace card: a png, webp or jpg inside the repo, at most 150 KB (a headless screenshot of its own panel works well). The page loads it from `/addons/<id>/<file>` whether the addon is on or not; `addons.py images` lists the files. |
 | `slots` | yes | Non-empty list from: core, router, context, memory, knowledge, senses, connectors, hands, surface, voice, security, alignment, background, knowhow, owner, machine. |
 | `tier` | yes | `supported` or `community`. |
 | `provides` | no | List of capability names (same pattern as ids), such as `matrix-client`. Two enabled addons may never provide the same capability. |

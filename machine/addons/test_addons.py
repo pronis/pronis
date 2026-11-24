@@ -124,7 +124,7 @@ id = "calendar"
         "install_script": f"{top}/bin/install.sh", "sync_script": f"{top}/bin/sync.py",
         "doctor": [{"name": "full :1", "url": "http://127.0.0.1:1/v", "note": "",
                     "when_file": "full-choice", "when_words": ["own"]}],
-        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None,
+        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None, "image": None,
     }
 
 
@@ -148,10 +148,17 @@ id = "calendar"
     ({}, '[[doctor]]\nname = "n"\nurl = "u"\nwhen_file = "f"\n', "when_file"),
     ({}, '[[doctor]]\nname = "n"\nurl = "u"\nwhen_file = "../f"\nwhen_words = ["a"]\n', "when_file"),
     ({}, '[[doctor]]\nname = "n"\nurl = "u"\nport = 1\n', "port"),
+    ({"image": '"missing.png"'}, "", "image"),
+    ({"image": '"../outside.png"'}, "", "image"),
+    ({"image": '"shot.gif"'}, "", "image"),
+    ({"image": '"big.png"'}, "", "image"),
 ])
 def test_invalid_manifest_names_the_key(world, fields, extra, key):
     d = world.add("bad", extra=extra, **fields)
     (d.parent / "outside.toml").write_text("")
+    (d.parent / "outside.png").write_bytes(b"x")
+    (d / "shot.gif").write_bytes(b"x")
+    (d / "big.png").write_bytes(b"x" * (addons.IMAGE_MAX + 1))
     with pytest.raises(addons.ManifestError) as e:
         addons.load_manifest("bad", d)
     assert key in str(e.value) and "hai-addon.toml" in str(e.value)
@@ -344,7 +351,7 @@ def test_cli_end_to_end(world, tmp_path, home):
 
     r = run()
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
-        {"id": "cli", "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
+        {"id": "cli", "image": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None}]
     assert run("enable", "nope").returncode == 2
     assert run("enable", "cli").returncode == 0
@@ -902,3 +909,15 @@ def test_doctor_rows_are_contributed_in_addon_order(world):
     world.add("quiet", default=True)
     got = addons.contributions(*world.args())["doctor"]
     assert [r["name"] for r in got] == ["alpha :1", "zeta :1"]
+
+
+def test_an_addon_image_is_a_validated_file_that_rows_and_images_name(world):
+    d = world.add("pic", image='"docs/shot.png"')
+    (d / "docs").mkdir()
+    (d / "docs/shot.png").write_bytes(b"\x89PNG")
+    world.add("plain")
+    assert addons.load_manifest("pic", d)["image"] == str((d / "docs/shot.png").resolve())
+    by_id = {r["id"]: r for r in addons.rows(*world.args())}
+    assert by_id["pic"]["image"] == "/addons/pic/shot.png" and by_id["plain"]["image"] is None
+    assert addons.images(*world.args()) == {"pic": str((d / "docs/shot.png").resolve())}, "enabled or not"
+    assert "pic" not in addons.enabled(world.catalogue, world.state_path)

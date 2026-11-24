@@ -44,7 +44,10 @@ SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connecto
 TIERS = {"supported", "community"}
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
 KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
-        "install", "sync", "doctor", "overrides", "surface"}
+        "install", "sync", "doctor", "overrides", "surface", "image"}
+#: A card picture: a file the page shows in an <img>. No SVG (it can carry script) and a size bound, so one addon cannot bloat the Marketplace.
+IMAGE_TYPES = {".png", ".webp", ".jpg", ".jpeg"}
+IMAGE_MAX = 150 * 1024
 
 
 class ManifestError(ValueError):
@@ -187,6 +190,11 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
     desc = m.get("description")
     if desc is not None and (not isinstance(desc, str) or not desc.strip() or len(desc) > 200):
         raise ManifestError(f"{where}: description: must be one sentence of at most 200 characters")
+    image = None
+    if "image" in m:
+        image = _rel(addon_dir, where, "image", m["image"])
+        if image.suffix.lower() not in IMAGE_TYPES or image.stat().st_size > IMAGE_MAX:
+            raise ManifestError(f"{where}: image: must be a png, webp or jpg of at most {IMAGE_MAX // 1024} KB")
     slots = m.get("slots")
     if not isinstance(slots, list) or not slots or not all(isinstance(s, str) and s in SLOTS for s in slots):
         raise ManifestError(f"{where}: slots: must be a non-empty list drawn from {sorted(SLOTS)}")
@@ -194,7 +202,7 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
         raise ManifestError(f"{where}: tier: must be one of {sorted(TIERS)}")
     req = _table(m.get("requires", {}), where, "requires", {"addons", "apps"})
     out = {"id": addon_id, "provides": _strs(m.get("provides", []), where, "provides", ID), "name": m["name"], "description": desc, "slots": slots, "tier": m["tier"],
-           "requires": {"addons": _strs(req.get("addons", []), where, "requires.addons", ID),
+           "image": str(image) if image else None, "requires": {"addons": _strs(req.get("addons", []), where, "requires.addons", ID),
                         "apps": _strs(req.get("apps", []), where, "requires.apps", ID)}}
     panels = []
     for p in m.get("panels", []):
@@ -548,10 +556,24 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
             m, err = _manifest(catalogue, root, aid), None
         except ManifestError as exc:
             m, err = None, str(exc)
-        out.append({"id": aid, "name": m["name"] if m else row["name"],
+        out.append({"id": aid, "image": f"/addons/{aid}/{Path(m['image']).name}" if m and m["image"] else None,
+                    "name": m["name"] if m else row["name"],
                     "description": m["description"] if m else row["description"], "default": row["default"], "enabled": aid in on, "new": aid not in done,
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
                     "tier": m["tier"] if m else None, "error": err})
+    return out
+
+
+def images(catalogue: dict, root: Path, state: Path) -> dict[str, str]:
+    """`addon id -> image file` for every checked-out addon that declares one, enabled or not (the Marketplace shows both)."""
+    out = {}
+    for aid in sorted(catalogue):
+        try:
+            m = _manifest(catalogue, root, aid)
+        except ManifestError:
+            continue
+        if m and m["image"]:
+            out[aid] = m["image"]
     return out
 
 
@@ -772,6 +794,8 @@ def main(argv: list[str]) -> int:
                 apply(contrib, cat, root)
             print(json.dumps({"adopted": adopted, "news": news(cat, state, seen_path()), "cloned": cloned,
                               "pinned": pinned, "applied": bool(changed or cloned), "errors": errors}))
+        elif argv == ["images"]:
+            print(json.dumps(images(cat, root, state)))
         elif argv == ["inputs"]:
             print(json.dumps(unit_inputs(contributions(cat, root, state), cat, root, state)))
         elif argv == ["apply"]:
@@ -780,7 +804,7 @@ def main(argv: list[str]) -> int:
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))
