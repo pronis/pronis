@@ -16,11 +16,21 @@ It also opens by itself, once per box: right after the first installation has fi
 
 ## What switching an addon on does
 
-Pressing the switch on an addon sends the change to the gateway, which does three things in order.
+Pressing the switch on an addon sends the change to the gateway, which does three things in order, and you stay in the Marketplace the whole time.
 
 1. It downloads the addon's repository next to the HAI OS checkout, at the commit the catalogue pins, if it is not on the box yet. A download that fails, or an addon whose manifest does not validate, leaves nothing behind and the row shows the reason beside it.
 2. It records the choice in `~/.config/hai/addons`.
-3. It opens a terminal tab named "addons" that runs `machine/addons/apply.sh`. That script downloads anything still missing, links the addon's panels, jobs, plugins and services into place, starts its services, and then asks "Restart hai-gateway now so the engine loads the change? [y/N]". Answer `y` to restart the gateway at once; any other answer leaves the box running and prints the command to run later. The cockpit shows the addon's panel without a restart, but the engine only loads a new plugin or tool when the gateway restarts.
+3. It applies the change in the background, with no terminal: it runs what `machine/addons/apply.sh` runs (download anything still missing, link the addon's panels, jobs, plugins and services into place, start its services). A line under the tabs says "installing…" while that runs, and the card of the addon you pressed says "Installing…". When it ends the line says "done" and the card shows its new state; if it fails the line says why, and its "Log" button shows the end of the output right there. Pressing another switch while a run is going makes the run go once more afterwards, so the last choice is the one applied.
+
+The cockpit shows the addon's panel without a restart, but the engine only loads a new plugin or tool when the gateway restarts. When a restart is needed, the same line offers a "Restart gateway" button. It is the header's refresh with the same safety: if something is running that a restart would cut (an open Talk exchange, a coding run), the first press only says what would be cut and a second press within a few seconds restarts anyway. The page reloads itself afterwards.
+
+The Companions tab works the same way: "Save and install" runs `machine/install/companions.sh` in the background, the line under the tabs shows its progress and result with a "Log" button, and no terminal tab opens. A companion that needs sudo prints its command in that log for you to run yourself. The setup card still opens a terminal tab for its own install button.
+
+## Card details
+
+Pressing a card, either on its name or anywhere on it except its switch, opens its details in place of the grid. The details show the full description and what the addon adds: its panels, its background jobs, its services and its engine tools. They also show what it needs (other addons, companion apps), whether it is on in a fresh install, its tier, its state on this box, and the same switch the card has. "‹ All" goes back to the grid and puts the focus back on the card you came from. An addon that is not downloaded yet shows "Known once it is downloaded" where the manifest would tell you more.
+
+The "Documentation" button opens the addon's own page in the reader, on top of the Marketplace, read-only; closing the reader returns to the details. The page is the file the addon's manifest names with its `docs` key and is served only for a checked-out addon, so an addon without a page shows no button. A companion's details link to the project's own documentation, which opens in a new browser tab.
 
 ## New addons
 
@@ -36,4 +46,4 @@ The catalogue says which commit of an addon to download the first time. A checko
 
 ## Where this is built
 
-The menu is `cockpit/marketplace.js` in hai-surface, over the socket routes `addons`, `addons.change` and `marketplace.intro` (`marketplace.py`); companion pictures are files in `machine/install/companion-images/`, served by the cockpit server. The mechanism it drives is `machine/addons/addons.py`; its manifest format and commands are in `machine/addons/README.md`, and the reasoning is decision D.152 in `DECISIONS.md`.
+The menu is `cockpit/marketplace.js` in hai-surface, over the socket routes `addons`, `addons.change`, `addons.run` (the background run's state and log), `addons.doc` (an addon's page) and `marketplace.intro` (`marketplace.py`); the companions install is the existing `setup.companions` with `background: true`; companion pictures are files in `machine/install/companion-images/`, served by the cockpit server. The mechanism it drives is `machine/addons/addons.py`; its manifest format and commands are in `machine/addons/README.md`, and the reasoning is decision D.152 in `DECISIONS.md`.
