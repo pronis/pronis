@@ -52,7 +52,7 @@ def test_the_scanner_sees_the_real_core():
 @pytest.mark.parametrize("aid", list(addons.load_catalogue()) or [NO_ADDONS])
 def test_core_imports_no_package_of_addon(aid):
     cat = addons.load_catalogue()
-    m = addons.load_manifest(aid, addons.repos_root() / cat[aid]["dir"])
+    m = addons.load_manifest(aid, addons.addon_dir(cat[aid], addons.repos_root()))
     if m is None:
         pytest.skip(f"{aid} is not checked out here")
     found = imported_tops([ROOT / d for d in CORE if (ROOT / d).is_dir()], ROOT / "machine/addons")

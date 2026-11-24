@@ -101,15 +101,22 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
             raise ManifestError(f"{path}: addons.{aid}: bad id or not a table")
         if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts",
                                                                      "adopts_apps", "adopts_config", "name",
-                                                                     "description", "from_core"}:
+                                                                     "description", "from_core", "path",
+                                                                     "adopts_unless_off", "adopts_all"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, adopts_apps, adopts_config, name, description, from_core")
+                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
         if not all(isinstance(row.get(k, ""), str) for k in ("name", "description")) \
                 or not isinstance(row.get("from_core", False), bool):
             raise ManifestError(f"{path}: addons.{aid}: name and description are text, from_core true or false")
+        sub = row.get("path")
+        if "path" in row and (not isinstance(sub, str) or not sub or Path(sub).is_absolute() or ".." in Path(sub).parts):
+            raise ManifestError(f"{path}: addons.{aid}: path must be a relative subfolder of the repo, without ..")
+        if sub and row["commit"]:
+            raise ManifestError(f"{path}: addons.{aid}: a row with a path follows its core repo and carries no pin "
+                                "(commit must be empty)")
         adopts = row.get("adopts", [])
         if not isinstance(adopts, list) or not all(isinstance(j, str) and j for j in adopts):
             raise ManifestError(f"{path}: addons.{aid}: adopts must be a list of job ids")
@@ -122,8 +129,13 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
                 and all(isinstance(x, str) and x for x in v) for k, v in cfg.items()):
             raise ManifestError(f"{path}: addons.{aid}: adopts_config maps a file name under ~/.config/hai "
                                 "to the list of words that adopt the addon")
-        out[aid] = {"name": aid, "description": None, "from_core": False, **row, "adopts": adopts,
-                    "adopts_apps": apps, "adopts_config": cfg}
+        keep = row.get("adopts_unless_off", ["-"])
+        if not isinstance(keep, list) or not keep or not all(isinstance(j, str) and j for j in keep):
+            raise ManifestError(f"{path}: addons.{aid}: adopts_unless_off must be a non-empty list of job ids")
+        if not isinstance(row.get("adopts_all", False), bool):
+            raise ManifestError(f"{path}: addons.{aid}: adopts_all must be true or false")
+        out[aid] = {"name": aid, "description": None, "from_core": False, "adopts_unless_off": [], "adopts_all": False,
+                    **row, "adopts": adopts, "adopts_apps": apps, "adopts_config": cfg}
     return out
 
 
@@ -270,7 +282,7 @@ def _config_word(path: Path) -> str:
 def adopt(catalogue: dict, root: Path, state: Path, seen: Path | None = None) -> list[str]:
     """Switch on, once per addon, each addon that took over something this box was using, so a pull
     that moves a feature out of core does not take it away. An addon is adopted when a job in its
-    `adopts` is on in `background/jobs.local.toml`, a companion in its `adopts_apps` is installed
+    `adopts` is on in `background/jobs.local.toml`, any job in its `adopts_unless_off` is not switched off there (a job that ran by default), the row says `adopts_all`, a companion in its `adopts_apps` is installed
     here, or a file in its `adopts_config` (`~/.config/hai/<name>`) holds one of the listed words, and only until this box has seen its catalogue row
     (`addons-seen`, which `news` writes after this): from then on the owner's switch stands. Returns the ids it added."""
     told = _told(seen or seen_path())[0]
@@ -284,9 +296,12 @@ def adopt(catalogue: dict, root: Path, state: Path, seen: Path | None = None) ->
     # shortcut: companions are read only when a row asks, so an ordinary box never loads companions.py here.
     apps = {r["id"] for r in _companions().read() if r["installed"]} if any(
         r.get("adopts_apps") for r in catalogue.values()) else set()
+    off = {j for j, t in local.items() if isinstance(t, dict) and t.get("enabled") is False}
     on_now = enabled(catalogue, state)
     added = sorted(a for a, row in catalogue.items()
-                   if a not in told and a not in on_now and (jobs & set(row.get("adopts", ())) or apps & set(row.get("adopts_apps", ()))
+                   if a not in told and a not in on_now and (row.get("adopts_all")
+                        or (row.get("adopts_unless_off") and not set(row["adopts_unless_off"]) <= off)
+                        or jobs & set(row.get("adopts", ())) or apps & set(row.get("adopts_apps", ()))
                         or any(_config_word(state.parent / n) in w for n, w in row.get("adopts_config", {}).items())))
     if added:
         _store(sorted(on_now + added), state)
@@ -451,8 +466,13 @@ def _checked(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[st
         raise
 
 
+def addon_dir(row: dict, root: Path) -> Path:
+    """Where the manifest sits: the checkout, or the subfolder of a core repo a row's `path` names."""
+    return root / row["dir"] / row.get("path", "")
+
+
 def _manifest(catalogue: dict, root: Path, aid: str) -> dict | None:
-    return load_manifest(aid, root / catalogue[aid]["dir"])
+    return load_manifest(aid, addon_dir(catalogue[aid], root))
 
 
 def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]) -> None:
@@ -461,7 +481,7 @@ def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]
         raise Refused(f"unknown addon '{aid}'")
     new = _manifest(catalogue, root, aid)
     if new is None:
-        raise Refused(f"{aid}: no hai-addon.toml in {root / catalogue[aid]['dir']}")
+        raise Refused(f"{aid}: no hai-addon.toml in {addon_dir(catalogue[aid], root)}")
     missing = [r for r in new["requires"]["addons"] if r not in on]
     if missing:
         raise Refused(f"{aid} requires addon(s) not enabled: {', '.join(missing)}")

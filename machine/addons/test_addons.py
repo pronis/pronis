@@ -361,7 +361,7 @@ def test_guard2_every_catalogue_entry_validates():
     checked = 0
     for aid, row in cat.items():
         if (root / row["dir"]).is_dir():
-            m = addons.load_manifest(aid, root / row["dir"])
+            m = addons.load_manifest(aid, addons.addon_dir(row, root))
             assert m is not None, f"{aid}: checkout has no hai-addon.toml"
             checked += 1
     if not checked:
@@ -417,6 +417,43 @@ def test_a_bare_repo_name_resolves_on_the_boxs_own_git_server(world, remote, tmp
     subprocess.run(["git", "-C", str(world.repos), "remote", "remove", "forgejo"], check=True)
     with pytest.raises(addons.CloneFailed, match="no HAI_GIT_BASE and no forgejo remote"):
         addons.repo_url("hai-far", world.repos)
+
+
+def write_rows(tmp_path, body):
+    path = tmp_path / "catalogue.toml"
+    path.write_text("[addons.x]\nrepo = \"hai-x\"\ncommit = \"\"\ndir = \"hai-x\"\ndefault = false\n" + body)
+    return path
+
+
+def test_a_row_may_name_the_subfolder_of_a_core_repo_that_holds_the_manifest(tmp_path):
+    assert addons.load_catalogue(write_rows(tmp_path, 'path = "addons/x"\n'))["x"]["path"] == "addons/x"
+    assert "path" not in addons.load_catalogue(write_rows(tmp_path, ""))["x"]
+
+
+@pytest.mark.parametrize("bad", ['path = "/abs"', 'path = "../up"', 'path = "a/../b"', 'path = ""', "path = 3"])
+def test_a_row_path_must_be_a_plain_relative_subfolder(tmp_path, bad):
+    with pytest.raises(addons.ManifestError, match="path must"):
+        addons.load_catalogue(write_rows(tmp_path, bad + "\n"))
+
+
+def test_a_row_with_a_path_follows_its_repo_so_it_carries_no_pin(tmp_path):
+    path = tmp_path / "catalogue.toml"
+    path.write_text('[addons.x]\nrepo = "hai-x"\ncommit = "abc"\ndir = "hai-x"\ndefault = false\npath = "addons/x"\n')
+    with pytest.raises(addons.ManifestError, match="no pin"):
+        addons.load_catalogue(path)
+
+
+def test_an_addon_in_a_subfolder_contributes_from_there_and_its_inputs_name_the_repo_checkout(world):
+    d = world.add("sub", extra='[surface]\nhandlers = ["hai_sub.handlers"]\n[[panels]]\nid = "p"\ncategory = "c"\njs = "p.js"\n')
+    inner = world.repos / "hai-sub/addons/sub"
+    inner.mkdir(parents=True)
+    (d / "hai-addon.toml").rename(inner / "hai-addon.toml")
+    (inner / "p.js").write_text("")
+    world.catalogue["sub"]["path"] = "addons/sub"
+    world.on("sub")
+    contrib = addons.contributions(*world.args())
+    assert [p["js"] for p in contrib["panels"]] == [str(inner / "p.js")]
+    assert addons.unit_inputs(contrib, *world.args())["hai-surface"][-1] == str(d / ".git/HEAD")
 
 
 def test_the_real_catalogue_names_repos_on_the_boxs_server():
@@ -562,6 +599,43 @@ def test_a_box_that_chose_its_addons_earlier_still_adopts_a_later_one(world):
     assert addons.enabled(world.catalogue, world.state_path) == ["later", "old"]
 
 
+def test_a_box_keeps_an_addon_whose_core_job_ran_by_default_unless_it_switched_every_job_off(world):
+    """`adopts` needs the job on in the local file; a job that was on by default there never appears."""
+    world.add("brief")
+    world.catalogue["brief"]["adopts_unless_off"] = ["b-job", "c-job"]
+    world.on("other")
+    assert addons.adopt(*world.args(), seen(world)) == ["brief"], "no local file: the job ran, so the addon stays"
+    world.on("other")
+    local = world.repos / "background/jobs.local.toml"
+    local.parent.mkdir()
+    local.write_text("[jobs.b-job]\nenabled = false\n")
+    assert addons.adopt(*world.args(), seen(world)) == ["brief"], "one job still runs"
+    world.on("other")
+    local.write_text("[jobs.b-job]\nenabled = false\n[jobs.c-job]\nenabled = false\n")
+    assert addons.adopt(*world.args(), seen(world)) == [], "the owner turned it all off"
+    world.on("other")
+    local.write_text("")
+    seen(world).write_text("brief\n")
+    assert addons.adopt(*world.args(), seen(world)) == [], "the owner has seen the row"
+
+
+def test_an_adopts_all_row_is_kept_by_every_box_that_has_not_seen_it(world):
+    world.add("other")
+    world.add("watch")
+    world.catalogue["watch"]["adopts_all"] = True
+    world.on("other")
+    assert addons.adopt(*world.args(), seen(world)) == ["watch"]
+    seen(world).write_text("watch\n")
+    addons.disable("watch", *world.args())
+    assert addons.adopt(*world.args(), seen(world)) == []
+
+
+@pytest.mark.parametrize("bad", ['adopts_unless_off = "x"', "adopts_unless_off = []", 'adopts_all = "yes"'])
+def test_the_adoption_keys_are_validated(tmp_path, bad):
+    with pytest.raises(addons.ManifestError, match="adopts_(unless_off|all) must"):
+        addons.load_catalogue(write_rows(tmp_path, bad + "\n"))
+
+
 def test_adopt_leaves_a_box_without_a_local_jobs_file_on_the_defaults(world):
     world.add("events")
     world.catalogue["events"]["adopts"] = ["ev-job"]
@@ -697,7 +771,7 @@ def test_a_pin_bump_moves_a_detached_checkout_and_never_a_branch_one(world, remo
 def test_the_catalogue_says_what_each_present_manifest_says():
     """A box that has not cloned an addon reads its name and description from the catalogue."""
     cat = addons.load_catalogue(REAL_CATALOGUE)
-    present = {a: addons.load_manifest(a, SCRIPT.parents[2] / row["dir"]) for a, row in cat.items()}
+    present = {a: addons.load_manifest(a, addons.addon_dir(row, SCRIPT.parents[2])) for a, row in cat.items()}
     present = {a: m for a, m in present.items() if m}
     if not present:
         pytest.skip("no addon checked out beside this hai-os")
