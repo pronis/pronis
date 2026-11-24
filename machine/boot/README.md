@@ -44,11 +44,9 @@ The first `haictl.py status` after install also prints a one-line suggestion to 
 | `hai-surface.service` | `hai-surface` (AG-UI gateway) | `:18700` | plain reachability (WS-only, no health path) |
 | `hai-senses.service` | `hai-senses` (ingest door) | `:18702` | `GET /healthz` (unauthenticated probe still gets a response, which is all a status check needs) |
 | `hai-cockpit.service` | `machine/boot/cockpit_server.py` (stdlib `http.server`, query cut from the log) over `hai-surface/cockpit/` (and `avatar/`, a symlink inside it) | `:18704` | `GET /` (the page itself) |
-| `hai-senses-activitywatch.service` | `python -m adapters.activitywatch` | — | systemd state only |
-| `hai-senses-watchdog.service` | `python -m adapters.watchdog` | — | systemd state only |
 | _messages addon_ | `hai-tuwunel`, `hai-cinny` (`:18708`), `hai-cinny-other` (`:18709`), `hai-bridge@<net>` (`:18720`–`:18739`) and `hai-bridges-resume` are the `messages` addon's units (`hai-texting/units/`, D.152): linked by `addons.py apply` only while it is on, `Wants=`-named only for the non-template ones, and described in its `hai-texting/docs/MESSAGING.md`. Tuwunel answers `GET /_matrix/client/versions` on `:18707` | — | — |
 | `hai-senses-machine.service` | `python -m adapters.machine` | — | systemd state only |
-| `hai-senses-dbus-notify.service` | `python adapters/dbus_notify.py` | — | systemd state only |
+| _senses-sources addon_ | `hai-senses-activitywatch`, `hai-senses-watchdog` and `hai-senses-dbus-notify` are the `senses-sources` addon's units (`hai-senses/addons/sources`), linked while it is on; `down` stops them when linked. | — | systemd state only |
 | `hai-aw-sync.service` | `aw-sync daemon` (ships with ActivityWatch): every 5 min, this box's window and afk buckets out to `.hai-shared/activitywatch/`, the other boxes' in (D.93) | — | systemd state only |
 | `hai-scheduler.service` + `.timer` | `background/runner.py` (BG3's job manifest) every 5 min | — | exit code of the last run |
 | `hai-tiiny-login.service` + `.timer` | `machine/boot/tiiny-login.sh` every minute: runs `tiiny login` (stored login, no password) when the Tiiny reads locked; inert without Tiiny's CLI | — | `journalctl --user -u hai-tiiny-login` |

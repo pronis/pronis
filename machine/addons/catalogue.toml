@@ -10,6 +10,9 @@
 #   adopts = ["job-id"]                               # former core jobs: a box with one on keeps the addon
 #   adopts_apps = ["companion-id"]                    # companions: a box with one installed keeps the addon
 #   adopts_config = { file = ["word"] }               # a file under ~/.config/hai holding one of the words keeps the addon
+#   adopts_unless_off = ["job-id"]                    # a job that ran by default: the addon stays unless the box switched every one off
+#   adopts_all = true                                 # every box that has not seen the row keeps the addon
+#   path = "addons/<name>"                            # the manifest sits in this subfolder of a core repo (commit must then be "")
 #
 # The addon's own hai-addon.toml (at the root of its checkout) must carry the same id.
 [addons]
@@ -40,6 +43,28 @@ repo    = "hai-hands"
 commit  = "05497e5294cbed2d131446d98eb5fef88e380455"
 dir     = "hai-hands"
 default = true
+
+[addons.morning]
+name    = "Morning brief and mail"
+description = "Rates your unread mail against a note of what matters to you, shows the important ones on the Morning page, and writes the morning text before you open it."
+from_core = true
+repo    = "hai-surface"
+commit  = ""
+dir     = "hai-surface"
+path    = "addons/morning"
+default = true
+adopts_unless_off = ["morning-brief"]
+
+[addons.senses-sources]
+name    = "Desktop senses"
+description = "Watches what you do on this computer and tells your assistant: the apps you work in (ActivityWatch), files changing in the folders you choose, and the desktop notifications that pop up."
+from_core = true
+repo    = "hai-senses"
+commit  = ""
+dir     = "hai-senses"
+path    = "addons/sources"
+default = false
+adopts_all = true
 
 [addons.prospects]
 name    = "Events and news"

@@ -30,6 +30,8 @@ The **Time spent** tile sits in the cockpit's status grid, apart from the greeti
 
 Where the Mail panel reads your mail from, how to add an account, and how the messages are ordered (Important, Since last night, Earlier) is explained on its own page: [Mail](mail.md).
 
+The rating of the unread mail, the **Important** group it fills and the note **What mail matters** that steers it come from the Morning brief and mail addon, which is on in a fresh install and on for every box that ran the brief before it became an addon. Switch it off in the Marketplace and the Mail panel shows its other groups as before, with no Important group and no error; the dawn text is then written when you open the page rather than at six in the morning, and it names no mail. Calendar and tasks are not part of the addon.
+
 The music plays from the cockpit's header: the play button sits in the row of buttons at the top right, with the track name and a volume slider under it. The page asks you to press it the first time you open it before noon, because a browser will not play sound before you have clicked something. With the window shrunk to the orb, the button above the microphone plays and pauses it. The music pauses on its own while the assistant speaks; while it speaks, that same button becomes a square that stops the speech.
 
 The ring holds still while a text box has the focus, while you edit the layout, and for a quarter of a second after any scroll on the page. Each moving frame of the ring costs the cockpit window as much as redrawing the page, so it would otherwise slow your typing and make the page scroll unevenly. When the panel changes size during one of those moments, the ring is drawn once at its new size and then holds still again.

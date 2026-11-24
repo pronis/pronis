@@ -241,8 +241,16 @@ def test_a_trace_is_priced_by_its_own_columns(tmp_path):
     assert traces["recent"][1]["outcome"] == "-", "a null outcome must not blank a row"
 
 
+def no_addons(tmp: Path) -> None:
+    """An empty state file: the addons' own jobs (the morning brief's, on by default) stay out of an exact job list."""
+    state = tmp / "home/.config/hai/addons"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text("")
+
+
 def test_the_operator_says_never_run_rather_than_going_quiet(tmp_path):
     """No `jobs_status.json` is the answer on this box, not a broken tile."""
+    no_addons(tmp_path)
     manifest = tmp_path / "jobs.toml"
     manifest.write_text(
         '[jobs.observe]\ntrigger = "idle"\ngates = []\n'
@@ -270,6 +278,7 @@ def test_the_operator_says_never_run_rather_than_going_quiet(tmp_path):
 
 
 def test_the_operator_reads_this_machines_job_overlay_and_skips_orphans(tmp_path):
+    no_addons(tmp_path)
     manifest = tmp_path / "jobs.toml"
     manifest.write_text('[jobs.observe]\ntrigger = "idle"\ngates = []\n')
     (tmp_path / "jobs.local.toml").write_text(

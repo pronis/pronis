@@ -74,10 +74,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("senses daemon", "hai-senses.service", "http://127.0.0.1:18702/healthz"),
     ServiceCheck("cockpit page", "hai-cockpit.service", "http://127.0.0.1:18704/"),
     ServiceCheck("window", "hai-window.service"),
-    ServiceCheck("senses: activitywatch", "hai-senses-activitywatch.service"),
-    ServiceCheck("senses: watchdog", "hai-senses-watchdog.service"),
     ServiceCheck("senses: machine", "hai-senses-machine.service"),
-    ServiceCheck("senses: dbus notify", "hai-senses-dbus-notify.service"),
     ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False),
     ServiceCheck("scheduler", "hai-scheduler.timer"),
     ServiceCheck(

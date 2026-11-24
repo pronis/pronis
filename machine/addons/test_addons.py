@@ -552,13 +552,13 @@ def test_guard4_real_addon_enable_then_disable_is_byte_stable(aid, tmp_path):
 
 
 def test_a_fresh_box_gets_research_and_hands_with_research_s_engine_entries(tmp_path):
-    """Owner-confirmed defaults: research and hands on, money off, from the real manifests."""
+    """Owner-confirmed defaults: research, hands and the morning brief on, money off, from the real manifests."""
     cat = addons.load_catalogue(REAL_CATALOGUE)
-    absent = [r["dir"] for r in cat.values() if r["default"] and not (REPO_ROOT / r["dir"]).is_dir()]
+    absent = [r["dir"] for r in cat.values() if r["default"] and not addons.addon_dir(r, REPO_ROOT).is_dir()]
     if absent:
         pytest.skip(f"no {absent} checkout beside this tree")
     got = addons.contributions(cat, REPO_ROOT, tmp_path / "no-state-file")
-    assert got["addons"] == ["hands", "research"]
+    assert got["addons"] == ["hands", "morning", "research"]
     assert got["engine"]["plugins"] == ["hai_research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
     assert [Path(p).parent.name for p in got["engine"]["pythonpath"]] == ["hai-research"]
@@ -735,6 +735,38 @@ def test_the_real_catalogue_adopts_only_job_ids_its_addon_no_longer_leaves_in_co
     adopted = [j for row in cat.values() for j in row["adopts"]]
     assert adopted, "no catalogue row adopts anything; the check proves nothing"
     assert not set(adopted) & set(core), "an adopted job is still core: the box would run it twice"
+
+
+def test_the_real_morning_row_is_kept_by_an_existing_box_unless_it_switched_the_brief_off(world):
+    """The owner's state file lists his addons and not `morning`; its job ran by default, so it never
+    shows in jobs.local.toml, and the catalogue's default alone would leave his box without it."""
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    assert cat["morning"]["default"] and cat["morning"]["from_core"] and cat["morning"]["path"] == "addons/morning"
+    world.catalogue.update({k: {**cat[k], "dir": f"hai-{k}"} for k in ("morning",)})
+    world.on("hands", "voice")
+    assert addons.adopt(*world.args(), seen(world)) == ["morning"]
+    world.on("hands", "voice")
+    local = world.repos / "background/jobs.local.toml"
+    local.parent.mkdir()
+    local.write_text("[jobs.morning-brief]\nenabled = false\n")
+    assert addons.adopt(*world.args(), seen(world)) == []
+
+
+def test_the_real_adopts_unless_off_jobs_are_in_the_addons_jobs_file_and_not_in_core():
+    import tomllib
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    core = tomllib.loads((SCRIPT.parents[2] / "background/jobs.toml").read_text())["jobs"]
+    checked = 0
+    for aid, row in cat.items():
+        manifest = addons.load_manifest(aid, addons.addon_dir(row, SCRIPT.parents[2]))
+        if not row["adopts_unless_off"] or manifest is None:
+            continue
+        theirs = tomllib.loads(Path(manifest["jobs_file"]).read_text())["jobs"]
+        assert set(row["adopts_unless_off"]) <= set(theirs), aid
+        assert not set(row["adopts_unless_off"]) & set(core), f"{aid}: the job is still core, it would run twice"
+        checked += 1
+    if not checked:
+        pytest.skip("no addon with adopts_unless_off is checked out beside this hai-os")
 
 
 def test_inputs_name_the_enabled_set_the_env_file_and_each_handler_addons_checkout(world):
