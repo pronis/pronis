@@ -69,6 +69,7 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | K | symptom, all 11, fixed sandbox | `told` + the memoryfield mounted (`told-memory`) | 4/11 | 19.3 min |
 | K | symptom, all 11, fixed sandbox | `told` + both mounted (`told-both`) | 6/11 | 18.5 min |
 | L | symptom, all 11, fixed sandbox | `told`, asked to reproduce the symptom in a failing test first | 4/11 | 16.6 min |
+| L60 | symptom, all 11, fixed sandbox | as L, with 60 minutes instead of 30 | 3/11 | 21.6 min |
 | M | symptom, all 11, fixed sandbox | little-coder, not told its sandbox | 6/11 | 15.2 min |
 | M | symptom, all 11, fixed sandbox | Villani Code, not told its sandbox | 2/11 | 23.3 min |
 
@@ -120,6 +121,14 @@ What run L shows, on run G's 11 symptom tasks with run G's `told` agent, now als
 - **The agent did what it was asked, and the clock took the rest.** It wrote or edited a test file in 8 of 11 cells (run G's `told` in 6). Three of the four lost tasks ended at the 30-minute limit while it was still running and debugging its own test (6 to 7 test runs each); one of them had changed the right files and left one golden test failing, the other two had changed the wrong files and left ruff findings. It ran the lint in 3 cells, against 8 for run G's `told`.
 - **The fourth loss was the run monitor.** On 014a041 the agent tried five ways to read an `ARCHITECTURE.md` the repository does not have, and the monitor stopped it after 49 seconds at its limit of five failed commands in a row. The file is named nowhere in the prompt, so that cell is the model's.
 - **No cell was void.** No other job's calls reached the model during any cell's calls except one (3 calls, cache kept), and every failed grade shows golden tests that ran and failed or a ruff finding.
+
+What run L60 shows, on the same 11 tasks with run L's agent and request, given 60 minutes instead of 30 to see whether the failing-test-first request pays once the clock is not the limit:
+
+- **More time did not help.** It passed 3 of 11, against run L's 4 and run G's `told` 8. Against run L it gained no task and lost one; against run G's `told` it gained none and lost five (p = 0.06, exact sign test), the same size as `told`'s own lead over `noted`.
+- **The clock was not what stopped it this time.** Only one cell reached the 60-minute limit (cadce0f, with its own last test run still failing). Of run L's three clock losses, 14c31b0 and 4e33b87 now ended on their own after 26 and 30 minutes with the agent's own test and the suite passing and a golden test failing: given the time, the agent wrote a test that matched its own reading of the symptom, made it pass, and stopped. 92d22cb was stopped by the run monitor after 21 minutes with a debug script left in the repository.
+- **Three cells were stopped for reading the same file twice in a row.** The monitor stops an agent whose tool call repeats the previous one exactly; omp's read tool shortens a long file, and the agent asked for the same path again to see the rest. Two of those stops came in the first one to two minutes (014a041, 5e5ce06), before any edit; 5e5ce06 is a task run G's `told` and run L both passed. The rule is the lane's own, so these cells count as the agent's, but it costs this variant more than the others: run L60 has three such stops, and no other symptom variant has one.
+- **It ran the lint in 3 of 11 cells**, as run L did, against 8 for run G's `told`.
+- **All 11 cells are clean**: no other caller's calls reached the model during any cell, and every failed grade shows golden tests that ran and failed.
 
 What run M shows, on run G's 11 symptom tasks with two other harnesses (little-coder and Villani Code), each given only the symptom, like run G's `noted` and unlike `told`:
 
