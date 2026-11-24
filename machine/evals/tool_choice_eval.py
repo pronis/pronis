@@ -344,7 +344,7 @@ def build_tools(names: list[str]) -> list:
     `cli/serve.py` keeps a registry entry only when it is a BaseTool, and so does
     this; a tool it drops is hidden, which `expected_for` scores as "no tool".
     """
-    import openjarvis.tools  # noqa: F401  # registration
+    from openjarvis.agents.tool_resolver import ensure_registries_populated
     from openjarvis.core.registry import ToolRegistry
     from openjarvis.core.types import ToolResult
     from openjarvis.tools._stubs import BaseTool, ToolSpec
@@ -365,10 +365,13 @@ def build_tools(names: list[str]) -> list:
         def execute(self, **params):
             return ToolResult(tool_name=self.tool_id, content=STUB, success=True)
 
+    ensure_registries_populated()
     tools = []
     for name in names:
         if name in PAGES_TOOLS:
             tools.append(Pages(name))
+            continue
+        if not ToolRegistry.contains(name):
             continue
         entry = ToolRegistry.get(name)
         tool = (
