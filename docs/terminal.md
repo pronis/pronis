@@ -75,6 +75,8 @@ tmux sessions survive the page but not a reboot or a logout. So the cockpit also
 
 Nothing is restored while any session is still running: a missing tab on a live server is one that finished while nobody watched, and bringing it back would undo that. A tab you stopped is forgotten and never comes back.
 
+An empty server means tmux said that no server is running. When tmux does not answer at all (it timed out, or it failed for another reason), nothing is restored and the tabs wait, because a server may still be alive behind it and starting the tabs again would run every agent twice. The idle shutdown counts such a moment as busy ("terminals"). When the socket file under `/tmp/tmux-<uid>/` was removed while the server kept running, the cockpit finds that server by its socket and has it recreate the file (tmux's own remedy, the `USR1` signal), so the tabs come back as they were instead of being restarted.
+
 That makes a tab the place to leave one focused task for later: start a Claude Code tab, give it the task, and interrupt it with Escape if it should not run yet. The conversation is recorded, and the tab is still there the next day, restart or not, resumed where it stopped. Only **stop** throws it away.
 
 A tab can also redraw itself while everything keeps running. If the terminal drawing on the page stops taking in output for five seconds, the tab replaces it with a fresh one and attaches again: the screen blinks and the session's history is drawn back from tmux. Until that existed, one error in the drawing code froze a tab on its last frame, with keystrokes still reaching the session unseen.
