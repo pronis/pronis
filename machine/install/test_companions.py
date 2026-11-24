@@ -169,6 +169,19 @@ def test_aw_sync_without_mode_is_outdated(home):
     assert companions.plan(update=True) == []
 
 
+def test_read_rows_carry_outdated(home):
+    def rows():
+        out = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True,
+                             env={"HOME": str(home), "PATH": "/usr/bin:/bin"}).stdout
+        return {r["id"]: r for r in json.loads(out)["companions"]}
+
+    assert rows() and all(r["outdated"] is False for r in rows().values())
+    _aw_sync(home, "Usage: aw-sync daemon [OPTIONS]")
+    got = rows()
+    assert got["activitywatch"]["outdated"] is True
+    assert all(r["outdated"] is False for i, r in got.items() if i != "activitywatch")
+
+
 def test_probe_that_cannot_run_is_not_outdated(home):
     _aw_sync(home, "x")
     (home / "activitywatch/aw-server-rust/aw-sync").chmod(0o644)  # exists, cannot execute

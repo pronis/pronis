@@ -5,7 +5,8 @@ HAI OS works with a few side apps. The setup card offers each one; the ticked id
 live in `~/.config/hai/companions` (space separated) and `companions.sh` installs
 what is ticked and missing. Unticking never uninstalls anything.
 
-    machine/install/companions.py                 # {"companions": [...]}, each with its card image URL or null
+    machine/install/companions.py                 # {"companions": [...]}, each with its card image URL or null,
+                                                  # and `outdated` (installed, older than its pin)
     machine/install/companions.py choose a,b      # stores the ids ("" for none), prints the same
     machine/install/companions.py add a           # adds the ids to those stored, prints the same
     machine/install/companions.py plan            # tab lines for companions.sh, ticked apps only
@@ -462,6 +463,7 @@ def read() -> list[dict]:
             "needs_sudo": "command" in r,
             "image": f"/companion-images/{r['image']}" if r.get("image") else None,
             "docs": r.get("docs"),
+            "outdated": outdated(r),
         }
         for r in table()
         if r.get("offer", True)
