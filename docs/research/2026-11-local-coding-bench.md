@@ -6,6 +6,13 @@ Measured 2026-11-16 to 2026-11-24 with this repository's bench (`machine/bench`)
 
 HAI OS has a background coding lane: an agent takes a goal, edits a copy of the repository in a sandbox, and the result is graded by the repository's own tests before anyone sees it. On a cloud model that works. The question here is how far the same lane gets on a model that runs at home, and which levers move it: the agent harness, the model's thinking mode, more time, telling the agent its limits, letting it ask a cloud model for help, and how the task is written.
 
+## Results at a glance
+
+- **Seeing the test decides most of it.** With the golden test in the prompt, the local model passed 8 to 14 of 17 real past commits. With only the commit message, it passed none of 8 cells.
+- **On a user's symptom, telling the agent its sandbox took it from 3 to 8 of 11.** That is the one lever above this bench's noise floor of four tasks.
+- **No other lever showed a gain**: thinking, more time, a cloud helper, other agent harnesses, the project's reference pages, or asking for a failing test first.
+- **The whole coding lane did worse than the bare agent** (7 and 8 of 16 against 11 and 14 of 17), mostly because its judge rejected work the golden tests would grade and the lane discarded it.
+
 ## Setup
 
 - **The model.** Qwen3.6-35B-A3B (a mixture-of-experts model with about 3B active parameters) served by llama.cpp on a model box on the local network, with a 131,072-token window. Thinking is off unless a variant says otherwise; sampling is the server's default.
@@ -193,7 +200,14 @@ Fixed in hai-os 3bc9c33: the repository is also mounted at its host path and its
 
 ## What it means for the coding lane
 
-_To be written when runs G, I and J have reported._
+Each point below rests on single runs per task, so a gap of four tasks or fewer on these samples is within the noise.
+
+- **A local model can fix real commits when it can see the test.** Shown the golden test, omp on the local model passed 8 to 14 of 17 tasks across runs I and N. Given only a symptom, it passed 3 of 11 bare and 8 of 11 when told its sandbox. For the lane, that suggests handing the local coder a test to pass whenever one can be had: the person's own, or one a cloud model writes first, which passed 7 of 11 at about $0.03 a task in run G.
+- **Telling the agent its sandbox is the one lever measured above the noise**, and the lane already does it (`agent_context`). Text added beside it, such as the reference-page mounts (run K) or a request to write a failing test first (runs L and L60), went with fewer lint runs, and with fewer passes in four of those five variants (`told-docs` passed one more). That is a pattern across three runs, not a proven effect.
+- **More time, a cloud helper the agent may call, other harnesses and the reference pages showed no gain.** The helper was almost never called, and the pages were almost never opened.
+- **The lane's judge rejects work the golden tests would grade, and the lane then throws the work away.** In run N this cost the lane its lead over the bare agent: on seven tasks every attempt was rejected while a bare variant passed. Most rejections were about documentation, scope or how a test was written, which the project's rules ask for and the golden tests do not check. Two were real defects. Suggested by Claude: keep the last rejected attempt on its branch for the person to review instead of discarding it, and have the bench grade that attempt too, so a next run can tell whether the judge stops bad fixes or good ones.
+- **Opus plans ask for more than the commit did.** They asked for documentation in 16 of 17 tasks, where 6 golden commits touched a Markdown file. Each extra request is more work for the local model and one more thing for the judge to find missing. A plan written by the local model did as well in the lane, in half the time.
+- **A larger reply cap is a cheap setting to try.** `coder-reply16k` passed 14 of 17, the best on these tasks, but within the noise of `coder-context`. Suggested by Claude: a repeat run of the two before changing the tier's default.
 
 ## The data
 
@@ -224,3 +238,5 @@ A different model box or model is a tier's `model` and `window` in `background/t
 - Every cell is one run. Without repeats, a pass rate on 4 or 5 tasks says little about the next 4 or 5.
 - All tasks come from one project, mostly one repository (`hai-context`), all Python.
 - Sampling was the server's default; Qwen's recommended coding sampling was used only with thinking on.
+- Whether the lane's rejected attempts would have passed the golden tests: the lane discards them, and the bench grades only what is left.
+- Whether a change to how the local model plans would help the lane: run N compared the two plan sets, but no replanned variant has run yet.
