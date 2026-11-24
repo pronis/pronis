@@ -238,6 +238,86 @@ def test_update_reinstalls_an_outdated_app_only(box, tmp_path):
     assert "installed" in r.stdout and old.read_text() == "#!/bin/sh\n"  # the served release
 
 
+def _outdated_aw(env, home, tmp_path):
+    cat = json.loads(Path(env["HAI_COMPANIONS_CATALOGUE"]).read_text())
+    cat[0]["current"] = {"run": ["activitywatch/aw-qt"], "has": "new"}
+    (tmp_path / "cat2.json").write_text(json.dumps(cat))
+    env["HAI_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat2.json")
+    (home / "activitywatch").mkdir()
+    old = home / "activitywatch/aw-qt"
+    old.write_text("#!/bin/sh\necho old\n")
+    old.chmod(0o755)
+    return old
+
+
+def test_only_installs_that_app_and_leaves_the_other_ticked_one(box):
+    env, home, _ = box
+    tick(env, "activitywatch,obsidian")
+    r = run(env, "--only", "obsidian")
+    assert r.returncode == 0, r.stderr
+    assert (home / ".local/bin/Obsidian.AppImage").is_file()
+    assert not (home / "activitywatch").exists()
+
+
+@pytest.mark.parametrize("arg", ["-x", "../etc", "", "AW"])
+def test_only_refuses_a_flag_or_path_id(box, arg):
+    env, home, _ = box
+    tick(env, "activitywatch")
+    r = run(env, "--only", arg)
+    assert r.returncode == 2 and not (home / "activitywatch").exists()
+    assert run(env, "--only").returncode == 2
+
+
+def test_update_only_reinstalls_the_outdated_app_and_nothing_else(box, tmp_path):
+    env, home, _ = box
+    old = _outdated_aw(env, home, tmp_path)
+    tick(env, "obsidian")
+    r = run(env, "--update", "--only", "activitywatch")
+    assert r.returncode == 0, r.stderr
+    assert old.read_text() == "#!/bin/sh\n"  # the served release
+    assert not (home / ".local/bin/Obsidian.AppImage").exists()
+
+
+def test_progress_file_passes_download_verify_unpack_done(box, tmp_path):
+    env, home, _ = box
+    tick(env, "activitywatch")
+    prog = tmp_path / "progress"
+    # Wrappers snapshot the progress file as each phase's tool starts, so no timing is involved.
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    seen = tmp_path / "seen"
+    for tool in ("sha256sum", "unzip"):
+        w = bindir / tool
+        real = subprocess.run(["which", tool], capture_output=True, text=True).stdout.strip()
+        w.write_text(f"#!/bin/sh\ncat '{prog}' >> '{seen}'\nexec {real} \"$@\"\n")
+        w.chmod(0o755)
+    env.update(HAI_COMPANIONS_PROGRESS=str(prog), PATH=f"{bindir}:{env['PATH']}")
+    r = run(env, "--only", "activitywatch")
+    assert r.returncode == 0, r.stderr
+    rows = [l.split("\t") for l in seen.read_text().splitlines()] + [prog.read_text().rstrip("\n").split("\t")]
+    assert [x[:2] for x in rows] == [["activitywatch", "verify"], ["activitywatch", "unpack"], ["activitywatch", "done"]]
+    assert all(len(x) == 4 and x[2] == x[3] == "" for x in rows)
+    assert not prog.with_name("progress.tmp").exists()
+
+
+def test_progress_download_phase_carries_file_and_total(box, tmp_path):
+    env, home, _ = box
+    tick(env, "activitywatch")
+    prog = tmp_path / "progress"
+    # A curl stand-in reads the progress file before the real download starts.
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    real = subprocess.run(["which", "curl"], capture_output=True, text=True).stdout.strip()
+    w = bindir / "curl"
+    w.write_text(f"#!/bin/sh\ncase \"$*\" in *-sIL*) ;; *) cat '{prog}' >> '{tmp_path}/dl' ;; esac\nexec {real} \"$@\"\n")
+    w.chmod(0o755)
+    env.update(HAI_COMPANIONS_PROGRESS=str(prog), PATH=f"{bindir}:{env['PATH']}")
+    assert run(env, "--only", "activitywatch").returncode == 0
+    row = (tmp_path / "dl").read_text().rstrip("\n").split("\t")
+    size = (tmp_path / "www/aw.zip").stat().st_size
+    assert row[:2] == ["activitywatch", "download"] and row[2].endswith("/activitywatch-1") and row[3] == str(size)
+
+
 def test_missing_unzip_stops_that_app_before_download(box, tmp_path):
     env, home, _ = box
     bin_dir = tmp_path / "bin"  # every tool on PATH except unzip

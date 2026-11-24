@@ -5,6 +5,8 @@
 #   machine/install/companions.sh --dry-run   # print what would happen, change nothing
 #   machine/install/companions.sh             # do it
 #   machine/install/companions.sh --update    # also reinstall every installed app older than its pin
+#   machine/install/companions.sh --only ID   # that one app only; other ticked, missing apps are left alone
+#   machine/install/companions.sh --update --only ID   # ID only, reinstalled when older than its pin
 #
 # The ticked ids come from ~/.config/hai/companions and the pins (URL, sha256,
 # destination) from companions.py's table, read back through `companions.py plan`:
@@ -19,26 +21,41 @@
 # HAI_COMPANIONS_MIRROR replaces https://github.com in every release URL, and
 # HAI_COMPANIONS_NO_SYSTEMD=1 skips the `systemctl --user` calls. None of them
 # loosens the checksum comparison. HAI_PYTHON picks the interpreter.
+#
+# HAI_COMPANIONS_PROGRESS=<file>: at each phase the script rewrites that file atomically (temp, then
+# mv) as one line `id<TAB>phase<TAB>file<TAB>total_bytes`. Phases: download, verify, unpack, setup,
+# done. `file` (the partial download on disk) and `total_bytes` (the HEAD probe, empty when the
+# server says nothing) are filled only during download. The cockpit reads it to draw a progress bar.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PY="${HAI_PYTHON:-python3}"
 DRY=0
 UPDATE=()
-case "${1:-}" in
-  --dry-run) DRY=1 ;;
-  --update) UPDATE=(--update) ;;
-  -h|--help) sed -n '2,5p' "$0" | cut -c3-; exit 0 ;;
-  "") ;;
-  *) echo "hai-companions: unknown argument $1" >&2; exit 2 ;;
-esac
+ONLY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --update) UPDATE=(--update) ;;
+    --only)
+      # An id is a catalogue key, never a flag or a path.
+      [[ "${2:-}" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "hai-companions: --only needs an app id" >&2; exit 2; }
+      ONLY="$2"; shift ;;
+    -h|--help) sed -n '2,7p' "$0" | cut -c3-; exit 0 ;;
+    *) echo "hai-companions: unknown argument $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
 bad() { echo "hai-companions: FAIL — $*" >&2; }
 
 PLAN="$("$PY" "$HERE/companions.py" plan "${UPDATE[@]}")"
+# --only: keep the plan lines of that one app; the rest of the ticked apps stay as they are.
+if [ -n "$ONLY" ]; then PLAN="$(awk -F'\t' -v id="$ONLY" '$2 == id' <<<"$PLAN")"; fi
 FAILED=0
+CUR=""
 CACHE="$HOME/.cache/hai/companions"
 TMP=""
 cleanup() { if [ -n "$TMP" ]; then rm -rf "$TMP"; fi; }
@@ -57,6 +74,13 @@ auth() {
   cred="$(printf 'url=%s\n\n' "$1" | GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false \
     git credential fill 2>/dev/null | sed -n 's/^username=//p;s/^password=//p' | paste -sd: -)" || return 0
   case "$cred" in *:?*) printf 'header = "Authorization: Basic %s"\n' "$(printf %s "$cred" | base64 -w0)" ;; esac
+}
+
+# progress PHASE [FILE TOTAL]: rewrite the HAI_COMPANIONS_PROGRESS file for the app being installed.
+progress() {
+  [ -n "${HAI_COMPANIONS_PROGRESS:-}" ] || return 0
+  printf '%s\t%s\t%s\t%s\n' "$CUR" "$1" "${2:-}" "${3:-}" >"$HAI_COMPANIONS_PROGRESS.tmp"
+  mv "$HAI_COMPANIONS_PROGRESS.tmp" "$HAI_COMPANIONS_PROGRESS"
 }
 
 size() {
@@ -205,7 +229,9 @@ install_app() {
     n=$((n + 1))
     local file="$TMP/$id-$n"
     note "downloading ${F[2]}"
+    progress download "$file" "$(size "${F[2]}")"
     auth "${F[2]}" | curl -K - -fL --retry 3 -sS -o "$file" "${F[2]}" || { bad "$id: download failed: ${F[2]}"; return 1; }
+    progress verify
     got="$(sha256sum "$file" | cut -d' ' -f1)"
     if [ "$got" != "${F[3]}" ]; then
       bad "$id: sha256 of ${F[2]} is $got, pinned ${F[3]} — nothing unpacked"
@@ -213,13 +239,16 @@ install_app() {
     fi
     files+=("$file"); rows+=("$line")
   done <<<"$PLAN"
+  progress unpack
   for n in "${!files[@]}"; do
     fields "${rows[$n]}"
     unpack "${F[2]}" "${F[3]}" "${F[4]}" "${F[5]}" "${F[6]}" "${F[7]}" "${files[$n]}" || return 1
   done
+  progress setup
   if declare -F "post_$id" >/dev/null; then "post_$id"; fi
 }
 
+if [ -z "$PLAN" ] && [ -n "$ONLY" ]; then echo "hai-companions: $ONLY is not ticked, or not a known app" >&2; exit 2; fi
 if [ -z "$PLAN" ]; then echo "hai-companions: nothing ticked — tick apps on the cockpit's setup card (it opens when this tab ends), or: machine/install/companions.py choose <ids>"; exit 0; fi
 [ "$DRY" = 1 ] && echo "hai-companions: DRY RUN — nothing is downloaded or written"
 if [ "$DRY" = 0 ]; then mkdir -p "$CACHE"; TMP="$(mktemp -d "$CACHE/run.XXXXXX")"; fi
@@ -229,11 +258,13 @@ while IFS= read -r line; do
   [ "${F[0]}" = app ] || continue
   id="${F[1]}" label="${F[2]}" have="${F[3]}" version="${F[4]}"
   step "$label $version"
+  CUR="$id"
   if [ "$have" = 1 ]; then note "already installed — unchanged"; continue; fi
   if grep -q "^cmd${TAB}$id${TAB}" <<<"$PLAN"; then
     echo "   $label needs sudo; run it yourself in a terminal:"
     sed -n "s/^cmd${TAB}$id${TAB}/     /p" <<<"$PLAN"
     if [ "$DRY" = 0 ] && declare -F "post_$id" >/dev/null; then "post_$id" || FAILED=1; fi
+    progress done
   elif [ "$DRY" = 1 ]; then
     if needs_unzip "$id"; then note "would stop: unzip is missing (sudo apt install unzip, or sudo pacman -S unzip)"; fi
     while IFS= read -r a; do
@@ -246,6 +277,7 @@ while IFS= read -r line; do
     FAILED=1
   else
     note "installed"
+    progress done
   fi
 done <<<"$PLAN"
 
