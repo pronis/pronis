@@ -851,6 +851,7 @@ def main(argv: list[str]) -> int:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
             print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | docs | seen | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
+            return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))
         return 2
