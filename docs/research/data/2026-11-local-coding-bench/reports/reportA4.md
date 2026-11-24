@@ -17,16 +17,16 @@ Mean alone hides the variance this harness exists to measure, so low/high and th
 | --- | --- | --- | --- | --- | --- | --- |
 | `coder` | `cost_usd` | 4 | 0.000 | 0.000 | 0.000 | 0.000 |
 | `coder` | `turns` | 4 | 1.000 | 1.000 | 1.000 | 0.000 |
-| `coder` | `wall_clock_s` | 4 | 1115.807 | 619.582 | 1603.644 | 984.062 |
+| `coder` | `wall_clock_s` | 4 | 581.223 | 275.481 | 847.424 | 571.943 |
 | `coder` | `diff_files_touched` | 4 | 2.000 | 1.000 | 4.000 | 3.000 |
-| `coder` | `diff_lines_changed` | 4 | 15.500 | 4.000 | 31.000 | 27.000 |
+| `coder` | `diff_lines_changed` | 4 | 18.000 | 6.000 | 31.000 | 25.000 |
 | `coder` | `file_overlap_precision` | 4 | 1.000 | 1.000 | 1.000 | 0.000 |
 | `coder` | `file_overlap_recall` | 4 | 0.750 | 0.500 | 1.000 | 0.500 |
 | `coder-think` | `cost_usd` | 4 | 0.000 | 0.000 | 0.000 | 0.000 |
 | `coder-think` | `turns` | 4 | 1.000 | 1.000 | 1.000 | 0.000 |
-| `coder-think` | `wall_clock_s` | 4 | 700.987 | 475.489 | 999.643 | 524.154 |
+| `coder-think` | `wall_clock_s` | 4 | 532.454 | 325.509 | 760.686 | 435.177 |
 | `coder-think` | `diff_files_touched` | 4 | 1.500 | 1.000 | 3.000 | 2.000 |
-| `coder-think` | `diff_lines_changed` | 4 | 9.000 | 4.000 | 19.000 | 15.000 |
+| `coder-think` | `diff_lines_changed` | 4 | 10.500 | 4.000 | 19.000 | 15.000 |
 | `coder-think` | `file_overlap_precision` | 4 | 1.000 | 1.000 | 1.000 | 0.000 |
 | `coder-think` | `file_overlap_recall` | 4 | 0.562 | 0.500 | 0.750 | 0.250 |
 

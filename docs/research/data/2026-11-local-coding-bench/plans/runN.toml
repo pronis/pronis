@@ -1,0 +1,28 @@
+# Run N (2026-11-19): the whole lane on the Tiiny, with Opus (subscription) or the Tiiny as planner, both
+# replaying the plans the planning pass wrote once; Opus judges every attempt and the lane retries once on
+# the tiiny tier. Against the bare omp agent with context, and the same agent with a 16384-token reply cap.
+[plan]
+name = "claude1-runN-spec"
+taskset = "taskset-spec.json"
+results = "checks.jsonl"
+report = "reportN.md"
+repeats = 1
+self_comparison = false
+max_tasks = 17
+
+[variants.lane-opus-plan]
+lane = { planner = "opus", coder = "tiiny", judge = "opus", plans = "~/.local/state/hai/tiiny-bench/agentic/claude1/plansN-opus.json" }
+
+[variants.lane-tiiny-plan]
+lane = { planner = "tiiny", coder = "tiiny", judge = "opus", plans = "~/.local/state/hai/tiiny-bench/agentic/claude1/plansN-tiiny.json" }
+baseline = "lane-opus-plan"
+
+[variants.coder-context]
+agent = "tiiny"
+context = true
+baseline = "lane-opus-plan"
+
+[variants.coder-reply16k]
+agent = "tiiny-reply16k"
+context = true
+baseline = "coder-context"

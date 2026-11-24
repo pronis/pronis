@@ -17,7 +17,7 @@ Mean alone hides the variance this harness exists to measure, so low/high and th
 | --- | --- | --- | --- | --- | --- | --- |
 | `coder` | `cost_usd` | 5 | 0.000 | 0.000 | 0.000 | 0.000 |
 | `coder` | `turns` | 5 | 1.000 | 1.000 | 1.000 | 0.000 |
-| `coder` | `wall_clock_s` | 5 | 1226.522 | 664.599 | 1804.738 | 1140.138 |
+| `coder` | `wall_clock_s` | 5 | 1226.844 | 664.599 | 1806.349 | 1141.750 |
 | `coder` | `diff_files_touched` | 5 | 1.000 | 0.000 | 2.000 | 2.000 |
 | `coder` | `diff_lines_changed` | 5 | 10.400 | 0.000 | 21.000 | 21.000 |
 | `coder` | `file_overlap_precision` | 3 | 1.000 | 1.000 | 1.000 | 0.000 |

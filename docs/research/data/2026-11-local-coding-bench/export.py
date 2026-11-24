@@ -25,8 +25,9 @@ import tomllib
 HERE = Path(__file__).resolve().parent
 
 #: The plan files the write-up cites, in its order. runA4 and runH reuse runA's and runD's plan
-#: names (more variants on the same rows), and runJ reuses runG's.
-PLANS = ("runA4", "runD", "runH", "runC", "runE", "runG", "runI", "runJ")
+#: names (more variants on the same rows), and runJ, runK and runM reuse runG's.
+PLANS = ("runA4", "runD", "runH", "runC", "runE", "runG", "runI", "runJ", "runK", "runL", "runL60",
+         "runM", "runN")
 
 CELLS_HEADER = (
     "plan\tvariant\ttask\tresult\twall_s\tcalls\tedits\ttest_runs\tlint_runs\tlast_test\t"
@@ -68,6 +69,10 @@ def export(state: Path, out: Path, cells: Path | None) -> list[Path]:
         names.add(plan["name"])
         sources.setdefault(plan["results"], set()).add(plan["name"])
         put(f"plans/{stem}.toml", toml.read_text())
+        # A lane variant replays the plans its planning pass wrote once; publish them beside it.
+        for variant in tomllib.loads(toml.read_text()).get("variants", {}).values():
+            if replayed := variant.get("lane", {}).get("plans"):
+                put(f"plans/{Path(replayed).name}", Path(replayed).read_text())
         put(f"tasks/{plan['taskset']}", (state / plan["taskset"]).read_text())
         report = state / plan["report"]
         if report.is_file():

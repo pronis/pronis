@@ -1,0 +1,15 @@
+# Run L60 (owner, 2026-11-20): run L again with 60 minutes instead of 30 (tier tiiny-60), to see whether
+# the failing-test-first request pays once it has the time: run L lost 3 tasks at the 30-minute clock while
+# debugging its own test. Compare with run L's `told` and run G's `told` by task. Runs after hai-money.
+[plan]
+name = "claude1-runL60-testfirst"
+taskset = "taskset-symptoms-testfirst.json"
+results = "symptoms.jsonl"
+report = "reportL60.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+[variants.told-60]
+agent = "tiiny-60"
+context = true

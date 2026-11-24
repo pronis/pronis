@@ -1,0 +1,14 @@
+# Run L (2026-11-18): run E's test-first prompt (reproduce in a failing test before changing code) in the fixed
+# sandbox, on the told agent, the strongest local variant of run G. Compare with run G's `told` by task.
+[plan]
+name = "claude1-runL-testfirst"
+taskset = "taskset-symptoms-testfirst.json"
+results = "symptoms.jsonl"
+report = "reportL.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+[variants.told]
+agent = "tiiny"
+context = true

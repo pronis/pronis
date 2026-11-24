@@ -1,0 +1,33 @@
+# Run K (2026-11-18, chunk 17): run G's symptom tasks with the project's reference pages mounted read-only,
+# each cut at the task's start commit (machine/bench/mounts.py). Same plan name as run G, so its `told` cells
+# (8/11) are the baseline. Owner 2026-11-18: "seeing how useful our memoryfield really is". Local only.
+[plan]
+name = "claude1-runG-symptoms"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportK.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+[variants.told]
+agent = "tiiny"
+context = true
+
+[variants.told-docs]
+agent = "tiiny"
+context = true
+mounts = ["docs"]
+baseline = "told"
+
+[variants.told-memory]
+agent = "tiiny"
+context = true
+mounts = ["memory"]
+baseline = "told"
+
+[variants.told-both]
+agent = "tiiny"
+context = true
+mounts = ["docs", "memory"]
+baseline = "told"

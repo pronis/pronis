@@ -1,0 +1,23 @@
+# Run M (2026-11-18): run H2 in the fixed sandbox, little-coder and Villani Code on run G's symptom tasks.
+# Same plan name as run G, so its `noted` cells (bare omp, no context) are the baseline.
+[plan]
+name = "claude1-runG-symptoms"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportM.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+[variants.noted]
+agent = "tiiny"
+
+[variants.little-coder]
+agent = "tiiny"
+harness = "little-coder"
+baseline = "noted"
+
+[variants.villani]
+agent = "tiiny"
+harness = "villani"
+baseline = "noted"
