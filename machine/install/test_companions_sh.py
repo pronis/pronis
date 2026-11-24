@@ -412,3 +412,37 @@ def test_openjarvis_without_a_forgejo_base_is_left_for_hand_install(box, tmp_pat
     r = run(env)
     assert not (home / ".local/bin/OpenJarvis.AppImage").exists()
     assert "no Forgejo base" in r.stdout + r.stderr
+
+
+def _hold(lock):
+    """A flock holder on `lock`, like git_sync's heal or the gateway's Marketplace run."""
+    import fcntl
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    held = open(lock, "w")
+    fcntl.flock(held, fcntl.LOCK_EX)
+    return held
+
+
+def test_a_run_waits_for_whoever_holds_the_lock_then_installs(box):
+    env, home, _ = box
+    tick(env, "obsidian")
+    held = _hold(home / ".local/state/hai/companions.lock")
+    proc = subprocess.Popen(["bash", str(SH)], env=env, cwd=home, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    with pytest.raises(subprocess.TimeoutExpired):
+        proc.wait(timeout=1.5)
+    assert not (home / ".local/bin/Obsidian.AppImage").exists(), "nothing installs while the lock is held"
+    held.close()
+    out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 0, err
+    assert (home / ".local/bin/Obsidian.AppImage").is_file()
+
+
+def test_a_run_whose_parent_holds_the_lock_does_not_wait_on_it(box):
+    env, home, _ = box
+    tick(env, "obsidian")
+    held = _hold(home / ".local/state/hai/companions.lock")
+    r = subprocess.run(["bash", str(SH)], env={**env, "HAI_COMPANIONS_LOCK_HELD": "1"}, cwd=home,
+                       capture_output=True, text=True, timeout=30)
+    held.close()
+    assert r.returncode == 0, r.stderr
+    assert (home / ".local/bin/Obsidian.AppImage").is_file()

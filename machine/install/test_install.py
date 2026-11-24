@@ -938,3 +938,45 @@ def test_units_installed_through_the_root_link_point_the_link_at_the_checkout(bo
     assert [p for p in link.parent.iterdir() if p.name.startswith("root.stale.")]
     unit = box["home"] / ".config" / "systemd" / "user" / "hai-surface.service"
     assert os.readlink(unit) == str(ROOT / "machine" / "boot" / "units" / "hai-surface.service")
+
+
+def test_a_failing_addon_hook_is_named_at_the_end_and_runs_again_next_time(box: dict) -> None:
+    make_checkouts(box)
+    hook = box["repos"] / "hai-research" / tomllib.loads(
+        (ROOT / "hai-research" / "hai-addon.toml").read_text(encoding="utf-8"))["install"]["script"]
+    marker = box["home"] / "hook-ok"
+    anneal = box["home"] / ".local/bin/anneal-memory"
+    anneal.parent.mkdir(parents=True)
+    anneal.write_text("#!/bin/sh\n")
+    anneal.chmod(0o755)
+    hook.write_text(f'#!/bin/sh\n[ -f {marker} ] || {{ echo "hook broke" >&2; exit 1; }}\n', encoding="utf-8")
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    tail = first.stdout.split("hai-install: not everything finished:")[1]
+    assert f"addon hook {hook} failed" in tail
+    assert "companion anneal-memory" not in tail
+    marker.write_text("")
+    second = install(box)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert "not everything finished" not in second.stdout
+
+
+def test_an_outdated_companion_is_updated_without_asking_and_a_failed_update_is_named(box: dict, tmp_path: Path) -> None:
+    make_checkouts(box)
+    app = box["home"] / ".local/bin/olda"
+    app.parent.mkdir(parents=True)
+    app.write_text("#!/bin/sh\necho old\n")
+    app.chmod(0o755)
+    catalogue = tmp_path / "cat.json"
+    catalogue.write_text(json.dumps([{
+        "id": "olda", "label": "Olda", "why": "w", "version": "2", "detect": [".local/bin/olda"],
+        "current": {"run": [".local/bin/olda"], "has": "new"},
+        "release": [{"url": "https://github.com/none/olda.bin", "dest": ".local/bin/olda", "unpack": "file",
+                     "sha256": "0" * 64}]}]), encoding="utf-8")
+    box["env"].update(HAI_COMPANIONS_CATALOGUE=str(catalogue), HAI_COMPANIONS_MIRROR="http://127.0.0.1:9",
+                      HAI_COMPANIONS_NO_SYSTEMD="1")
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Install these updates now?" not in result.stdout
+    assert "Olda -> 2" in result.stdout
+    assert "a companion update failed" in result.stdout.split("hai-install: not everything finished:")[1]

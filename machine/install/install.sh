@@ -140,6 +140,8 @@ done
 
 step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
+# What did not finish but did not stop the install: named in the closing summary, tried again next run.
+INCOMPLETE=""
 fail() { echo "hai-install: FAIL — $*" >&2; exit 1; }
 
 # Every mutating action goes through run(): one string, printed either way, and
@@ -525,6 +527,10 @@ fi
 if [ ! -x "$HOME/.local/bin/anneal-memory" ]; then
   note "anneal-memory is missing — the engine cannot start without it; installing that companion"
   run "python3 $ROOT/machine/install/companions.py add anneal && $ROOT/machine/install/companions.sh || echo '   WARNING: anneal-memory did not install; hai-gateway will not start until it does'"
+  if [ "$DRY" != 1 ] && [ ! -x "$HOME/.local/bin/anneal-memory" ]; then
+    INCOMPLETE="$INCOMPLETE
+   companion anneal-memory did not install (it is tried again on the next install run, and by the sync tick)"
+  fi
 fi
 
 # The units are linked on every box and inert until enabled; the socket is enabled only
@@ -577,8 +583,15 @@ if [ "$DRY" = 1 ]; then
 else
   ADDON_HOOKS="$(python3 "$ROOT/machine/addons/addons.py" install-scripts)"
 fi
+# A hook that fails does not stop the install: it is named in the closing summary and runs again on the next run.
 for hook in $ADDON_HOOKS; do
-  run "UV=$UV PYTHON_PIN=$PYTHON_PIN sh $hook"
+  if [ "$DRY" = 1 ]; then
+    run "UV=$UV PYTHON_PIN=$PYTHON_PIN sh $hook"
+  else
+    echo "   + UV=$UV PYTHON_PIN=$PYTHON_PIN sh $hook"
+    UV="$UV" PYTHON_PIN="$PYTHON_PIN" sh "$hook" || INCOMPLETE="$INCOMPLETE
+   addon hook $hook failed (it runs again on the next install run)"
+  fi
 done
 
 # Pin the engine's home to ~/.openjarvis, where every hai-os reader looks. Left
@@ -930,22 +943,20 @@ fi
 "$ROOT/machine/doctor/hai-doctor" || note "(doctor found red lines — expected until the target is started)"
 
 # A companion app installed before its pin moved (aw-sync 0.13 on a box, D.93) is never
-# touched by companions.sh, which installs only what is missing: list those here and
-# ask, since a download is the owner's decision (D.94).
+# touched by a plain companions.sh, which installs only what is missing: update them here
+# without asking (D.158: the box keeps its companions current, the sync tick does the same).
 OUTDATED="$(python3 "$ROOT/machine/install/companions.py" outdated 2>/dev/null || true)"
 if [ -n "$OUTDATED" ]; then
   echo
-  echo "Companion apps older than their pinned version:"
+  echo "Companion apps older than their pinned version, updating:"
   printf '%s\n' "$OUTDATED" | awk -F'\t' '{print "   " $2 " -> " $3}'
-  if [ -t 0 ]; then
-    read -r -p "Install these updates now? [y/N] " answer || answer=""
-  else
-    answer=""
-  fi
-  case "$answer" in
-    [yY]*) "$ROOT/machine/install/companions.sh" --update || note "(an update failed — see above)" ;;
-    *) note "not updated; later:  $ROOT/machine/install/companions.sh --update" ;;
-  esac
+  "$ROOT/machine/install/companions.sh" --update || INCOMPLETE="$INCOMPLETE
+   a companion update failed (see above; the next install run and the sync tick try again)"
+fi
+
+if [ -n "$INCOMPLETE" ]; then
+  echo
+  echo "hai-install: not everything finished:$INCOMPLETE"
 fi
 
 echo

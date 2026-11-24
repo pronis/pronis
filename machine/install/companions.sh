@@ -22,6 +22,11 @@
 # HAI_COMPANIONS_NO_SYSTEMD=1 skips the `systemctl --user` calls. None of them
 # loosens the checksum comparison. HAI_PYTHON picks the interpreter.
 #
+# One run at a time on a box: a real run takes an exclusive flock on HAI_COMPANIONS_LOCK (default
+# ${XDG_STATE_HOME:-~/.local/state}/hai/companions.lock) and waits for whoever holds it. git_sync's heal and the
+# gateway's Marketplace run hold that same lock themselves (hai-surface marketplace.py) and set
+# HAI_COMPANIONS_LOCK_HELD=1 so this script does not wait on its own parent. --dry-run takes no lock.
+#
 # HAI_COMPANIONS_PROGRESS=<file>: at each phase the script rewrites that file atomically (temp, then
 # mv) as one line `id<TAB>phase<TAB>file<TAB>total_bytes`. Phases: download, verify, unpack, setup,
 # done. `file` (the partial download on disk) and `total_bytes` (the HEAD probe, empty when the
@@ -46,6 +51,13 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ "$DRY" = 0 ] && [ "${HAI_COMPANIONS_LOCK_HELD:-0}" != 1 ] && command -v flock >/dev/null; then
+  LOCK="${HAI_COMPANIONS_LOCK:-${XDG_STATE_HOME:-$HOME/.local/state}/hai/companions.lock}"
+  mkdir -p "$(dirname "$LOCK")"
+  exec 8>"$LOCK"
+  flock -x 8
+fi
 
 step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
@@ -249,7 +261,7 @@ install_app() {
 }
 
 if [ -z "$PLAN" ] && [ -n "$ONLY" ]; then echo "hai-companions: $ONLY is not ticked, or not a known app" >&2; exit 2; fi
-if [ -z "$PLAN" ]; then echo "hai-companions: nothing ticked — tick apps on the cockpit's setup card (it opens when this tab ends), or: machine/install/companions.py choose <ids>"; exit 0; fi
+if [ -z "$PLAN" ]; then echo "hai-companions: nothing ticked — tick apps on the cockpit's setup card, or: machine/install/companions.py choose <ids>"; exit 0; fi
 [ "$DRY" = 1 ] && echo "hai-companions: DRY RUN — nothing is downloaded or written"
 if [ "$DRY" = 0 ]; then mkdir -p "$CACHE"; TMP="$(mktemp -d "$CACHE/run.XXXXXX")"; fi
 
