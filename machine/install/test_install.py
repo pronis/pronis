@@ -896,6 +896,33 @@ def test_hai_money_gets_npm_ci_and_nothing_else_runs(box: dict):
     assert not [l for l in calls.splitlines() if "hai-money" in l and not l.startswith("npm ci")]
 
 
+def test_a_fresh_install_runs_the_default_on_addons_only_and_the_card_offers_the_marketplace(box: dict) -> None:
+    """The real install, then the sync git_sync runs after it, on a home with no addons file."""
+    make_checkouts(box)
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    addons = ROOT / "machine" / "addons" / "addons.py"
+    state_file = box["home"] / ".config" / "hai" / "addons"
+    assert not state_file.exists(), "install.sh writes no choice the owner did not make"
+
+    def run(script: Path, *args: str) -> dict:
+        done = subprocess.run([sys.executable, str(script), *args], env=box["env"], capture_output=True, text=True)
+        assert done.returncode == 0, done.stdout + done.stderr
+        return json.loads(done.stdout)
+
+    run(addons, "sync")
+    rows = run(addons)["addons"]
+    catalogue = tomllib.loads((ROOT / "machine/addons/catalogue.toml").read_text(encoding="utf-8"))["addons"]
+    wanted = sorted(a for a, row in catalogue.items() if row["default"])
+    assert wanted and len(wanted) < len(catalogue), "the catalogue has both default-on and default-off rows"
+    assert sorted(r["id"] for r in rows if r["enabled"]) == wanted
+    assert not state_file.exists(), "a sync stores nothing for a box that chose nothing"
+    # The setup card: the companion and new-addon steps are short, and each offers every row.
+    steps = {s["id"]: s for s in run(ROOT / "machine/install/setup_state.py")["steps"]}
+    assert steps["addons"]["ok"] is False and sorted(o["id"] for o in steps["addons"]["options"]) == sorted(catalogue)
+    assert steps["companions"]["ok"] is False and steps["companions"]["options"]
+
+
 def test_units_installed_through_the_root_link_point_the_link_at_the_checkout(box, tmp_path):
     """The cockpit's install tab runs the script by the root link's path. A root read
     as that logical path would point the link at itself and every unit would fail."""

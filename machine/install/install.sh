@@ -654,6 +654,9 @@ sys.stdout.write(security_toml(Dial(sys.argv[1])))
 FRESH_CONFIG=0
 if [ ! -f "$ENGINE_CONFIG" ]; then
   FRESH_CONFIG=1
+  # A box with no engine config has nothing to adopt: mark the catalogue seen so the first sync
+  # keeps only the default-on addons (an `adopts_all` row would otherwise switch itself on).
+  run "python3 $ROOT/machine/addons/addons.py seen"
   run "mkdir -p $(dirname "$ENGINE_CONFIG")"
   # hai-context/examples/config.toml is where this block comes from; only the
   # hop itself is written here, so the file stays one screen for a cold reader.

@@ -39,6 +39,7 @@ machine/addons/addons.py disable ID
 machine/addons/addons.py switch FROM TO  # one atomic swap
 machine/addons/addons.py dismiss ID...   # mark addons addressed without changing them; an unknown id exits 2
 machine/addons/addons.py contributions   # what the enabled addons add, byte-stable JSON
+machine/addons/addons.py seen            # mark the whole catalogue seen (install.sh on a fresh box, so no row is adopted)
 machine/addons/addons.py install-scripts  # the enabled addons' install hooks, one path per line (install.sh runs them)
 machine/addons/addons.py inputs          # per running unit, the files whose change leaves it on stale addon code (git_sync)
 machine/addons/addons.py clone           # clone each enabled addon that has no checkout (install.sh and apply.sh run it)

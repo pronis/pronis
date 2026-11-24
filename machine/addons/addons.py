@@ -16,6 +16,7 @@ what it says. See README.md for the manifest schema.
     machine/addons/addons.py apply            # rewrite env file and target drop-in, then link/unlink units
     machine/addons/addons.py inputs           # per unit, the files whose change means it runs stale addon code (git_sync)
     machine/addons/addons.py sync             # clone missing enabled addons, then apply only if something changed (git_sync)
+    machine/addons/addons.py seen             # marks the whole catalogue seen (install.sh on a fresh box: nothing is adopted)
     machine/addons/addons.py install-scripts  # the enabled addons' install hooks, one path per line (install.sh runs them)
 
 `~/.config/hai/addons-addressed` holds the ids the owner has switched or dismissed; the rest are "new".
@@ -771,6 +772,10 @@ def main(argv: list[str]) -> int:
         elif argv == ["clone"]:
             # Not contributions(): on a fresh box the enabled addons have no checkout, hence no manifest, yet.
             print(json.dumps({"cloned": [a for a in enabled(cat, state) if a in cat and clone(a, cat, root)]}))
+        elif argv == ["seen"]:
+            # A fresh box has nothing to adopt; without this, adopt() keeps every `adopts_all` row on it.
+            _store(sorted(_told(seen_path())[0] | set(cat)), seen_path())
+            print(json.dumps({"seen": sorted(cat)}))
         elif argv == ["install-scripts"]:
             print("\n".join(contributions(cat, root, state)["install_scripts"]))
         elif argv == ["sync-scripts"]:
@@ -804,7 +809,7 @@ def main(argv: list[str]) -> int:
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | seen | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))
