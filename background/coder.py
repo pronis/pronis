@@ -2720,7 +2720,9 @@ def orchestrate(
     )
     if plan is not None:
         try:
-            result.tasks = parse_plan(plan, catalogue, offered)
+            # Any catalogue skill: the memory search behind `offered` runs again here and can
+            # miss a skill the plan was written with.
+            result.tasks = parse_plan(plan, catalogue, catalogue_skills)
         except CoderError as err:
             rejected = str(err)
     for _ in range(0 if plan is not None else 2):

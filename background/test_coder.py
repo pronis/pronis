@@ -1361,6 +1361,26 @@ def test_a_given_plan_is_run_as_written_and_no_planner_is_asked(tmp_path: Path) 
     assert "plan" not in [role for role, _ in runner.calls]
 
 
+def test_a_given_plan_may_name_any_catalogue_skill_whatever_memory_offers_today(tmp_path: Path, monkeypatch) -> None:
+    # The memory search behind the offered skills runs again at replay and can miss a skill the
+    # plan was written with: a replayed plan naming one was refused (run N rerun, 2026-11-24).
+    root = repo(tmp_path)
+    skill(tmp_path / "skills", "foo", "foo text")
+    monkeypatch.setattr(coder, "SKILL_ROOTS", ((tmp_path / "skills", "curated"),))
+    monkeypatch.setenv("HAI_CLAUDE_CONFIG_DIR", str(tmp_path / "no-profile"))
+    assert "foo" in coder.skill_catalogue() and not coder.memory_hits("g").skills
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text("given\n")
+        return "wrote a.txt"
+
+    given = '{"tasks": [{"title": "given", "tier": "haiku", "instruction": "write a.txt", "skill": "foo"}]}'
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=fake_claude({}, act=act), plan=given
+    )
+    assert [(t.title, t.status, t.skill) for t in result.tasks] == [("given", "done", "foo")], result.reason
+
+
 def test_a_pinned_coding_tier_runs_every_task_and_never_climbs() -> None:
     pinned = catalogue(same_tier_retries=1).pin(planner="sonnet", coder="haiku")
     assert pinned.planner == "sonnet"
