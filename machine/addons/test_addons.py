@@ -124,7 +124,7 @@ id = "calendar"
         "install_script": f"{top}/bin/install.sh", "sync_script": f"{top}/bin/sync.py",
         "doctor": [{"name": "full :1", "url": "http://127.0.0.1:1/v", "note": "",
                     "when_file": "full-choice", "when_words": ["own"]}],
-        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None, "image": None,
+        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None, "image": None, "docs": None,
     }
 
 
@@ -352,12 +352,17 @@ def test_cli_end_to_end(world, tmp_path, home):
     r = run()
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
         {"id": "cli", "image": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
-         "slots": ["surface"], "tier": "supported", "error": None}]
+         "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
+         "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
+         "requires": {"addons": [], "apps": []}}]
     assert run("enable", "nope").returncode == 2
+    before = run("contributions").stdout
     assert run("enable", "cli").returncode == 0
     assert (home / ".config/hai/addons").read_text() == "cli\n"
-    assert json.loads(run("contributions").stdout)["panels"][0]["addon"] == "cli"
+    after = run("contributions").stdout
+    assert json.loads(after)["panels"][0]["addon"] == "cli" and after != before, "enabling grows contributions"
     assert run("disable", "cli").returncode == 0
+    assert run("contributions").stdout == before, "disabling returns contributions byte for byte"
     (home / ".config/hai/addons").write_text("BAD")
     assert run().returncode == 1
 
@@ -921,3 +926,18 @@ def test_an_addon_image_is_a_validated_file_that_rows_and_images_name(world):
     assert by_id["pic"]["image"] == "/addons/pic/shot.png" and by_id["plain"]["image"] is None
     assert addons.images(*world.args()) == {"pic": str((d / "docs/shot.png").resolve())}, "enabled or not"
     assert "pic" not in addons.enabled(world.catalogue, world.state_path)
+
+
+def test_a_docs_page_is_validated_listed_and_shown_on_the_row(world):
+    d = world.add("man", docs='"docs/man.md"')
+    (d / "docs").mkdir()
+    (d / "docs/man.md").write_text("# Man\n")
+    world.add("nodoc")
+    assert addons.load_manifest("man", d)["docs"] == str((d / "docs/man.md").resolve())
+    assert addons.docs(*world.args()) == {"man": str((d / "docs/man.md").resolve())}
+    shown = {r["id"]: r["docs"] for r in addons.rows(*world.args())}
+    assert shown == {"man": True, "nodoc": False}
+    for bad in ('"docs/man.txt"', '"../out.md"', '"/etc/x.md"'):
+        world.add("bad", docs=bad)
+        with pytest.raises(addons.ManifestError):
+            addons.load_manifest("bad", world.repos / "hai-bad")

@@ -45,7 +45,7 @@ SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connecto
 TIERS = {"supported", "community"}
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
 KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
-        "install", "sync", "doctor", "overrides", "surface", "image"}
+        "install", "sync", "doctor", "overrides", "surface", "image", "docs"}
 #: A card picture: a file the page shows in an <img>. No SVG (it can carry script) and a size bound, so one addon cannot bloat the Marketplace.
 IMAGE_TYPES = {".png", ".webp", ".jpg", ".jpeg"}
 IMAGE_MAX = 150 * 1024
@@ -196,6 +196,11 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
         image = _rel(addon_dir, where, "image", m["image"])
         if image.suffix.lower() not in IMAGE_TYPES or image.stat().st_size > IMAGE_MAX:
             raise ManifestError(f"{where}: image: must be a png, webp or jpg of at most {IMAGE_MAX // 1024} KB")
+    docs = None
+    if "docs" in m:
+        docs = _rel(addon_dir, where, "docs", m["docs"])
+        if docs.suffix.lower() != ".md":
+            raise ManifestError(f"{where}: docs: must be a Markdown file (.md)")
     slots = m.get("slots")
     if not isinstance(slots, list) or not slots or not all(isinstance(s, str) and s in SLOTS for s in slots):
         raise ManifestError(f"{where}: slots: must be a non-empty list drawn from {sorted(SLOTS)}")
@@ -203,7 +208,7 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
         raise ManifestError(f"{where}: tier: must be one of {sorted(TIERS)}")
     req = _table(m.get("requires", {}), where, "requires", {"addons", "apps"})
     out = {"id": addon_id, "provides": _strs(m.get("provides", []), where, "provides", ID), "name": m["name"], "description": desc, "slots": slots, "tier": m["tier"],
-           "image": str(image) if image else None, "requires": {"addons": _strs(req.get("addons", []), where, "requires.addons", ID),
+           "image": str(image) if image else None, "docs": str(docs) if docs else None, "requires": {"addons": _strs(req.get("addons", []), where, "requires.addons", ID),
                         "apps": _strs(req.get("apps", []), where, "requires.apps", ID)}}
     panels = []
     for p in m.get("panels", []):
@@ -549,6 +554,19 @@ def disable(aid: str, catalogue: dict, root: Path, state: Path) -> list[str]:
     return enabled(catalogue, state)
 
 
+def _adds(m: dict) -> dict:
+    """What enabling the addon puts on the box, by name, for the Marketplace's details view."""
+    jobs = []
+    if m["jobs_file"]:
+        try:
+            table = tomllib.loads(Path(m["jobs_file"]).read_text(encoding="utf-8")).get("jobs", {})
+        except (OSError, tomllib.TOMLDecodeError):
+            table = {}
+        jobs = [{"id": jid, "description": job.get("description", "")} for jid, job in table.items() if isinstance(job, dict)]
+    return {"panels": [{"id": p["id"], "category": p["category"]} for p in m["panels"]], "jobs": jobs,
+            "units": [Path(u).name for u in m["units"]], "tools": list(m["engine"]["tools"])}
+
+
 def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
     on, done = enabled(catalogue, state), addressed(state)
     out = []
@@ -561,7 +579,22 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
                     "name": m["name"] if m else row["name"],
                     "description": m["description"] if m else row["description"], "default": row["default"], "enabled": aid in on, "new": aid not in done,
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
-                    "tier": m["tier"] if m else None, "error": err})
+                    "tier": m["tier"] if m else None, "error": err,
+                    "docs": bool(m and m["docs"]),
+                    "adds": _adds(m) if m else None, "requires": m["requires"] if m else None})
+    return out
+
+
+def docs(catalogue: dict, root: Path, state: Path) -> dict[str, str]:
+    """`addon id -> documentation file` for every checked-out addon that declares one, enabled or not."""
+    out = {}
+    for aid in sorted(catalogue):
+        try:
+            m = _manifest(catalogue, root, aid)
+        except ManifestError:
+            continue
+        if m and m["docs"]:
+            out[aid] = m["docs"]
     return out
 
 
@@ -807,6 +840,8 @@ def main(argv: list[str]) -> int:
                               "pinned": pinned, "applied": bool(changed or cloned), "errors": errors}))
         elif argv == ["images"]:
             print(json.dumps(images(cat, root, state)))
+        elif argv == ["docs"]:
+            print(json.dumps(docs(cat, root, state)))
         elif argv == ["inputs"]:
             print(json.dumps(unit_inputs(contributions(cat, root, state), cat, root, state)))
         elif argv == ["apply"]:
@@ -815,8 +850,7 @@ def main(argv: list[str]) -> int:
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | seen | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
-            return 2
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | docs | seen | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))
         return 2
