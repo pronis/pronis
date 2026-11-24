@@ -67,6 +67,12 @@ Checks that the live `/v1/chat/stop` routes refuse a stranger and `evals`, that 
 
 Proving that a tool works from chat means one real turn through the running engine on `:8000`. A test session must never authenticate as `surface`, because only the cockpit writes long-term memory, so this script reads `~/.config/hai/tokens/evals` in-process. It prints any tool calls or other frames the stream carries, then the reply. The engine runs tools inside the turn, so a tool's effect is checked where that tool writes (a research page, the approval queue), not in this output.
 
+## `tool_live_eval.py` — can the model use each tool, for real
+
+    EvolveJarvis/.venv/bin/python machine/evals/tool_live_eval.py [--only CASE] [--out raw.json]
+
+`tool_choice_eval.py` asks which tool the model picks first and answers every call with a stub. This sends the same `CASES` as real chat turns to the running engine on `:8000`, as the `evals` principal, so each tool runs against the accounts connected there, on whatever model `/v1/info` names (the Tiiny when `any-local` routes to it). Per case it records the tools called, whether each one succeeded, and whether the first was a right pick. A case whose right tool writes (adds an event, drafts, moves, bins or saves a file: `WRITES`) never runs live. Only tool names, success flags, reply length and timings are printed or saved, never a reply or a tool result. The exit code counts the cases where a tool call failed. A wrong first pick is reported but not counted, because the owner's engine offers tools the staff app lacks (`today` answers "what's on my calendar today"). Run it while the model box is idle: every case evicts its cache.
+
 ## Open decision: judge model
 
 Blueprint slot 12 item 3 costs one judge model for the eval loop. These three tasks don't need it — each has one fixed correct answer, so a keyword match scores them exactly. A free-form probe (the Blueprint's fourth one, cross-channel voice consistency, or any nuanced sycophancy question without a single right answer) would need an LLM judge, and which model judges — local Nemotron, a cloud model behind the R8 logged-exception lane, something else — is not decided here. Whoever adds that probe picks it then; this harness's scoring seam (`_holds` in `tasks.py`) is deliberately plain until something forces the question.
