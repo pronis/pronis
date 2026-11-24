@@ -24,6 +24,12 @@ printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${HAI_PANE_STATE_LOG:-$
 # A subagent started and not stopped, within hai-surface's SUBAGENT_MAX_S (4 h),
 # so one whose stop never came cannot hold the tab for good.
 running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }
+# A subagent's tool call fires this session's PostToolUse too, with its
+# `agent_id` in the event. It says nothing about the main agent, and marking the
+# tab working over it hid a question the main agent was waiting on (2026-11-24).
+if [ "$1" = working ] && ! [ -t 0 ] && grep -q '"agent_id"[[:space:]]*:' 2>/dev/null; then
+  exit 0
+fi
 state=$1
 # The turn ended while a background subagent still works: the tab stays
 # working, and `@hai_held` lets the last subagent's stop finish it.

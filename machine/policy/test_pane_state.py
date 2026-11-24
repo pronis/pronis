@@ -49,7 +49,8 @@ class Pane:
             [*self.tmux, "display-message", "-p", "-t", "t", "#{pane_id}"],
             capture_output=True, text=True, check=True, timeout=5,
         ).stdout.strip()
-        self.env = {**os.environ, "TMUX": f"{self.dir}/{socket},0,0", "TMUX_PANE": self.id}
+        self.env = {**os.environ, "TMUX": f"{self.dir}/{socket},0,0", "TMUX_PANE": self.id,
+                    "HAI_PANE_STATE_LOG": f"{self.dir}/pane_state.log"}
 
     def state(self) -> str:
         return subprocess.run(
@@ -94,6 +95,26 @@ def test_each_claude_code_hook_marks_its_moment(pane: Pane) -> None:
         pane.clear()
         subprocess.run(["sh", "-c", marking[event][0]], env=pane.env, check=True, timeout=5)
         assert pane.state() == want, event
+
+
+def test_a_subagents_tool_call_leaves_a_waiting_question_alone(pane: Pane) -> None:
+    """A subagent's tool call fires the parent session's PostToolUse with its
+    `agent_id` (payloads measured from Claude Code 2026-11-24). Re-marking
+    working on it turned a tab asking AskUserQuestion violet while background
+    agents ran; only the main agent's own call, which carries no id, ends the wait."""
+    hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
+
+    def run(event: str, payload: str) -> None:
+        [command] = [h["command"] for g in hooks[event] for h in g["hooks"] if "pane_state.sh" in h["command"]]
+        subprocess.run(["sh", "-c", command], input=payload, text=True, env=pane.env, check=True, timeout=5)
+
+    run("PermissionRequest", '{"tool_name":"AskUserQuestion"}')
+    run("PostToolUse", '{"tool_name":"Bash","agent_id":"a410cd858cbaaf071","agent_type":"general-purpose"}')
+    run("PostToolUseFailure", '{"tool_name":"Bash", "agent_id" : "a2"}')
+    assert pane.state() == "waiting"
+    # A main-agent call that merely mentions the key, escaped inside its input.
+    run("PostToolUse", '{"tool_name":"Bash","tool_input":{"command":"echo \\"agent_id\\": 1"}}')
+    assert pane.state() == "working"
 
 
 def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> None:
