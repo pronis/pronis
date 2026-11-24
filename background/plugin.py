@@ -309,7 +309,8 @@ class SystemStatusTool(BaseTool):
             description=(
                 "The state of this machine now: updates waiting or not pushed, parts"
                 " running old code, broken parts, setup steps not done, and when the"
-                " owner's other box last reported, and whether each agent tab's program"
+                " owner's other box last reported and whether its changes have arrived, and"
+                " whether each agent tab's program"
                 " starts; then what the machine is doing: CPU temperature and load, whether"
                 " the GPU is on, who holds it and for how long, and the open agent tabs"
                 " (Claude Code, omp) with those waiting for the owner, and whether a shutdown"
@@ -384,7 +385,8 @@ class TabMessagesTool(BaseTool):
             description=(
                 "The last message the agent in each open cockpit tab (Claude Code, omp) wrote,"
                 " with the tab's name, state, folder and task. A tab started with `code` never"
-                " sends its answer back by itself: call this to read it. Read only. Call it with"
+                " sends its answer back by itself: call this to read it. Which tabs are waiting for"
+                " the owner is `system_status`'s answer. Read only. Call it with"
                 " no arguments for every tab, or with `tab` for one. With `tab` and `wait` set to"
                 f" true, the answer comes once that tab has finished working, at most {TAB_WAIT_S // 60}"
                 " minutes later: use it when the owner wants the tab's result, not its progress."
@@ -502,7 +504,9 @@ class GitSyncTool(BaseTool):
                 " owner's git server now: fetch, fast-forward, merge only when it applies cleanly,"
                 " push local commits. The same pass that runs by itself every 15 minutes: it never"
                 " resolves a conflict, resets or forces anything. Use it when the owner asks to"
-                " sync, pull or push HAI OS. Takes no arguments; it can take a minute. Its answer"
+                " sync, pull or push HAI OS; to ask whether changes have arrived or what is waiting,"
+                " call `system_status`, which answers without changing anything. Takes no"
+                " arguments; it can take a minute. Its answer"
                 " is one line per repository and per restarted part; `level at` means nothing to"
                 " pull or push."
             ),
