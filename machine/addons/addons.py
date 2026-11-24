@@ -106,9 +106,9 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts",
                                                                      "adopts_apps", "adopts_config", "name",
                                                                      "description", "from_core", "path",
-                                                                     "adopts_unless_off", "adopts_all"}:
+                                                                     "adopts_unless_off", "adopts_all", "art"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all")
+                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
@@ -138,6 +138,12 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
             raise ManifestError(f"{path}: addons.{aid}: adopts_unless_off must be a non-empty list of job ids")
         if not isinstance(row.get("adopts_all", False), bool):
             raise ManifestError(f"{path}: addons.{aid}: adopts_all must be true or false")
+        art = row.get("art")
+        if "art" in row and not (isinstance(art, str) and art == Path(art).name and Path(art).suffix.lower() in IMAGE_TYPES
+                                 and (path.parent / "art" / art).is_file()
+                                 and (path.parent / "art" / art).stat().st_size <= IMAGE_MAX):
+            raise ManifestError(f"{path}: addons.{aid}: art must name a png, webp or jpg of at most "
+                                f"{IMAGE_MAX // 1024} KB in the art/ folder beside the catalogue")
         out[aid] = {"name": aid, "description": None, "from_core": False, "adopts_unless_off": [], "adopts_all": False,
                     **row, "adopts": adopts, "adopts_apps": apps, "adopts_config": cfg}
     return out
@@ -576,6 +582,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
         except ManifestError as exc:
             m, err = None, str(exc)
         out.append({"id": aid, "image": f"/addons/{aid}/{Path(m['image']).name}" if m and m["image"] else None,
+                    "art": f"/addon-art/{row['art']}" if row.get("art") else None,
                     "name": m["name"] if m else row["name"],
                     "description": m["description"] if m else row["description"], "default": row["default"], "enabled": aid in on, "new": aid not in done,
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
