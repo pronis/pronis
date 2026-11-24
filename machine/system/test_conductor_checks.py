@@ -41,7 +41,9 @@ EXPECTED = {
 }
 
 # The dirs each gate hands to pytest — where its test files must actually be.
-TEST_DIRS = {"hai-os": ("machine", "background", "memory")}
+TEST_DIRS = {"hai-os": ("machine", "background", "memory"), "hai-prospects": (".",), "hai-money": ("test",)}
+# hai-money is a node project: `node --test` collects *.test.mjs.
+TEST_GLOBS = {"hai-money": "*.test.mjs"}
 
 # Shape 1, the sidecars and the composition root: pytest's status is captured
 # and a branch on 5 (pytest's "collected nothing") exits nonzero.
@@ -63,7 +65,7 @@ def _checks():
 
 def _has_tests(repo: Path) -> bool:
     for d in TEST_DIRS.get(repo.name, ("tests",)):
-        if next((repo / d).rglob("test_*.py"), None) is not None:
+        if next((repo / d).rglob(TEST_GLOBS.get(repo.name, "test_*.py")), None) is not None:
             return True
     return False
 

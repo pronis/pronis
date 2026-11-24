@@ -46,7 +46,12 @@ def test_every_port_matches_rules_or_a_boot_unit(c):
         assert c.port == lanes[lane], f"{c.repo}: SYSTEM.md says {c.port}, RULES.md says {lanes[lane]}"
         return
     # Not a port RULES.md fixes (the engine's own) — then a boot unit must serve it.
-    health = " ".join(p.read_text() for p in UNITS.glob("*.service"))
+    # A unit that moved into a catalogue addon (Messages' hai-tuwunel) still serves its port.
+    import sys
+    sys.path.insert(0, str(sm.REPO / "machine" / "addons"))
+    import addons
+    homes = [UNITS] + [addons.addon_dir(r, sm.REPO) / "units" for r in addons.load_catalogue().values()]
+    health = " ".join(p.read_text() for h in homes for p in h.glob("*.service"))
     assert re.search(rf"127\.0\.0\.1:{c.port}\b", health), f"{c.repo}: port {c.port} in no boot unit"
 
 
