@@ -727,12 +727,16 @@ def _repoint_dangling(contrib: dict) -> None:
 def apply(contrib: dict, catalogue: dict, root: Path) -> None:
     """Write both files, link the enabled addons' units, unlink those of addons no longer enabled."""
     sync_files(contrib)
-    keep = set(unit_names(contrib))
-    homes = [addon_dir(row, root).resolve() for row in catalogue.values()]
-    # `enable x@net.service` links the instance name to the template too: it is the template's to keep.
+    # Only a switched-off addon's folder is swept: an enabled addon owns every link into its own
+    # folder, declared or not (bridge instances its sync enables, links its owner made), so an apply
+    # never stops a unit of an addon that is still on (the 2026-11-24 bridge outage).
+    on = set(contrib["addons"]) | set(contrib["missing"])
+    kept = [addon_dir(catalogue[a], root).resolve() for a in on if a in catalogue]
+    homes = [h for a, row in catalogue.items() if a not in on
+             for h in [addon_dir(row, root).resolve()]
+             if not any(h.is_relative_to(k) or k.is_relative_to(h) for k in kept)]
     stale = [p.name for p in sorted((Path.home() / ".config/systemd/user").glob("*"))
-             if p.is_symlink() and p.name not in keep and re.sub(r"@[^.]+\.", "@.", p.name) not in keep
-             and any(p.resolve().is_relative_to(h) for h in homes)]
+             if p.is_symlink() and any(p.resolve().is_relative_to(h) for h in homes)]
     systemctl = shutil.which("systemctl") or "systemctl"
     for name in stale:
         subprocess.run([systemctl, "--user", "disable", "--now", name], check=False)

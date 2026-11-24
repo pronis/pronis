@@ -271,6 +271,28 @@ def test_apply_keeps_the_instances_of_an_enabled_addons_template_unit(box, on):
                             for n in ("hai-demo@.service", "hai-demo@one.service", "hai-demo@two.service")]
 
 
+def test_apply_never_stops_a_unit_of_an_addon_that_is_still_on(box):
+    """Any link into an enabled addon's folder is that addon's, even one its manifest never names
+    (a unit its own sync enables, a link its owner made): only switching the addon off sweeps it."""
+    d = add_addon(box)
+    (d / "units" / "hai-demo-extra.service").write_text("[Service]\nExecStart=/bin/true\n")
+    fake = box / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
+    (fake / "systemctl").chmod(0o755)
+    units = box / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    (units / "hai-demo-extra.service").symlink_to(d / "units/hai-demo-extra.service")
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    disabled = lambda: [c for c in (box / "calls").read_text().splitlines() if c.startswith("--user disable")]
+    enable(box, "demo")
+    assert subprocess.run([sys.executable, addons.__file__, "apply"], env=env).returncode == 0
+    assert disabled() == []
+    enable(box)
+    assert subprocess.run([sys.executable, addons.__file__, "apply"], env=env).returncode == 0
+    assert disabled() == ["--user disable --now hai-demo-extra.service"]
+
+
 def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
     """hai-wake was linked to machine/boot/units/, which the pull that made it an addon deleted."""
     d = add_addon(box)
