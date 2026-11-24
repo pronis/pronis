@@ -14,7 +14,7 @@ A morning that starts in a mail client or a browser starts on someone else's age
 
 | Panel | What it shows | Where it comes from |
 | --- | --- | --- |
-| **Today** | the clock inside a ring that moves with the music, a greeting, one line about the night's mail, and three to six sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`), yesterday's work, what you wrote in yesterday's journal and the tasks due; it is told the day, and on a weekend day (Saturday and Sunday, or the ISO weekday numbers in `HAI_WEEKEND_DAYS`) it leads with rest and names work only if you set it for that day |
+| **Today** | the time and the date over a line of the day, a greeting, one line about the night's mail, and three to six sentences of direction for the day with a quote | the greeting's name is `HAI_OWNER_NAME` in `~/.config/hai/surface.env`; the direction is written by the local model from your own notes (`HAI_BRIEF_FILES`), yesterday's work, what you wrote in yesterday's journal and the tasks due; it is told the day, and on a weekend day (Saturday and Sunday, or the ISO weekday numbers in `HAI_WEEKEND_DAYS`) it leads with rest and names work only if you set it for that day |
 | **Mail** | above the mail, **Waiting on you**: up to eight conversations in the [Inbox](inbox.md) you have not answered, oldest first, a click opening that card (shown only while a page holds the Inbox panel, which the shipped layout leaves out); then the newest messages of each inbox since last night: the ones the model thinks matter first, then the more personal and urgent before the rest ([how](mail.md#how-the-mail-is-ordered)) | the mail accounts connected to the engine, read live; then Thunderbird's offline copy for every other account, read only ([where](mail.md#where-the-mail-comes-from)) |
 | **Agenda** | today's calendar events and the tasks dated today or earlier; under them, events found for you to accept or refuse, and the accepted ones still to come | Thunderbird's calendar cache and the iCal calendars added under the panel's **Calendars** line (the **+** takes a name and an address; **×** removes one in two clicks; a calendar added by its address has a **Copy into** choice that copies it into a calendar of a mail account added there ([how](calendars.md#copying-a-calendar-into-another)); it also lists each connected mailbox at a provider with a calendar (GMX, web.de, iCloud, Fastmail) not added yet, and **Add its calendar** shows that mailbox's calendars with the mailbox's own login, so no password is asked; [how](calendars.md#calendars-kept-in-hai-os-itself)), and the open `- [ ]` lines dated `@YYYY-MM-DD` in the file named by `HAI_TASKS_FILE`; the suggestions come from the `prospect-event` job (the prospects addon, hai-prospects) |
 
@@ -34,7 +34,9 @@ The rating of the unread mail, the **Important** group it fills and the note **W
 
 The music plays from the cockpit's header: the play button sits in the row of buttons at the top right, with the track name and a volume slider under it. The page asks you to press it the first time you open it before noon, because a browser will not play sound before you have clicked something. With the window shrunk to the orb, the button above the microphone plays and pauses it. The music pauses on its own while the assistant speaks; while it speaks, that same button becomes a square that stops the speech.
 
-The ring holds still while a text box has the focus, while you edit the layout, and for a quarter of a second after any scroll on the page. Each moving frame of the ring costs the cockpit window as much as redrawing the page, so it would otherwise slow your typing and make the page scroll unevenly. When the panel changes size during one of those moments, the ring is drawn once at its new size and then holds still again.
+The line under the time is the day from 06:00 to midnight, starting earlier when an event does. Each timed event on your calendar is a teal block at its hours, dimmer once it has ended; an all-day event has no place on it and stays in the agenda list. The part of the day already gone is a bright teal line, the rest a quiet grey one, and a tick in the text's colour marks the time now. A small half sun marks sunset when the weather is set (amber in the morning, violet in the evening). While music plays, its spectrum rises from the line in faint teal bars. On an earlier day the whole line is gone and there is no tick.
+
+At rest the line changes once a minute, so it is drawn once a minute. While music plays it is drawn with every frame, except while a text box has the focus, while you edit the layout, and for a quarter of a second after any scroll on the page: then it holds still. Each moving frame costs the cockpit window as much as redrawing the page, so it would otherwise slow your typing and make the page scroll unevenly. When the panel changes size during one of those moments, the line is drawn once at its new size and then holds still again.
 
 Each page has a playlist of its own mood: lofi in the morning, synth arpeggios on Coding, space ambient on Research, on Cockpit and in the evening. Each opens with the nexus prototype's track, and the end of a track plays the next. The small menu left of the track name picks the music yourself: Lofi, Synth or Space plays on every page until you set it back to Auto, which lets the music follow the page again; the cockpit remembers the pick. The added tracks are Kevin MacLeod's (incompetech.com, licensed CC BY 4.0), which is why the deck names him under each of them.
 
@@ -84,7 +86,7 @@ The `week-review` background job writes it from 06:00 (Background panel), so the
 
 ## In the evening
 
-The small moon above the clock's digits turns the page to the evening at any hour, for a review before 17:00; in the evening it is a sun that turns the page back to the morning. Either choice holds until the clock reaches that half of the day itself, at 17:00 or at 04:00, so an evening opened in the afternoon is not still there the next morning. The clock's own click stays the morning sequence.
+The small moon right of the clock's digits turns the page to the evening at any hour, for a review before 17:00; in the evening it is a sun that turns the page back to the morning. Either choice holds until the clock reaches that half of the day itself, at 17:00 or at 04:00, so an evening opened in the afternoon is not still there the next morning. The clock's own click stays the morning sequence.
 
 | Panel | What it shows | Where it comes from |
 | --- | --- | --- |
@@ -138,7 +140,7 @@ The kind says what the change is: **skill** (a skill the machine drafted for its
 
 ## Earlier days
 
-Under the clock sit two arrows and the date the page is on. **‹** goes back one day, **›** forward one; **›** is greyed out on today, so the page cannot go past it. Press **‹** as many times as you like: each press shows the day before the one on screen.
+Under the day line sit two arrows and the date the page is on. **‹** goes back one day, **›** forward one; **›** is greyed out on today, so the page cannot go past it. Press **‹** as many times as you like: each press shows the day before the one on screen.
 
 An earlier day is laid out like the evening, because the day is over, and it shows only what the box stored for that date:
 
