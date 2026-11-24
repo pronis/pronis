@@ -86,7 +86,9 @@ class ClaudeEvents:
         self._calls: dict[str, tuple[str, dict]] = {}
 
     def feed(self, row: dict) -> list[tuple[str, dict, bool]]:
-        content = (row.get("message") or {}).get("content")
+        message = row.get("message")
+        # Some rows carry `message` as plain text; only a dict holds tool parts.
+        content = message.get("content") if isinstance(message, dict) else None
         done: list[tuple[str, dict, bool]] = []
         for part in content if isinstance(content, list) else ():
             if not isinstance(part, dict):

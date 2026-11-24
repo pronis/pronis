@@ -186,6 +186,14 @@ def test_a_claude_that_finishes_inside_its_limits_is_read_back_as_before(tmp_pat
     assert step.cost_usd == pytest.approx(0.4)
 
 
+def test_a_claude_row_whose_message_is_text_is_read_past_not_fatal() -> None:
+    # A lane cleanup step died on such a row: AttributeError, no bench row (2026-11-24).
+    events = run_monitor.ClaudeEvents()
+    assert events.feed({"type": "system", "message": "retrying"}) == []
+    events.feed(tool_use("t1", "Read", file_path="a"))
+    assert events.feed(tool_result("t1")) == [("Read", {"file_path": "a"}, True)]
+
+
 # --- omp: the session JSONL it writes as it goes -------------------------------
 
 
