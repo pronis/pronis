@@ -217,6 +217,31 @@ def test_apply_links_units_and_unlinks_the_disabled_ones(box):
     assert (box / "calls").read_text().splitlines()[-1] == "--user is-active --quiet hai.target"
 
 
+def test_apply_never_unlinks_a_core_unit_of_a_repo_that_hosts_a_subfolder_addon(box):
+    """morning and senses-sources live in a folder of a core repo: only that folder is the addon's."""
+    core = box / "repos" / "hai-core"
+    (core / "units").mkdir(parents=True)
+    (core / "units" / "hai-core.service").write_text("[Service]\nExecStart=/bin/true\n")
+    sub = core / "addons" / "part"
+    sub.mkdir(parents=True)
+    (sub / "hai-addon.toml").write_text('id = "part"\ncore_api = 1\nname = "part"\nslots = ["background"]\n'
+                                        'tier = "supported"\n')
+    with open(box / "catalogue.toml", "a") as f:
+        f.write('[addons.part]\nrepo = "hai-core"\ncommit = ""\ndir = "hai-core"\npath = "addons/part"\n'
+                'default = false\n')
+    fake = box / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
+    (fake / "systemctl").chmod(0o755)
+    units = box / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    (units / "hai-core.service").symlink_to(core / "units/hai-core.service")
+    enable(box)
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    assert subprocess.run([sys.executable, addons.__file__, "apply"], env=env).returncode == 0
+    assert (box / "calls").read_text().splitlines() == ["--user daemon-reload"]
+
+
 def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
     """hai-wake was linked to machine/boot/units/, which the pull that made it an addon deleted."""
     d = add_addon(box)

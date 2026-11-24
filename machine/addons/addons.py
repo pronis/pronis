@@ -705,7 +705,7 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> None:
     """Write both files, link the enabled addons' units, unlink those of addons no longer enabled."""
     sync_files(contrib)
     keep = set(unit_names(contrib))
-    homes = [(root / row["dir"]).resolve() for row in catalogue.values()]
+    homes = [addon_dir(row, root).resolve() for row in catalogue.values()]
     stale = [p.name for p in sorted((Path.home() / ".config/systemd/user").glob("*"))
              if p.is_symlink() and p.name not in keep and any(p.resolve().is_relative_to(h) for h in homes)]
     systemctl = shutil.which("systemctl") or "systemctl"
