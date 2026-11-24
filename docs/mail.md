@@ -2,7 +2,7 @@
 
 The Mail panel on the Morning page shows the newest mail of every inbox you have, the mail that matters first. This page explains where that mail is read from, how to add an account, and how the messages are ordered. It is part of [Messaging and mail](messaging.md); the rest of the Morning page is explained in [The Morning page](morning.md).
 
-Nothing about your mail leaves the computer except the login the engine makes to your own mail server for an account you connected to it, and the only model that rates your mail is one you picked for the `morning-brief` job. The code lives in `hai-surface`: `src/hai_surface/morning.py` reads the mail, `mail_rank.py` orders it, and `cockpit/morning.js` draws the panel. The decision behind it is D.70 in `DECISIONS.md`.
+Nothing about your mail leaves the computer except the login the engine makes to your own mail server for an account you connected to it, and the only model that rates your mail is one you picked for the `morning-brief` job. The code lives in `hai-surface`: `src/hai_surface/morning.py` reads the mail, the Morning brief and mail addon (`addons/morning/hai_morning/mail_rank.py`) orders it, and `cockpit/morning.js` draws the panel; with that addon off, the Morning page shows no mail. The decision behind it is D.70 in `DECISIONS.md`.
 
 ## Where the mail comes from
 
