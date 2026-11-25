@@ -475,11 +475,12 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     return True
 
 
-def _checked(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]) -> None:
-    """`_check` after cloning a missing checkout; a fresh clone that fails the check is removed again."""
+def _checked(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]) -> list[str]:
+    """`_check` after cloning a missing checkout (a fresh clone that fails the check is removed again);
+    the required apps `apps` does not hold, for the caller to tick once the whole change is allowed."""
     fresh = aid in catalogue and clone(aid, catalogue, root)
     try:
-        _check(aid, on, catalogue, root, apps)
+        return _check(aid, on, catalogue, root, apps)
     except (Refused, ManifestError):
         if fresh:
             shutil.rmtree(root / catalogue[aid]["dir"], ignore_errors=True)
@@ -495,8 +496,10 @@ def _manifest(catalogue: dict, root: Path, aid: str) -> dict | None:
     return load_manifest(aid, addon_dir(catalogue[aid], root))
 
 
-def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]) -> None:
-    """Raises Refused unless `aid` may join the enabled set `on`."""
+def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]) -> list[str]:
+    """Raises Refused unless `aid` may join the enabled set `on`; returns the required apps not in `apps`.
+
+    A required app is not a refusal: switching the addon on installs it (D.159)."""
     if aid not in catalogue:
         raise Refused(f"unknown addon '{aid}'")
     new = _manifest(catalogue, root, aid)
@@ -505,9 +508,6 @@ def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]
     missing = [r for r in new["requires"]["addons"] if r not in on]
     if missing:
         raise Refused(f"{aid} requires addon(s) not enabled: {', '.join(missing)}")
-    missing = [a for a in new["requires"]["apps"] if a not in apps]
-    if missing:
-        raise Refused(f"{aid} requires app(s) not ticked in the marketplace: {', '.join(missing)}")
     for other in (o for o in on if o != aid):
         theirs = _manifest(catalogue, root, other)
         if theirs is None:
@@ -520,11 +520,23 @@ def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]
         both = set(new["provides"]) & set(theirs["provides"])
         if both:
             raise Refused(f"{aid}: capability '{sorted(both)[0]}' is already provided by {other}")
+    return [a for a in new["requires"]["apps"] if a not in apps]
+
+
+def _tick(apps: list[str]) -> None:
+    """Tick `apps` through companions' own `choose`, the one writer of the file; an id its table lacks is a refusal."""
+    if not apps:
+        return
+    comp = _companions()
+    try:
+        comp.choose(" ".join([*comp.chosen(), *apps]))
+    except ValueError as exc:
+        raise Refused(str(exc)) from exc
 
 
 def enable(aid: str, catalogue: dict, root: Path, state: Path, apps: list[str]) -> list[str]:
     on = enabled(catalogue, state)
-    _checked(aid, on, catalogue, root, apps)
+    _tick(_checked(aid, on, catalogue, root, apps))
     _store([*on, aid], state)
     mark_addressed([aid], state)
     return enabled(catalogue, state)
@@ -544,7 +556,7 @@ def switch(old: str, new: str, catalogue: dict, root: Path, state: Path, apps: l
         raise Refused(f"{old} is not enabled")
     _blocked(old, on, catalogue, root)
     rest = [i for i in on if i != old]
-    _checked(new, rest, catalogue, root, apps)
+    _tick(_checked(new, rest, catalogue, root, apps))
     _store([*rest, new], state)
     mark_addressed([old, new], state)
     return enabled(catalogue, state)
@@ -573,14 +585,37 @@ def _adds(m: dict) -> dict:
             "units": [Path(u).name for u in m["units"]], "tools": list(m["engine"]["tools"])}
 
 
+SIZE = re.compile(r"\s*(\d+(?:\.\d+)?)\s*(GB|MB)\s*", re.IGNORECASE)
+
+
+def download(sizes: list[str]) -> str | None:
+    """The `version` strings that are sizes ("1.7 GB", "300 MB") summed as one; a pin like "0.14.1" counts for nothing."""
+    mb = sum(float(m[1]) * (1000 if m[2].upper() == "GB" else 1) for v in sizes if (m := SIZE.fullmatch(v)))
+    if not mb:
+        return None
+    return f"{round(mb / 1000, 1):g} GB" if mb >= 1000 else f"{round(mb):g} MB"
+
+
+def _missing_apps(m: dict | None, apps: dict[str, dict]) -> list[dict]:
+    return [apps[a] for a in (m["requires"]["apps"] if m else []) if a in apps and not apps[a]["installed"]]
+
+
 def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
     on, done = enabled(catalogue, state), addressed(state)
+    loaded = {}
+    for aid in catalogue:
+        try:
+            loaded[aid] = _manifest(catalogue, root, aid), None
+        except ManifestError as exc:
+            loaded[aid] = None, str(exc)
+    # Install state only for an app some manifest requires.
+    needed = {a for m, _ in loaded.values() if m for a in m["requires"]["apps"]}
+    comp = _companions()
+    apps = {r["id"]: {"id": r["id"], "version": r["version"], "installed": comp.installed(r)}
+            for r in comp.table() if r["id"] in needed}
     out = []
     for aid, row in sorted(catalogue.items()):
-        try:
-            m, err = _manifest(catalogue, root, aid), None
-        except ManifestError as exc:
-            m, err = None, str(exc)
+        m, err = loaded[aid]
         out.append({"id": aid, "image": f"/addons/{aid}/{Path(m['image']).name}" if m and m["image"] else None,
                     "art": f"/addon-art/{row['art']}" if row.get("art") else None,
                     "name": m["name"] if m else row["name"],
@@ -588,7 +623,10 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
                     "tier": m["tier"] if m else None, "error": err,
                     "docs": bool(m and m["docs"]),
-                    "adds": _adds(m) if m else None, "requires": m["requires"] if m else None})
+                    "adds": _adds(m) if m else None, "requires": m["requires"] if m else None,
+                    # The required apps still to install (the page queues them) and what that downloads.
+                    "missing_apps": [a["id"] for a in _missing_apps(m, apps)],
+                    "download": download([a["version"] for a in _missing_apps(m, apps)])})
     return out
 
 

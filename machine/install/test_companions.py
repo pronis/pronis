@@ -235,3 +235,20 @@ def test_git_base_comes_from_hai_git_base_else_the_forgejo_remote(monkeypatch):
     monkeypatch.setattr(companions.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
         a, 0, stdout="https://github.com/x/hai-os.git\n"))
     assert companions.git_base() == "https://github.com/x"
+
+
+AI_ROWS = {"claude", "omp", "openjarvis", "openjarvis-upstream", "anneal", "gliner-pii-large", "gliner-pii-base", "gliner-pii"}
+
+
+def test_the_ai_apps_are_a_section_and_voice_belongs_to_its_addon():
+    assert {r["id"] for r in companions.TABLE if r.get("section") == "ai"} == AI_ROWS
+    assert {r["id"]: r["addon"] for r in companions.TABLE if r.get("addon")} == {"voice": "voice"}
+
+
+def test_read_carries_section_and_addon_and_keeps_the_voice_row():
+    rows = {c["id"]: c for c in companions.read()}
+    assert rows["claude"]["section"] == "ai" and rows["claude"]["addon"] is None
+    assert rows["syncthing"]["section"] is None
+    # Kept: git_sync heals a ticked app from `read`, so a ticked voice must still be listed.
+    assert rows["voice"]["addon"] == "voice" and rows["voice"]["section"] is None
+    assert rows["voice"]["version"] == "1.7 GB"
