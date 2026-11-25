@@ -2,7 +2,7 @@
 
 This is a design document, not a runbook and not a record of a decision already taken. The security assessment produced a finding (T11) that looks like a configuration problem and is not one. The fix everybody reaches for first, switching the trust tiers on, does not work until something underneath it is built. The document ends with one question that only the owner of the machine can answer, written in the shape `DECISIONS.md` uses so it can be pasted straight in.
 
-The finding identifiers used below (T11, and leaf 2.2 of the T02 attack tree) come from the security assessment, which lives outside this repository. The evidence for each is in `machine/THREAT_MODEL.md`, which is in this repository.
+The finding identifiers used below (T11, and leaf 2.2 of the T02 attack tree) come from the security assessment, which lives outside this repository.
 
 ## The problem, stated cold
 
@@ -16,21 +16,11 @@ It is switched off. That is finding T11.
 
 Switching it on is a one-line configuration change, and doing that today would be a mistake. The reason is the gap this document is about, a level below the finding.
 
-**The system has no way to establish that the human at the other end is the owner.** There is no login. Since 2026-09-08 there is one secret _per caller_ — `~/.config/hai/tokens/<principal>`, minted by the installer, mode `0600` — so a service knows which of its neighbours is calling, and hai-context refuses the cloud escalation lane to anything but `gateway`. That names machines, not people: whatever can read those files is still the system. The cockpit page in a browser, the voice loop, the background operator running unattended at three in the morning, and any program at all running as the same Unix user are, to every service in the composition, one indistinguishable caller.
+**The system has no way to establish that the human at the other end is the owner.** There is no login. There is one secret _per caller_, minted by the installer, so a service knows which of its neighbours is calling, and hai-context refuses the cloud escalation lane to anything but `gateway`. That names machines, not people: whatever can read those files is still the system. The cockpit page in a browser, the voice loop, the background operator running unattended at three in the morning, and any program at all running as the same Unix user are, to every service in the composition, one indistinguishable caller.
 
 The consequence is the whole problem. The approval gate is the only trust boundary this box currently enforces (a privileged tool call parks and waits for a human to say yes), and _"the owner approved this"_ today means _"something holding the token file said yes."_ The last line of defence is authenticated by a secret that every component of the system already has.
 
 This is exactly what leaf 2.2 of the attack tree is marked MUST NOT SHIP for: **arriving on a local socket must never, by itself, mean trusted.**
-
-### The mechanical detail, for a reader who wants to check it
-
-`resolve_trust` (`EvolveJarvis/src/openjarvis/security/trust.py:61-74`) is a lookup table, not an authenticator. It takes a channel name and a sender string, normalises them, and checks whether either the bare sender (`alex`) or the channel-qualified form (`matrix-nio:@alex:server`) appears in the configured `owner` or `trusted` lists. Anything unlisted is `unknown`. It authenticates nothing. Its correctness rests entirely on whether the _channel_ that supplied the sender string authenticated it.
-
-For a real Matrix channel it did: the homeserver asserts the sender. For the `senses` channel it did not. The ingest door at `:18702` reads `sender` straight off the request body (`hai-senses/src/hai_senses/event.py:41-44`), and the bridge that drains the queue onto the engine's channel bus sets `ChannelMessage.sender = event.sender or event.source` (`hai-senses/src/hai_senses/channel.py:210`). The senses channel itself is scrupulous and never resolves a tier — its module docstring says so — but the generic bridge that stamps trust on every channel message does (`server/channel_bridge.py:151-166`, `system/core.py:229-245`).
-
-So if `[channel.identity]` were enabled today with an unqualified entry such as `alex` in the `owner` list, anything able to POST to the senses door with the shared token could declare itself the owner and be believed. That configuration would be worse than leaving the feature off, because it would create a tier that reads as authenticated and is not.
-
-Three further facts shape what can be built. Every HAI OS port is TCP on loopback, not a Unix domain socket, so the kernel's peer-credential mechanisms are not available without changing transport. Authentication in each sidecar is a single constant-time comparison returning a boolean (`hai-context/src/hai_context/auth.py:27-31`, and the same shape in hai-surface and hai-senses), so it currently cannot return _who_ even if it knew. And nothing anywhere in the composition — not the voice loop, not the senses adapters — identifies a person.
 
 ## What comparable systems do
 
@@ -274,3 +264,19 @@ An agent must not resolve this by guessing. It is written in `DECISIONS.md`'s en
 [^presence]: Microsoft, _Presence sensing_ (Category I presence sensor; lock on leave; wake on approach). <https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/sensors-presence-sensing>
 
 [^80207]: NIST SP 800-207, _Zero Trust Architecture_. <https://csrc.nist.gov/pubs/sp/800/207/final>
+
+## Technical details
+
+**Introduction.** The evidence for each finding identifier is in `machine/THREAT_MODEL.md`, which is in this repository.
+
+**The problem, stated cold.** Per-caller secrets exist since 2026-09-08: `~/.config/hai/tokens/<principal>`, minted by the installer, mode `0600`.
+
+### The mechanical detail, for a reader who wants to check it
+
+`resolve_trust` (`EvolveJarvis/src/openjarvis/security/trust.py:61-74`) is a lookup table, not an authenticator. It takes a channel name and a sender string, normalises them, and checks whether either the bare sender (`alex`) or the channel-qualified form (`matrix-nio:@alex:server`) appears in the configured `owner` or `trusted` lists. Anything unlisted is `unknown`. It authenticates nothing. Its correctness rests entirely on whether the _channel_ that supplied the sender string authenticated it.
+
+For a real Matrix channel it did: the homeserver asserts the sender. For the `senses` channel it did not. The ingest door at `:18702` reads `sender` straight off the request body (`hai-senses/src/hai_senses/event.py:41-44`), and the bridge that drains the queue onto the engine's channel bus sets `ChannelMessage.sender = event.sender or event.source` (`hai-senses/src/hai_senses/channel.py:210`). The senses channel itself is scrupulous and never resolves a tier — its module docstring says so — but the generic bridge that stamps trust on every channel message does (`server/channel_bridge.py:151-166`, `system/core.py:229-245`).
+
+So if `[channel.identity]` were enabled today with an unqualified entry such as `alex` in the `owner` list, anything able to POST to the senses door with the shared token could declare itself the owner and be believed. That configuration would be worse than leaving the feature off, because it would create a tier that reads as authenticated and is not.
+
+Three further facts shape what can be built. Every HAI OS port is TCP on loopback, not a Unix domain socket, so the kernel's peer-credential mechanisms are not available without changing transport. Authentication in each sidecar is a single constant-time comparison returning a boolean (`hai-context/src/hai_context/auth.py:27-31`, and the same shape in hai-surface and hai-senses), so it currently cannot return _who_ even if it knew. And nothing anywhere in the composition — not the voice loop, not the senses adapters — identifies a person.

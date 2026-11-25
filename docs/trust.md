@@ -2,8 +2,6 @@
 
 HAI OS runs agents that can execute commands, and it can pay for a cloud model when the local one is not enough. How far it may go without asking you is set in one place, the trust dial. This page explains what the dial controls, what reaches you as a question, and what the machine may spend.
 
-The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/hai_surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
-
 ## The idea in one paragraph
 
 Separate sliders for spending, daily usage, which commands run unasked and how often the machine may interrupt you would make you reason about four numbers to answer one question: how much do I trust this to act without me? The dial is that question. Each of its four positions sets all of those limits at once, and nothing else in the system invents a limit of its own. You can adjust the money per position and make exceptions for single tools, but the dial is where you start.
@@ -59,7 +57,7 @@ Each situation an agent can be in has a **bar**: the highest class it may run wi
 
 **Installing software always asks**, whatever the bar and whatever you allowed before, except inside a sandboxed coding run.
 
-**Writing a mail draft always asks.** Each draft the engine writes into a mailbox's Drafts folder (`imap_draft`) puts an approval card in the cockpit showing the recipients, subject and body, and nothing is written until you approve it. Neither the dial nor an earlier "always allow" answers that card. Only the cockpit can approve it (the engine's `always_ask_approvers`), and no answer within the wait counts as no.
+**Writing a mail draft always asks.** Each draft the engine writes into a mailbox's Drafts folder puts an approval card in the cockpit showing the recipients, subject and body, and nothing is written until you approve it. Neither the dial nor an earlier "always allow" answers that card. Only the cockpit can approve it, and no answer within the wait counts as no.
 
 **Clicking or typing on a web page always asks.** The Talk agent may open and read web pages freely, but each `browser_click` and `browser_type` puts an approval card in the cockpit showing the element and the text, because a click can submit a form and typed text can sign in or buy something. Neither the dial nor an earlier "always allow" answers that card. Only the cockpit can approve it, and no answer within the wait counts as no.
 
@@ -99,9 +97,9 @@ Only the cloud costs money, and a cloud call happens only when a lane explicitly
 
 The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `hai-context`; no agent ever sees it.
 
-The Trust panel shows three spends on three lines: hai-context's fenced ledger, the coder lane's own runs (`~/.local/state/hai/coder/runs.jsonl`), and the owner's interactive Claude Code priced from its transcripts (`hai-surface/src/hai_surface/agent_spend.py`).
+The Trust panel shows three spends on three lines: hai-context's fenced ledger, the coder lane's own runs, and the owner's interactive Claude Code priced from its transcripts.
 
-Under the token count, a dim line splits the day's tokens by where they ran, read from the system snapshot: for example "local 900 tokens in 12 calls · cloud 1,200 tokens in 3 calls today", followed by "both machines N tokens" when both of your machines report. The line is left out until `background/observe.py` has written a snapshot.
+Under the token count, a dim line splits the day's tokens by where they ran, read from the system snapshot: for example "local 900 tokens in 12 calls · cloud 1,200 tokens in 3 calls today", followed by "both machines N tokens" when both of your machines report. The line is left out until a snapshot has been written.
 
 ## Lending your model, and calls to a friend's box
 
@@ -116,7 +114,6 @@ When you pick a model a friend lends you, the request goes to their box through 
 | Dial position | Trust panel, saved to `background/dream.local.toml` | assistant |
 | Money caps per position | Trust panel, same file | the table above |
 | Autonomous bar and per-tool rules | Agent gate panel, held by the engine | the dial's bar, no rules |
-| Positions' presets themselves | `TRUST_TABLE` in `background/trust.py` | the table above |
 | Which model each cloud purpose uses | `HAI_CLOUD_MODEL_<PURPOSE>` on `hai-context` | `hai-context/README.md` |
 
 ## Not covered yet
@@ -124,3 +121,17 @@ When you pick a model a friend lends you, the request goes to their box through 
 - The **headless** context has a bar on every position, but no lane runs in it.
 - Two machines turning the dial at once leave a sync-conflict copy to resolve by hand.
 - Changes the Background panel makes to a job land in the untracked `background/jobs.local.toml`, which belongs to this machine and is not synced; the tracked `background/jobs.toml` holds only the shipped defaults.
+
+## Technical details
+
+**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/hai_surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
+
+**Settings.** The positions' presets themselves are `TRUST_TABLE` in `background/trust.py`, and their default is the table above.
+
+**What an agent may run without asking.** The mail draft tool is `imap_draft`, and the engine's `always_ask_approvers` setting names who can approve its card.
+
+**What costs money.**
+
+- The coder lane's own runs are in `~/.local/state/hai/coder/runs.jsonl`.
+- Interactive Claude Code is priced from its transcripts by `hai-surface/src/hai_surface/agent_spend.py`.
+- The split of the day's tokens is left out until `background/observe.py` has written a snapshot.
