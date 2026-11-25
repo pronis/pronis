@@ -1529,6 +1529,26 @@ def test_an_addon_enabled_or_cloned_after_a_unit_started_restarts_that_unit(comp
     assert reports == ["hai-surface: restarted — addons changed since it started"]
 
 
+def test_a_settings_file_edited_after_a_unit_started_restarts_it(composition, no_real_units, monkeypatch, tmp_path):
+    """systemd reads EnvironmentFile= only at start: a line added to surface.env afterwards is not
+    in effect, so the restart button must light for it as for a code change."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    env = tmp_path / "home/.config/hai/surface.env"
+    env.parent.mkdir(parents=True)
+    env.write_text("HAI_TERMINAL_SHELL=1\n")
+    unit = composition / "machine/boot/units/hai-surface.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("[Service]\nEnvironmentFile=-%h/.config/hai/absent.env\nEnvironmentFile=-%h/.config/hai/surface.env\n")
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-surface" else None)
+    os.utime(env, (STARTED - 60, STARTED - 60))
+    assert git_sync.restart_stale(composition) == []
+    os.utime(env, (STARTED + 60, STARTED + 60))
+    assert git_sync.restart_stale(composition, dry_run=True) == [
+        "hai-surface: would restart — surface.env changed since it started"]
+    assert git_sync.restart_stale(composition) == ["hai-surface: restarted — surface.env changed since it started"]
+    assert restarted(no_real_units) == ["hai-surface.service"]
+
+
 def test_an_addon_checkout_on_its_pin_is_routine_and_any_other_detached_head_a_notice(pair):
     _, clone = pair
     run(clone, "checkout", "--quiet", "--detach")
