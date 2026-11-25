@@ -2,8 +2,6 @@
 
 HAI OS can take a coding goal, split it into tasks and have agents carry them out with nobody at the keyboard. A strong model plans the work and a cheaper model does it, preferably one the owner can run on his own hardware. Every run leaves a record behind, so the next plan can see what worked. This page describes that lane end to end. Every step below is built; what is not built is listed under "Not covered yet".
 
-Most of it lives in `background/coder.py` (the runner), `background/tiers.toml` (the models it may use) and `hai-research` (research and skill drafting). The decisions behind it are D.24, D.39, D.46, D.51 and D.53 in `DECISIONS.md`.
-
 ## The idea in one paragraph
 
 A small model does good work when it is handed exactly what it needs and nothing else: one task, the files it touches, and the one skill that says how this kind of work is done well. Deciding what the task is, which skill applies and whether the work came out right takes a stronger model. The lane therefore splits the two jobs. A planner decides, an executor (ideally a local model) does the work in a fresh context, and a judge grades the result. The outcome is written down, so a skill earns trust by being seen to work instead of by anyone's opinion of it.
@@ -40,10 +38,10 @@ EvolveJarvis/.venv/bin/python background/coder.py \
 
 Two options override the catalogue for one run.
 
-- `--planner=<tier>` plans the goal on that tier instead of `[roles] planner`. Any tier can plan, because the planner runs read-only: a `claude` tier gets only its reading tools, a `ctx` tier writes nothing back, and an omp tier gets `read,glob,grep` over a repository mounted read-only (D.91).
+- `--planner=<tier>` plans the goal on that tier instead of `[roles] planner`. Any tier can plan, because the planner runs read-only: a `claude` tier gets only its reading tools, a `ctx` tier writes nothing back, and an omp tier gets `read,glob,grep` over a repository mounted read-only.
 - `--coder=<tier>` runs every task on that one tier. The planner is offered no other, and a failing task retries there and never climbs the ladder.
 
-`--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set on each (every tier, since D.91). The cockpit's coder form (the terminal's **coder** launcher) offers exactly that list in its two menus; left on "auto", a run is the default one described below.
+`--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set on each (every tier). The cockpit's coder form (the terminal's **coder** launcher) offers exactly that list in its two menus; left on "auto", a run is the default one described below.
 
 The run never touches the checkout it is pointed at. It cuts a git worktree from that repository's `HEAD` into `~/.local/state/hai/coder/runs/<run>/repo`, on a new branch named `hai-coder/<run>`, and every task commits there. When the run ends, the worktree is removed. The branch stays if it changed any file, and is deleted if it did not.
 
@@ -63,9 +61,7 @@ systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share
 
 A run takes tens of minutes (the ledger fixture took 25–30), so a Claude Code session launches it in the background and reads `result.json` when it lands. That is today's main way to start a run.
 
-While it lives, the run keeps a `running` row in `~/.local/state/hai/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps. That file is separate from `runs.jsonl`, which holds one spend row per agent step.
-
-The **coder** button in the cockpit terminal's launcher row (`hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`) starts the same command from a goal, a repository and a check typed into the form it opens. It runs as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it) and reads its result back from `~/.local/state/hai/coder/runs/<run>/result.json`. [The terminal's page](terminal.md) describes that form. The gateway refuses a run before any process exists when:
+The **coder** button in the cockpit terminal's launcher row starts the same command from a goal, a repository and a check typed into the form it opens. [The terminal's page](terminal.md) describes that form. The gateway refuses a run before any process exists when:
 
 - the caller is not the cockpit itself. A coding agent holds the `surface` token and can reach the gateway's socket, and a run spends money and writes to a repository, so no agent may start one. Approving a skill is refused the same way.
 - the repository is not the top of a git checkout under `~/Documents/GitHub`.
@@ -81,19 +77,17 @@ Other texts: "The gateway is not connected." when the page has no connection, an
 
 ## 1. Plan — built
 
-`coder.orchestrate` sends the goal to the planner role (`[roles] planner` in `tiers.toml`, Claude opus today). The planner reads the repository and replies with a JSON plan of one to eight tasks, each with a title, a tier and a self-contained instruction. It is the one step allowed on the web: it runs with Read, Grep and Glob plus WebSearch and WebFetch, so it can check a library or an API before it writes the tasks. Naming the kinds of work and judging a diff get the three read tools only, and no step can edit or run a command.
+The runner sends the goal to the planner role (`[roles] planner` in `tiers.toml`, Claude opus today). The planner reads the repository and replies with a JSON plan of one to eight tasks, each with a title, a tier and a self-contained instruction. It is the one step allowed on the web: it runs with Read, Grep and Glob plus WebSearch and WebFetch, so it can check a library or an API before it writes the tasks. Naming the kinds of work and judging a diff get the three read tools only, and no step can edit or run a command.
 
-A planner on an `omp` tier (a local or open model) is split in two when it does not plan. The Tiiny's Qwen read 32 to 40 files, set out to make the edit itself with tools it did not have, and reached the 15-minute limit without a plan, though it had found the fix (2026-11-12). Such a planner is stopped past `planner_step_budget` tool calls.
+A planner on an `omp` tier (a local or open model) is split in two when it does not plan. Such a planner is stopped past `planner_step_budget` tool calls.
 
-When its run ends without a plan the lane parses, whether it was stopped, ran out of time or replied with prose, what it read is taken from its session file: each tool call with its arguments and result, and what it said, newest kept within about 10k tokens (`planner_notes`). One completion on the same model through hai-context, with no tools, is then asked for the plan from that reading. It is told that each instruction carries the test to write first, the code to change quoted as read, and why (the Tiiny's plans quoted no code in 8 of 16 and gave a why in 1, run N, 2026-11-19). The planning record marks that step `plan-from-notes`.
+When its run ends without a plan the lane parses, whether it was stopped, ran out of time or replied with prose, what it read is taken from its session file: each tool call with its arguments and result, and what it said, newest kept within about 10k tokens. One completion on the same model through hai-context, with no tools, is then asked for the plan from that reading. It is told that each instruction carries the test to write first, the code to change quoted as read, and why.
 
-A run that read nothing, because every call failed or the model was never reached, ends the lane at once with its error. A plan an omp planner wrote without a single successful read is sent back once and then refused ("written without reading a file of the repository"): on 2026-11-15 Qwen3-Coder-Next wrote 3 of its 8 night plans on its first call, naming files that do not exist. A planner on `claude` is unchanged.
+A run that read nothing, because every call failed or the model was never reached, ends the lane at once with its error. A plan an omp planner wrote without a single successful read is sent back once and then refused ("written without reading a file of the repository"). A planner on `claude` is unchanged.
 
-Every planner's prompt says what stops it (`planner_context`). An omp planner is told it runs read-only with no network, its tool-call budget and its minutes, and that its reading becomes the plan when either runs out. A `claude` planner is told its minutes and that a run stopped by them writes no plan. Until 2026-11-14 it was told none of this, and the Tiiny's Qwen read for the full 15 minutes on every cell.
+Every planner's prompt says what stops it. An omp planner is told it runs read-only with no network, its tool-call budget and its minutes, and that its reading becomes the plan when either runs out. A `claude` planner is told its minutes and that a run stopped by them writes no plan.
 
-A bench lane variant can also replay plans written earlier instead of asking a planner (`plans` in `machine/bench/README.md`).
-
-Before it plans, the runner searches the memoryfield through `hai-memory search` (hai-context's CLI; the runner calls it as a subprocess, so `background/` stays on the standard library). The first search uses the goal as written and supplies notes: up to five pages that are not skills. Skills are searched differently, because a long goal embeds as the average of everything it mentions and finds no skill that fits (see "Measured"). The judge's tier (Claude haiku today) first names one to four kinds of work the goal involves, described as work rather than as the project ("exact decimal arithmetic for money"). Each kind is then searched as "skill for: <kind>", and the results are merged in turn, so one kind cannot fill the list alone. That call is made only once the memory has answered, so no model call is spent on a search that cannot run.
+Before it plans, the runner searches the memoryfield through `hai-memory search`. The first search uses the goal as written and supplies notes: up to five pages that are not skills. Skills are searched differently, because a long goal embeds as the average of everything it mentions and finds no skill that fits (see "Measured"). The judge's tier (Claude haiku today) first names one to four kinds of work the goal involves, described as work rather than as the project ("exact decimal arithmetic for money"). Each kind is then searched as "skill for: <kind>", and the results are merged in turn, so one kind cannot fill the list alone. That call is made only once the memory has answered, so no model call is spent on a search that cannot run.
 
 The planner is handed the skills found this way and every skill still staged for trial, each with where it came from, its description and its track-record line (below). The planner, not a score, decides whether a skill fits: no search score separates a fitting skill from a near miss (`help` scored 0.71 for "command-line interface with argument parsing" and does not fit; `frontend-design` scored 0.64 for "CSS layout that holds at phone width" and does). If the search cannot run (the embedder is down, the binary is missing), the planner is told so and plans without skills from memory.
 
@@ -113,7 +107,7 @@ Each planned task carries these further fields:
 
 ### Choosing the tier
 
-A model's opinion of which model it needs is the least reliable number in the lane, so after the plan is parsed, plain code (`choose_tier` in `background/tier_selection.py`) checks every task's tier before anything runs. It applies three rules in order, using the `[selection]` table below:
+A model's opinion of which model it needs is the least reliable number in the lane, so after the plan is parsed, plain code checks every task's tier before anything runs. It applies three rules in order, using the `[selection]` table below:
 
 1. A tier weaker than the floor for the task's kind is raised to the floor. By default only `interface` has one, sonnet.
 2. A tier whose record for the task's class has at least `min_runs` runs and a pass rate under `min_pass` is skipped upward to the next tier in `order`, and again if that one fails too. A tier that is blocked, or a harness-free (`ctx`) tier for a task whose instruction names no file, is skipped the same way.
@@ -134,52 +128,50 @@ The branch is taken on observables only, never on a model's opinion of its own a
 
 Finding a published skill beats drafting one: somebody has already used it. The published skills the lane knows are the installed plugins' skills, which the memoryfield already holds a page for, so the planner sees them in the same list as the owner's own. A drafted skill is written by a model from web pages, which makes it both less proven and a path for prompt injection, so it is held to more evidence (below).
 
-A skill that is not yet in the owner's library is staged under `~/.agents/skills/staged/`, and it may run **only** inside the sandboxed unattended coder. That coder runs under bwrap with one writable repository and the HAI gate in front of every tool call (D.45). Nothing outside the lane sees a staged skill until the owner approves it.
+A skill that is not yet in the owner's library is staged under `~/.agents/skills/staged/`, and it may run **only** inside the sandboxed unattended coder. That coder runs under bwrap with one writable repository and the HAI gate in front of every tool call. Nothing outside the lane sees a staged skill until the owner approves it.
 
 The gate judges a sandboxed call against its own bar, `sandboxed`, in the engine's `[security.approval_policy]` (`~/.openjarvis/config.toml`). A HAI OS install sets it to `destructive`, which approves every class, `install` included, so a sandboxed run never stops to ask the owner. The call is still classified and logged. Set the bar lower to be asked again; the Observer trust dial sets it to `none`.
 
 ## 3. Define — built
 
-The task prompt (`TASK_PROMPT` in `coder.py`) carries the whole plan, the task, the reports of the tasks before it, and the check to run. When the task names a skill, it also carries that skill's `SKILL.md` body inline, frontmatter removed and cut at 12,000 characters, under a heading of its own. The skill travels as text in the instruction rather than through a harness's own skill loader. The same task therefore runs the same way on every runner (`ctx`, `omp`, `claude`), and the lane stays independent of any one agent.
+The task prompt carries the whole plan, the task, the reports of the tasks before it, and the check to run. When the task names a skill, it also carries that skill's `SKILL.md` body inline, frontmatter removed and cut at 12,000 characters, under a heading of its own. The skill travels as text in the instruction rather than through a harness's own skill loader. The same task therefore runs the same way on every runner (`ctx`, `omp`, `claude`), and the lane stays independent of any one agent.
 
 ## 4. Execute — built
 
 Every task runs in a new process on its tier. The three runners, from lightest to heaviest:
 
-- `ctx`: no harness. One completion with the named files inlined and whole files back. It is the rung for a small model, whose window a harness would fill before the task was read (D.46). A file is shown up to 24,000 characters and all of them up to 48,000, sized for a 32,768-token model. On a model that holds more, the runner asks hai-context for its window (`GET /v1/window`) and shows that many times more, so on the Tiiny's 131,072-token Qwen3.6 a file up to 96,000 characters goes in whole. A file over the limit is named, never shown in part.
-- `omp`: the omp coding agent, routed through hai-context and gated by `machine/policy/omp_hook.js`, inside bwrap. It is handed seven of omp's tools by name (read, bash, edit, eval, glob, grep, write). Subagents (`task`, `wait`), the to-do list and web search are left out: the planner has already split the work, and the sandbox has no network of its own. A bridge (`machine/bench/bridge.py`) carries exactly two loopback ports into it: hai-context's, read from the profile's `baseUrl`, and the gate's, from `HAI_POLICY_URL`. Before 2026-10-22 it shared the host's network, internet and loopback services included (`docs/plans/2026-10-22-local-model-hardening.md`, F1). That brings the context omp starts with from about 6,400 tokens to about 4,500 (measured on omp 18.3.4 against a fake server that recorded the request).
+- `ctx`: no harness. One completion with the named files inlined and whole files back. It is the rung for a small model, whose window a harness would fill before the task was read. A file is shown up to 24,000 characters and all of them up to 48,000, sized for a 32,768-token model. On a model that holds more, the runner asks hai-context for its window and shows that many times more, so on the Tiiny's 131,072-token Qwen3.6 a file up to 96,000 characters goes in whole. A file over the limit is named, never shown in part.
+- `omp`: the omp coding agent, routed through hai-context and gated, inside bwrap. It is handed seven of omp's tools by name (read, bash, edit, eval, glob, grep, write). Subagents (`task`, `wait`), the to-do list and web search are left out: the planner has already split the work, and the sandbox has no network of its own. A bridge carries exactly two loopback ports into it: hai-context's and the gate's. That brings the context omp starts with from about 6,400 tokens to about 4,500.
 - `claude`: Claude Code headless on the owner's subscription, with his plugins, hooks and memory switched off.
 
 **The executor under test is Qwen3.8-27B** (released 2026-08-14; 262k-token context). It needs about 17–18 GB at 4-bit quantization, more than this laptop has, so it runs in two places:
 
-- OpenRouter, as tier `openrouter-selfhost`. Same weights, metered by hai-context (D.43).
-- The owner's Tiiny Pocket Lab (80 GB unified memory), once the model is installed on it (`machine/TIINY.md`). The tier could then name the model's `box/<box>/<model>` id: a change of model name, not of design.
+- OpenRouter, as tier `openrouter-selfhost`. Same weights, metered by hai-context.
+- The owner's Tiiny Pocket Lab (80 GB unified memory), once the model is installed on it. The tier could then name the model's `box/<box>/<model>` id: a change of model name, not of design.
 
 Qwen3.8 reasons at its highest effort by default and keeps its reasoning across turns, which can cost ten times the tokens of Qwen3.6 on the same task. An `omp` tier therefore carries a `thinking` field, which the runner passes to omp as `--thinking=<level>`; `openrouter-selfhost` sets `medium` (see "Measured"). Left unset, omp sends its own default, `high`, which Qwen3.8's chat template refuses on llama-server. A tier on a local model (`hai/any-local`, `hai/hai-local`, `hai/any-shared`, `hai/box/…`) left unset gets `off` instead: `any-local`'s catalogue entry sends omp's level to the model box in `chat_template_kwargs.enable_thinking`, the one field llama.cpp reads, and on the Tiiny thinking was slower and no better (see "Measured"). The same entry is what makes the thinking selector work in the omp-hai Talk tab, which starts with `--thinking=off`; `tiiny-think` names `high`.
 
-An `omp` tier can also carry an `edit` field, omp's edit tool (`replace`, `patch`, `apply_patch`, `hashline` or `sloppy`), which the runner writes into the run's omp settings. omp picks the tool by model name, and a name it does not recognise, such as `any-local`, gets its `hashline` patch syntax. Qwen3.6 on the Tiiny wrote that syntax wrong four times in a row until the run monitor stopped it (2026-11-13), so `any-local` sets `replace`: the plain old text and new text form, which omp itself picks for Qwen3.8.
+An `omp` tier can also carry an `edit` field, omp's edit tool (`replace`, `patch`, `apply_patch`, `hashline` or `sloppy`), which the runner writes into the run's omp settings. omp picks the tool by model name, and a name it does not recognise, such as `any-local`, gets its `hashline` patch syntax, so `any-local` sets `replace`: the plain old text and new text form, which omp itself picks for Qwen3.8.
 
-Any tier can carry `max_time_s`, its own time limit in seconds for one editing run, in place of the lane's (900 by default). A planner or judge only reads and keeps the lane's limit. A model on a box answers slower than a cloud one, and a scheduled run waits behind the owner's own calls. On 2026-11-13 the Tiiny's Qwen finished a whole task, with its tests passing, just as 900 seconds ran out, and the lane undid it. So `any-local` sets 1800.
+Any tier can carry `max_time_s`, its own time limit in seconds for one editing run, in place of the lane's (900 by default). A planner or judge only reads and keeps the lane's limit. A model on a box answers slower than a cloud one, and a scheduled run waits behind the owner's own calls. So `any-local` sets 1800.
 
 An `omp` tier can also carry `window`, its model's context window in tokens. omp compacts a conversation by the window its catalogue declares, and `any-local` declares 32768: the laptop's own model answers that name when no box does, and it holds no more. A tier with a `window` names a model the shipped catalogue lacks, and the run's catalogue lists it at that window. The `tiiny` tier uses this. It names `box/tiiny/Qwen/Qwen3.6-35B-A3B`, which hai-context sends to the Tiiny alone (an unplugged box fails the run rather than overflowing the laptop's model), at the 131072 tokens the Tiiny reports for it. It is bench-only until a bench shows it does better than `any-local`. A box with another model box, or another model on it, changes the tier's `model` and `window` in `background/tiers.toml`.
 
-A lane run started as a scheduled job (`HAI_RUNNER_JOB` set, as `runner.py` and the bench do) sends every omp request with `x-hai-priority: background`, as its `ctx` calls already did, so hai-context holds it while the owner or a guest is using the model. The wait counts in a bench cell's wall-clock time.
+A lane run started as a scheduled job sends every omp request at background priority, as its `ctx` calls already did, so hai-context holds it while the owner or a guest is using the model. The wait counts in a bench cell's wall-clock time.
 
 Every agent the lane runs is told in its prompt where it runs and what it cannot do, so it never spends a run finding a limit by failing. A `ctx` agent is told it cannot run anything.
 
-Before the first agent starts, the lane installs a uv repository's locked dependencies into its `.venv` (`uv sync --locked --all-extras`, on the host, which has network), and tells the agents whether that worked. An `omp` agent is told it has no network and cannot install anything: on 2026-11-13 Qwen spent a whole attempt on `pip install` before this existed.
+Before the first agent starts, the lane installs a uv repository's locked dependencies into its `.venv` (`uv sync --locked --all-extras`, on the host, which has network), and tells the agents whether that worked. An `omp` agent is told it has no network and cannot install anything.
 
-The omp sandbox mounts the `.venv`'s Python read-only and puts the `.venv` first on its `PATH`, so `python` and `pytest` are the repository's own. It also mounts the repository at its host path beside `/repo`, because uv's editable install and the venv's scripts name that path: until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. It mounts a test command too, `python3 /opt/hai-tests.py <test files>` (`background/run_tests.py`), which prints one line when the tests pass and only the failures, cut to 4,000 characters, when they do not.
+The omp sandbox mounts the `.venv`'s Python read-only and puts the `.venv` first on its `PATH`, so `python` and `pytest` are the repository's own. It also mounts the repository at its host path beside `/repo`, because uv's editable install and the venv's scripts name that path. It mounts a test command too, `python3 /opt/hai-tests.py <test files>` which prints one line when the tests pass and only the failures, cut to 4,000 characters, when they do not.
 
-Each editing agent is also told its budget (`agent_budget`):
+Each editing agent is also told its budget:
 
 - its minutes;
 - on a model box (the Tiiny, `any-local`), that the box rests after each request as long as the request took, so as little as half that time is spent answering it;
 - the run monitor's limits: the tool-call budget and the number of failed commands in a row (a failing test run counts) that stop it.
 
-In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.
-
-Every omp run, the lane's and the omp-hai Talk tab's alike, gets `hai-surface/omp-hai-APPEND_SYSTEM.md` appended to its system prompt (the lane writes it into each run's throwaway profile; `install.sh` links it into `~/.omp/profiles/hai/agent/`). It applies only when omp's Model line names a local model, and it states what was measured on the Tiiny:
+Every omp run, the lane's and the omp-hai Talk tab's alike, gets a short addendum appended to its system prompt. It applies only when omp's Model line names a local model, and it states what was measured on the Tiiny:
 
 - the right files are found reliably;
 - an interface the task does not name cannot be guessed, so the agent says what it assumed;
@@ -189,11 +181,11 @@ Every omp run, the lane's and the omp-hai Talk tab's alike, gets `hai-surface/om
 
 A repository's own `.omp/APPEND_SYSTEM.md` replaces it (omp reads the project's first).
 
-A tier with a `helper` (a `hai/` cloud model) also lets its omp agent ask that one model through omp's `task` tool, for a diagnosis it cannot reach alone. The run's profile makes the helper the model of omp's `scout` subagent and turns every other bundled subagent off (`task`, `sonic`, the reviewers, `seance`), so a subagent can only run on the helper, by code: Qwen was told to name the cloud model on its task call and never did (0 of 3 live calls on 2026-11-17). `scout` has read tools only, so the helper diagnoses and cannot edit: on omp's general `task` subagent, DeepSeek asked for a diagnosis fixed the file itself. A per-call model stays off, so no other model can be picked, and background jobs are off, so the call returns only with the subagent's answer: in the live runs the agent edited at once and its subagent was aborted. The agent is handed `task` beside its seven tools. The call goes through hai-context like every cloud call (caps, ledger, secrets pass); refused or unreachable, the agent carries on alone and says so. Whether the agent asks at all is still its own choice: told in the task to ask before editing, Qwen fixed an easy bug alone in 2 of 3 runs. Only the bench-only tier `tiiny-helped` has a helper until the bench shows it pays.
+A tier with a `helper` (a `hai/` cloud model) also lets its omp agent ask that one model through omp's `task` tool, for a diagnosis it cannot reach alone. The run's profile makes the helper the model of omp's `scout` subagent and turns every other bundled subagent off (`task`, `sonic`, the reviewers, `seance`), so a subagent can only run on the helper, by code: Qwen was told to name the cloud model on its task call and never did. `scout` has read tools only, so the helper diagnoses and cannot edit: on omp's general `task` subagent, DeepSeek asked for a diagnosis fixed the file itself. A per-call model stays off, so no other model can be picked, and background jobs are off, so the call returns only with the subagent's answer: in the live runs the agent edited at once and its subagent was aborted. The agent is handed `task` beside its seven tools. The call goes through hai-context like every cloud call (caps, ledger, secrets pass); refused or unreachable, the agent carries on alone and says so. Whether the agent asks at all is still its own choice: told in the task to ask before editing, Qwen fixed an easy bug alone in 2 of 3 runs. Only the bench-only tier `tiiny-helped` has a helper until the bench shows it pays.
 
 Who runs a task's tests is a setting, `[roles] tests` in `tiers.toml`, or `--tests` for one goal. `during` (the default) has the agent run the tests it touched before it stops. `after` tells it not to run them, so their output never enters its context, and leaves them to the lane's `--check` after it stops; a run with `after` and no check is refused before anything starts.
 
-A small model sometimes ends a turn by announcing what it will do next ("I will now run the tests") without calling a tool. omp already retries an empty reply; the sandbox profile also turns on its `unexpectedStopDetection`, which asks a classifier model (the profile's `smol` role, set to the run's own model) whether the turn stopped mid-promise and, if so, prompts it to continue, at most three times.
+A small model sometimes ends a turn by announcing what it will do next ("I will now run the tests") without calling a tool. omp already retries an empty reply; the sandbox profile also turns on omp's check for an unexpected stop, which asks a classifier model whether the turn stopped mid-promise and, if so, prompts it to continue, at most three times.
 
 ### The run monitor
 
@@ -203,9 +195,9 @@ While an `omp` or `claude` agent works, the lane counts what it does. It never j
 - `step_budget` (default 150): the tool call past this many in total. One good omp run has made 317, so the default is meant to catch a loop, not a long task.
 - `repeated_call` (default on): the same tool with the same arguments twice in a row.
 
-The lane reads each runner's own log as it is written: omp's session file (a tool call is a `tool_execution_start` row, its result a `toolResult` message with `isError`) and claude's `stream-json` output (a `tool_use` part, answered by a `tool_result` part, which carries `is_error` on a failure). When a count trips, the lane stops the process by its PID, first asking it to exit and killing it after five seconds. The step comes back not ok, with a `trigger` of `kind` and `detail`.
+The lane reads each runner's own log as it is written. When a count trips, the lane stops the process by its PID, first asking it to exit and killing it after five seconds. The step comes back not ok, with a `trigger` of `kind` and `detail`.
 
-A stopped attempt counts as a failed one. Its reason is the trigger, so the next attempt is told what went wrong, the task retries or climbs the ladder exactly as after a judge's fail, and its ledger row carries the `trigger` beside the reason. Executors are watched, and so is a planner on an `omp` tier, against its own `planner_step_budget` (default 30) in place of `step_budget`; the judge, and a planner on `claude`, are not. The `ctx` runner makes one completion and calls no tool, so it has nothing to count. A test that injects its own `runner` is not watched either, since it has no process.
+A stopped attempt counts as a failed one. Its reason is the trigger, so the next attempt is told what went wrong, the task retries or climbs the ladder exactly as after a judge's fail, and its ledger row carries the `trigger` beside the reason. Executors are watched, and so is a planner on an `omp` tier, against its own `planner_step_budget` (default 30) in place of `step_budget`; the judge, and a planner on `claude`, are not. The `ctx` runner makes one completion and calls no tool, so it has nothing to count.
 
 ### Fanning out
 
@@ -223,11 +215,11 @@ After each attempt the repository's check runs, then a judge (`[roles] judge`) r
 
 `[roles] ask` is not part of a run: it names the `claude` tier the chat's `code` tool uses for its `ask` runner, a single read-only `run_tier` call that answers a question inside the chat's reply, with no worktree, no judge and no tab (`docs/talk.md`). A tier with another runner is refused at load; left empty, every `ask` call is refused with that reason.
 
-When the run ends with a branch that changed files, the lane files it as a pending proposal of kind `code` (`machine/proposals.py`), so it waits in the owner's evening review to be approved (a fast-forward of the branch it was cut from) or rejected. The proposal's id is stored in `result.json` as `proposal`. If the proposal cannot be written, `result.json` carries `proposal_error` instead and the run is unaffected; the branch is kept either way.
+When the run ends with a branch that changed files, the lane files it as a pending proposal of kind `code` so it waits in the owner's evening review to be approved (a fast-forward of the branch it was cut from) or rejected. The proposal's id is stored in `result.json` as `proposal`. If the proposal cannot be written, `result.json` carries `proposal_error` instead and the run is unaffected; the branch is kept either way.
 
 ## 6. Record — built
 
-After every attempt the runner appends one JSON line to the usage ledger. No model is asked to do it: the write sits in `coder.py`'s task loop, next to the judge, so an attempt cannot finish without it.
+After every attempt the runner appends one JSON line to the usage ledger. No model is asked to do it: the write sits next to the judge, so an attempt cannot finish without it.
 
 ```json
 {
@@ -253,15 +245,15 @@ After every attempt the runner appends one JSON line to the usage ledger. No mod
 }
 ```
 
-`answered_by` names the model that actually answered, from hai-context's `x-hai-answered-by` header, because a route such as `any-local` is one model on the Tiiny and another on a laptop. It is filled for a `ctx` run; an `omp` run leaves it null, since omp's session records the model name it asked for, not the one that answered. Tier selection folds a row that has it under `(class, "<tier>@<model>")`, so the two models are separate records, and a tier's record is read from the model that has answered it most. A row without it stays under the bare tier name.
+`answered_by` names the model that actually answered, because a route such as `any-local` is one model on the Tiiny and another on a laptop. It is filled for a `ctx` run; an `omp` run leaves it null, since omp's session records the model name it asked for, not the one that answered. Tier selection folds a row that has it under `(class, "<tier>@<model>")`, so the two models are separate records, and a tier's record is read from the model that has answered it most. A row without it stays under the bare tier name.
 
-The lane sends `x-hai-kind: code` on every executor, judge and planner call that goes through hai-context: a `ctx` call sends the header itself, and an `omp` run sends it through the `hai` provider's `headers` in that run's throwaway `models.yml` (omp sends a literal header value as it is written; the shipped `hai-surface/omp-hai-models.yml` the owner's terminal uses is left without it). A `claude` run does not go through hai-context and sends nothing. hai-context serves the call only from a model cleared for code (D.150). When no model on the route is, it answers 422 `model_not_cleared`. The ladder then moves to the next tier without counting an attempt there and without writing a ledger row, so a laptop that has only its small Nemotron climbs past `ctx-any-local` with that tier's record untouched. A task that every tier refuses fails with no attempt, and its handover says it was not tried and why.
+The lane marks every executor, judge and planner call that goes through hai-context as code work. A `claude` run does not go through hai-context and sends no mark. hai-context serves the call only from a model cleared for code. When no model on the route is, it refuses the call. The ladder then moves to the next tier without counting an attempt there and without writing a ledger row, so a laptop that has only its small Nemotron climbs past `ctx-any-local` with that tier's record untouched. A task that every tier refuses fails with no attempt, and its handover says it was not tried and why.
 
-The ledger is one file per box, `.hai-shared/usage/<host>.jsonl` in this repo. That directory crosses the boxes through Syncthing and is ignored by git, like the memoryfield pages beside it (D.35). Syncthing cannot merge a file two boxes append to, so each box writes only its own file and a reader sums them. This is the low-weight record: it says an element was used and what happened, and on its own it decides nothing.
+The ledger is one file per box: each box writes only its own file and a reader sums them. This is the low-weight record: it says an element was used and what happened, and on its own it decides nothing.
 
 ## 7. Promote — built
 
-`background/track_record.py` folds every box's ledger into one state per skill and context. A context is the task class, the model and the runner: a skill proven on Qwen3.8 through omp for `cockpit-ui` work is not thereby proven on a different model, a different runner or a different kind of task, so each combination keeps its own record.
+The promotion step folds every box's ledger into one state per skill and context. A context is the task class, the model and the runner: a skill proven on Qwen3.8 through omp for `cockpit-ui` work is not thereby proven on a different model, a different runner or a different kind of task, so each combination keeps its own record.
 
 | state | rule |
 | --- | --- |
@@ -304,21 +296,19 @@ The fold runs at the end of every orchestrated run (and by hand with `python bac
 
 Each page is filed under `coding-lane/skill-trials/` and written for the owner to read cold: where the skill came from, what its standing means, a table per context, and the last failure.
 
-The fold writes page files directly into the pages directory, which the index rebuilds itself from, so `background/` stays on the standard library. A page's id carries a hash of its content, because the index notices a page only when its file appears or disappears. A changed record is therefore a new file, and the old one is deleted. Everything on a page comes from the ledger, including its date and host (the latest row's), so two boxes folding the same rows write identical files and Syncthing has nothing to reconcile.
-
 ## Approval — by hand, from the page
 
-The owner reads the lane's skills in the memoryfield's Obsidian vault (`~/Documents/memoryfield`, folder `this-box/coding-lane/skill-trials`), which `hai-memoryfield/vault.py` sets up and `install.sh` runs (D.58). The cockpit's Skills tab and its Approve button were removed. A skill in state _ready_ says on its own page how to approve it: move `~/.agents/skills/staged/<name>` to `~/.agents/skills/<name>`, and the next fold calls it trusted. The lane itself never approves anything: a skill reaches other agents only through the owner. Approving does not go through hai-research's `Library.approve`, which needs a `DECIDER.md` that `~/.agents/skills` does not have.
+The owner reads the lane's skills in the memoryfield's Obsidian vault (`~/Documents/memoryfield`, folder `this-box/coding-lane/skill-trials`), which is set up for you. A skill in state _ready_ says on its own page how to approve it: move `~/.agents/skills/staged/<name>` to `~/.agents/skills/<name>`, and the next fold calls it trusted. The lane itself never approves anything: a skill reaches other agents only through the owner.
 
 ## The repository run
 
-Before the machine writes new code for a need, it looks for a repository that already does the job (D.83). `background/scout.py --need "<capability in plain words>"` asks the reasoning model to turn the need into up to three GitHub search queries, one per facet (the tool's own domain words, no `topic:`/`language:` filter, because they hard-exclude). A query ANDs its words, so a prose need searched whole matches almost nothing, and a compound need ("pentest and OSINT") ANDed into one query matches neither. Splitting it into a query per facet and unioning the results is what surfaces a tool that matches only one facet. The need's own words are the single-query fallback, used with a stderr warning when that call fails.
+Before the machine writes new code for a need, it looks for a repository that already does the job. `background/scout.py --need "<capability in plain words>"` asks the reasoning model to turn the need into up to three GitHub search queries, one per facet (the tool's own domain words, no `topic:`/`language:` filter, because they hard-exclude). A query ANDs its words, so a prose need searched whole matches almost nothing, and a compound need ("pentest and OSINT") ANDed into one query matches neither. Splitting it into a query per facet and unioning the results is what surfaces a tool that matches only one facet. The need's own words are the single-query fallback, used with a stderr warning when that call fails.
 
 It then searches GitHub's public API for each query and unions them. It drops repositories that are archived, forks, unlicensed, not pushed in 18 months or under 20 stars (each a flag: `--min-stars`, `--max-age-days`; a good but young or lightly-starred tool is dropped by this floor before the critic can judge it). It asks a reasoning model through hai-context to rank what is left for fit, with a one-line reason each. If the ranking call fails, the candidates are ranked by stars and the result says so in `critic_error`.
 
 The top `--max` (default 3) are cloned into the run directory (`~/.local/state/hai/scout/<run>/<owner>__<repo>/src`, or `--run-dir`). A clone runs no repository code, so it happens on the host. The ecosystem is read from the files (Python, Node, Rust or Go). A repository whose ecosystem is not recognised is recorded as "no test runner" and nothing of it runs.
 
-The install then runs inside the bwrap sandbox of `machine/bench/sandbox.py` with the network on, and the repository's own tests run in the same sandbox with the network cut. The copy of the repository is the only writable mount. Without `bwrap` the script exits 2 and runs nothing.
+The install then runs inside the bwrap sandbox with the network on, and the repository's own tests run in the same sandbox with the network cut. The copy of the repository is the only writable mount. Without `bwrap` the script exits 2 and runs nothing.
 
 The install phase's egress allowlist is advisory, since nothing filters by host, so an install script can reach the whole internet but never a secret. Its network is pasta's own namespace, not the host's: the services on the box's loopback (the cockpit, the model, ActivityWatch) are out of its reach, and DNS goes through pasta to the host's resolver. A service bound to every interface stays reachable through the box's other addresses. Without `pasta` (the `passt` package) the install step refuses to run.
 
@@ -326,17 +316,82 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 
 ## Measured
 
-- **Which models can execute at all** (D.39, the ledger fixture: a small Python CLI graded by 21 hidden tests, run solo through omp). Qwen3.8-27B scored 21/21 twice, for $0.11–0.15 a run. Every 27–31B-class model passed. Nothing dense under 30B coded at all. The fixture saturates at 21/21, so it can rank neither the top models nor the value of a skill. A harder fixture is needed for both. The table is also a memoryfield page (`eval: coding models on the orchestra ledger fixture`).
+- **Which models can execute at all** (the ledger fixture: a small Python CLI graded by 21 hidden tests, run solo through omp). Qwen3.8-27B scored 21/21 twice, for $0.11–0.15 a run. Every 27–31B-class model passed. Nothing dense under 30B coded at all. The fixture saturates at 21/21, so it can rank neither the top models nor the value of a skill. A harder fixture is needed for both. The table is also a memoryfield page (`eval: coding models on the orchestra ledger fixture`).
 - **Planner plus Qwen3.8 executor against Qwen3.8 alone** (same fixture, 2026-09-27, one run). Opus planned three tasks, and Qwen3.8 passed each one on its first attempt, both the check and the judge. The score was the same 21/21 as solo, but it cost $1.14 against $0.11–0.15 and took 25 minutes against 6–15. Qwen's own share was $0.65, because each task starts a fresh context that reads the repository again. On a fixture this easy the lane can show only its cost, not what planning and judging buy. Memoryfield page: `eval: opus planner + Qwen3.8 executor on the ledger fixture`.
 - **Qwen3.8's reasoning effort** (one prompt, n=1 per setting). The default (the highest effort) spent 10,849 reasoning tokens in 140 s and was the only setting whose code had a bug. `medium` spent 1,617 tokens in 59 s, and its code was clean. `medium` is therefore the executor tier's `thinking` setting. On llama-server the chat template accepts only `low`, `medium` and `xhigh`, and raises on `high`, which is exactly what omp sends when no level is given (probed against a fake server, omp 18.1.17). Memoryfield page: `eval: Qwen3.8-27B reasoning effort on one coding prompt`.
 - **Finding a skill by the goal** (2026-09-27, the ledger fixture's `TASK.md`). Searched with the whole goal, the "skill for:" query ranked unrelated skills first (`ponytail-debt`, `excalidraw`, all near a score of 0.63). A short description of the kind of work, "test-driven development of a Python command line tool", ranked `test-driven-development` first at 0.78. A long goal embeds as an average of everything it mentions, so the search finds a fitting skill only when the goal is short. The runner therefore searches per kind of work. On the same `TASK.md`, haiku named four kinds in 15 s for $0.012 ("exact decimal arithmetic for money", "JSON file persistence with backward compatibility", "command-line interface with argument parsing", "data filtering and monthly budget reporting"). None of them has a skill in this library, and the search returned near misses (best 0.71), which the planner is left to decline.
 - **The long goal, end to end** (2026-09-27, the whole `TASK.md`, the code before the per-kind search). Opus planned three tasks, named no skill, and Qwen3.8 at `medium` passed each on its first attempt: 21/21 in 30 minutes for $1.02, of which planning was $0.17, the three tasks $0.45 and the clean-up $0.21.
 - **The skill path, end to end** (2026-09-27, a short goal: section 1 of `TASK.md`, "work test-driven"). Haiku named the kinds, the search surfaced `test-driven-development`, and opus named it for the one task (class `python-cli`, state trial). The control run without the skill passed ($0.21, 626 s, 29 turns); the run with it passed too ($0.24, 623 s). The inlined skill raised the first turn from 8,638 to 10,999 input tokens. One pass made the curated skill trusted, and its track record says it adds nothing measured, because the control passed as well. The whole run cost $0.77. On this fixture a skill cannot show its worth; a task the executor fails without one can.
-- **Qwen3.6-35B-A3B on the Tiiny, on this system's own past commits** (2026-11-17, `machine/bench`, 131k window, one run per task). With the commit message as the only instruction, it passed 0 of 8 (4 tasks, thinking off and on). It changed the right files every time, but the hidden tests called functions or fakes the message never named. With the commit's test change added to the instruction, it passed 15 of 16 on the same 4 tasks: omp with thinking off 4/4 (8.4 min a task), omp with thinking on 4/4 (11.8 min), Pi 3/4 (7.5 min), Qwen Code 4/4 (8.2 min). Seeing the check decides the result; on this sample thinking and harness do not, so `any-local` keeps omp with thinking off. The window is not the limit either: over 2,212 calls the median prompt was 13.8k tokens and 1.8% went past 32k. Times include the Tiiny's rest after each request (D.127). On five past hai-context bugs told only by their symptom, within the lane's 30 minutes and run monitor, it changed only the right files in 7 of 10 runs but fixed 1 (thinking off 1/5, on 0/5); two more failed on a single lint finding, and six of the ten reached the time limit. Every run, its tasks and why cells fail: `docs/research/2026-11-local-coding-bench.md` (plan: `docs/plans/2026-11-16-local-coding-night.md`).
+- **Qwen3.6-35B-A3B on the Tiiny, on this system's own past commits** (2026-11-17, 131k window, one run per task). With the commit message as the only instruction, it passed 0 of 8 (4 tasks, thinking off and on). It changed the right files every time, but the hidden tests called functions or fakes the message never named. With the commit's test change added to the instruction, it passed 15 of 16 on the same 4 tasks: omp with thinking off 4/4 (8.4 min a task), omp with thinking on 4/4 (11.8 min), Pi 3/4 (7.5 min), Qwen Code 4/4 (8.2 min). Seeing the check decides the result; on this sample thinking and harness do not, so `any-local` keeps omp with thinking off. The window is not the limit either: over 2,212 calls the median prompt was 13.8k tokens and 1.8% went past 32k. Times include the Tiiny's rest after each request. On five past hai-context bugs told only by their symptom, within the lane's 30 minutes and run monitor, it changed only the right files in 7 of 10 runs but fixed 1 (thinking off 1/5, on 0/5); two more failed on a single lint finding, and six of the ten reached the time limit.
 
 ## Not covered yet
 
-- Recording skills used in interactive Claude Code sessions. Their outcome is unknown, because nobody judges an interactive turn, so they would enter the ledger as "used" rows only. The seam is a `PostToolUse` hook on the `Skill` tool.
+- Recording skills used in interactive Claude Code sessions. Their outcome is unknown, because nobody judges an interactive turn, so they would enter the ledger as "used" rows only.
 - A planner that runs on the owner's own hardware. A model of up to about 120B on the Tiiny is the candidate; the choice waits on a comparison of open planners.
 - A fixture hard enough to tell a skill's contribution apart from the model's.
 - Searching an online skills registry. The published skills the lane can find are the installed plugins' only.
+
+## Technical details
+
+**Overview.** Most of it lives in `background/coder.py` (the runner), `background/tiers.toml` (the models it may use) and `hai-research` (research and skill drafting). The decisions behind it are D.24, D.39, D.46, D.51 and D.53 in `DECISIONS.md`.
+
+**Starting a run.**
+
+- Any tier can plan, with the omp planner on read-only tools (D.91), and `--list-tiers` has marked every tier as planning since D.91.
+- While it lives, the run keeps a `running` row in `~/.local/state/hai/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps. That file is separate from `runs.jsonl`, which holds one spend row per agent step.
+- The coder button is implemented in `hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`. It runs as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it) and reads its result back from `~/.local/state/hai/coder/runs/<run>/result.json`.
+
+**1. Plan.**
+
+- The planning step is `coder.orchestrate`.
+- The Tiiny's Qwen read 32 to 40 files, set out to make the edit itself with tools it did not have, and reached the 15-minute limit without a plan, though it had found the fix (2026-11-12).
+- The reading taken from the session file is `planner_notes`. The instructions are told to quote the code and give the why because of a measurement (the Tiiny's plans quoted no code in 8 of 16 and gave a why in 1, run N, 2026-11-19). The planning record marks that step `plan-from-notes`.
+- On 2026-11-15 Qwen3-Coder-Next wrote 3 of its 8 night plans on its first call, naming files that do not exist.
+- What stops a planner is told by `planner_context`. Until 2026-11-14 it was told none of this, and the Tiiny's Qwen read for the full 15 minutes on every cell.
+- A bench lane variant can also replay plans written earlier instead of asking a planner (`plans` in `machine/bench/README.md`).
+- The runner calls `hai-memory search` (hai-context's CLI) as a subprocess, so `background/` stays on the standard library.
+
+**Choosing the tier.** The check is `choose_tier` in `background/tier_selection.py`.
+
+**2. Verdict.** The sandboxed unattended coder is held by the HAI gate in front of every tool call (D.45).
+
+**3. Define.** The task prompt is `TASK_PROMPT` in `coder.py`.
+
+**4. Execute.**
+
+- The `ctx` rung is D.46. The window is read with `GET /v1/window`.
+- The omp tool gate is `machine/policy/omp_hook.js`. The bridge is `machine/bench/bridge.py`; it carries hai-context's port, read from the profile's `baseUrl`, and the gate's, from `HAI_POLICY_URL`. Before 2026-10-22 it shared the host's network, internet and loopback services included (`docs/plans/2026-10-22-local-model-hardening.md`, F1). The omp context figure of about 4,500 (tokens, from about 6,400) was measured on omp 18.3.4 against a fake server that recorded the request.
+- The hosted Qwen3.8 is metered by hai-context (D.43). The Tiiny setup is in `machine/TIINY.md`.
+- Qwen3.6 on the Tiiny wrote omp's `hashline` patch syntax wrong four times in a row until the run monitor stopped it (2026-11-13).
+- On 2026-11-13 the Tiiny's Qwen finished a whole task, with its tests passing, just as 900 seconds ran out, and the lane undid it.
+- A lane run started as a scheduled job has `HAI_RUNNER_JOB` set, as `runner.py` and the bench do, and sends every omp request with `x-hai-priority: background`.
+- On 2026-11-13 Qwen spent a whole attempt on `pip install` before the no-network notice existed.
+- Until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. The test command is `background/run_tests.py`.
+- The budget notice is built by `agent_budget`. In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.
+- The addendum is `hai-surface/omp-hai-APPEND_SYSTEM.md`: the lane writes it into each run's throwaway profile, and `install.sh` links it into `~/.omp/profiles/hai/agent/`.
+- The helper's Qwen was told to name the cloud model on its task call and never did (0 of 3 live calls on 2026-11-17).
+- The unexpected-stop check is omp's `unexpectedStopDetection`; its classifier is the profile's `smol` role, set to the run's own model.
+
+**The run monitor.** omp's session file marks a tool call as a `tool_execution_start` row and its result as a `toolResult` message with `isError`. claude's `stream-json` output has a `tool_use` part, answered by a `tool_result` part, which carries `is_error` on a failure. A test that injects its own `runner` is not watched either, since it has no process.
+
+**5. Assess.** The proposal is filed by `machine/proposals.py`.
+
+**6. Record.**
+
+- The write sits in `coder.py`'s task loop.
+- `answered_by` comes from hai-context's `x-hai-answered-by` header.
+- The lane sends `x-hai-kind: code` on every executor, judge and planner call that goes through hai-context: a `ctx` call sends the header itself, and an `omp` run sends it through the `hai` provider's `headers` in that run's throwaway `models.yml` (omp sends a literal header value as it is written; the shipped `hai-surface/omp-hai-models.yml` the owner's terminal uses is left without it). hai-context serves the call only from a model cleared for code (D.150). When no model on the route is, it answers 422 `model_not_cleared`.
+- The ledger is `.hai-shared/usage/<host>.jsonl` in this repo. That directory crosses the boxes through Syncthing and is ignored by git, like the memoryfield pages beside it (D.35). Syncthing cannot merge a file two boxes append to.
+
+**7. Promote.**
+
+- The fold is `background/track_record.py`.
+- The fold writes page files directly into the pages directory, which the index rebuilds itself from, so `background/` stays on the standard library. A page's id carries a hash of its content, because the index notices a page only when its file appears or disappears. A changed record is therefore a new file, and the old one is deleted. Everything on a page comes from the ledger, including its date and host (the latest row's), so two boxes folding the same rows write identical files and Syncthing has nothing to reconcile.
+
+**Approval.** The vault is set up by `hai-memoryfield/vault.py` and `install.sh` runs it (D.58). The cockpit's Skills tab and its Approve button were removed. Approving does not go through hai-research's `Library.approve`, which needs a `DECIDER.md` that `~/.agents/skills` does not have.
+
+**The repository run.** The decision is D.83. The sandbox is `machine/bench/sandbox.py`.
+
+**Measured.** The decisions are D.39 (which models can execute) and D.127 (the Tiiny's rest after each request). The Tiiny bench ran in `machine/bench`. Every run, its tasks and why cells fail: `docs/research/2026-11-local-coding-bench.md` (plan: `docs/plans/2026-11-16-local-coding-night.md`).
+
+**Not covered yet.** The seam for recording interactive skills is a `PostToolUse` hook on the `Skill` tool.

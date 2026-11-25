@@ -16,10 +16,16 @@ def test_a_page_splits_at_headings_but_not_at_code_comments():
 
 
 def test_the_launchers_section_answers_the_omp_question():
-    """The owner's own question (2026-11-12): by store chunk it never ranked."""
+    """The owner's own question (2026-11-12): by store chunk it never ranked.
+
+    It must reach the model, so it is among the sections the tier hands in; not first,
+    because the coding lane's omp section scores within a hair of it and any edit to
+    either page flips the order (2026-11-25).
+    """
     hits = docs.search("How does omp work in this interface?")
     assert hits, "the pages on disk mention omp"
-    assert (hits[0]["page"], hits[0]["heading"]) == ("docs/terminal.md", "The terminal / What each launcher starts")
+    assert ("docs/terminal.md", "The terminal / What each launcher starts") in \
+        [(h["page"], h["heading"]) for h in hits[:docs.TIER_PAGES]]
     assert len({h["page"] for h in hits}) == len(hits), "one section a page"
     assert not any(h["page"].startswith(("docs/plans/", "docs/superpowers/")) for h in hits)
 
@@ -68,7 +74,7 @@ def test_the_tier_hands_in_one_item_naming_each_page():
     tier = docs.build_tier_class()()
 
     [item] = tier.retrieve("How does omp work in this interface?", top_k=5)
-    assert item.content.startswith("[docs/terminal.md, The terminal / What each launcher starts]")
+    assert "[docs/terminal.md, The terminal / What each launcher starts]" in item.content
     assert item.content.count("[docs/") == docs.TIER_PAGES
     assert "omp-hai" in item.content
     assert not item.metadata or item.metadata.get("trust", "") == ""  # recallable, like any page
