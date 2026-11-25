@@ -63,10 +63,14 @@ For a connected network (Signal, WhatsApp) the chat opens in Messages, inside th
 
 Replied and dismissed cards from the last seven days are listed under **Handled**, with the reply you copied. **Reopen** puts a card back with the waiting ones. Use it when you dismissed something by mistake or the reply did not go out.
 
-A card for a connected network also closes by itself, as replied, when you answer in the chat from anywhere else (your phone, Messages): once a minute the gateway looks at the newest message of each waiting chat, and a message of yours newer than the contact's closes the card. The interval is `HAI_INBOX_REPLY_CHECK_S` (default 60, at least 5).
+A card for a connected network also closes by itself, as replied, when you answer in the chat from anywhere else (your phone, Messages): once a minute the gateway looks at the newest message of each waiting chat, and a message of yours newer than the contact's closes the card.
 
-Reading closes it too, by default: a chat whose newest message you have read in Messages or on your phone moves to Handled as dismissed, at the next 15 second poll of the Matrix server. The **Reading clears it** box under Apps & people turns this off (`read_clears` in `prefs.json`); then a card waits until you answer or dismiss it. A new message reopens a card either way.
+Reading closes it too, by default: a chat whose newest message you have read in Messages or on your phone moves to Handled as dismissed, at the next 15 second poll of the Matrix server. The **Reading clears it** box under Apps & people turns this off; then a card waits until you answer or dismiss it. A new message reopens a card either way.
 
 ## Reminders
 
 Anything you have not dealt with stays waiting. The **Inbox** tab shows how many conversations wait. The Home page lists up to eight of them under **Waiting on you**, above the mail. Each line shows the app, who it is from, how long ago and the last message. Clicking a line opens the Inbox panel at that card, on whichever page holds it. The list is empty when nothing is waiting, and it is not shown at all while no page holds the Inbox panel, since a line would have nowhere to open.
+
+## Technical details
+
+**Replying.** The interval at which the gateway looks at each waiting chat is `HAI_INBOX_REPLY_CHECK_S` (default 60, at least 5). The **Reading clears it** box stores its state as `read_clears` in `prefs.json`.

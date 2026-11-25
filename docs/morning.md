@@ -4,8 +4,6 @@ The Morning page is the first page of the cockpit. Before the evening it is a st
 
 Almost everything on it is read from files already on this computer, and nothing it reads leaves the machine: the only model it asks is the local one. The exception is mail you connect to the engine ([Mail](mail.md)), which the engine fetches from your mail server with the app password you gave it.
 
-The code lives in `hai-surface`: `src/hai_surface/morning.py` (mail, with `sources.engine_mail` and `sources.connect_mail` for the engine's accounts), `agenda.py` (calendar and tasks), `brief.py` (the model's texts), `day.py` (the day and the journal), `facts.py` (the memory review), and `cockpit/morning.js` for the page. The decision behind it is D.70 in `DECISIONS.md`.
-
 ## The idea in one paragraph
 
 A morning that starts in a mail client or a browser starts on someone else's agenda. This page shows one screen of what matters, in order, then gets out of the way. The evening half closes the loop: the machine already recorded what you did, so you only add what it cannot know, in a few lines, and it keeps them in your journal.
@@ -90,7 +88,7 @@ A small local model given everything at once (your inbox, your task list, last n
 | the morning's direction | **yesterday**: what last night's journal and yesterday's work say you meant to do today; **why**: your `WHY.md`, as written; **priorities**: your task file's priority section, as written; **due**: the tasks overdue or due today, as they are; **tasks**: each other section of the task file on its own, one call each, which of its tasks the day could carry; **mail**: the last day's mail the `morning-brief` job rated important, by sender and subject, as it is (the job already judged it against your own note); before the job has run, **recent**: which of the last day's unread mail needs you, or nothing when none does | three to six sentences of direction |
 | the evening reflection | **work**: the repositories by name and the day's overall summary (below), as they are; **time**: where the hours went; **plan**: your objective for the day, the calendar, the tasks due and the morning's direction marked as options, as they are | the reflection |
 
-A step whose source is empty is skipped, and a step that is already short (the evening's plan) goes to the last call untouched. Each step's answer is kept for the day, so ↻ asks again only for the steps whose source changed, and the last call. The first morning direction of a day takes the model a minute or two; a rewrite takes about twenty seconds. In the code this is `stages.py`, and `brief.PIPELINES` declares the two texts; another panel that needs the local model declares its own steps the same way ([why, and how](local-model.md)).
+A step whose source is empty is skipped, and a step that is already short (the evening's plan) goes to the last call untouched. Each step's answer is kept for the day, so ↻ asks again only for the steps whose source changed, and the last call. The first morning direction of a day takes the model a minute or two; a rewrite takes about twenty seconds.
 
 ### Your chats: Needs you and How you chatted
 
@@ -126,7 +124,7 @@ The small moon right of the clock's digits turns the page to the evening at any 
 | **Today** | a short reflection on the day and the journal form | the local model, given the day below |
 | **Mail** becomes **the day** | a few sentences on the day's work, one closed line per repository with its own summary (click it for the commits), then the time you spent at the desk and in which applications, the tabs you spent time on in Brave, and the coding and research runs the agents made | git in every repository under your code folder, ActivityWatch (desk time, and Brave's window title, which is the tab you were looking at), Brave's own history (which sites), and the run records |
 | **Agenda** becomes **the memory review** | what the machine learned about you today, plus older facts you have not reviewed yet, each with a suggestion to keep or archive | the engine's fact store; see [Memory](memory.md) |
-| **Changes the machine made or proposes**, under the memory review | one card per skill, memory page, repository or coding branch the machine added or proposes, with its diff and the buttons to keep, cancel, approve or reject it | the proposals store (`machine/proposals.py`, D.83) |
+| **Changes the machine made or proposes**, under the memory review | one card per skill, memory page, repository or coding branch the machine added or proposes, with its diff and the buttons to keep, cancel, approve or reject it | the proposals store |
 
 A source that is missing is left out rather than breaking the page: without ActivityWatch there is no desk time, without Brave there is no browsing line.
 
@@ -148,11 +146,11 @@ After the size of the change, a repository's line shows what the coding agents c
 
 A Claude Code turn counts for the repositories its tool calls worked in: the files it read or edited, and the folders its commands entered with `cd` or `git -C`, split evenly when there are several. A turn that only thinks or answers counts where its session last worked, so a session started in fabrile that moves to ingram-cloud-sdks charges the second until it comes back; before any tool call it counts for the folder the session started in. Each path goes to the deepest repository holding it, so work inside a sidecar counts for the sidecar, not for hai-os around it. A command that changes folder some other way (`make -C`, a path in a variable) is not followed, and an omp turn always counts for the folder its session started in. Money an omp session spent through hai-context reaches no repository yet: the ledger records each call without the folder it came from, so it stays in the trust panel's total.
 
-The cost per repository comes from every Claude Code transcript on the computer (5 GB on the owner's, 10 to 20 seconds to read whole). hai-surface reads only what was appended since its last pass, and keeps where it stopped in `~/.cache/hai/agent-spend.marshal`, so a restart resumes there in a fraction of a second. That file is read again from scratch only after a change to how a turn is priced, or when it is missing or unreadable.
+The cost per repository comes from every Claude Code transcript on the computer (5 GB on the owner's, 10 to 20 seconds to read whole).
 
 The summaries feed the evening reflection and the journal note's "The day" section. The reflection says in one sentence what the day's work was for, never repository by repository, since the Work list beside it already shows each one. It says what did not move only against your objective for the day, the calendar and the tasks due: the morning's direction offers options, so the tasks it offered and you left aside are never listed as missed. In the computer's record of your time, the cockpit's own window ("HAI OS avatar") counts as the work in its terminals and agents. It may end with one thing tomorrow could hold, offered as an option ("you could…"), never as an order; what you decide for tomorrow is yours to write in the journal, and the next morning reads it. The morning's direction is worded the same way.
 
-Desk time, applications and Brave tabs cover every box, not only the one showing the page: `aw-sync` brings the other box's ActivityWatch buckets here (D.93). Desk time is the time ActivityWatch saw you at the keyboard or mouse; a minute two boxes both saw you (streaming one from the other, say) counts once. An application's time counts only while its own box saw you there, so HAI OS or a browser left in front overnight adds nothing, and the bare desktop (Plasma's, Omarchy's screensaver) never counts. Brave's tabs still count every minute the tab was in front.
+Desk time, applications and Brave tabs cover every box, not only the one showing the page: `aw-sync` brings the other box's ActivityWatch buckets here. Desk time is the time ActivityWatch saw you at the keyboard or mouse; a minute two boxes both saw you (streaming one from the other, say) counts once. An application's time counts only while its own box saw you there, so HAI OS or a browser left in front overnight adds nothing, and the bare desktop (Plasma's, Omarchy's screensaver) never counts. Brave's tabs still count every minute the tab was in front.
 
 ### The journal
 
@@ -210,8 +208,22 @@ An earlier day is laid out like the evening, because the day is over, and it sho
 
 What an earlier day leaves out: **the mail**, because the page reads your inboxes as they are now and mail has no history; the weather and the suggestions for the same reason.
 
-The page keeps a copy of what it last showed so a reload is not empty; that copy is for today only, and an earlier day is never written into it. The gateway refuses a `date` that is not a real `YYYY-MM-DD` or lies in the future.
+The page keeps a copy of what it last showed so a reload is not empty; that copy is for today only, and an earlier day is never written into it.
 
 ## What stays private
 
-Mail, your notes, your browsing and your facts are yours and, for mail, other people's. Only the cockpit's own connection may ask for them: an agent working in a terminal holds a different key and is refused. The model that reads them is the local one, reached through `hai-context` without the header that would allow a paid model, so nothing here can send them out or spend money.
+Mail, your notes, your browsing and your facts are yours and, for mail, other people's. Only the cockpit's own connection may ask for them: an agent working in a terminal holds a different key and is refused. The model that reads them is the local one, so nothing here can send them out or spend money.
+
+## Technical details
+
+**The page.** The code lives in `hai-surface`: `src/hai_surface/morning.py` (mail, with `sources.engine_mail` and `sources.connect_mail` for the engine's accounts), `agenda.py` (calendar and tasks), `brief.py` (the model's texts), `day.py` (the day and the journal), `facts.py` (the memory review), and `cockpit/morning.js` for the page. The decision behind it is D.70 in `DECISIONS.md`.
+
+**Small questions first, then the note.** In the code this is `stages.py`, and `brief.PIPELINES` declares the two texts; another panel that needs the local model declares its own steps the same way ([why, and how](local-model.md)).
+
+**In the evening.** The proposals store is `machine/proposals.py` (D.83). Bringing the other box's ActivityWatch buckets here with `aw-sync` is D.93.
+
+**The work, one repository at a time.** hai-surface reads only what was appended since its last pass, and keeps where it stopped in `~/.cache/hai/agent-spend.marshal`, so a restart resumes there in a fraction of a second. That file is read again from scratch only after a change to how a turn is priced, or when it is missing or unreadable.
+
+**Earlier days.** The gateway refuses a `date` that is not a real `YYYY-MM-DD` or lies in the future.
+
+**What stays private.** The model that reads them is reached through `hai-context` without the header that would allow a paid model.

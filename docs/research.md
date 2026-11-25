@@ -2,15 +2,13 @@
 
 HAI OS can look something up on the web, in its own code, in its own documents, or (with your approval each time) in your private notes, and write down what it found as a page of cited claims. You ask a question; it searches, reads a few pages, and has the local model build a short report in which every claim points back to the page it came from. The report is a draft for you to read. It never becomes something the machine believes on its own.
 
-The code lives in the `hai-research` sidecar: `search.py` and `fetch.py` (the web), `synth.py` (the report), `wiki.py` (the page format and its rules), `plugin.py` (how the avatar starts a run) and `prospect.py` (the background job). The cockpit side is `hai-surface/src/hai_surface/research.py` and `hai-surface/cockpit/research.js`. The developer's view of the same system is `hai-research/docs/ARCHITECTURE.md`.
-
 ## The idea in one paragraph
 
 A local model that summarises the web will happily invent a source, and the more confident it sounds the less that confidence means. So the research lane trusts the model with writing and nothing else. Plain code decides which claims are kept and how strongly each is backed, by checking the model's words against the pages the machine actually downloaded. A quote the page does not contain is downgraded. A claim tied to no page is not a claim at all, only an open question. What you read is therefore what the sources support, not what the model hoped they said.
 
 ## Three ways to start a run
 
-- **The Research panel in the cockpit.** Open it with **All research** in Talk's side column, a research row in Talk's list, or a "Research finished" line in Activity; it opens on top of the screen. A layout of your own can still place it on a page. It lists every page, the avatar's included, while Talk's list holds only the ones you asked for yourself (each page records that in its `asked_by` field).
+- **The Research panel in the cockpit.** Open it with **All research** in Talk's side column, a research row in Talk's list, or a "Research finished" line in Activity; it opens on top of the screen. A layout of your own can still place it on a page. It lists every page, the avatar's included, while Talk's list holds only the ones you asked for yourself.
   - Type a question (500 characters at most) and press Research.
   - Tick **Deep research** beside it first for a deep run (below).
   - Tick **Think** to let the local model think before it writes each page. This is slower, and it stays on for every run, including the ones the avatar starts, until you untick it. An empty answer is asked again without thinking.
@@ -43,7 +41,7 @@ Each place gets a pass of its own, starting from an empty report, so the model n
 
 **The vault asks you first, every time.** The avatar searches it only through a separate tool, `research_private`. Talk's quicker `vault_find` lists note names without asking, and `vault_read` asks before each note it opens (the Talk page says more). Each call puts an approval card in the cockpit, and nothing is read until you approve it. The chat waits up to ten minutes for your answer, and no answer counts as no.
 
-Only the cockpit can approve the card (the engine's `always_ask_approvers`), so no agent can approve its own request, though any caller may deny it. Neither the trust dial nor an earlier "always allow" answers that card, and with approvals switched off the tool is refused. hai-surface also refuses a vault run from any caller but the cockpit and the engine.
+Only the cockpit can approve the card, so no agent can approve its own request, though any caller may deny it. Neither the trust dial nor an earlier "always allow" answers that card, and with approvals switched off the tool is refused. hai-surface also refuses a vault run from any caller but the cockpit and the engine.
 
 The finished page is shown in the cockpit only, and the notification names the question and nothing from the notes. The page is saved in the research review directory, a local git repository with no remote, so it does not leave this machine. The model calls for a vault run go to the local model only: the cloud critic ranks web results and nothing else.
 
@@ -123,3 +121,11 @@ A skill can also be drafted from a research page: `hai-research skill-draft --fr
 - One search backend. When it returns too little, SearXNG is the planned upgrade; it is not built.
 - Re-checking old pages against their sources exists only as a cost estimate; nothing runs it.
 - Indexing your Obsidian vault into the knowledge store is built but has never run on the real vault. That first run is yours, by hand (`hai-research/README.md`, "vault wiring").
+
+## Technical details
+
+**The page.** The code lives in the `hai-research` sidecar: `search.py` and `fetch.py` (the web), `synth.py` (the report), `wiki.py` (the page format and its rules), `plugin.py` (how the avatar starts a run) and `prospect.py` (the background job). The cockpit side is `hai-surface/src/hai_surface/research.py` and `hai-surface/cockpit/research.js`. The developer's view of the same system is `hai-research/docs/ARCHITECTURE.md`.
+
+**Three ways to start a run.** Each page records who asked for it in its `asked_by` field.
+
+**Where a run looks.** The cockpit is the only approver of the vault card through the engine's `always_ask_approvers`.

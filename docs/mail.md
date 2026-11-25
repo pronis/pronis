@@ -4,7 +4,7 @@ The Mail panel on the Morning page shows the newest mail of every inbox you have
 
 Nothing about your mail leaves the computer except the login the engine makes to your own mail server for an account you connected to it, and the only model that rates your mail is one you picked for the `morning-brief` job.
 
-The code lives in `hai-surface`: `src/hai_surface/morning.py` reads the mail, the "Morning brief, mail" addon (`addons/morning/hai_morning/mail_rank.py`) orders it, and `cockpit/morning.js` draws the panel. With that addon off, the Morning page shows no mail. The decision behind it is D.70 in `DECISIONS.md`.
+The "Morning brief, mail" addon orders the mail; with that addon off, the Morning page shows no mail.
 
 ## Where the mail comes from
 
@@ -15,7 +15,7 @@ The panel reads two places, and shows every account it finds in either:
 
 The **+** in the heading adds an account. It stays there in the evening too, as does the agenda's calendar **+**: an account can be added at any hour. It opens a form that takes an address, an app password and, if your provider is not a well-known one, its IMAP server. For an address at GMX, web.de, iCloud or Fastmail it also offers **Also show this account's calendar** (ticked by default): once the mailbox is connected, its calendar joins the Agenda too.
 
-Gmail, Outlook, iCloud, Yahoo, Fastmail, GMX and a few others are recognised from the address; otherwise the server is guessed as `imap.` followed by the address's domain. Most providers ask for an app password rather than your normal one (for Gmail: Google Account, Security, App passwords). The engine checks the login before it stores anything, keeps the password in its own credentials file under `~/.openjarvis/connectors/`, readable by you alone, and then copies the whole inbox into its knowledge store, the same as when you connect an account from its Data Sources page. From then on your agents can search that mail; anything they read from it counts as external content, which the approval rules treat with more care.
+Gmail, Outlook, iCloud, Yahoo, Fastmail, GMX and a few others are recognised from the address; otherwise the server is guessed as `imap.` followed by the address's domain. Most providers ask for an app password rather than your normal one (for Gmail: Google Account, Security, App passwords). The engine checks the login before it stores anything, keeps the password in its own credentials file, readable by you alone, and then copies the whole inbox into its knowledge store, the same as when you connect an account from its Data Sources page. From then on your agents can search that mail; anything they read from it counts as external content, which the approval rules treat with more care.
 
 Only the cockpit may read this mail or add an account: a coding agent running in a terminal holds its own key to the same services and is refused both.
 
@@ -56,10 +56,18 @@ Grouped, Important lists every important mail of its first ten senders instead o
 
 1. a person writing to you, alone or with up to three people;
 2. a thread sent to more people than that;
-3. mailing lists, newsletters, promotions and automatic mail, recognised by the headers they carry (an unsubscribe link, a list name, a "no-reply" sender, or the trace a sending service leaves: a `Feedback-ID`, a bounce address or a SendGrid, Amazon SES, Mailgun or Mailchimp domain in `Return-Path` or `Message-ID`, which is how a platform's receipts and registration mails are told from a person's).
+3. mailing lists, newsletters, promotions and automatic mail, recognised by the headers they carry (an unsubscribe link, a list name, a "no-reply" sender, or the trace a sending service leaves).
 
 A message is urgent when its sender marked it high priority, or when its subject asks for haste: "urgent", "deadline", "overdue", "action required", "security alert", "due today", or in French "rappel", "échéance", "dernier avis". An urgent message moves up one step, so an urgent mail from a person comes first, and an urgent thread sits with the mail written to you.
 
 Both ratings are read off the message's headers and subject alone, with no model and without opening the message, so they work even when the model is off. The model is also shown them, and told to put urgent mail written to you directly first. A sender can lie in its headers and subjects, so the ratings only change the order: no message is ever hidden because of them.
 
-Whether you read a message comes from Thunderbird's own index of the folder (the `INBOX.msf` file beside the mail), which Thunderbird updates when you open a message. Nothing needs setting up. A message read on your phone shows as read once Thunderbird has synced the account again. For an account connected to the engine, the mail server itself says which messages were read, so a message read on any device shows as read the next time the page asks (every four minutes at most). Reading it this way never marks anything read.
+Whether you read a message comes from Thunderbird's own index of the folder, which Thunderbird updates when you open a message. Nothing needs setting up. A message read on your phone shows as read once Thunderbird has synced the account again. For an account connected to the engine, the mail server itself says which messages were read, so a message read on any device shows as read the next time the page asks (every four minutes at most). Reading it this way never marks anything read.
+
+## Technical details
+
+**The page.** The code lives in `hai-surface`: `src/hai_surface/morning.py` reads the mail, the "Morning brief, mail" addon (`addons/morning/hai_morning/mail_rank.py`) orders it, and `cockpit/morning.js` draws the panel. With that addon off, the Morning page shows no mail. The decision behind it is D.70 in `DECISIONS.md`.
+
+**Where the mail comes from.** The engine's credentials file is under `~/.openjarvis/connectors/`.
+
+**How the mail is ordered.** The trace a sending service leaves is a `Feedback-ID`, a bounce address or a SendGrid, Amazon SES, Mailgun or Mailchimp domain in `Return-Path` or `Message-ID`, which is how a platform's receipts and registration mails are told from a person's. Thunderbird's index of the folder is the `INBOX.msf` file beside the mail.
