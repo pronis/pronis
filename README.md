@@ -2,12 +2,19 @@
 
 Composition root of HAI OS, a local-first cognitive AI OS. It runs on your own machine, keeps what it learns about you there, and is built to be changed by the person using it rather than shipped at them.
 
-The system is one engine and seven sidecars. The engine is [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), forked here as EvolveJarvis on branch `evolve`. Each sidecar owns one job and speaks one frozen contract: the surface you see, the context window, everything the machine notices, the voice, the messaging corpus, the research stack, the hand on the desktop. This repo owns what no sidecar owns: the rules, the contract tests against the engine, the installer and one-command boot, the doctor, the policy evaluator, the alignment evals, the background operator, and the map.
+There are too many apps and websites to keep up with, and HAI OS is one place that ties all of it together. It runs background research, learns from your context, surfaces what matters and stays quiet otherwise. Everything runs on your hardware, and the cloud is a backup for extra power when you ask for it. You see it through a cockpit in your browser and an avatar, and every panel carries a `?` page that says what it shows and what is happening behind it.
 
 ## Start here
 
-- **[`docs/tutorials/first-box.md`](docs/tutorials/first-box.md)** — from a fresh account to a running box answering a question you typed. Start here if you have not run it yet. To join someone's tailnet and clone from their Forgejo, see [_If the repositories are hosted on someone else's machine_](docs/tutorials/first-box.md#if-the-repositories-are-hosted-on-someone-elses-machine) for access, first sign-in, tokens, and the failures seen so far.
-- **[`docs/how-to/`](docs/how-to/README.md)** — the task-shaped guides: find out what is broken, back up and restore, build a box, import a corpus.
+1. **[`docs/HAI-OS.html`](docs/HAI-OS.html)** — what HAI OS is and why it exists.
+2. **[`docs/tutorials/first-box.md`](docs/tutorials/first-box.md)** — from a fresh account to a running box answering a question you typed. Start here if you have not run it yet.
+3. **[`docs/how-to/`](docs/how-to/README.md)** — the task-shaped guides: find out what is broken, back up and restore, build a box, import a corpus.
+
+The repositories live on a private git server reachable only over a Tailscale network, so installing needs an invitation onto that tailnet from whoever hosts it. To join it and clone from the server, see [_If the repositories are hosted on someone else's machine_](docs/tutorials/first-box.md#if-the-repositories-are-hosted-on-someone-elses-machine) for access, first sign-in, tokens, and the failures seen so far.
+
+## How it is built
+
+The system is one engine and seven sidecars. The engine is [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), forked here as EvolveJarvis on branch `evolve`. Each sidecar owns one job and speaks one frozen contract: the surface you see, the context window, everything the machine notices, the voice, the messaging corpus, the research stack, the hand on the desktop. This repo owns what no sidecar owns: the rules, the contract tests against the engine, the installer and one-command boot, the doctor, the policy evaluator, the alignment evals, the background operator, and the map.
 
 - **[`SYSTEM.md`](SYSTEM.md)** — the map. Every component on one page: its port, its contract, how it enters the engine, and where its decisions live. Read it for _what is this made of_.
 - **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — this repo in the shape every repo uses: what it owns, its seams, what breaks it. Each sidecar has its own at `<repo>/docs/ARCHITECTURE.md`; the blank copy is [`docs/ARCHITECTURE.template.md`](docs/ARCHITECTURE.template.md).

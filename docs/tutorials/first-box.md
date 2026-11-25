@@ -4,6 +4,8 @@ By the end of this you will have the whole composition running on your own machi
 
 Allow forty minutes, most of it downloads. You need a Linux account with `git` and `python3`.
 
+> **Not yet run end to end.** Steps 1, 3, 5, 7 and 8 are transcribed from the installer's and boot's READMEs and have not been executed from start to finish. The first real run corrects this page; see [Provenance](#provenance).
+
 On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep HAI OS apart from your own desktop in a virtual machine and use it from your usual browser: [Run HAI OS in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
 
 One prerequisite needs an administrator, once. `hai-hands` depends on pygobject, which publishes no wheel, so the installer builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them, and without them step 3 fails with `ERROR: Dependency "cairo" not found (tried pkg-config)`:
@@ -19,6 +21,16 @@ The installer also needs Rust (it builds the engine's memory extension) and stop
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . "$HOME/.cargo/env"
 ```
+
+## Words used on this page
+
+- **Composition**: the whole of HAI OS, the engine and its sidecars together, which this repository, the composition root, holds together.
+- **Engine**: OpenJarvis, the agent framework everything else hangs on, forked here as EvolveJarvis.
+- **Sidecar**: a repository that owns one job (the surface, the context window, the senses, the voice and so on) and speaks one frozen contract to the engine.
+- **Box**: the computer HAI OS runs on, with the window and cockpit you see, the services behind them and what they record about themselves.
+- **Cockpit**: the page in your browser, or in the always-on window, where you see and use HAI OS, laid out as panels.
+- **Addon**: a feature that is not part of the core, switched on or off in the Marketplace.
+- **Tailnet**: a private Tailscale network, which only invited machines can join.
 
 ## 1. Get the composition root
 
@@ -224,6 +236,16 @@ env LLAMACPP_API_KEY="$(cat ~/.config/hai/tokens/gateway)" \
 The key has to be in the environment of _your_ shell; the gateway unit exports it for itself only. Without it you get `Default engine 'llamacpp' is unavailable; using 'vllm'` and then `No model available on engine.`
 
 That question travelled from your shell to the engine, out to `hai-context` on `:18701`, through the context window and the ledger, to a model file on your own disk, and back. No account, no API key, no network.
+
+## Your first five minutes in the cockpit
+
+The cockpit is a grid of panels grouped into pages such as Morning, Inbox, Coding and Research. The header holds the avatar, a line saying what is running now, the last thing the box said, and the only compose box on the page. The title's dot and the strip beside it draw only what is wrong, so a healthy header says nothing.
+
+To reach a page, press its button in the header, or open the page list with Ctrl+K. Every panel has a **?** button in its heading that opens that panel's own documentation page. Click the avatar to open the library: its How-to tab starts with this tutorial, and its Documentation tab lists one main page per subject, the box first, where a newcomer starts. The name at the top left of the header opens the introduction, what the box is and how its parts fit.
+
+The first time you open the cockpit after the install, the Marketplace opens by itself, and the setup card has a Marketplace button too.
+
+To ask the model a question, use the Talk panel on the Cockpit page: type in the box that says "Message hai…" and press Enter, or press Talk and speak. Past talks are listed on the left, and the conversation on the right.
 
 ## Add more from the Marketplace
 
