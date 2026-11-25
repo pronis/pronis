@@ -2,19 +2,19 @@
 
 HAI OS runs on Linux. A Windows user who wants the full system runs it inside WSL2: see [On Windows, use WSL2](#on-windows-use-wsl2) below.
 
-Natively on Windows, only the guest app runs: a person borrows the owner's model over the tailnet, and the full system (cockpit, background operator, sidecars, coding lane) stays on the owner's Linux box. This page also records what a native Windows port would take, as inventoried on 2026-11-15, and why it was not started. The decision is D.137 in `DECISIONS.md`.
+Natively on Windows, only the guest app runs: a person borrows the owner's model over the tailnet, and the full system (cockpit, background operator, sidecars, coding lane) stays on the owner's Linux box. This page also records what a native Windows port would take (see Technical details below), and why it was not started.
 
 ## What runs on Windows today
 
-- **The guest app.** `EvolveJarvis/scripts/windows/build-installer.sh` cross-builds an NSIS installer on Linux (`cargo-xwin`, target `x86_64-pc-windows-msvc`). It carries the engine as a `git archive`, the Rust wheel and a pinned `uv.exe`, so the laptop needs no git, Rust or repository access. `scripts/windows/setup-guest.ps1` installs Tailscale and uv and runs the installer silently. The app keeps its engine child in a Windows Job Object (kill on close), so an update cannot leave an old engine holding the port. The installer is unsigned, and no CI job builds it.
-- **The engine.** EvolveJarvis inherits upstream OpenJarvis's phase-1 native Windows support (upstream RFC #298; `docs/getting-started/windows-native.md`): guarded `fcntl`, Windows process flags, a scheduled-task service in `deploy/windows/`. Upstream itself calls WSL2 the smoother Windows path.
+- **The guest app.** An installer built on Linux carries the engine, so the laptop needs no git, Rust or repository access. A setup script installs Tailscale and uv and runs the installer silently. The app keeps its engine child in a Windows Job Object (kill on close), so an update cannot leave an old engine holding the port. The installer is unsigned, and no CI job builds it.
+- **The engine.** EvolveJarvis inherits upstream OpenJarvis's phase-1 native Windows support: guarded `fcntl`, Windows process flags, a scheduled-task service. Upstream itself calls WSL2 the smoother Windows path.
 - **Inference** stays on the owner's machine, through the door, so a guest laptop needs no model or GPU.
 
 The guest guide (`docs/guest-guide.html`) is the page for guests.
 
 ## On Windows, use WSL2
 
-If you are on Windows and want to run or contribute to the full system, use WSL2 (Windows Subsystem for Linux): a real Linux kernel in a light virtual machine, built into Windows 10 (version 2004, build 19041, or later) and Windows 11. Inside it, HAI OS installs and runs as on any Ubuntu box, and the cockpit opens in your Windows browser, since `machine/boot/cockpit_server.py` is a plain HTTP server on localhost. This route has not yet been tried end to end on a Windows machine; report what breaks. The other route is a full Linux VM (Hyper-V, VirtualBox) with the cockpit reached over an SSH tunnel; it has been run end to end: [Run HAI OS in a virtual machine](how-to/run-hai-os-in-a-vm.md). Its steps for the journal, a friend's model and the sync apply inside WSL2 too.
+If you are on Windows and want to run or contribute to the full system, use WSL2 (Windows Subsystem for Linux): a real Linux kernel in a light virtual machine, built into Windows 10 (version 2004, build 19041, or later) and Windows 11. Inside it, HAI OS installs and runs as on any Ubuntu box, and the cockpit opens in your Windows browser, since the cockpit is a plain HTTP server on localhost. This route has not yet been tried end to end on a Windows machine; report what breaks. The other route is a full Linux VM (Hyper-V, VirtualBox) with the cockpit reached over an SSH tunnel; it has been run end to end: [Run HAI OS in a virtual machine](how-to/run-hai-os-in-a-vm.md). Its steps for the journal, a friend's model and the sync apply inside WSL2 too.
 
 What touches the Windows desktop is lost or reduced: hai-hands (it drives the Linux desktop, not Windows), notification capture, desktop idle detection, the native cockpit window and the avatar. Everything headless (engine, hai-context, the door, background jobs, git sync, the coding lane's sandbox) runs as on Linux.
 
@@ -74,7 +74,25 @@ echo "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/tokens/cockpit)"
 
 WSL2 passes an NVIDIA GPU through for CUDA once the normal Windows NVIDIA driver is installed; do not install a Linux NVIDIA driver inside WSL. Vulkan inside WSL goes through a translation layer and is much slower, so on a machine without an NVIDIA card, expect CPU speeds or point the box at another machine's model.
 
-## What a native port would need
+## Why it was not started
+
+- **No one has asked.** Windows users so far are guests, and the guest app serves them. The boxes running the full system run Linux.
+- **It cannot be verified here.** There is no Windows machine in the loop, so each Windows fix would stay unproven until someone ran it on a guest's laptop.
+- **It costs on every change.** Each feature would be built and checked twice, and the coding lane would lose its sandbox or need WSL2 anyway.
+
+## Not checked
+
+Whether every voice engine (sherpa-onnx, Kokoro, Whisper) ships a Windows wheel; whether upstream's Windows CI job passes; any build or test on Windows. The inventory was search-based, so a dependency built from a dynamic string could be missing.
+
+## Technical details
+
+**What this page covers.** The native-port inventory was made on 2026-11-15, and the decision is D.137 in `DECISIONS.md`.
+
+**What runs on Windows today.** `EvolveJarvis/scripts/windows/build-installer.sh` cross-builds an NSIS installer on Linux (`cargo-xwin`, target `x86_64-pc-windows-msvc`). It carries the engine as a `git archive`, the Rust wheel and a pinned `uv.exe`. `scripts/windows/setup-guest.ps1` installs Tailscale and uv. The engine inherits upstream OpenJarvis's phase-1 native Windows support (upstream RFC #298; `docs/getting-started/windows-native.md`), with its scheduled-task service in `deploy/windows/`.
+
+**On Windows, use WSL2.** The cockpit is served by `machine/boot/cockpit_server.py`.
+
+### What a native port would need
 
 No code in hai-os or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every `hai-*` sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
 
@@ -96,13 +114,3 @@ No code in hai-os or its sidecars checks for Windows (no `sys.platform` or `os.n
 Already portable: the engine's HTTP server and stores, `machine/install/engine_config.py`, the cockpit's HTML and JS, the policy and trust logic, the SQLite stores, llama-server (upstream ships Windows Vulkan and CUDA builds), Syncthing, Tailscale and ActivityWatch.
 
 The estimate for the whole port is two to four months, then a second test matrix for every change after it.
-
-## Why it was not started
-
-- **No one has asked.** Windows users so far are guests, and the guest app serves them. The boxes running the full system run Linux.
-- **It cannot be verified here.** There is no Windows machine in the loop, so each Windows fix would stay unproven until someone ran it on a guest's laptop.
-- **It costs on every change.** Each feature would be built and checked twice, and the coding lane would lose its sandbox or need WSL2 anyway.
-
-## Not checked
-
-Whether every voice engine (sherpa-onnx, Kokoro, Whisper) ships a Windows wheel; whether upstream's Windows CI job passes; any build or test on Windows. The inventory was search-based, so a dependency built from a dynamic string could be missing.

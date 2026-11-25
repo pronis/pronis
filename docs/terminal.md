@@ -2,8 +2,6 @@
 
 The terminal is the cockpit panel that runs real programs on this machine without leaving the page: a coding agent, a health check, the installer, or a command of your own. Each tab is a full interactive terminal, the same as one opened on the desktop, and it keeps running when you close the page, reload it, or restart the cockpit.
 
-The code lives in `hai-surface/src/hai_surface/terminal.py` (starts and tracks the programs), `hai-surface/cockpit/terminal.js` (the panel), and three configuration files in `hai-surface/`: `terminals.toml` (the shipped launchers), `user_terminals.toml` (the ones you add) and `terminal.tmux.conf`.
-
 ## The idea in one paragraph
 
 Anything that can reach the cockpit holds its token, so a terminal that ran whatever text the page sent would turn that token into full control of your account. The page therefore never sends a command. It sends the _name_ of a launcher, and the server starts the one fixed program written down under that name. What you can start is the list of buttons on the panel, and nothing else. Once a program is running you type into it freely: the limit is on which program starts, not on what you do inside it.
@@ -44,7 +42,7 @@ Each of the panel's three rows (the launchers, the directories and the tabs) sta
   - Its ChatGPT login is a step you take once on each computer, in any terminal: `omp --profile cloud login openai-codex`, which opens your browser. Pick the model with `/model` inside the tab; the choice is kept for the next tab.
   - It keeps its own login, model pick and conversations, apart from your plain `omp`.
   - It reads your `~/.claude` setup (your `CLAUDE.md`, skills, commands and MCP servers) and your `~/.codex` one, but not Claude Code's permissions.
-  - It runs the hooks in your `~/.claude/settings.json` through `machine/policy/omp-hooks`, but not the ones a plugin brings in its own `hooks.json`. A rule that loads when code is touched arrives with the first command or edit that touches a code file, not when one is read. The reminders that depend on the conversation's length (to store what it learned, to compact itself) never come, because omp's conversation file is not shaped like Claude Code's.
+  - It runs the hooks in your `~/.claude/settings.json`, but not the ones a plugin brings in its own `hooks.json`. A rule that loads when code is touched arrives with the first command or edit that touches a code file, not when one is read. The reminders that depend on the conversation's length (to store what it learned, to compact itself) never come, because omp's conversation file is not shaped like Claude Code's.
   - An MCP server that signs in with a login Claude Code holds (Leexi, for example, or a plugin's server whose key Claude Code fills in) fails to connect there, and omp lists it as failed when the tab starts. context7 is the exception: every omp tab gets its own context7 entry, which needs no login, in place of the Claude Code plugin's.
   - Every tool call goes through the same permission gate as omp-hai, so it needs the engine running, and its approvals are labelled omp-cloud.
 - **doctor**, **status** and **smoke** run a check once and stop: what every part reports about itself, which services are up, and one end-to-end test. Their output stays on screen after they finish.
@@ -95,7 +93,7 @@ Ending a tab is always a deliberate act: the **stop** button at the end of the t
 
 Left of **stop**, the **save** button keeps the tab's conversation for later. One click marks the session saved and the button reads **saved**, highlighted; another click unsaves it. Saving never stops the tab. Only an agent's tab (Claude Code, oh-my-pi) has a conversation to save; on a plain shell the button is greyed out. Both buttons stay at the row's right end while the tabs scroll beside them.
 
-A saved session carries a small star before its title in **Past sessions**, and the panel's **saved** order lists it however old it is. Both boxes share one saved list (`.hai-shared/saved-sessions.json`, carried by Syncthing like the sessions themselves), so a session saved on one box shows its star on the other once the folder has synced. Saving on both boxes in the same moment leaves a Syncthing conflict copy rather than a merge. A list a box kept on its own before that is merged in on its first read and renamed `.migrated`.
+A saved session carries a small star before its title in **Past sessions**, and the panel's **saved** order lists it however old it is. Both boxes share one saved list, carried by Syncthing like the sessions themselves, so a session saved on one box shows its star on the other once the folder has synced. Saving on both boxes in the same moment leaves a Syncthing conflict copy rather than a merge.
 
 ## Using a tab
 
@@ -106,16 +104,16 @@ A saved session carries a small star before its title in **Past sessions**, and 
 - **Up close.** The **⛶** button at the right end of the panel's heading, beside the **?**, lifts the terminal out of the page into a large floating window over the cockpit. Drag its heading to move it, and drag the striped corner at its bottom right to resize it; it stays inside the cockpit. Each time it opens, it fills the cockpit with a small margin, whatever size you left it at before. Press **⛶** again to put it back in its panel.
 - **Hiding the launchers and folders.** The teal **▾ launchers** button right of the grey chip folds the launcher row and the folder row away, so the terminal gets their height; the tab row stays. Click it again to bring them back. Each window remembers whether you left them folded. Folded, the button reads **▸ launchers**.
 - **Resuming every idle agent.** Right of **▾ launchers**, **resume idle** sends the word "resume" (typed, then Enter) to every agent tab that is not doing anything: a plain green dot (done, with no background command still running) or no dot at all (a tab that has not reported yet, such as one brought back after a restart). Use it after a restart, or when the agents stopped because the usage limit ran out. The count in brackets is how many tabs that is right now; with none, the button is greyed out. A tab whose input box is not empty (text you half typed, or a question on screen) is left alone, and so is a plain shell. The grey chip says how many were resumed and how many were skipped. Only Claude Code's input box is recognised, so an oh-my-pi tab is always skipped.
-- **When Claude Code compacts itself.** Right of the folder, the heading reads **self-compact** and a number in thousands of tokens, 170 to start with. Once a Claude Code conversation grows past that many tokens, the end of its turn is held until the agent has stored what it learned and queued its own compaction. Type another number and press Enter to move the threshold. Click the word **self-compact** to switch this off: the word is struck through and the number greys out until you click the word again. The setting applies to every Claude Code session on both boxes, including ones started outside the cockpit, and is kept in `~/.claude/self-compact.json`.
+- **When Claude Code compacts itself.** Right of the folder, the heading reads **self-compact** and a number in thousands of tokens, 170 to start with. Once a Claude Code conversation grows past that many tokens, the end of its turn is held until the agent has stored what it learned and queued its own compaction. Type another number and press Enter to move the threshold. Click the word **self-compact** to switch this off: the word is struck through and the number greys out until you click the word again. The setting applies to every Claude Code session on both boxes, including ones started outside the cockpit.
 - **Which agent an ask opens.** Right of **self-compact** and left of the **⛶**, the menu after **debug tool** names the agent that opens when you double-click an HAI OS notice to ask about it, or press **Ask an AI** on the blueprint page. The blueprint page saves the build you picked as a Markdown file under `~/.local/state/hai/asks/` and hands the agent its path, asking how much it would take to build. The menu offers Claude Code to start with, and every launcher that can be handed text, such as **omp-cloud**. It lists only the agents installed on this computer, so without Claude Code it starts on the first omp launcher instead. It appears once the gateway has said which launchers can, and each browser keeps its own pick. With an omp agent the question arrives typed into its input box, unsent: read it, change it, and press Enter yourself. A pick that is no longer offered falls back to Claude Code.
-- **On a touch screen.** Tapping a tab with a finger or a pen opens the on-screen keyboard, as tapping a text box anywhere in the cockpit does; a mouse click does not. On KDE Plasma the cockpit runs as an X11 window, which Plasma cannot open its keyboard for by itself, so the window asks for it (`hai-surface/window/kde.py`, `show_keyboard`), and only while the on-screen keyboard is switched on in Plasma (its icon in the system tray). What you type on it reaches the tab as key presses.
+- **On a touch screen.** Tapping a tab with a finger or a pen opens the on-screen keyboard, as tapping a text box anywhere in the cockpit does; a mouse click does not. On KDE Plasma the cockpit runs as an X11 window, which Plasma cannot open its keyboard for by itself, so the window asks for it, and only while the on-screen keyboard is switched on in Plasma (its icon in the system tray). What you type on it reaches the tab as key presses.
 - **No tmux shortcuts.** Every tmux key, including Ctrl-b, is switched off on purpose: one of them opens a new window with a plain shell, which would get around the launcher list. Every key you press goes to the program.
 
 ## Past sessions
 
 The **Past sessions** panel lists the conversations Claude Code and oh-my-pi have saved on this box, and clicking one opens it to read. They are ordered by when each was last used, the time shown on its row. A star before a row's title marks a saved session in every order.
 
-The **details** button at the right end of the heading opens a dim line per agent under it, counting what that agent has kept, read from the system snapshot: for example "claude-code 14 sessions · 3 projects · 2.5 MB · last 1h ago". Press it again to close the lines; the panel remembers which you chose. The button is not shown until `background/observe.py` has written a snapshot.
+The **details** button at the right end of the heading opens a dim line per agent under it, counting what that agent has kept, read from the system snapshot: for example "claude-code 14 sessions · 3 projects · 2.5 MB · last 1h ago". Press it again to close the lines; the panel remembers which you chose. The button is not shown until a system snapshot has been written.
 
 The **by use** button in the heading cycles through three orders:
 
@@ -157,21 +155,21 @@ A static page reopens after a reboot like any other tab, and re-reads its file w
 
 ## After a restart or a reboot
 
-tmux sessions survive the page but not a reboot or a logout. So the cockpit also writes down every open tab in `.hai-shared/terminals/sessions-<hostname>.json` at the root of the hai-os checkout, one file per box, so the other box never restores this one's tabs. The first time the page opens against an empty tmux server, it starts every recorded tab again, in the directory it was in.
+tmux sessions survive the page but not a reboot or a logout. So the cockpit also writes down every open tab, one file per box, so the other box never restores this one's tabs. The first time the page opens against an empty tmux server, it starts every recorded tab again, in the directory it was in.
 
 - **Claude Code** tabs come back as the same conversation, resumed where they left off.
-- **omp** tabs resume the conversation the tab last reported holding, wherever omp saved it; when it reported none, or that file is gone, they resume the newest conversation in the tab's own folder under `.hai-shared/terminals/`.
+- **omp** tabs resume the conversation the tab last reported holding, wherever omp saved it; when it reported none, or that file is gone, they resume the newest conversation in the tab's own folder.
 - **Everything else** simply runs its command again.
 
-Both Claude Code's conversations (`~/.claude/projects`) and this folder are synced between machines, so a tab opened on one box can come back on the other with its history.
+Both Claude Code's conversations and the record of open tabs are synced between machines, so a tab opened on one box can come back on the other with its history.
 
 That makes a tab the place to leave one focused task for later: start a Claude Code tab, give it the task, and interrupt it with Escape if it should not run yet. The conversation is recorded, and the tab is still there the next day, restart or not, resumed where it stopped. Only **stop** throws it away.
 
 Nothing is restored while any session is still running: a missing tab on a live server is one that finished while nobody watched, and bringing it back would undo that. A tab you stopped is forgotten and never comes back.
 
-An empty server means tmux said that no server is running. When tmux does not answer at all (it timed out, or it failed for another reason), nothing is restored and the tabs wait, because a server may still be alive behind it and starting the tabs again would run every agent twice. The idle shutdown counts such a moment as busy ("terminals"). When the socket file under `/tmp/tmux-<uid>/` was removed while the server kept running, the cockpit finds that server by its socket and has it recreate the file (tmux's own remedy, the `USR1` signal), so the tabs come back as they were instead of being restarted.
+An empty server means tmux said that no server is running. When tmux does not answer at all (it timed out, or it failed for another reason), nothing is restored and the tabs wait, because a server may still be alive behind it and starting the tabs again would run every agent twice. The idle shutdown counts such a moment as busy. When the socket file was removed while the server kept running, the cockpit finds that server by its socket and has it recreate the file, so the tabs come back as they were instead of being restarted.
 
-A tab can also redraw itself while everything keeps running. If the terminal drawing on the page stops taking in output for five seconds, the tab replaces it with a fresh one and attaches again: the screen blinks and the session's history is drawn back from tmux. This replaced a freeze: one error in the drawing code used to leave a tab on its last frame, with keystrokes still reaching the session unseen.
+A tab can also redraw itself while everything keeps running. If the terminal drawing on the page stops taking in output for five seconds, the tab replaces it with a fresh one and attaches again: the screen blinks and the session's history is drawn back from tmux.
 
 ## When it looks wrong
 
@@ -180,3 +178,17 @@ A tab can also redraw itself while everything keeps running. If the terminal dra
 - **omp-hai or omp-cloud blocks every tool call.** The engine is down, so the permission gate cannot answer. Start it, or use `omp`.
 - **omp-cloud says no model is selected.** Its ChatGPT login has not been done on this computer: run `omp --profile cloud login openai-codex` once.
 - **Tabs did not come back after a reboot.** Restore happens only when the page first opens on an empty tmux server; if something was started before the page was opened, nothing is restored. A tab whose directory exists only on the other box is skipped and tried again next time.
+
+## Technical details
+
+**The terminal.** The code lives in `hai-surface/src/hai_surface/terminal.py` (starts and tracks the programs), `hai-surface/cockpit/terminal.js` (the panel), and three configuration files in `hai-surface/`: `terminals.toml` (the shipped launchers), `user_terminals.toml` (the ones you add) and `terminal.tmux.conf`.
+
+**What each launcher starts.** omp-cloud runs the hooks in your `~/.claude/settings.json` through `machine/policy/omp-hooks`.
+
+**Tabs, and why they survive.** The shared saved list is `.hai-shared/saved-sessions.json`. A list a box kept on its own before that is merged in on its first read and renamed `.migrated`.
+
+**Using a tab.** The window asks for the on-screen keyboard in `hai-surface/window/kde.py`, `show_keyboard`. The self-compact setting is kept in `~/.claude/self-compact.json`.
+
+**Past sessions.** The **details** button is not shown until `background/observe.py` has written a snapshot.
+
+**After a restart or a reboot.** The recorded tabs are in `.hai-shared/terminals/sessions-<hostname>.json` at the root of the hai-os checkout. An omp tab with no conversation to resume uses the newest one in the tab's own folder under `.hai-shared/terminals/`. Claude Code's conversations are in `~/.claude/projects`, and the record of open tabs is that `.hai-shared/terminals/` folder. The idle shutdown counts an unanswered tmux as busy ("terminals"). The socket file is under `/tmp/tmux-<uid>/`, and recreating it is tmux's own remedy, the `USR1` signal. The redraw replaced a freeze: one error in the drawing code used to leave a tab on its last frame, with keystrokes still reaching the session unseen.

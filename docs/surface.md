@@ -2,7 +2,7 @@
 
 The surface is everything of HAI OS the owner sees and touches: the orb that sits on the desktop, the avatar inside it, the cockpit that opens from it, the terminals in the cockpit's tabs and the notifications that appear beside the orb. It lives in the `hai-surface` sidecar. It decides nothing on its own: the engine decides, the surface shows what was decided and carries the owner's answers back.
 
-The per-module reference is `hai-surface/docs/ARCHITECTURE.md`; the rules a coding agent follows there are `hai-surface/CLAUDE.md`. This page explains how the pieces fit together and connect to the rest of the system.
+This page explains how the pieces fit together and connect to the rest of the system.
 
 ## The idea in one paragraph
 
@@ -14,38 +14,24 @@ The surface is four systemd user units, all under `hai.target`:
 
 | unit | what runs | port |
 | --- | --- | --- |
-| `hai-surface.service` | the gateway, `hai-surface/src/hai_surface/gateway.py` | `127.0.0.1:18700`, WebSocket |
-| `hai-cockpit.service` | a static file server (`machine/boot/cockpit_server.py`) over `hai-surface/cockpit/` | `127.0.0.1:18704`, HTTP |
-| `hai-window.service` | the native window, `hai-surface/window/hai_window.py` (GTK and WebKitGTK) | none |
+| `hai-surface.service` | the gateway | `127.0.0.1:18700`, WebSocket |
+| `hai-cockpit.service` | a static file server over the cockpit's files | `127.0.0.1:18704`, HTTP |
+| `hai-window.service` | the native window (GTK and WebKitGTK) | none |
 | `hai-cinny.service` | the Matrix web client the Messages view embeds (a unit of the messages addon) | its own |
 
 The cockpit server only serves files. The avatar's pages are reached through a symlink inside the cockpit directory, so one origin (`:18704`) serves both. A page loaded from there opens a WebSocket to `:18700`, and from then on every piece of live data and every action the owner takes travels over that socket.
-
-The port split is deliberate. The engine's model registry probes some ports for inference servers, and it never probes `:18704`. The gateway is WebSocket-only, so a stray GET gets a 4xx, which the boot health check still counts as alive.
-
-## How a page talks to the box
-
-The gateway speaks two things over one socket.
-
-**AG-UI out.** The gateway reads the engine's event bus (`/v1/agents/events`) and translates each frame into AG-UI events: runs, steps, tool calls, text messages and custom events such as notifications. The translation table, `translate.py`, is the Spec 1 contract as code, and the engine's seam tests in `machine/contracts/` assert it. A chat turn from the page is relayed to the engine's `/v1/chat/completions` and its reply streamed back the same way.
-
-**Snapshot first.** On connect, and on any `resync`, the gateway sends the whole current state (`state.py`) before any event. The stream only optimises that state, so a page that reconnects after a restart is correct without replaying history. A short activity feed rides with the snapshot so the page can show what happened just before it opened.
-
-**Requests in.** Everything else the page does is a typed message on the same socket: `library`, `jobs`, `dial`, `layout.save`, `morning`, `inbox.draft`, `research.run`, `transcript`, `voice` and several dozen more, each dispatched in `gateway.py` to one module under `src/hai_surface/` (one module per panel: `library.py`, `jobs.py`, `inbox.py`, `morning.py`, `research.py` and so on). Each module reads or writes the file or service that owns the data and answers only the client that asked. The page never reads a file itself and never names a command line: it names a key, and the gateway decides what that key means.
-
-**Authentication.** Every socket presents the shared local token, as a header or, from a browser that cannot set one, as its first message. Without it the socket closes with code 1008. The token is read from `~/.config/hai/tokens/`; the gateway passes its own token (`surface`) upstream, and only that principal may write long-term memory.
 
 ## What the surface connects to
 
 The gateway is a client of many services and a plugin of none:
 
-- **The engine** (EvolveJarvis, behind `hai-gateway.service`): the event bus, chat, approvals (`/v1/approvals/...`) and the agents' sessions. An approval is relayed, never granted: the owner's click is forwarded to the engine, which makes the decision.
-- **hai-context** (`:18701`): the model list and model switch the page offers, and the local model unit the switch restarts.
+- **The engine** (EvolveJarvis, behind `hai-gateway.service`): the event bus, chat, approvals and the agents' sessions. An approval is relayed, never granted: the owner's click is forwarded to the engine, which makes the decision.
+- **hai-context**: the model list and model switch the page offers, and the local model unit the switch restarts.
 - **hai-voice**: the microphone. The page streams 16 kHz audio over the socket it already holds; the gateway runs `hai-voice` and returns a growing partial transcript and then the final one. The recording is deleted when the call ends and never reaches the session log.
-- **tmux**: each cockpit terminal is a session on a tmux server of the surface's own (socket `hai`, config `terminal.tmux.conf`), launched only from the allowlist in `terminals.toml`. A session outlives a closed tab and a gateway restart, and the gateway reattaches it on the next connect.
-- **The session bus**: `dbus_daemon.py` owns `org.freedesktop.Notifications`, so desktop notifications from any application arrive at the surface and are drawn beside the orb. A notification is traced to the terminal its sender runs in, and clicking it opens that tab.
-- **The background jobs** (`hai-os/background/`): the engine's `notify` tool sends one `notify` message on the gateway's socket, and the gateway relays it to every open page. The observability board (`snapshot.js`) reads `snapshot.json`, which `background/observe.py` writes, so it shows something even with the engine down.
-- **The doctor** (`hai-doctor`): the impaired strip in the header reads its last report (`machine/doctor/last.json`, which `hai-cockpit.service` links in as `data/doctor.json`, read with the cockpit's token).
+- **tmux**: each cockpit terminal is a session on a tmux server of the surface's own, launched only from the allowlist in `terminals.toml`. A session outlives a closed tab and a gateway restart, and the gateway reattaches it on the next connect.
+- **The session bus**: the surface owns `org.freedesktop.Notifications`, so desktop notifications from any application arrive at the surface and are drawn beside the orb. A notification is traced to the terminal its sender runs in, and clicking it opens that tab.
+- **The background jobs**: the engine's `notify` tool sends one `notify` message on the gateway's socket, and the gateway relays it to every open page. The observability board reads a snapshot that a background job writes, so it shows something even with the engine down.
+- **The doctor** (`hai-doctor`): the impaired strip in the header reads its last report.
   - Each part the report did not find `up` becomes a chip naming its status and how old the report is, since the doctor runs only when someone starts it.
   - The page reads the report again every minute, so a part that came back loses its chip as soon as the doctor has run again.
   - A part nothing calls yet that is `absent` is the expected state and gets no chip. Neither does a part the owner turned off on this box (the laptop's own model, `docs/models.md`).
@@ -56,11 +42,11 @@ The gateway is a client of many services and a plugin of none:
   - Message works once your server knows their Matrix account: a chat you already have with them, or anyone their machines' servers share a room with you. Otherwise it says so, and you start the first chat in Messages with their full address.
   - A tailnet login names neither account, so you can name them once in `~/.config/hai/people.json`, one entry per person keyed by their tailnet login (with or without the part after `@`): `{"people": {"name@github": {"forgejo": "their-forgejo-account", "matrix": "@name:their-machine.tailnet.ts.net"}}}`. A Forgejo account named there replaces the search, and a Matrix address named there is the chat Message opens. Either field can be left out. The list reads the file again on every refresh.
 
-Everything the model saw is also written to the session log (`sessionlog.py`), so any run can be replayed and audited later.
+Everything the model saw is also written to the session log, so any run can be replayed and audited later.
 
 ## The window
 
-The always-on window is one GTK window at three sizes: the orb with its dock (closed), the avatar, and the full cockpit. It holds two WebKit views in a stack, the orb's page (`avatar/index.html`) and the cockpit (`cockpit/index.html`), loaded once and then only shown or hidden, so opening the cockpit is instant and a conversation survives closing it. Only the visible view's messages reach the window. Closing the window collapses it to the orb; nothing destroys it.
+The always-on window is one GTK window at three sizes: the orb with its dock (closed), the avatar, and the full cockpit. It holds two WebKit views in a stack, the orb's page and the cockpit, loaded once and then only shown or hidden, so opening the cockpit is instant and a conversation survives closing it. Only the visible view's messages reach the window. Closing the window collapses it to the orb; nothing destroys it.
 
 The window carries the desktop knowledge the pages cannot have: which compositor is running (Hyprland natively, KDE through XWayland), how to place and float itself, how to stay above other windows without stealing a fullscreen video's focus, and how to draw the notification stack and the approval cards as native cards beside the orb. A card's answer goes back through the page, so the window never holds a token.
 
@@ -72,13 +58,13 @@ Until you pick a level, the cockpit chooses a default from the window's width an
 
 ## The cockpit page
 
-The cockpit is a grid of panels the owner arranges (`layout.js`, saved through `layout.save`), grouped into pages such as Morning, Inbox, Coding and Research (`cockpit/layout-default.json` ships them). The header dock survives every mode switch: the avatar, a line saying what is running now, the last thing the box said, and the only compose box on the page. That line narrates itself from the AG-UI run, step and tool events, so nothing has to report progress to it.
+The cockpit is a grid of panels the owner arranges, grouped into pages such as Morning, Inbox, Coding and Research. The header dock survives every mode switch: the avatar, a line saying what is running now, the last thing the box said, and the only compose box on the page. That line narrates itself from the AG-UI run, step and tool events, so nothing has to report progress to it.
 
 The title's dot is the page's whole health, not just the socket's: the link to the gateway, the impaired parts and whether `install.sh` finished. The strip and the setup banner draw only what is wrong, so nothing on a healthy header says "fine".
 
 The buttons left of the face run outwards in this order: the window menu (a small window: restart what changed, edit the layout and the + that opens the Marketplace on its Addons tab, then fullscreen, small orb, hide and shut down HAI OS), do not disturb (a circle with a bar across, as on a phone), the microphone, shut down after last activity with the arrow for its daily times, the theme (a sun; hovering it lists every theme), and the model menu with the GPU dot furthest out. The music's play button (a stop square while the box talks, so the voice can be cut from any page) starts the line under them, before the playlist menu, the track and its volume.
 
-In a small window the header gives way in steps rather than letting the page buttons run under the controls beside the face (`header.js` `fitHeader`):
+In a small window the header gives way in steps rather than letting the page buttons run under the controls beside the face:
 
 1. Every page loses its name except the open one.
 2. The open page loses its name too, and the model menu narrows.
@@ -86,7 +72,7 @@ In a small window the header gives way in steps rather than letting the page but
 4. The row moves to a line of its own under the music, and that line keeps only the page numbers.
 5. If the page numbers still do not fit on their line, the page buttons fold too: the ⌘K button then shows the open page's number, and pressing it opens the page list, the same one Ctrl+K opens.
 
-The window menu needs no step of its own: it is one button at every width, which opens on hover or on a click (`window-options.md`). Hovering a button still says what its page holds.
+The window menu needs no step of its own: it is one button at every width, which opens on hover or on a click. Hovering a button still says what its page holds.
 
 Edit mode shows the same page numbers and gives way in the same steps, with two differences:
 
@@ -95,13 +81,13 @@ Edit mode shows the same page numbers and gives way in the same steps, with two 
 
 Only the open page shows its rename pencil, and once the header is tight only the open page shows its delete × as well, so to delete a page in a small window you open it first. A page's delete × names the page when hovered, and after the first click it reads "click again to delete" followed by that name.
 
-Two panels belong to the engine's own authorship rather than the grid's fixed tiles. **Panels** collects the small cards the engine sends while it works (the AG-UI protocol's a2ui messages), newest first, at most twenty, and reads "No panels yet." until one arrives. **Page** holds one whole page the engine writes for you: a tree of components from a closed catalogue, rewritten as a whole each time, with its live values read from the engine's state. It reads "No page yet." until the engine writes one. The format is in `hai-surface/cockpit/PAGE_FORMAT.md`.
+Two panels belong to the engine's own authorship rather than the grid's fixed tiles. **Panels** collects the small cards the engine sends while it works (the AG-UI protocol's a2ui messages), newest first, at most twenty, and reads "No panels yet." until one arrives. **Page** holds one whole page the engine writes for you: a tree of components from a closed catalogue, rewritten as a whole each time, with its live values read from the engine's state. It reads "No page yet." until the engine writes one.
 
-Reading is done in one overlay, the reader (`reader.js`), for past coding sessions, logged runs, vault notes and these documents. While it is open the dashboard behind it is hidden, notifications excepted: the window paints without a GPU, and repainting the panels under the reader on every scrolled frame made scrolling stutter. Every string in it arrives from a file on disk and is inserted as text, never as HTML.
+Reading is done in one overlay, the reader, for past coding sessions, logged runs, vault notes and these documents. While it is open the dashboard behind it is hidden, notifications excepted: the window paints without a GPU, and repainting the panels under the reader on every scrolled frame made scrolling stutter. Every string in it arrives from a file on disk and is inserted as text, never as HTML.
 
 The library's Documentation tab lists one main page per subject (**By subject**: the box first, where a newcomer starts, then messaging and mail, talk and models, memory and learning, agents and coding, your day) and the reference files beside them; every other page is reached from its subject's page, and a panel's **?** button still opens that panel's own page directly. The page and the **?** are the same file.
 
-A document the library lists opens as its entry, with its Edit button. Edit shows the file as plain text, with the way back, the character count and **Save** in one row above it, so Save stays on screen however long the file is. Any other document opens read-only, with no Edit button, and only if git tracks it inside the composition root: a gitignored file such as `USER.md` is never reached by path (`library._linked`).
+A document the library lists opens as its entry, with its Edit button. Edit shows the file as plain text, with the way back, the character count and **Save** in one row above it, so Save stays on screen however long the file is. Any other document opens read-only, with no Edit button, and only if git tracks it inside the composition root: a gitignored file such as `USER.md` is never reached by path.
 
 A Markdown document with two or more `##` sections opens on an **On this page** box: a numbered list of its sections, with each section's `###` headings under it. Clicking an entry unfolds that section and brings it to the top of the reader. Each section folds under its own heading: click the heading, or the arrow before it, to close it, and again to open it. Every section starts open. Headings and list bullets take the theme's accent colour, **bold** words a warm highlight and `code` a violet tint, each mixed with the text colour so it stays readable on a dark or light theme.
 
@@ -113,7 +99,7 @@ The power button in the cockpit's header has two daily times, and on a box that 
 
 - **Shut down at** is empty, so off, until you set a time on this box. When the time passes, the gateway arms the same watch as "Shut down after last activity".
   - An agent that is working, waiting on you or running background work holds the shutdown. So does anyone using the desktop: a key, the mouse or a gamepad in the last minute, a Moonlight stream's input included, or a playing video. The box powers off once all of that has been quiet for the idle minutes.
-  - The desktop is read from the compositor's idle clock (Wayland `ext-idle-notify-v1`, KWin and Hyprland). Where none answers, the terminals alone decide.
+  - The desktop is read from the compositor's idle clock (KWin and Hyprland). Where none answers, the terminals alone decide.
   - A box switched on after that time stays up for the evening, and the time fires once a day.
   - While the shutdown is armed, whatever holds it is written to the gateway's log (`shutdown: held by hai-claude-1`) each time that changes, and `system_status` names it, so the assistant can answer "why is the computer still on?".
   - A tab waiting on a permission prompt or a question holds the shutdown for one hour at most. After that the box powers off, and the prompt is still there in the morning. Change the hour with `HAI_SHUTDOWN_WAITING_MINUTES` in hai-os's `local.env` (read at every check, no restart needed).
@@ -121,14 +107,40 @@ The power button in the cockpit's header has two daily times, and on a box that 
 - **Turn on at** is empty until you set it. The box is woken by the clock's RTC alarm, which the gateway writes just before the shutdown and which only root may write by default. The field says so while the one-time setup is missing, and `machine/install/install.sh` prints the exact command.
 - **Soft shutdown at** is the evening hour after which every Claude Code session winds down instead of stopping: it finishes the step it is on, stores what it learned, updates its plan, starts nothing new and ends with the line to resume from in the morning. Nothing powers off. The hook counts whole hours, so 21:30 is kept as 21:00, and the wind-down lasts until 05:00.
 
-  Unlike the two times above, this one is shared by both boxes. It lives in `~/.claude/pack-up.json`, which Syncthing carries, and the hook that reads it (`hai-memoryfield/claude/hooks/context-rules.sh`) injects `claude/rules/pack-up.md`. The row is hidden on a box without that hook.
+  Unlike the two times above, this one is shared by both boxes. It lives in `~/.claude/pack-up.json`, which Syncthing carries, and the hook that reads it injects the wind-down rule. The row is hidden on a box without that hook.
 
-Both times are kept per machine in `~/.config/hai/shutdown.json`. Every automatic shutdown, idle or scheduled, first powers off an inference box plugged in by USB (the Tiiny) and waits for it to go down, then powers off the machine. On a machine with the `poweroff-whatsapp-family` unit, both also send its one message, only when the charger is plugged in and no battery is discharging; a manual or battery poweroff sends nothing.
+Both times are kept per machine. Every automatic shutdown, idle or scheduled, first powers off an inference box plugged in by USB (the Tiiny) and waits for it to go down, then powers off the machine. On a machine with the `poweroff-whatsapp-family` unit, both also send its one message, only when the charger is plugged in and no battery is discharging; a manual or battery poweroff sends nothing.
 
-## Checks
+## Technical details
+
+**The surface.** The per-module reference is `hai-surface/docs/ARCHITECTURE.md`; the rules a coding agent follows there are `hai-surface/CLAUDE.md`.
+
+**Four processes.** The gateway is `hai-surface/src/hai_surface/gateway.py`, the static file server is `machine/boot/cockpit_server.py` over `hai-surface/cockpit/`, and the native window is `hai-surface/window/hai_window.py`. The port split is deliberate. The engine's model registry probes some ports for inference servers, and it never probes `:18704`. The gateway is WebSocket-only, so a stray GET gets a 4xx, which the boot health check still counts as alive.
+
+**What the surface connects to.** Approvals go through `/v1/approvals/...`, and hai-context is at `:18701`. The tmux server uses socket `hai` and config `terminal.tmux.conf`. `dbus_daemon.py` owns `org.freedesktop.Notifications`. The background jobs are in `hai-os/background/`: the observability board (`snapshot.js`) reads `snapshot.json`, which `background/observe.py` writes. The doctor's report is `machine/doctor/last.json`, which `hai-cockpit.service` links in as `data/doctor.json`, read with the cockpit's token. The session log is `sessionlog.py`.
+
+**The window.** The two views are the orb's page (`avatar/index.html`) and the cockpit (`cockpit/index.html`).
+
+**The cockpit page.** The layout is `layout.js`, saved through `layout.save`, and `cockpit/layout-default.json` ships the pages. The header's steps are in `header.js` `fitHeader`, and the window menu is described in `window-options.md`. The format of the Page panel is in `hai-surface/cockpit/PAGE_FORMAT.md`. The reader is `reader.js`, and the path rule is `library._linked`.
+
+**Shutting down and turning on by the clock.** The idle clock is Wayland `ext-idle-notify-v1`. The soft shutdown's hook is `hai-memoryfield/claude/hooks/context-rules.sh`, which injects `claude/rules/pack-up.md`. Both times are kept per machine in `~/.config/hai/shutdown.json`.
+
+### How a page talks to the box
+
+The gateway speaks two things over one socket.
+
+**AG-UI out.** The gateway reads the engine's event bus (`/v1/agents/events`) and translates each frame into AG-UI events: runs, steps, tool calls, text messages and custom events such as notifications. The translation table, `translate.py`, is the Spec 1 contract as code, and the engine's seam tests in `machine/contracts/` assert it. A chat turn from the page is relayed to the engine's `/v1/chat/completions` and its reply streamed back the same way.
+
+**Snapshot first.** On connect, and on any `resync`, the gateway sends the whole current state (`state.py`) before any event. The stream only optimises that state, so a page that reconnects after a restart is correct without replaying history. A short activity feed rides with the snapshot so the page can show what happened just before it opened.
+
+**Requests in.** Everything else the page does is a typed message on the same socket: `library`, `jobs`, `dial`, `layout.save`, `morning`, `inbox.draft`, `research.run`, `transcript`, `voice` and several dozen more, each dispatched in `gateway.py` to one module under `src/hai_surface/` (one module per panel: `library.py`, `jobs.py`, `inbox.py`, `morning.py`, `research.py` and so on). Each module reads or writes the file or service that owns the data and answers only the client that asked. The page never reads a file itself and never names a command line: it names a key, and the gateway decides what that key means.
+
+**Authentication.** Every socket presents the shared local token, as a header or, from a browser that cannot set one, as its first message. Without it the socket closes with code 1008. The token is read from `~/.config/hai/tokens/`; the gateway passes its own token (`surface`) upstream, and only that principal may write long-term memory.
+
+### Checks
 
 `hai-surface/.conductor-check` is the gate. It runs every leg in parallel: the Python tests and lint, and a headless-browser check for the avatar, the cockpit, the cross-surface integration and the window (the window under a virtual X display, never the real desktop). A leg whose inputs have not changed since its last pass is not run again. When other work keeps the computer busy, the gate waits for free processor time. If a browser check still fails while it was starved, the gate ends with `BUSY` instead of `FAIL`. That result says nothing about the code, so run it again when the computer is quieter.
 
-## Decisions
+### Decisions
 
 The contract is Spec 1 (`machine/SPEC1-OPEN-ITEMS.md`). The surface's own design calls are in `hai-surface/cockpit/PAGE_FORMAT.md`, `hai-surface/avatar/BODY-PLAN.md` and `hai-surface/BATCH.md`; the composition's are in `DECISIONS.md` (for example D.65 for the local model unit, D.81 for the Messages view).

@@ -2,8 +2,6 @@
 
 When an application on the desktop sends a notification (a message in WhatsApp Web, a build that finished, a coding agent waiting for an answer), the cockpit shows it instead of the desktop's own popup. This page explains where it appears, which one stays on screen, which ones stay quiet, and what a click does.
 
-The code lives in `hai-surface`: `src/hai_surface/dbus_daemon.py` receives the notifications, `translate.py` rates them, `cockpit/app.js` and `avatar/link.js` show them, and `window/hai_window.py` draws the popup cards.
-
 ## Where a notification appears
 
 | Where | What it shows | How long |
@@ -93,7 +91,7 @@ Left of the sort button sit five toggles joined in one pill, each an icon for a 
 
 Each one switches its kind on or off on its own, so you can show messages and agents together and leave the rest out. A lit icon is shown, a faded one is hidden, and hovering one says which it is ("Showing messages; click to hide them"). No line belongs to two kinds. A line that belongs to none of them, such as an error, a security alert or a panel, always shows. The count on the heading counts what is shown.
 
-Each page keeps its own toggles, so the Activity panel on one page can show only messages while the one on another shows the agents' lines. The choice is remembered by the cockpit on this box, through closing the window and restarts, until you change it again; a page never set starts from the filter last chosen before the toggles replaced it.
+Each page keeps its own toggles, so the Activity panel on one page can show only messages while the one on another shows the agents' lines. The choice is remembered by the cockpit on this box, through closing the window and restarts, until you change it again.
 
 The check mark left of the toggles marks every notification read at once: each one dims as if its line had been clicked, the orange line under the dock lets go of them, and no application is clicked in your name.
 
@@ -118,7 +116,7 @@ In the Activity panel a single click only opens the line onto its whole text and
 
 A chat turn shows as its reply alone, named by its talk's title (your first words in that talk, as in the Talk list), with no line for its start or its finish; your own message shows as "you". A page opened after the reply (a window reload) draws that line from the finished turn, so the answer is still there, without the narration the model wrote before a tool call.
 
-The cockpit stays on the page you are on when that page holds the panel; otherwise it switches to the first page that does. When no page has it (Research, Prospects and Approvals in the shipped layout) the panel opens on top of the page you are on. A Messages line from before notices named their conversation opens Messages without choosing one. A message that also reaches the desktop through its own application (the Slack or WhatsApp desktop app) shows twice: the Messages line opens Messages, the application's line opens the application.
+The cockpit stays on the page you are on when that page holds the panel; otherwise it switches to the first page that does. When no page has it (Research, Prospects and Approvals in the shipped layout) the panel opens on top of the page you are on. A message that also reaches the desktop through its own application (the Slack or WhatsApp desktop app) shows twice: the Messages line opens Messages, the application's line opens the application.
 
 A line from HAI OS itself that leads nowhere else, such as a background job's report that a bridge update was held, asks Claude about it instead. Its tooltip says "Double-click to ask about it". The double-click, or a click on its popup card, opens a new tab in the Terminal panel, started in the HAI OS folder, with the agent picked in the Terminal panel's heading (Claude Code to start with; see [Terminal](terminal.md)). Once Claude's input box is ready, the notice is typed into it as one line: a request to look into it, the background job that sent it, when it arrived, its title and its text. Only the first 700 characters are typed, because Claude Code folds a longer paste into "[Pasted text]", which you could not read before sending. With an omp agent the same text is placed in its input box when the tab opens. It is only typed, never sent: read it, change it, and press Enter yourself. If the box does not appear within a minute, nothing is typed and the tab is left as it is.
 
@@ -137,7 +135,7 @@ A **quiet** notification gets only its line in the Activity panel. It has no pop
   - New mail in the mail accounts the dashboard reads itself (the ones connected through the engine and shown on the Morning page) gets a quiet line too, with no mail application involved. Every five minutes, whether or not a cockpit window is open, HAI OS checks those accounts, and each unread message that was not there at the previous check gets a line with the sender, the subject and the address it came to. Double-clicking that line opens the mail panel.
   - The check interval is the `HAI_MAIL_CHECK_MIN` setting in `~/.config/hai/surface.env` (whole minutes, default 5). Mail can therefore take up to the interval to appear, where a mail application connected for instant updates shows it within seconds.
   - What each account held is remembered across restarts, so mail that arrived while HAI OS restarted is still announced. The first check of a newly connected mailbox only learns what is already in it and adds no lines.
-- **A finished background job.** A background job that wrote a report (the `HAI_JOB_REPORT` file a job may leave; see [Dreaming](dreaming.md)) posts a notification titled "<job id> finished", with the report's text cut at 500 characters. It is marked low priority and quiet: no popup, no orange line, only a row in Activity. A job that wrote no report, or an empty one, posts nothing.
+- **A finished background job.** A background job that wrote a report (a report file a job may leave; see [Dreaming](dreaming.md)) posts a notification titled "<job id> finished", with the report's text cut at 500 characters. It is marked low priority and quiet: no popup, no orange line, only a row in Activity. A job that wrote no report, or an empty one, posts nothing.
 - **Do not disturb.** While it is on, every notification is quiet, except one from a favourite person, or work when you let work through (below).
 
 **To make a group pop up again,** open Messages, open the room's menu, choose Notifications, then All Messages. The box reads that choice and stops silencing that group. Muting the room there silences it altogether. WhatsApp's own Favorites list cannot be used for this: the bridge that connects WhatsApp ignores it, so a favourite chat there changes nothing here.
@@ -154,7 +152,7 @@ It also silences Messages itself: Messages plays its own chime for a new message
 
 The box reads the file on every message, so an edit takes effect at once. With no file, nobody gets through; a file the box cannot read is reported in the gateway's log and also lets nobody through. Only Messages notifications count, and a favourite's message in a group chat stays quiet, just as it would with do not disturb off. The file is not synced: a second box needs its own copy.
 
-**Work** can come through do not disturb too. Every notification from Slack counts as work: the Slack application's own, Slack open in the browser, and a Slack message relayed into Messages by its bridge. Activity marks a work line with a briefcase instead of a speech bubble. Lines that arrived before this existed get the briefcase too, the next time HAI OS restarts. To let work through, add a `classes` list naming it to the same file; either key can be left out:
+**Work** can come through do not disturb too. Every notification from Slack counts as work: the Slack application's own, Slack open in the browser, and a Slack message relayed into Messages by its bridge. Activity marks a work line with a briefcase instead of a speech bubble. To let work through, add a `classes` list naming it to the same file; either key can be left out:
 
 ```json
 {
@@ -197,7 +195,7 @@ Turning travel times on sends data out of the box. For each in-person event in t
 
 ## New issues and pull requests on Forgejo
 
-When someone opens an issue or a pull request on the Forgejo server this box syncs with, a notice from "Forgejo" says which one, in which repository, with its link. The `forgejo-notify` background job (`background/forgejo_notify.py`) asks Forgejo for your unread notifications every five minutes, so a notice can arrive up to five minutes late. A box without a Forgejo login stays silent, and turning the job off in the Background panel stops the notices.
+When someone opens an issue or a pull request on the Forgejo server this box syncs with, a notice from "Forgejo" says which one, in which repository, with its link. The `forgejo-notify` background job asks Forgejo for your unread notifications every five minutes, so a notice can arrive up to five minutes late. A box without a Forgejo login stays silent, and turning the job off in the Background panel stops the notices.
 
 Forgejo decides what counts: only repositories you watch, and never what you opened yourself. Each one is announced once on each box, even if a later comment makes it unread again. The job signs in as the account git pushes with on this box, and what it announces depends on that account. The server's administrator hears of every issue and pull request opened. Anyone else hears of nothing opened, only of a comment someone else leaves on an issue or pull request they opened, once per comment.
 
@@ -207,7 +205,7 @@ A box that stores an access token rather than a password needs that token to car
 
 An agent asked about a line in the Activity panel ("I was asked for a permission, is that you?") runs `EvolveJarvis/.venv/bin/python machine/scripts/activity.py` from the HAI OS folder rather than asking you. It lists the notifications of the last six hours (`--hours` changes that, `--unread` keeps the lines not yet read). For each one it gives the time, the application, the kind of line (the same kinds as the panel's toggles) and whether it is read. When a line came from a coding agent, it also names the cockpit terminal and the Claude Code session that sent it. A question or a plan from Claude Code often reaches the cockpit without its terminal. The script then names the session from the permission hook's log (`~/.local/state/hai/claude-approvals.log`), and, if that session has ended, from the title of its transcript. It never prints a notification's text.
 
-It reads the same record the panel replays when it opens: hai-surface's session store (`~/.local/state/hai-surface/sessions.db`), where each notification is one event and each "seen" event marks lines read. A Claude Code question is marked read there once it is answered in the terminal. One thing the store cannot tell is whether you have opened a terminal tab: a line from a cockpit terminal also dims when its tab is shown, and the cockpit keeps that in its own browser storage. Such a line therefore reads "unread or tab shown".
+It reads the same record the panel replays when it opens: hai-surface's session store, where each notification is one event and each "seen" event marks lines read. A Claude Code question is marked read there once it is answered in the terminal. One thing the store cannot tell is whether you have opened a terminal tab: a line from a cockpit terminal also dims when its tab is shown, and the cockpit keeps that in its own browser storage. Such a line therefore reads "unread or tab shown".
 
 ## What only the cockpit may do
 
@@ -215,4 +213,20 @@ Marking notifications as seen and clicking them are allowed only from the cockpi
 
 ## When nothing appears
 
-The cockpit only receives notifications while it holds the desktop's notification service. On KDE Plasma it takes it over at start; if another notification program holds it, the desktop shows its own popups and the cockpit sees nothing. The README of `hai-surface` describes the takeover.
+The cockpit only receives notifications while it holds the desktop's notification service. On KDE Plasma it takes it over at start; if another notification program holds it, the desktop shows its own popups and the cockpit sees nothing.
+
+## Technical details
+
+**Where a notification appears.** The code lives in `hai-surface`: `src/hai_surface/dbus_daemon.py` receives the notifications, `translate.py` rates them, `cockpit/app.js` and `avatar/link.js` show them, and `window/hai_window.py` draws the popup cards.
+
+**Filtering the Activity panel, and marking it read.** A page never set starts from the filter last chosen before the toggles replaced it.
+
+**Clicking a notification.** A Messages line from before notices named their conversation opens Messages without choosing one.
+
+**Quiet notifications and do not disturb.** The report file a background job may leave is the `HAI_JOB_REPORT` file. Lines that arrived before the briefcase existed get it too, the next time HAI OS restarts.
+
+**New issues and pull requests on Forgejo.** The `forgejo-notify` background job is `background/forgejo_notify.py`.
+
+**Looking up Activity lines from a terminal.** The session store is `~/.local/state/hai-surface/sessions.db`.
+
+**When nothing appears.** The README of `hai-surface` describes the takeover.
