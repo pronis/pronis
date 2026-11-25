@@ -1,0 +1,13 @@
+# Step (d) (2026-11-24): the lane with the Tiiny planning under the new plan-writer prompt (7945ff1), its plans
+# replayed from the planning pass, Opus judging, the Tiiny coding; 2 repeats against run N's lane-tiiny-plan.
+[plan]
+name = "claude1-runNd-tiiny-plan"
+taskset = "taskset-spec.json"
+results = "checks.jsonl"
+report = "reportNd.md"
+repeats = 2
+self_comparison = false
+max_tasks = 17
+
+[variants.lane-tiiny-plan-d]
+lane = { planner = "tiiny", coder = "tiiny", judge = "opus", plans = "~/.local/state/hai/tiiny-bench/agentic/claude1/plansNd-tiiny.json" }
