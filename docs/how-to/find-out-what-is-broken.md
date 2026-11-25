@@ -1,17 +1,19 @@
 # How to find out what is broken
 
-Something is not answering. This gets you from that to a named fault, in the order that costs the least.
+Something is not answering. This gets you from that to a named fault, cheapest check first.
 
 ## 1. Ask the two questions separately
 
-They are different questions and they fail differently.
+They fail differently.
 
 ```sh
 machine/boot/haictl.py status     # is the unit up?
 machine/doctor/hai-doctor         # what did the part actually say?
 ```
 
-`haictl` reads real `systemctl --user` state plus each service's own health path, so a wedged process — unit `active`, port dead — shows up the same as a stopped one. `hai-doctor` asks every part of the composition, including the six that systemd never holds, and prints the answer **verbatim**: the HTTP status line and the first bytes of the body, the exact `OSError`, the stat of a file. That verbatim line is usually the whole diagnosis.
+`haictl` reads real `systemctl --user` state plus each service's own health path, so a wedged process (unit `active`, port dead) shows up the same as a stopped one.
+
+`hai-doctor` asks every part of the composition, including the six that systemd never holds. It prints each answer **verbatim**: the HTTP status line and the first bytes of the body, the exact `OSError`, the stat of a file. That verbatim line is usually the whole diagnosis.
 
 `hai-doctor` exits `0` when every _wired_ part is up, and writes a JSON twin to `machine/doctor/last.json`. To judge only part of the board:
 
@@ -28,37 +30,42 @@ machine/doctor/hai-doctor --require context,senses
 | `absent`   | nothing there at all: not started, not built, not minted     |
 | `missing`  | an optional program never installed here: a note, no fault   |
 
-The distinction that matters is the last two. `impaired` is a live process you can fix; `absent` is a missing one you must install or start. A `503` from a model server still loading its weights, a token file that exists but is world-readable, a unit `active` whose port never opened — all `impaired`, all invisible to a boolean health check.
+The distinction that matters is between `impaired` and `absent`. `impaired` is a live process you can fix; `absent` is a missing one you must install or start. A `503` from a model server still loading its weights, a token file that exists but is world-readable, and a unit `active` whose port never opened are all `impaired`, and all invisible to a boolean health check.
 
-A row marked `wired: false` in `last.json` is a part nothing in the composition calls yet (voice, texting, research, the anneal store). Absent is its correct state, so it never fails the exit code — but it is still printed, because a piece that has not been built yet must stay visible rather than drop out of the picture.
+A row marked `wired: false` in `last.json` is a part nothing in the composition calls yet (voice, texting, research, the anneal store). Absent is its correct state, so it never fails the exit code. It is still printed, so that a piece not built yet stays visible.
 
 ### The same board in the cockpit
 
-The **System** panel shows the doctor's last answer without a terminal. Its first line reads "N of M up, checked Xm ago", counting the parts that answered and the age of the doctor's last run. Below it is one row per part: the part's name and its status, `up`, `impaired` or `absent`, coloured to match. A part nothing in the composition calls yet has "(unwired)" after its status, for example `absent (unwired)`, which is its correct state. The part's raw probe output, the verbatim line described above, is not a column: hover the name or the status to read it.
+The **System** panel shows the doctor's last answer without a terminal. Its first line reads "N of M up, checked Xm ago": the parts that answered, and the age of the doctor's last run. Below it is one row per part: the part's name and its status, `up`, `impaired` or `absent`, coloured to match. A part nothing in the composition calls yet has "(unwired)" after its status, for example `absent (unwired)`, which is its correct state. The part's raw probe output, the verbatim line described above, is not a column: hover the name or the status to read it.
 
-The impaired strip in the cockpit's header reads the same report: each part not `up` becomes a red chip with its status and the report's age, for example `voice impaired · 2d ago`, since the doctor runs only when someone starts it. An unwired part that is `absent` gets no chip. A `missing` part (today only `agent launchers`, when Claude Code or omp is not installed) is an amber chip under the label "missing" instead: the strip turns amber rather than red, and the title's dot too when nothing else is wrong.
+The impaired strip in the cockpit's header reads the same report. Each part not `up` becomes a red chip with its status and the report's age, for example `voice impaired · 2d ago`; the age is shown because the doctor runs only when someone starts it. An unwired part that is `absent` gets no chip.
+
+A `missing` part (today only `agent launchers`, when Claude Code or omp is not installed) is an amber chip under the label "missing" instead. The strip turns amber rather than red, and so does the title's dot when nothing else is wrong.
 
 ## 3. Match the exact text
 
-Four failures worth recognising on sight.
+Four failures worth recognising on sight:
 
 | What you see | What it is |
 | --- | --- |
 | `Server dependencies not installed.` in `hai-gateway.service`, crash-looping | EvolveJarvis was synced without `--extra server`. `uv sync --locked --extra server` in `EvolveJarvis/`. |
 | `Requested engine 'llamacpp' is unavailable` | The `[engine.llamacpp] host` went into a config file OpenJarvis does not read. Ask the engine which one it reads: `EvolveJarvis/.venv/bin/python -c 'from openjarvis.core.paths import get_config_path; print(get_config_path())'` |
-| `research impaired — No module named 'openjarvis'` | The doctor ran under a python without the engine venv. It re-execs itself under `EvolveJarvis/.venv/bin/python` when it can find one — this means it could not. |
+| `research impaired — No module named 'openjarvis'` | The doctor ran under a python without the engine venv. It re-execs itself under `EvolveJarvis/.venv/bin/python` when it can find one, so this line means it could not. |
 | `No model available on engine.` from `jarvis ask`, after `Default engine 'llamacpp' is unavailable; using 'vllm'` | `LLAMACPP_API_KEY` is not exported in your shell. `env LLAMACPP_API_KEY="$(cat ~/.config/hai/tokens/gateway)" …/jarvis ask "…"` |
 
 ## 4. If a part is silently missing rather than failing
 
-Suspect a `ConditionPathExists`. A unit whose condition is unmet is _skipped_: `systemctl --user status` reports it inactive with no error, and the journal says nothing at all. Two do this by design —
+Suspect a `ConditionPathExists`. A unit whose condition is unmet is _skipped_: `systemctl --user status` reports it inactive with no error, and the journal says nothing at all. Two do this by design:
 
 - `hai-llama-server` with no model backend built (`machine/install/model-backend.sh`),
 - `hai-cockpit` with no token file minted (`machine/install/install.sh` step 4).
 
 `haictl.py status` and `hai-doctor` name them. The journal will not.
 
-Two more parts have no unit at all, on purpose, and are flagged `--` with the reason rather than dropped: `hai-voice` (a one-shot CLI plus an idle batch job, no daemon) and the MCP servers (`jarvis mcp serve`, `hai-hands` — JSON-RPC over stdio, one process per client, so there is no listener to keep up).
+Two more parts have no unit at all, on purpose. They are flagged `--` with the reason rather than dropped:
+
+- `hai-voice` is a one-shot CLI plus an idle batch job, with no daemon.
+- The MCP servers (`jarvis mcp serve`, `hai-hands`) speak JSON-RPC over stdio, one process per client, so there is no listener to keep up.
 
 ## 5. Only then read the journal
 
@@ -67,11 +74,11 @@ journalctl --user -u hai-context.service -n 50 --no-pager
 systemctl --user status hai.target
 ```
 
-Last, not first: the journal tells you what a process said on its way down, and by then you already know which process to ask.
+Read it last because it tells you what a process said on its way down, and by then you already know which process to ask.
 
 ## 6. Prove the hop, not just the health
 
-A green board can still be wrong in one specific way: the engine reaching the model **around** `hai-context` instead of through it. Health checks all stay green, and the context window, the ledger, KV slots and escalation are silently skipped.
+A green board can still be wrong in one way: the engine reaches the model **around** `hai-context` instead of through it. Health checks stay green while the context window, the ledger, KV slots and escalation are silently skipped.
 
 ```sh
 machine/doctor/hai-smoke
@@ -83,9 +90,9 @@ machine/doctor/hai-smoke
 hai-smoke: FAIL — the completion never crossed hai-context (:18701)
 ```
 
-Nothing it creates outlives the run. `--systemd` boots via the real units instead, which talks to your live session bus — a review-day command, never an unattended one.
+Nothing it creates outlives the run. `--systemd` boots via the real units instead, which talks to your live session bus: a review-day command, never an unattended one.
 
-The port is what keeps this true: no HAI process may take a port OpenJarvis's engine registry probes by default (`8080` is `mlx`'s, `30000` `sglang`'s, `11434` `ollama`'s). Put `llama-server` on `8080` and discovery finds it directly. That is the bypass, and `machine/contracts/test_engine_reaches_the_proxy.py` is the test that holds the line.
+The port is what keeps the hop honest: no HAI process may take a port OpenJarvis's engine registry probes by default (`8080` is `mlx`'s, `30000` `sglang`'s, `11434` `ollama`'s). Put `llama-server` on `8080` and discovery finds it directly. That is the bypass, and `machine/contracts/test_engine_reaches_the_proxy.py` is the test that holds the line.
 
 ## Reference
 

@@ -2,9 +2,9 @@
 
 Each of these answers one question of the form _how do I …_ and assumes you already have a box. If you do not, start with [the tutorial](../tutorials/first-box.md).
 
-For _what is this made of_, read [`SYSTEM.md`](../../SYSTEM.md). For _how does this repo work_, read its `docs/ARCHITECTURE.md`. Those are reference, not guides — they explain the system rather than walk you through a task.
+For _what is this made of_, read [`SYSTEM.md`](../../SYSTEM.md). For _how does this repo work_, read its `docs/ARCHITECTURE.md`. Those are reference, not guides: they explain the system and do not walk you through a task.
 
-The groups below are the ones the cockpit's library shows on its How-to tab, in the order a newcomer needs them.
+The cockpit's library shows these groups on its How-to tab, in the order a newcomer needs them.
 
 ## Start here
 

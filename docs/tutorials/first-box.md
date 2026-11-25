@@ -1,16 +1,20 @@
 # Your first HAI OS box
 
-By the end of this you will have the whole composition running on your own machine, a status board that says so, and an answer to a question you typed — produced by a model on your disk, through the context proxy, with nothing leaving the machine.
+By the end of this you will have the whole composition running on your own machine, a status board that says so, and an answer to a question you typed, produced by a model on your disk through the context proxy, with nothing leaving the machine.
 
-Allow forty minutes, most of it downloads. You need a Linux account with `git` and `python3`. On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep HAI OS apart from your own desktop in a virtual machine and use it from your usual browser: [Run HAI OS in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
+Allow forty minutes, most of it downloads. You need a Linux account with `git` and `python3`.
 
-One prerequisite does need an administrator, once. `hai-hands` depends on pygobject, which publishes no wheel, so the installer builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them, and without them step 3 fails with `ERROR: Dependency "cairo" not found (tried pkg-config)`:
+On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep HAI OS apart from your own desktop in a virtual machine and use it from your usual browser: [Run HAI OS in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
+
+One prerequisite needs an administrator, once. `hai-hands` depends on pygobject, which publishes no wheel, so the installer builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them, and without them step 3 fails with `ERROR: Dependency "cairo" not found (tried pkg-config)`:
 
 ```sh
 sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
 ```
 
-(Fedora: `cairo-devel gobject-introspection-devel pkgconf-pkg-config python3-devel`. Arch: `cairo gobject-introspection pkgconf`.) The installer checks for these in step 1 and stops there with this command if they are missing. Beyond them you do not need `sudo`: nothing else is installed outside your home directory. The installer also needs Rust (it builds the engine's memory extension) and stops in step 1 without it; rustup installs it in your home directory:
+(Fedora: `cairo-devel gobject-introspection-devel pkgconf-pkg-config python3-devel`. Arch: `cairo gobject-introspection pkgconf`.) The installer checks for these in step 1 and stops there with this command if they are missing. Beyond them you do not need `sudo`: nothing else is installed outside your home directory.
+
+The installer also needs Rust (it builds the engine's memory extension) and stops in step 1 without it. rustup installs it in your home directory:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . "$HOME/.cargo/env"
@@ -23,7 +27,7 @@ git clone <your hai-os remote> ~/Documents/GitHub/hai-os
 cd ~/Documents/GitHub/hai-os
 ```
 
-Any directory works; `~/Documents/GitHub/hai-os` is only an example. The installer links `~/.local/share/hai/root` to wherever you cloned it, and everything else names that link. Everything below is run from that directory. The other nine repos are not cloned by hand — the installer does it in step 3.
+Any directory works; `~/Documents/GitHub/hai-os` is only an example. The installer links `~/.local/share/hai/root` to wherever you cloned it, and everything else names that link. Run everything below from that directory. You do not clone the other nine repos by hand; the installer does it in step 3.
 
 ### If the repositories are hosted on someone else's machine
 
@@ -35,24 +39,28 @@ Accept the invitation, install Tailscale on your own machine and bring it up. Co
 curl -sI https://hai.example.ts.net/ | head -1
 ```
 
-A `HTTP/2 200` or a redirect to a login page both mean the network is working. Anything else means the network is not, and no amount of retrying the clone will help. The three failures seen so far each have one cause:
+An `HTTP/2 200` or a redirect to a login page both mean the network is working. Anything else means it is not, and retrying the clone will not help. The three failures seen so far each have one cause:
 
-- **A hang, then a timeout.** Either the server is asleep (see the end of this section), or the owner has not yet admitted your Tailscale login to the git server. Joining the tailnet does not do that by itself; the owner adds your login to the access policy by hand. Send them the login your Tailscale client shows (`tailscale status --self`, or the account name in the tray menu).
-- **`Could not resolve host`.** Your machine is not using Tailscale's DNS, so the `*.ts.net` name means nothing to it. Check with `tailscale debug prefs | grep -i CorpDNS`; `false` is fixed with `tailscale set --accept-dns=true`. If it already says `true`, your system's resolver is not taking Tailscale's (a fixed `/etc/resolv.conf` with no systemd-resolved, for instance), and `resolvectl status tailscale0` shows it.
+- **A hang, then a timeout.** Either the server is asleep (see the end of this section), or the owner has not yet admitted your Tailscale login to the git server. Joining the tailnet does not do that: the owner adds your login to the access policy by hand. Send them the login your Tailscale client shows (`tailscale status --self`, or the account name in the tray menu).
+- **`Could not resolve host`.** Your machine is not using Tailscale's DNS, so the `*.ts.net` name means nothing to it. Check with `tailscale debug prefs | grep -i CorpDNS`. If it says `false`, fix it with `tailscale set --accept-dns=true`. If it already says `true`, your system's resolver is not taking Tailscale's (a fixed `/etc/resolv.conf` with no systemd-resolved, for instance), and `resolvectl status tailscale0` shows it.
 - **`Connection refused`.** The server's git service is down. Tell the owner.
 
-What `tailscale status` shows is not what you can reach. You may see several of the owner's machines listed, but the access policy lets you reach exactly one of them, on HTTPS only: ping, SSH and every other port are dropped on purpose. A `-` in the last column means online with no open connection, not missing; a machine that is down says `offline` in plain words.
+What `tailscale status` shows is not what you can reach. You may see several of the owner's machines listed, but the access policy lets you reach exactly one of them, on HTTPS only: ping, SSH and every other port are dropped on purpose. A `-` in the last column means online with no open connection, not missing. A machine that is down says `offline` in plain words.
 
-Before the first clone, sign in once in a browser at `https://hai.example.ts.net/`. A new account is created with a password you must change at first login, and until it is changed the account can do nothing at all: every clone fails with a 403 until then. While you are signed in, enable two-factor authentication and create the access token the next step needs.
+Before the first clone, sign in once in a browser at `https://hai.example.ts.net/`. A new account is created with a password you must change at first login. Until you change it, the account can do nothing: every clone fails with a 403. While you are signed in, enable two-factor authentication and create the access token the next step needs.
 
-The repositories are private, so git asks for a username and password on each one, and the installer clones eight of them without stopping to let you type. Store the credential once instead, before anything clones:
+The repositories are private, so git asks for a username and password on each one, and the installer clones eight of them without stopping to let you type. Store the credential once, before anything clones:
 
 ```sh
 git config --global credential.helper store
 git clone --origin forgejo https://hai.example.ts.net/hai/hai-os.git ~/Documents/GitHub/hai-os
 ```
 
-That first clone is the one that prompts. Give your Forgejo username and, as the password, an access token generated in the web interface under **Settings → Applications** — not your login password. Give the token both read and write scope on the repositories: the sync in step 5 pushes this box's own commits back, and a read-only token turns every one of those pushes into an authentication failure. Give it read scope on notifications and on issues too: the box tells you when someone comments on an issue or pull request you opened by reading your notifications with this token (see [Notifications](../notifications.md)). Every later clone and fetch reuses the credential silently. The token is written in plain text to `~/.git-credentials`, so the file should be readable only by you (`chmod 600`).
+That first clone is the one that prompts. Give your Forgejo username and, as the password, an access token generated in the web interface under **Settings → Applications**, not your login password.
+
+Give the token read and write scope on the repositories: the sync in step 5 pushes this box's own commits back, and a read-only token turns every one of those pushes into an authentication failure. Give it read scope on notifications and on issues too: the box reads your notifications with this token to tell you when someone comments on an issue or pull request you opened (see [Notifications](../notifications.md)).
+
+Every later clone and fetch reuses the credential silently. The token is written in plain text to `~/.git-credentials`, so make the file readable only by you (`chmod 600`).
 
 **On Windows, or anywhere Git Credential Manager is installed** (Git for Windows ships it, and most Git GUIs use it), the clone opens a browser page that says only `Forbidden`, even while you are signed in. Git Credential Manager is trying to sign in through Forgejo's OAuth, which this server switches off. Tell it to ask for a username and password instead, then clone again with your username and the token:
 
@@ -60,7 +68,7 @@ That first clone is the one that prompts. Give your Forgejo username and, as the
 git config --global credential.https://hai.example.ts.net.provider generic
 ```
 
-`--origin forgejo` names the remote. It is not cosmetic: the sync in step 5 moves commits only through a remote called `forgejo`, and skips any repository that has none. If you have already cloned without it, the installer renames the remote for you in step 3, as long as it points at the same server — and then asks the server whether it accepts a push, so you find out about a read-only token there, while you are still at the keyboard. If it prints a refusal, mint a token with write scope, store it, and run the installer again: it is idempotent, and re-running is the intended way to pick up a fixed credential.
+`--origin forgejo` names the remote, and it matters: the sync in step 5 moves commits only through a remote called `forgejo`, and skips any repository that has none. If you cloned without it, the installer renames the remote for you in step 3, as long as it points at the same server. It then asks the server whether it accepts a push, so you find out about a read-only token there, while you are still at the keyboard. If it prints a refusal, mint a token with write scope, store it, and run the installer again. The installer is idempotent, and re-running is the intended way to pick up a fixed credential.
 
 Finally, tell the installer where the repositories live. Without this it looks for them on GitHub, where they are not published:
 
@@ -68,7 +76,9 @@ Finally, tell the installer where the repositories live. Without this it looks f
 export HAI_GIT_BASE=https://hai.example.ts.net/hai
 ```
 
-Keep that variable set for the rest of this page. One thing to expect: the server is a laptop rather than a machine that is always on, so clones and fetches only work while it is awake and connected. A failure at three in the morning is usually that, not a broken setup.
+Keep that variable set for the rest of this page.
+
+The server is a laptop rather than a machine that is always on, so clones and fetches only work while it is awake and connected. A failure at three in the morning is usually that, not a broken setup.
 
 ## 2. See what the installer will do
 
@@ -90,7 +100,15 @@ Read the six steps. Everything the next command does is on that list.
 machine/install/install.sh
 ```
 
-The same six steps, for real: it checks your tools, clones the ten repos, resolves each one's locked dependencies, mints one secret per caller under `~/.config/hai/tokens/` (mode `0600` each — `gateway`, `cockpit`, `senses` and the rest, which is what steps 7 and 8 read; `~/.config/hai/token` is kept as a copy of the gateway's for anything predating the split), installs sixteen systemd user units, points the engine at the context proxy, and finishes by running the doctor.
+The same six steps, for real. The installer:
+
+- checks your tools;
+- clones the ten repos;
+- resolves each one's locked dependencies;
+- mints one secret per caller under `~/.config/hai/tokens/` (mode `0600` each: `gateway`, `cockpit`, `senses` and the rest, which is what steps 7 and 8 read; `~/.config/hai/token` is kept as a copy of the gateway's for anything predating the split);
+- installs sixteen systemd user units;
+- points the engine at the context proxy;
+- finishes by running the doctor.
 
 **The doctor's red lines here are correct.** Nothing is started yet. The last lines tell you what to run next:
 
@@ -102,7 +120,7 @@ hai-install: done
 
 ## 4. Put a model on it (optional)
 
-The installer deliberately stops at a box that boots — it never spends your bandwidth without asking. Chat needs one model somewhere, and it need not be on this box: a friend's model shared with you ([Sharing](../sharing.md)), a model box of your own, or a cloud tier through hai-context ([Talk and models](../talk-and-models.md)) work instead. To run one here, check the price first:
+The installer stops at a box that boots; it never spends your bandwidth without asking. Chat needs one model somewhere, and it need not be on this box: a friend's model shared with you ([Sharing](../sharing.md)), a model box of your own, or a cloud tier through hai-context ([Talk and models](../talk-and-models.md)) work instead. To run one here, check the price first:
 
 ```sh
 machine/install/model-backend.sh --dry-run
@@ -118,15 +136,15 @@ machine/install/model-backend.sh --dry-run
 hai-model-backend: dry run complete — nothing was downloaded
 ```
 
-Then spend it — about 3 GB, a llama.cpp server binary, the default chat model and the small embedding model the memory search uses:
+Then spend it. The download is about 3 GB: a llama.cpp server binary, the default chat model and the small embedding model the memory search uses:
 
 ```sh
 machine/install/model-backend.sh
 ```
 
-Skip this step and everything still comes up with nothing behind the proxy: `hai-llama-server.service` has a `ConditionPathExists` on that binary, so with no model it is _skipped_, silently and successfully, and the gateway starts without a model and reaches one when a chat is sent.
+If you skip this step, everything still comes up with nothing behind the proxy. `hai-llama-server.service` has a `ConditionPathExists` on that binary, so with no model it is _skipped_, silently and successfully. The gateway starts without a model and reaches one when a chat is sent.
 
-Voice (Talk's microphone and spoken replies, and the "hey jarvis" wake word, which is the Voice addon you switch on in the Marketplace once the app is installed) is optional too, and is not installed by this page: tick **Voice** on the cockpit's setup card the first time you open the cockpit, or run `machine/install/companions.py add voice && machine/install/companions.sh` (about 1.7 GB).
+Voice is optional too, and this page does not install it. Voice means Talk's microphone and spoken replies, and the "hey jarvis" wake word, which is the Voice addon you switch on in the Marketplace once the app is installed. Tick **Voice** on the cockpit's setup card the first time you open the cockpit, or run `machine/install/companions.py add voice && machine/install/companions.sh` (about 1.7 GB).
 
 ## 5. Start it
 
@@ -134,15 +152,15 @@ Voice (Talk's microphone and spoken replies, and the "hey jarvis" wake word, whi
 systemctl --user enable --now hai.target
 ```
 
-The installer's closing lines suggest `haictl up` instead: it runs this same command, also enables the sync timer, and then waits until each service answers.
-
 Nothing prints. That one target pulls up the whole composition: the model server, the context proxy, the engine, the surface gateway, the ingest door, the cockpit page, the machine sense adapter, and the background timer.
+
+The installer's closing lines suggest `haictl up` instead: it runs this same command, also enables the sync timer, and then waits until each service answers.
 
 ### If the repositories are hosted on someone else's machine
 
-On a box whose repositories live on a Forgejo server, one more thing is already running: a timer that keeps the ten checkouts level with the server. Step 3 enabled it, and it is the only unit the installer starts by itself — `hai.target` deliberately does not pull it up, because the checkouts should stay level whether or not the composition itself is running.
+On a box whose repositories live on a Forgejo server, one more thing is already running: a timer that keeps the ten checkouts level with the server. Step 3 enabled it, and it is the only unit the installer starts by itself. `hai.target` deliberately does not pull it up, because the checkouts should stay level whether or not the composition itself is running.
 
-Every fifteen minutes it fetches each repository, fast-forwards the ones that have nothing of yours in the way, and pushes the commits you made here. It never commits, never merges anything that is not a fast-forward, and skips whatever it cannot do safely:
+Every fifteen minutes the timer fetches each repository, fast-forwards the ones that have nothing of yours in the way, and pushes the commits you made here. It never commits, never merges anything that is not a fast-forward, and skips whatever it cannot do safely. To read what it did:
 
 ```sh
 journalctl --user -u hai-git-sync.service -n 20
@@ -164,7 +182,7 @@ Then, _what did each part actually say_:
 machine/doctor/hai-doctor
 ```
 
-The doctor asks every part of the composition and prints its answer verbatim — the HTTP status line, the first bytes of the body, the exact error. On a started box every line reads `up` (a green `●`; `◐` is impaired, `○` absent, a yellow `◌` missing: optional programs this box never installed, such as Claude Code or omp, which do not fail the exit code) and the command exits `0`:
+The doctor asks every part of the composition and prints its answer verbatim: the HTTP status line, the first bytes of the body, the exact error. On a started box every line reads `up` (a green `●`; `◐` is impaired, `○` absent, a yellow `◌` missing: optional programs this box never installed, such as Claude Code or omp, which do not fail the exit code), and the command exits `0`:
 
 ```
 hai-doctor  19 parts: 19 up
@@ -182,7 +200,7 @@ If a line is not `up`, stop here and read [how to find out what is broken](../ho
 
 ## 7. Open the cockpit
 
-The page lives on `:18704`, and it needs the shared token exactly once — a browser cannot put a header on a WebSocket, so the page reads the token from the URL the first time and keeps it in `localStorage` afterwards:
+The page lives on `:18704`, and it needs the shared token exactly once. A browser cannot put a header on a WebSocket, so the page reads the token from the URL the first time and keeps it in `localStorage` afterwards:
 
 ```sh
 xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/tokens/cockpit)"
@@ -203,7 +221,7 @@ env LLAMACPP_API_KEY="$(cat ~/.config/hai/tokens/gateway)" \
   EvolveJarvis/.venv/bin/jarvis ask "what is on port 18701?"
 ```
 
-The key has to be in the environment of _your_ shell — the gateway unit exports it for itself only. Without it you get `Default engine 'llamacpp' is unavailable; using 'vllm'` and then `No model available on engine.`
+The key has to be in the environment of _your_ shell; the gateway unit exports it for itself only. Without it you get `Default engine 'llamacpp' is unavailable; using 'vllm'` and then `No model available on engine.`
 
 That question travelled from your shell to the engine, out to `hai-context` on `:18701`, through the context window and the ledger, to a model file on your own disk, and back. No account, no API key, no network.
 
@@ -215,7 +233,7 @@ To open it later, press the + button in the cockpit header, just left of the pen
 
 ## What you have now
 
-A box that boots the whole composition from one target, one secret file protecting every hop, one status page, and a model answering locally. It comes back on its own after a reboot — `enable` in step 5 did that.
+A box that boots the whole composition from one target, one secret file protecting every hop, one status page, and a model answering locally. It comes back on its own after a reboot, because `enable` in step 5 set that up.
 
 ## Where to go next
 
@@ -226,4 +244,4 @@ A box that boots the whole composition from one target, one secret file protecti
 
 ## Provenance
 
-Written 2026-09-08 against the scripts as they stand, not from memory. Steps 2, 4 and 6 were run on this box and their output is quoted from those runs. Steps 1, 3, 5, 7 and 8 are transcribed from `machine/install/README.md` and `machine/boot/README.md` and have **not** been executed end to end — an agent may not install into the owner's `$HOME`, touch the live session bus, or open a window on the desktop (`RULES.md`). First real run is the owner's; correct this page from it.
+Written 2026-09-08 against the scripts as they stood, not from memory. Steps 2, 4 and 6 were run on this box and their output is quoted from those runs. Steps 1, 3, 5, 7 and 8 are transcribed from `machine/install/README.md` and `machine/boot/README.md` and have **not** been executed end to end: an agent may not install into the owner's `$HOME`, touch the live session bus, or open a window on the desktop (`RULES.md`). The first real run is the owner's; correct this page from it.

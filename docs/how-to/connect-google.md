@@ -18,7 +18,7 @@ To let a friend sign in with it, add their Google address as a test user: in the
 ## Make your own app
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) with your Google account and create a project (the name is for you only, for example "My assistant").
-2. Turn on the five services. Under **APIs & Services**, then **Library**, search for each one and choose **Enable**: Gmail API, Google Drive API, Google Calendar API, People API (for contacts) and Google Tasks API. A service you leave off simply cannot be read.
+2. Turn on the five services. Under **APIs & Services**, then **Library**, search for each one and choose **Enable**: Gmail API, Google Drive API, Google Calendar API, People API (for contacts) and Google Tasks API. A service you leave off cannot be read.
 3. Describe the app. Open **Google Auth Platform**. Under **Branding**, give the app a name and your email address. Under **Audience**, choose **External**, and under **Test users** add your own Google address (and anyone else who will sign in with this app).
 4. Make the client. Under **Clients**, choose **Create client**, set **Application type** to **Desktop app**, and create it. A Desktop app accepts the sign-in coming back to your own computer at any port, which is what the assistant needs.
 5. Download it. Choose the download button next to the client to get the `client_secret_….json` file.

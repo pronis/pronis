@@ -6,7 +6,7 @@ The code lives in `background/trust.py` (the table every number comes from), `ha
 
 ## The idea in one paragraph
 
-Separate sliders for spending, daily usage, which commands run unasked and how often the machine may interrupt you would make you reason about four numbers to answer one question: how much do I trust this to act without me? The dial is that question. Each of its four positions sets all of those limits at once, and nothing else in the system invents a limit of its own. You can still adjust the money per position, and you can still make exceptions for single tools, but the dial is where you start.
+Separate sliders for spending, daily usage, which commands run unasked and how often the machine may interrupt you would make you reason about four numbers to answer one question: how much do I trust this to act without me? The dial is that question. Each of its four positions sets all of those limits at once, and nothing else in the system invents a limit of its own. You can adjust the money per position and make exceptions for single tools, but the dial is where you start.
 
 ## The four positions
 
@@ -19,11 +19,11 @@ Separate sliders for spending, daily usage, which commands run unasked and how o
 | Dreaming's own changes approved for it | none | informational ones | informational and reviewed ones | same as partner |
 | Your Claude Code terminal asks permission | yes | yes | yes | **no** |
 
-In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. Experimental is partner plus one thing: the Claude Code terminal in the cockpit runs without its permission prompts. It never opens the cloud any further; only the main conversation lane may ever ask for a cloud model, whatever the dial says.
+In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. Experimental is partner plus one thing: the Claude Code terminal in the cockpit runs without its permission prompts. It never opens the cloud any further: only the main conversation lane may ask for a cloud model, whatever the dial says.
 
 ## Turning the dial
 
-Open the **Trust** panel in the cockpit and click a position in its heading, between the panel's name and its **?**. The click takes effect at once, with no restart:
+Open the **Trust** panel in the cockpit and click a position in its heading, between the panel's name and its **?**. The click takes effect at once, with no restart.
 
 - the money caps for that position are published to `hai-context`, which checks them before the next cloud call;
 - the engine's approval bars (below) are set to that position's values;
@@ -31,7 +31,7 @@ Open the **Trust** panel in the cockpit and click a position in its heading, bet
 
 Under the heading are that position's three money caps. Type over one to hold your own number for that position only; empty the box to go back to the preset. The bar underneath is today's spend against the daily cap, and the lines below it show today's local tokens and the cloud ledger.
 
-The lines of the panel, top to bottom, read as follows.
+The panel's lines, top to bottom:
 
 - **The headline**, such as `$0.40/$2.00`, is the day's money spent against the daily cap, with a mode word beside it: the usage mode (normal, `terse` once the soft line is crossed, `blocked` at the cap), or `dial:` and a note when the dial could not be read. A dial with no cap reads "no cap for this dial". The bar under the caps fills with the same ratio. It turns amber at `terse` and red at `blocked`. A thin marker on it is the soft line, the fraction of the cap where dreaming starts giving short answers; it is hidden when there is no cap.
 - **The token line** is `12,000 / 150,000 tokens`, with the mode, counting local and cloud together. It reads "no daily limit" on Experimental and "no allowance for this dial" when the dial is not one this build knows. It is a count, not money.
@@ -42,9 +42,9 @@ The lines of the panel, top to bottom, read as follows.
 - **The subscription limit** box under it takes a percent. Once a usage window reaches it, further subscription chat turns are refused; empty is off.
 - **The money-cap boxes** (per task, day, month) show the lit position's caps. A box you typed over is marked as set by you, and the note beneath reads "N of 3 set by you · empty a box for the preset" (or "the level's presets" when none is, "no caps for this dial" when the dial is unknown).
 
-Your position and your caps are saved in `background/dream.local.toml`. That file is not tracked by git; Syncthing carries it to your other machine, so both share one dial. If both machines change it at the same moment, Syncthing keeps one and leaves the other as a `sync-conflict` copy beside it.
-
 Only the cockpit can turn the dial or change a cap. An agent running in one of the cockpit's terminals holds a different key and is refused, so it cannot raise its own limits.
+
+Your position and your caps are saved in `background/dream.local.toml`. That file is not tracked by git; Syncthing carries it to your other machine, so both share one dial. If both machines change it at the same moment, Syncthing keeps one and leaves the other as a `sync-conflict` copy beside it.
 
 ## What an agent may run without asking
 
@@ -59,11 +59,11 @@ Each situation an agent can be in has a **bar**: the highest class it may run wi
 
 **Installing software always asks**, whatever the bar and whatever you allowed before, except inside a sandboxed coding run.
 
-**Writing a mail draft always asks.** Each draft the engine writes into a mailbox's Drafts folder (`imap_draft`) puts an approval card in the cockpit showing the recipients, subject and body, and nothing is written until you approve it. Neither the dial nor an earlier "always allow" answers that card, only the cockpit can approve it (the engine's `always_ask_approvers`), and no answer within the wait counts as no.
+**Writing a mail draft always asks.** Each draft the engine writes into a mailbox's Drafts folder (`imap_draft`) puts an approval card in the cockpit showing the recipients, subject and body, and nothing is written until you approve it. Neither the dial nor an earlier "always allow" answers that card. Only the cockpit can approve it (the engine's `always_ask_approvers`), and no answer within the wait counts as no.
 
-**Clicking or typing on a web page always asks.** The Talk agent may open and read web pages freely, but each `browser_click` and `browser_type` puts an approval card in the cockpit showing the element and the text, because a click can submit a form and typed text can sign in or buy something. Neither the dial nor an earlier "always allow" answers that card, only the cockpit can approve it, and no answer within the wait counts as no.
+**Clicking or typing on a web page always asks.** The Talk agent may open and read web pages freely, but each `browser_click` and `browser_type` puts an approval card in the cockpit showing the element and the text, because a click can submit a form and typed text can sign in or buy something. Neither the dial nor an earlier "always allow" answers that card. Only the cockpit can approve it, and no answer within the wait counts as no.
 
-**Starting coding work always asks.** Each time the Talk agent starts coding work with its `code` tool, whichever runner it picks (the coding lane or a terminal launcher), an approval card in the cockpit shows the runner, the folder and the whole task, and nothing starts until you approve it. Neither the dial nor an earlier "always allow" answers that card, only the cockpit can approve it, and it offers no "always". The card exists so you see the box starting something that makes sense; it does not limit what the started work may do, which is what a click on the same launcher would allow, including the dial's flags. The task text comes from a model that reads web pages and mail, so an injected instruction could ride in it, and reading the card is the check.
+**Starting coding work always asks.** Each time the Talk agent starts coding work with its `code` tool, whichever runner it picks (the coding lane or a terminal launcher), an approval card in the cockpit shows the runner, the folder and the whole task, and nothing starts until you approve it. Neither the dial nor an earlier "always allow" answers that card. Only the cockpit can approve it, and it offers no "always". The card does not limit what the started work may do, which is what a click on the same launcher would allow, including the dial's flags. It lets you see that the box is starting something that makes sense. The task text comes from a model that reads web pages and mail, so an injected instruction could ride in it, and reading the card is the check.
 
 **Touching a secret folder always asks**, in every context, sandboxed runs included. A tool call whose command or file path names something under `~/.config/hai` asks you first. That folder holds the tokens agents use to reach the engine, and the cockpit's token can approve cards. The engine's `security.secret_paths` setting adds more folders, such as a private notes vault; it is empty by default. Neither the dial nor an earlier "always allow" answers the card, though an "always refuse" still refuses the call. Only the cockpit can approve it, and only once: it offers no "always". The check reads the path as written, so an agent that reaches the file another way (a wildcard, a script) is not caught. It stops mistakes and injected instructions, not an agent determined to get round the dial.
 
@@ -79,13 +79,13 @@ A command above the bar parks as a card with **Approve** and **Deny**. It appear
 
 A card has four parts: the action in bold (for example the tool and what it does), a line `agent · risk: write` naming who asks and how dangerous the class is, a preview of the arguments, and the two buttons. When the command sends a chat message to a person (WhatsApp, Signal or Slack through the box's bridges), a framed block above the preview shows who receives it, the whole text, and any attached file with its size: the command itself only names the file the text sits in, so the block is what you are approving. A coding agent's shell command that sends nothing gets the same block, reading "No chat message is sent." followed by the agent's own one-line description of the command, and "Runs outside the sandbox." when it does. A command that only reads or searches the send script, or quotes its name, counts as no send. In the cockpit the block shows the whole message; beside the orb it shows the first fourteen lines. Once you click one, both go grey until the answer is recorded; the number on the panel's heading counts the cards waiting, and the panel reads "Nothing waiting." when there are none. The answer then joins the question's line in Activity, which turns green.
 
-A card only appears for a call that could run. When the avatar asks for something its own arguments rule out (a folder that does not exist, a runner nobody installed), the call is refused before any card, and the model is told why; the code tool's refusal also lists the repositories on this box. If the model asks for the exact same call twice in one reply, only the first can raise a card. When you press **Deny**, the model is told not to ask for that tool again in this turn and to ask you what to change instead.
+A floating card shows at most **three** at once, the newest first, because an older one is usually a question its agent has already given up waiting on. A line beneath them, "N more waiting", counts the rest. Pressing it opens the **Approvals** panel on top of the screen with every card waiting, and the floating cards give way to it until you close it. On a page that has the Approvals panel, no floating cards are drawn.
 
-A floating card shows at most **three** at once, the newest first, because an older one is usually a question its agent has already given up waiting on. A line beneath them, "N more waiting", counts the rest; pressing it opens the **Approvals** panel on top of the screen with every card waiting, and the floating cards give way to it until you close it. On a page that has the Approvals panel, no floating cards are drawn.
-
-The coding terminal waits **20 seconds** for your answer. After that its command is refused and the agent is told so, but the question stays open: answer it anyway, and your answer applies when the agent tries again, which it usually does. The wait is short on purpose. The coding agent's host gives the whole check 30 seconds and then runs the command regardless; the hook spends at most **25 seconds** on everything it does (asking, parking the question, the wait and the last look at the answer), so waiting longer would mean an unanswered question lets the command through.
+The coding terminal waits **20 seconds** for your answer. After that its command is refused and the agent is told so, but the question stays open: answer it anyway, and your answer applies when the agent tries again, which it usually does. The wait is short on purpose. The coding agent's host gives the whole check 30 seconds and then runs the command regardless. The hook spends at most **25 seconds** on everything it does (asking, parking the question, the wait and the last look at the answer), so waiting longer would let an unanswered question through.
 
 If you answer the question in the terminal itself before answering the card, the hook withdraws the card instead of approving it, so it disappears without an approval being recorded.
+
+A card only appears for a call that could run. When the avatar asks for something its own arguments rule out (a folder that does not exist, a runner nobody installed), the call is refused before any card, and the model is told why; the code tool's refusal also lists the repositories on this box. If the model asks for the exact same call twice in one reply, only the first can raise a card. When you press **Deny**, the model is told not to ask for that tool again in this turn and to ask you what to change instead.
 
 A search of your private notes is a question only the cockpit may answer: the engine refuses that approval from any other connection, so an agent in a terminal cannot grant it to itself.
 
@@ -93,7 +93,7 @@ A search of your private notes is a question only the cockpit may answer: the en
 
 ## What costs money
 
-Local models cost nothing per call. The daily token limit above exists so background work cannot keep the machine busy all day; at 80% of it dreaming switches to short answers, and at 100% it stops until the next day.
+Local models cost nothing per call. The daily token limit above exists so background work cannot keep the machine busy all day: at 80% of it dreaming switches to short answers, and at 100% it stops until the next day.
 
 Only the cloud costs money, and a cloud call happens only when a lane explicitly asks for one for a named purpose (reasoning, code, long context, cheap, memory wrap). Each purpose maps to one fixed model, so where a request goes is known before it leaves. Every attempt is written to the cloud ledger, whether it was sent, refused or failed, with the model, the reason, the tokens and the cost.
 
@@ -105,7 +105,7 @@ Under the token count, a dim line splits the day's tokens by where they ran, rea
 
 ## Lending your model, and calls to a friend's box
 
-The Trust panel has one line saying how many friends you lend to, what happens when you need the model yourself, and which model, such as "Sharing with 2 people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". It is a single line that ends in "..." when the column is narrow; hovering it shows the whole line. Who may use it and how much each person used is on the Sharing panel (see "Sharing your model with friends"). The dial does not limit what your friends use; their daily token limit does.
+The Trust panel has one line saying how many friends you lend to, what happens when you need the model yourself, and which model, such as "Sharing with 2 people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". The line ends in "..." when the column is narrow; hovering it shows the whole line. Who may use it and how much each person used is on the Sharing panel (see "Sharing your model with friends"). The dial does not limit what your friends use; their daily token limit does.
 
 When you pick a model a friend lends you, the request goes to their box through `hai-context` and is written to the egress record like any other call that leaves your machine, so the redaction and the record apply to it as they do to a cloud call. It costs you no money.
 

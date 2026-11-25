@@ -1,24 +1,24 @@
 # Who is the owner? — identity for a local agent with several inboxes
 
-This is a design document, not a runbook and not a record of a decision already taken. It exists because the security assessment produced a finding (T11) that looks like a configuration problem and is not one, and because the fix everybody reaches for first — switch the trust tiers on — does not work until something underneath it is built. It ends with one question that only the owner of the machine can answer, written in the shape `DECISIONS.md` uses so it can be pasted straight in.
+This is a design document, not a runbook and not a record of a decision already taken. The security assessment produced a finding (T11) that looks like a configuration problem and is not one. The fix everybody reaches for first, switching the trust tiers on, does not work until something underneath it is built. The document ends with one question that only the owner of the machine can answer, written in the shape `DECISIONS.md` uses so it can be pasted straight in.
 
-The finding identifiers used below (T11, and leaf 2.2 of the T02 attack tree) come from the security assessment, which lives outside this repository. The evidence for each of them is in `machine/THREAT_MODEL.md`, which is in it.
+The finding identifiers used below (T11, and leaf 2.2 of the T02 attack tree) come from the security assessment, which lives outside this repository. The evidence for each is in `machine/THREAT_MODEL.md`, which is in this repository.
 
 ## The problem, stated cold
 
 HAI OS is a set of programs that run on one person's laptop and act on their behalf. Some of what it acts on is typed by that person. Much of it is not: a message that arrived over a chat network, a file that changed on disk, a web page a research agent fetched, the output of a tool. The system can run a shell, write files, drive the desktop, spend money on a cloud model, and read a private notes vault.
 
-That combination is well understood as dangerous. Simon Willison named it the _lethal trifecta_: private data, untrusted content and a way to communicate outward, all in one system, means an instruction hidden in the untrusted content gets carried out with the owner's privileges, and the owner never sees it happen.[^trifecta] The standard defence is to keep track of _who wrote_ each piece of text and give a stranger's words fewer powers than the owner's.
+That combination is dangerous. Simon Willison named it the _lethal trifecta_: private data, untrusted content and a way to communicate outward, all in one system, means an instruction hidden in the untrusted content gets carried out with the owner's privileges, and the owner never sees it happen.[^trifecta] The standard defence is to keep track of _who wrote_ each piece of text and give a stranger's words fewer powers than the owner's.
 
-The engine has that mechanism. It is called `[channel.identity]`, it sorts every inbound message into one of three tiers — `owner`, `trusted`, `unknown` — and the tier decides whether the message may reach a code-execution tool, whether it may answer a pending approval, and whether the private persona memory goes into the prompt for that turn. The design is careful in the way that matters: the tier is resolved once, at the moment the message enters the process, and is never recomputed from anything the message says afterwards.
+The engine has that mechanism. It is called `[channel.identity]`, and it sorts every inbound message into one of three tiers: `owner`, `trusted`, `unknown`. The tier decides whether the message may reach a code-execution tool, whether it may answer a pending approval, and whether the private persona memory goes into the prompt for that turn. The tier is resolved once, when the message enters the process, and is never recomputed from anything the message says afterwards.
 
 It is switched off. That is finding T11.
 
-Switching it on is a one-line configuration change, and doing that today would be a mistake. The reason is the gap this document is about, and it is a level below the finding.
+Switching it on is a one-line configuration change, and doing that today would be a mistake. The reason is the gap this document is about, a level below the finding.
 
 **The system has no way to establish that the human at the other end is the owner.** There is no login. Since 2026-09-08 there is one secret _per caller_ — `~/.config/hai/tokens/<principal>`, minted by the installer, mode `0600` — so a service knows which of its neighbours is calling, and hai-context refuses the cloud escalation lane to anything but `gateway`. That names machines, not people: whatever can read those files is still the system. The cockpit page in a browser, the voice loop, the background operator running unattended at three in the morning, and any program at all running as the same Unix user are, to every service in the composition, one indistinguishable caller.
 
-That has a sharp consequence, and it is worth saying in one sentence, because it is the whole problem. The approval gate is the only trust boundary this box currently enforces — a privileged tool call parks and waits for a human to say yes — and _"the owner approved this"_ today means _"something holding the token file said yes."_ The last line of defence is authenticated by a secret that every component of the system already has.
+The consequence is the whole problem. The approval gate is the only trust boundary this box currently enforces (a privileged tool call parks and waits for a human to say yes), and _"the owner approved this"_ today means _"something holding the token file said yes."_ The last line of defence is authenticated by a secret that every component of the system already has.
 
 This is exactly what leaf 2.2 of the attack tree is marked MUST NOT SHIP for: **arriving on a local socket must never, by itself, mean trusted.**
 
@@ -28,7 +28,7 @@ This is exactly what leaf 2.2 of the attack tree is marked MUST NOT SHIP for: **
 
 For a real Matrix channel it did: the homeserver asserts the sender. For the `senses` channel it did not. The ingest door at `:18702` reads `sender` straight off the request body (`hai-senses/src/hai_senses/event.py:41-44`), and the bridge that drains the queue onto the engine's channel bus sets `ChannelMessage.sender = event.sender or event.source` (`hai-senses/src/hai_senses/channel.py:210`). The senses channel itself is scrupulous and never resolves a tier — its module docstring says so — but the generic bridge that stamps trust on every channel message does (`server/channel_bridge.py:151-166`, `system/core.py:229-245`).
 
-So if `[channel.identity]` were enabled today with an unqualified entry such as `alex` in the `owner` list, anything able to POST to the senses door with the shared token could declare itself the owner and be believed. Turning the feature on in that configuration would be worse than leaving it off, because it would create a tier that reads as authenticated and is not.
+So if `[channel.identity]` were enabled today with an unqualified entry such as `alex` in the `owner` list, anything able to POST to the senses door with the shared token could declare itself the owner and be believed. That configuration would be worse than leaving the feature off, because it would create a tier that reads as authenticated and is not.
 
 Three further facts shape what can be built. Every HAI OS port is TCP on loopback, not a Unix domain socket, so the kernel's peer-credential mechanisms are not available without changing transport. Authentication in each sidecar is a single constant-time comparison returning a boolean (`hai-context/src/hai_context/auth.py:27-31`, and the same shape in hai-surface and hai-senses), so it currently cannot return _who_ even if it knew. And nothing anywhere in the composition — not the voice loop, not the senses adapters — identifies a person.
 
@@ -36,7 +36,7 @@ Three further facts shape what can be built. Every HAI OS port is TCP on loopbac
 
 ### Odysseus: the same problem, answered with a login
 
-the owner named "odysseus" as a system that solved this. It checks out. **Odysseus** is a self-hosted AI workspace released by Felix Kjellberg (PewDiePie) under AGPL-3.0 and now maintained at [`odysseus-dev/odysseus`](https://github.com/odysseus-dev/odysseus). It is close in shape to HAI OS: chat, autonomous agents, local model serving, shell, file read and write, email, MCP tools, notes and calendar, all running on the owner's own machine.
+The owner named "odysseus" as a system that solved this. It checks out. **Odysseus** is a self-hosted AI workspace released by Felix Kjellberg (PewDiePie) under AGPL-3.0 and now maintained at [`odysseus-dev/odysseus`](https://github.com/odysseus-dev/odysseus). It is close in shape to HAI OS: chat, autonomous agents, local model serving, shell, file read and write, email, MCP tools, notes and calendar, all running on the owner's own machine.
 
 It has a login. First boot mints or prompts for an admin password; users are admin or non-admin; and the high-risk capabilities are gated on the admin role rather than on the network being local. Its [`SECURITY.md`](https://github.com/odysseus-dev/odysseus/blob/main/SECURITY.md) says, in order: _"Keep `AUTH_ENABLED=true` for any network-accessible deployment"_, _"Leave high-risk agent tools restricted to admins: shell, Python, file read/write, email send/read, MCP, app API, task/skill/memory management, settings, tokens, and model serving"_, and — the sentence that matters most here — _"Keep `LOCALHOST_BYPASS=false` outside local development."_
 
@@ -50,11 +50,11 @@ Unix domain sockets carry peer credentials. `SO_PEERCRED` returns the peer's pro
 
 D-Bus builds on this: the client authenticates with `AUTH EXTERNAL` over `SCM_CREDENTIALS`, and the specification notes that the sender field is _"as reliable and trustworthy as the message bus itself."_[^dbus] systemd's `sd_bus` exposes a richer credential set but is explicit that fields it read later out of `/proc` rather than receiving from the kernel are _"unsuitable for authorization decisions, as they may be retrieved at different times, thus being subject to races."_[^sdbus]
 
-polkit sits on top and is the only piece of ordinary Linux plumbing that answers "is the owner actually there right now." It authorizes a _subject_ that carries a seat and a session from logind, with booleans for whether that session is local and active, and its result values include `auth_admin` and `auth_admin_keep`, which hand the decision to an authentication agent that asks the human at that moment and optionally caches the answer for a few minutes.[^polkit] Note how it answers the question: by asking, not by inspecting.
+polkit sits on top and is the only piece of ordinary Linux plumbing that answers "is the owner actually there right now." It authorizes a _subject_ that carries a seat and a session from logind, with booleans for whether that session is local and active, and its result values include `auth_admin` and `auth_admin_keep`, which hand the decision to an authentication agent that asks the human at that moment and optionally caches the answer for a few minutes.[^polkit] It answers the question by asking, not by inspecting.
 
 The pitfall is documented with a CVE. polkit once identified a process subject by pid and start time and then read its user id out of `/proc`; an attacker could flip identities inside that window and _"bypass polkit authorizations or even [achieve] privilege escalation"_ (CVE-2013-4288). The fix was to supply the uid alongside the pid, or to use a bus name instead.[^polkitcve] macOS has the same class of bug in XPC.[^xpc]
 
-PAM is worth naming only to set it aside. PAM authenticates a _login_ — it is the stack that `login` and `su` defer to, and it runs once, when a session is granted.[^pam] A daemon receiving a message an hour later has only the artefacts that run left behind. There is no per-message PAM check and there was never meant to be one.
+PAM can be set aside. PAM authenticates a _login_ — it is the stack that `login` and `su` defer to, and it runs once, when a session is granted.[^pam] A daemon receiving a message an hour later has only the artefacts that run left behind. There is no per-message PAM check and there was never meant to be one.
 
 **The summary for HAI OS:** the kernel can attest a Unix account and a process. logind can attest a local, active session. Neither distinguishes "the owner typed this" from "a program running as the owner typed this" — and since every part of HAI OS runs as that same account, the user id is a container boundary, not a principal.
 
@@ -68,13 +68,13 @@ This is the cheapest correct answer to the "another local process" half of HAI O
 
 ### Agent frameworks: nobody ships this
 
-The search for precedent among agent frameworks came back close to empty, which is itself worth recording. The MCP authorization specification is HTTP-only and explicitly declines the local case: implementations over stdio _"SHOULD NOT follow this specification, and instead retrieve credentials from the environment."_[^mcp] The Agent2Agent protocol pushes identity out of the protocol entirely and states that its payloads _"don't carry user or client identity information directly."_[^a2a] LangGraph Platform comes closest, with an `@auth.authenticate` hook that returns an identity and `@auth.on` handlers that filter resources by owner — but self-hosted deployments have no default authentication, so it is a place to hang the mechanism rather than the mechanism itself.[^langgraph]
+The search for precedent among agent frameworks came back close to empty. The MCP authorization specification is HTTP-only and explicitly declines the local case: implementations over stdio _"SHOULD NOT follow this specification, and instead retrieve credentials from the environment."_[^mcp] The Agent2Agent protocol pushes identity out of the protocol entirely and states that its payloads _"don't carry user or client identity information directly."_[^a2a] LangGraph Platform comes closest, with an `@auth.authenticate` hook that returns an identity and `@auth.on` handlers that filter resources by owner — but self-hosted deployments have no default authentication, so it is a place to hang the mechanism rather than the mechanism itself.[^langgraph]
 
 No agent framework today ships a multi-principal inbox. Every one of them assumes a single trusted caller. If HAI OS wants stranger, owner and local process as distinct principals, that layer is its own to build.
 
 ### What the messaging layer already gives you
 
-This is the good news, and it is specific to the Matrix hub.
+This is specific to the Matrix hub.
 
 Matrix cross-signing gives each user three ed25519 keys: a master signing key that _"serves as the user's identity in cross-signing"_, a self-signing key that signs that user's own devices, and a user-signing key that signs other users' master keys. Verifying somebody means your user-signing key has signed their master key. The specification is blunt about what a bare user id proves: the verification process _"requires an out-of-band channel: there is no way to do it within Matrix without trusting the administrators of the homeservers."_[^matrix] The device list is server-supplied, so a compromised homeserver can add a device. Emoji (SAS) verification is a short authenticated key exchange whose shared secret is rendered for humans to compare — and it has had its own implementation failures, so the mechanism must be used, not merely invoked.[^sas]
 
@@ -86,11 +86,11 @@ Two long-running local daemons already solve "a human proved something once, and
 
 `gpg-agent` holds secret keys, obtains the passphrase through a separate trusted prompt program (`pinentry`), caches it for `default-cache-ttl` seconds with a hard ceiling at `max-cache-ttl`, and supports a per-key `confirm` flag that pops the prompt on every use.[^gpgagent] `systemd-cryptenroll` does the hardware version: `--fido2-device=` enrols a FIDO2 token, with user presence required by default (a physical tap) and a client PIN on by default.[^cryptenroll] FIDO2 is reachable from an ordinary program without a browser — `libfido2` talks to the token over USB or NFC, and `fido2-assert` produces a signed assertion from the command line.[^libfido2]
 
-What a token proves is worth being precise about: possession of a specific authenticator, plus, if user presence is required, that a human was physically present at that moment, plus, if a PIN is required, that they knew it. It proves nothing about _which_ human beyond "whoever holds this token and its PIN". And every assertion is an interactive event — a tap, a prompt on a terminal a daemon may not have — so it is viable as a gate on privileged actions with a short cache, and not viable as per-message authentication.
+A token proves possession of a specific authenticator, plus, if user presence is required, that a human was physically present at that moment, plus, if a PIN is required, that they knew it. It proves nothing about _which_ human beyond "whoever holds this token and its PIN". And every assertion is an interactive event — a tap, a prompt on a terminal a daemon may not have — so it is viable as a gate on privileged actions with a short cache, and not viable as per-message authentication.
 
 ## Three options for HAI OS
 
-Each is described by what it actually authenticates, what it costs to build, what it breaks, and which findings it closes. They are not exclusive; the recommendation composes them.
+Each is described by what it authenticates, what it costs to build, what it breaks, and which findings it closes. They are not exclusive; the recommendation composes them.
 
 ### Option 1 — One credential per principal
 
@@ -151,13 +151,13 @@ Option 2 answers _"is a human present, and is it him"_, and it is the only one t
 3. The `senses` channel excluded from the trust map entirely. It already refuses to resolve a tier itself; the generic bridge should not do it on the channel's behalf.
 4. `owner` claimed by nothing that a local process can present. Until Option 2 exists, the honest configuration has an **empty `owner` list**: the tier that cannot be authenticated is the tier nobody gets. `trusted` and `unknown` alone already buy the stranger protections that T11 is about — a stranger cannot reach `code_interpreter`, cannot answer somebody else's approval, and does not get the persona memory in the prompt.
 
-That last point is the useful one and it is easy to miss. Most of the value of finding T11 is in the `unknown` tier, and `unknown` needs no login at all: it is the default for anyone unlisted. Turning the feature on with an empty `owner` list closes the stranger half of the finding immediately, costs nothing, and leaves no tier claiming an authentication that does not exist.
+Most of the value of finding T11 is in the `unknown` tier, and `unknown` needs no login at all: it is the default for anyone unlisted. Turning the feature on with an empty `owner` list closes the stranger half of the finding immediately, costs nothing, and leaves no tier claiming an authentication that does not exist.
 
 **What the Matrix hub needs before it ships:** Option 3, plus Option 1 already landed, plus the data-at-rest control the threat model already names. The hub is where an unauthenticated `owner` tier stops being a theoretical finding and becomes a stranger with a shell.
 
 ## Where facial recognition fits, and where it does not
 
-the owner's thought is that `hai-senses` could later carry facial recognition, so the login need not be a password prompt. The honest answer, on the evidence, is that **a commodity webcam face match is a presence signal, not an authenticator** — and that there is a genuinely useful place for it anyway, which is not the login.
+The owner's thought is that `hai-senses` could later carry facial recognition, so the login need not be a password prompt. The answer, on the evidence, is that **a commodity webcam face match is a presence signal, not an authenticator** — and that there is a genuinely useful place for it anyway, which is not the login.
 
 `hai-senses` has no camera today. Nothing in this section describes existing code.
 
@@ -183,11 +183,11 @@ Two places, both real, neither of them a login.
 
 **As continuity that can only take privileges away.** A stronger factor opens the owner session; the camera answers "is the same person still sitting there", and its only permitted effects are _degrading_ ones — end the session early, drop to read-only, force a fresh unlock. This is exactly how the desktop operating systems treat presence, and Microsoft's own taxonomy draws the line for us: a presence sensor performs facial presence detection, and _"facial presence detection does not involve distinguishing one face from another face"_; presence wakes the machine, and Hello authenticates it.[^presence] Zero-trust practice treats such signals as inputs to a risk decision that can force a step-up, never as the credential.[^80207]
 
-The design rule that falls out of this is short enough to state once and enforce forever: **a face may shorten an owner session, never start one and never extend one.** A signal that is monotone in the safe direction cannot be attacked with a photograph, because nobody spoofs a face in order to be logged out.
+The design rule that follows: **a face may shorten an owner session, never start one and never extend one.** A signal that is monotone in the safe direction cannot be attacked with a photograph, because nobody spoofs a face in order to be logged out.
 
 ## The open question
 
-This is the one thing an agent must not resolve by guessing. It is written in `DECISIONS.md`'s entry shape and can be pasted into section D as it stands.
+An agent must not resolve this by guessing. It is written in `DECISIONS.md`'s entry shape and can be pasted into section D as it stands.
 
 ---
 

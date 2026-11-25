@@ -4,7 +4,7 @@ How HAI OS gets good text out of a small local model. The morning's direction an
 
 ## The problem
 
-The model that runs on this box is small (a 4B model at the time of writing). Handed everything at once (an inbox, a task list, last night's journal and the day's commits in one prompt) it keeps a few things, usually the first and the last, and drops the rest. It also copies the tone of whatever it read: a journal line that says "I should" comes back as an order.
+The model that runs on this box is small (a 4B model at the time of writing). Handed everything at once (an inbox, a task list, last night's journal and the day's commits in one prompt), it keeps a few things, usually the first and the last, and drops the rest. It also copies the tone of whatever it read: a journal line that says "I should" comes back as an order.
 
 The same model given **one source and one narrow question** answers well: "which of these unread mails needs the owner today?" over fourteen mail lines is a question it gets right.
 
@@ -22,13 +22,13 @@ Every stage's note is kept for the day, keyed on its question and its material. 
 
 ## What each part is good at
 
-The split is not only for the model's sake:
+The split helps people as well as the model:
 
 - **Each stage prompt stays simple.** A prompt asking one question can be read and corrected by a person in a few seconds; a prompt asking ten things cannot.
 - **A wrong text can be traced.** The stages' notes are stored, so when the direction misses something you can see whether a stage dropped it or the last call did.
 - **Cheaper reruns.** Unchanged sources are not read again.
 
-What the split does not fix: the last call is still a small model, so the text varies from one run to the next and sometimes embellishes ("the day ran smoothly"). The stages make what it reads small and clean; they do not make it a larger model.
+The split does not fix everything. The last call is still a small model, so the text varies from one run to the next and sometimes embellishes ("the day ran smoothly"). The stages make what it reads small and clean; they do not make it a larger model.
 
 ## Why the context manager does not do this
 
@@ -36,11 +36,25 @@ hai-context (`:18701`) is the proxy every model call goes through: it keeps the 
 
 ## Seeing who is using the model
 
-The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then names who asked, for example `GPU llama-server: morning`; hovering the cockpit's GPU dot shows the same names (`hai-surface/src/hai_surface/gpu.py` finds them for both). A caller says what it is with the `x-hai-task` header, which hai-context records on each exchange beside the token that sent it: `llm.complete` sends its `parent` (`morning`, `inbox`), the research lane sends `research-` and the run's id (each run is then its own task for hai-context's per-task cloud cap; a research call outside a run sends `research`), and a scheduler job sends its own id. A caller that sends no task is shown by its token's name (`surface`, `gateway`). `context` means hai-context's own work, such as counting a request's tokens before forwarding it; that count is often what wakes the model. A new caller should send a task, so the label never reads only `surface`. A call made inside a scheduled job also sends `x-hai-priority: background`: it then waits for the model behind your own requests and, unless the Sharing panel's "background jobs give way to" says otherwise, behind friends' (D.121).
+The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then names who asked, for example `GPU llama-server: morning`. Hovering the cockpit's GPU dot shows the same names (`hai-surface/src/hai_surface/gpu.py` finds them for both).
+
+A caller says what it is with the `x-hai-task` header, which hai-context records on each exchange beside the token that sent it. A new caller should send a task, so the label never reads only `surface`.
+
+- `llm.complete` sends its `parent` (`morning`, `inbox`).
+- The research lane sends `research-` and the run's id. Each run is then its own task for hai-context's per-task cloud cap. A research call outside a run sends `research`.
+- A scheduler job sends its own id.
+- A caller that sends no task is shown by its token's name (`surface`, `gateway`).
+- `context` means hai-context's own work, such as counting a request's tokens before forwarding it. That count is often what wakes the model.
+
+A call made inside a scheduled job also sends `x-hai-priority: background`. It then waits for the model behind your own requests and, unless the Sharing panel's "background jobs give way to" says otherwise, behind friends' (D.121).
 
 ## Which callers send which kind
 
-hai-context serves a request that carries `x-hai-kind` (code, research, reasoning, human or memory) only from a model cleared for that kind (D.150); the laptop's Nemotron 4B is cleared for human and memory. The coding lane sends `code` on its `ctx` and `omp` calls, Talk sends nothing new (a chat is `human`), and a scheduler job names its kind with an optional `kind = "<kind>"` in `background/jobs.toml` (or the owner's `jobs.local.toml`); the runner hands it to the job as `HAI_RUNNER_KIND` and `dream_ports.ask_model` sends it. An unknown kind is refused when the manifest loads. A job with no `kind` sends none and behaves as before.
+hai-context serves a request that carries `x-hai-kind` (code, research, reasoning, human or memory) only from a model cleared for that kind (D.150). The laptop's Nemotron 4B is cleared for human and memory.
+
+- The coding lane sends `code` on its `ctx` and `omp` calls.
+- Talk sends nothing new (a chat is `human`).
+- A scheduler job names its kind with an optional `kind = "<kind>"` in `background/jobs.toml` (or the owner's `jobs.local.toml`). The runner hands it to the job as `HAI_RUNNER_KIND` and `dream_ports.ask_model` sends it. An unknown kind is refused when the manifest loads. A job with no `kind` sends none and behaves as before.
 
 ## Where it lives
 

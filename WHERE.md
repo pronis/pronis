@@ -14,7 +14,7 @@
 | `machine/system/`, `machine/doctor/` | the system map, the all-gates run, `hai-doctor` |
 | `background/` | the dream tick, the observer, the trust dial, the coding lane |
 | `memory/` | the instruction-grade memory policy |
-| `docs/` | documentation for people and agents: six subject hubs (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`) each linking its pages, tutorials, how-tos, `ARCHITECTURE.md` |
+| `docs/` | documentation for people and agents: six subject hubs (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), each linking its pages; tutorials; how-tos; `ARCHITECTURE.md` |
 | `.hai-shared/` | state carried between boxes, one writer per file (its hostname) |
 | `hai-memoryfield/` | learned pages and the `hai-kit` plugin marketplace, its own repo on Forgejo |
 | `hai-surface/` | everything the owner sees and touches: the AG-UI gateway, the cockpit page and its panels (Messages included), the avatar, the native window |
@@ -24,10 +24,10 @@
 | `hai-hands/` | desktop control: the MCP server for screenshots, pointer and keyboard |
 | `hai-voice/` | listening and speaking |
 | `hai-research/` | research: cited pages, the LLM-Wiki, skill drafting |
-| `hai-money/` | bank statements: import into Actual Budget, classification by the local model, the Spending notes (Node sidecar, installed by `machine/install/install.sh` when the server has it; runs only when started with `bin/run`, and its settings live in `~/.config/hai/money/config.json`) |
+| `hai-money/` | bank statements: import into Actual Budget, classification by the local model, the Spending notes. A Node sidecar, installed by `machine/install/install.sh` when the server has it; it runs only when started with `bin/run`, and its settings live in `~/.config/hai/money/config.json` |
 | `EvolveJarvis/` | the engine fork; nothing describing HAI OS goes in it |
 
-New code or config lands in the repo whose row above names its domain; no row fits, or two do, and the owner decides before anything is written. `SYSTEM.md` says which process and port each one runs.
+New code or config lands in the repo whose row above names its domain. If no row fits, or two do, the owner decides before anything is written. `SYSTEM.md` says which process and port each one runs.
 
 ## Where a piece of knowledge goes
 
@@ -36,7 +36,7 @@ New code or config lands in the repo whose row above names its domain; no row fi
 | how agents must work in one area | that area's `CLAUDE.md`, one rule per bullet, no reasoning |
 | how every coding agent must work | `machine/alignment/ENGINEERING.md` |
 | a choice weighed, with what it rejected | `DECISIONS.md` (`B.n` open, `D.n` decided) |
-| a fact true on any box: a measured number, a seam unlike its docs, an incident's cause | a memoryfield page, through `memory_write`; it reaches other people's boxes ([memory](docs/memory.md#what-belongs-on-a-page)) |
+| a fact true on any box: a measured number, a seam unlike its docs, an incident's cause | a memoryfield page, through `memory_write`, which reaches other people's boxes ([memory](docs/memory.md#what-belongs-on-a-page)) |
 | a fact about one box or the owner (names, paths, people, his hardware and schedule) | private memory: the agent's own (Claude memory) or the owner's vault, never a page |
 | how a part of the system works today | that part's docs, linked from its subject's hub, in the same change; a page keeps only the measurement that taught it |
 | a step a person runs | `docs/` how-to or runbook, in the same change |
