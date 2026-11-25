@@ -876,6 +876,17 @@ def test_inputs_name_the_enabled_set_the_env_file_and_each_handler_addons_checko
                    "hai-surface": [str(world.state_path), str(world.repos / "hai-events/.git/HEAD")]}
 
 
+def test_inputs_name_the_branch_file_of_a_handler_addon_checked_out_on_a_branch(world):
+    """A commit on a checked-out branch moves `.git/refs/heads/<branch>`, never `.git/HEAD`: the surface
+    ran on a committed `hai_messages` change with no stale mark on its restart button (2026-11-25)."""
+    d = world.add("events", extra='[surface]\nhandlers = ["hai_events.handlers"]\n')
+    (d / ".git").mkdir()
+    (d / ".git/HEAD").write_text("ref: refs/heads/main\n")
+    world.on("events")
+    got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
+    assert got["hai-surface"] == [str(world.state_path), str(d / ".git/HEAD"), str(d / ".git/refs/heads/main")]
+
+
 def test_inputs_name_an_enabled_addons_unit_file_under_the_unit_s_own_name(world):
     """git_sync restarts `hai-wake` when its unit file, which lives in the addon, changes."""
     d = world.add("voice", extra='[units]\nfiles = ["units/hai-wake.service"]\n')

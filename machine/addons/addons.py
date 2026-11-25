@@ -767,6 +767,16 @@ def sync_files(contrib: dict) -> bool:
     return write_env(contrib) | write_target_dropin(contrib)
 
 
+def _checkout_heads(repo: Path) -> list[str]:
+    """`.git/HEAD`, and the branch file it names: a commit on a checked-out branch moves only that file."""
+    head = repo / ".git/HEAD"
+    try:
+        ref = head.read_text().strip()
+    except OSError:
+        return [str(head)]
+    return [str(head), *([str(repo / ".git" / ref[5:])] if ref.startswith("ref: ") else [])]
+
+
 def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict[str, list[str]]:
     """Per running unit, the files that, changed after it started, leave it on addon code it did not
     load (git_sync restarts it): the enabled set, the gateway's addons.env, and for hai-surface the
@@ -774,7 +784,7 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
 
     shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
-    heads = [str(root / catalogue[e["addon"]]["dir"] / ".git/HEAD") for e in contrib["surface"]]
+    heads = [p for e in contrib["surface"] for p in _checkout_heads(root / catalogue[e["addon"]]["dir"])]
     out = {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
     # An addon's own unit restarts when its unit file changes (the file is a symlink target, so its
     # mtime moves with a checkout); the code the unit runs is git_sync's RUNS row for it.
