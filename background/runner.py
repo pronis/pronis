@@ -602,7 +602,7 @@ def run_change_check(job: Job) -> bool | None:
     do, 3 is none, anything else (a crash exits 1, or no answer in time) is None, which the
     gate refuses and the journal shows."""
     try:
-        done = subprocess.run(job.check_argv, cwd=job.repo, env={**os.environ, **dict(job.env)},  # noqa: S603
+        done = subprocess.run(job.check_argv, cwd=job.repo, env={**os.environ, **dict(job.env)}, check=False,
                               capture_output=True, text=True, timeout=CHANGE_CHECK_TIMEOUT_S)
     except (OSError, subprocess.TimeoutExpired) as failed:
         print(f"{job.id}: change check did not answer: {failed}", file=sys.stderr)
