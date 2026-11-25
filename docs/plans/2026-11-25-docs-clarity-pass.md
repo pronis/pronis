@@ -5,7 +5,8 @@ The owner asked for every live hai-os documentation page to read clearly and con
 ## Constraints every chunk keeps
 
 - Every fact stays: behaviour, defaults, numbers, commands, paths, file names, D-numbers, link targets, code blocks. Shorter wording, never less information.
-- Headings keep their exact text and order: links point at their anchors, and `machine/system/test_system_docs.py` asserts `docs/terminal.md`'s "The terminal / What each launcher starts".
+- Each page's elements go in reading order (added at the owner's request): what the thing is and why, the common use, options and details, then edge cases, limits and troubleshooting; a how-to's steps in the order they are run; a hub's links in reading order. Whole sections move with their content.
+- Headings keep their exact text and level: links point at their anchors, and `machine/system/test_system_docs.py` asserts `docs/terminal.md`'s "The terminal / What each launcher starts".
 - `docs/ARCHITECTURE.md` keeps its "What it owns", "Contract" and "How it enters OpenJarvis" sections (`test_system_map.py`).
 - One line per paragraph or bullet: prettier 3.9.10 with `proseWrap: never` gates every repo.
 - Each page is written for a reader arriving cold: the concept first, full sentences, no names of people.
