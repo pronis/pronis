@@ -17,4 +17,4 @@ The owner wants the local coding setup measured on a public benchmark, so it can
 
 ## State
 
-- 2026-11-25 23:30: Harbor 0.27 installed; one oracle task passed in 2.5 minutes (about 0.8 GB of images). Dry run queued for 01:00.
+- 2026-11-25 22:45: Harbor 0.27 installed; one oracle task passed in 2.5 minutes (about 0.8 GB of images). Dry run queued as `tiiny-tb-20261125-224509`, 01:00 to 12:00 on 11-26.
