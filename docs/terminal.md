@@ -17,11 +17,11 @@ A button drawn faint with a dashed border is a launcher whose program is not on 
 Right of the agents, just before **+**, the **coder** button hands a goal to the [coding lane](coding-lane.md) instead of opening a tab. Like **+**, a click opens a form on its own line under the row. The form has:
 
 - the goal;
-- the repository it works in. It follows the folder the terminal is in, changing with every hop in the directory row and written with `~` so its end shows. It stays editable and must be under `~/Documents/GitHub`;
+- the repository it works in. It follows the folder the terminal is in, changing with every hop in the directory row and written with `~` so its end shows; while a run is going it keeps that run's repository. It stays editable. A run starts only from the top folder of a git repository inside the folder that holds HAI OS's own checkout (`~/Documents/GitHub` on a usual install), so after a hop into a subfolder, go back up to the repository or type its path;
 - an optional check that must pass after every task;
 - two menus, "reasoning" for the model that plans the goal and "coding" for the one model every task runs on. Both read "auto" to leave the choice to the lane.
 
-**start** sends the form. **cancel**, Escape or a second click on **coder** closes it. Beside the buttons a grey line says what happened: "planning…" once sent, the reason when the run is refused (for example a repository outside `~/Documents/GitHub`, or a run already going) or fails, and the last run's result once it ends.
+**start** sends the form. **cancel**, Escape or a second click on **coder** closes it. Beside the buttons a grey line says what happened: "planning…" once sent, the reason when the run is refused (for example a folder outside `~/Documents/GitHub`, a folder that is not the top of a repository, or a run already going) or fails, and the last run's result once it ends.
 
 When the run starts the form closes and the button reads **coder · running** until it ends. Hovering it shows the goal and the models picked, and after the run, its result. The lane runs one goal at a time, so while a run is going the form's fields are locked, including in another cockpit window. The run's end also arrives as a notification, which opens the run ledger, where every coding run is listed.
 
