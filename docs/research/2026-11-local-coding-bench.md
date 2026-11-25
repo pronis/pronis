@@ -1,6 +1,6 @@
 # Coding on a local model: what a 35B model on a small box can fix in a real codebase
 
-Measured 2026-11-16 to 2026-11-24 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
+Measured 2026-11-16 to 2026-11-25 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
 
 ## The question
 
@@ -12,6 +12,8 @@ HAI OS has a background coding lane: an agent takes a goal, edits a copy of the 
 - **On a user's symptom, telling the agent its sandbox took it from 3 to 8 of 11.** That is the one lever above this bench's noise floor of four tasks.
 - **No other lever showed a gain**: thinking, more time, a cloud helper, other agent harnesses, the project's reference pages, or asking for a failing test first.
 - **The whole coding lane did worse than the bare agent** (8 of 17 and 8 of 16 against 11 and 14 of 17), mostly because its judge rejected work the golden tests would grade and the lane discarded it. A rerun of those cells (run N2) found 7 of 8 rejected attempts passing the golden tests; about half of the judge's reasons named behaviour those tests do not check.
+- **Telling the local planner what each instruction must carry** (run Nd) lifted the lane to 12 of 16 in both repeats, three tasks above its old plans: a lead below the noise floor, not yet a result.
+- **Ornith-1.5-35B-A3B-Turbo is no replacement for Qwen3.6-35B-A3B**: with the same agent it passed none of 5 symptom tasks, against Qwen3.6's 3, and made no edit in four of them.
 
 ## Setup
 
