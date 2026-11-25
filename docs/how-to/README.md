@@ -28,6 +28,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 ## Build on it
 
 - [**Work on HAI OS with a coding agent**](work-on-hai-os-with-a-coding-agent.md) — the instruction files and when each one loads, the `hai-memory` MCP server and the two paths it takes from the environment, filling the memoryfield on a new box, and which of the three destinations a thing you learned belongs in.
+- [**Read and edit code with an editor**](read-and-edit-code-with-an-editor.md) — choosing the editor files open in, opening a tab's folder and the files its output names, starting a Claude Code or oh-my-pi tab from Zed that the cockpit shows too, and the Neovim launcher.
 - [**Give a panel text from the local model**](give-a-panel-text-from-the-local-model.md) — one gather function and one short question per source, a final prompt that reads only their notes, and keeping those notes so a rerun asks only what changed.
 - [**Clear a new model for coding**](clear-a-new-model.md) — what clearance is, benching a model, folding the measured pass rate per model with its sample size, and the `capabilities.json` line you apply yourself.
 
