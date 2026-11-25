@@ -732,6 +732,11 @@ context_in_turn = true
 # engine asks the model once more, with no tools, for its answer.
 [agent]
 max_turns = 30
+
+# Connected accounts sync when the engine starts and every 5 minutes after,
+# not only when Sync is pressed on Data Sources.
+[server]
+connector_sync_minutes = 5
 TOML"
   # The file is ours, just created — append is completing it, not editing a
   # hand-maintained one, so this is the one case that writes unconditionally.

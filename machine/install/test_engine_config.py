@@ -85,6 +85,8 @@ soul_max_chars = 12000
 context_in_turn = true
 [agent]
 max_turns = 30
+[server]
+connector_sync_minutes = 5
 """
 
 

@@ -205,6 +205,10 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "a chat answer that needs more than upstream's 10 tool calls stops short; past the "
             "cap the engine asks the model once more, with no tools, for its answer",
             check="max_turns"),
+        Key("connector_sync", "server", {"connector_sync_minutes": "5"},
+            "your connected accounts (Google, mail, files) sync only when you "
+            "connect them or press Sync on Data Sources",
+            check="connector_sync_minutes"),
     )
 
 

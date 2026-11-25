@@ -26,7 +26,7 @@ To let a friend sign in with it, add their Google address as a test user: in the
 
 ## Sign in
 
-Open a new chat. Under the greeting, the **Mail**, **Calendar** and **Files** cards show what is connected, and **Sign in with Google** appears as soon as the box has an app. Choose it, pick your account, and on Google's consent page leave every service ticked that you want the assistant to use. Google warns that the app is not verified: that is expected for an app in Testing, and **Continue** goes on. One sign-in connects all five services, and the **Data Sources** page then shows each of them as connected. Only the service you signed in from starts copying into the assistant's knowledge store at once; for another one, open its card on that page and start its sync.
+Open a new chat. Under the greeting, the **Mail**, **Calendar** and **Files** cards show what is connected, and **Sign in with Google** appears as soon as the box has an app. Choose it, pick your account, and on Google's consent page leave every service ticked that you want the assistant to use. Google warns that the app is not verified: that is expected for an app in Testing, and **Continue** goes on. One sign-in connects all five services, and the **Data Sources** page then shows each of them as connected. Every service you left ticked starts copying into the assistant's knowledge store at once, and from then on syncs again every five minutes.
 
 If you untick a service on the consent page, that card stays unconnected and its tools stay off. To add it later, sign in again and tick it.
 
