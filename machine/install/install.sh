@@ -934,6 +934,10 @@ else
   note "after starting the stack:  $SEED"
 fi
 
+# Zed's "HAI:" tasks (cockpit tabs started or joined from Zed, docs/terminal.md); a box
+# without Zed's config folder gets nothing, and the owner's own tasks are kept.
+run "python3 $ROOT/machine/install/zed_tasks.py"
+
 # --------------------------------------------------------------------------
 step "6/6  hai-doctor"
 if [ "$DRY" = 1 ]; then
