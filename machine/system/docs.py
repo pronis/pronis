@@ -136,6 +136,14 @@ def excerpt(text: str, terms: list[str], limit: int) -> str:
         return text[:limit]
     lowered = [t.lower() for t in terms]
     score = [sum(line.lower().count(t) for t in lowered) for line in lines]
+    # A bullet's head line also counts its indented sub-bullets, so splitting one long
+    # bullet into nested ones does not drop the item they belong to from the excerpt.
+    for i in range(len(lines) - 1, 0, -1):
+        if lines[i][:1].isspace() and not lines[i - 1][:1].isspace():
+            j = i
+            while j < len(lines) and lines[j][:1].isspace():
+                score[i - 1] += score[j]
+                j += 1
     keep, used = {0}, len(lines[0])
     for i in sorted(range(1, len(lines)), key=lambda i: -score[i]):
         if score[i] == 0 or used + len(lines[i]) > limit:

@@ -39,6 +39,14 @@ def test_an_excerpt_keeps_the_lines_with_the_question_s_words():
     assert docs.excerpt("short", ["omp"], 200) == "short"
 
 
+def test_an_excerpt_counts_a_bullet_s_sub_bullets_for_its_head():
+    text = ("## Launchers\n" + "Rows of buttons scroll sideways.\n" * 40
+            + "- **omp-hai** starts it routed.\n  - Its omp context.\n  - Its omp notebook.\n"
+            + "- **omp-cloud** starts omp on omp's cloud login, a much longer line.\n")
+    cut = docs.excerpt(text, ["omp"], 110)
+    assert "**omp-hai** starts it routed." in cut and "omp-cloud" not in cut
+
+
 def test_a_name_reads_only_a_page():
     pages = docs.pages()
     assert "docs/terminal.md" in pages and "docs/HAI-OS.html" in pages
