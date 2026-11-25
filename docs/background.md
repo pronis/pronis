@@ -14,7 +14,7 @@ The top line is the runner: the timer (`hai-scheduler.timer`) that passes over t
 
 The first list holds the jobs the runner starts. Each row has a switch, the gates it waits for (for example `afk`: you have stepped away from the keyboard), "from" (not before this time of day) and "every" (at most once per, for example `1d`).
 
-The list order is the order the runner offers jobs a turn when several are due; the arrows move a job up or down. These settings are kept per machine, in `background/jobs.local.toml`, which is not shared between machines. How the dream jobs work is on the Dreaming page.
+The list order is the order the runner offers jobs a turn when several are due; the arrows move a job up or down. These settings are kept per machine and are not shared between machines. How the dream jobs work is on the Dreaming page.
 
 ## Adding a job
 
@@ -46,7 +46,7 @@ Git sync has a switch and an **every** picker of its own. Keep it on unless you 
 - The switch turns this machine's sync off or back on. While it is off, the row reads "off", the machine neither pulls fixes nor pushes its commits, and Run now still runs one pass by hand.
 - The picker sets how often the timer fires, from every 5 minutes to once a day (15 minutes when untouched).
 
-Both are this machine's settings, kept in `background/jobs.local.toml`, and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/hai-git-sync.timer.d/50-hai-panel.conf`). The installer leaves a sync switched off alone.
+Both are this machine's settings and take effect at once. The installer leaves a sync switched off alone.
 
 The other timers have no switch here. A timer you added yourself is switched with `systemctl --user disable --now <name>.timer`. A regular job is better added with **Add a job**, which gives it the same switch, start time, period and gates as the jobs in the first list.
 
@@ -56,8 +56,6 @@ The other timers have no switch here. A timer you added yourself is switched wit
 
 The same list shows every line of your crontab (`crontab -l`), with its schedule and command, because a cron job runs outside the panel just as an unlisted timer does. Its **Add** opens the Add a job form holding the command. Set when it runs, save it, then delete the line with `crontab -e`, or the command runs twice. When the panel reads "your crontab could not be read", it cannot check it.
 
-Every timer HAI OS itself installs (`machine/boot/units/*.timer`) must have an entry in `background/jobs.toml`; a test fails when one does not.
-
 ## Settings
 
 | Setting | Where |
@@ -66,3 +64,11 @@ Every timer HAI OS itself installs (`machine/boot/units/*.timer`) must have an e
 | A job you added | Background panel's Add a job or `python -m hai_surface.jobs`, written to `background/jobs.local.toml` as `command` or `prompt`, with `workdir`, `model` and `edits` |
 | A timer you added | Background panel's Add under "Not in this list", written as `timer` |
 | HAI OS's own timers | `background/jobs.toml` |
+
+## Technical details
+
+**The jobs the runner starts.** These settings are kept in `background/jobs.local.toml`.
+
+**Jobs on their own timers.** Git sync's switch and picker are kept in `background/jobs.local.toml` and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/hai-git-sync.timer.d/50-hai-panel.conf`).
+
+**Timers that are not in the list.** Every timer HAI OS itself installs (`machine/boot/units/*.timer`) must have an entry in `background/jobs.toml`; a test fails when one does not.

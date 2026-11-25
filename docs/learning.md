@@ -1,6 +1,6 @@
 # Learning a capability
 
-When the machine meets something it cannot do yet ("convert HTML to Markdown", "read a PDF's tables"), it can learn it. It researches how the thing is done well, writes itself a skill, looks for an existing project that already does it, and tests that project in a sandbox. Everything it changes waits for you in the evening review on the [Morning page](morning.md). The decision behind it is D.83 in `DECISIONS.md`.
+When the machine meets something it cannot do yet ("convert HTML to Markdown", "read a PDF's tables"), it can learn it. It researches how the thing is done well, writes itself a skill, looks for an existing project that already does it, and tests that project in a sandbox. Everything it changes waits for you in the evening review on the [Morning page](morning.md).
 
 ## The idea: code runs the chain, models answer questions
 
@@ -10,13 +10,13 @@ The whole chain is one tool, `learn`, that the avatar calls with a single argume
 
 ## What a run does
 
-First, the run looks at what this setup already has. It searches the memoryfield, which holds a page for every skill installed here (the `hai-kit` packages among them), with the query "skill for: <the need>". If a skill comes close enough, the run stops: nothing is researched or drafted, and the notice names what already covers the need. "Close enough" is a similarity score of 0.72 by default, set with `HAI_LEARN_EXISTS_SCORE`. On 2026-11-11, needs a skill already covered scored 0.74 to 0.91 on this setup's memoryfield, and needs nothing covered scored 0.59 to 0.70. If the memoryfield cannot answer, the run goes on as if nothing were found. The check exists because the chain once drafted a new skill for converting HTML to Markdown although hai-research already ships `web-to-markdown`.
+First, the run looks at what this setup already has. It searches the memoryfield, which holds a page for every skill installed here (the `hai-kit` packages among them), with the query "skill for: <the need>". If a skill comes close enough, the run stops: nothing is researched or drafted, and the notice names what already covers the need. "Close enough" is a similarity score of 0.72 by default. If the memoryfield cannot answer, the run goes on as if nothing were found. The check exists because the chain once drafted a new skill for converting HTML to Markdown although hai-research already ships `web-to-markdown`.
 
 After that look, a run is two separate processes that share only files, so each starts with an empty context and focuses on one thing.
 
-1. **The skill run.** `hai-research ask --critic` searches the web. A reasoning model ranks the results by how primary they are (the project's own documentation before a blog post) and the best few are read and written up as a cited research page. `hai-research skill-draft --from-page` then drafts a skill from the sources that page quoted. The skill is staged, never installed: it waits as a pending proposal until you approve it in the evening review, which writes it to the agents' library, `~/.agents/skills/<name>`. It never goes into your own Claude Code skills. A `.hai-drafted` file in its folder makes the coding lane hold it to the drafted threshold: three passing runs before it is trusted like a skill you wrote.
-2. **The repository run.** `background/scout.py` asks a reasoning model to phrase up to three GitHub search queries from the need, one per facet. (A prose need searched word-for-word matches almost nothing, and a compound need like "pentest and OSINT" ANDed into one query matches neither.) It searches GitHub for each query, unions the results, drops archived, forked, unlicensed, stale and little-used repositories in plain code, and asks a reasoning model to rank what is left for fit. The best few are cloned into a sandbox, installed with the network on, and tested with their own test suite with the network cut. The details are in [The coding lane](coding-lane.md), under "The repository run".
-3. **What next.** If a repository passed its tests, the result names it to adopt. If none did, the result is a goal for the coding lane to build it, with the lowest model tier its `[selection]` rules allow for new code. The lane chooses the tier from its own record of which models passed which kind of work (`background/tier_selection.py`).
+1. **The skill run.** The run searches the web. A reasoning model ranks the results by how primary they are (the project's own documentation before a blog post) and the best few are read and written up as a cited research page. The run then drafts a skill from the sources that page quoted. The skill is staged, never installed: it waits as a pending proposal until you approve it in the evening review, which writes it to the agents' library, `~/.agents/skills/<name>`. It never goes into your own Claude Code skills. The coding lane holds it to the drafted threshold: three passing runs before it is trusted like a skill you wrote.
+2. **The repository run.** The run asks a reasoning model to phrase up to three GitHub search queries from the need, one per facet. (A prose need searched word-for-word matches almost nothing, and a compound need like "pentest and OSINT" ANDed into one query matches neither.) It searches GitHub for each query, unions the results, drops archived, forked, unlicensed, stale and little-used repositories in plain code, and asks a reasoning model to rank what is left for fit. The best few are cloned into a sandbox, installed with the network on, and tested with their own test suite with the network cut. The details are in [The coding lane](coding-lane.md), under "The repository run".
+3. **What next.** If a repository passed its tests, the result names it to adopt. If none did, the result is a goal for the coding lane to build it, with the lowest model tier its `[selection]` rules allow for new code. The lane chooses the tier from its own record of which models passed which kind of work.
 
 ## Running it
 
@@ -41,7 +41,7 @@ EvolveJarvis/.venv/bin/python machine/proposals.py keep-applied   # every applie
 
 ## Where the changes go
 
-Every change is a proposal in `.hai-shared/proposals/`, listed in the evening review as a diff, like a pull request:
+Every change is a proposal, listed in the evening review as a diff, like a pull request:
 
 | Change | State when you see it | What the buttons do |
 | --- | --- | --- |
@@ -55,14 +55,14 @@ A model wrote a drafted skill from web pages, and its text steers the agents tha
 
 ## Sharing a skill with other boxes
 
-**Approve and share** installs a drafted skill here and publishes it in the `hai-learned` package of the `hai-kit` marketplace, which lives in the memoryfield repository (`hai-memoryfield/plugins/hai-learned/`). The share is a commit there, and `git_sync` pushes it like any other. It refuses a skill whose text names this computer, its user or its home folder, because the marketplace reaches other people. It also refuses on a computer whose memoryfield checkout may not publish (`hai.push` set to false).
+**Approve and share** installs a drafted skill here and publishes it in the `hai-learned` package of the `hai-kit` marketplace, which lives in the memoryfield repository. The share is a commit there, and git sync pushes it like any other. It refuses a skill whose text names this computer, its user or its home folder, because the marketplace reaches other people. It also refuses on a computer whose memoryfield checkout may not publish.
 
 A shared skill then reaches other people in two ways:
 
-- **Another HAI OS box** pulls the memoryfield through `git_sync`. Its `offer-shared-skills` background job runs at most once an hour and costs no tokens. It turns each skill in `hai-learned` that the box has not installed in its agents' library and has not offered before into a pending card in that box's evening review. The card's reason reads "shared through hai-kit" and it offers **Approve** and **Reject** only, since the skill is shared already. Nothing is installed until that box's owner approves it, and a rejected skill is not offered again. The job is on by default; turning it off in that box's Background panel stops the offers there.
+- **Another HAI OS box** pulls the memoryfield through git sync. Its `offer-shared-skills` background job runs at most once an hour and costs no tokens. It turns each skill in `hai-learned` that the box has not installed in its agents' library and has not offered before into a pending card in that box's evening review. The card's reason reads "shared through hai-kit" and it offers **Approve** and **Reject** only, since the skill is shared already. Nothing is installed until that box's owner approves it, and a rejected skill is not offered again. The job is on by default; turning it off in that box's Background panel stops the offers there.
 - **Someone using Claude Code** without HAI OS runs `claude plugin install hai-learned@hai-kit` once the marketplace is added (`hai-memoryfield/README.md`).
 
-The drafted mark (`.hai-drafted`) travels with the skill, so a receiving box's coding lane holds it to the same threshold as a skill drafted there.
+The drafted mark travels with the skill, so a receiving box's coding lane holds it to the same threshold as a skill drafted there.
 
 ## Limits
 
@@ -72,3 +72,19 @@ The drafted mark (`.hai-drafted`) travels with the skill, so a receiving box's c
 - A private repository is never found: the search is GitHub's public API.
 - A proposal that changes files or a branch can only be acted on from the machine that made it. A page proposal works from either.
 - Only Python projects have been tested end to end; the Node, Rust and Go install recipes have not run yet.
+
+## Technical details
+
+**Overview.** The decision behind learning a capability is D.83 in `DECISIONS.md`.
+
+**What a run does.** The similarity score is set with `HAI_LEARN_EXISTS_SCORE`. On 2026-11-11, needs a skill already covered scored 0.74 to 0.91 on this setup's memoryfield, and needs nothing covered scored 0.59 to 0.70.
+
+**The skill run.** The search is `hai-research ask --critic`, and the drafting is `hai-research skill-draft --from-page`. A `.hai-drafted` file in the skill's folder makes the coding lane hold it to the drafted threshold.
+
+**The repository run.** It is `background/scout.py`.
+
+**What next.** The tier is chosen by `background/tier_selection.py`.
+
+**Where the changes go.** Proposals live in `.hai-shared/proposals/`.
+
+**Sharing a skill with other boxes.** The `hai-learned` package is `hai-memoryfield/plugins/hai-learned/`. `git_sync` pushes the share commit, and another box pulls the memoryfield through `git_sync`. The share is refused on a computer whose memoryfield checkout has `hai.push` set to false. The drafted mark is the `.hai-drafted` file.

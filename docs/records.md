@@ -42,10 +42,14 @@ A repeat of the same source, app, kind and decision is folded into its row rathe
 
 The decision colours the row: escalate in red, react in amber, acknowledge in the accent colour and drop dimmed. Drops are hidden, since they are most of the feed and ask nothing of you. The button beside the heading reads "N dropped" and shows them, and reads "hide drops" while they are shown; it is absent while nothing has been dropped.
 
-Above the table, a dim line counts the whole queue from the system snapshot: "N events in, all handled" or "N events in, M waiting", then the events per source, per kind and per trust (the taint the lane assigned), for example "12 events in, 2 waiting · source desktop 8, vault 4 · kind window 8, note 4 · trust trusted 12". The payloads are never opened. The line is left out until `background/observe.py` has written a snapshot, or while nothing has been noticed.
+Above the table, a dim line counts the whole queue from the system snapshot: "N events in, all handled" or "N events in, M waiting", then the events per source, per kind and per trust (the taint the lane assigned), for example "12 events in, 2 waiting · source desktop 8, vault 4 · kind window 8, note 4 · trust trusted 12". The payloads are never opened. The line is left out until the box has taken a snapshot, or while nothing has been noticed.
 
 ## Managed agents
 
 The agents the engine knows how to run. Each row is a name and an id, followed by counts per type. The actions waiting for your approval are the Approvals panel's cards (see the [trust page](trust.md)). With none registered, the tile names `jarvis agents list`.
 
 A tile for which the box has taken no snapshot reads "No snapshot yet. Run background/observe.py in hai-os."
+
+## Technical details
+
+**Senses.** The snapshot behind the line above the table is written by `background/observe.py`.
