@@ -32,11 +32,11 @@ The split does not fix everything. The last call is still a small model, so the 
 
 ## Why the context manager does not do this
 
-hai-context (`:18701`) is the proxy every model call goes through: it keeps the transcripts, the spending caps and the ledger, and manages what stays in the window. It receives a request that is already assembled, so it cannot tell where the mail ends and the tasks begin, or what question each deserves. Only the code that gathers the sources knows that, so the stages live there. Each stage's call still passes through hai-context like any other.
+hai-context is the proxy every model call goes through: it keeps the transcripts, the spending caps and the ledger, and manages what stays in the window. It receives a request that is already assembled, so it cannot tell where the mail ends and the tasks begin, or what question each deserves. Only the code that gathers the sources knows that, so the stages live there. Each stage's call still passes through hai-context like any other.
 
 ## Seeing who is using the model
 
-The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then names who asked, for example `GPU llama-server: morning`. Hovering the cockpit's GPU dot shows the same names (`hai-surface/src/hai_surface/gpu.py` finds them for both).
+The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then names who asked, for example `GPU llama-server: morning`. Hovering the cockpit's GPU dot shows the same names.
 
 A caller says what it is with the `x-hai-task` header, which hai-context records on each exchange beside the token that sent it. A new caller should send a task, so the label never reads only `surface`.
 
@@ -46,18 +46,26 @@ A caller says what it is with the `x-hai-task` header, which hai-context records
 - A caller that sends no task is shown by its token's name (`surface`, `gateway`).
 - `context` means hai-context's own work, such as counting a request's tokens before forwarding it. That count is often what wakes the model.
 
-A call made inside a scheduled job also sends `x-hai-priority: background`. It then waits for the model behind your own requests and, unless the Sharing panel's "background jobs give way to" says otherwise, behind friends' (D.121).
+A call made inside a scheduled job also sends `x-hai-priority: background`. It then waits for the model behind your own requests and, unless the Sharing panel's "background jobs give way to" says otherwise, behind friends'.
 
-## Which callers send which kind
+## Where it lives
+
+The morning and evening texts are written this way. Their steps are listed in [The Morning page](morning.md#small-questions-first-then-the-note).
+
+To give another panel text from the local model, see [How to give a panel text from the local model](how-to/give-a-panel-text-from-the-local-model.md).
+
+## Technical details
+
+**Why the context manager does not do this.** hai-context listens on `:18701`.
+
+**Seeing who is using the model.** `hai-surface/src/hai_surface/gpu.py` finds the names for both the bar's label and the cockpit's GPU dot. A call made inside a scheduled job also sends `x-hai-priority: background`, and waits behind friends' requests as the Sharing panel's setting says (D.121).
+
+**Where it lives.** `hai-surface/src/hai_surface/stages.py` holds the shape: a `Pipeline` is a list of `Stage`s and a final prompt. `brief.PIPELINES` in the same package declares the morning and evening texts, and is the example to copy.
+
+### Which callers send which kind
 
 hai-context serves a request that carries `x-hai-kind` (code, research, reasoning, human or memory) only from a model cleared for that kind (D.150). The laptop's Nemotron 4B is cleared for human and memory.
 
 - The coding lane sends `code` on its `ctx` and `omp` calls.
 - Talk sends nothing new (a chat is `human`).
 - A scheduler job names its kind with an optional `kind = "<kind>"` in `background/jobs.toml` (or the owner's `jobs.local.toml`). The runner hands it to the job as `HAI_RUNNER_KIND` and `dream_ports.ask_model` sends it. An unknown kind is refused when the manifest loads. A job with no `kind` sends none and behaves as before.
-
-## Where it lives
-
-`hai-surface/src/hai_surface/stages.py` holds the shape: a `Pipeline` is a list of `Stage`s and a final prompt. `brief.PIPELINES` in the same package declares the morning and evening texts, and is the example to copy. The steps of those two texts are listed in [The Morning page](morning.md#small-questions-first-then-the-note).
-
-To give another panel text from the local model, see [How to give a panel text from the local model](how-to/give-a-panel-text-from-the-local-model.md).

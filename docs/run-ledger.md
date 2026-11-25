@@ -2,8 +2,6 @@
 
 The run ledger is the cockpit panel that lists the work the machine has done recently, one row per run: a conversation turn, a coding agent, a research question, a background job. It shows at a glance what is running now, whether each run finished or failed, and what it cost. It sits on no page: the **runs** button on the Background panel's heading (Setup page) opens it on top of the screen.
 
-The code lives in `hai-surface/src/hai_surface/runs.py` (reads the lanes' records), `hai-surface/src/hai_surface/translate.py` (turns them into ledger rows) and the ledger section of `hai-surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
-
 ## The idea in one paragraph
 
 Work on this machine happens in several places that do not talk to each other: the conversation runs in the engine, while coding agents, research and background jobs each run as their own programs. None reports to a central service. Each writes its own runs to a small file, and the cockpit reads all of those files the same way. So a run shows up in the ledger whether or not you started it from the cockpit, and the record stays on disk after the cockpit forgets it.
@@ -31,9 +29,7 @@ The **total** line sums the tokens and cost of the rows on screen. It is not you
 
 Rows from the coding lane, research and jobs appear within about five seconds of the run starting or ending, however it was started.
 
-While any of these is `running`, the sync job does not restart the services it runs through: it waits for a later pass rather than cut it off (see `machine/sync/README.md`).
-
-A lane joins the ledger by appending lines `{id, at, status, seconds, cost_usd?, parent?, pid?, argv?}` to its own `runs.jsonl` and getting a line in `runs.SOURCES`. `parent` is the `HAI_RUN_PARENT` that `background/runner.py` hands a job's child. A `running` line carries the working process's `pid` and `/proc` argv; without them a run killed before its closing line reads `running` forever instead of `lost`.
+While any of these is `running`, the sync job does not restart the services it runs through: it waits for a later pass rather than cut it off.
 
 ## What it keeps, and for how long
 
@@ -46,3 +42,11 @@ Conversation turns are the exception. They are not written to a file, only held 
 - **The ledger is empty.** Nothing has run since the cockpit's server started, and no lane has written a record yet. Ask the avatar something, and a row should appear.
 - **A job you expected is missing.** The job has not run on this machine yet; the background jobs panel shows when each one last ran.
 - **A cost looks too low for a coding goal.** Add up the goal's rows: planning, doing and checking are billed separately.
+
+## Technical details
+
+**Opening.** The code lives in `hai-surface/src/hai_surface/runs.py` (reads the lanes' records), `hai-surface/src/hai_surface/translate.py` (turns them into ledger rows) and the ledger section of `hai-surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
+
+**What appears here.** The sync job's wait for a running row is described in `machine/sync/README.md`.
+
+A lane joins the ledger by appending lines `{id, at, status, seconds, cost_usd?, parent?, pid?, argv?}` to its own `runs.jsonl` and getting a line in `runs.SOURCES`. `parent` is the `HAI_RUN_PARENT` that `background/runner.py` hands a job's child. A `running` line carries the working process's `pid` and `/proc` argv; without them a run killed before its closing line reads `running` forever instead of `lost`.
