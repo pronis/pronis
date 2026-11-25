@@ -37,8 +37,8 @@ def test_table_shape():
             assert not a["dest"].startswith("/")
 
 
-# No picture: no licence found that allows a copy (Obsidian, Claude Code), or no logo of its own (Voice); see SOURCES.md.
-NO_IMAGE = {"obsidian", "claude", "voice"}
+# No picture: Voice has no logo of its own; see SOURCES.md.
+NO_IMAGE = {"voice"}
 
 
 def test_a_row_image_is_a_real_small_file_and_read_gives_its_url():
@@ -57,7 +57,8 @@ def test_a_row_image_is_a_real_small_file_and_read_gives_its_url():
     rows = {r["id"]: r for r in companions.read()}
     assert rows["syncthing"]["image"] == "/companion-images/syncthing.png"
     assert rows["omp"]["image"] == "/companion-images/omp.png"
-    assert rows["obsidian"]["image"] is None
+    assert rows["obsidian"]["image"] == "/companion-images/obsidian.png"
+    assert rows["voice"]["image"] is None
 
 
 def test_every_row_has_an_https_docs_url_and_read_carries_it():

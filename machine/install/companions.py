@@ -112,6 +112,7 @@ TABLE: list[dict] = [
         "id": "obsidian",
         "label": "Obsidian",
         "docs": "https://help.obsidian.md/",
+        "image": "obsidian.png",
         "why": "Opens the vault notes the engine writes.",
         "version": "1.14.4",
         "detect": ["which:obsidian", "/opt/obsidian/obsidian", ".local/bin/Obsidian.AppImage"],
@@ -152,6 +153,7 @@ TABLE: list[dict] = [
         "section": "ai",
         "label": "Claude Code",
         "docs": "https://code.claude.com/docs/en/overview",
+        "image": "claude-code.png",
         "why": "The coding agent behind the cockpit's claude and claude-hai tabs; signs in with your own Claude account.",
         "version": "2.1.311",
         # The native installer's symlink, mise's shim (both ~/.local/bin) and the old npm-local install.

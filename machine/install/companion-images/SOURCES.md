@@ -12,12 +12,31 @@ Where each picture on the Marketplace's companion cards comes from. Each was dow
 | `tailscale.png` | Tailscale | https://github.com/tailscale/tailscale (release/dist/synology/files/PACKAGE_ICON_256.PNG) | BSD-3-Clause | 2026-11-24 | The repository's 256 px app icon. The licence covers the code; the Tailscale name and logo are trademarks of Tailscale Inc. |
 | `anneal-memory.png` | anneal-memory | https://github.com/phillipclapham/anneal-memory (logo-400.png) | MIT | 2026-11-24 | 400 px reduced to 256 px. |
 | `polybar.png` | Polybar | https://github.com/polybar/polybar (doc/_static/banner.png) | MIT | 2026-11-24 | The project's banner, 640x173, unchanged in size; the project has no square icon. |
+| `obsidian.png` | Obsidian | The app's own icon inside the Obsidian AppImage this row installs (`usr/share/icons/hicolor/512x512/apps/obsidian.png`) | Trademark of Obsidian; https://obsidian.md/brand asks that the logo is not edited, recoloured or distorted, and that commercial use is cleared with them | 2026-11-25 | Only reduced from 512 to 256 px, otherwise unchanged; shown only to name the app on its card. |
+| `claude-code.png` | Claude Code | Drawn for HAI OS: a terminal prompt (`>_`) on a dark tile, by the script below | Part of HAI OS | 2026-11-25 | Not Anthropic's logo: Anthropic's trademark guidelines (https://www.anthropic.com/legal/trademark-guidelines) allow its marks only with its prior approval, so the card uses a generic picture of what the app is. |
 | `gliner.png` | The three GLiNER PII rows | https://github.com/urchade/GLiNER (assets/banner.png) | Apache-2.0 | 2026-11-24 | The banner of the GLiNER library the models run on, 2172x510 reduced to 640x150. The model repositories on Hugging Face carry no picture of their own. |
 
 ## Apps with no picture
 
 The cards of these apps show the initial-letter placeholder.
 
-- Obsidian: its repositories carry no licence for the logo (the brand page is a trademark policy, not a licence), so no copy is kept.
-- Claude Code: the repository has no licence ("all rights reserved" by Anthropic), so no copy is kept.
-- Voice: HAI OS's own package of several third-party engines has no logo of its own.
+- Voice: HAI OS's own package of several third-party engines has no logo of its own. It belongs to the Voice addon, so it has no companion card anyway.
+
+## How the two 2026-11-25 pictures were made
+
+Run with EvolveJarvis's interpreter (Pillow) inside this folder, on a box with Obsidian installed at `/opt/obsidian`:
+
+```python
+from PIL import Image, ImageDraw
+src = Image.open("/opt/obsidian/usr/share/icons/hicolor/512x512/apps/obsidian.png").convert("RGBA")
+src.resize((256, 256), Image.LANCZOS).save("obsidian.png", optimize=True)
+S = 4 * 256  # drawn at 4x, then reduced, for smooth edges
+im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+d = ImageDraw.Draw(im)
+d.rounded_rectangle((0, 0, S - 1, S - 1), radius=56 * 4, fill=(34, 38, 46, 255))
+d.line([(70 * 4, 82 * 4), (126 * 4, 128 * 4), (70 * 4, 174 * 4)], fill=(240, 240, 236, 255), width=26 * 4, joint="curve")
+for x, y in [(70, 82), (126, 128), (70, 174)]:
+    d.ellipse(((x - 13) * 4, (y - 13) * 4, (x + 13) * 4, (y + 13) * 4), fill=(240, 240, 236, 255))
+d.rounded_rectangle((140 * 4, 162 * 4, 192 * 4, 186 * 4), radius=12 * 4, fill=(0, 196, 170, 255))
+im.resize((256, 256), Image.LANCZOS).save("claude-code.png", optimize=True)
+```
