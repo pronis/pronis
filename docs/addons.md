@@ -22,7 +22,7 @@ Top-level keys:
 - `tier` (required): `supported` (maintained by the HAI OS team) or `community`.
 - `image` (optional): the screenshot in the addon's Marketplace details (the card shows the catalogue's `art`). A png, webp or jpg inside the repository, at most 150 KB; SVG is refused because it can carry script. The cockpit serves it from `/addons/<id>/<file>` whether the addon is on or not.
 - `provides` (optional): a list of capability names such as `matrix-client`. Two enabled addons may never provide the same capability, which is how alternatives for one slot option exclude each other (`addons.py switch FROM TO` swaps them in one write).
-- `requires` (optional): a table with `addons` (ids that must be enabled first) and `apps` (companion app ids that must be installed or ticked). Enabling is refused while one is missing.
+- `requires` (optional): a table with `addons` (ids that must be enabled first) and `apps` (companion app ids installed with the addon). Switching the addon on ticks each one that is not ticked and the Marketplace installs it, so the card says how much that downloads (Voice: 1.7 GB); a required addon that is not enabled still refuses the enable.
 
 Tables:
 

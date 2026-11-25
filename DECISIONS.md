@@ -2643,3 +2643,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** A failed addon install hook waits for the next `install.sh` run. The heal runs only on a box under `hai.target`. The first heal after a failure waits out the hour even if the cause was fixed a minute later; the Marketplace's run is the immediate retry.
 
 **Who:** the owner's plan (9f of `docs/plans/2026-11-23-addons-marketplace.md`), built by Claude.
+
+## D.159 — A companion an addon needs is installed by switching the addon on, not ticked apart
+
+**Decision.** `requires.apps` in an addon manifest means "installed with the addon". `addons.py` enable and switch tick each required app that is not ticked, through `companions.py`'s `choose` (the one writer of `~/.config/hai/companions`), instead of refusing; each addon row carries `missing_apps` and `download` (the summed sizes, "1.7 GB" for Voice) so the card says what the switch downloads, and hai-surface's `change` queues the install of each missing app so the card shows its progress. The Voice companion row stays in the table (the sync tick's heal reads ticked rows from `companions.py read`) but carries `"addon": "voice"`, so the Companions tab does not list it; the AI apps carry `"section": "ai"` and are listed apart.
+
+**Why.** The owner, 2026-11-25: the Voice engines (Kokoro, Whisper, Silero, 1.7 GB) belong to the Voice addon and are not a separate companion to find and tick first.
+
+**Rejected.** Keeping the refusal and asking the owner to tick the app in the Companions tab first (two switches for one thing, and the refusal sat on the addon card with no way to act on it there). Marking the voice row `offer: False` (it would drop out of `read`, and a ticked voice app would stop healing).
+
+**Known limits.** Switching the addon off leaves the app installed and ticked (unticking never uninstalls). A required app id the companions table lacks refuses the enable.
+
+**Who:** the owner, 2026-11-25, built by Claude (chunk 9g-A of `docs/plans/2026-11-23-addons-marketplace.md`).

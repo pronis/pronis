@@ -260,12 +260,98 @@ def test_requires_refused_and_disable_refused(world):
     with pytest.raises(addons.Refused, match="requires addon.*: base"):
         addons.enable("top", *world.args(), ["syncthing"])
     addons.enable("base", *world.args(), [])
-    with pytest.raises(addons.Refused, match="requires app.*: syncthing"):
-        addons.enable("top", *world.args(), [])
     addons.enable("top", *world.args(), ["syncthing"])
     with pytest.raises(addons.Refused, match="top requires base"):
         addons.disable("base", *world.args())
     assert addons.enabled(world.catalogue, world.state_path) == ["base", "top"]
+
+
+def companion_world(world, monkeypatch, installed=False):
+    """An addon `needy` requiring the companion `big` (1.7 GB), with the companion's probe file present or not."""
+    probe = world.repos.parent / "big-engine"
+    cats = world.repos.parent / "companions.json"
+    cats.write_text(json.dumps([{"id": "big", "label": "Big", "why": "", "version": "1.7 GB", "detect": [str(probe)]},
+                                {"id": "other", "label": "Other", "why": "", "version": "2.0.1", "detect": [str(probe) + "x"]}]))
+    monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
+    world.add("needy", extra='[requires]\napps = ["big"]\n')
+    if installed:
+        probe.write_text("")
+    return probe
+
+
+def test_enable_ticks_the_required_app_instead_of_refusing(world, monkeypatch, home):
+    companion_world(world, monkeypatch)
+    stored = home / ".config/hai/companions"
+    addons.enable("needy", *world.args(), addons.ticked_apps())
+    assert stored.read_text() == "big\n"  # through companions' own choose: one writer, one file
+    assert addons.enabled(world.catalogue, world.state_path) == ["needy"]
+
+
+def test_enable_keeps_the_apps_already_ticked_and_ticks_nothing_when_all_are(world, monkeypatch, home):
+    companion_world(world, monkeypatch)
+    addons._companions().choose("other")
+    addons.enable("needy", *world.args(), addons.ticked_apps())
+    assert addons.ticked_apps() == ["other", "big"]
+    before = (home / ".config/hai/companions").stat().st_mtime_ns
+    addons.disable("needy", *world.args())
+    addons.enable("needy", *world.args(), addons.ticked_apps())
+    assert (home / ".config/hai/companions").stat().st_mtime_ns == before
+
+
+def test_a_refused_enable_ticks_nothing(world, monkeypatch, home):
+    companion_world(world, monkeypatch)
+    world.add("both", extra='[requires]\naddons = ["missing"]\napps = ["big"]\n')
+    with pytest.raises(addons.Refused, match="requires addon"):
+        addons.enable("both", *world.args(), [])
+    assert not (home / ".config/hai/companions").exists()
+
+
+def test_an_app_the_companions_table_lacks_is_a_refusal_not_a_crash(world, monkeypatch, home):
+    companion_world(world, monkeypatch)
+    world.add("odd", extra='[requires]\napps = ["nope"]\n')
+    with pytest.raises(addons.Refused, match="unknown app 'nope'"):
+        addons.enable("odd", *world.args(), [])
+    assert addons.enabled(world.catalogue, world.state_path) == []
+
+
+def test_switch_ticks_the_new_addons_app(world, monkeypatch, home):
+    companion_world(world, monkeypatch)
+    world.add("old")
+    addons.enable("old", *world.args(), [])
+    addons.switch("old", "needy", *world.args(), addons.ticked_apps())
+    assert addons.ticked_apps() == ["big"]
+
+
+@pytest.mark.parametrize("sizes, want", [
+    (["1.7 GB"], "1.7 GB"),
+    (["1.7 GB", "300 MB"], "2 GB"),
+    (["800 mb", "100 MB"], "900 MB"),
+    (["0.14.1", "18.18.1"], None),  # a pin is not a size
+    ([], None),
+])
+def test_download_sums_the_sizes_and_ignores_pins(sizes, want):
+    assert addons.download(sizes) == want
+
+
+def test_a_row_says_what_enabling_downloads_until_the_app_is_installed(world, monkeypatch):
+    probe = companion_world(world, monkeypatch)
+    row = next(r for r in addons.rows(*world.args()) if r["id"] == "needy")
+    assert row["download"] == "1.7 GB" and row["missing_apps"] == ["big"]
+    probe.write_text("")
+    row = next(r for r in addons.rows(*world.args()) if r["id"] == "needy")
+    assert row["download"] is None and row["missing_apps"] == []
+
+
+def test_a_row_without_requirements_has_no_download(world, monkeypatch):
+    companion_world(world, monkeypatch)
+    world.add("plain")
+    row = next(r for r in addons.rows(*world.args()) if r["id"] == "plain")
+    assert row["download"] is None and row["missing_apps"] == []
+
+
+def test_the_real_voice_addon_requires_the_voice_companion_and_names_its_size():
+    voice = next(r for r in addons._companions().TABLE if r["id"] == "voice")
+    assert addons.download([voice["version"]]) == "1.7 GB"
 
 
 def test_override_and_panel_conflicts_refused(world, tmp_path):
@@ -354,7 +440,7 @@ def test_cli_end_to_end(world, tmp_path, home):
         {"id": "cli", "image": None, "art": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
          "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
-         "requires": {"addons": [], "apps": []}}]
+         "requires": {"addons": [], "apps": []}, "missing_apps": [], "download": None}]
     assert run("enable", "nope").returncode == 2
     before = run("contributions").stdout
     assert run("enable", "cli").returncode == 0

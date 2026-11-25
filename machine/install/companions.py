@@ -24,6 +24,9 @@ sends the box's stored git login for that server with the download, since the re
 A row with `"offer": False` is left out of the setup card's list but installs through `add`. Rows sharing a `group`
 are alternatives, so naming one in `choose` or `add` unticks the others of its group (the last named wins); each
 installs to its own file, and unticking never uninstalls.
+A row with `"section": "ai"` is an AI app: the Companions tab lists those apart from the others. A row with
+`"addon": "<id>"` belongs to that addon (voice): the addon's switch installs it, so the tab does not list it as a
+companion; it stays in `read` because git_sync heals a ticked row from there.
 A `command` may be a {package manager: command} map; the first manager on the PATH wins.
 `HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
 table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
@@ -47,7 +50,7 @@ GITHUB = "https://github.com"
 # url, sha256, dest (relative to $HOME; a directory for zip/tar, the
 # file for "file"), unpack ("zip" | "tar" | "file"), members (tar paths to keep,
 # with `strip` leading components dropped).
-# offer (optional, default true), group (optional): see the docstring.
+# offer (optional, default true), group (optional), section (optional), addon (optional): see the docstring.
 # image (optional): a file in companion-images/ shown on the Marketplace card (served at /companion-images/<file>);
 # a row without one gets the card's initial-letter placeholder. A logo is used only with its source and license named in companion-images/SOURCES.md.
 # docs: the project's official documentation, an https URL, shown on the card and carried through `read`.
@@ -124,6 +127,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "omp",
+        "section": "ai",
         "label": "oh-my-pi (omp)",
         "docs": "https://omp.sh/docs",
         "image": "omp.png",
@@ -145,6 +149,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "claude",
+        "section": "ai",
         "label": "Claude Code",
         "docs": "https://code.claude.com/docs/en/overview",
         "why": "The coding agent behind the cockpit's claude and claude-hai tabs; signs in with your own Claude account.",
@@ -166,6 +171,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "openjarvis",
+        "section": "ai",
         "label": "OpenJarvis desktop",
         "docs": "https://open-jarvis.github.io/OpenJarvis/",
         "image": "openjarvis.png",
@@ -186,6 +192,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "openjarvis-upstream",
+        "section": "ai",
         "label": "OpenJarvis desktop (upstream)",
         "docs": "https://open-jarvis.github.io/OpenJarvis/",
         "image": "openjarvis.png",
@@ -231,6 +238,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "anneal",
+        "section": "ai",
         "label": "anneal-memory",
         "docs": "https://github.com/phillipclapham/anneal-memory#readme",
         "image": "anneal-memory.png",
@@ -266,6 +274,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "voice",
+        "addon": "voice",
         "label": "Voice",
         "docs": "https://huggingface.co/hexgrad/Kokoro-82M",
         "why": "Speech in and out: the \"hey jarvis\" wake word, Talk's microphone and its spoken replies. hai-voice's engines (Kokoro, Whisper, Silero), CPU builds.",
@@ -277,6 +286,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "gliner-pii-large",
+        "section": "ai",
         "label": "GLiNER PII large (texting, recommended)",
         "docs": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0",
         "image": "gliner.png",
@@ -319,6 +329,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "gliner-pii-base",
+        "section": "ai",
         "label": "GLiNER PII base (texting)",
         "docs": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0",
         "image": "gliner.png",
@@ -373,6 +384,7 @@ TABLE: list[dict] = [
     },
     {
         "id": "gliner-pii",
+        "section": "ai",
         "label": "GLiNER PII urchade (texting)",
         "docs": "https://huggingface.co/urchade/gliner_multi_pii-v1",
         "image": "gliner.png",
@@ -464,6 +476,8 @@ def read() -> list[dict]:
             "image": f"/companion-images/{r['image']}" if r.get("image") else None,
             "docs": r.get("docs"),
             "outdated": outdated(r),
+            "section": r.get("section"),
+            "addon": r.get("addon"),
         }
         for r in table()
         if r.get("offer", True)
