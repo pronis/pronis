@@ -925,6 +925,17 @@ def addon_inputs(root: Path = ROOT) -> dict[str, list[str]]:
         return {}
 
 
+def env_files(root: Path, unit: str) -> list[str]:
+    """The `EnvironmentFile=` paths of the unit's tracked file, `%h` expanded. systemd reads them
+    only at start, so an edit after it (a `HAI_EDITOR` line) leaves the unit on the old values."""
+    try:
+        text = (root / "machine/boot/units" / f"{unit}.service").read_text()
+    except FileNotFoundError:
+        return []
+    return [line.split("=", 1)[1].lstrip("-").replace("%h", str(Path.home()))
+            for line in text.splitlines() if line.startswith("EnvironmentFile=")]
+
+
 def _newer(paths: list[str], when: int) -> list[str]:
     out = []
     for p in paths:
@@ -1014,6 +1025,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
             by_repo.setdefault("EvolveJarvis", []).append("rust/ (build out of date)")
         if newer := _newer(inputs.get(unit, []), started):
             by_repo["addons"] = newer
+        if settings := _newer([p for p in env_files(root, unit) if p not in inputs.get(unit, [])], started):
+            by_repo[", ".join(settings)] = settings
         if by_repo:
             stale[unit] = by_repo
     if not stale:
