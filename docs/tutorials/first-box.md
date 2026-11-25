@@ -27,7 +27,7 @@ git clone <your hai-os remote> ~/Documents/GitHub/hai-os
 cd ~/Documents/GitHub/hai-os
 ```
 
-Any directory works; `~/Documents/GitHub/hai-os` is only an example. The installer links `~/.local/share/hai/root` to wherever you cloned it, and everything else names that link. Run everything below from that directory. You do not clone the other nine repos by hand; the installer does it in step 3.
+Any directory works; `~/Documents/GitHub/hai-os` is only an example. The installer links `~/.local/share/hai/root` to wherever you cloned it, and everything else names that link. Run everything below from that directory. You do not clone the other repos by hand; the installer does it in step 3.
 
 ### If the repositories are hosted on someone else's machine
 
@@ -103,10 +103,10 @@ machine/install/install.sh
 The same six steps, for real. The installer:
 
 - checks your tools;
-- clones the ten repos;
+- clones the engine, the sidecars, the shared memory pages and the addons you enabled;
 - resolves each one's locked dependencies;
 - mints one secret per caller under `~/.config/hai/tokens/` (mode `0600` each: `gateway`, `cockpit`, `senses` and the rest, which is what steps 7 and 8 read; `~/.config/hai/token` is kept as a copy of the gateway's for anything predating the split);
-- installs sixteen systemd user units;
+- installs the systemd user units under `hai.target`;
 - points the engine at the context proxy;
 - finishes by running the doctor.
 

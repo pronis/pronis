@@ -22,7 +22,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 
 ## Share it
 
-- [**Share HAI OS over Tailscale**](share-hai-os-over-tailscale.md) — the nine repositories on a self-hosted Forgejo reachable only inside the tailnet: the access policy that keeps invited users out of everything but the git server, the hardened `app.ini`, and what Syncthing still carries afterwards.
+- [**Share HAI OS over Tailscale**](share-hai-os-over-tailscale.md) — the repositories on a self-hosted Forgejo reachable only inside the tailnet: the access policy that keeps invited users out of everything but the git server, the hardened `app.ini`, and what Syncthing still carries afterwards.
 - [**Pool several laptops into one model**](pool-laptops.md) — when splitting a model across laptops pays (one too big for any of them) and when a mixture-of-experts model from RAM is the better answer, keeping the unauthenticated worker reachable only from your own devices, and the two drop-ins that switch it on and off.
 
 ## Build on it
@@ -34,7 +34,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 ## Elsewhere, because the code they drive lives there
 
 - [**Build a box from a fresh account**](../../machine/install/README.md) — the six installer steps, the model backend as a separate seventh, the three interfaces and what starts each.
-- [**Start, stop and inspect the running system**](../../machine/boot/README.md) — the twelve systemd user units under `hai.target`, their ordering, and the two services that deliberately have no unit.
+- [**Start, stop and inspect the running system**](../../machine/boot/README.md) — the systemd user units under `hai.target`, their ordering, and the two services that deliberately have no unit.
 - [**Import your own texting history**](../../hai-texting/RUNBOOK.md) — the first real-corpus run. Yours to run, never an agent's: nothing in `hai-texting`'s tests or tooling may touch a real export (`RULES.md`, the texting privacy rule).
 - [**Bring up the second box**](../../machine/TIINY.md) — network placement, the `llama-server` build, the larger model, and how a second machine registers with the first.
 - [**Change one component**](../../SYSTEM.md#how-to-change-one-of-them) — four steps, at the bottom of the map.
