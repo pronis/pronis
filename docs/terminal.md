@@ -63,13 +63,15 @@ In the directory row, the folders recent agent sessions ran in are blue and come
 
 In the hai-os folder itself the row opens with folders from anywhere in your home, named by their last part (hover one for its whole path): first your favourite places, then the six folders agents ran in most. Your places are the `"places"` list in `~/.config/hai/favorites.json`, on this computer only, for example `{"places": ["~/Documents/vault", "~"]}`; without it the row shows only the most used. A folder already one click away is not repeated. Anywhere else, the row opens with **hai-os** itself, so the way back to it is always one click away.
 
-The grey chip beside the panel's heading says what the terminal last did:
+The grey chip beside the panel's heading speaks for the tab on screen. Each tab keeps its own line, and switching tabs shows that tab's:
 
-- **idle** or "pick a launcher" before anything is chosen;
-- "running" and the launcher's name when a launcher starts;
-- "attached" and the tab's name when you return to a tab;
-- "exited" with the exit code when a program ends;
-- the error text for a refusal or a connection problem (the gateway closing the terminal, or not being reachable).
+- "pick a launcher" when no tab is open, and "connecting" for a tab the gateway has not answered yet;
+- "running" and the tab's name when a launcher starts it;
+- "attached" and the tab's name when the page reconnects to it;
+- "exited" with the exit code when its program ends;
+- the error text when that tab was refused or lost its connection to the gateway.
+
+The result of a one-off action shows for four seconds, then the tab's line comes back: "opened" and the path after a Ctrl+click or a click on the folder path, "resumed" after **resume idle**, or the refusal when such an action was refused.
 
 While a tab is running or attached, hovering the chip says what that launcher is (for example "Claude Code — the agent this is built with") and how to work with the tab. When the heading runs short of room, the folder path shrinks first, then this chip, which ends in "…" and shows the whole line when you hover it. Self-compact, the **⛶** and the **?** always stay in view.
 
@@ -100,7 +102,7 @@ A saved session carries a small star before its title in **Past sessions**, and 
 
 - **Scrolling.** The mouse wheel scrolls the tab's history; in a program that handles the mouse itself, such as Claude Code or `less`, it scrolls that program instead. Any key returns to the prompt.
 - **Copying.** Drag to select; releasing the button copies the selection to your clipboard.
-- **Opening a file the tab names.** A file path in the tab's output, such as `src/app.py:12` or `~/notes/plan.md`, is underlined when the mouse is over it. **Ctrl+click** it to open the file in your editor at that line; a plain click does nothing, so selecting text still works. A path without a folder in it opens only when it carries a line number (`app.py:12`), so ordinary words with a dot are left alone. A relative path is read from the folder the tab started in. Only a file inside your home directory opens; anything else shows an error in the grey chip, which otherwise says what was opened. A path broken across two lines of the terminal is not recognised.
+- **Opening a file the tab names.** A file path in the tab's output, such as `src/app.py:12` or `~/notes/plan.md`, is underlined when the mouse is over it. **Ctrl+click** it to open the file in your editor at that line; a plain click does nothing, so selecting text still works. A path without a folder in it opens only when it carries a line number (`app.py:12`), so ordinary words with a dot are left alone. A relative path is read from the folder the tab started in. Only a file inside your home directory opens; anything else shows an error in the grey chip for a few seconds, which otherwise says what was opened. Route folders such as SvelteKit's `(app)` or `[slug]` count as part of the path. A path broken across two lines of the terminal is not recognised.
 - **Which editor opens.** The editor is the `HAI_EDITOR` line in `~/.config/hai/surface.env`, a command with `{path}` and `{line}` in it, for example `HAI_EDITOR=kate --line {line} {path}`; restart the cockpit's server after changing it. Without that line, Zed opens the file at its line when it is installed, and otherwise your desktop's default app for that kind of file opens it, at its start.
 - **From Zed.** In Zed, the task picker (the command `task: spawn`) lists three HAI tasks for the open project. **HAI: new Claude tab in this project** and **HAI: new omp tab in this project** start a cockpit tab in the project's folder, exactly as the launcher row would, and show it in a Zed terminal. The tab appears in the cockpit's tab row too, is remembered like any other and comes back after a reboot. **HAI: join a cockpit tab in this project** shows a tab already running in that folder or below it, and asks which one when there are several. Both windows show the same session, which takes the size of whichever window you used last. Closing Zed's terminal only leaves the session; it carries on in the cockpit. The installer adds these tasks to `~/.config/zed/tasks.json` beside your own when Zed is installed, and so does installing Zed from its card on the Marketplace's Companions tab. A project outside your home folder is refused, as in the cockpit. Zed's own AI panel is a separate thing: its Claude conversations appear in **Past sessions**, but not as live tabs. The steps, with the editor setting and the Neovim launcher, are in [How to read and edit code with an editor](how-to/read-and-edit-code-with-an-editor.md).
 - **A new line without sending.** **Shift+Enter** or **Ctrl+Enter** starts a new line in what you are typing instead of sending it. Both type a line feed, the same as Ctrl+J, which Claude Code and omp read as a new line.
