@@ -133,3 +133,15 @@ The taskset is `taskset-symptoms.json`, the one the published `agent/told` rows 
 `run DIR` is what the unit executes. It waits until hai-context's `/v1/guests/queue` shows the box unused for three polls 30 seconds apart, gives up with `skipped: box busy` after six hours, declares the box busy so nobody else loads onto it, benches each model in turn, and in a `finally` clears that declaration and puts back the models that were running before. Progress is in `status.json` beside the plans. The rows land in `results.jsonl` there; fold them with `clearance.py --results <DIR>/results.jsonl`. Each model's `plan.py` gets `HAI_TOKEN` read from `~/.config/hai/tokens/gateway` (`HAI_TOKENS_DIR` honoured), because the unit inherits no shell environment; without that file the model is marked failed before it is loaded, and the box is left as it was.
 
 `git_sync` holds a restart while a `tiiny-*.service` unit runs. It matches the `.service` only, so the queued timer, which can wait days, does not hold restarts.
+
+## Terminal-Bench dry run
+
+`terminal_bench.py` prepares a run of Terminal-Bench 2.0, a public agent benchmark of 89 tasks that each run in their own Docker container, so the local model can be compared with published results instead of this repository's own tasks. It needs Harbor, the benchmark's runner (`uv tool install harbor`), and Docker. The dry run proves the setup before the one real run; it does not measure the model.
+
+`queue --at HH:MM [--until HH:MM] [--smoke 5]` writes `$XDG_STATE_HOME/hai/bench/tb-<stamp>/meta.json` and schedules the transient user unit `tiiny-tb-<stamp>`, so `git_sync` holds restarts while it runs. `run DIR`, which the unit executes, does three things and records each in `status.json`:
+
+1. It runs Harbor's `oracle` agent on every task, two at a time. The oracle replays each task's reference solution, so a task it fails is broken on this machine and must be left out of the real run. No model is called. Harbor's task images take disk space; the run stops if fewer than 12 GB stay free.
+2. It waits until the Tiiny is unused, declares it busy until `--until`, loads Qwen3.6-35B-A3B and sends one chat with the run's settings. `probe` records whether the box answered and whether the model's thinking came back; `box.context_window` records the context the box gives the model.
+3. It runs the Terminus-2 agent on `--smoke` tasks the oracle passed, picked by a fixed seed, one at a time, each with the 3-hour limit Qwen used. Whatever is still running at `--until` is stopped.
+
+In a `finally` it clears the busy declaration and puts back the models that were running before. The settings are those of Qwen's Terminal-Bench footnote as copies of the model card give them: thinking on, temperature 1.0, top_p 0.95, top_k 20, at most 80,000 tokens per reply. Harbor's jobs, with each trial's log and trajectory, are in `jobs/` in the run directory.
