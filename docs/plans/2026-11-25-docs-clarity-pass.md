@@ -63,4 +63,4 @@ Constraints, beyond those of the first pass:
 
 Done-check per chunk: `factdiff.py` (every token kept), the diff read in full, `npx -y prettier@3.9.10 --check`, then `machine/system/test_doc_links.py`, `test_system_docs.py` and `test_system_map.py`; the cockpit's reader shown on one long page to check the new section folds and sits last in "On this page".
 
-Status (2026-11-25): every chunk has landed except `docs/coding-lane.md` from T2. Shortening its "4. Execute" section lets that section outrank the terminal's "What each launcher starts" for "How does omp work in this interface?" (5.92 against 5.84), and `test_system_docs.py` pins the terminal section as the first answer. The moved version waits on the local branch `worktree-agent-ae319cce2eff9482e` until the owner picks how the docs search should hold that answer.
+Status (2026-11-25): every chunk has landed. `docs/coding-lane.md` landed last: shortening its "4. Execute" section let it outrank the terminal's "What each launcher starts" for "How does omp work in this interface?", so `test_system_docs.py` now asks for the launcher section among the sections the docs tier hands in rather than first (6450496).
