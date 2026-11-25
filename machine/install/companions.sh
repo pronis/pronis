@@ -179,6 +179,21 @@ MimeType=x-scheme-handler/obsidian;
 EOF
 }
 
+post_zed() {
+  # What Zed's own install.sh does after unpacking: the command on the PATH and a menu entry.
+  local app="$HOME/.local/zed.app" desk="$HOME/.local/share/applications/dev.zed.Zed.desktop"
+  mkdir -p "$HOME/.local/bin" "$(dirname "$desk")"
+  [ -e "$HOME/.local/bin/zed" ] || ln -s "$app/bin/zed" "$HOME/.local/bin/zed"
+  if [ ! -f "$desk" ]; then
+    sed -e "s|Icon=zed|Icon=$app/share/icons/hicolor/512x512/apps/zed.png|" \
+      -e "s|Exec=zed|Exec=$app/bin/zed|" -e "s|TryExec=zed|TryExec=$app/bin/zed|" \
+      "$app/share/applications/dev.zed.Zed.desktop" >"$desk"
+  fi
+  # The HAI tasks, now that ~/.config/zed can exist; zed_tasks.py merges, so a rerun changes nothing.
+  mkdir -p "$HOME/.config/zed"
+  "$PY" "$HERE/zed_tasks.py"
+}
+
 post_anneal() {
   local whl
   whl="$(ls "$HOME"/.local/share/hai/wheels/anneal_memory-*.whl | tail -1)"

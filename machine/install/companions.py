@@ -127,6 +127,34 @@ TABLE: list[dict] = [
         ],
     },
     {
+        "id": "zed",
+        "label": "Zed",
+        "docs": "https://zed.dev/docs/",
+        "image": "zed.png",
+        "why": "The code editor the cockpit opens a Ctrl+clicked file in, with tasks that start or join a cockpit tab from the open project.",
+        "version": "1.29.3",
+        # Zed's own installer's layout (~/.local/zed.app, linked from ~/.local/bin/zed); zeditor is Arch's package.
+        "detect": ["which:zed", "which:zeditor", ".local/zed.app/bin/zed"],
+        # No `current`: Zed updates itself, so a copy past this pin is not older than it.
+        "release": [
+            {
+                "url": f"{GITHUB}/zed-industries/zed/releases/download/v1.29.3/zed-linux-x86_64.tar.gz",
+                "arch": "x86_64",
+                "sha256": "44b0f350aa7bf4551d1b0aaa2d3b673a6de2c03bc5e979b3592fd2180b4f77c1",
+                "dest": ".local",
+                "unpack": "tar",
+            },
+            {
+                # Digest from the GitHub release's asset metadata, not downloaded here.
+                "url": f"{GITHUB}/zed-industries/zed/releases/download/v1.29.3/zed-linux-aarch64.tar.gz",
+                "arch": "aarch64",
+                "sha256": "5f1de233ac02d8c9eff68e9ab4207274df3ddbd2cf9fa6f8a80ef5487f03e8ee",
+                "dest": ".local",
+                "unpack": "tar",
+            },
+        ],
+    },
+    {
         "id": "omp",
         "section": "ai",
         "label": "oh-my-pi (omp)",

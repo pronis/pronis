@@ -8,6 +8,8 @@ What each control does in detail is on [the terminal's page](../terminal.md), un
 
 Without a setting, a file opens in Zed at its line when Zed is installed, and otherwise in your desktop's default app for that kind of file, at its start.
 
+To install Zed, open the Marketplace (the **+** in the cockpit's header), go to the Companions tab and press **Install** on Zed's card. It installs without sudo under your home folder, puts `zed` on your PATH, adds Zed to your app menu and adds the HAI tasks of step 4. Zed updates itself after that.
+
 To use another editor, add a line to `~/.config/hai/surface.env` with `{path}` and `{line}` where the file and the line go:
 
 ```sh
@@ -40,7 +42,7 @@ Open the project in Zed, run the command `task: spawn`, and pick one of the HAI 
 
 The session lives in the cockpit: it is in the tab row, it comes back after a reboot, and closing Zed's terminal only leaves it. The session takes the size of whichever window you typed in last, so switching between the two may redraw it.
 
-The installer adds these tasks to `~/.config/zed/tasks.json`, next to any tasks of your own. If Zed was installed after HAI OS, add them by running:
+The installer and Zed's companion card add these tasks to `~/.config/zed/tasks.json`, next to any tasks of your own. If you installed Zed another way after HAI OS, add them by running:
 
 ```sh
 python3 ~/.local/share/hai/root/machine/install/zed_tasks.py
