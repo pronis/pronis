@@ -68,7 +68,7 @@ In a small window the header gives way in steps rather than letting the page but
 
 1. Every page loses its name except the open one.
 2. The open page loses its name too, and the model menu narrows.
-3. If the numbers still run under the controls, the theme button, do not disturb, shut down after activity and the GPU dot fold behind one "…" button, which opens them in a small menu, and the model menu shows only the first word of each model's name.
+3. If the numbers still run under the controls, do not disturb, shut down after activity and the GPU dot fold behind one "…" button, which opens them in a small menu, and the model menu shows only the first word of each model's name.
 4. The row moves to a line of its own under the music, and that line keeps only the page numbers.
 5. If the page numbers still do not fit on their line, the page buttons fold too: the ⌘K button then shows the open page's number, and pressing it opens the page list, the same one Ctrl+K opens.
 
