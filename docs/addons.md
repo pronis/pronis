@@ -6,23 +6,23 @@ This page is for someone who wants to add a feature to HAI OS without touching i
 
 Core is what every box runs: the engine, the context proxy, the surface shell, the background runner, the doctor, the policy and the memory. An addon is everything else: a feature a box can do without. It is usually its own repository with a file called `hai-addon.toml` at its root, and sometimes a folder inside a core repository (the morning brief lives in `hai-surface/addons/morning`).
 
-An addon never patches core files, and core never names an addon. The addon declares what it brings in its manifest, and core reads those declarations through one module, `machine/addons/addons.py`.
+An addon never patches core files, and core never names an addon. The addon declares what it brings in its manifest, and core reads those declarations through one module.
 
 A box keeps its own list of enabled addons in `~/.config/hai/addons`. The catalogue (`machine/addons/catalogue.toml`) lists the supported addons a box can be offered. A fresh install takes the catalogue rows marked `default = true` and nothing else; [Your first HAI OS box](tutorials/first-box.md) shows what that gives you.
 
 ## The manifest
 
-`load_manifest` in `machine/addons/addons.py` validates every table and key below. An unknown key, at the top level or inside a table, is an error that names the file and the key. Every path is relative to the addon directory, must exist, and must stay inside it.
+Core validates every table and key below. An unknown key, at the top level or inside a table, is an error that names the file and the key. Every path is relative to the addon directory, must exist, and must stay inside it.
 
 Top-level keys:
 
 - `id` (required): matches `[a-z][a-z-]*` and equals the catalogue key.
-- `core_api` (required): an integer that must equal `CORE_API` in `addons.py`, currently 1. Core raises that number when a seam changes in a way that breaks addons, and refuses an addon built for another number.
+- `core_api` (required): an integer that must equal core's API number, currently 1. Core raises that number when a seam changes in a way that breaks addons, and refuses an addon built for another number.
 - `name` (required): a non-empty string, shown on the addon's card.
 - `description` (optional): one sentence of at most 200 characters, shown under the name.
-- `slots` (required): a non-empty list of blueprint slot ids, the places in the system the addon fills. The ids are `core`, `router`, `context`, `memory`, `knowledge`, `senses`, `connectors`, `hands`, `surface`, `voice`, `security`, `alignment`, `background`, `knowhow`, `owner` and `machine` (`SLOTS` in `addons.py`; the [blueprint](hai-os-blueprint.html) explains each).
+- `slots` (required): a non-empty list of blueprint slot ids, the places in the system the addon fills. The ids are `core`, `router`, `context`, `memory`, `knowledge`, `senses`, `connectors`, `hands`, `surface`, `voice`, `security`, `alignment`, `background`, `knowhow`, `owner` and `machine` (the [blueprint](hai-os-blueprint.html) explains each).
 - `tier` (required): `supported` (maintained by the HAI OS team) or `community`.
-- `image` (optional): the screenshot in the addon's Marketplace details (the card shows the catalogue's `art`). A png, webp or jpg inside the repository, at most 150 KB; SVG is refused because it can carry script. The cockpit serves it from `/addons/<id>/<file>` whether the addon is on or not.
+- `image` (optional): the screenshot in the addon's Marketplace details (the card shows the catalogue's `art`). A png, webp or jpg inside the repository, at most 150 KB; SVG is refused because it can carry script. The cockpit serves it whether the addon is on or not.
 - `provides` (optional): a list of capability names such as `matrix-client`. Two enabled addons may never provide the same capability, which is how alternatives for one slot option exclude each other. `addons.py switch FROM TO` swaps them in one write.
 - `requires` (optional): a table with `addons` (ids that must be enabled first) and `apps` (companion app ids installed with the addon). Switching the addon on ticks each one that is not ticked, and the Marketplace installs it, so the card says how much that downloads (Voice: 1.7 GB). A required addon that is not enabled still refuses the enable.
 
@@ -100,12 +100,12 @@ The files it names (`cockpit/weather.*`, `jobs.toml`, `units/hai-weather.service
 
 ## The guards that keep core clean
 
-Four tests in `machine/addons/` fail when the separation slips.
+Four tests fail when the separation slips.
 
-1. Core never imports an addon. `test_guards.py` scans the core repositories for imports of any addon's engine plugin package, so a shortcut from core into an addon fails the build.
-2. Every manifest in the catalogue validates, and the catalogue itself is not empty (`test_guard2_every_catalogue_entry_validates` in `test_addons.py`).
-3. Core boots with zero addons: with no addon enabled, every generated file and list is exactly what core produced before addons existed (the `test_zero_addons_*` tests in `test_seams.py`).
-4. Enabling then disabling an addon returns the contributions byte for byte to what they were (`test_guard4_*` in `test_addons.py`, including each real catalogue addon).
+1. Core never imports an addon. A test scans the core repositories for imports of any addon's engine plugin package, so a shortcut from core into an addon fails the build.
+2. Every manifest in the catalogue validates, and the catalogue itself is not empty.
+3. Core boots with zero addons: with no addon enabled, every generated file and list is exactly what core produced before addons existed.
+4. Enabling then disabling an addon returns the contributions byte for byte to what they were, including for each real catalogue addon.
 
 Two more rules come with them. An addon reaches core only through the seams above, never by editing a core file. What an addon writes to a store that crosses boxes (the memoryfield, `.hai-shared/`) goes under its own id, so a box without the addon ignores that data and never fails on it.
 
@@ -128,3 +128,11 @@ A supported addon needs a row in `machine/addons/catalogue.toml`. The required k
 A new row is off by default unless there is a reason, because a fresh install should run only the core plus the addons nearly everyone wants. The owner creates repositories on the box's git server, so ask before assuming one exists. A community addon cannot yet be installed from an arbitrary git URL; that is revisited at release.
 
 For the commands (`enable`, `disable`, `switch`, `dismiss`, `contributions`, `clone`, `apply`, `sync`) and the state files, see `machine/addons/README.md`.
+
+## Technical details
+
+**Core and addons.** Core reads an addon's declarations through one module, `machine/addons/addons.py`.
+
+**The manifest.** `load_manifest` in `machine/addons/addons.py` validates every table and key. `core_api` must equal `CORE_API` in `addons.py`. The slot ids are `SLOTS` in `addons.py`. The cockpit serves the card picture from `/addons/<id>/<file>`.
+
+**The guards that keep core clean.** The four tests are in `machine/addons/`. `test_guards.py` scans the core repositories for imports of any addon's engine plugin package. The catalogue check is `test_guard2_every_catalogue_entry_validates` in `test_addons.py`. The zero-addon check is the `test_zero_addons_*` tests in `test_seams.py`. The enable-then-disable check is `test_guard4_*` in `test_addons.py`.

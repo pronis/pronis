@@ -2,8 +2,6 @@
 
 HAI OS remembers things in several places, each with a different job: what happened in past conversations, pages the agents wrote for themselves, text other people wrote, and your own notes. This page says what each one holds, which of them reaches a prompt, how to look at them, and how to correct one that is wrong.
 
-The memory code lives in `hai-context/src/hai_context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `hai-memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52 and D.58 in `DECISIONS.md`.
-
 ## The idea in one paragraph
 
 In a single memory that holds everything, a web page, a stranger's message and your own decision all look alike, and whatever lands in it can steer the machine later. So memory here is split by who wrote it. What you decided can become an instruction. What an agent learned becomes a page it can look up, never an instruction. What someone else wrote is kept with its source and only quoted, never loaded whole. Almost nothing is loaded into every prompt: the machine looks things up when it needs them.
@@ -26,19 +24,19 @@ The **Memory** panel in the cockpit lists these kinds, says which are connected,
 
 ### Facts
 
-These are the short facts the agent keeps about you: "the design review is on Thursday", "prefers short replies". There are two ways in. When you ask the agent to remember something, it saves it with its `remember` tool. After each conversation the engine also picks facts out of what was said and saves them on its own. Every prompt carries all of them, so a wrong fact misleads every conversation until it is removed.
+These are the short facts the agent keeps about you: "the design review is on Thursday", "prefers short replies". There are two ways in. When you ask the agent to remember something, it saves it. After each conversation the engine also picks facts out of what was said and saves them on its own. Every prompt carries all of them, so a wrong fact misleads every conversation until it is removed.
 
 To read them, click the avatar and open **Remembered facts** in the library, next to `SOUL.md`. It opens straight into the editor, with no Edit button, like `SOUL.md` and `USER.md`. Each line is one fact. Delete a line to make the agent forget it, or type a new line to teach it something; a line you write yourself is stored as yours. Facts the agent saves while the editor is open are kept when you save. To forget every fact, empty the box and click Save twice: the first click only arms it.
 
 A line starting with `QUARANTINED` was flagged as a possible instruction injection, so it is kept but never shown to the model. Delete the word if you know the fact is harmless.
 
-Each evening the [Morning page](morning.md) also reviews them: today's new facts and the older ones no review has shown yet, each with a suggestion to keep or archive. Archived facts move to `memory_facts.archive.jsonl` beside the store, which the engine never reads. Which facts were reviewed is kept in `memory_facts.reviewed.json`, as hashes of their text.
+Each evening the [Morning page](morning.md) also reviews them: today's new facts and the older ones no review has shown yet, each with a suggestion to keep or archive. Archived facts move to `memory_facts.archive.jsonl` beside the store, which the engine never reads.
 
-Each computer keeps its own store, and the `stores` and `stores-import` background jobs carry facts between them through `.hai-shared/stores/`. Your review crosses with them: a fact you reviewed, archived or put back on one computer is reviewed, archived or put back on the other the next time its `stores-import` runs, which happens when that computer is idle. If you archived a fact on one computer and put it back on the other, the later of the two wins on both. The other computer's copy never brings back an archived fact.
+Each computer keeps its own store, and background jobs carry facts between them. Your review crosses with them: a fact you reviewed, archived or put back on one computer is reviewed, archived or put back on the other the next time the other computer's import runs, which happens when that computer is idle. If you archived a fact on one computer and put it back on the other, the later of the two wins on both. The other computer's copy never brings back an archived fact.
 
 ### Continuity
 
-This is the machine's sense of what has been going on. The engine records episodes as it works: something decided, something learned, something that went wrong. Once an hour the background job `dream-wrap` compresses the new episodes into a single continuity note, the one piece of memory handed to every new conversation. You can read it at `~/.local/state/hai/anneal/memory.continuity.md`. The job has been off since 2026-09-16 (see [Dreaming](dreaming.md)), so until it is switched back on the note stays as last written and new episodes are not compressed.
+This is the machine's sense of what has been going on. The engine records episodes as it works: something decided, something learned, something that went wrong. Once an hour a background job compresses the new episodes into a single continuity note, the one piece of memory handed to every new conversation. You can read it at `~/.local/state/hai/anneal/memory.continuity.md`. That job is off (see [Dreaming](dreaming.md)), so until it is switched back on the note stays as last written and new episodes are not compressed.
 
 This store belongs to the machine and is separate from the one your own Claude Code sessions use. Never open its database with another program while the machine is running: two programs on that file silently lose each other's writes.
 
@@ -56,19 +54,19 @@ A shared page reaches every HAI OS box, including the boxes of other people who 
 - **How a part of the system works today** goes in that part's documentation (`docs/`, or the sidecar's own docs), because documentation is kept true as the code changes and a page is never edited after it is written. The page keeps only the measurement or the incident that taught it.
 - **A rule for how agents must work** goes in the `CLAUDE.md` of the area it governs.
 
-The write enforces the first point. A shared page that names this box's hostname or username, a home path, or a word from your own list is refused, and nothing is written. Your list is the file `~/.config/hai/private-words.txt`: one word or name per line, `#` for a comment. Put in it the people, accounts and other machines that must never leave your box. The file is read on every write, so an edit applies at once; `HAI_PRIVATE_WORDS` points the check at another file. The same list makes the share refuse a learned skill ("Approve and share" in the evening review). A hostname that is a distribution's default name, such as `ubuntu`, is not checked, because pages about that distribution are fair. The check stops names, not stories: an evening timeline or a description of your desk still passes it, which is why every page also shows in the evening review.
+The write enforces the first point. A shared page that names this box's hostname or username, a home path, or a word from your own list is refused, and nothing is written. Your list is the file `~/.config/hai/private-words.txt`: one word or name per line, `#` for a comment. Put in it the people, accounts and other machines that must never leave your box. The file is read on every write, so an edit applies at once; The same list makes the share refuse a learned skill ("Approve and share" in the evening review). A hostname that is a distribution's default name, such as `ubuntu`, is not checked, because pages about that distribution are fair. The check stops names, not stories: an evening timeline or a description of your desk still passes it, which is why every page also shows in the evening review.
 
 Only an agent's own words may become a page. If an agent tries to save text it read somewhere else (a web page, a message), the write is refused and kept as a staged file instead, and the Memory panel counts it.
 
-Every page an agent writes through `memory_write` shows up in the evening review on the Morning page, with its text as a diff. The agent must say why it wrote the page (`memory_write` refuses a page without a `why`), and that reason is the card's first line. An ordinary page is already written when you see it, and you can cancel it there, which deletes it on every machine. A page filed under `code/` is not written at all: it waits in the review until you approve it, and rejecting it drops it (D.83).
+Every page an agent writes shows up in the evening review on the Morning page, with its text as a diff. The agent must say why it wrote the page, and that reason is the card's first line. An ordinary page is already written when you see it, and you can cancel it there, which deletes it on every machine. A page filed under `code/` is not written at all: it waits in the review until you approve it, and rejecting it drops it.
 
 In the evening the local model reads each card beside the three pages already in the memoryfield nearest to it, and its one sentence says whether the change repeats one of them, adds to one, or is new. The card also names the nearest page and how similar it is. That line comes from the search itself, so it is there even when the model's sentence misses the overlap.
 
 ### Knowledge store
 
-This is where text other people wrote goes, each piece tagged with where it came from: `hai-os-docs` for this system's own documentation, `texting:` for an imported message history, `vault:` for your notes once indexed, `research:` for research pages, `upload` for a file you dropped into a conversation. Excerpts are retrieved when they match a question; nothing is loaded wholesale. The avatar searches it with its `knowledge_search` tool, by keyword, not by meaning: it finds a page that uses your words, not one that says the same thing differently. The avatar decides for itself when to search, and the local model does not always do so; asking it to "search your knowledge" makes it far more likely.
+This is where text other people wrote goes, each piece tagged with where it came from: `hai-os-docs` for this system's own documentation, `texting:` for an imported message history, `vault:` for your notes once indexed, `research:` for research pages, `upload` for a file you dropped into a conversation. Excerpts are retrieved when they match a question; nothing is loaded wholesale. The avatar searches it by keyword, not by meaning: it finds a page that uses your words, not one that says the same thing differently. The avatar decides for itself when to search, and the local model does not always do so; asking it to "search your knowledge" makes it far more likely.
 
-The documentation is read in again every hour while the machine is idle, on each machine from its own copy, so it follows every change without being copied between machines (D.97).
+The documentation is read in again every hour while the machine is idle, on each machine from its own copy, so it follows every change without being copied between machines.
 
 Your texting history and your vault notes are never sent to a cloud model, even as an excerpt: they are filtered out before any cloud request is built ([Trust, approvals and spending](trust.md)).
 
@@ -78,10 +76,10 @@ Every write says where it came from: your decision, something a tool observed, s
 
 ## Correcting it
 
-- **A wrong fact.** Delete its line in **Remembered facts** in the library and save. The automatic extraction also reads the agent's own replies, so a fact the agent made up can land there too (D.69).
+- **A wrong fact.** Delete its line in **Remembered facts** in the library and save. The automatic extraction also reads the agent's own replies, so a fact the agent made up can land there too.
 - **A wrong memoryfield page.** If it is recent, cancel it in the evening review. Otherwise open a coding session in `hai-os` and tell it which page is wrong and why. It rewrites the page through the memoryfield's own tool, which also pushes it to your other machine. Deleting the page's file removes it from search the next time anyone searches.
-- **A document in the knowledge store you do not want.** Open a coding session in `hai-os` and ask it to forget that document. It marks the document deleted rather than removing it, so the deletion reaches your other machine instead of coming back from it (D.96).
-- **A row of the document store you do not want** (the short notes a tool stored, which the model is shown when a question shares at least two real words with them; `HAI_SQLITE_MIN_WORDS` sets that number). Open a coding session in `hai-os` and ask it to run `background/stores.py forget-document <id>`. A plain delete comes back from your other machine's copy within minutes; this command publishes the id so both machines drop it.
+- **A document in the knowledge store you do not want.** Open a coding session in `hai-os` and ask it to forget that document. It marks the document deleted rather than removing it, so the deletion reaches your other machine instead of coming back from it.
+- **A row of the document store you do not want** (the short notes a tool stored, which the model is shown when a question shares at least two real words with them). Open a coding session in `hai-os` and ask it to forget that row by its id. A plain delete comes back from your other machine's copy within minutes; this publishes the id so both machines drop it.
 - **Something wrong in continuity.** There is no way to correct it from the interface yet (below). Do not edit the continuity file by hand: the next hourly wrap rewrites it from the episodes.
 - **Something you never want remembered.** The conversation scroll keeps every turn word for word and has no delete of its own. [Back up and restore](how-to/back-up-and-restore.md) covers what each store holds and how to export or delete it.
 - **Instructions themselves.** `SOUL.md` and `USER.md` open from the library behind the avatar and save through a check that refuses a file too long for the prompt.
@@ -90,5 +88,21 @@ Every write says where it came from: your decision, something a tool observed, s
 
 - No correction path for continuity. The avatar has no memory tools enabled, so it cannot record a correction, and no other program may open the machine's store while it runs.
 - Staged memoryfield writes have no approve step in the interface. They sit as JSON files under `.hai-shared/memoryfield/staged/`.
-- Your vault has never been indexed into the knowledge store; the first run is yours, by hand (`hai-research/README.md`, "vault wiring").
+- Your vault has never been indexed into the knowledge store; the first run is yours, by hand.
 - Research pages are not indexed into the knowledge store, so the avatar cannot recall them.
+
+## Technical details
+
+**Introduction.** The memory code lives in `hai-context/src/hai_context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `hai-memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52 and D.58 in `DECISIONS.md`.
+
+**Facts.** The agent saves a fact you ask it to remember with its `remember` tool. Which facts were reviewed is kept in `memory_facts.reviewed.json`, as hashes of their text. The jobs that carry facts between computers are `stores` and `stores-import`, through `.hai-shared/stores/`; a review crosses when `stores-import` runs on the other computer.
+
+**Continuity.** The hourly background job is `dream-wrap`, off since 2026-09-16 (see Dreaming).
+
+**Memoryfield.** `HAI_PRIVATE_WORDS` points the private-words check at another file. Every page an agent writes goes through `memory_write` and shows in the evening review. `memory_write` refuses a page without a `why`. A page filed under `code/` waits for approval and rejecting it drops it (D.83).
+
+**Knowledge store.** The avatar searches it with its `knowledge_search` tool. Reading the documentation in again on each machine from its own copy, so it needs no copying between machines, is decision D.97.
+
+**Correcting it.** An automatic extraction that reads the agent's own replies is D.69. Marking a document deleted so the deletion reaches your other machine is D.96. A row of the document store is forgotten with `background/stores.py forget-document <id>`, and `HAI_SQLITE_MIN_WORDS` sets the number of real words a question must share with a row for the model to be shown it.
+
+**Not covered yet.** Indexing your vault into the knowledge store is described in `hai-research/README.md`, "vault wiring".
