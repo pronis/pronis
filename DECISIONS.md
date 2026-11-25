@@ -2665,3 +2665,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Rejected.** Keeping the card for bots: the owner is rarely watching a team room, so the answer would stall for up to 10 minutes and then be denied anyway; he said blocked. Giving bots `research`: it writes a page into the owner's wiki and returns before the run ends, so the room never gets the result. The browser tools: `browser_navigate` is not a taint sink, so a URL could carry vault text out unchecked.
 
 **Who:** the owner, 2026-11-25; tool choice (web_search only) by Claude.
+
+## D.161 — Trusted `@jarvis` callers and room bots search the web, and their `research` waits for its findings
+
+**Decision.** `web_search` and `research` join the tools a trusted `@jarvis` caller and a room bot may have, and their defaults; the owner's own `@jarvis` gets `web_search` and `research` too. In a run that answers someone else (`talk_scope.asker()` set), hai-research's `research` tool no longer starts a background run that writes a wiki page: it runs the CLI the guest door lends (D.107), `ask --no-save --no-critic --where web`, waits for it (3 pages per place; 600 s normal, 1800 s extended, since a page took about two minutes on the local models), and hands the digest and cited findings back to the answering model, which decides how to use them. Its model calls go to `any-local` with `HAI_RESEARCH_ESCALATE` cleared, one lent run at a time per engine; a second is refused and the model answers without it. Its output is stamped EXTERNAL like any web result. The D.160 refusal covers it: after a vault or calendar read in the same answer, `research` is refused with no card. The owner's own `research` and `research_private` are unchanged.
+
+**Why.** The owner, 2026-11-25: trusted `@jarvis` "can also have the web", and research "could be useful", but the AI that answers should "use research as it sees fit to give its answer" rather than the person starting a research run directly.
+
+**Rejected.** The owner's background run for them: it writes a page into his wiki from someone else's question, can read his code and docs, and ends the turn before any finding exists, so the chat never gets the answer. Calling hai-context's guest `Researcher` over the door: a second hop through the guest login for a run the engine can start itself; the CLI and its flags are the one shared mechanism, and the twenty lines that format the findings are restated (`plugin.lent_answer`, mirroring `guest_research.answer`). `local` as the model: on a box whose own llama is off (this laptop, 2026-11-25) every call 422'd.
+
+**Who:** the owner, 2026-11-25; the lent CLI, `any-local` and the one-at-a-time lock chosen by Claude.
