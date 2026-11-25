@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clearance_bench as cb  # noqa: E402
 
 SECRET = "s3cret-surface-token-value"
+GATEWAY = "s3cret-gateway-token-value"
 NOW = datetime(2026, 11, 22, 12, 0, 0).astimezone()
 RUNNING = [{"model_id": "Chat-Main-4B", "capabilities": ["main"]}]
 IDLE = {"owner_requests": 0, "background": False, "running": None, "waiting": []}
@@ -48,7 +49,7 @@ def taskset(tmp_path) -> Path:
 def state(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
-    (tmp_path / "tokens").mkdir()
+    (tmp_path / "tokens").mkdir(exist_ok=True)
     (tmp_path / "tokens" / "surface").write_text(SECRET + "\n")
     return tmp_path / "state" / "hai" / "bench"
 
@@ -157,7 +158,7 @@ class Fakes:
     """The box, hai-context and the plan subprocess, recording what `run` did."""
 
     def __init__(self, monkeypatch, snapshots, plan_code=0):
-        self.calls, self.snapshots, self.declared = [], list(snapshots), []
+        self.calls, self.snapshots, self.declared, self.tokens = [], list(snapshots), [], []
         self.plan_code = plan_code
         monkeypatch.setattr(cb, "context_call", self.context)
         monkeypatch.setattr(cb, "open_box", lambda name: "box")
@@ -180,15 +181,19 @@ class Fakes:
     def plan(self, argv, **kw):
         plan = Path(argv[2])
         self.calls.append(("plan", plan.stem))
+        self.tokens.append(kw["env"].get("HAI_TOKEN"))
         with (plan.parent / "results.jsonl").open("a") as out:
             out.write(json.dumps({"plan": f"{plan.parent.name}-{plan.stem}", "variant": cb.VARIANT}) + "\n")
         return type("Done", (), {"returncode": self.plan_code})()
 
 
 @pytest.fixture
-def prepared(tmp_path) -> Path:
+def prepared(tmp_path, monkeypatch) -> Path:
     directory = tmp_path / "state" / "clearance-20261122-130000"
     directory.mkdir(parents=True)
+    monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
+    (tmp_path / "tokens").mkdir(exist_ok=True)
+    (tmp_path / "tokens" / "gateway").write_text(GATEWAY + "\n")
     cost = {"seconds_per_cell": 100.0, "load_seconds_per_model": None, "repeats": 3}
     (directory / "meta.json").write_text(json.dumps({
         "stamp": "20261122-130000", "box": "tiiny", "tasks": 2, "cost": cost,
@@ -225,6 +230,22 @@ def test_run_clears_the_declaration_and_puts_back_even_when_plan_fails(prepared,
     status = json.loads((prepared / "status.json").read_text())
     assert [e["state"] for e in status["models"].values()] == ["failed", "failed"]
     assert status["models"]["A-30B"]["error"] == "plan.py exited 1"
+
+
+def test_run_hands_plan_py_the_gateway_token_read_from_its_file(prepared, monkeypatch):
+    # a timer's unit has no HAI_TOKEN in its environment; plan.py refuses omp cells without it
+    fakes = Fakes(monkeypatch, [IDLE])
+    assert cb.run(prepared, sleep=lambda s: None) == 0
+    assert fakes.tokens == [GATEWAY, GATEWAY]
+
+
+def test_run_without_a_gateway_token_loads_no_model(prepared, monkeypatch, tmp_path):
+    (tmp_path / "tokens" / "gateway").unlink()
+    fakes = Fakes(monkeypatch, [IDLE])
+    assert cb.run(prepared, sleep=lambda s: None) == 0
+    assert not [c for c in fakes.calls if c[0] in ("load", "plan")]
+    status = json.loads((prepared / "status.json").read_text())
+    assert {e["error"] for e in status["models"].values()} == {"clearance_bench: cannot read the gateway token: No such file or directory"}
 
 
 def test_run_puts_back_when_stopped_mid_run(prepared, monkeypatch):

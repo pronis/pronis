@@ -180,12 +180,12 @@ def box_models(name: str) -> list[str]:
     return [r["id"] for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)]
 
 
-def surface_token() -> str:
-    path = Path(os.environ.get("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "surface"
+def read_token(name: str) -> str:
+    path = Path(os.environ.get("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / name
     try:
         return path.read_text(encoding="utf-8").strip()
     except OSError as exc:
-        raise BenchError(f"cannot read the surface token: {exc.strerror}") from None
+        raise BenchError(f"cannot read the {name} token: {exc.strerror}") from None
 
 
 class Refused(Exception):
@@ -195,7 +195,7 @@ class Refused(Exception):
 def context_call(method: str, path: str, body: dict | None = None) -> dict:
     """One call to hai-context as the `surface` principal. The token is read here, sent, and
     scrubbed from any message; HTTPError text carries no header, but the scrub costs nothing."""
-    token = surface_token()
+    token = read_token("surface")
     request = urllib.request.Request(
         CONTEXT + path, method=method, data=None if body is None else json.dumps(body).encode(),
         headers={"authorization": f"Bearer {token}", "content-type": "application/json"})
@@ -467,6 +467,13 @@ def bench_model(handle, box: str, model: str, tier: str, directory: Path, entry:
     """Load `model` if needed, run its plan, count its rows; leaves the box's model stopped if this loaded it."""
     loaded_here = False
     try:
+        # plan.py refuses omp cells without it, and a timer's unit inherits no shell environment.
+        # Read before loading, so a missing token never swaps the box's models out for nothing.
+        try:
+            token = read_token("gateway")
+        except BenchError as exc:  # a SystemExit, which the `except Exception` below lets through
+            entry.update(state="failed", error=str(exc))
+            return
         if model not in {r["model_id"] for r in tiiny_bench.running(handle)}:
             loaded = tiiny_bench.load(handle, box, model)
             entry["load_seconds"] = loaded.get("seconds_to_answer")
@@ -475,7 +482,8 @@ def bench_model(handle, box: str, model: str, tier: str, directory: Path, entry:
                 return
             loaded_here = True
         # Its own declared end spans every model; each plan.py leaves it alone.
-        env = {**os.environ, "HAI_TIERS_FILE": str(directory / "tiers.toml"), "HAI_BUSY_DECLARED": "1"}
+        env = {**os.environ, "HAI_TIERS_FILE": str(directory / "tiers.toml"), "HAI_BUSY_DECLARED": "1",
+               "HAI_TOKEN": token}
         with (directory / f"{tier}.log").open("ab") as log:
             code = subprocess.run([sys.executable, str(HERE / "plan.py"), str(directory / f"{tier}.toml")],
                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
