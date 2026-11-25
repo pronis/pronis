@@ -1,6 +1,6 @@
 # Pool several laptops into one model
 
-This guide joins two or more laptops on a wired link so that a model too big for any one of them runs across all of them. It assumes each laptop already runs HAI OS with the model backend installed (`machine/install/model-backend.sh`). Pooling is off by default: every box ships with the pooling worker bound to loopback and the model server naming no peer (D.149).
+This guide joins two or more laptops on a wired link so that a model too big for any one of them runs across all of them. It assumes each laptop already runs HAI OS with the model backend installed (`machine/install/model-backend.sh`). Pooling is off by default: every box ships with the pooling worker bound to loopback and the model server naming no peer.
 
 ## When it is worth it
 
@@ -74,4 +74,10 @@ On the head: `systemctl --user revert hai-llama-server.service` (or remove the `
 
 ## What has been checked
 
-On one laptop over loopback (2026-11-22), a worker on `127.0.0.1` and the model server with `--rpc` and `--device RPC0` served a 0.6B model's completion entirely through the worker. HAI OS has measured no two-laptop run and no speed over a real link yet. If you run one, the numbers belong on a memoryfield measurements page with both laptops and the link named.
+On one laptop over loopback, a worker on `127.0.0.1` and the model server with `--rpc` and `--device RPC0` served a 0.6B model's completion entirely through the worker. HAI OS has measured no two-laptop run and no speed over a real link yet. If you run one, the numbers belong on a memoryfield measurements page with both laptops and the link named.
+
+## Technical details
+
+**Intro.** Pooling being off by default, with the worker bound to loopback and no peer named, is D.149.
+
+**What has been checked.** The loopback run (2026-11-22) is the only one measured.

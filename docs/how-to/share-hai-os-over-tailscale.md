@@ -2,14 +2,14 @@
 
 The goal: the nine git repositories that make up HAI OS become pullable by a small number of trusted people, over a private network, without touching the public internet and without the code travelling through anyone else's infrastructure.
 
-This recipe was run on one box on 2026-09-17 and 2026-09-18; [As built](#as-built-2026-09-17) records where that install differs from the recipe. Every command is written to run on the machine named in its heading. Facts were checked against live Tailscale and Forgejo documentation on 2026-09-17; the version numbers and config keys below are from that date, not from memory.
+This recipe was run on one box; [As built](#as-built-2026-09-17) records where that install differs from the recipe. Every command is written to run on the machine named in its heading. Facts were checked against live Tailscale and Forgejo documentation; the version numbers and config keys below are not from memory.
 
 ## The two machines
 
 | Name here | Tailscale name | Tailscale IP | Role |
 | --- | --- | --- | --- |
 | `omarchy` | `omarchy` | `100.64.0.2` | Arch workstation. Where the code is written. Syncthing device `DEVICE1`. |
-| `box1` | `hai` (renamed from `my-laptop` on 2026-09-17) | `100.64.0.1` | Ubuntu 24.04.4. Hosts Forgejo. Syncthing device `DEVICE2`. |
+| `box1` | `hai` | `100.64.0.1` | Ubuntu 24.04.4. Hosts Forgejo. Syncthing device `DEVICE2`. |
 
 Tailnet suffix: `example.ts.net`.
 
@@ -98,7 +98,7 @@ To take the access back, remove them from the Sharing panel (the door refuses th
 
 #### Moving an invited guest to a share link
 
-A guest invited as a member before 2026-11-10 holds a seat. Tailscale lets only the owner or an admin of a tailnet accept a share, so a member of yours cannot accept one while still a member. The steps below follow from that rule and have not been run here yet; do the first move with the person beside you.
+A guest invited as a member before guests moved to share links holds a seat. Tailscale lets only the owner or an admin of a tailnet accept a share, so a member of yours cannot accept one while still a member. The steps below follow from that rule and have not been run here yet; do the first move with the person beside you.
 
 1. Remove them on the **Users** page of the admin console. Their devices leave your tailnet and the seat is free.
 2. On their device they sign in to Tailscale again with the same account, which now opens a tailnet of their own.
@@ -346,7 +346,7 @@ The web interface does the same: Site administration, then User accounts, then C
 
 #### Adding someone, start to finish
 
-The second collaborator, on 2026-10-23, hit five walls in one evening, none a fault in the setup. Check them in this order:
+A second collaborator hit five walls in one evening, none a fault in the setup. Check them in this order:
 
 1. **Their Tailscale login is in `group:collab`.** They had joined as a full tailnet member, so the site simply hung for them. Edit the access policy in the admin console, then check the change is live on this box rather than trusting the console: run `tailscale debug netmap` (outside the sandbox), find the `PacketFilter` rule whose destination is `100.64.0.1/32` port 443, and look for their device's IP among its sources.
 2. **Their Forgejo account exists:** `forgejo_add_collaborator.py`, above. Give write on `hai/hai-os` straight away if they will run a box: the sync pushes that box's commits back, and a read-only account fails there.
@@ -356,7 +356,7 @@ The second collaborator, on 2026-10-23, hit five walls in one evening, none a fa
 
 The newcomer's half of this, including a Linux machine that cannot resolve `*.ts.net` names and why they see machines they cannot reach, is in [the tutorial](../tutorials/first-box.md#if-the-repositories-are-hosted-on-someone-elses-machine). Point them there before the first attempt, not after it.
 
-As of 2026-10-23, the first collaborator's account also holds direct write access on `hai/hai-os`, on top of the team's read access to the other repositories. The owner wants it that way; the "Read, not write" record under "As built" describes how the account started.
+The first collaborator's account also holds direct write access on `hai/hai-os`, on top of the team's read access to the other repositories. The owner wants it that way; the "Read, not write" record under "As built" describes how the account started.
 
 ### 3.3 Org and team
 
@@ -415,7 +415,7 @@ Forgejo replaces only the tracked contents of one of the nine Syncthing folders.
 | `models` | Stays. Model weights do not belong in git. |
 | `dot-claude`, `dot-levain`, `dot-openjarvis`, `dot-config-nvim` | Stay. Not git repositories. |
 | `HAI`, `conductor` | Stay. |
-| `dot-omp` | Stays, added 2026-09-17. It carries omp's session transcripts and nothing else, so a coding tab can be resumed on either box. |
+| `dot-omp` | Stays. It carries omp's session transcripts and nothing else, so a coding tab can be resumed on either box. |
 
 Inside the `hai-os` tree specifically, git will not carry: every `.venv` (rebuilt per machine, and the bulk of the 7.6 GB), the whisper and llama model files, `local.env` and every other `*.env`, `.hai-shared/`, the generated `.codegraph/` index, and `EvolveJarvis`'s `PATCHES.md` and `PROGRESS.md` — which are gitignored there and exist on both machines only because Syncthing carries them.
 
@@ -583,4 +583,16 @@ An archive contains the configuration, the password hashes and every access toke
 
 **Port 443 is contested on both machines.** Each box carries a `tailscale serve` entry proxying 443 to `127.0.0.1:8471` — that is `hyperscope`'s dev server (`hyperscope/serve.sh`, `.conductor-check`), published to the tailnet on purpose, not leftover junk. Renaming this node to `hai` orphaned its entry here, since a serve entry is keyed to the DNS name it was created under. Forgejo needs the same slot. Resolving it means one of the two moves to another HTTPS port (`tailscale serve --bg --https=8443 localhost:8471`), which gives that service a new origin and so a cold service-worker cache.
 
-**Seat count.** Adding collaborators as tailnet users consumes user seats, which the free Personal plan limits. Check the **Users** page in the admin console before assuming four invitations will land. Node sharing has no such cost and scopes a person to a single machine automatically. Since 2026-11-10 it is the route for guests who only borrow the model (Part 1.2, "Adding a guest"); collaborators are still invited, because they need the git server and a share link no longer opens it.
+**Seat count.** Adding collaborators as tailnet users consumes user seats, which the free Personal plan limits. Check the **Users** page in the admin console before assuming four invitations will land. Node sharing has no such cost and scopes a person to a single machine automatically. It is the route for guests who only borrow the model (Part 1.2, "Adding a guest"); collaborators are still invited, because they need the git server and a share link no longer opens it.
+
+## Technical details
+
+**Intro.** The recipe was run on one box on 2026-09-17 and 2026-09-18, and its facts were checked against live Tailscale and Forgejo documentation on 2026-09-17 (the version numbers and config keys are from that date).
+
+**The two machines.** The `box1` node was renamed from `my-laptop` to `hai` (on 2026-09-17).
+
+**Moving an invited guest to a share link.** Guests moved to share links on 2026-11-10; the same date applies to "Adding a guest" and to the seat count under "Open questions this file does not answer" (node sharing has been the route for guests who only borrow the model since 2026-11-10).
+
+**Adding someone, start to finish.** The second collaborator hit the five walls (2026-10-23). As of 2026-10-23, the first collaborator's account also holds direct write access on `hai/hai-os`.
+
+**Part 5 — What Syncthing still carries.** The `dot-omp` folder was added (2026-09-17).

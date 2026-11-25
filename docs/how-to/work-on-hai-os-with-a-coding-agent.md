@@ -29,18 +29,18 @@ Both paths in the file are written from `${HOME}`, which Claude Code expands, so
 | what | path |
 | --- | --- |
 | the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `${HOME}/.local/share/hai/root/hai-context/.venv/bin/hai-memory` |
-| the pages directory, synced across boxes (D.35), passed as `HAI_MEMORYFIELD_ROOT` | `${HOME}/.local/share/hai/root/.hai-shared/memoryfield` |
-| the shared learned pages, a git checkout of `hai-memoryfield` (D.52), passed as `HAI_MEMORYFIELD_SHARED_ROOT` | `${HOME}/.local/share/hai/root/hai-memoryfield` |
+| the pages directory, synced across boxes, passed as `HAI_MEMORYFIELD_ROOT` | `${HOME}/.local/share/hai/root/.hai-shared/memoryfield` |
+| the shared learned pages, a git checkout of `hai-memoryfield`, passed as `HAI_MEMORYFIELD_SHARED_ROOT` | `${HOME}/.local/share/hai/root/hai-memoryfield` |
 
 `~/.local/share/hai/root` is a link to the composition root wherever it is checked out, made by `install.sh` and by every sync pass. Every systemd unit names the same link (`%h/.local/share/hai/root`).
 
 The disposable vector index is a separate, per-box setting that the code itself defaults (`HAI_MEMORYFIELD_INDEX_ROOT`, unset by default, falling back to `~/.local/state/hai/memoryfield`) rather than a path in this file. It must never sync, so nothing here names it.
 
-The command has no `HAI_MEMORY_BIN` override in front of it, as an earlier version did with one author's home as its default. An override cannot sit alongside `${HOME}`, because Claude Code does not expand a variable nested in a `:-` default: `${X:-${HOME}/y}` reaches the spawn as `${X}/y}` and the server never connects. `claude mcp list` is where to look when the server does not connect.
+The command has no `HAI_MEMORY_BIN` override in front of it. An override cannot sit alongside `${HOME}`, because Claude Code does not expand a variable nested in a `:-` default: `${X:-${HOME}/y}` reaches the spawn as `${X}/y}` and the server never connects. `claude mcp list` is where to look when the server does not connect.
 
 ## 3. Fill the field on a new box
 
-Pages sync across both boxes (D.35), so a fresh box may already see the other one's pages once Syncthing has caught up. Nothing describes _this_ box (its own repos, its own installed tools) until it seeds its own. One command writes them all:
+Pages sync across both boxes, so a fresh box may already see the other one's pages once Syncthing has caught up. Nothing describes _this_ box (its own repos, its own installed tools) until it seeds its own. One command writes them all:
 
 ```sh
 hai-context/.venv/bin/hai-memory seed
@@ -65,3 +65,9 @@ Three destinations. Mixing them is how each one rots:
 - **An instruction** (how work here must be done) goes in the `CLAUDE.md` of the area it governs. One rule per bullet, no reasoning.
 - **A fact about this box** (a measured number, a seam that differs from its documentation) goes in the memoryfield, through `memory_write`.
 - **A decision** (a call that was weighed, with what it rejected) goes in `DECISIONS.md`, and the reasoning goes there rather than in an instruction file.
+
+## Technical details
+
+**2. Approve the memoryfield server.** The pages directory is synced across boxes (D.35). The shared learned pages are a git checkout of `hai-memoryfield` (D.52). An earlier version of the command carried a `HAI_MEMORY_BIN` override with one author's home as its default.
+
+**3. Fill the field on a new box.** Pages sync across both boxes (D.35).
