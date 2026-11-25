@@ -2655,3 +2655,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** Switching the addon off leaves the app installed and ticked (unticking never uninstalls). A required app id the companions table lacks refuses the enable.
 
 **Who:** the owner, 2026-11-25, built by Claude (chunk 9g-A of `docs/plans/2026-11-23-addons-marketplace.md`).
+
+## D.160 — A room bot searches the web, and a vault read in the same answer refuses the search outright
+
+**Decision.** `web_search` joins the tools a room bot may list (`hai-texting` `room_bot.TOOLS`) and its default list. It reaches the box's own SearXNG. The taint already in place does the gating: `vault_read` labels its output secret, so a `web_search` later in the same answer hits the sink policy. For a run that answers someone else (`talk_scope.asker()` set, a room bot or a trusted `@jarvis` caller) the engine now refuses that hit with no card, instead of asking the owner (EvolveJarvis `ToolExecutor`); the owner's own talks still get the D.129 card. Each bot message starts a fresh answer, so a question that never touches the vault searches freely.
+
+**Why.** The owner, 2026-11-25, after a collaborator asked the team-room bot a question it could only answer from the web: research "should only be blocked when it has been tainted with info from the vault", and otherwise the bot "should still have some internet access".
+
+**Rejected.** Keeping the card for bots: the owner is rarely watching a team room, so the answer would stall for up to 10 minutes and then be denied anyway; he said blocked. Giving bots `research`: it writes a page into the owner's wiki and returns before the run ends, so the room never gets the result. The browser tools: `browser_navigate` is not a taint sink, so a URL could carry vault text out unchecked.
+
+**Who:** the owner, 2026-11-25; tool choice (web_search only) by Claude.
