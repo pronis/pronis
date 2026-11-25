@@ -48,7 +48,7 @@ Everything the model saw is also written to the session log, so any run can be r
 
 The always-on window is one GTK window at three sizes: the orb with its dock (closed), the avatar, and the full cockpit. It holds two WebKit views in a stack, the orb's page and the cockpit, loaded once and then only shown or hidden, so opening the cockpit is instant and a conversation survives closing it. Only the visible view's messages reach the window. Closing the window collapses it to the orb; nothing destroys it.
 
-The window carries the desktop knowledge the pages cannot have: which compositor is running (Hyprland natively, KDE through XWayland), how to place and float itself, how to stay above other windows without stealing a fullscreen video's focus, and how to draw the notification stack and the approval cards as native cards beside the orb. A card's answer goes back through the page, so the window never holds a token.
+The window carries the desktop knowledge the pages cannot have: which compositor is running (Hyprland and KDE natively on Wayland, each asked to place the window; any other through XWayland), how to place and float itself, how to stay above other windows without stealing a fullscreen video's focus, and how to draw the notification stack and the approval cards as native cards beside the orb. A card's answer goes back through the page, so the window never holds a token.
 
 **Zoom.** With the cockpit open, Ctrl + and Ctrl − make it larger or smaller in steps, as in a browser (50% to 300%), and Ctrl 0 goes back to the default. This works over a terminal too.
 
@@ -89,9 +89,15 @@ The library's Documentation tab lists one main page per subject (**By subject**:
 
 A document the library lists opens as its entry, with its Edit button. Edit shows the file as plain text, with the way back, the character count and **Save** in one row above it, so Save stays on screen however long the file is. Any other document opens read-only, with no Edit button, and only if git tracks it inside the composition root: a gitignored file such as `USER.md` is never reached by path.
 
+A document written as a page, the handbook first, opens in the cockpit's own colours with its sections listed on its left: click one to go to it, and the one you are reading is marked as you scroll. Its links to other documents open them in the reader, and its links to the web open in your browser. Such a page is an HTML file in a small fixed vocabulary (`docs/plans/2026-11-25-native-doc-pages.md` lists it); the cockpit rebuilds it from that vocabulary, so a script or a style inside it never runs. A page written as a whole HTML document of its own, such as the guest guide, still opens in a closed frame, with its own look.
+
 A Markdown document with two or more `##` sections opens on an **On this page** box: a numbered list of its sections, with each section's `###` headings under it. Clicking an entry unfolds that section and brings it to the top of the reader. Each section folds under its own heading: click the heading, or the arrow before it, to close it, and again to open it. Every section starts open. Headings and list bullets take the theme's accent colour, **bold** words a warm highlight and `code` a violet tint, each mixed with the text colour so it stays readable on a dark or light theme.
 
 A link inside one of these documents to another document by relative path (`../windows.md`, say) opens that document in the same reader, even when the library's tabs do not list it. A link to a heading in another document opens that document at its top; a link to a heading in the same document unfolds that heading's section and scrolls to it. A file opened by following a link shows **‹ Back**, which returns to the file the link was in, as many times as links were followed. A file opened from the library list, a panel's **?** or any other button shows **‹ All files**, which returns to the library.
+
+### Sharing a page
+
+The handbook and the blueprint have a **Share** button, on the reader's top row for the handbook and in the blueprint's own bar. It saves the page as one HTML file in your download folder (the desktop's Downloads folder, named `hai-os-handbook-<date>-<time>.html`) and says where; **Show** opens that folder. Send the file to anyone: it opens in any browser, offline, in the colours you had when you saved it, and needs nothing from your computer. A link to another library page reads as that page's name, since the library is not there to open it. The blueprint's file keeps the parts you had picked, and its Ask an AI downloads its question as a Markdown file. Nothing is uploaded anywhere.
 
 ## Shutting down and turning on by the clock
 

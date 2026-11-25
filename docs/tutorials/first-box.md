@@ -262,7 +262,7 @@ A box that boots the whole composition from one target, one secret file protecti
 - **What is this made of?** [`SYSTEM.md`](../../SYSTEM.md) — every component on one page, with its port, its contract and where its decisions live.
 - **I want to do a specific thing.** [`docs/how-to/`](../how-to/README.md) — back up, diagnose, import a corpus, bring up a second box.
 - **How do I change a component?** That repo's `docs/ARCHITECTURE.md`, then `SYSTEM.md`'s "How to change one of them".
-- **Why is it built this way?** [`docs/hai-os-blueprint.html`](../hai-os-blueprint.html) weighs the alternatives slot by slot.
+- **Why is it built this way?** The Marketplace's **Blueprint** tab weighs the alternatives slot by slot (its data is [`docs/hai-os-blueprint.json`](../hai-os-blueprint.json)).
 
 ## Provenance
 

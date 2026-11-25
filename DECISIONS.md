@@ -2675,3 +2675,23 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Rejected.** The owner's background run for them: it writes a page into his wiki from someone else's question, can read his code and docs, and ends the turn before any finding exists, so the chat never gets the answer. Calling hai-context's guest `Researcher` over the door: a second hop through the guest login for a run the engine can start itself; the CLI and its flags are the one shared mechanism, and the twenty lines that format the findings are restated (`plugin.lent_answer`, mirroring `guest_research.answer`). `local` as the model: on a box whose own llama is off (this laptop, 2026-11-25) every call 422'd.
 
 **Who:** the owner, 2026-11-25; the lent CLI, `any-local` and the one-at-a-time lock chosen by Claude.
+
+## D.162 — On KDE the window runs natively on Wayland, placed and kept above by KWin scripts
+
+**Decision.** On KDE Plasma 6 Wayland the always-on window no longer goes through XWayland. It runs as a native Wayland client, and a KWin script loaded over D-Bus (`hai-surface/window/kwin.py`) does what the X11 hints did there: keeps it above, borderless and out of the taskbar, gives the focus back to the window that had it when it maps, moves it to its anchor, and reports its frame and each screen's work area back to the window. Hyprland keeps `hypr.py`; any other Wayland compositor still gets XWayland.
+
+**Why.** The owner, 2026-11-25: the window is "incredibly smooth on Omarchy" and rough on the Galaxy Book. Through XWayland at the desktop's 1.875 scale WebKit drew on its shared-memory renderer, so every frame took a CPU copy; natively it scales and composites like on Hyprland.
+
+**Rejected.** `gtk-layer-shell`: a system package on every box, and a layer surface sits outside the normal window stack Plasma manages. Keeping XWayland with WebKit's GPU renderer: the copy at fractional scale stays.
+
+**Who:** the owner, 2026-11-25 (option A, "make sure it's clean code"); the script mechanism and its checks chosen by Claude.
+
+## D.163 — The handbook and the blueprint are cockpit pages, and Share saves either as one offline file
+
+**Decision.** The handbook (`docs/HAI-OS.html`) is an HTML fragment in a small fixed vocabulary (one `article.doc` of `section[data-label]` blocks, links to library pages by `data-doc`), rebuilt element by element from an allow-list by `hai-surface/cockpit/docpage.js` into the reader's own DOM and styled by `docpage.css` on the cockpit's tokens, so it follows the four themes. The blueprint's tables moved out of its page script into `docs/hai-os-blueprint.json` (library kind `blueprint`), drawn by `cockpit/blueprint.js` and `blueprint.css` in the Marketplace's Blueprint tab and in the reader. Both pages have a **Share** button: the cockpit builds one standalone HTML document (the theme's tokens as resolved at that moment, the page's stylesheet, and for the blueprint its module, data and current selection) and the gateway's `library.share` (cockpit-only, at most 4 MiB, a page kind only) writes it to the desktop's download folder under a name it chooses; `library.reveal` opens that folder. The handbook was rewritten for a stranger (what it does, privacy, how it fits, sharing, getting started, why), linking each subject's library page instead of restating it; the blueprint is the page for someone changing HAI OS. A whole HTML document such as the guest guide still opens in the sandboxed frame. Plan: `docs/plans/2026-11-25-native-doc-pages.md`.
+
+**Why.** The owner, 2026-11-25: both pages looked foreign (their own light theme, Google Fonts, a sidebar shell) and were slow, since every open sent the whole file over the socket into a new `srcdoc` browsing context and fetched three Google fonts on an opaque origin; he wanted them in the interface's style, faster, refreshed to today's system, and shareable "more or less in their current version".
+
+**Rejected.** Keeping the frames and restyling the pages' own CSS: a frame cannot follow the theme switch, and the font and context cost stays. Rendering the fragment with `innerHTML` and a sanitiser: the allow-list rebuild needs no dependency and drops anything outside the vocabulary by construction. Publishing a share link: the owner chose a file, which needs no server and leaks nothing until he sends it. The page window cannot download, so the gateway writes the file.
+
+**Who:** the owner, 2026-11-25 ("native, staged"; "standalone .html file"); the vocabulary, the share format and the rewrite by Claude.

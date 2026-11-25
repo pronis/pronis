@@ -20,7 +20,7 @@ Top-level keys:
 - `core_api` (required): an integer that must equal core's API number, currently 1. Core raises that number when a seam changes in a way that breaks addons, and refuses an addon built for another number.
 - `name` (required): a non-empty string, shown on the addon's card.
 - `description` (optional): one sentence of at most 200 characters, shown under the name.
-- `slots` (required): a non-empty list of blueprint slot ids, the places in the system the addon fills. The ids are `core`, `router`, `context`, `memory`, `knowledge`, `senses`, `connectors`, `hands`, `surface`, `voice`, `security`, `alignment`, `background`, `knowhow`, `owner` and `machine` (the [blueprint](hai-os-blueprint.html) explains each).
+- `slots` (required): a non-empty list of blueprint slot ids, the places in the system the addon fills. The ids are `core`, `router`, `context`, `memory`, `knowledge`, `senses`, `connectors`, `hands`, `surface`, `voice`, `security`, `alignment`, `background`, `knowhow`, `owner` and `machine` (the Marketplace's Blueprint tab explains each; its data is [`hai-os-blueprint.json`](hai-os-blueprint.json)).
 - `tier` (required): `supported` (maintained by the HAI OS team) or `community`.
 - `image` (optional): the screenshot in the addon's Marketplace details (the card shows the catalogue's `art`). A png, webp or jpg inside the repository, at most 150 KB; SVG is refused because it can carry script. The cockpit serves it whether the addon is on or not.
 - `provides` (optional): a list of capability names such as `matrix-client`. Two enabled addons may never provide the same capability, which is how alternatives for one slot option exclude each other. `addons.py switch FROM TO` swaps them in one write.
