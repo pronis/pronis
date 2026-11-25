@@ -17,6 +17,7 @@ import tempfile
 import sys
 import textwrap
 import urllib.error
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -1429,3 +1430,71 @@ def test_a_bad_job_added_on_this_box_is_refused(tmp_path, body, words):
     (tmp_path / "jobs.local.toml").write_text(f"[jobs.bad]\n{body}\n")
     with pytest.raises(JobManifestError, match=words):
         load_jobs(manifest, repos_base=tmp_path)
+
+
+def test_a_job_with_its_own_change_check_runs_on_it_instead_of_its_cadence_floor(tmp_path):
+    """bridges-update polls for a release every pass when `change` is ticked (2026-11-25):
+    its check, not the shared hai-senses mark, is the gate, and the weekly floor gives way."""
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("change",))
+    job = replace(job, min_interval=timedelta(days=7), change_check=("--check",))
+    an_hour_ago = datetime(2026, 11, 25, 9, tzinfo=UTC)
+    now = an_hour_ago + timedelta(hours=1)
+    shared, asked, reasons = [], [], []
+    ports = GatePorts(change=lambda: shared.append(1) or True, job_change=lambda j: asked.append(j.id) or False)
+    assert run_job(job, ports, last_run=an_hour_ago, now=now, on_blocked=reasons.append) is False
+    assert reasons == ["change"] and asked == ["fake"] and shared == [] and not marker.exists()
+
+    ports.job_change = lambda j: None  # a check that could not answer is not a yes
+    assert run_job(job, ports, last_run=an_hour_ago, now=now, on_blocked=reasons.append) is False
+    assert reasons == ["change", "change"]
+
+    ports.job_change = lambda j: True
+    assert run_job(job, ports, last_run=an_hour_ago, now=now) is True
+    assert marker.read_text() == "ran" and shared == []
+
+
+def test_an_unticked_change_never_runs_the_check_and_the_floor_holds(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("afk",))
+    job = replace(job, min_interval=timedelta(days=7), change_check=("--check",))
+    last = datetime(2026, 11, 25, 9, tzinfo=UTC)
+    asked, reasons = [], []
+    ports = GatePorts(job_change=lambda j: asked.append(1) or True)
+    assert run_job(job, ports, last_run=last, now=last + timedelta(hours=1), on_blocked=reasons.append) is False
+    assert reasons == ["min-interval"] and asked == [] and not marker.exists()
+
+
+def test_the_change_check_runs_the_entrypoint_with_its_arguments_and_reads_the_exit_code(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "entry.py").write_text(
+        "import os, sys\nassert sys.argv[1:] == ['--check'], sys.argv\n"
+        "sys.exit(int(os.environ['ANSWER']))\n"
+    )
+    for answer, expected in (("0", True), ("3", False), ("1", None), ("2", None)):
+        job = Job(id="j", repo=repo, entrypoint="entry.py", trigger="idle",
+                  change_check=("--check",), env=(("ANSWER", answer),))
+        assert runner.run_change_check(job) is expected, answer
+    missing = Job(id="j", repo=tmp_path / "gone", entrypoint="entry.py", trigger="idle", change_check=("--check",))
+    assert runner.run_change_check(missing) is None
+
+
+def test_the_manifest_carries_change_check_and_refuses_a_bad_one(tmp_path):
+    manifest = _write_manifest(tmp_path, """
+        [jobs.polled]
+        repo = "hai-os"
+        entrypoint = "a.py"
+        trigger = "idle"
+        change_check = ["--check"]
+        """)
+    (job,) = load_jobs(manifest)
+    assert job.change_check == ("--check",)
+    assert job.check_argv[1:] == [str(job.script), "--check"]
+    bad = _write_manifest(tmp_path, """
+        [jobs.polled]
+        repo = "hai-os"
+        entrypoint = "a.py"
+        trigger = "idle"
+        change_check = "--check"
+        """)
+    with pytest.raises(JobManifestError, match="change_check"):
+        load_jobs(bad)

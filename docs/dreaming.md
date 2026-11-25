@@ -54,6 +54,8 @@ Before any step runs, every gate must say yes. They are asked cheapest first, an
 
 A chip that is lit green is a gate the job waits for; an unlit one is not waited for. Hovering a chip reads "Waits until ..." followed by what it asks, and "Click to stop waiting for it."; on an unlit chip the hover text offers to make the job wait. The coding-sessions check has no chip. It holds every background job that names at least one gate, not only the dream tick; a job with no gates at all (`stores`) is never held.
 
+A job can bring its own `change` check instead (`change_check` in `jobs.toml`): a short piece of plain code, with no model, that asks whether the job has work right now. Its chip's tooltip says what it looks for. When you tick `change` on such a job, the runner asks that check on every pass, about every 5 minutes, and the job's `min_interval` no longer applies: the job runs on the first pass after the check finds work and the other gates agree. A check that cannot answer counts as a no. Today only `bridges-update` has one: it looks for a bridge release old enough to update to.
+
 The daily cap comes from the trust dial (the Trust panel). Each dial position carries a dollar cap per task, per day and per month, and a daily token limit. A tick that crosses the cap mid-way stops where it is.
 
 ## What a tick does

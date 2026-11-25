@@ -144,6 +144,10 @@ class Job:
     #: A job added on this box (`jobs.local.toml`) that runs a shell command in
     #: `repo` instead of a Python entrypoint: `/bin/sh -c command`.
     command: str = ""
+    #: Arguments after the entrypoint that make it a cheap check, no model, of whether it has
+    #: work: exit 0 yes, 3 no. Not 1, which is also what a crash exits with. With `change` ticked, this check is the job's change gate and
+    #: replaces its cadence floor: the job runs on the first pass after its work appears.
+    change_check: tuple[str, ...] = ()
 
     @property
     def argv(self) -> list[str]:
@@ -151,6 +155,10 @@ class Job:
             return ["/bin/sh", "-c", self.command]
         python = self.venv_python if self.venv_python.exists() else Path(sys.executable)
         return [str(python), str(self.script), *self.args]
+
+    @property
+    def check_argv(self) -> list[str]:
+        return [*self.argv[:2], *self.change_check]
 
     @property
     def script(self) -> Path:
@@ -227,6 +235,11 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
             args = entry.get("args", [])
             if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
                 raise JobManifestError(f"{job_id}: args must be a list of strings, got {args!r}")
+            change_check = entry.get("change_check", [])
+            if not isinstance(change_check, list) or not all(isinstance(a, str) for a in change_check):
+                raise JobManifestError(f"{job_id}: change_check must be a list of strings, got {change_check!r}")
+            if change_check and entry.get("command"):
+                raise JobManifestError(f"{job_id}: change_check needs a Python entrypoint, not a command")
             jobs.append(
                 Job(
                     id=job_id,
@@ -244,6 +257,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     env=tuple(sorted(env.items())),
                     args=tuple(args),
                     command=str(entry.get("command") or ""),
+                    change_check=tuple(change_check),
                 )
             )
         except KeyError as missing:
@@ -452,6 +466,8 @@ class GatePorts:
     """
 
     change: Callable[[], bool] = _ALWAYS_TRUE
+    #: A job's own change check (`Job.change_check`): True, False, or None when it could not answer.
+    job_change: Callable[[Job], bool | None] = lambda job: True
     afk: Callable[[], bool | None] = _ALWAYS_TRUE
     battery: Callable[[], bool | None] = _ALWAYS_TRUE
     signed_in: Callable[[], bool | None] = _ALWAYS_TRUE
@@ -487,6 +503,7 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
     # had the dial on.
     return GatePorts(
         change=adapters.change,
+        job_change=run_change_check,
         afk=adapters.afk,
         battery=adapters.battery,
         signed_in=adapters.signed_in,
@@ -514,6 +531,7 @@ def check_job_gates(
     runs; a job that declares none runs ungated, by its author's own choice.
     """
     wanted = set(job.gates)
+    own_change = "change" in wanted and bool(job.change_check)
     # The dial's daily dollar cap, but only for a job that asked to be budget
     # gated: a job declaring no gates runs ungated by its author's choice, and
     # `check_gates` always checks whatever ledger it is handed.
@@ -554,7 +572,7 @@ def check_job_gates(
         local = (now if now is not None else _utcnow()).astimezone()
         if local.strftime("%H:%M") < job.start:
             raise TickBlocked("start", f"before {job.start} local time")
-    if job.min_interval is not None and last_run is not None:
+    if job.min_interval is not None and last_run is not None and not own_change:
         current = now if now is not None else _utcnow()
         elapsed = current - last_run
         if elapsed < job.min_interval:
@@ -565,8 +583,34 @@ def check_job_gates(
     # asking it ahead of a gate that then says no spends the change on a run that
     # never happens, and the next pass, with the owner finally away, finds
     # nothing new.
-    if "change" in wanted and not ports.change():
+    if own_change:
+        found = ports.job_change(job)
+        if found is None:
+            raise TickBlocked("change", "its change check did not answer: not assuming work")
+        if not found:
+            raise TickBlocked("change", "its change check found nothing to do")
+    elif "change" in wanted and not ports.change():
         raise TickBlocked("change", "nothing changed since the last run")
+
+
+#: A change check is a lookup, not the job: one that takes longer is treated as no answer.
+CHANGE_CHECK_TIMEOUT_S = 120
+
+
+def run_change_check(job: Job) -> bool | None:
+    """Run the job's own change check in its repo with its environment: exit 0 is work to
+    do, 3 is none, anything else (a crash exits 1, or no answer in time) is None, which the
+    gate refuses and the journal shows."""
+    try:
+        done = subprocess.run(job.check_argv, cwd=job.repo, env={**os.environ, **dict(job.env)},  # noqa: S603
+                              capture_output=True, text=True, timeout=CHANGE_CHECK_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as failed:
+        print(f"{job.id}: change check did not answer: {failed}", file=sys.stderr)
+        return None
+    if done.returncode in (0, 3):
+        return done.returncode == 0
+    print(f"{job.id}: change check exited {done.returncode}: {done.stderr.strip()[-300:]}", file=sys.stderr)
+    return None
 
 
 def run_job(
