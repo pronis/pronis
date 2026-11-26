@@ -537,3 +537,52 @@ def test_mark_seen_adds_then_replaces_the_seen_line_and_staged_findings_reads_it
         ("## fact one", "## fact one\n\nBody.", {"a", "b", "c"}),  # the seen line is not part of the fact
         ("## fact two", "## fact two\n\nOther.", {"a"}),
     ]
+
+
+def _cut_then(answers):
+    """urlopen answering each of `answers` in turn: an (status, code, retry_after) cut or a content str."""
+    import urllib.error
+
+    ok, _ = _answer("done\n")
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(request)
+        step = answers[min(len(calls), len(answers)) - 1]
+        if isinstance(step, str):
+            return ok(request, timeout)
+        status, code, wait = step
+        body = json.dumps({"error": {"message": "m", "type": "invalid_request_error", "code": code}})
+        raise urllib.error.HTTPError(request.full_url, status, "x", {"Retry-After": wait}, io.BytesIO(body.encode()))
+
+    return urlopen, calls
+
+
+def _tokens(monkeypatch):
+    monkeypatch.setattr(dream_ports, "read_tokens", lambda *a: {})
+    monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
+
+
+def test_a_cut_request_waits_retry_after_and_is_asked_again(monkeypatch):
+    _tokens(monkeypatch)
+    urlopen, calls = _cut_then([(503, "owner_first", "7"), "ok"])
+    slept = []
+    assert ask_model("hi", urlopen=urlopen, sleep=slept.append) == "done"
+    assert slept == [7.0] and len(calls) == 2
+
+
+def test_a_request_cut_every_time_raises_the_refusal_after_the_last_try(monkeypatch):
+    _tokens(monkeypatch)
+    urlopen, calls = _cut_then([(503, "owner_first", "7")])
+    slept = []
+    with pytest.raises(RuntimeError, match="answered 503: .*owner_first"):
+        ask_model("hi", urlopen=urlopen, sleep=slept.append)
+    assert len(calls) == dream_ports.CUT_TRIES and len(slept) == dream_ports.CUT_TRIES - 1
+
+
+def test_a_503_that_is_not_a_cut_is_not_asked_again(monkeypatch):
+    _tokens(monkeypatch)
+    urlopen, calls = _cut_then([(503, "box_busy", "7"), "ok"])
+    with pytest.raises(RuntimeError, match="answered 503"):
+        ask_model("hi", urlopen=urlopen, sleep=lambda s: pytest.fail("slept"))
+    assert len(calls) == 1

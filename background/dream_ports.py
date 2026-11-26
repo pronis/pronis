@@ -23,6 +23,7 @@ import math
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
@@ -63,6 +64,23 @@ BRIEFING_WINDOW = timedelta(days=1)
 BRIEFING_MAX_TURNS = 50
 
 
+# hai-context cuts a running background request when the owner's arrives (D.166): 503 with this
+# error code and a Retry-After. The gate holds the asked-again request until the owner is done.
+OWNER_FIRST = "owner_first"
+CUT_TRIES = 4
+CUT_WAIT_CAP_S = 300.0
+CUT_WAIT_DEFAULT_S = 60.0
+
+
+class ContextRefused(RuntimeError):
+    """A refusal from the server: `status`, the error `code` its JSON body names, and the
+    `Retry-After` header's value (None when absent or not a number)."""
+
+    def __init__(self, message: str, status: int, code: str, retry_after: float | None):
+        super().__init__(message)
+        self.status, self.code, self.retry_after = status, code, retry_after
+
+
 def context_call(
     path: str,
     body: dict | None = None,
@@ -97,8 +115,18 @@ def context_call(
                 response_headers.update((k.lower(), v) for k, v in getattr(response, "headers", {}).items())
             return json.loads(response.read())
     except urllib.error.HTTPError as refused:
-        reason = refused.read().decode(errors="replace")[:500]
-        raise RuntimeError(f"{base}{path} answered {refused.code}: {reason}") from refused
+        text = refused.read().decode(errors="replace")
+        try:
+            code = str(json.loads(text)["error"]["code"])
+        except (ValueError, KeyError, TypeError):
+            code = ""
+        try:
+            retry_after = float(refused.headers["Retry-After"])
+        except (TypeError, ValueError, KeyError):
+            retry_after = None
+        raise ContextRefused(
+            f"{base}{path} answered {refused.code}: {text[:500]}", refused.code, code, retry_after
+        ) from refused
 
 
 class CloudSpend:
@@ -311,6 +339,7 @@ def ask_model(
     model: str = MODEL,
     kind: str | None = None,
     meta: dict | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> str:
     """One non-streaming completion through hai-context: the local model, or with
     `escalate` the cloud model hai-context pins to that purpose.
@@ -318,6 +347,9 @@ def ask_model(
     `kind` is `x-hai-kind`: hai-context serves it only from a model cleared for that kind,
     else with 422 `model_not_cleared`. None sends the running job's kind (`HAI_RUNNER_KIND`)
     or nothing. `meta`, when given, gains `answered_by`, the model that answered.
+
+    A request the owner's cut (503 `owner_first`) waits `Retry-After` and is asked again, up to
+    `CUT_TRIES` times; any other refusal raises at once.
 
     `model` is a name hai-context routes on, never a GGUF path and never omp's
     `provider/slug` (`coder.py`'s `ctx` runner passes a tier's model through here)."""
@@ -336,21 +368,28 @@ def ask_model(
     if kind := kind or os.environ.get(RUNNER_KIND_ENV, "").strip():
         headers["x-hai-kind"] = kind
     seen: dict[str, str] = {}
-    answer = context_call(
-        "/v1/chat/completions",
-        {
-            "model": model,
-            "messages": [{"role": "user", "content": prompt}],
-            "stream": False,
-            # Nemotron otherwise writes the whole answer into `reasoning_content`
-            # and leaves `content` empty (hai-research's synth.py, 2026-09-15).
-            "chat_template_kwargs": {"enable_thinking": False},
-        },
-        timeout=timeout,
-        urlopen=urlopen,
-        headers=headers,
-        response_headers=seen,
-    )
+    for attempt in range(1, CUT_TRIES + 1):
+        try:
+            answer = context_call(
+                "/v1/chat/completions",
+                {
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "stream": False,
+                    # Nemotron otherwise writes the whole answer into `reasoning_content`
+                    # and leaves `content` empty (hai-research's synth.py, 2026-09-15).
+                    "chat_template_kwargs": {"enable_thinking": False},
+                },
+                timeout=timeout,
+                urlopen=urlopen,
+                headers=headers,
+                response_headers=seen,
+            )
+            break
+        except ContextRefused as cut:
+            if cut.status != 503 or cut.code != OWNER_FIRST or attempt == CUT_TRIES:
+                raise
+            sleep(min(cut.retry_after or CUT_WAIT_DEFAULT_S, CUT_WAIT_CAP_S))
     if meta is not None and seen.get("x-hai-answered-by"):
         meta["answered_by"] = seen["x-hai-answered-by"]
     text = str(answer["choices"][0]["message"].get("content") or "").strip()
