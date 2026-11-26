@@ -75,3 +75,21 @@ def test_teardown_keeps_the_model_when_it_was_running_before(monkeypatch):
     monkeypatch.setattr(tb.tiiny_bench, "stop", lambda box, model: (_ for _ in ()).throw(AssertionError("stopped")))
     monkeypatch.setattr(tb.tiiny_bench, "put_back", lambda box, found, name: {"not_back": []})
     assert tb.restore(object(), [{"model_id": tb.BOX_MODEL}]) == {"not_back": []}
+
+
+def test_named_tasks_skip_the_oracle_and_go_straight_to_terminus(tmp_path, monkeypatch):
+    """A rerun on tasks already graded (the 2026-11-26 dry run) needs no 2-hour oracle pass first."""
+    tb.cb.write_json(tmp_path / "meta.json", {"until_epoch": 9e12, "smoke": 5, "tasks": ["circuit-fibsqrt"]})
+    runs = []
+    monkeypatch.setattr(tb, "harbor", lambda directory, name, args, **_: runs.append((name, args)) or {"passed": []})
+    monkeypatch.setattr(tb.cb, "wait_until_idle", lambda box: None)
+    monkeypatch.setattr(tb.cb, "open_box", lambda box: object())
+    monkeypatch.setattr(tb.cb, "declare", lambda *a, **k: {})
+    monkeypatch.setattr(tb.cb, "read_token", lambda name: "x")
+    monkeypatch.setattr(tb.tiiny_bench, "running", lambda handle: [{"model_id": tb.BOX_MODEL}])
+    monkeypatch.setattr(tb, "window", lambda handle, model: 131072)
+    monkeypatch.setattr(tb, "probe", lambda: {"error": None})
+    monkeypatch.setattr(tb, "restore", lambda handle, found: {})
+    assert tb.run(tmp_path) == 0
+    assert [name for name, _ in runs] == ["terminus"]
+    assert runs[0][1][-2:] == ["-i", "terminal-bench/circuit-fibsqrt"]

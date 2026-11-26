@@ -6,7 +6,7 @@ multi-day run counts, two things must hold: every task grades on this machine (t
 agent replays each task's reference solution, so it should pass all of them, with no model), and
 Terminus-2 reaches the box's model through hai-context with Qwen's published settings. Verbs:
 
-    terminal_bench.py queue --at HH:MM [--until HH:MM] [--smoke 5]
+    terminal_bench.py queue --at HH:MM [--until HH:MM] [--smoke 5] [--tasks NAME ...]
     terminal_bench.py run DIR          (what the queued unit executes)
 
 `queue` writes `<state>/hai/bench/tb-<stamp>/meta.json` and schedules the transient user unit
@@ -18,6 +18,8 @@ Terminus-2 reaches the box's model through hai-context with Qwen's published set
 3. Terminus-2 on `--smoke` tasks the oracle passed (a fixed seed picks them), one at a time,
    each with Qwen's 3-hour limit, stopped at `--until` whatever is left.
 4. In a `finally`, clears the declaration and puts the box's models back.
+
+With `--tasks`, step 1 is skipped and step 3 runs on exactly those tasks.
 
 Everything lands in the run directory: `status.json`, Harbor's `jobs/`, `harbor-*.log`.
 """
@@ -180,9 +182,12 @@ def run(directory: Path) -> int:
     save()
     deadline, found, declared, handle = meta["until_epoch"], None, False, None
     try:
-        status["oracle"] = harbor(directory, "oracle", ["-a", "oracle", "-n", "2"], deadline=deadline)
+        if meta.get("tasks"):  # graded by an earlier oracle pass
+            status["oracle"], passing = "skipped: tasks named", meta["tasks"]
+        else:
+            status["oracle"] = harbor(directory, "oracle", ["-a", "oracle", "-n", "2"], deadline=deadline)
+            passing = status["oracle"]["passed"]
         save()
-        passing = status["oracle"]["passed"]
         if not passing:
             status["state"] = "oracle passed nothing"
             return 3
@@ -205,7 +210,7 @@ def run(directory: Path) -> int:
         if status["probe"]["error"]:
             status["state"] = "probe failed"
             return 4
-        tasks = pick(passing, meta["smoke"])
+        tasks = meta.get("tasks") or pick(passing, meta["smoke"])
         config = agent_config(directory, context)
         env = {**os.environ, "OPENAI_API_KEY": cb.read_token("evals")}
         status["smoke"] = {"tasks": tasks, **harbor(directory, "terminus", ["-c", str(config), "-n", "1", *filters(tasks)],
@@ -239,7 +244,8 @@ def restore(handle, found: list[dict]) -> dict:
     return report
 
 
-def queue(at: str, until: str, smoke: int, *, now: datetime | None = None) -> dict:
+def queue(at: str, until: str, smoke: int, *, tasks: list[str] | None = None,
+          now: datetime | None = None) -> dict:
     now = now or datetime.now().astimezone()
     start, end = cb.parse_at(at, now), cb.parse_at(until, now)
     if end <= start:
@@ -252,7 +258,7 @@ def queue(at: str, until: str, smoke: int, *, now: datetime | None = None) -> di
     directory.mkdir(parents=True, exist_ok=False)
     unit = UNIT_PREFIX + stamp
     cb.write_json(directory / "meta.json", {
-        "stamp": stamp, "unit": unit, "dataset": DATASET, "model": BOX_MODEL, "smoke": smoke,
+        "stamp": stamp, "unit": unit, "dataset": DATASET, "model": BOX_MODEL, "smoke": smoke, "tasks": tasks or [],
         "start": start.isoformat(timespec="seconds"), "until": end.isoformat(timespec="seconds"),
         "until_epoch": end.timestamp(), "harbor": binary, "settings": SETTINGS})
     argv = ["systemd-run", "--user", f"--unit={unit}", f"--on-calendar={start.strftime('%Y-%m-%d %H:%M:%S')}",
@@ -273,12 +279,13 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--at", required=True)
     q.add_argument("--until", default="12:00")
     q.add_argument("--smoke", type=int, default=5)
+    q.add_argument("--tasks", nargs="+", help="run Terminus-2 on these tasks only, without the oracle pass")
     sub.add_parser("run").add_argument("dir", type=Path)
     args = ap.parse_args(argv)
     if args.verb == "run":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so `finally` puts the box back
         return run(args.dir)
-    print(json.dumps(queue(args.at, args.until, args.smoke)))
+    print(json.dumps(queue(args.at, args.until, args.smoke, tasks=args.tasks)))
     return 0
 
 
