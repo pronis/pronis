@@ -88,8 +88,58 @@ def test_named_tasks_skip_the_oracle_and_go_straight_to_terminus(tmp_path, monke
     monkeypatch.setattr(tb.cb, "read_token", lambda name: "x")
     monkeypatch.setattr(tb.tiiny_bench, "running", lambda handle: [{"model_id": tb.BOX_MODEL}])
     monkeypatch.setattr(tb, "window", lambda handle, model: 131072)
-    monkeypatch.setattr(tb, "probe", lambda: {"error": None})
-    monkeypatch.setattr(tb, "restore", lambda handle, found: {})
+    monkeypatch.setattr(tb, "probe", lambda model: {"error": None})
+    monkeypatch.setattr(tb, "restore", lambda handle, found, model: {})
     assert tb.run(tmp_path) == 0
     assert [name for name, _ in runs] == ["terminus"]
     assert runs[0][1][-2:] == ["-i", "terminal-bench/circuit-fibsqrt"]
+
+
+def test_a_named_model_is_loaded_asked_configured_and_stopped(tmp_path, monkeypatch):
+    """Arete-27B took the same tasks as Qwen3.6 (2026-11-26): every step names the meta's model."""
+    arete = "NousResearch/Arete-27B-Turbo"
+    tb.cb.write_json(tmp_path / "meta.json", {"until_epoch": 9e12, "smoke": 5, "tasks": ["fix-git"], "model": arete})
+    seen = []
+    monkeypatch.setattr(tb, "harbor", lambda directory, name, args, **_: {"passed": []})
+    monkeypatch.setattr(tb.cb, "wait_until_idle", lambda box: None)
+    monkeypatch.setattr(tb.cb, "open_box", lambda box: object())
+    monkeypatch.setattr(tb.cb, "declare", lambda *a, **k: seen.append(("declare", k.get("models"))) or {"declared": True})
+    monkeypatch.setattr(tb.cb, "read_token", lambda name: "x")
+    monkeypatch.setattr(tb.tiiny_bench, "running", lambda handle: [{"model_id": tb.BOX_MODEL}])
+    monkeypatch.setattr(tb.tiiny_bench, "load", lambda handle, box, model: seen.append(("load", model)) or {})
+    monkeypatch.setattr(tb, "window", lambda handle, model: seen.append(("window", model)) or 262144)
+    monkeypatch.setattr(tb, "probe", lambda model: seen.append(("probe", model)) or {"error": None})
+    monkeypatch.setattr(tb, "restore", lambda handle, found, model: seen.append(("restore", model)) or {})
+    assert tb.run(tmp_path) == 0
+    assert seen == [("declare", [arete, tb.BOX_MODEL]), ("load", arete), ("window", arete), ("probe", arete),
+                    ("declare", None), ("restore", arete)]
+    config = json.loads((tmp_path / "terminus.json").read_text())
+    assert config["agents"][0]["model_name"] == f"openai/box/tiiny/{arete}"
+
+
+def test_a_job_stops_when_free_memory_runs_low(tmp_path, monkeypatch):
+    """The laptop has 15 GB; a task container may take 8 GB, so the job stops before the box swaps."""
+    class Proc:
+        def __init__(self):
+            self.returncode, self.signals = None, []
+
+        def poll(self):
+            return self.returncode
+
+        def send_signal(self, sig):
+            self.signals.append(sig)
+            self.returncode = -2
+
+        def wait(self, timeout=None):
+            return self.returncode
+    proc = Proc()
+    monkeypatch.setattr(tb.subprocess, "Popen", lambda *a, **k: proc)
+    monkeypatch.setattr(tb, "free_ram_gb", lambda: 0.9)
+    monkeypatch.setattr(tb.time, "sleep", lambda s: None)
+    result = tb.harbor(tmp_path, "oracle", [], deadline=None)
+    assert result["stopped"] == "ram: 0.9 GB available"
+    assert proc.signals == [tb.signal.SIGINT]
+
+
+def test_free_memory_is_read_from_meminfo():
+    assert 0 < tb.free_ram_gb() < 1e4

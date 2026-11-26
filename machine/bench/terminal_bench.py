@@ -6,7 +6,7 @@ multi-day run counts, two things must hold: every task grades on this machine (t
 agent replays each task's reference solution, so it should pass all of them, with no model), and
 Terminus-2 reaches the box's model through hai-context with Qwen's published settings. Verbs:
 
-    terminal_bench.py queue --at HH:MM [--until HH:MM] [--smoke 5] [--tasks NAME ...]
+    terminal_bench.py queue --at HH:MM [--until HH:MM] [--smoke 5] [--tasks NAME ...] [--model ID]
     terminal_bench.py run DIR          (what the queued unit executes)
 
 `queue` writes `<state>/hai/bench/tb-<stamp>/meta.json` and schedules the transient user unit
@@ -19,7 +19,9 @@ Terminus-2 reaches the box's model through hai-context with Qwen's published set
    each with Qwen's 3-hour limit, stopped at `--until` whatever is left.
 4. In a `finally`, clears the declaration and puts the box's models back.
 
-With `--tasks`, step 1 is skipped and step 3 runs on exactly those tasks.
+With `--tasks`, step 1 is skipped and step 3 runs on exactly those tasks. `--model` runs another
+box model (default Qwen3.6-35B-A3B) with the same settings, so two models meet the same tasks.
+Any Harbor job stops when the disk or the free memory runs low.
 
 Everything lands in the run directory: `status.json`, Harbor's `jobs/`, `harbor-*.log`.
 """
@@ -49,6 +51,9 @@ BOX_MODEL = "Qwen/Qwen3.6-35B-A3B"
 UNIT_PREFIX = "tiiny-tb-"
 SEED = 20261126
 MIN_FREE_GB = 12.0
+# Each task container may take its task.toml memory_mb (up to 8 GB, mcmc-sampling-stan) on a
+# machine that also runs the desktop; below this the job stops rather than swap the box to death.
+MIN_FREE_RAM_GB = 1.5
 TASK_IMAGES = "alexgshaw/"  # where Terminal-Bench 2.0 pulls each task's image from
 TASK_LIMIT_S = 3 * 3600  # Qwen's Terminal-Bench footnote: a 3-hour limit per task
 # One model call, counted by the client from when it is sent: the box rests as long as it last
@@ -100,9 +105,17 @@ def drop_finished_images(jobs: Path) -> None:
         subprocess.run(["docker", "rmi", *images], capture_output=True, check=False)
 
 
+def free_ram_gb() -> float:
+    """MemAvailable from /proc/meminfo: what can be taken without swapping."""
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) / 1e6
+    return float("inf")
+
+
 def harbor(directory: Path, name: str, args: list[str], *, deadline: float | None,
            env: dict | None = None) -> dict:
-    """One Harbor job, stopped when the disk runs low or the deadline passes."""
+    """One Harbor job, stopped when the disk or the memory runs low or the deadline passes."""
     meta = cb.read_json(directory / "meta.json") or {}
     argv = [meta.get("harbor") or "harbor", "run", "-d", DATASET, "-o", str(directory / "jobs"),
             "--job-name", name, *args]
@@ -116,6 +129,8 @@ def harbor(directory: Path, name: str, args: list[str], *, deadline: float | Non
                 free = shutil.disk_usage("/").free / 1e9
             if free < MIN_FREE_GB:
                 why = f"disk: {free:.1f} GB free"
+            elif (ram := free_ram_gb()) < MIN_FREE_RAM_GB:
+                why = f"ram: {ram:.1f} GB available"
             elif deadline is not None and time.time() > deadline:
                 why = "deadline"
             if why:
@@ -141,11 +156,11 @@ def window(handle, model: str) -> int | None:
     return None
 
 
-def probe() -> dict:
+def probe(model: str = BOX_MODEL) -> dict:
     """One chat with the run's settings: does the box answer, and does thinking come back."""
     body = {k: v for k, v in SETTINGS.items() if k != "extra_body"} | SETTINGS["extra_body"]
     body.update(max_tokens=2000, messages=[{"role": "user", "content": "What is 17 * 23? Answer with the number."}])
-    payload, seconds = tiiny_bench.chat(f"box/tiiny/{BOX_MODEL}", body, timeout=900)
+    payload, seconds = tiiny_bench.chat(f"box/tiiny/{model}", body, timeout=900)
     message = tiiny_bench.message(payload)
     return {"seconds": seconds, "error": payload.get("error"), "usage": payload.get("usage"),
             "finish_reason": ((payload.get("choices") or [{}])[0]).get("finish_reason"),
@@ -153,12 +168,12 @@ def probe() -> dict:
             "answer": (message.get("content") or "")[-40:]}
 
 
-def agent_config(directory: Path, context: int | None) -> Path:
+def agent_config(directory: Path, context: int | None, model: str = BOX_MODEL) -> Path:
     """The agent alone: the dataset and its tasks go on the command line, since a config's
     `datasets` list appends to `-d` and would run the whole set again."""
     config = {"agents": [{
         "name": "terminus-2",
-        "model_name": f"openai/box/tiiny/{BOX_MODEL}",
+        "model_name": f"openai/box/tiiny/{model}",
         "override_timeout_sec": TASK_LIMIT_S,
         "kwargs": {"api_base": cb.CONTEXT + "/v1", "temperature": SETTINGS["temperature"],
                    "llm_call_kwargs": {"top_p": SETTINGS["top_p"], "max_tokens": SETTINGS["max_tokens"],
@@ -181,6 +196,7 @@ def run(directory: Path) -> int:
     save = lambda: cb.write_json(directory / "status.json", status)  # noqa: E731
     save()
     deadline, found, declared, handle = meta["until_epoch"], None, False, None
+    model = meta.get("model") or BOX_MODEL
     try:
         if meta.get("tasks"):  # graded by an earlier oracle pass
             status["oracle"], passing = "skipped: tasks named", meta["tasks"]
@@ -199,19 +215,19 @@ def run(directory: Path) -> int:
         found = tiiny_bench.running(handle)
         box: dict[str, object] = {"was_running": [r["model_id"] for r in found]}
         status["box"] = box
-        busy = cb.declare("tiiny", deadline - time.time(), models=[BOX_MODEL, *box["was_running"]])
+        busy = cb.declare("tiiny", deadline - time.time(), models=[model, *box["was_running"]])
         box["busy"], declared = busy, bool(busy.get("declared"))
-        if BOX_MODEL not in box["was_running"]:
-            box["load"] = tiiny_bench.load(handle, "tiiny", BOX_MODEL)
-        context = box["context_window"] = window(handle, BOX_MODEL)
+        if model not in box["was_running"]:
+            box["load"] = tiiny_bench.load(handle, "tiiny", model)
+        context = box["context_window"] = window(handle, model)
         save()
-        status["probe"] = probe()
+        status["probe"] = probe(model)
         save()
         if status["probe"]["error"]:
             status["state"] = "probe failed"
             return 4
         tasks = meta.get("tasks") or pick(passing, meta["smoke"])
-        config = agent_config(directory, context)
+        config = agent_config(directory, context, model)
         env = {**os.environ, "OPENAI_API_KEY": cb.read_token("evals")}
         status["smoke"] = {"tasks": tasks, **harbor(directory, "terminus", ["-c", str(config), "-n", "1", *filters(tasks)],
                                                     deadline=deadline, env=env)}
@@ -221,20 +237,20 @@ def run(directory: Path) -> int:
         if declared:
             cb.declare("tiiny", None)
         if found is not None:
-            status["put_back"] = restore(handle, found)
+            status["put_back"] = restore(handle, found, model)
         if status["state"] == "running":
             status["state"] = "interrupted"
         status["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
         save()
 
 
-def restore(handle, found: list[dict]) -> dict:
+def restore(handle, found: list[dict], model: str = BOX_MODEL) -> dict:
     """Stop the bench's own model when it was not running before, then relaunch what was, as
     clearance_bench does: left loaded, it competes with them (2026-11-26: two never came back)."""
     report: dict[str, object] = {}
-    if BOX_MODEL not in {r["model_id"] for r in found}:
+    if model not in {r["model_id"] for r in found}:
         try:
-            report["stopped"] = tiiny_bench.stop(handle, BOX_MODEL).get("status")
+            report["stopped"] = tiiny_bench.stop(handle, model).get("status")
         except Exception as exc:  # noqa: BLE001 - put_back still runs and reports what is running
             report["stopped"] = f"{type(exc).__name__}: {exc}"
     try:
@@ -245,7 +261,7 @@ def restore(handle, found: list[dict]) -> dict:
 
 
 def queue(at: str, until: str, smoke: int, *, tasks: list[str] | None = None,
-          now: datetime | None = None) -> dict:
+          model: str = BOX_MODEL, now: datetime | None = None) -> dict:
     now = now or datetime.now().astimezone()
     start, end = cb.parse_at(at, now), cb.parse_at(until, now)
     if end <= start:
@@ -258,7 +274,7 @@ def queue(at: str, until: str, smoke: int, *, tasks: list[str] | None = None,
     directory.mkdir(parents=True, exist_ok=False)
     unit = UNIT_PREFIX + stamp
     cb.write_json(directory / "meta.json", {
-        "stamp": stamp, "unit": unit, "dataset": DATASET, "model": BOX_MODEL, "smoke": smoke, "tasks": tasks or [],
+        "stamp": stamp, "unit": unit, "dataset": DATASET, "model": model, "smoke": smoke, "tasks": tasks or [],
         "start": start.isoformat(timespec="seconds"), "until": end.isoformat(timespec="seconds"),
         "until_epoch": end.timestamp(), "harbor": binary, "settings": SETTINGS})
     argv = ["systemd-run", "--user", f"--unit={unit}", f"--on-calendar={start.strftime('%Y-%m-%d %H:%M:%S')}",
@@ -280,12 +296,13 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--until", default="12:00")
     q.add_argument("--smoke", type=int, default=5)
     q.add_argument("--tasks", nargs="+", help="run Terminus-2 on these tasks only, without the oracle pass")
+    q.add_argument("--model", default=BOX_MODEL, help="the box model Terminus-2 runs on, Qwen's settings kept")
     sub.add_parser("run").add_argument("dir", type=Path)
     args = ap.parse_args(argv)
     if args.verb == "run":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so `finally` puts the box back
         return run(args.dir)
-    print(json.dumps(queue(args.at, args.until, args.smoke, tasks=args.tasks)))
+    print(json.dumps(queue(args.at, args.until, args.smoke, tasks=args.tasks, model=args.model)))
     return 0
 
 
