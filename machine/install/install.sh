@@ -963,6 +963,17 @@ if [ -n "$OUTDATED" ]; then
    a companion update failed (see above; the next install run and the sync tick try again)"
 fi
 
+# The cockpit's claude-hai tab enables the shared Claude Code plugins through --settings
+# (D.168), and Claude Code loads only installed ones. They are installed here, and the
+# person's own ~/.claude/settings.json is put back after, so their own Claude Code enables none.
+if CLAUDE_BIN="$(PATH="$LOGIN_PATH:$HOME/.local/bin" command -v claude)" && [ -x "$REPOS/hai-memoryfield/claude/install-plugins.sh" ]; then
+  echo
+  echo "Claude Code plugins for the claude-hai tab:"
+  env -u CLAUDE_CONFIG_DIR CLAUDE_BIN="$CLAUDE_BIN" "$REPOS/hai-memoryfield/claude/install-plugins.sh" --unenabled \
+    || INCOMPLETE="$INCOMPLETE
+   a Claude Code plugin did not install (see above; the next install run tries again)"
+fi
+
 if [ -n "$INCOMPLETE" ]; then
   echo
   echo "hai-install: not everything finished:$INCOMPLETE"
