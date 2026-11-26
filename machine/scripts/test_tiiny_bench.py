@@ -60,3 +60,14 @@ def test_put_back_launches_again_a_model_whose_first_launch_was_dropped(monkeypa
     box = BusyBox([])
     report = tiiny_bench.put_back(box, [{"model_id": "Qwen/Embed"}], "tiiny")
     assert report["not_back"] == []
+
+
+def test_put_back_asks_the_main_model_again_while_it_is_still_warming(monkeypatch):
+    """On 2026-11-26 the 27B was listed running 36 s after its relaunch but did not answer yet;
+    the same chat a minute later did, so a single try reported a working model as down."""
+    answers = iter([({"error": "loading", "status": 503}, 0.1), ({"choices": [{}]}, 0.1)])
+    monkeypatch.setattr(tiiny_bench, "chat", lambda model, body, timeout=600.0: next(answers))
+    monkeypatch.setattr(tiiny_bench, "LOAD_SECONDS", 2.0)
+    monkeypatch.setattr(tiiny_bench.time, "sleep", lambda s: None)
+    report = tiiny_bench.put_back(FakeBox(["Qwen/Q"]), [{"model_id": "Qwen/Q", "capabilities": ["main"]}], "tiiny")
+    assert report["main_answers"] is True

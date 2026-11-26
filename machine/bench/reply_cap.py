@@ -1,6 +1,6 @@
 """How long one streamed reply may run on the Tiiny before the box cuts it.
 
-  EvolveJarvis/.venv/bin/python machine/bench/reply_cap.py [--tokens 16000]
+  EvolveJarvis/.venv/bin/python machine/bench/reply_cap.py [--tokens 16000] [--whole]
 
 A non-streamed reply longer than 600 seconds comes back as a 504 "Upstream model server
 timed out." from the box itself (Terminal-Bench dry run, 2026-11-26); hai-context sets no
@@ -42,14 +42,34 @@ def summarise(events: list[tuple[float, dict]]) -> dict:
             "last_s": times[-1] if times else None, "finish_reason": finish, "error": error}
 
 
-def stream(tokens: int, timeout: float) -> dict:
+def whole(tokens: int, timeout: float) -> dict:
+    """The same reply asked for in one piece, as Terminus-2 asks: status, length and time only."""
+    request, token = _request(tokens, stream=False)
+    started, out = time.monotonic(), {}
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            reply = json.loads(response.read())
+        out = {"status": 200, "completion_tokens": (reply.get("usage") or {}).get("completion_tokens"),
+               "finish_reason": next((c.get("finish_reason") for c in reply.get("choices") or []), None)}
+    except urllib.error.HTTPError as exc:
+        out = {"status": exc.code, "error": exc.read()[:200].decode("utf-8", "replace")}
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        out = {"status": None, "error": str(exc).replace(token, "<token>")}
+    return out | {"closed_s": round(time.monotonic() - started, 1)}
+
+
+def _request(tokens: int, stream: bool) -> tuple[urllib.request.Request, str]:
     token = tiiny_bench.TOKEN_FILE.read_text(encoding="utf-8").strip()
-    body = {"model": f"box/tiiny/{MODEL}", "stream": True, "max_tokens": tokens, "ignore_eos": True,
+    body = {"model": f"box/tiiny/{MODEL}", "stream": stream, "max_tokens": tokens, "ignore_eos": True,
             "temperature": 0, "chat_template_kwargs": {"enable_thinking": False},
             "messages": [{"role": "user", "content": PROMPT}]}
-    request = urllib.request.Request(
+    return urllib.request.Request(
         cb.CONTEXT + "/v1/chat/completions", method="POST", data=json.dumps(body).encode(),
-        headers={"content-type": "application/json", "authorization": f"Bearer {token}"})
+        headers={"content-type": "application/json", "authorization": f"Bearer {token}"}), token
+
+
+def stream(tokens: int, timeout: float) -> dict:
+    request, token = _request(tokens, stream=True)
     started, events, ended = time.monotonic(), [], None
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -71,6 +91,8 @@ def stream(tokens: int, timeout: float) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="How long one streamed reply may run on the Tiiny.")
     parser.add_argument("--tokens", type=int, default=16000, help="reply length asked for")
+    parser.add_argument("--whole", action="store_true",
+                        help="ask for the reply in one piece, as Terminus-2 does, instead of streamed")
     args = parser.parse_args(argv)
     if why := cb.wait_until_idle("tiiny"):
         print(json.dumps({"skipped": why}))
@@ -83,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         cb.declare("tiiny", 1800, models=[MODEL, *was])
         if MODEL not in was:
             result["load"] = tiiny_bench.load(handle, "tiiny", MODEL)
-        result["stream"] = stream(args.tokens, timeout=1800)
+        result["whole" if args.whole else "stream"] = (whole if args.whole else stream)(args.tokens, timeout=1800)
     finally:
         cb.declare("tiiny", None)
         if found is not None:

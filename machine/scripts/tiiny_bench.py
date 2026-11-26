@@ -212,8 +212,12 @@ def put_back(box: tiiny_probe.Box, found: list[dict], box_name: str = "tiiny") -
               "seconds": round(time.monotonic() - started, 1)}
     for row in found:
         if "main" in (row.get("capabilities") or []):
-            payload, _ = chat(f"box/{box_name}/{row['model_id']}", {"max_tokens": 8,
-                              "messages": [{"role": "user", "content": "Say hi."}]})  # fmt: skip
+            while True:  # listed running is not yet answering: a relaunched 27B needed another minute
+                payload, _ = chat(f"box/{box_name}/{row['model_id']}", {"max_tokens": 8,
+                                  "messages": [{"role": "user", "content": "Say hi."}]})  # fmt: skip
+                if "choices" in payload or time.monotonic() - started >= LOAD_SECONDS:
+                    break
+                time.sleep(10)
             report["main_answers"] = "choices" in payload
     return report
 
