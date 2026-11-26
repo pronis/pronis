@@ -104,7 +104,7 @@ Your own scheduled background jobs (the dream tick, mail rating, prospect jobs) 
 - **Only you**: it waits for your own requests, but a friend waits behind it as behind any request of yours.
 - **Nobody**: a job is served like any request of yours.
 
-Jobs go one at a time per model. On a model box such as the Tiiny, a job already running when a request of yours arrives is cut: the job is answered `503` with the code `owner_first` and tries again a minute later, and your request goes next. On this box's own model, a running job finishes first, so your request waits behind one job at most. Under **Nobody** a job is never cut. A job started by hand or from the cockpit is your own request and does not give way. The box that serves the model reads its own setting.
+Jobs go one at a time per model. On a model box such as the Tiiny, a job already running when a request of yours arrives is cut only while the switch "your requests stop a running background job on a model box" is on, which it is not by default: the job is answered `503` with the code `owner_first` and tries again a minute later, and your request goes next. With the switch off, and always on this box's own model, a running job finishes first, so your request waits behind one job at most. Under **Nobody** a job is never cut. A job started by hand or from the cockpit is your own request and does not give way. The box that serves the model reads its own setting.
 
 The same holds on a box of your own: it answers one request at a time, and your request to it goes before a friend's, by the same policy. A game on the laptop's graphics card does not hold back a friend using the box, since the box has its own chip.
 
