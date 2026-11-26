@@ -38,6 +38,8 @@ Status: done (hai-surface fbce61b, hai-os 2a64b67), verified.
 
 ### E. Background callers try again after a cut
 
+Status: done (hai-os 46003b9, hai-surface ba8105a; docs hai-os 8f1d7cd), verified.
+
 - Files: `background/dream_ports.py` (`ask_model`, the one call every scheduled job's completion goes through), `hai-surface/src/hai_surface/llm.py` (`complete`, when it runs inside a job), their tests.
 - A `503` answered with code `owner_first` is waited out (`Retry-After`, 60 s by default) and asked again, a few times at most; the gate holds the new try until the owner is done. Any other error is unchanged.
 - Benchmark harnesses (Harbor's agents, `cli_agent.py`) keep their own retry rules; not changed here.
