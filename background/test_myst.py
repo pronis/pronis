@@ -132,3 +132,24 @@ def test_restart_times_out_and_failure_is_reported() -> None:
 def test_only_the_restart_asks_the_owner() -> None:
     assert myst.MystRestartTool().spec.requires_confirmation is True
     assert myst.MystStatusTool().spec.requires_confirmation is False
+
+
+def test_service_status_comes_from_the_start_up_window_when_the_last_30m_has_none() -> None:
+    # Real format (myst 1.39.9): a ProviderID field sits before Type, published at start only.
+    boot = (f'DBG Published topic="Service status" event={{ID:42088dfc ProviderID:{ADDR} '
+            'Type:wireguard Status:Running}')
+
+    class Quiet(Docker):
+        def __call__(self, cmd, timeout):
+            if cmd[1] == "logs":
+                self.calls.append(cmd)
+                return _done(0, boot if "--until" in cmd else "INF all quiet")
+            return super().__call__(cmd, timeout)
+
+    docker = Quiet()
+    out = myst.MystStatusTool(run=docker).execute().content
+    assert "wireguard: Running" in out and ADDR not in out
+    (window,) = [c for c in docker.calls if "--until" in c]
+    since = window[window.index("--since") + 1]
+    assert since == "1795680000"  # 2026-11-26T08:00:00Z
+    assert int(window[window.index("--until") + 1]) - int(since) == myst.STARTUP_S

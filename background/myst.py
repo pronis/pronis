@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import time
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from openjarvis.core.registry import ToolRegistry
@@ -37,6 +38,9 @@ _ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
 _SERVICE = re.compile(r"Service status.*?Type:(\S+)\s+Status:([^\s}]+)")
 _LEVEL = re.compile(r"\b(ERR|WRN)\b")
 LOG_WINDOW = "30m"
+#: The node publishes each service's status in its first minutes, then only on a change, so a
+#: node up for an hour has none in `LOG_WINDOW`: the start-up window is read for them too.
+STARTUP_S = 300
 _AVAILABLE_TTL_S = 30.0
 _RESTART_WAIT_S = 30.0
 
@@ -83,21 +87,28 @@ def status_text(run: Run) -> str:
         f"Restart count: {info.get('RestartCount', 'unknown')}",
         f"Image: {(info.get('Config') or {}).get('Image') or 'unknown'}",
     ]
+    latest: dict[str, str] = {}
+    started = _startup_window(state.get("StartedAt") or "")
+    if started:
+        boot = run(["docker", "logs", "--since", started[0], "--until", started[1], name], 20)
+        if boot.returncode == 0:
+            for line in _clean((boot.stdout or "") + (boot.stderr or "")).splitlines():
+                if (m := _SERVICE.search(line)):
+                    latest[m.group(1)] = m.group(2)
     done = run(["docker", "logs", "--since", LOG_WINDOW, "--tail", "400", name], 20)
     if done.returncode != 0:
         lines.append(f"Log: could not be read ({_clean(done.stderr).strip()[:200] or 'docker logs failed'}).")
         return "\n".join(lines)
     # docker writes the container's stderr to ours; the node logs to both.
     log = _clean((done.stdout or "") + (done.stderr or "")).splitlines()
-    latest: dict[str, str] = {}
     for line in log:
         if (m := _SERVICE.search(line)):
             latest[m.group(1)] = m.group(2)
     if latest:
-        lines.append(f"Service status, latest per service in the last {LOG_WINDOW}:")
+        lines.append("Service status, latest per service since the node started:")
         lines += [f"  {kind}: {status}" for kind, status in sorted(latest.items())]
     else:
-        lines.append(f"Service status: no service status line in the last {LOG_WINDOW}.")
+        lines.append("Service status: no service status line since the node started.")
     errors = [x for x in log if re.search(r"\bERR\b", x)]
     warnings = [x for x in log if re.search(r"\bWRN\b", x)]
     lines.append(f"Errors (ERR) in the last {LOG_WINDOW}: {len(errors) or 'none'}")
@@ -110,6 +121,16 @@ def status_text(run: Run) -> str:
     cached = any("Found cached outbound IP" in x for x in log)
     lines.append(f"Found cached outbound IP in the log: {'yes' if cached else 'no'}")
     return "\n".join(lines)
+
+
+def _startup_window(started_at: str) -> tuple[str, str] | None:
+    """(since, until) as Unix seconds for docker logs: the node's first `STARTUP_S` seconds."""
+    try:
+        # docker writes nanoseconds, which fromisoformat refuses; seconds are enough here.
+        start = datetime.fromisoformat(started_at[:19] + "+00:00").timestamp()
+    except ValueError:
+        return None
+    return str(int(start)), str(int(start) + STARTUP_S)
 
 
 def _fail(tool_id: str, message: str) -> ToolResult:
