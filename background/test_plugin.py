@@ -1059,3 +1059,48 @@ def test_an_open_reaches_unread_mail_older_than_the_newest() -> None:
     merged = plugin._with_unread(newest, unread)
     assert [a["account"] for a in merged["accounts"]] == ["a@x", "b@x"], "places stay those of the list"
     assert [m["uid"] for m in merged["accounts"][0]["messages"]] == ["9", "8", "2"]
+
+
+# --- code: someone other than the owner ---------------------------------------
+
+
+@pytest.fixture
+def guest_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    return plugin.talk_scope
+
+
+def _asker(label: str):
+    token = plugin.talk_scope.ASKER.set(label)
+    return token
+
+
+def test_guest_asker_gets_only_ask_in_the_guest_folder(tmp_path: Path, guest_home) -> None:
+    asked: list = []
+    tool = plugin.CodeTool(run=Recorder(), ask=lambda task, cwd, *, runner: asked.append(cwd) or _step())
+    token = _asker("a friend")
+    try:
+        guest = plugin.guest_dir()
+        assert guest.is_dir() and (guest.stat().st_mode & 0o777) == 0o700
+        repo = _git_repo(tmp_path)
+        lane = tool.execute(levels=["x"], cwd=str(guest), runner="lane")
+        assert not lane.success and "only runner `ask`" in lane.content
+        # precheck is what the owner's card waits on: refused before any approval.
+        assert "must be" in tool.precheck({"levels": ["x"], "cwd": str(repo), "runner": "ask"})
+        elsewhere = tool.execute(levels=["x"], cwd=str(repo), runner="ask")
+        assert not elsewhere.success and str(guest) in elsewhere.content and asked == []
+        assert tool.precheck({"levels": ["x"], "cwd": str(guest), "runner": "ask"}) is None
+        assert tool.execute(levels=["x"], cwd=str(guest), runner="ask").success
+        assert asked == [guest]
+    finally:
+        plugin.talk_scope.ASKER.reset(token)
+
+
+def test_owner_runs_are_unchanged_by_the_guest_guard(tmp_path: Path, guest_home) -> None:
+    asked: list = []
+    tool = plugin.CodeTool(run=Recorder(), ask=lambda task, cwd, *, runner: asked.append(cwd) or _step())
+    assert plugin.talk_scope.asker() == ""
+    assert tool.execute(levels=["x"], cwd=str(tmp_path), runner="ask").success
+    assert asked == [tmp_path]
+    assert tool.precheck({"levels": ["x"], "cwd": str(tmp_path), "runner": "lane"}) is not None  # not a repo: the old refusal

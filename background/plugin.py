@@ -52,6 +52,7 @@ from typing import Any, Callable, Sequence
 from openjarvis.agents import turn_stop
 from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
+from openjarvis.security import talk_scope
 from openjarvis.security.taint import TaintLabel
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
@@ -59,6 +60,7 @@ from machine import notify
 from machine.system import docs
 
 from . import coder
+from .myst import MystRestartTool, MystStatusTool  # noqa: F401 - importing them registers `myst_status` and `myst_restart`
 from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
 
 logger = logging.getLogger(__name__)
@@ -729,6 +731,29 @@ def run_ask(task: str, cwd: Path, *, runner: Stoppable) -> coder.StepResult:
                           session_dir=SESSION_DIR, read_only=True, max_time_s=ASK_MAX_S, runner=runner)
 
 
+def guest_dir() -> Path:
+    """The only folder a run for someone other than the owner may read; holds none of his files."""
+    path = Path.home() / ".local/share/hai/claude-guest"
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return path
+
+
+def _guest_refusal(runner_key: str, cwd_arg: str) -> str | None:
+    """Why a run for someone else (`talk_scope.asker()` set) may not go as asked, else None.
+
+    Refused, never rewritten: the approval card shows the arguments the model passed, so a
+    silently swapped folder would show the owner something other than what runs.
+    """
+    if not talk_scope.asker():
+        return None
+    if runner_key != ASK:
+        return f"this request is from someone other than the owner, so only runner `{ASK}` is allowed"
+    guest = guest_dir()
+    if Path(cwd_arg).expanduser().resolve() != guest.resolve():
+        return f"this request is from someone other than the owner, so `cwd` must be {guest}"
+    return None
+
+
 def _task(levels: list[str]) -> str:
     return levels[0] if len(levels) == 1 else "Do these steps in order: " + " ".join(
         f"{i}. {level}" for i, level in enumerate(levels, 1)
@@ -838,6 +863,9 @@ class CodeTool(BaseTool):
         levels = [str(x).strip() for x in raw if str(x).strip()] if isinstance(raw, list) else []
         runner_key = str(params.get("runner") or "lane").strip()
         cwd = Path(str(params.get("cwd") or "")).expanduser()
+        guest = _guest_refusal(runner_key, str(params.get("cwd") or ""))
+        if guest:
+            return guest, levels, runner_key, cwd, []
         # The lane never asks the surface for anything, so it works with hai-surface down.
         options = self._launchers() if runner_key not in ("lane", ASK) else []
         why = None
@@ -1226,4 +1254,4 @@ def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["BluetoothTool", "CodeTool", "DocsTool", "GitSyncTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
+__all__ = ["BluetoothTool", "MystRestartTool", "MystStatusTool", "CodeTool", "DocsTool", "GitSyncTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
