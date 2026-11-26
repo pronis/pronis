@@ -8,6 +8,9 @@ The owner decided (2026-11-26): an owner request that arrives while a background
 
 ### A. hai-context: benches count as background, and the owner cuts them
 
+Status: built on branch `owner-first` (hai-context 23ae36e), verified; waits for the peer's `boxes.py` work to land before it is rebased onto main.
+
+
 - Files: `hai-context/src/hai_context/gate.py`, `hai-context/src/hai_context/boxes.py` (only the background path), `hai-context/tests/`, `hai-context/README.md` or `machine/TIINY.md` §5 where the gate is described.
 - A request authenticated as `evals` or `scheduler` is background unless it says otherwise; `x-hai-priority: background` keeps working for every other principal. The cockpit (`surface`, `cockpit`), `gateway` and `phone` stay owner.
 - `background_start` hands back a cancel event beside the release. `owner_start` (a counted owner request) sets it. The box lane races the upstream call against that event; when it fires, the upstream request is closed and the caller gets `503` with `Retry-After` and code `owner_first`, and the exchange row records it.
@@ -16,6 +19,9 @@ The owner decided (2026-11-26): an owner request that arrives while a background
 
 ### B. hai-texting: a failed `@jarvis` turn tries again
 
+Status: done (hai-texting 4df4dfe, hai-os 96d59c5), verified.
+
+
 - Files: `hai-texting/surface/hai_messages/jarvis_live.py`, its tests, `docs/jarvis-mentions.md`.
 - When `run_hit` ends with a note (failed) and the turn is not an empty answer or a refused caller, the hit is run again with `RESUME_ASK` in the same talk after 1, 5 and 15 minutes, three tries at most; the status reads `retrying` meanwhile, and only the last failure announces "Failed, see Talk". An exception out of the turn (the gateway gone) counts the same.
 - `resume()` at start-up also takes `retrying` rows.
@@ -23,9 +29,19 @@ The owner decided (2026-11-26): an owner request that arrives while a background
 
 ### C. hai-surface: a failed research run tries again
 
+Status: done (hai-surface fbce61b, hai-os 2a64b67), verified.
+
+
 - Files: `hai-surface/src/hai_surface/handlers/agents.py` (the `research.run` handler), its tests, the research page in `docs/`.
 - A run that fails because hai-context did not answer (timed out, refused, `owner_first`) is started again once, after a few minutes; a run that failed for its own reason (no sources found, a bad question) is not.
 - Done: a test for each case; the hai-surface suite passes.
+
+### E. Background callers try again after a cut
+
+- Files: `background/dream_ports.py` (`ask_model`, the one call every scheduled job's completion goes through), `hai-surface/src/hai_surface/llm.py` (`complete`, when it runs inside a job), their tests.
+- A `503` answered with code `owner_first` is waited out (`Retry-After`, 60 s by default) and asked again, a few times at most; the gate holds the new try until the owner is done. Any other error is unchanged.
+- Benchmark harnesses (Harbor's agents, `cli_agent.py`) keep their own retry rules; not changed here.
+- Done: a test where the first answer is `503 owner_first` and the second answers; a test where every try is cut, ending in the same error as before; the suites pass.
 
 ### D. Decision and docs
 
