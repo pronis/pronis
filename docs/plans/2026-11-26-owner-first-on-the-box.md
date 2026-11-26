@@ -45,6 +45,15 @@ Status: done (hai-os 46003b9, hai-surface ba8105a; docs hai-os 8f1d7cd), verifie
 - Benchmark harnesses (Harbor's agents, `cli_agent.py`) keep their own retry rules; not changed here.
 - Done: a test where the first answer is `503 owner_first` and the second answers; a test where every try is cut, ending in the same error as before; the suites pass.
 
+### F. The cut is a setting, and the box's rest holds
+
+Status: done (hai-context 593bab7, c5bae2e, 927eeaf; hai-surface fd52fdd; hai-os 6bc4f9a, c46af7b), verified by tests; the switch is live since the owner's hai-surface restart (21:17).
+
+- `sharing.json` `owner_first`, off by default on every box, on in the owner's own config; a Sharing panel switch sets it.
+- A background request still waiting for the box when the owner asks gives way before it is sent, and owes no rest (live rows 42273/42274 showed the race).
+- A box's rest end is kept in `~/.local/state/hai/box-rest.json`, so a restart right after long work does not wipe it.
+- Open, the owner's call: the rest after a cut call is still charged before the owner's request (a 26.5-min call cut at 18:24 likely held his request until 18:51).
+
 ### D. Decision and docs
 
 - `DECISIONS.md` D.166, amending D.127's "a running one is never cut".
