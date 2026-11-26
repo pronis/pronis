@@ -58,3 +58,20 @@ def test_only_finished_tasks_lose_their_images(tmp_path):
     images = ["alexgshaw/install-windows-3.11:20251031", "alexgshaw/fix-git:20251031",
               "searxng/searxng:latest"]
     assert tb.finished_images(images, tmp_path) == ["alexgshaw/install-windows-3.11:20251031"]
+
+
+def test_teardown_stops_its_own_model_before_putting_the_others_back(monkeypatch):
+    calls = []
+    monkeypatch.setattr(tb.tiiny_bench, "stop", lambda box, model: calls.append(("stop", model)) or {"status": 200})
+    monkeypatch.setattr(tb.tiiny_bench, "put_back",
+                        lambda box, found, name: calls.append(("put_back", [r["model_id"] for r in found]))
+                        or {"not_back": []})
+    found = [{"model_id": "Qwen/Qwen3-Embedding-0.6B"}, {"model_id": "hexgrad/Kokoro-82M"}]
+    assert tb.restore(object(), found) == {"stopped": 200, "not_back": []}
+    assert calls == [("stop", tb.BOX_MODEL), ("put_back", ["Qwen/Qwen3-Embedding-0.6B", "hexgrad/Kokoro-82M"])]
+
+
+def test_teardown_keeps_the_model_when_it_was_running_before(monkeypatch):
+    monkeypatch.setattr(tb.tiiny_bench, "stop", lambda box, model: (_ for _ in ()).throw(AssertionError("stopped")))
+    monkeypatch.setattr(tb.tiiny_bench, "put_back", lambda box, found, name: {"not_back": []})
+    assert tb.restore(object(), [{"model_id": tb.BOX_MODEL}]) == {"not_back": []}

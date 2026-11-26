@@ -216,14 +216,27 @@ def run(directory: Path) -> int:
         if declared:
             cb.declare("tiiny", None)
         if found is not None:
-            try:
-                status["put_back"] = tiiny_bench.put_back(handle, found, "tiiny")
-            except Exception as exc:  # noqa: BLE001 - recorded: the box state is the owner's to check
-                status["put_back"] = {"error": f"{type(exc).__name__}: {exc}"}
+            status["put_back"] = restore(handle, found)
         if status["state"] == "running":
             status["state"] = "interrupted"
         status["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
         save()
+
+
+def restore(handle, found: list[dict]) -> dict:
+    """Stop the bench's own model when it was not running before, then relaunch what was, as
+    clearance_bench does: left loaded, it competes with them (2026-11-26: two never came back)."""
+    report: dict[str, object] = {}
+    if BOX_MODEL not in {r["model_id"] for r in found}:
+        try:
+            report["stopped"] = tiiny_bench.stop(handle, BOX_MODEL).get("status")
+        except Exception as exc:  # noqa: BLE001 - put_back still runs and reports what is running
+            report["stopped"] = f"{type(exc).__name__}: {exc}"
+    try:
+        report.update(tiiny_bench.put_back(handle, found, "tiiny"))
+    except Exception as exc:  # noqa: BLE001 - recorded: the box state is the owner's to check
+        report["error"] = f"{type(exc).__name__}: {exc}"
+    return report
 
 
 def queue(at: str, until: str, smoke: int, *, now: datetime | None = None) -> dict:
