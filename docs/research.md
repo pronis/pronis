@@ -24,6 +24,8 @@ A local model that summarises the web will happily invent a source, and the more
 
 Only one run happens at a time. A second request while one is going is refused, not queued. While a run is going the orb shows the research mode, and a **Stop** button appears beside Research (and **Stop research** in the Talk panel's compose box). Either ends the run at once and writes no page. Stopping the Talk answer that asked for a run ends that run too; stopping a later answer leaves it alone. A run the avatar started writes one line in the talk that asked for it when it ends, so a failure no longer goes unnoticed once the answer is over.
 
+A run that failed because the model did not answer starts again once, three minutes later, and the line under the box says so; if that second run fails too, it ends as failed. A run that failed for its own reason, such as no sources found, or that you stopped, is not started again.
+
 ## Where a run looks
 
 A run can look in four places, one after the other:
