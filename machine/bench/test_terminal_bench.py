@@ -38,8 +38,23 @@ def test_the_agent_config_names_no_dataset(tmp_path):
     assert agent["override_timeout_sec"] == 3 * 3600
     assert agent["kwargs"]["llm_call_kwargs"]["extra_body"]["chat_template_kwargs"] == {"enable_thinking": True}
     assert agent["kwargs"]["model_info"]["max_input_tokens"] == 131072
+    # LiteLLM's 600 s default counts the box's rest before the call, so a reply the box
+    # finished was dropped and asked again (dry run 2026-11-26).
+    assert agent["kwargs"]["llm_call_kwargs"]["timeout"] == tb.CALL_TIMEOUT_S
+    assert tb.CALL_TIMEOUT_S >= 1800
 
 
 def test_task_filters_carry_the_org_harbor_matches_on():
     assert tb.filters(["fix-git", "write-compressor"]) == [
         "-i", "terminal-bench/fix-git", "-i", "terminal-bench/write-compressor"]
+
+
+def test_only_finished_tasks_lose_their_images(tmp_path):
+    """The disk filled after 53 oracle tasks (dry run 2026-11-26); a task still running keeps its image."""
+    for trial, done in (("install-windows-3-11__a1", True), ("fix-git__b2", False)):
+        (tmp_path / trial).mkdir()
+        if done:
+            (tmp_path / trial / "result.json").write_text("{}")
+    images = ["alexgshaw/install-windows-3.11:20251031", "alexgshaw/fix-git:20251031",
+              "searxng/searxng:latest"]
+    assert tb.finished_images(images, tmp_path) == ["alexgshaw/install-windows-3.11:20251031"]
