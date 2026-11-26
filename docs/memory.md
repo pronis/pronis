@@ -1,6 +1,6 @@
 # Memory
 
-HAI OS remembers things in several places, each with a different job: what happened in past conversations, pages the agents wrote for themselves, text other people wrote, and your own notes. This page says what each one holds, which of them reaches a prompt, how to look at them, and how to correct one that is wrong.
+HAI OS remembers things in several places, each with a different job: what happened in past conversations, pages the agents wrote for themselves, text other people wrote, and your own notes. This page says what each one holds, which of them reaches a prompt, how to look at them, and how to correct one that is wrong. The play button left of the Memory panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
 ## The idea in one paragraph
 

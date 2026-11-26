@@ -10,9 +10,9 @@ The Blueprint tab is for someone who wants to change HAI OS: every part of the s
 
 ## Open it
 
-The "+" button in the header, just left of the pencil that edits the layout, opens it on the Addons tab (it hides on a phone and in edit mode, where the header has no room). The "Marketplace" button on the setup card, the Jump button (⌘K, type "market") and the "add a panel" picker open it too, always on the Addons tab; the Blueprint tab is one click away inside the menu. Clicking "hai" at the top left still opens the handbook, as before. The question mark on the menu opens this page.
+The "+" in the window menu (the first button left of the face), beside the pencil that edits the layout, opens it on the Addons tab (it hides on a phone and in edit mode, where the header has no room). The "Marketplace" button on the setup card, the Jump button (⌘K, type "market") and the "add a panel" picker open it too, always on the Addons tab; the Blueprint tab is one click away inside the menu. Clicking "hai" at the top left still opens the handbook, as before. The question mark on the menu opens this page.
 
-It also opens by itself, once per box: right after the first installation has finished, and once on a box that was installed before the menu existed. The box remembers that it did, in a small file under `~/.config/hai/`, so a second browser or a restart never opens it again.
+It does not open by itself. Once per box, right after the first installation has finished (and once on a box installed before the menu existed), the first look lights the tour's gold cue around the face instead, and the welcome tour's Marketplace steps open each tab in turn ([The tour](surface.md#the-tour)). The box remembers that first look in a small file under `~/.config/hai/`, so a second browser or a restart never lights the cue again.
 
 ## What switching an addon on does
 

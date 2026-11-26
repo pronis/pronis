@@ -239,19 +239,19 @@ That question travelled from your shell to the engine, out to `hai-context` on `
 
 ## Your first five minutes in the cockpit
 
-The cockpit is a grid of panels grouped into pages such as Morning, Inbox, Coding and Research. The header holds the avatar, a line saying what is running now, the last thing the box said, and the only compose box on the page. The title's dot and the strip beside it draw only what is wrong, so a healthy header says nothing.
+The cockpit is a grid of panels grouped into pages; a fresh box has four: Home, Setup, Coding and Cockpit. The header holds the avatar, a line saying what is running now and the last thing the box said. The title's dot and the strip beside it draw only what is wrong, so a healthy header says nothing.
 
 To reach a page, press its button in the header, or open the page list with Ctrl+K. Every panel has a **?** button in its heading that opens that panel's own documentation page. Click the avatar to open the library: its How-to tab starts with this tutorial, and its Documentation tab lists one main page per subject, the box first, where a newcomer starts. The name at the top left of the header opens the introduction, what the box is and how its parts fit.
 
-The first time you open the cockpit after the install, the Marketplace opens by itself, and the setup card has a Marketplace button too.
+The first time you open the cockpit after the install, a gold ring turns around the avatar, with "New here? Take the tour" under it. Click either for a tour of about three minutes, narrated by the box and written into Talk as it goes: the four pages, the documents to read first, how to change the layout, the Marketplace, and the engine and models underneath. The × beside the chip puts it away; Ctrl+K and "tour" plays it, or a single panel's tour, any time ([The tour](../surface.md#the-tour)).
 
 To ask the model a question, use the Talk panel on the Cockpit page: type in the box that says "Message hai…" and press Enter, or press Talk and speak. Past talks are listed on the left, and the conversation on the right.
 
 ## Add more from the Marketplace
 
-A fresh install runs the core plus the addons the catalogue turns on by default: research (cited web research and vault search for the agent), desktop control and the morning brief. Everything else, such as messages, voice, events and news, money and the desktop senses, is off until you switch it on. The first time you open the cockpit after the install, the Marketplace opens by itself, and the setup card has a Marketplace button too.
+A fresh install runs the core plus the addons the catalogue turns on by default: research (cited web research and vault search for the agent), desktop control and the morning brief. Everything else, such as messages, voice, events and news, money and the desktop senses, is off until you switch it on. The welcome tour shows the Marketplace, and the setup card has a Marketplace button too.
 
-To open it later, press the + button in the cockpit header, just left of the pencil that edits the layout. It has three tabs: Addons (switch a feature on or off), Companions (programs that work with HAI OS, installed from a tick-list) and Blueprint (the one-page map of the system). Switching an addon on downloads it, links its panels, jobs and services, and opens a terminal tab that finishes the install. [The Marketplace](../marketplace.md) describes each step.
+To open it later, open the window menu (the first button left of the avatar) and press its +, beside the pencil that edits the layout. It has three tabs: Addons (switch a feature on or off), Companions (programs that work with HAI OS, installed from a tick-list) and Blueprint (the one-page map of the system). Switching an addon on downloads it, links its panels, jobs and services, and opens a terminal tab that finishes the install. [The Marketplace](../marketplace.md) describes each step.
 
 ## What you have now
 

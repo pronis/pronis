@@ -1,6 +1,6 @@
 # The terminal
 
-The terminal is the cockpit panel that runs real programs on this machine without leaving the page: a coding agent, a health check, the installer, or a command of your own. Each tab is a full interactive terminal, the same as one opened on the desktop, and it keeps running when you close the page, reload it, or restart the cockpit.
+The terminal is the cockpit panel that runs real programs on this machine without leaving the page: a coding agent, a health check, the installer, or a command of your own. Each tab is a full interactive terminal, the same as one opened on the desktop, and it keeps running when you close the page, reload it, or restart the cockpit. The play button left of the panel's **?** plays a narrated tour of it: the launchers in depth (claude, omp and omp-hai, coder and the coding lane, openjarvis), tabs and folders ([The tour](surface.md#the-tour)).
 
 ## The idea in one paragraph
 
@@ -30,7 +30,7 @@ Each of the panel's three rows (the launchers, the directories and the tabs) sta
 ### What each launcher starts
 
 - **claude** starts Claude Code as you run it everywhere else: your own install, account and settings. One addition: when it asks permission for something, the same question also appears in the cockpit's approvals, so you can answer from the orb while this tab is out of sight. When the trust dial is on Experimental, it starts without asking permission at all (see [Trust, approvals and spending](trust.md)).
-- **claude-hai** starts the same Claude Code with only this project's configuration: none of your personal settings, plugins, MCP servers or global `CLAUDE.md`. Use it to see what an agent knows from the project alone. It is the same account and costs the same as `claude`.
+- **claude-hai** starts the same Claude Code with the shared HAI OS setup instead of yours: the instructions, rules, hooks and plugins kept in `hai-memoryfield/claude`, plus this project's configuration, and none of your personal settings, MCP servers or global `CLAUDE.md`. It is the setup we advise for working on HAI OS ([Collaborating](../COLLABORATING.md)). It uses your own login and keeps its conversations with your other Claude Code sessions, so it costs the same as `claude` and its tabs resume and come back after a reboot like any other. The setup is read from the checkout each time a tab starts, so a pull that changes it reaches the next tab; if it cannot be read, the tab does not open and says why.
 - **omp** starts the omp coding agent exactly as you have it configured, with your own models and keys. Nothing it does passes through this system.
 - **omp-hai** starts omp with its model traffic routed through hai-context, so every turn is counted, redacted and logged like any other model call, and every tool call is checked against the permission gate first. It needs the engine running; if the gate cannot be reached, the tool call is blocked rather than allowed.
   - Its model is the one your inference box runs (a Tiiny), whether the box is plugged into this computer or into another of yours on the tailnet, and this computer's own model when no box runs one. The choice is made per request and remembered for 30 seconds.

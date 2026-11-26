@@ -1,6 +1,6 @@
 # Choosing the model
 
-One picker, drawn the same everywhere, and one list behind it. The cockpit has five places where the owner chooses what answers.
+One picker, drawn the same everywhere, and one list behind it. The cockpit has five places where the owner chooses what answers. The play button left of the Local model panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
 Every picker lists the tiers of `background/tiers.toml`, with the same names, in groups always shown in the same order: `local` (the model on this box), `cloud` (paid per token through OpenRouter), then `subscription` (a Claude tier, flat-rate). A tier a picker cannot run is still listed, greyed, with the reason on hover.
 

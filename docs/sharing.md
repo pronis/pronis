@@ -1,6 +1,6 @@
 # Sharing your model with friends
 
-A computer with a good graphics card can answer questions for more than one person. HAI OS lets you lend its loaded local model to friends on your Tailscale network, and lets you use the models they lend you. This page explains what a friend can and cannot do on your box, who goes first when you both want the model, and how to add someone.
+A computer with a good graphics card can answer questions for more than one person. HAI OS lets you lend its loaded local model to friends on your Tailscale network, and lets you use the models they lend you. This page explains what a friend can and cannot do on your box, who goes first when you both want the model, and how to add someone. The play button left of the Sharing panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
 ## What sharing is
 

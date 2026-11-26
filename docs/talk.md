@@ -1,6 +1,6 @@
 # Talk
 
-The Talk panel is where you write to the box and read its answers. It sits on the Cockpit page. Speaking to the orb lands in the same conversation, so the panel always shows what was said, whichever way it was said. Each finished answer also arrives as a notification beside the orb (see [Notifications](notifications.md), "Answers from the box"). An answer that lands while this panel is on screen showing its talk counts as read at once and pops up nowhere.
+The Talk panel is where you write to the box and read its answers. It sits on the Cockpit page. Speaking to the orb lands in the same conversation, so the panel always shows what was said, whichever way it was said. Each finished answer also arrives as a notification beside the orb (see [Notifications](notifications.md), "Answers from the box"). An answer that lands while this panel is on screen showing its talk counts as read at once and pops up nowhere. The play button left of the panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
 ## One conversation at a time, the others kept
 
