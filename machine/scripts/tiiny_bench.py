@@ -32,6 +32,7 @@ import tiiny_probe
 CONTEXT = os.environ.get("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
 TOKEN_FILE = Path(os.environ.get("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "evals"
 LOAD_SECONDS = 900.0
+RELAUNCH_S = 120.0  # how long a model may stay off before put_back launches it again
 PROSE = "Explain in about 300 words how TCP congestion control works."
 CODING = (
     "Write one Python file containing a function `parse_duration(text: str) -> int` that turns "
@@ -190,14 +191,20 @@ def put_back(box: tiiny_probe.Box, found: list[dict], box_name: str = "tiiny") -
     until all run, then check the main chat model answers."""
     missing = [r["model_id"] for r in found if r["model_id"] not in
                {x["model_id"] for x in running(box)}]
-    for model in missing:
-        quoted = urllib.parse.quote(model, safe="")
-        box.call("POST", f"/api/v1/models/{quoted}/launch", {"model_id": model})
-    started = time.monotonic()
+    def launch(models: list[str]) -> None:
+        for model in models:
+            quoted = urllib.parse.quote(model, safe="")
+            box.call("POST", f"/api/v1/models/{quoted}/launch", {"model_id": model})
+
+    launch(missing)
+    started = launched = time.monotonic()
     while time.monotonic() - started < LOAD_SECONDS:
         now = {x["model_id"] for x in running(box)}
         if all(r["model_id"] in now for r in found):
             break
+        if time.monotonic() - launched >= RELAUNCH_S:  # a launch sent while a big model loads is dropped
+            launch([r["model_id"] for r in found if r["model_id"] not in now])
+            launched = time.monotonic()
         time.sleep(3)
     now = {x["model_id"] for x in running(box)}
     report = {"relaunched": missing, "not_back": [r["model_id"] for r in found
