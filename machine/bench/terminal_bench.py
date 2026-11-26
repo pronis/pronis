@@ -47,7 +47,11 @@ BOX_MODEL = "Qwen/Qwen3.6-35B-A3B"
 UNIT_PREFIX = "tiiny-tb-"
 SEED = 20261126
 MIN_FREE_GB = 12.0
+TASK_IMAGES = "alexgshaw/"  # where Terminal-Bench 2.0 pulls each task's image from
 TASK_LIMIT_S = 3 * 3600  # Qwen's Terminal-Bench footnote: a 3-hour limit per task
+# One model call, counted by the client from when it is sent: the box rests as long as it last
+# worked before starting it (`rest_ratio`), then answers for up to its own 10 minutes.
+CALL_TIMEOUT_S = 3600
 # Qwen's Terminal-Bench footnote, as mirrors of the model card give it: thinking on (the model's
 # default), temperature 1.0, top_p 0.95, top_k 20, max_tokens 80K. top_k and the thinking switch
 # are not OpenAI fields, so they ride in the body as llama.cpp-style servers read them.
@@ -78,6 +82,22 @@ def filters(tasks: list[str]) -> list[str]:
     return [arg for task in tasks for arg in ("-i", f"{DATASET.partition('/')[0]}/{task}")]
 
 
+def finished_images(images: list[str], jobs: Path) -> list[str]:
+    """The task images of trials that wrote their result; a running or queued task keeps its own.
+    Image names spell the task with dots where trial names have dashes (install-windows-3.11)."""
+    done = {trial.parent.name.split("__")[0] for trial in jobs.glob("*/result.json")}
+    return [image for image in images if image.startswith(TASK_IMAGES)
+            and image[len(TASK_IMAGES):].split(":")[0].replace(".", "-") in done]
+
+
+def drop_finished_images(jobs: Path) -> None:
+    """Free the disk the next task needs; docker refuses an image a container still uses."""
+    listed = subprocess.run(["docker", "images", "--format", "{{.Repository}}:{{.Tag}}"],
+                            capture_output=True, text=True, check=False).stdout.split()
+    if images := finished_images(listed, jobs):
+        subprocess.run(["docker", "rmi", *images], capture_output=True, check=False)
+
+
 def harbor(directory: Path, name: str, args: list[str], *, deadline: float | None,
            env: dict | None = None) -> dict:
     """One Harbor job, stopped when the disk runs low or the deadline passes."""
@@ -89,6 +109,9 @@ def harbor(directory: Path, name: str, args: list[str], *, deadline: float | Non
         proc = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, env=env or os.environ.copy())
         while proc.poll() is None:
             free = shutil.disk_usage("/").free / 1e9
+            if free < MIN_FREE_GB:
+                drop_finished_images(directory / "jobs" / name)
+                free = shutil.disk_usage("/").free / 1e9
             if free < MIN_FREE_GB:
                 why = f"disk: {free:.1f} GB free"
             elif deadline is not None and time.time() > deadline:
@@ -137,7 +160,7 @@ def agent_config(directory: Path, context: int | None) -> Path:
         "override_timeout_sec": TASK_LIMIT_S,
         "kwargs": {"api_base": cb.CONTEXT + "/v1", "temperature": SETTINGS["temperature"],
                    "llm_call_kwargs": {"top_p": SETTINGS["top_p"], "max_tokens": SETTINGS["max_tokens"],
-                                       "extra_body": SETTINGS["extra_body"]},
+                                       "extra_body": SETTINGS["extra_body"], "timeout": CALL_TIMEOUT_S},
                    "model_info": {"max_input_tokens": context or 131_072,
                                   "max_output_tokens": SETTINGS["max_tokens"],
                                   "input_cost_per_token": 0, "output_cost_per_token": 0}},
