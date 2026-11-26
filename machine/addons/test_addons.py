@@ -626,6 +626,16 @@ def test_install_hooks_are_contributed_in_addon_order(world, capsys):
     assert got == [str(world.repos.resolve() / f"hai-{a}" / "hook.sh") for a in ("alpha", "zeta")]
 
 
+@pytest.mark.parametrize("kind", ["install-scripts", "sync-scripts"])
+def test_no_scripts_prints_nothing(kind, tmp_path):
+    """git_sync runs each line as a script: a blank line once ran python on the home folder every tick."""
+    cat = tmp_path / "cat.toml"
+    cat.write_text("")
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "HAI_ADDONS_CATALOGUE": str(cat), "HAI_REPOS": str(tmp_path)}
+    ran = subprocess.run([sys.executable, str(SCRIPT), kind], capture_output=True, text=True, env=env)
+    assert (ran.returncode, ran.stdout) == (0, "")
+
+
 REPO_ROOT = SCRIPT.parents[2]
 
 

@@ -870,10 +870,10 @@ def main(argv: list[str]) -> int:
             # A fresh box has nothing to adopt; without this, adopt() keeps every `adopts_all` row on it.
             _store(sorted(_told(seen_path())[0] | set(cat)), seen_path())
             print(json.dumps({"seen": sorted(cat)}))
-        elif argv == ["install-scripts"]:
-            print("\n".join(contributions(cat, root, state)["install_scripts"]))
-        elif argv == ["sync-scripts"]:
-            print("\n".join(contributions(cat, root, state)["sync_scripts"]))
+        elif argv in (["install-scripts"], ["sync-scripts"]):
+            # One path a line and none for none: a lone blank line reads as a script named "".
+            for path in contributions(cat, root, state)[argv[0].replace("-", "_")]:
+                print(path)
         elif argv == ["sync"]:
             # git_sync after each pull: a pull can change the core PYTHONPATH, a pin or the catalogue's
             # defaults, and the gateway must not restart onto an addons.env that no longer matches.
