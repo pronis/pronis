@@ -2715,3 +2715,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** Rejected: a list of callers per trigger (the owner asked for trust stated per person); a Claude tab for `@claude` (nobody watches a tab from a phone, and `ask` answers in the reply); rewriting a guest's folder after the card (the card would show a folder other than the one that runs); a cloud model for `@axela` (chat text stays on the owner's computers; only an approved `@claude` task leaves them).
 
 **Who:** the owner, 2026-11-26 ("have the trust for ppl state who they can call, have @claude which starts a claude session about that specific question, @axela which calls the heretic model, and allow my family to use @claude"), the card for a trusted `@claude`, `@axela` with his tools for him and research for the others, status/logs/restart behind a card and his family's `@jarvis` reaching it chosen from options; the mechanism by Claude.
+
+## D.166 — The owner's request cuts a running background call, and his failed requests try again
+
+**Date:** 2026-11-26 · **Files:** `hai-context/src/hai_context/gate.py`, `boxes.py`, `hai-texting/surface/hai_messages/jarvis_live.py`, `hai-surface/src/hai_surface/handlers/agents.py`, plan `docs/plans/2026-11-26-owner-first-on-the-box.md`
+
+**What.** A request authenticated as `evals` or `scheduler` counts as background on a box even without `x-hai-priority: background`. When an owner request arrives while a background call is running, hai-context closes that call and answers it `503` with `Retry-After` and code `owner_first`; the owner's request is sent next. This amends D.127's gate, where "a running one is never cut". A failed `@jarvis` turn runs again in its own talk after 1, 5 and 15 minutes before it is announced as failed, and a research run that failed because hai-context did not answer starts again once.
+
+**Why.** On 2026-11-26 an overnight Terminal-Bench run held the Tiiny until noon. Its calls carried no background header, so they reached the box as owner requests, and one call ran up to 30 minutes. The owner's `@jarvis` turns timed out on their context decision, his research run failed after 730 s with no sources, and nothing tried again. He said "the system should handle stuff failing" and chose to cut the running bench call over only queueing ahead of it.
+
+**Tradeoff.** A bench cell whose call is cut loses that call: benches run slower and noisier while the owner works, and a cut cell is read as void, not as a model result (`bench/cells.py`). Retrying a failed `@jarvis` turn costs up to three more turns on the box for a failure that was not passing. Rejected: queueing the owner ahead without cutting (he could still wait one 10 to 30 minute call); cutting only calls past a time limit (more settings for the same outcome, offered and not picked); asking each bench to send the header (every new bench would have to remember it, and the overnight one did not).
+
+**Who:** the owner, 2026-11-26 ("wdym I resend them, the system should handle stuff failing", "also handle the conflicts"); cut-and-retry picked from options; the principal rule and the retry schedule by Claude.

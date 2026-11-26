@@ -1,0 +1,33 @@
+# The owner goes first on the box, and his failed requests try again
+
+On 2026-11-26 the owner's `@jarvis` turns (11:18, 11:22) and a research run (11:20 to 11:32) failed while an overnight Terminal-Bench run held the Tiiny. Detection took one second; the time went to waiting. The bench's calls reached hai-context as ordinary owner requests (the `evals` token, no `x-hai-priority` header), so the gate's background rules (`gate.py`, `background_yield`) never applied, and one bench call can run 10 to 30 minutes. The `@jarvis` context decision timed out (ReadTimeout), research's synthesis got "context proxy did not answer: timed out", and a gateway restart at 11:40 ended the 11:22 turn as `failed`. Nothing tried again: the owner was told to resend.
+
+The owner decided (2026-11-26): an owner request that arrives while a background call is running cuts that call, and the background caller retries later. "The system should handle stuff failing": a request of his that fails for a passing reason tries again by itself.
+
+## Chunks
+
+### A. hai-context: benches count as background, and the owner cuts them
+
+- Files: `hai-context/src/hai_context/gate.py`, `hai-context/src/hai_context/boxes.py` (only the background path), `hai-context/tests/`, `hai-context/README.md` or `machine/TIINY.md` §5 where the gate is described.
+- A request authenticated as `evals` or `scheduler` is background unless it says otherwise; `x-hai-priority: background` keeps working for every other principal. The cockpit (`surface`, `cockpit`), `gateway` and `phone` stay owner.
+- `background_start` hands back a cancel event beside the release. `owner_start` (a counted owner request) sets it. The box lane races the upstream call against that event; when it fires, the upstream request is closed and the caller gets `503` with `Retry-After` and code `owner_first`, and the exchange row records it.
+- Constraints: a peer session has uncommitted work in `boxes.py` and `tests/test_box_lane.py` (streamed whole replies): work in a worktree, rebase onto their commit, never touch their hunks. A gate change restarts hai-context only after the rule in `../CLAUDE.md` (five minutes with no new `guest_usage` row).
+- Done: a test where a background call is in flight, an owner request arrives, the background caller gets 503 `owner_first` and the owner request is sent; a test that an `evals` request without the header waits behind an owner request; the suite and `./.conductor-check` pass.
+
+### B. hai-texting: a failed `@jarvis` turn tries again
+
+- Files: `hai-texting/surface/hai_messages/jarvis_live.py`, its tests, `docs/jarvis-mentions.md`.
+- When `run_hit` ends with a note (failed) and the turn is not an empty answer or a refused caller, the hit is run again with `RESUME_ASK` in the same talk after 1, 5 and 15 minutes, three tries at most; the status reads `retrying` meanwhile, and only the last failure announces "Failed, see Talk". An exception out of the turn (the gateway gone) counts the same.
+- `resume()` at start-up also takes `retrying` rows.
+- Done: a test where the first turn fails and the second answers, ending `answered` with one announcement; a test where all tries fail, ending `failed` with one announcement; the hai-texting suite passes.
+
+### C. hai-surface: a failed research run tries again
+
+- Files: `hai-surface/src/hai_surface/handlers/agents.py` (the `research.run` handler), its tests, the research page in `docs/`.
+- A run that fails because hai-context did not answer (timed out, refused, `owner_first`) is started again once, after a few minutes; a run that failed for its own reason (no sources found, a bad question) is not.
+- Done: a test for each case; the hai-surface suite passes.
+
+### D. Decision and docs
+
+- `DECISIONS.md` D.166, amending D.127's "a running one is never cut".
+- The Tiiny page (`machine/TIINY.md` §5) and `docs/jarvis-mentions.md` say what the owner now sees.
