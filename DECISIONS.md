@@ -2705,3 +2705,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** Rejected: widening D.141's `any-shared` (its bench tier exists to reach a friend's model, and an own box first would bench the wrong one); least-busy across everyone and own-box-always (owner's choice); falling back to the laptop (owner: say so, answer nothing). Cost accepted: each request lists every own and friend door once (up to `LIST_SECONDS` when one is offline), as `any-shared` already does; a turn resolved to an own box is still treated as leaving for the secret-tools rule.
 
 **Who:** the owner, 2026-11-26 ("any model under shared that would then use either a friend's or mine or another if available"), the order and the no-fallback chosen from options; the mechanism by Claude.
+
+## D.165 — Chat triggers beyond @jarvis, trust per person, Mysterium tools
+
+**Date:** 2026-11-26 · **Files:** `hai-texting/surface/hai_messages/jarvis_live.py`, `jarvis_watch.py`, `jarvis_turn.py`, `background/myst.py`, `background/plugin.py`, `EvolveJarvis/src/openjarvis/security/approval_policy.py`, `docs/jarvis-mentions.md`, `docs/talk.md`
+
+**What.** A bridged chat message may start with `@jarvis`, `@claude` or `@axela`. `jarvis.toml` gains `[people.<label>]` tables: `ids`, `can` (the words that person may use) and `tools` (at most the trusted tools plus `myst_status`/`myst_restart`). `@claude` is a turn whose only tool is `code`, told to call it once with the read-only `ask` runner; `code` is always-ask, so the owner sees the exact task on a card, and for someone else's run the plugin refuses any runner but `ask` and any folder but an empty guest folder, before the card. `@axela` is the `@jarvis` turn on the model in `[axela] model`, which must be a `box/` id. `myst_status` and `myst_restart` manage a Mysterium node in Docker; `myst_restart` is in the engine's ALWAYS_ASK.
+
+**Tradeoff.** Rejected: a list of callers per trigger (the owner asked for trust stated per person); a Claude tab for `@claude` (nobody watches a tab from a phone, and `ask` answers in the reply); rewriting a guest's folder after the card (the card would show a folder other than the one that runs); a cloud model for `@axela` (chat text stays on the owner's computers; only an approved `@claude` task leaves them).
+
+**Who:** the owner, 2026-11-26 ("have the trust for ppl state who they can call, have @claude which starts a claude session about that specific question, @axela which calls the heretic model, and allow my family to use @claude"), the card for a trusted `@claude`, `@axela` with his tools for him and research for the others, status/logs/restart behind a card and his family's `@jarvis` reaching it chosen from options; the mechanism by Claude.
