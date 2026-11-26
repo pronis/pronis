@@ -43,7 +43,13 @@ if [ "$first" = 1 ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$SOURCE" ]; then
   # tree in node_modules/.package-lock.json. The frontend's .npmrc is
   # engine-strict and asks for an npm newer than node ships
   NPM='npx -y npm@^11.19.0'
-  (cd "$ENGINE/frontend" && { [ node_modules/.package-lock.json -nt package-lock.json ] || $NPM ci --no-audit --no-fund; } && VITE_GUEST_MODE=1 $NPM run build)
+  # a good build prints its chunk-size and PWA warnings every time and they are upstream's; only a failed one is shown
+  BUILD_LOG="$(mktemp)"
+  if ! (cd "$ENGINE/frontend" && { [ node_modules/.package-lock.json -nt package-lock.json ] || $NPM ci --no-audit --no-fund; } && VITE_GUEST_MODE=1 $NPM run build) >"$BUILD_LOG" 2>&1; then
+    cat "$BUILD_LOG"; rm -f "$BUILD_LOG"; echo "web UI build failed"; exit 1
+  fi
+  rm -f "$BUILD_LOG"
+  echo "web UI built"
   printf '%s\n' "$SOURCE" > "$STAMP"
 fi
 if [ "$first" = 1 ]; then
