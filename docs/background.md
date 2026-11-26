@@ -12,9 +12,9 @@ The top line is the runner: the timer (`hai-scheduler.timer`) that passes over t
 
 ## The jobs the runner starts
 
-The first list holds the jobs the runner starts. Each row has a switch, the gates it waits for (for example `afk`: you have stepped away from the keyboard), "from" (not before this time of day) and "every" (at most once per, for example `1d`).
+The first list holds the jobs the runner starts, one row per job under a line of column names. Each row has a switch (a job switched off is greyed), a dot under each gate it may wait for, "every" (at most once per, for example `1d`), "from" (not before this time of day), its last pass and a Run now button. A filled dot means the job waits for that gate (for example `afk`: you have stepped away from the keyboard); click a dot to turn it on or off, and point at a gate's name for what it asks (`mains` is the battery gate, `login` signed-in, `budget` soft-budget). A dash under "every" or "from" means none is set; click it to type one. A job that picks a model, reads a number of messages or works on a folder shows those on a line under its row. When the panel is too narrow for the columns, the gate names, "every" and "from" move under the job's name and each says its own name.
 
-The list order is the order the runner offers jobs a turn when several are due; the arrows move a job up or down. These settings are kept per machine and are not shared between machines. How the dream jobs work is on the Dreaming page.
+The list order is the order the runner offers jobs a turn when several are due; the arrows move a job up or down. The arrows and Run now stay faint until you point at the row. These settings are kept per machine and are not shared between machines. How the dream jobs work is on the Dreaming page.
 
 ## Adding a job
 
