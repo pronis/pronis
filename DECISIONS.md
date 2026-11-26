@@ -2695,3 +2695,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Rejected.** Keeping the frames and restyling the pages' own CSS: a frame cannot follow the theme switch, and the font and context cost stays. Rendering the fragment with `innerHTML` and a sanitiser: the allow-list rebuild needs no dependency and drops anything outside the vocabulary by construction. Publishing a share link: the owner chose a file, which needs no server and leaks nothing until he sends it. The page window cannot download, so the gateway writes the file.
 
 **Who:** the owner, 2026-11-25 ("native, staged"; "standalone .html file"); the vocabulary, the share format and the rewrite by Claude.
+
+## D.164 — "Any shared" picks an own box when free, else a friend's, per request
+
+**Date:** 2026-11-26 · **Files:** `hai-context/src/hai_context/remotes.py`, `hai-context/src/hai_context/app.py`, `hai-surface/src/hai_surface/choices.py`, `docs/sharing.md`
+
+**What.** The header's **Shared** group starts with `shared/any`. hai-context resolves it on every request over the same listing the menu shows (`lent_first`): one of the owner's other boxes by its `local` while nothing waits on it and no busy-until is declared (read over all its rows, one gate per box), else a friend's model free in that sense, else an own box, else a friend's. Nothing lent is a 503; it never falls back to this laptop's card. The listing carries a `shared/any` entry naming where it would go now, so the cockpit shows it without a second copy of the order. Under the `shared/` prefix every cockpit path a shared pick takes (agent and completion modes, research, the keep-at-home rule for secret tools) carries it unchanged.
+
+**Tradeoff.** Rejected: widening D.141's `any-shared` (its bench tier exists to reach a friend's model, and an own box first would bench the wrong one); least-busy across everyone and own-box-always (owner's choice); falling back to the laptop (owner: say so, answer nothing). Cost accepted: each request lists every own and friend door once (up to `LIST_SECONDS` when one is offline), as `any-shared` already does; a turn resolved to an own box is still treated as leaving for the secret-tools rule.
+
+**Who:** the owner, 2026-11-26 ("any model under shared that would then use either a friend's or mine or another if available"), the order and the no-fallback chosen from options; the mechanism by Claude.
