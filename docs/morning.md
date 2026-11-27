@@ -69,6 +69,8 @@ When the day's note in the Daily Journal already holds a direction or a reflecti
 
 The evening before is where you set the morning's aims. When yesterday's journal says something is left to finish or meant for today ("tomorrow I should look at the ExampleOrg emails"), the direction starts with it, in your words. It then gives an overview of what the day could hold: your priorities, the tasks overdue or due today, at most three tasks from the rest of your task file, mail that needs you and work left open.
 
+On a computer with nothing to draw on yet (no journal entry from last night, no commit of yours yesterday, no `WHY.md`, no task file, no due task and no mail), the model is not asked: the direction reads "Nothing to go on yet", says what would give it something, and is not kept, so the next read once a source exists writes the real one. Desk time alone does not count, because it says nothing about what you meant to do. A small model given nothing writes an invented office day instead ("a mail from John about the budget"). Yesterday's work counts only commits made under this computer's own git email (or `HAI_GIT_AUTHORS`); a computer with no git email set counts none.
+
 - It ranks them by your `WHY.md`, your own statement of what your work is for and in what order (`~/.claude/WHY.md`, the file the batman plugin reads, or the file named by `HAI_BRIEF_WHY` in `~/.config/hai/surface.env`; without one, by your task file's priority section).
 - It says each task as a plain sentence in its own words, because a task list is shorthand that reads as nonsense copied into a sentence.
 - It never calls one thing the most important or tells you where to start.
