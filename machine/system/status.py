@@ -42,6 +42,7 @@ import observe  # noqa: E402
 import setup_state  # noqa: E402
 from hai_senses import context_files  # noqa: E402
 from machine import notify  # noqa: E402
+from machine.name import NAME  # noqa: E402
 
 #: What the small model can take in one tool answer.
 LIMIT = 1500
@@ -420,7 +421,7 @@ def part_detail(name: str) -> str:
     if not hits:
         names = ", ".join(str(r.get("name")) for r in rows)
         return (f"{summary()}\nThe doctor has no part named '{name}'; that does not mean it is missing from "
-                f"Pronis, so look it up with `docs`. The parts are: {names}.")[:LIMIT]
+                f"{NAME}, so look it up with `docs`. The parts are: {names}.")[:LIMIT]
     text = "\n".join(f"{r.get('name')}: {r.get('status')}. {r.get('output', '')}"
                      + (f" Note: {r['note']}" if r.get("note") else "") for r in hits[:MAX_ITEMS])
     return text[:LIMIT]

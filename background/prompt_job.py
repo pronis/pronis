@@ -21,8 +21,10 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import coder  # noqa: E402
+from machine.name import NAME  # noqa: E402
 
 ANSWERS = Path.home() / ".local" / "state" / "hai" / "jobs" / "answers"
 SESSIONS = Path.home() / ".local" / "state" / "hai" / "jobs" / "sessions"
@@ -31,7 +33,7 @@ NOTICE_CHARS = 400
 
 #: Said ahead of the owner's prompt, so the model knows where it runs and what it can do.
 FRAME = (
-    "You are running unattended as a scheduled Pronis background job named {job!r}, "
+    "You are running unattended as a scheduled {name} background job named {job!r}, "
     "in the folder {workdir}. Nobody is watching: do not ask questions, do the task and "
     "answer with what you found or did. {access} Your answer is shown to the owner as a "
     "notice and kept in {answer}.\n\nThe task:\n\n"
@@ -53,7 +55,7 @@ def main() -> int:
     answer_path = ANSWERS / f"{job}.md"
     access = ("You may read and change files in that folder." if edits
               else "You may read files in that folder but not change them.")
-    framed = FRAME.format(job=job, workdir=workdir, access=access, answer=answer_path) + prompt
+    framed = FRAME.format(name=NAME, job=job, workdir=workdir, access=access, answer=answer_path) + prompt
     try:
         catalogue = coder.load_catalogue()
         tier = catalogue.tier(tier_name)

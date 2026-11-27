@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 import git_sync
+from machine.name import NAME
 
 
 def run(cwd: Path, *args: str) -> str:
@@ -1572,7 +1573,7 @@ def test_addon_news_is_one_notice_each_and_never_a_condition(composition, no_rea
     monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **k: None)
     monkeypatch.setattr(git_sync, "repos", lambda root: [])
     git_sync.main(["--root", str(composition), "--restart-only"])
-    assert sent == [("Pronis addons", "Gone is now an addon.")] and notices == []
+    assert sent == [(f"{NAME} addons", "Gone is now an addon.")] and notices == []
 
 
 # ---- addons' own sync scripts: git_sync only runs what `addons.py sync-scripts` names ----
@@ -1619,7 +1620,7 @@ def test_restart_stale_runs_the_addon_sync_scripts(sync_scripts):
 
 def test_a_pull_that_changes_the_constitution_recomposes_the_personas(tmp_path, monkeypatch):
     """Only install.sh and a cockpit save ran compose.py, so another box kept its old
-    constitution after a pull changed SOUL.shared.md (the Pronis rename, 2026-11-27)."""
+    constitution after a pull changed SOUL.shared.md (the product rename, 2026-11-27)."""
     home, root = tmp_path / "home", tmp_path / "root"
     monkeypatch.setenv("HOME", str(home))
     proposals = root / "machine/alignment/proposals"
@@ -1629,7 +1630,7 @@ def test_a_pull_that_changes_the_constitution_recomposes_the_personas(tmp_path, 
         "import pathlib\n"
         f"pathlib.Path({str(target)!r}).write_text(pathlib.Path({str(proposals / 'SOUL.shared.md')!r}).read_text())\n")
     shared = proposals / "SOUL.shared.md"
-    shared.write_text("Pronis\n")
+    shared.write_text(f"{NAME}\n")
 
     assert git_sync.personas_stale(root) == [], "a box install.sh never composed on is left alone"
     target.parent.mkdir(parents=True)
@@ -1639,5 +1640,5 @@ def test_a_pull_that_changes_the_constitution_recomposes_the_personas(tmp_path, 
 
     assert git_sync.personas_stale(root, dry_run=True) == []
     assert git_sync.personas_stale(root) == ["personas: recomposed from machine/alignment"]
-    assert target.read_text() == "Pronis\n"
+    assert target.read_text() == f"{NAME}\n"
     assert git_sync.personas_stale(root) == [], "nothing changed since: no second compose"

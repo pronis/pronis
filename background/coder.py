@@ -571,8 +571,8 @@ def sandbox_argv(
         cwd,
         env=passed,
         # The hook imports `pane_state.js` from beside it, so the directory is
-        # the unit that gets mounted, not the one file.
-        ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY), (RUN_TESTS, SANDBOX_TESTS),
+        # the unit that gets mounted, not the one file; it reads `NAME` from one level above.
+        ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY), (HOOK.parents[2] / "NAME", "/opt/NAME"), (RUN_TESTS, SANDBOX_TESTS),
                   *((base, base) for base in [_venv_base(cwd)] if base), *mounts),
         rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
         repo_read_only=read_only,

@@ -42,8 +42,9 @@ import httpx
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path[:0] = [str(HERE), str(ROOT / "machine" / "install"), str(ROOT / "hai-context" / "src")]
+sys.path[:0] = [str(ROOT), str(HERE), str(ROOT / "machine" / "install"), str(ROOT / "hai-context" / "src")]
 
+from machine.name import NAME  # noqa: E402
 import capabilities  # noqa: E402
 import clearance  # noqa: E402
 import clearance_bench  # noqa: E402
@@ -406,7 +407,7 @@ def verdict_messages(ids: list[str], facts: dict, research: dict) -> list[dict]:
     digests = "\n\n".join(
         f"{i}:\n<<<\n{r.get('digest') or r.get('error', '')}\n>>>" for i, r in research.items())
     system = (
-        "You run inside Pronis on the owner's laptop and advise which language models of the owner's fleet should "
+        f"You run inside {NAME} on the owner's laptop and advise which language models of the owner's fleet should "
         "take which kinds of work. You cannot browse or run tools: you have only the facts below.\n"
         f"The kinds of work:\n{kinds}\n"
         "A small model that takes work a bigger model in the same fleet does better is a fallback at best, and "

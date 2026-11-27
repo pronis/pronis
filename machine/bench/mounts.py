@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import io
 import shutil
+import sys
 import subprocess
 import tarfile
 import tempfile
@@ -28,6 +29,10 @@ from pathlib import Path
 
 #: The composition root these pages are read from: this file is `<root>/machine/bench/mounts.py`.
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from machine.name import NAME  # noqa: E402
 MEMORYFIELD = "hai-memoryfield"
 HUB_FILES = ("docs", "WHERE.md", "SYSTEM.md", "RULES.md", "CLAUDE.md", "README.md")
 SIDECAR_FILES = ("CLAUDE.md", "README.md")
@@ -36,7 +41,7 @@ SIDECAR_FILES = ("CLAUDE.md", "README.md")
 ANSWER_KEY = Path("docs/research/data")
 #: Each kind: where it appears inside the sandbox, and what the agent is told it holds.
 KINDS = {
-    "docs": ("/docs", ("Pronis's help pages, one folder per repo: `hai-os/` holds `docs/` (a page per"
+    "docs": ("/docs", (f"{NAME}'s help pages, one folder per repo: `hai-os/` holds `docs/` (a page per"
                        " system), `WHERE.md` (what each directory owns), `SYSTEM.md` (processes, ports,"
                        " contracts) and `RULES.md` (fixed values); every `hai-*/` folder holds that repo's"
                        " `CLAUDE.md` and `README.md`")),

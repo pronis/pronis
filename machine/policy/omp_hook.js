@@ -49,7 +49,22 @@
  */
 
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { markPane, paneName } from "./pane_state.js";
+
+/** The system's display name, from the `NAME` file: two levels up in the repo,
+ *  one level up where the coder lane mounts this directory (`/opt/policy`) and
+ *  the file beside it. Unreadable, the gate still speaks, just unnamed. */
+const NAME = (() => {
+  for (const rel of ["../../NAME", "../NAME"]) {
+    try {
+      return readFileSync(new URL(rel, import.meta.url), "utf8").trim();
+    } catch {
+      /* try the next place */
+    }
+  }
+  return "the system";
+})();
 
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
 const agentName = (env) => env.HAI_POLICY_AGENT || "omp-hai";
@@ -112,7 +127,7 @@ const APPROVED = new Set(["approved", "approve", "allow", "allowed"]);
 const DENIED = new Set(["denied", "deny", "rejected", "blocked"]);
 const PENDING = new Set(["pending", "parked", "waiting", "open"]);
 
-const block = (reason) => ({ block: true, reason: `Pronis gate: ${reason}` });
+const block = (reason) => ({ block: true, reason: `${NAME} gate: ${reason}` });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -353,7 +368,7 @@ async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, 
   const fromTerminal = ui
     ? (async () => {
         const ok = await ui.confirm(
-          `Pronis gate — ${event.toolName}`,
+          `${NAME} gate — ${event.toolName}`,
           `${reason}\n\n${summarise(event.input)}\n\nAllow this call?`,
         );
         if (settled) return null;

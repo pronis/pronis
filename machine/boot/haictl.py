@@ -37,6 +37,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from machine.name import NAME  # noqa: E402
+
 DEFAULT_RUN: Callable = subprocess.run
 DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 DEFAULT_SLEEP: Callable = time.sleep
@@ -412,7 +415,7 @@ ALIASES: dict[str, str] = {"up": "start", "down": "stop"}
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="haictl — Pronis composition control")
+    parser = argparse.ArgumentParser(description=f"haictl — {NAME} composition control")
     parser.add_argument(
         "command",
         choices=["status", "start", "stop", "restart", "up", "down"],

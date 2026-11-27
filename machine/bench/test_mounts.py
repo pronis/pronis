@@ -15,6 +15,7 @@ import mounts
 import pytest
 import sandbox
 from candidate import AgentCandidate
+from machine.name import NAME
 from plan import PlanError, harness_candidate, load_plan
 from test_sandbox_escape import _skip_if_bwrap_unusable
 
@@ -125,7 +126,7 @@ def test_a_mounted_agent_is_told_each_mount_and_its_sandbox_gets_the_cut_folders
     monkeypatch.setattr(coder, "prepare_repo", lambda cwd, **k: "")
     monkeypatch.setattr(coder, "run_tier", run_tier)
     made.run(task, "the goal")
-    assert "Mounted read-only at `/docs`: Pronis's help pages" in seen["prompt"]
+    assert f"Mounted read-only at `/docs`: {NAME}'s help pages" in seen["prompt"]
     assert "Mounted read-only at `/memory`: the project's memoryfield" in seen["prompt"]
     assert seen["mounts"][1] == ("/memory", {"old.md": "a fact\n"})
 

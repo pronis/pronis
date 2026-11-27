@@ -57,6 +57,7 @@ from openjarvis.security.taint import TaintLabel
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from machine import notify
+from machine.name import NAME
 from machine.system import docs
 
 from . import coder
@@ -446,7 +447,7 @@ class RecentCommitsTool(BaseTool):
         return ToolSpec(
             name="recent_commits",
             description=(
-                "The latest commits in Pronis's repositories (hai-os, each hai-* part,"
+                f"The latest commits in {NAME}'s repositories (hai-os, each hai-* part,"
                 " EvolveJarvis), newest first: date, repo, commit id, files changed, subject."
                 " Read only. Use it when something broke, to find the change that may have"
                 " caused it: list first, then ask for one `commit` (with its `repo`) to read"
@@ -502,11 +503,11 @@ class GitSyncTool(BaseTool):
         return ToolSpec(
             name="git_sync",
             description=(
-                "Sync Pronis's repositories (hai-os, each hai-* part, EvolveJarvis) with the"
+                f"Sync {NAME}'s repositories (hai-os, each hai-* part, EvolveJarvis) with the"
                 " owner's git server now: fetch, fast-forward, merge only when it applies cleanly,"
                 " push local commits. The same pass that runs by itself every 15 minutes: it never"
                 " resolves a conflict, resets or forces anything. Use it when the owner asks to"
-                " sync, pull or push Pronis; to ask whether changes have arrived or what is waiting,"
+                f" sync, pull or push {NAME}; to ask whether changes have arrived or what is waiting,"
                 " call `system_status`, which answers without changing anything. Takes no"
                 " arguments; it can take a minute. Its answer"
                 " is one line per repository and per restarted part; `level at` means nothing to"
@@ -556,7 +557,7 @@ class DocsTool(BaseTool):
         return ToolSpec(
             name="docs",
             description=(
-                "Search this system's own documentation (Pronis, built on OpenJarvis): the"
+                f"Search this system's own documentation ({NAME}, built on OpenJarvis): the"
                 " `?` page of every cockpit panel, the guides and the handbook. Use it for how"
                 " anything here works (Talk, terminals, Claude Code, omp, models, memory,"
                 " research, sharing, setup). Give `query`; to read one page whole, give"

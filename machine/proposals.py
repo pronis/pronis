@@ -54,13 +54,17 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from machine.name import NAME  # noqa: E402
 APPLIED, PENDING = "applied", "pending"
 APPROVED, REJECTED, CANCELLED, KEPT = "approved", "rejected", "cancelled", "kept"
 OPEN = (APPLIED, PENDING)
 KINDS = ("skill", "page", "repo", "code")
 #: The marketplace package a shared skill goes into, and how hai-kit describes it.
 SHARED_PACKAGE = "hai-learned"
-SHARED_DESCRIPTION = "Skills the Pronis learning chain drafted and an owner reviewed and chose to share."
+SHARED_DESCRIPTION = f"Skills the {NAME} learning chain drafted and an owner reviewed and chose to share."
 #: A diff past this is cut, with a line saying so: the review shows it, nobody reads more.
 MAX_DIFF = 200_000
 

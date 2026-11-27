@@ -30,11 +30,15 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-import companions
-import engine_config
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import companions  # noqa: E402
+import engine_config  # noqa: E402
+from machine.name import NAME  # noqa: E402
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
 
@@ -226,7 +230,7 @@ def _companions(root: Path) -> dict:
     apps = companions.read()
     missing = [a["label"] for a in apps if a["chosen"] and not a["installed"]]
     if not companions.path().exists() and not all(a["installed"] for a in apps):
-        missing, detail = ["a choice"], "optional apps that work with Pronis — tick any to install"
+        missing, detail = ["a choice"], f"optional apps that work with {NAME} — tick any to install"
     else:
         detail = ("ticked and not installed yet" if missing
                   else ", ".join(a["label"] for a in apps if a["chosen"]) or "none ticked")

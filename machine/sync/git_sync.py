@@ -68,6 +68,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 sys.path.insert(0, str(ROOT))
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
+from machine.name import NAME  # noqa: E402
 
 #: The remote every checkout is expected to share. A repository without it is
 #: skipped rather than guessed at — a checkout with only a GitHub `origin` is
@@ -981,7 +982,7 @@ def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """Recompose the engine's personas when a pull changed what they are made from; one line.
 
     Only install.sh and a cockpit SOUL save ran compose.py, so another box kept
-    the previous constitution after a pull changed SOUL.shared.md (the Pronis
+    the previous constitution after a pull changed SOUL.shared.md (the product
     rename, 2026-11-27). The engine reads the files on each turn: no restart.
     """
     alignment = root / "machine/alignment"
@@ -1399,7 +1400,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{name}: merge notice not sent ({exc})", flush=True)
         if report.startswith("addon news: "):
             try:
-                notify.send("Pronis addons", report.removeprefix("addon news: "))
+                notify.send(f"{NAME} addons", report.removeprefix("addon news: "))
             except Exception as exc:  # noqa: BLE001 - a lost notice must not stop the sync
                 print(f"addon news not sent ({exc})", flush=True)
             continue

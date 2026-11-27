@@ -18,6 +18,7 @@ import functools
 import hmac
 import importlib.util
 import io
+import json
 import posixpath
 import re
 import sys
@@ -26,6 +27,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"  # a plain script: machine.name is not importable here
 QUERY = re.compile(r"\?\S*")
 
 
@@ -55,6 +57,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN)
             return None
         path = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(self.path).path))
+        if path == "/name.js":
+            return self.name_answer()
         if path.startswith("/addons/"):
             return self.addon_answer()
         for prefix, folder in self.PICTURES.items():
@@ -64,6 +68,16 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.UNAUTHORIZED)
             return None
         return super().send_head()
+
+    def name_answer(self):
+        """The system's display name as a module, so cockpit scripts import it (`NAME` file at the repo root)."""
+        body = f"export const NAME = {json.dumps(NAME_FILE.read_text(encoding='utf-8').strip())};\n".encode()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/javascript")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")  # a rename shows on the next load
+        self.end_headers()
+        return io.BytesIO(body)
 
     def addon_answer(self):
         """An enabled addon's panel file or the panel list, decided by hai-surface's `addon_routes.py`.

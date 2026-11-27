@@ -42,6 +42,7 @@ DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
 # ~/Documents/GitHub here would make step 3 `uv sync` the pre-relocation copies
 # still on disk as a rollback (DECISIONS.md B.15).
 REPOS="${HAI_REPOS:-$ROOT}"
+NAME="$(head -n 1 "$ROOT/NAME")"  # the system's display name, one file for every rename
 GIT_BASE="${HAI_GIT_BASE:-https://github.com/Hurleveur}"
 PYTHON_PIN="${HAI_PYTHON:-3.12}"
 
@@ -1007,6 +1008,6 @@ if [ -n "${SSH_CONNECTION:-}" ]; then
   echo "  cockpit from the machine you are sitting at (this shell came in over SSH): run there"
   echo "    ssh -N -L 18704:127.0.0.1:18704 -L 18700:127.0.0.1:18700 $USER@<this box>"
   echo "    xdg-open \"http://127.0.0.1:18704/?token=\$(ssh $USER@<this box> cat .config/hai/tokens/cockpit)\""
-  echo "  <this box> is the address you ssh to; a machine running Pronis itself uses other local"
+  echo "  <this box> is the address you ssh to; a machine running $NAME itself uses other local"
   echo "  ports: docs/how-to/run-hai-os-in-a-vm.md, \"Reach the cockpit from the host\""
 fi

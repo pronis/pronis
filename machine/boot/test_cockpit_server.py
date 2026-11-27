@@ -1,4 +1,5 @@
 import io
+import json
 import threading
 import urllib.error
 import urllib.request
@@ -7,6 +8,7 @@ from contextlib import redirect_stderr
 import pytest
 
 from machine.boot.cockpit_server import make_server
+from machine.name import NAME
 
 SECRET = "t0ken-for-the-test"
 
@@ -145,3 +147,10 @@ def test_card_pictures_serve_only_their_flat_picture_folder(tmp_path, prefix, wh
         assert get(port, prefix + "app.png", host="evil.example:1")[0] == 403
     finally:
         server.shutdown()
+
+
+def test_name_js_serves_the_display_name_without_a_token(served):
+    status, body = get(served, "/name.js")
+    assert status == 200
+    assert body == f"export const NAME = {json.dumps(NAME)};\n".encode()
+    assert get(served, "/name.js", host="evil.example:1")[0] == 403

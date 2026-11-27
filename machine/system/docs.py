@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from machine.name import NAME  # noqa: E402
 from machine.system.system_map import doc_text
 
 DOCS = ROOT / "docs"
@@ -229,7 +230,7 @@ def build_tier_class() -> type:
             text = "\n\n".join(f"[{h['page']}, {h['heading']}]\n"
                                  + excerpt(h["text"], terms, TIER_PASSAGE_CHARS) for h in hits)
             return [RetrievalResult(content=text, score=hits[0]["score"],
-                                    source="Pronis documentation; read a page whole with the docs tool")]
+                                    source=f"{NAME} documentation; read a page whole with the docs tool")]
 
         def store(self, content: str, *, source: str = "", metadata: dict | None = None) -> str:
             raise NotImplementedError("the docs tier is the pages on disk; edit the page")

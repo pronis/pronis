@@ -44,6 +44,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from machine.name import NAME  # noqa: E402
+
 GITHUB = "https://github.com"
 
 # Asset fields: arch (optional: the `uname -m` it was built for; `plan` skips it on any other),
@@ -205,7 +208,7 @@ TABLE: list[dict] = [
         "label": "OpenJarvis desktop",
         "docs": "https://open-jarvis.github.io/OpenJarvis/",
         "image": "openjarvis.png",
-        "why": "The chat app for this box's engine, with Pronis's additions; it attaches to the gateway already serving on this box.",
+        "why": f"The chat app for this box's engine, with {NAME}'s additions; it attaches to the gateway already serving on this box.",
         "version": "1.0.5-hai.1",
         "group": "openjarvis",
         "detect": [".local/bin/OpenJarvis.AppImage"],
@@ -226,7 +229,7 @@ TABLE: list[dict] = [
         "label": "OpenJarvis desktop (upstream)",
         "docs": "https://open-jarvis.github.io/OpenJarvis/",
         "image": "openjarvis.png",
-        "why": "The upstream OpenJarvis release instead of the Pronis build; ticking it unticks that one.",
+        "why": f"The upstream OpenJarvis release instead of the {NAME} build; ticking it unticks that one.",
         "version": "1.0.5",
         "offer": False,
         "group": "openjarvis",

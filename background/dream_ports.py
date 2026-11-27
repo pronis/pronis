@@ -39,6 +39,7 @@ from runner import (
     read_tokens,
     token_for,
 )
+from machine.name import NAME  # runner has put the repo root on sys.path
 
 #: hai-context's base URL, from the one knob `runner.py` already reads for its meter.
 CONTEXT = TOKEN_METER_URL.removesuffix("/v1/tokens/spent")
@@ -255,7 +256,7 @@ class VaultNotes:
         self,
         root: Path = VAULT,
         *,
-        folder_description: str = "Notes Pronis's dream tick writes while the owner is away.",
+        folder_description: str = f"Notes {NAME}'s dream tick writes while the owner is away.",
         confidence: int = 60,
         today: Callable[[], str] = lambda: datetime.now(UTC).date().isoformat(),
     ) -> None:

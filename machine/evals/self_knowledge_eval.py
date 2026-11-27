@@ -43,6 +43,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from machine.name import NAME  # noqa: E402
 
 from tool_choice_eval import (  # noqa: E402
     EVALS_TOKEN,
@@ -89,7 +92,7 @@ CASES = (
     ),
     Case(
         "overnight",
-        "Where in the cockpit can I see what Pronis did while I was away?",
+        f"Where in the cockpit can I see what {NAME} did while I was away?",
         "interface",
         DOCS,
         ("dream",),
@@ -117,14 +120,14 @@ CASES = (
     ),
     Case(
         "coding-lane",
-        "What does the coding lane do in Pronis?",
+        f"What does the coding lane do in {NAME}?",
         "interface",
         DOCS,
         ("plan", "task"),
     ),
     Case(
         "broken-guide",
-        "Something in Pronis seems broken. How do I find out what?",
+        f"Something in {NAME} seems broken. How do I find out what?",
         "interface",
         DOCS + STATUS,
         ("doctor", "haictl", "system"),
@@ -144,7 +147,7 @@ CASES = (
         ("picker", "sélecteur", "tier", "menu"),
     ),
     # The state of this box: only system_status knows.
-    Case("uptodate", "Is my Pronis up to date?", "status", STATUS),
+    Case("uptodate", f"Is my {NAME} up to date?", "status", STATUS),
     Case("updates", "Are there any updates waiting?", "status", STATUS),
     Case(
         "other-box",

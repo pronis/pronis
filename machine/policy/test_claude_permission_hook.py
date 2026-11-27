@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from machine.name import NAME
+
 HOOK = Path(__file__).resolve().parent / "claude_permission_hook.py"
 TOKEN = "claude-code-secret"
 PROMPT = {
@@ -190,7 +192,7 @@ def test_a_denial_tells_claude_the_owners_message(token_file: Path) -> None:
 
 def test_a_denial_without_a_message_still_says_who_denied(token_file: Path) -> None:
     output, _ = run([{"status": "denied", "payload": {}}], token_file)
-    assert "Pronis" in behaviour(output)["message"]
+    assert NAME in behaviour(output)["message"]
 
 
 def test_an_expired_row_leaves_the_dialog_to_decide(token_file: Path) -> None:
