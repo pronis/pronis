@@ -307,7 +307,7 @@ TABLE: list[dict] = [
         "addon": "voice",
         "label": "Voice",
         "docs": "https://huggingface.co/hexgrad/Kokoro-82M",
-        "why": "Speech in and out: the \"hey pronis\" wake word, Talk's microphone and its spoken replies. hai-voice's engines (Kokoro, Whisper, Silero), CPU builds.",
+        "why": "Speech in and out: the \"hey jarvis\" wake word, Talk's microphone and its spoken replies. hai-voice's engines (Kokoro, Whisper, Silero), CPU builds.",
         # The size, not a release: the pins are hai-voice's uv.lock (live + stt groups), measured 2026-11-20.
         "version": "1.7 GB",
         # The interpreter hai-wake.service's condition and hai-surface's voice commands run.

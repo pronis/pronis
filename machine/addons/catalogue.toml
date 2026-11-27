@@ -85,7 +85,7 @@ adopts  = ["prospect-event", "prospect-news"]
 
 [addons.voice]
 name    = "Voice"
-description = "Talk to the box by voice without opening a page: say \"hey pronis\" and ask, and the answer is read aloud."
+description = "Talk to the box by voice without opening a page: say \"hey jarvis\" and ask, and the answer is read aloud."
 from_core = true
 repo    = "hai-voice"
 commit  = "6f384bae3d01fb92af9734d3b2e774915ada9434"

@@ -156,7 +156,7 @@ machine/install/model-backend.sh
 
 If you skip this step, everything still comes up with nothing behind the proxy. `hai-llama-server.service` has a `ConditionPathExists` on that binary, so with no model it is _skipped_, silently and successfully. The gateway starts without a model and reaches one when a chat is sent.
 
-Voice is optional too, and this page does not install it. Voice means Talk's microphone and spoken replies, and the "hey pronis" wake word, which is the Voice addon you switch on in the Marketplace once the app is installed. Tick **Voice** on the cockpit's setup card the first time you open the cockpit, or run `machine/install/companions.py add voice && machine/install/companions.sh` (about 1.7 GB).
+Voice is optional too, and this page does not install it. Voice means Talk's microphone and spoken replies, and the "hey jarvis" wake word, which is the Voice addon you switch on in the Marketplace once the app is installed. Tick **Voice** on the cockpit's setup card the first time you open the cockpit, or run `machine/install/companions.py add voice && machine/install/companions.sh` (about 1.7 GB).
 
 ## 5. Start it
 
