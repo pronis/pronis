@@ -10,7 +10,7 @@ The Blueprint tab is for someone who wants to change Pronis: every part of the s
 
 ## Open it
 
-The "+" in the window menu (the first button left of the face), beside the pencil that edits the layout, opens it on the Addons tab (it hides on a phone and in edit mode, where the header has no room). The "Marketplace" button on the setup card, the Jump button (⌘K, type "market") and the "add a panel" picker open it too, always on the Addons tab; the Blueprint tab is one click away inside the menu. Clicking "hai" at the top left still opens the handbook, as before. The question mark on the menu opens this page.
+The "+" in the window menu (the first button left of the face), beside the pencil that edits the layout, opens it on the Addons tab (it hides on a phone and in edit mode, where the header has no room). The "Marketplace" button on the setup card, the Jump button (⌘K, type "market") and the "add a panel" picker open it too, always on the Addons tab; the Blueprint tab is one click away inside the menu. Clicking "Pronis" at the top left still opens the handbook, as before. The question mark on the menu opens this page.
 
 It does not open by itself. Until the welcome tour has been taken or dismissed on the box, the tour's gold cue turns around the face, and the tour's Marketplace steps show the + in the window menu, then open each tab in turn ([The tour](surface.md#the-tour)).
 
