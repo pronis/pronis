@@ -25,6 +25,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from candidate import TEST_FIRST_PROMPT
 from reconstruct import is_golden_test
 
 DB = Path.home() / ".local/share/hai/context/transcripts.sqlite3"
@@ -36,6 +37,8 @@ TEST_RE = re.compile(r"pytest|run_tests|unittest|conductor-check|cargo test|npm 
 LINT_RE = re.compile(r"\bruff\b|flake8|pylint|mypy|conductor-check")
 OUTCOME_RE = re.compile(r"(\d+ failed(?:, \d+ passed)?|\d+ passed(?:, \d+ failed)?|\d+ errors?)(?= in |\b)")
 PATH_KEYS = ("path", "file_path", "filePath", "absolute_path")
+#: What only a `test_by` writer's prompt says: on a local tier its session shares the goal and the box.
+WRITER_MARKER = TEST_FIRST_PROMPT.split("\n\n")[1].splitlines()[0]
 
 
 def _text(content) -> str:
@@ -120,7 +123,7 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
             guests = []
     finally:
         con.close()
-    calls, cloud, seconds, prefill, generate, max_prompt, lengths = [], 0, 0.0, 0.0, 0.0, 0, 0
+    calls, writer, cloud, seconds, prefill, generate, max_prompt, lengths = [], [], 0, 0.0, 0.0, 0.0, 0, 0
     # Another request on the model box between the cell's calls: with one KV slot it evicts the
     # agent's cache, and every later call prefills its whole conversation again.
     mine, others, cache_hits = [], list(guests), 0
@@ -155,6 +158,9 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
                 held += hold(started, finished)
             continue
         mine.append(started)
+        if any(WRITER_MARKER in _text(m.get("content")) for m in messages if m.get("role") == "user"):
+            writer.append((messages, response))
+            continue
         _, _, usage, timings = _reply(response)
         cache_hits += int(timings.get("cache_n") or 0) > 0
         calls.append((messages, response))
@@ -173,11 +179,18 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
                  length_stops=lengths, cache_hit_calls=cache_hits,
                  other_calls=sum(1 for s in others if mine and min(mine) < s < max(mine)),
                  other_held_s=round(held, 1),
-                 tools=[], files_edited=[], test_files_edited=[], tool_errors=0,
-                 test_runs=0, lint_runs=0, last_test=None, final_text=None)
+                 writer={"calls": len(writer), **_read(writer)} if writer else None)
+    trace.update(_read(calls))
+    return trace
+
+
+def _read(calls: list) -> dict[str, Any]:
+    """What one session did, read from its longest conversation (omp also sends side calls, such as a
+    title, carrying the prompt): its tools, edits, test and lint runs, last test result and final text."""
+    out: dict[str, Any] = {"tools": [], "files_edited": [], "test_files_edited": [], "tool_errors": 0,
+                           "test_runs": 0, "lint_runs": 0, "last_test": None, "final_text": None}
     if not calls:
-        return trace
-    # The main conversation is the longest one: omp also sends side calls (a title) carrying the prompt.
+        return out
     messages, response = max(calls, key=lambda call: len(call[0]))
     final_text, final_calls, _, _ = _reply(response)
     results = {m.get("tool_call_id"): _text(m.get("content")) for m in messages if m.get("role") == "tool"}
@@ -191,21 +204,21 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
         args = args if isinstance(args, dict) else {}  # a model's arguments can be any JSON value
         kind = _kind(name, args)
         result = results.get(call.get("id"), "")
-        trace["tools"].append({"kind": kind, "name": name,
-                               "what": str(args.get("command") or next(iter(_edited(args)), "") or "")[:160]})
+        out["tools"].append({"kind": kind, "name": name,
+                             "what": str(args.get("command") or next(iter(_edited(args)), "") or "")[:160]})
         if kind == "edit":
             for path in _edited(args):
-                if path not in trace["files_edited"]:
-                    trace["files_edited"].append(path)
+                if path not in out["files_edited"]:
+                    out["files_edited"].append(path)
         if re.search(r"^\s*error\b|\berror:", result[:300], re.IGNORECASE):
-            trace["tool_errors"] += 1
+            out["tool_errors"] += 1
         if kind in ("test", "lint"):
-            trace[f"{kind}_runs"] += 1
+            out[f"{kind}_runs"] += 1
         if kind == "test" and (found := OUTCOME_RE.findall(result)):
-            trace["last_test"] = found[-1]
-    trace["test_files_edited"] = [p for p in trace["files_edited"] if is_golden_test(p)]
-    trace["final_text"] = final_text.strip()[-600:] or None
-    return trace
+            out["last_test"] = found[-1]
+    out["test_files_edited"] = [p for p in out["files_edited"] if is_golden_test(p)]
+    out["final_text"] = final_text.strip()[-600:] or None
+    return out
 
 
 def _prompts(plan) -> dict[str, str]:

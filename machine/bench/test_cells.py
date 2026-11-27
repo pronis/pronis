@@ -166,3 +166,29 @@ def test_a_tool_call_streamed_in_pieces_is_one_call(tmp_path):
     trace = cells.rebuild(ROW, PROMPT, db)
     assert [t["kind"] for t in trace["tools"]] == ["read", "edit", "edit", "test", "lint", "test"]
     assert trace["tools"][-1] == {"kind": "test", "name": "bash", "what": "pytest -q"}
+
+
+def test_a_local_test_writer_is_read_apart_from_the_agent_it_hands_to(tmp_path):
+    """`test_by` on a local tier: both sessions carry the goal on the same box, and the writer's can be
+    the longer one; its calls are its own trace, never taken for the agent's run."""
+    import candidate
+
+    writer = [CONVERSATION[0], {"role": "user", "content": candidate.TEST_FIRST_PROMPT.format(goal=PROMPT)},
+              {"role": "assistant", "content": None, "tool_calls": [_call("w", "write", {"path": "notes.md"})]},
+              {"role": "tool", "tool_call_id": "w", "content": "ok"}] * 3
+    db = _db(tmp_path, [
+        ("2026-11-17T12:58:00+00:00", "2026-11-17T12:58:20+00:00", "gateway", "box", {"messages": writer}, STREAM),
+        ("2026-11-17T13:01:30+00:00", "2026-11-17T13:01:36+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM),
+    ])
+    trace = cells.rebuild(ROW, PROMPT, db)
+    assert trace["calls"] == 1 and trace["test_runs"] == 1 and "notes.md" not in trace["files_edited"]
+    assert trace["writer"]["calls"] == 1 and trace["writer"]["files_edited"] == ["notes.md"]
+    assert trace["writer"]["test_files_edited"] == [] and trace["writer"]["final_text"] == "All tests pass."
+    assert trace["other_calls"] == 0
+
+
+def test_a_cell_with_no_test_writer_has_none(tmp_path):
+    db = _db(tmp_path, [
+        ("2026-11-17T13:01:30+00:00", "2026-11-17T13:01:36+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM),
+    ])
+    assert cells.rebuild(ROW, PROMPT, db)["writer"] is None
