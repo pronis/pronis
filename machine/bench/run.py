@@ -145,13 +145,12 @@ def checkout(
 ) -> Path:
     """A writable clone of `repo`, detached at `start_sha`, with `overlay` laid on
     top — the uncommitted working state a turn's file-history recovers. Runs in the
-    unsandboxed parent, before any bwrap sandbox is built around `dest`."""
-    subprocess.run(
-        ["git", "clone", "--quiet", "--no-checkout", str(repo), str(dest)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    unsandboxed parent, before any bwrap sandbox is built around `dest`. Only `start_sha`'s
+    history is fetched: a clone keeps every branch, and the agent could read the fix it is
+    graded on (`git log main`). `score` fetches the golden commit once the agent is done."""
+    dest.mkdir(parents=True, exist_ok=True)
+    _git(dest, "init", "--quiet")
+    _git(dest, "fetch", "--quiet", "--no-tags", str(Path(repo).resolve()), start_sha)
     _git(dest, "checkout", "--quiet", "--detach", start_sha)
     for tracking_path, content in (overlay or {}).items():
         target = safe_tracking_path(dest, tracking_path)
@@ -239,6 +238,9 @@ def score(
     _git(repo_copy, *GIT_ID, "commit", "--quiet", "--allow-empty", "-m", "candidate", check=False)
     tests = []
     if golden_commit:
+        if source:
+            # The copy was cut at the start commit (`checkout`); the grade needs the fix's tests.
+            _git(repo_copy, "fetch", "--quiet", "--no-tags", str(Path(source).resolve()), golden_commit)
         tests = [p for p in _changed_files(repo_copy, golden_commit) if is_golden_test(p)]
     grader = "fail-to-pass" if tests else "gate-only"
     gate = repo_copy / GATE

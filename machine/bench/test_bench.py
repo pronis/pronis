@@ -110,7 +110,16 @@ def test_reconstruct_names_start_prompt_and_golden(fixture, capsys):
 def test_the_start_state_is_the_state_before_the_turn(fixture, tmp_path):
     copy = bench_run.checkout(fixture["repo"], fixture["start"], tmp_path / "copy")
     assert (copy / "answer.txt").read_text() == "ANSWER=0\n"
-    assert not bench_run.score(copy, fixture["golden"])[0], "the gate must fail before the work"
+    assert not bench_run.score(copy, fixture["golden"], fixture["repo"])[0], "the gate must fail before the work"
+
+
+def test_the_copy_holds_no_commit_after_the_start(fixture, tmp_path):
+    # A full clone kept every branch: an agent ran `git log main` and read the fix it was graded on
+    # (run O, 2026-11-27).
+    copy = bench_run.checkout(fixture["repo"], fixture["start"], tmp_path / "copy")
+    assert bench_run._git(copy, "rev-parse", "HEAD").stdout.strip() == fixture["start"]
+    assert bench_run._git(copy, "cat-file", "-e", fixture["golden"], check=False).returncode != 0
+    assert fixture["golden"] not in bench_run._git(copy, "log", "--all", "--format=%H").stdout
 
 
 ROW_KEYS = {
