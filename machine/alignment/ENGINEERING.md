@@ -24,6 +24,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 ## Plan and verify
 
 - A defect the owner reported gets a test on the real path that fails before the fix.
+- A feature a person uses is planned from its usage list (who, which device, how long, what real input, what goes wrong around them: a locked screen, a large file, a slow or failing model, a second run) and proven by an end-to-end test per journey on real-shaped input; unit tests come under it, never instead.
 - Done is seen, not predicted: the gate passes, the unit serving the change is restarted, and what the owner sees is looked at on the running system.
 - A step a person must run is documented in the same change.
 - What a person sees is explained in the same change: the panel's `?` page (`docs/*.md`, named in `library.py`), and `docs/HAI-OS.html` for a new system. A change its page does not describe is not done.
