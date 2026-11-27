@@ -7,6 +7,7 @@ set -eu
 # headless browser, and the owner's window must never queue behind it.
 [ "${GATE_NICED:-}" ] || GATE_NICED=1 exec nice -n 19 ionice -c 2 -n 7 /bin/sh "$0" "$@"
 unset DISPLAY WAYLAND_DISPLAY
+gate_t0=$(date +%s)
 cd "$(dirname "$0")"
 PY="$PWD/EvolveJarvis/.venv/bin/python"
 [ -x "$PY" ] || { echo "FAIL: evolve venv missing at $PY"; exit 1; }
@@ -37,4 +38,7 @@ done)
 if [ -n "$dirty" ]; then
   echo "FAIL: the gate left the tree dirty — $(printf '%s\n' "$dirty" | head -3 | tr '\n' ' ')"; exit 1
 fi
+# The 10-minute test budget (hai-memoryfield rules/slow-tests.md); a gate run in the background is past the hook that times a foreground one.
+took=$(( $(date +%s) - gate_t0 ))
+[ "$took" -le "${TEST_BUDGET_SECONDS:-600}" ] || echo "WARN: this gate took ${took}s, past the $(( ${TEST_BUDGET_SECONDS:-600} / 60 ))-minute test budget: read ~/.claude/rules/slow-tests.md and fix its speed in this task"
 echo "OK: pytest$dirs"
