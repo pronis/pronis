@@ -374,3 +374,14 @@ claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8a39f44	PASS	1845	41	10	8	1	18 passed
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	1c0f895	PASS	354	14	1	0	1	None	0	0	0	19955	37.1	106.3	0	0	14	4
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	d4effb4	PASS	193	9	1	0	0	None	0	0	0	10613	20.6	39.6	0	0	9	2
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	2dc3bca	PASS	146	7	2	1	1	22 passed	2	0	0	10116	18.7	35.7	0	0	7	4
+claude1-runO-opus-test-told	opus-test-told	14c31b0	PASS	791	37	2	3	1	10 passed	0	0	0	35400	130.7	220.1	0	0	35	1
+claude1-runO-opus-test-told	opus-test-told	92d22cb	PASS	1114	52	7	4	0	67 passed	1	0	0	48979	102.3	395.3	0	0	51	0
+claude1-runO-opus-test-told	opus-test-told	4e33b87	fail	530	18	0	0	0	None	0	0	1	17612	67.4	52.2	0	0	11	7
+claude1-runO-opus-test-told	opus-test-told	9a5bf5d	fail	234	10	0	0	0	None	0	0	1	12131	22.5	19.7	0	0	7	2
+claude1-runO-opus-test-told	opus-test-told	4d7e228	fail	332	14	0	1	0	1 failed	0	0	1	24443	44.3	78.5	0	0	12	0
+claude1-runO-opus-test-told	opus-test-told	56a46a2	PASS	239	13	2	0	0	None	0	0	0	14215	28.7	65.6	0	0	11	0
+claude1-runO-opus-test-told	opus-test-told	a865a3a	PASS	545	28	4	0	0	None	0	0	0	20152	67.7	132.7	0	0	24	4
+claude1-runO-opus-test-told	opus-test-told	b220748	fail	908	22	1	1	0	None	0	0	3	25192	45.9	378.8	0	0	20	0
+claude1-runO-opus-test-told	opus-test-told	014a041	PASS	287	16	3	0	0	None	0	0	0	11636	25.5	89.6	0	0	14	0
+claude1-runO-opus-test-told	opus-test-told	cadce0f	PASS	823	29	1	2	0	2 passed	0	0	0	24911	46.5	335.9	0	0	27	0
+claude1-runO-opus-test-told	opus-test-told	5e5ce06	PASS	214	17	2	0	2	None	1	0	0	11513	26.9	49.0	0	0	15	0

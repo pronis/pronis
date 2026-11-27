@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 #: The plan files the write-up cites, in its order. runA4 and runH reuse runA's and runD's plan
 #: names (more variants on the same rows), and runJ, runK and runM reuse runG's.
 PLANS = ("runA4", "runD", "runH", "runC", "runE", "runG", "runI", "runJ", "runK", "runL", "runL60",
-         "runM", "runN", "runN2", "runNd")
+         "runM", "runN", "runN2", "runNd", "runO")
 
 CELLS_HEADER = (
     "plan\tvariant\ttask\tresult\twall_s\tcalls\tedits\ttest_runs\tlint_runs\tlast_test\t"

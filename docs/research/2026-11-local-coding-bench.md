@@ -1,6 +1,6 @@
 # Coding on a local model: what a 35B model on a small box can fix in a real codebase
 
-Measured 2026-11-16 to 2026-11-25 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
+Measured 2026-11-16 to 2026-11-27 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
 
 ## Conclusions
 
@@ -9,6 +9,7 @@ Every cell is one run of one task, and the same setup run twice differed by 4 of
 - **A local model fixes real code well when a test already says what "fixed" means.** Shown the test the original author wrote, Qwen3.6-35B-A3B on the home model box passed 8 to 14 of 17 real past commits. Given only the commit message, it passed none of 8.
 - **Part of that gain may be the test naming what the grader checks.** The hidden tests call functions and fields the commit message never names, so an agent without the test built the right behaviour under other names and failed. A test written in advance does the same job in real use: it fixes the names as well as the behaviour. So the claim the runs support is "write the tests first, as the specification, then the local model makes them pass", not "the local model can work from a description alone".
 - **A test written first by a cloud model also helped, with no such leak.** On 11 tasks described only as a user's symptom, a cheap cloud model (DeepSeek V4.1 Flash) wrote one failing test, then the local model made it pass. It passed 7 of 11 against 3 of 11 without the test, graded by the author's hidden tests, at about $0.03 a task.
+- **Opus as the test writer did not add to telling the agent its sandbox.** Opus wrote the failing test from the symptom, the local model was told its sandbox and made the test pass (run O): 7 of 11, against 8 of 11 for the sandbox text alone and 7 of 11 for DeepSeek's test alone. The three variants together still solve 10 of 11, each failing different tasks, so the tasks each one misses look like chance more than a weakness of the method.
 - **Telling the agent its sandbox took the same symptom tasks from 3 to 8 of 11**: no network, the dependencies are installed, and the command that runs the tests and the lint. It is the one lever above this bench's noise floor, and the coding lane already does it.
 - **Asking the local model to write its own failing test first did not help.** With a one-line request in its prompt, it passed 4 of 11 against 8 of 11 without; it spent its 30 minutes debugging its own test. With 60 minutes it passed 3. This was a prompt line, not the test-driven-development skill the project's own agents use.
 - **No other lever showed a gain**: thinking, more time, a cloud helper the agent may call, other agent harnesses, or the project's reference pages.
@@ -27,11 +28,10 @@ Suggested by Claude, at the strength the runs above measured:
 
 ## What would settle it next
 
-Suggested by Claude. None of these has run yet:
+Suggested by Claude. None of these has run yet (Opus writing the test, combined with the sandbox text, ran as run O and is reported above):
 
-- **A strong model or a person writes the tests from the symptom, then the local model codes.** Opus took part only as the lane's planner and judge; it never wrote a test first. A run of `planned-test` with Opus as the test writer, combined with the sandbox text (`told`), on the 11 symptom tasks, would show whether the two levers add up; together they covered 9 of 11.
 - **The local agent working under the project's test-driven-development skill**, its full text rather than a one-line request, with enough time that the clock does not decide it.
-- **Repeats.** Each variant twice on the same tasks, so a gap below four tasks can be read.
+- **Repeats.** Each variant twice on the same tasks, so a gap below four tasks can be read. Run O's `opus-test-told` against run G's `told` is the pair most worth repeating: a test written first is what the lane would add, and one run cannot tell 7 from 8.
 
 ## The question
 
@@ -107,6 +107,7 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | N | test shown, all 17, fixed sandbox | the whole lane with a plan the local model wrote (`lane-tiiny-plan`) | 8/16 | 14.2 min |
 | N | test shown, all 17, fixed sandbox | omp told its sandbox (`coder-context`) | 11/17 | 10.1 min |
 | N | test shown, all 17, fixed sandbox | `coder-context` with a 16,384-token reply cap (`coder-reply16k`) | 14/17 | 10.3 min |
+| O | symptom, all 11, fixed sandbox | `told` + Opus writes the failing test first (`opus-test-told`) | 7/11 | 9.1 min |
 
 Runs A to E ran in a sandbox with a defect (next section); run E was stopped after its first task when the defect was found, and everything after it reruns on new plan names in the fixed sandbox, so no comparison mixes the two.
 
@@ -242,11 +243,19 @@ Fixed in hai-os 3bc9c33: the repository is also mounted at its host path and its
 
 **A cloud model writes the failing test.** Run D says the test is what the local model lacks; on a symptom task nobody has written it yet. Variant `planned-test` asks a cloud model (DeepSeek V4.1 Flash, through the same gateway and its caps) to write one failing test that reproduces the symptom and to change nothing else. Only its test files are kept; then the local model makes that test pass, and the test is put back as the cloud model wrote it before grading, so a weakened test cannot pass the cell. The golden tests still grade it, so a wrong test that the local model fits does not pass either. On a toy repository the cloud stage took 48 seconds and cost $0.025; on run G's tasks it took 24 to 111 seconds and $0.010 to $0.080.
 
+## What run O shows
+
+Run O asked whether the two levers of run G add up: Opus (on the subscription, so no metered cost) wrote one failing test from the symptom in under 70 seconds, then the local model, told its sandbox, made it pass. It passed 7 of 11, one fewer than the sandbox text alone (8 of 11) and as many as DeepSeek's test alone (7 of 11), with the shortest mean time of the three (9.1 minutes against 16.3 and 11.3). The levers did not add up on this sample.
+
+Per task, besides 4d7e228, the three variants fail different tasks: `told` misses 9a5bf5d and cadce0f, `planned-test` misses 4e33b87, 92d22cb and cadce0f, and run O misses 4e33b87, 9a5bf5d and b220748. Together they solve 10 of 11; only 4d7e228 beats all three. Whether the local model got Opus's test to pass on the tasks it missed is not known: on 4d7e228 its last test run still failed, and on the other three the traces do not record the result.
+
+Two of run O's cells ran again. One, on cadce0f, shared the model box with another job and lost its cache (`void_cells.py`); its rerun passed. The other, on 5e5ce06, read the answer: the bench's repository copy was a full clone, so the agent could list every branch, and it ran `git log --all` and `git show` on the very commit it was graded against. That cell failed anyway. The bench now copies only the history up to the task's start commit and fetches the fixing commit only to grade (hai-os a00cd4d); the cell's rerun on the fixed copy passed. A search of the 385 earlier cells whose tool calls the gateway logged found no other agent reading past its start commit, so no earlier result in this page depended on the leak. Cells that ran entirely on a cloud agent are not in that log and were not checked.
+
 ## What it means for the coding lane
 
 Each point below rests on single runs per task, so a gap of four tasks or fewer on these samples is within the noise.
 
-- **A local model can fix real commits when it can see the test.** Shown the golden test, omp on the local model passed 8 to 14 of 17 tasks across runs I and N. Given only a symptom, it passed 3 of 11 bare and 8 of 11 when told its sandbox. For the lane, that suggests handing the local coder a test to pass whenever one can be had: the person's own, or one a cloud model writes first, which passed 7 of 11 at about $0.03 a task in run G.
+- **A local model can fix real commits when it can see the test.** Who writes the test mattered less than having one: DeepSeek's and Opus's tests did about as well (7 of 11 each, run G and run O). Shown the golden test, omp on the local model passed 8 to 14 of 17 tasks across runs I and N. Given only a symptom, it passed 3 of 11 bare and 8 of 11 when told its sandbox. For the lane, that suggests handing the local coder a test to pass whenever one can be had: the person's own, or one a cloud model writes first, which passed 7 of 11 at about $0.03 a task in run G.
 - **Telling the agent its sandbox is the one lever measured above the noise**, and the lane already does it (`agent_context`). Text added beside it, such as the reference-page mounts (run K) or a request to write a failing test first (runs L and L60), went with fewer lint runs, and with fewer passes in four of those five variants (`told-docs` passed one more). That is a pattern across three runs, not a proven effect.
 - **More time, a cloud helper the agent may call, other harnesses and the reference pages showed no gain.** The helper was almost never called, and the pages were almost never opened.
 - **The lane's judge rejects work the golden tests would grade, and the lane then throws the work away.** In run N this cost the lane its lead over the bare agent: on seven tasks every attempt was rejected while a bare variant passed. Most rejections were about documentation, scope or how a test was written, which the project's rules ask for and the golden tests do not check. Two were real defects. Since run N, the lane keeps each rejected attempt as a commit outside its branch, and the bench grades the last one beside the end state (hai-os 3f2ddb4). Run N2 reran those cells: 7 of 8 rejected attempts passed the golden tests, and in 4 of the 7 the judge's reason named a behaviour change the tests miss. The judge stops both kinds, so neither dropping it nor trusting it alone is supported. Suggested by Claude: show that kept attempt to the person for review, instead of only its rejection.
