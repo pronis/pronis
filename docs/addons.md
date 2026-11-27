@@ -1,6 +1,6 @@
 # Writing an addon
 
-This page is for someone who wants to add a feature to HAI OS without touching its core. It covers what an addon is, what the manifest may say, which rules keep core clean, how to test an addon, and how a supported one gets into the catalogue. If you only want to switch addons on and off, read [The Marketplace](marketplace.md) instead.
+This page is for someone who wants to add a feature to Pronis without touching its core. It covers what an addon is, what the manifest may say, which rules keep core clean, how to test an addon, and how a supported one gets into the catalogue. If you only want to switch addons on and off, read [The Marketplace](marketplace.md) instead.
 
 ## Core and addons
 
@@ -8,7 +8,7 @@ Core is what every box runs: the engine, the context proxy, the surface shell, t
 
 An addon never patches core files, and core never names an addon. The addon declares what it brings in its manifest, and core reads those declarations through one module.
 
-A box keeps its own list of enabled addons in `~/.config/hai/addons`. The catalogue (`machine/addons/catalogue.toml`) lists the supported addons a box can be offered. A fresh install takes the catalogue rows marked `default = true` and nothing else; [Your first HAI OS box](tutorials/first-box.md) shows what that gives you.
+A box keeps its own list of enabled addons in `~/.config/hai/addons`. The catalogue (`machine/addons/catalogue.toml`) lists the supported addons a box can be offered. A fresh install takes the catalogue rows marked `default = true` and nothing else; [Your first Pronis box](tutorials/first-box.md) shows what that gives you.
 
 ## The manifest
 
@@ -21,7 +21,7 @@ Top-level keys:
 - `name` (required): a non-empty string, shown on the addon's card.
 - `description` (optional): one sentence of at most 200 characters, shown under the name.
 - `slots` (required): a non-empty list of blueprint slot ids, the places in the system the addon fills. The ids are `core`, `router`, `context`, `memory`, `knowledge`, `senses`, `connectors`, `hands`, `surface`, `voice`, `security`, `alignment`, `background`, `knowhow`, `owner` and `machine` (the Marketplace's Blueprint tab explains each; its data is [`hai-os-blueprint.json`](hai-os-blueprint.json)).
-- `tier` (required): `supported` (maintained by the HAI OS team) or `community`.
+- `tier` (required): `supported` (maintained by the Pronis team) or `community`.
 - `image` (optional): the screenshot in the addon's Marketplace details (the card shows the catalogue's `art`). A png, webp or jpg inside the repository, at most 150 KB; SVG is refused because it can carry script. The cockpit serves it whether the addon is on or not.
 - `provides` (optional): a list of capability names such as `matrix-client`. Two enabled addons may never provide the same capability, which is how alternatives for one slot option exclude each other. `addons.py switch FROM TO` swaps them in one write.
 - `requires` (optional): a table with `addons` (ids that must be enabled first) and `apps` (companion app ids installed with the addon). Switching the addon on ticks each one that is not ticked, and the Marketplace installs it, so the card says how much that downloads (Voice: 1.7 GB). A required addon that is not enabled still refuses the enable.

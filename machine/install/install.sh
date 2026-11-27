@@ -1007,6 +1007,6 @@ if [ -n "${SSH_CONNECTION:-}" ]; then
   echo "  cockpit from the machine you are sitting at (this shell came in over SSH): run there"
   echo "    ssh -N -L 18704:127.0.0.1:18704 -L 18700:127.0.0.1:18700 $USER@<this box>"
   echo "    xdg-open \"http://127.0.0.1:18704/?token=\$(ssh $USER@<this box> cat .config/hai/tokens/cockpit)\""
-  echo "  <this box> is the address you ssh to; a machine running HAI OS itself uses other local"
+  echo "  <this box> is the address you ssh to; a machine running Pronis itself uses other local"
   echo "  ports: docs/how-to/run-hai-os-in-a-vm.md, \"Reach the cockpit from the host\""
 fi

@@ -1373,7 +1373,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{name}: merge notice not sent ({exc})", flush=True)
         if report.startswith("addon news: "):
             try:
-                notify.send("HAI OS addons", report.removeprefix("addon news: "))
+                notify.send("Pronis addons", report.removeprefix("addon news: "))
             except Exception as exc:  # noqa: BLE001 - a lost notice must not stop the sync
                 print(f"addon news not sent ({exc})", flush=True)
             continue

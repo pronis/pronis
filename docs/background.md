@@ -2,7 +2,7 @@
 
 ## The idea in one paragraph
 
-Everything this machine does on a schedule is listed in the **Background** panel: the jobs HAI OS ships (the dream, the mail rating, the store dumps), the jobs systemd runs on timers of their own (git sync), and any job you added yourself, such as a command that deploys your website every day or a prompt a model answers every morning. Each row says when the job last ran, how that run ended and when it runs next, and has a Run now button. Nothing that runs on a schedule should be missing from this panel, and the panel points out a timer that is. The play button left of the panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
+Everything this machine does on a schedule is listed in the **Background** panel: the jobs Pronis ships (the dream, the mail rating, the store dumps), the jobs systemd runs on timers of their own (git sync), and any job you added yourself, such as a command that deploys your website every day or a prompt a model answers every morning. Each row says when the job last ran, how that run ended and when it runs next, and has a Run now button. Nothing that runs on a schedule should be missing from this panel, and the panel points out a timer that is. The play button left of the panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
 The **runs** button on the panel's heading opens the run ledger on top of the screen: every run a job, a talk or an agent made, with its time and cost ([run ledger](run-ledger.md)). Close, Escape or a click beside it puts it away.
 
@@ -41,7 +41,7 @@ Only the cockpit itself can add or remove a job, not a coding agent or a model t
 
 The second list, "On their own timers", holds jobs systemd runs on a schedule of its own rather than the runner, git sync first among them. They wait for no gate and take no place in the order. Each row shows when its timer last fired, how the run ended ("last run failed (exit-code)" in red when it did not end well) and when it fires next; the hover names the command that shows its log. Run now starts it at once, and Stop ends a run in progress.
 
-Git sync has a switch and an **every** picker of its own. Keep it on unless you have a reason: it is how this machine receives every fix to HAI OS.
+Git sync has a switch and an **every** picker of its own. Keep it on unless you have a reason: it is how this machine receives every fix to Pronis.
 
 - The switch turns this machine's sync off or back on. While it is off, the row reads "off", the machine neither pulls fixes nor pushes its commits, and Run now still runs one pass by hand.
 - The picker sets how often the timer fires, from every 5 minutes to once a day (15 minutes when untouched).
@@ -63,7 +63,7 @@ The same list shows every line of your crontab (`crontab -l`), with its schedule
 | A shipped job's switch, gates, from, every, model, order | Background panel, written to `background/jobs.local.toml` |
 | A job you added | Background panel's Add a job or `python -m hai_surface.jobs`, written to `background/jobs.local.toml` as `command` or `prompt`, with `workdir`, `model` and `edits` |
 | A timer you added | Background panel's Add under "Not in this list", written as `timer` |
-| HAI OS's own timers | `background/jobs.toml` |
+| Pronis's own timers | `background/jobs.toml` |
 
 ## Technical details
 
@@ -71,4 +71,4 @@ The same list shows every line of your crontab (`crontab -l`), with its schedule
 
 **Jobs on their own timers.** Git sync's switch and picker are kept in `background/jobs.local.toml` and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/hai-git-sync.timer.d/50-hai-panel.conf`).
 
-**Timers that are not in the list.** Every timer HAI OS itself installs (`machine/boot/units/*.timer`) must have an entry in `background/jobs.toml`; a test fails when one does not.
+**Timers that are not in the list.** Every timer Pronis itself installs (`machine/boot/units/*.timer`) must have an entry in `background/jobs.toml`; a test fails when one does not.

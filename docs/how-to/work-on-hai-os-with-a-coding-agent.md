@@ -1,4 +1,4 @@
-# How to work on HAI OS with a coding agent
+# How to work on Pronis with a coding agent
 
 This composition ships the configuration a coding agent needs: instructions layered per area, and the box's own memoryfield offered over MCP so the agent can search what is already installed instead of guessing. It is written for Claude Code; only the file names are specific to it.
 

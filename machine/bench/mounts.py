@@ -36,7 +36,7 @@ SIDECAR_FILES = ("CLAUDE.md", "README.md")
 ANSWER_KEY = Path("docs/research/data")
 #: Each kind: where it appears inside the sandbox, and what the agent is told it holds.
 KINDS = {
-    "docs": ("/docs", ("HAI OS's help pages, one folder per repo: `hai-os/` holds `docs/` (a page per"
+    "docs": ("/docs", ("Pronis's help pages, one folder per repo: `hai-os/` holds `docs/` (a page per"
                        " system), `WHERE.md` (what each directory owns), `SYSTEM.md` (processes, ports,"
                        " contracts) and `RULES.md` (fixed values); every `hai-*/` folder holds that repo's"
                        " `CLAUDE.md` and `README.md`")),

@@ -1,12 +1,12 @@
 # hai-os
 
-Composition root of HAI OS, a local-first cognitive AI OS. It runs on your own machine, keeps what it learns about you there, and is built to be changed by the person using it rather than shipped at them.
+Composition root of Pronis, a local-first cognitive AI OS. It runs on your own machine, keeps what it learns about you there, and is built to be changed by the person using it rather than shipped at them.
 
-There are too many apps and websites to keep up with, and HAI OS is one place that ties all of it together. It runs background research, learns from your context, surfaces what matters and stays quiet otherwise. Everything runs on your hardware, and the cloud is a backup for extra power when you ask for it. You see it through a cockpit in your browser and an avatar, and every panel carries a `?` page that says what it shows and what is happening behind it.
+There are too many apps and websites to keep up with, and Pronis is one place that ties all of it together. It runs background research, learns from your context, surfaces what matters and stays quiet otherwise. Everything runs on your hardware, and the cloud is a backup for extra power when you ask for it. You see it through a cockpit in your browser and an avatar, and every panel carries a `?` page that says what it shows and what is happening behind it.
 
 ## Start here
 
-1. **[`docs/HAI-OS.html`](docs/HAI-OS.html)** — what HAI OS is and why it exists.
+1. **[`docs/HAI-OS.html`](docs/HAI-OS.html)** — what Pronis is and why it exists.
 2. **[`docs/tutorials/first-box.md`](docs/tutorials/first-box.md)** — from a fresh account to a running box answering a question you typed. Start here if you have not run it yet.
 3. **[`docs/how-to/`](docs/how-to/README.md)** — the task-shaped guides: find out what is broken, back up and restore, build a box, import a corpus.
 
@@ -19,7 +19,7 @@ The system is one engine and seven sidecars. The engine is [OpenJarvis](https://
 - **[`SYSTEM.md`](SYSTEM.md)** — the map. Every component on one page: its port, its contract, how it enters the engine, and where its decisions live. Read it for _what is this made of_.
 - **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — this repo in the shape every repo uses: what it owns, its seams, what breaks it. Each sidecar has its own at `<repo>/docs/ARCHITECTURE.md`; the blank copy is [`docs/ARCHITECTURE.template.md`](docs/ARCHITECTURE.template.md).
 - **[`DECISIONS.md`](DECISIONS.md)** — what is still open, what is provisional, and which calls only the person at the machine can make. Read it before changing behaviour, to know whether you are settling a question or overruling an answer.
-- **[`COLLABORATING.md`](COLLABORATING.md)** — the current state for anyone building on HAI OS or running their own box, starting with the platforms it runs on ([`docs/windows.md`](docs/windows.md)).
+- **[`COLLABORATING.md`](COLLABORATING.md)** — the current state for anyone building on Pronis or running their own box, starting with the platforms it runs on ([`docs/windows.md`](docs/windows.md)).
 
 ## Running it
 
@@ -37,7 +37,7 @@ The system is one engine and seven sidecars. The engine is [OpenJarvis](https://
 
 ## Understanding it
 
-- [`docs/HAI-OS.html`](docs/HAI-OS.html) and [`docs/hai-os-blueprint.json`](docs/hai-os-blueprint.json) — the two long-form pages, drawn by the cockpit in its own theme: the handbook, what HAI OS is for a newcomer, and the slot-by-slot blueprint for someone changing it, with the alternatives weighed for each slot. The blueprint opens on what a fresh HAI OS install runs, each default linked to the decision and page that explain it; its **Ask an AI** button hands a picked build to an AI chat as a Markdown file. Both have a **Share** button that saves the page as one file that opens offline.
+- [`docs/HAI-OS.html`](docs/HAI-OS.html) and [`docs/hai-os-blueprint.json`](docs/hai-os-blueprint.json) — the two long-form pages, drawn by the cockpit in its own theme: the handbook, what Pronis is for a newcomer, and the slot-by-slot blueprint for someone changing it, with the alternatives weighed for each slot. The blueprint opens on what a fresh Pronis install runs, each default linked to the decision and page that explain it; its **Ask an AI** button hands a picked build to an AI chat as a Markdown file. Both have a **Share** button that saves the page as one file that opens offline.
 - [`docs/borrowed-ai.html`](docs/borrowed-ai.html) — lending the model to friends and NGO staff, written for non-technical readers.
 - [`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md) — read against the composition as it runs, with a measured on/off table rather than an intended one.
 - [`machine/PROFILE.md`](machine/PROFILE.md) — the hardware this was measured on. [`machine/TIINY.md`](machine/TIINY.md) — the runbook for the next box to arrive.

@@ -1,6 +1,6 @@
-# HAI OS and Windows
+# Pronis and Windows
 
-HAI OS runs on Linux. A Windows user who wants the full system runs it inside WSL2: see [On Windows, use WSL2](#on-windows-use-wsl2) below.
+Pronis runs on Linux. A Windows user who wants the full system runs it inside WSL2: see [On Windows, use WSL2](#on-windows-use-wsl2) below.
 
 Natively on Windows, only the guest app runs: a person borrows the owner's model over the tailnet, and the full system (cockpit, background operator, sidecars, coding lane) stays on the owner's Linux box. This page also records what a native Windows port would take (see Technical details below), and why it was not started.
 
@@ -14,7 +14,7 @@ The guest guide (`docs/guest-guide.html`) is the page for guests.
 
 ## On Windows, use WSL2
 
-If you are on Windows and want to run or contribute to the full system, use WSL2 (Windows Subsystem for Linux): a real Linux kernel in a light virtual machine, built into Windows 10 (version 2004, build 19041, or later) and Windows 11. Inside it, HAI OS installs and runs as on any Ubuntu box, and the cockpit opens in your Windows browser, since the cockpit is a plain HTTP server on localhost. This route has not yet been tried end to end on a Windows machine; report what breaks. The other route is a full Linux VM (Hyper-V, VirtualBox) with the cockpit reached over an SSH tunnel; it has been run end to end: [Run HAI OS in a virtual machine](how-to/run-hai-os-in-a-vm.md). Its steps for the journal, a friend's model and the sync apply inside WSL2 too.
+If you are on Windows and want to run or contribute to the full system, use WSL2 (Windows Subsystem for Linux): a real Linux kernel in a light virtual machine, built into Windows 10 (version 2004, build 19041, or later) and Windows 11. Inside it, Pronis installs and runs as on any Ubuntu box, and the cockpit opens in your Windows browser, since the cockpit is a plain HTTP server on localhost. This route has not yet been tried end to end on a Windows machine; report what breaks. The other route is a full Linux VM (Hyper-V, VirtualBox) with the cockpit reached over an SSH tunnel; it has been run end to end: [Run Pronis in a virtual machine](how-to/run-hai-os-in-a-vm.md). Its steps for the journal, a friend's model and the sync apply inside WSL2 too.
 
 What touches the Windows desktop is lost or reduced: hai-hands (it drives the Linux desktop, not Windows), notification capture, desktop idle detection, the native cockpit window and the avatar. Everything headless (engine, hai-context, the door, background jobs, git sync, the coding lane's sandbox) runs as on Linux.
 
@@ -34,7 +34,7 @@ wsl --list --verbose
 
 ### 2. Turn on systemd
 
-HAI OS runs its services as systemd user units, so WSL must boot with systemd. Inside Ubuntu, check `/etc/wsl.conf` and make sure it contains:
+Pronis runs its services as systemd user units, so WSL must boot with systemd. Inside Ubuntu, check `/etc/wsl.conf` and make sure it contains:
 
 ```ini
 [boot]
@@ -45,7 +45,7 @@ Then restart WSL from PowerShell with `wsl --shutdown`, open Ubuntu again, and c
 
 ### 3. Keep it running
 
-By default, WSL stops a distribution about 15 seconds after its last terminal closes, which would stop every HAI OS service with it. To keep it up while Windows is on, create `%UserProfile%\.wslconfig` (for example `C:\Users\you\.wslconfig`) with:
+By default, WSL stops a distribution about 15 seconds after its last terminal closes, which would stop every Pronis service with it. To keep it up while Windows is on, create `%UserProfile%\.wslconfig` (for example `C:\Users\you\.wslconfig`) with:
 
 ```ini
 [general]
@@ -54,9 +54,9 @@ instanceIdleTimeout=-1
 
 and run `wsl --shutdown` once for it to take effect. The same settings are also available in the **WSL Settings** app from the Start menu.
 
-### 4. Install HAI OS inside Ubuntu
+### 4. Install Pronis inside Ubuntu
 
-Follow [Your first HAI OS box](tutorials/first-box.md) from an Ubuntu terminal, with two differences:
+Follow [Your first Pronis box](tutorials/first-box.md) from an Ubuntu terminal, with two differences:
 
 - **Clone into the Linux home** (for example `~/Documents/GitHub/hai-os`), never under `/mnt/c/`. Windows drives are mounted over a slow bridge without Linux permissions, and the installer's chmod-protected token files would not hold.
 - **Install the packages a fresh Ubuntu lacks** first: the two `apt install` lines, linger and the git author in [step 1 of the VM guide](how-to/run-hai-os-in-a-vm.md#1-create-the-guest). Linger keeps the user services running when the last Ubuntu terminal closes; `instanceIdleTimeout` above keeps the distribution itself up.

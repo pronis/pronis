@@ -1,4 +1,4 @@
-# HAI OS — backup, restore, export, delete
+# Pronis — backup, restore, export, delete
 
 PRD R13. This page follows the template of Odysseus's `docs/backup-restore.md`: restic to a second machine, a verify step that is more than "the command exited 0," a restore drill, and an export/delete story per store instead of one blanket "back up `~`" answer. Nothing here has been executed; every command is written for a cold reader to run.
 

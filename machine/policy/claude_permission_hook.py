@@ -71,7 +71,7 @@ POLL_S = float(os.environ.get("HAI_APPROVAL_POLL_S", "1"))
 #: TTL and inside the hook timeout `claude_hooks.json` gives Claude Code.
 WAIT_S = float(os.environ.get("HAI_APPROVAL_WAIT_S", str(55 * 60)))
 #: What Claude is told when the owner denied without writing anything.
-PLAIN_DENIAL = "The owner denied this from HAI OS."
+PLAIN_DENIAL = "The owner denied this from Pronis."
 #: Dialogs whose answer is more than yes or no: announced, never parked.
 TERMINAL_ONLY = frozenset({"AskUserQuestion", "ExitPlanMode"})
 PANE_STATE = Path(__file__).resolve().parent / "pane_state.sh"

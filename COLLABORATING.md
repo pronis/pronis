@@ -1,12 +1,12 @@
-# Collaborating on HAI OS
+# Collaborating on Pronis
 
-This page is for anyone who wants to change HAI OS: fix something, add a feature, or argue that something should work differently. It says how the project thinks about change, so that a proposal fits on the first try. The rules it gathers live elsewhere (each section links where); this page explains why they exist and shows them on real cases.
+This page is for anyone who wants to change Pronis: fix something, add a feature, or argue that something should work differently. It says how the project thinks about change, so that a proposal fits on the first try. The rules it gathers live elsewhere (each section links where); this page explains why they exist and shows them on real cases.
 
-The idea under all of it: HAI OS is meant to work for as many people as possible, each on their own machine and in their own way, and not for one person's box.
+The idea under all of it: Pronis is meant to work for as many people as possible, each on their own machine and in their own way, and not for one person's box.
 
 ## Read before you propose
 
-Before proposing a change, read the handbook in full: the page that opens when you click **hai** at the top left of the cockpit (the same page is [`docs/HAI-OS.html`](docs/HAI-OS.html)). It says what HAI OS is for, what is core and what is an addon, and how the parts fit. Then read how the part you want to change works today: its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), the `?` page of the panel it concerns, and that part's slot in the blueprint (the Marketplace's Blueprint tab), which lists the alternatives already weighed for it.
+Before proposing a change, read the handbook in full: the page that opens when you click **hai** at the top left of the cockpit (the same page is [`docs/HAI-OS.html`](docs/HAI-OS.html)). It says what Pronis is for, what is core and what is an addon, and how the parts fit. Then read how the part you want to change works today: its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), the `?` page of the panel it concerns, and that part's slot in the blueprint (the Marketplace's Blueprint tab), which lists the alternatives already weighed for it.
 
 Finally, search [`DECISIONS.md`](DECISIONS.md) for the subject. Many questions were settled already, with the options that were turned down and why, so you know whether your change settles an open question or overrules an answer. For example, someone who wants every box to run its own chat server would find D.76: that was the first plan, and it was turned down because a person who never wanted to chat would run and expose a server anyway.
 
@@ -30,7 +30,7 @@ Building for someone else is fine when that person exists and asked. Pooling sev
 
 ## Built for many people
 
-HAI OS should fit as many people as possible. Three habits follow from that.
+Pronis should fit as many people as possible. Three habits follow from that.
 
 **A disagreement about how something works usually becomes a setting.** If you would want it to work differently, someone else probably would too, so the answer is often a setting with a safe default rather than a change of the default for everyone. Messages, for instance, asks one question at setup: off, your own server, or an account on a friend's server (D.76). Talk's tools menu lets each box switch engine tools off for itself (D.155). The setting should answer a real disagreement, from a real person: an option nobody asked for is code everyone has to carry. A choice like that goes in the person's own config, never in a default that reaches every box ([`machine/alignment/ENGINEERING.md`](machine/alignment/ENGINEERING.md), Build).
 
@@ -56,9 +56,9 @@ So a new feature most likely starts as an addon. [Writing an addon](docs/addons.
 
 ## Companions are part of the system, not ours to maintain
 
-A companion is a program we did not write that HAI OS installs and uses: Claude Code and oh-my-pi in the Terminal panel, ActivityWatch, Syncthing, Obsidian, Tailscale, anneal-memory, the speech engines behind Voice. We treat each one as a part of the system: the Marketplace installs it, the sync keeps it at the version HAI OS pins, its card links its own documentation, and HAI OS reads it through its own public interface. The cockpit's Time spent tile and the idle check for background jobs, for example, ask ActivityWatch's own server instead of reimplementing what it measures.
+A companion is a program we did not write that Pronis installs and uses: Claude Code and oh-my-pi in the Terminal panel, ActivityWatch, Syncthing, Obsidian, Tailscale, anneal-memory, the speech engines behind Voice. We treat each one as a part of the system: the Marketplace installs it, the sync keeps it at the version Pronis pins, its card links its own documentation, and Pronis reads it through its own public interface. The cockpit's Time spent tile and the idle check for background jobs, for example, ask ActivityWatch's own server instead of reimplementing what it measures.
 
-They also stay interchangeable, and we do not maintain them. We pin a version and use what the project ships, without forking it, so its developers carry its upkeep. Two programs can fill the same role: the Terminal panel runs Claude Code or oh-my-pi, whichever the person has, and an addon can declare a capability so that its alternatives exclude each other and swap in one switch. When a mature project already does the job, it is used rather than rebuilt: laptop pooling uses llama.cpp's own RPC server, which every box already has, and Mesh-LLM was turned down because it would mean a second router and a patched llama.cpp to keep alive (D.149). The engine itself is the one exception: OpenJarvis is forked as EvolveJarvis, because the engine is where HAI OS changes the most.
+They also stay interchangeable, and we do not maintain them. We pin a version and use what the project ships, without forking it, so its developers carry its upkeep. Two programs can fill the same role: the Terminal panel runs Claude Code or oh-my-pi, whichever the person has, and an addon can declare a capability so that its alternatives exclude each other and swap in one switch. When a mature project already does the job, it is used rather than rebuilt: laptop pooling uses llama.cpp's own RPC server, which every box already has, and Mesh-LLM was turned down because it would mean a second router and a patched llama.cpp to keep alive (D.149). The engine itself is the one exception: OpenJarvis is forked as EvolveJarvis, because the engine is where Pronis changes the most.
 
 ## How a change lands
 
@@ -71,7 +71,7 @@ Never work around a gate: not the trust dial, not an approval card, not a failin
 - **An idea or a problem you cannot fix yourself** goes in an issue on Forgejo. Open a pull request only when you know how to implement the change; otherwise the issue is the better start, and the discussion there decides the shape. Bug fixes are the exception, as above.
 - **A change to how something already works** goes through a pull request on Forgejo, all the more as it gets bigger: other people use the current behaviour and may rely on it. Say what problem it solves, and if it overrules an entry in `DECISIONS.md`, say which one and why. The reasoning behind a behaviour change goes into `DECISIONS.md` with the change.
 
-Getting your own box running is [Your first HAI OS box](docs/tutorials/first-box.md).
+Getting your own box running is [Your first Pronis box](docs/tutorials/first-box.md).
 
 ## Keep the docs with the code
 
@@ -91,11 +91,11 @@ We advise running Claude Code through the **claude-hai** launcher in the cockpit
 
 ## A robust system
 
-HAI OS is meant to survive being restarted, at any moment, without anyone tidying up after it. A service can be restarted while it works: the background runner passes over its jobs every five minutes and starts each one whose turn has come, a companion that failed to install is tried again on a later sync, and a coding run that fails a step is retried or marked for review while the run goes on. You can restart your computer and keep your terminals: each cockpit terminal tab is recorded, starts again in its folder after a reboot, and **resume idle** wakes the agents that were in it ([The terminal](docs/terminal.md)). Build your change the same way: a job that is cut off halfway retries or picks up where it stopped, and state is written so that an interrupted write never leaves a broken file behind.
+Pronis is meant to survive being restarted, at any moment, without anyone tidying up after it. A service can be restarted while it works: the background runner passes over its jobs every five minutes and starts each one whose turn has come, a companion that failed to install is tried again on a later sync, and a coding run that fails a step is retried or marked for review while the run goes on. You can restart your computer and keep your terminals: each cockpit terminal tab is recorded, starts again in its folder after a reboot, and **resume idle** wakes the agents that were in it ([The terminal](docs/terminal.md)). Build your change the same way: a job that is cut off halfway retries or picks up where it stopped, and state is written so that an interrupted write never leaves a broken file behind.
 
 ## Made for different ways of working
 
-People use HAI OS differently, and it should suit each of them. You can do everything from the Terminal panel alone. It is just as easy to read and edit in your own editor: Ctrl+click a file path in a terminal tab opens it in your editor at that line (Zed by default, or any editor you name in `HAI_EDITOR`), and Zed can open or join a cockpit tab from inside the project ([How to read and edit code with an editor](docs/how-to/read-and-edit-code-with-an-editor.md)).
+People use Pronis differently, and it should suit each of them. You can do everything from the Terminal panel alone. It is just as easy to read and edit in your own editor: Ctrl+click a file path in a terminal tab opens it in your editor at that line (Zed by default, or any editor you name in `HAI_EDITOR`), and Zed can open or join a cockpit tab from inside the project ([How to read and edit code with an editor](docs/how-to/read-and-edit-code-with-an-editor.md)).
 
 Feel free to add panels just for yourself. An addon is the way to do it: it can stay on your box only, and a manifest tried with `HAI_ADDONS_CATALOGUE` needs no row in the shared catalogue ([Writing an addon](docs/addons.md)). If it turns out useful to others, it can become a supported addon later.
 
@@ -105,7 +105,7 @@ Report any feedback: a bug, something confusing, a page that did not answer your
 
 ## Become a collaborator, own a part
 
-HAI OS is meant to be worked on by more people than the one who started it, in the spirit of open source: anyone running a box should be able to understand the system well enough to get real use out of it, change it, and become a full collaborator. The best way there is to own a part of the project: an area you care about, where you know how things work, review what changes and decide what comes next. Today the owner holds the vision and what AI can do in the system, and one collaborator owns security. UI and UX have no owner yet, and neither do several other areas; if one of them is yours, say so.
+Pronis is meant to be worked on by more people than the one who started it, in the spirit of open source: anyone running a box should be able to understand the system well enough to get real use out of it, change it, and become a full collaborator. The best way there is to own a part of the project: an area you care about, where you know how things work, review what changes and decide what comes next. Today the owner holds the vision and what AI can do in the system, and one collaborator owns security. UI and UX have no owner yet, and neither do several other areas; if one of them is yours, say so.
 
 ## Current state: platforms
 

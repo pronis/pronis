@@ -229,7 +229,7 @@ def build_tier_class() -> type:
             text = "\n\n".join(f"[{h['page']}, {h['heading']}]\n"
                                  + excerpt(h["text"], terms, TIER_PASSAGE_CHARS) for h in hits)
             return [RetrievalResult(content=text, score=hits[0]["score"],
-                                    source="HAI OS documentation; read a page whole with the docs tool")]
+                                    source="Pronis documentation; read a page whole with the docs tool")]
 
         def store(self, content: str, *, source: str = "", metadata: dict | None = None) -> str:
             raise NotImplementedError("the docs tier is the pages on disk; edit the page")

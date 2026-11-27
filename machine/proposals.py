@@ -60,7 +60,7 @@ OPEN = (APPLIED, PENDING)
 KINDS = ("skill", "page", "repo", "code")
 #: The marketplace package a shared skill goes into, and how hai-kit describes it.
 SHARED_PACKAGE = "hai-learned"
-SHARED_DESCRIPTION = "Skills the HAI OS learning chain drafted and an owner reviewed and chose to share."
+SHARED_DESCRIPTION = "Skills the Pronis learning chain drafted and an owner reviewed and chose to share."
 #: A diff past this is cut, with a line saying so: the review shows it, nobody reads more.
 MAX_DIFF = 200_000
 

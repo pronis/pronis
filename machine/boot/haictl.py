@@ -412,7 +412,7 @@ ALIASES: dict[str, str] = {"up": "start", "down": "stop"}
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="haictl — HAI OS composition control")
+    parser = argparse.ArgumentParser(description="haictl — Pronis composition control")
     parser.add_argument(
         "command",
         choices=["status", "start", "stop", "restart", "up", "down"],

@@ -89,7 +89,7 @@ CASES = (
     ),
     Case(
         "overnight",
-        "Where in the cockpit can I see what HAI OS did while I was away?",
+        "Where in the cockpit can I see what Pronis did while I was away?",
         "interface",
         DOCS,
         ("dream",),
@@ -117,14 +117,14 @@ CASES = (
     ),
     Case(
         "coding-lane",
-        "What does the coding lane do in HAI OS?",
+        "What does the coding lane do in Pronis?",
         "interface",
         DOCS,
         ("plan", "task"),
     ),
     Case(
         "broken-guide",
-        "Something in HAI OS seems broken. How do I find out what?",
+        "Something in Pronis seems broken. How do I find out what?",
         "interface",
         DOCS + STATUS,
         ("doctor", "haictl", "system"),
@@ -144,7 +144,7 @@ CASES = (
         ("picker", "sélecteur", "tier", "menu"),
     ),
     # The state of this box: only system_status knows.
-    Case("uptodate", "Is my HAI OS up to date?", "status", STATUS),
+    Case("uptodate", "Is my Pronis up to date?", "status", STATUS),
     Case("updates", "Are there any updates waiting?", "status", STATUS),
     Case(
         "other-box",

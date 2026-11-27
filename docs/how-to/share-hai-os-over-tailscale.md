@@ -1,6 +1,6 @@
-# Sharing HAI OS over Tailscale with Forgejo
+# Sharing Pronis over Tailscale with Forgejo
 
-The goal: the nine git repositories that make up HAI OS become pullable by a small number of trusted people, over a private network, without touching the public internet and without the code travelling through anyone else's infrastructure.
+The goal: the nine git repositories that make up Pronis become pullable by a small number of trusted people, over a private network, without touching the public internet and without the code travelling through anyone else's infrastructure.
 
 This recipe was run on one box; [As built](#as-built-2026-09-17) records where that install differs from the recipe. Every command is written to run on the machine named in its heading. Facts were checked against live Tailscale and Forgejo documentation; the version numbers and config keys below are not from memory.
 

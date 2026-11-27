@@ -1,6 +1,6 @@
 # The coding lane
 
-HAI OS can take a coding goal, split it into tasks and have agents carry them out with nobody at the keyboard. A strong model plans the work and a cheaper model does it, preferably one the owner can run on his own hardware. Every run leaves a record behind, so the next plan can see what worked. This page describes that lane end to end. How well a local model does in it, and why writing the tests first matters most, is measured in [What a local model can code](research/2026-11-local-coding-bench.md). Every step below is built; what is not built is listed under "Not covered yet".
+Pronis can take a coding goal, split it into tasks and have agents carry them out with nobody at the keyboard. A strong model plans the work and a cheaper model does it, preferably one the owner can run on his own hardware. Every run leaves a record behind, so the next plan can see what worked. This page describes that lane end to end. How well a local model does in it, and why writing the tests first matters most, is measured in [What a local model can code](research/2026-11-local-coding-bench.md). Every step below is built; what is not built is listed under "Not covered yet".
 
 ## The idea in one paragraph
 
@@ -130,7 +130,7 @@ Finding a published skill beats drafting one: somebody has already used it. The 
 
 A skill that is not yet in the owner's library is staged under `~/.agents/skills/staged/`, and it may run **only** inside the sandboxed unattended coder. That coder runs under bwrap with one writable repository and the HAI gate in front of every tool call. Nothing outside the lane sees a staged skill until the owner approves it.
 
-The gate judges a sandboxed call against its own bar, `sandboxed`, in the engine's `[security.approval_policy]` (`~/.openjarvis/config.toml`). A HAI OS install sets it to `destructive`, which approves every class, `install` included, so a sandboxed run never stops to ask the owner. The call is still classified and logged. Set the bar lower to be asked again; the Observer trust dial sets it to `none`.
+The gate judges a sandboxed call against its own bar, `sandboxed`, in the engine's `[security.approval_policy]` (`~/.openjarvis/config.toml`). A Pronis install sets it to `destructive`, which approves every class, `install` included, so a sandboxed run never stops to ask the owner. The call is still classified and logged. Set the bar lower to be asked again; the Observer trust dial sets it to `none`.
 
 ## 3. Define — built
 

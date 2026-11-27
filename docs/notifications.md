@@ -13,7 +13,7 @@ When an application on the desktop sends a notification (a message in WhatsApp W
 
 ## Answers from the box
 
-Each answer the box finishes writing in Talk arrives as a notification from **HAI OS**, whether you typed the question into the orb, the cockpit or said it aloud. The title is your question and the text is the answer.
+Each answer the box finishes writing in Talk arrives as a notification from **Pronis**, whether you typed the question into the orb, the cockpit or said it aloud. The title is your question and the text is the answer.
 
 It behaves like any other notification: a popup card beside the orb, and one line in Activity marked with the quote sign ❝ that turns dim once you have seen it. The popup card beside the orb shows only while the window is closed to the orb. The card shows the first two lines of the answer; the whole answer is in Talk. Clicking the card or double-clicking its line opens the talk it was written in.
 
@@ -23,7 +23,7 @@ Activity has no other line for the exchange: none for what you sent, none for th
 
 An answer to an @jarvis message in a chat room never puts its text in the notification, only "Answered in Talk", since the card can show on a screen others see. A stopped answer, or a turn that wrote no text, sends nothing.
 
-Nothing is written under the orb: no line saying what the box is doing (the orb's own label says thinking, listening or speaking), no answer and no unseen notification. Only a failure you need to know about, such as speech that could not be transcribed or an approval that was not recorded, comes up as a popup card from HAI OS.
+Nothing is written under the orb: no line saying what the box is doing (the orb's own label says thinking, listening or speaking), no answer and no unseen notification. Only a failure you need to know about, such as speech that could not be transcribed or an approval that was not recorded, comes up as a popup card from Pronis.
 
 ## Which one stays on the orange line
 
@@ -118,7 +118,7 @@ A chat turn shows as its reply alone, named by its talk's title (your first word
 
 The cockpit stays on the page you are on when that page holds the panel; otherwise it switches to the first page that does. When no page has it (Research, Prospects and Approvals in the shipped layout) the panel opens on top of the page you are on. A message that also reaches the desktop through its own application (the Slack or WhatsApp desktop app) shows twice: the Messages line opens Messages, the application's line opens the application.
 
-A line from HAI OS itself that leads nowhere else, such as a background job's report that a bridge update was held, asks Claude about it instead. Its tooltip says "Double-click to ask about it". The double-click, or a click on its popup card, opens a new tab in the Terminal panel, started in the HAI OS folder, with the agent picked in the Terminal panel's heading (Claude Code to start with; see [Terminal](terminal.md)). Once Claude's input box is ready, the notice is typed into it as one line: a request to look into it, the background job that sent it, when it arrived, its title and its text. Only the first 700 characters are typed, because Claude Code folds a longer paste into "[Pasted text]", which you could not read before sending. With an omp agent the same text is placed in its input box when the tab opens. It is only typed, never sent: read it, change it, and press Enter yourself. If the box does not appear within a minute, nothing is typed and the tab is left as it is.
+A line from Pronis itself that leads nowhere else, such as a background job's report that a bridge update was held, asks Claude about it instead. Its tooltip says "Double-click to ask about it". The double-click, or a click on its popup card, opens a new tab in the Terminal panel, started in the Pronis folder, with the agent picked in the Terminal panel's heading (Claude Code to start with; see [Terminal](terminal.md)). Once Claude's input box is ready, the notice is typed into it as one line: a request to look into it, the background job that sent it, when it arrived, its title and its text. Only the first 700 characters are typed, because Claude Code folds a longer paste into "[Pasted text]", which you could not read before sending. With an omp agent the same text is placed in its input box when the tab opens. It is only typed, never sent: read it, change it, and press Enter yourself. If the box does not appear within a minute, nothing is typed and the tab is left as it is.
 
 Any other line that leads nowhere does nothing when double-clicked: another application's notice, a quiet report of finished work, and a low-importance notice such as a finished merge. Its popup card only puts itself away and marks the line seen.
 
@@ -132,9 +132,9 @@ A **quiet** notification gets only its line in the Activity panel. It has no pop
 
 - **A message from a group chat.** A group chat can be busy, so it does not interrupt you; a one-to-one chat still does. The box treats a Messages room as a group when it is not one of your direct chats and you have not asked for all of its messages. If the box cannot ask the Messages server which it is, the message is not made quiet.
 - **Mail.** A notification from a mail application is quiet, because seeing it in Activity is enough. The mail applications are Thunderbird, Gmail (`mail.google.com` in a browser), Outlook, Evolution, KMail, Geary and Proton, matched in the application's name or in the site a browser names at the top of a web notification. The list can be replaced with the `HAI_MAIL_APPS` setting in `~/.config/hai/surface.env` (comma-separated names, lower case), the same way as `HAI_MESSAGING_APPS`.
-  - New mail in the mail accounts the dashboard reads itself (the ones connected through the engine and shown on the Morning page) gets a quiet line too, with no mail application involved. Every five minutes, whether or not a cockpit window is open, HAI OS checks those accounts, and each unread message that was not there at the previous check gets a line with the sender, the subject and the address it came to. Double-clicking that line opens the mail panel.
+  - New mail in the mail accounts the dashboard reads itself (the ones connected through the engine and shown on the Morning page) gets a quiet line too, with no mail application involved. Every five minutes, whether or not a cockpit window is open, Pronis checks those accounts, and each unread message that was not there at the previous check gets a line with the sender, the subject and the address it came to. Double-clicking that line opens the mail panel.
   - The check interval is the `HAI_MAIL_CHECK_MIN` setting in `~/.config/hai/surface.env` (whole minutes, default 5). Mail can therefore take up to the interval to appear, where a mail application connected for instant updates shows it within seconds.
-  - What each account held is remembered across restarts, so mail that arrived while HAI OS restarted is still announced. The first check of a newly connected mailbox only learns what is already in it and adds no lines.
+  - What each account held is remembered across restarts, so mail that arrived while Pronis restarted is still announced. The first check of a newly connected mailbox only learns what is already in it and adds no lines.
 - **A finished background job.** A background job that wrote a report (a report file a job may leave; see [Dreaming](dreaming.md)) posts a notification titled "<job id> finished", with the report's text cut at 500 characters. It is marked low priority and quiet: no popup, no orange line, only a row in Activity. A job that wrote no report, or an empty one, posts nothing.
 - **Do not disturb.** While it is on, every notification is quiet, except one from a favourite person, or work when you let work through (below).
 
@@ -203,7 +203,7 @@ A box that stores an access token rather than a password needs that token to car
 
 ## Looking up Activity lines from a terminal
 
-An agent asked about a line in the Activity panel ("I was asked for a permission, is that you?") runs `EvolveJarvis/.venv/bin/python machine/scripts/activity.py` from the HAI OS folder rather than asking you. It lists the notifications of the last six hours (`--hours` changes that, `--unread` keeps the lines not yet read). For each one it gives the time, the application, the kind of line (the same kinds as the panel's toggles) and whether it is read. When a line came from a coding agent, it also names the cockpit terminal and the Claude Code session that sent it. A question or a plan from Claude Code often reaches the cockpit without its terminal. The script then names the session from the permission hook's log (`~/.local/state/hai/claude-approvals.log`), and, if that session has ended, from the title of its transcript. It never prints a notification's text.
+An agent asked about a line in the Activity panel ("I was asked for a permission, is that you?") runs `EvolveJarvis/.venv/bin/python machine/scripts/activity.py` from the Pronis folder rather than asking you. It lists the notifications of the last six hours (`--hours` changes that, `--unread` keeps the lines not yet read). For each one it gives the time, the application, the kind of line (the same kinds as the panel's toggles) and whether it is read. When a line came from a coding agent, it also names the cockpit terminal and the Claude Code session that sent it. A question or a plan from Claude Code often reaches the cockpit without its terminal. The script then names the session from the permission hook's log (`~/.local/state/hai/claude-approvals.log`), and, if that session has ended, from the title of its transcript. It never prints a notification's text.
 
 It reads the same record the panel replays when it opens: hai-surface's session store, where each notification is one event and each "seen" event marks lines read. A Claude Code question is marked read there once it is answered in the terminal. One thing the store cannot tell is whether you have opened a terminal tab: a line from a cockpit terminal also dims when its tab is shown, and the cockpit keeps that in its own browser storage. Such a line therefore reads "unread or tab shown".
 
@@ -223,7 +223,7 @@ The cockpit only receives notifications while it holds the desktop's notificatio
 
 **Clicking a notification.** A Messages line from before notices named their conversation opens Messages without choosing one.
 
-**Quiet notifications and do not disturb.** The report file a background job may leave is the `HAI_JOB_REPORT` file. Lines that arrived before the briefcase existed get it too, the next time HAI OS restarts.
+**Quiet notifications and do not disturb.** The report file a background job may leave is the `HAI_JOB_REPORT` file. Lines that arrived before the briefcase existed get it too, the next time Pronis restarts.
 
 **New issues and pull requests on Forgejo.** The `forgejo-notify` background job is `background/forgejo_notify.py`.
 

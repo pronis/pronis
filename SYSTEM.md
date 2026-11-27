@@ -1,4 +1,4 @@
-# SYSTEM.md — the HAI OS map
+# SYSTEM.md — the Pronis map
 
 The whole composition. Every repo below sits at `~/.local/share/hai/root/<repo>` and is gated by its own `<repo>/.conductor-check`. Ports are the ones RULES.md fixes; `127.0.0.1` only. Budget: 1500 tokens (`machine/system/system_map.py`, chars/4).
 
@@ -30,4 +30,4 @@ Core is the rest. An addon is a feature with a `hai-addon.toml`, usually its own
 3. A contract change (Spec 1–5) is not a repo's to make — RULES.md, "Contracts".
 4. Land it with that repo's `.conductor-check`, then one `PROGRESS.md` line.
 
-`machine/system/system_map.py index` (job `docs-index`, hourly) indexes every HAI OS markdown file into OpenJarvis's `KnowledgeStore` under source `hai-os-docs`, each box from its own checkout (D.97). Boot order, health URLs and live state: `machine/boot/units/`, `hai-doctor`.
+`machine/system/system_map.py index` (job `docs-index`, hourly) indexes every Pronis markdown file into OpenJarvis's `KnowledgeStore` under source `hai-os-docs`, each box from its own checkout (D.97). Boot order, health URLs and live state: `machine/boot/units/`, `hai-doctor`.

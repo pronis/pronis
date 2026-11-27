@@ -1572,7 +1572,7 @@ def test_addon_news_is_one_notice_each_and_never_a_condition(composition, no_rea
     monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **k: None)
     monkeypatch.setattr(git_sync, "repos", lambda root: [])
     git_sync.main(["--root", str(composition), "--restart-only"])
-    assert sent == [("HAI OS addons", "Gone is now an addon.")] and notices == []
+    assert sent == [("Pronis addons", "Gone is now an addon.")] and notices == []
 
 
 # ---- addons' own sync scripts: git_sync only runs what `addons.py sync-scripts` names ----

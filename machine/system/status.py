@@ -420,7 +420,7 @@ def part_detail(name: str) -> str:
     if not hits:
         names = ", ".join(str(r.get("name")) for r in rows)
         return (f"{summary()}\nThe doctor has no part named '{name}'; that does not mean it is missing from "
-                f"HAI OS, so look it up with `docs`. The parts are: {names}.")[:LIMIT]
+                f"Pronis, so look it up with `docs`. The parts are: {names}.")[:LIMIT]
     text = "\n".join(f"{r.get('name')}: {r.get('status')}. {r.get('output', '')}"
                      + (f" Note: {r['note']}" if r.get("note") else "") for r in hits[:MAX_ITEMS])
     return text[:LIMIT]

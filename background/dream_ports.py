@@ -255,7 +255,7 @@ class VaultNotes:
         self,
         root: Path = VAULT,
         *,
-        folder_description: str = "Notes HAI OS's dream tick writes while the owner is away.",
+        folder_description: str = "Notes Pronis's dream tick writes while the owner is away.",
         confidence: int = 60,
         today: Callable[[], str] = lambda: datetime.now(UTC).date().isoformat(),
     ) -> None:

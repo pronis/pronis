@@ -59,8 +59,8 @@ A model wrote a drafted skill from web pages, and its text steers the agents tha
 
 A shared skill then reaches other people in two ways:
 
-- **Another HAI OS box** pulls the memoryfield through git sync. Its `offer-shared-skills` background job runs at most once an hour and costs no tokens. It turns each skill in `hai-learned` that the box has not installed in its agents' library and has not offered before into a pending card in that box's evening review. The card's reason reads "shared through hai-kit" and it offers **Approve** and **Reject** only, since the skill is shared already. Nothing is installed until that box's owner approves it, and a rejected skill is not offered again. The job is on by default; turning it off in that box's Background panel stops the offers there.
-- **Someone using Claude Code** without HAI OS runs `claude plugin install hai-learned@hai-kit` once the marketplace is added (`hai-memoryfield/README.md`).
+- **Another Pronis box** pulls the memoryfield through git sync. Its `offer-shared-skills` background job runs at most once an hour and costs no tokens. It turns each skill in `hai-learned` that the box has not installed in its agents' library and has not offered before into a pending card in that box's evening review. The card's reason reads "shared through hai-kit" and it offers **Approve** and **Reject** only, since the skill is shared already. Nothing is installed until that box's owner approves it, and a rejected skill is not offered again. The job is on by default; turning it off in that box's Background panel stops the offers there.
+- **Someone using Claude Code** without Pronis runs `claude plugin install hai-learned@hai-kit` once the marketplace is added (`hai-memoryfield/README.md`).
 
 The drafted mark travels with the skill, so a receiving box's coding lane holds it to the same threshold as a skill drafted there.
 

@@ -112,7 +112,7 @@ const APPROVED = new Set(["approved", "approve", "allow", "allowed"]);
 const DENIED = new Set(["denied", "deny", "rejected", "blocked"]);
 const PENDING = new Set(["pending", "parked", "waiting", "open"]);
 
-const block = (reason) => ({ block: true, reason: `HAI OS gate: ${reason}` });
+const block = (reason) => ({ block: true, reason: `Pronis gate: ${reason}` });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -353,7 +353,7 @@ async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, 
   const fromTerminal = ui
     ? (async () => {
         const ok = await ui.confirm(
-          `HAI OS gate — ${event.toolName}`,
+          `Pronis gate — ${event.toolName}`,
           `${reason}\n\n${summarise(event.input)}\n\nAllow this call?`,
         );
         if (settled) return null;

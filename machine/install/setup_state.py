@@ -226,7 +226,7 @@ def _companions(root: Path) -> dict:
     apps = companions.read()
     missing = [a["label"] for a in apps if a["chosen"] and not a["installed"]]
     if not companions.path().exists() and not all(a["installed"] for a in apps):
-        missing, detail = ["a choice"], "optional apps that work with HAI OS — tick any to install"
+        missing, detail = ["a choice"], "optional apps that work with Pronis — tick any to install"
     else:
         detail = ("ticked and not installed yet" if missing
                   else ", ".join(a["label"] for a in apps if a["chosen"]) or "none ticked")

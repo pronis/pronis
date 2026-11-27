@@ -1,6 +1,6 @@
 # Dreaming
 
-While the owner is away from the machine, HAI OS can do quiet work on its own: write him a short briefing, look back at what went wrong, and pick out what his working sessions taught that is worth remembering. This is called dreaming. It never changes anything he relies on: everything it produces is either a note for him to read or a proposal waiting for his decision.
+While the owner is away from the machine, Pronis can do quiet work on its own: write him a short briefing, look back at what went wrong, and pick out what his working sessions taught that is worth remembering. This is called dreaming. It never changes anything he relies on: everything it produces is either a note for him to read or a proposal waiting for his decision.
 
 ## The idea in one paragraph
 
@@ -76,7 +76,7 @@ A finding that is already written down is dropped before it is staged. Each one 
 
 When a finding repeats a candidate already waiting for review, it is not staged a second time. Instead that candidate gains a line under its title naming every session it was found in (`<!-- seen in 3 sessions: … -->`). A fact that keeps turning up in different sessions is usually worth keeping, while trivia turns up once. Candidates staged before this check can be pruned and counted by hand with `background/prune_staged.py`.
 
-What comes back is a set of candidate pages for the memoryfield, the knowledge base that every HAI OS instance shares. They are not written there: a page reaches every instance the moment it is written, and these drafts mix real findings with noise. Each waits for the owner, or a session he is in, to check it against the transcript it came from.
+What comes back is a set of candidate pages for the memoryfield, the knowledge base that every Pronis instance shares. They are not written there: a page reaches every instance the moment it is written, and these drafts mix real findings with noise. Each waits for the owner, or a session he is in, to check it against the transcript it came from.
 
 **4. State.** What carries from one tick to the next (the tick count, where the harvest stopped, open proposals, expired refusals, how often the owner has approved) is saved in `dream-state.json`. Only a tick that ran writes it.
 

@@ -31,7 +31,7 @@ NOTICE_CHARS = 400
 
 #: Said ahead of the owner's prompt, so the model knows where it runs and what it can do.
 FRAME = (
-    "You are running unattended as a scheduled HAI OS background job named {job!r}, "
+    "You are running unattended as a scheduled Pronis background job named {job!r}, "
     "in the folder {workdir}. Nobody is watching: do not ask questions, do the task and "
     "answer with what you found or did. {access} Your answer is shown to the owner as a "
     "notice and kept in {answer}.\n\nThe task:\n\n"

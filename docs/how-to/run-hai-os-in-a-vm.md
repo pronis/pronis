@@ -1,4 +1,4 @@
-# Run HAI OS in a virtual machine and use it from a browser
+# Run Pronis in a virtual machine and use it from a browser
 
 This guide runs the whole composition inside a Linux virtual machine with no desktop, and uses the cockpit from a browser on the host machine. Any host that runs a Linux VM works: KVM or GNOME Boxes on Linux, UTM or Parallels on a Mac, Hyper-V or VirtualBox on Windows. On Windows, [WSL2](../windows.md#on-windows-use-wsl2) is the lighter variant and needs no SSH tunnel. Set it up from that page, then steps 5 to 8 below apply as written.
 
@@ -12,7 +12,7 @@ A VM rarely gets the host's GPU, so the local model runs on the CPU and answers 
 
 ## On a Mac
 
-HAI OS has no native macOS version. A Mac runs the Linux guest below and uses the cockpit in its own browser. Read this section first, then follow steps 1 to 8 with the changes it names.
+Pronis has no native macOS version. A Mac runs the Linux guest below and uses the cockpit in its own browser. Read this section first, then follow steps 1 to 8 with the changes it names.
 
 - **Pick the guest's architecture by the Mac's chip.** An Apple-silicon Mac (M1 and later) runs an arm64 guest: download the arm64 Ubuntu Server 24.04 image, and in UTM choose **Virtualize**, never **Emulate** (which runs an x86 guest in software, far too slow for a model). An Intel Mac runs the x86_64 image as any other host does. UTM, Parallels and Lima all work; UTM is free.
 - **The installer handles arm64.** On an aarch64 guest the model step downloads llama.cpp's arm64 build (CPU only) instead of the x86_64 one. The optional companions Syncthing, ActivityWatch, omp and Claude Code are pinned only for x86_64, so there the installer prints "no pinned aarch64 build" and leaves them out. Install them by hand if you want them. The chat bridges ship both architectures.
@@ -60,9 +60,9 @@ git config --global user.email you@example.org
 
 Linger keeps your services running while nobody is logged in and starts them at boot. Without it they stop each time your SSH session ends. The git author lets the sync timer merge a checkout that diverged from the server. Without one it skips that repository. The installer warns about both.
 
-## 2. Install HAI OS
+## 2. Install Pronis
 
-Follow [Your first HAI OS box](../tutorials/first-box.md) from an SSH session in the guest, steps 1 to 6. The clone can live anywhere: the installer links `~/.local/share/hai/root` to it, and every unit and the cockpit's launchers go through that link.
+Follow [Your first Pronis box](../tutorials/first-box.md) from an SSH session in the guest, steps 1 to 6. The clone can live anywhere: the installer links `~/.local/share/hai/root` to it, and every unit and the cockpit's launchers go through that link.
 
 ## 3. The avatar window stays off
 
@@ -94,9 +94,9 @@ xdg-open "http://127.0.0.1:18704/?token=$(ssh you@the-guest cat .config/hai/toke
 
 The page keeps the token after the first load and strips it from the address bar, so later visits need only `http://127.0.0.1:18704/`. The installer prints these two commands at its end when you run it over SSH.
 
-### When the host runs HAI OS too
+### When the host runs Pronis too
 
-A host with its own HAI OS already uses ports 18704 and 18700, and the tunnel above stops with `bind [127.0.0.1]:18704: Address already in use`. Forward the guest's ports to two free ones instead, and tell the page where the guest's live connection is with `gw=`. Without it, the page connects to the host's own `127.0.0.1:18700` and shows the host's system, not the guest's:
+A host with its own Pronis already uses ports 18704 and 18700, and the tunnel above stops with `bind [127.0.0.1]:18704: Address already in use`. Forward the guest's ports to two free ones instead, and tell the page where the guest's live connection is with `gw=`. Without it, the page connects to the host's own `127.0.0.1:18700` and shows the host's system, not the guest's:
 
 ```sh
 ssh -N -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
@@ -166,6 +166,6 @@ Plain chat cannot run `shell_exec`. Chat asks for approval only on a fixed list 
 
 ## Technical details
 
-**Intro.** Two runs walked this route: a collaborator's, from 29 October to 18 November 2026, in an Ubuntu 24.04 guest on a Fedora host; and one on 19 November 2026 that followed this page literally from a fresh cloud image, in a QEMU guest on a Linux laptop that runs HAI OS itself. The problems both hit are folded into the page.
+**Intro.** Two runs walked this route: a collaborator's, from 29 October to 18 November 2026, in an Ubuntu 24.04 guest on a Fedora host; and one on 19 November 2026 that followed this page literally from a fresh cloud image, in a QEMU guest on a Linux laptop that runs Pronis itself. The problems both hit are folded into the page.
 
-**On a Mac.** That HAI OS has no native macOS version is D.146.
+**On a Mac.** That Pronis has no native macOS version is D.146.

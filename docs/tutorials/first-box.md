@@ -1,4 +1,4 @@
-# Your first HAI OS box
+# Your first Pronis box
 
 By the end of this you will have the whole composition running on your own machine, a status board that says so, and an answer to a question you typed, produced by a model on your disk through the context proxy, with nothing leaving the machine.
 
@@ -6,7 +6,7 @@ Allow forty minutes, most of it downloads. You need a Linux account with `git` a
 
 > **Not yet run end to end.** Steps 1, 3, 5, 7 and 8 are transcribed from the installer's and boot's READMEs and have not been executed from start to finish. The first real run corrects this page; see [Provenance](#provenance).
 
-On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep HAI OS apart from your own desktop in a virtual machine and use it from your usual browser: [Run HAI OS in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
+On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep Pronis apart from your own desktop in a virtual machine and use it from your usual browser: [Run Pronis in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
 
 One prerequisite needs an administrator, once. `hai-hands` depends on pygobject, which publishes no wheel, so the installer builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them, and without them step 3 fails with `ERROR: Dependency "cairo" not found (tried pkg-config)`:
 
@@ -24,11 +24,11 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . "$H
 
 ## Words used on this page
 
-- **Composition**: the whole of HAI OS, the engine and its sidecars together, which this repository, the composition root, holds together.
+- **Composition**: the whole of Pronis, the engine and its sidecars together, which this repository, the composition root, holds together.
 - **Engine**: OpenJarvis, the agent framework everything else hangs on, forked here as EvolveJarvis.
 - **Sidecar**: a repository that owns one job (the surface, the context window, the senses, the voice and so on) and speaks one frozen contract to the engine.
-- **Box**: the computer HAI OS runs on, with the window and cockpit you see, the services behind them and what they record about themselves.
-- **Cockpit**: the page in your browser, or in the always-on window, where you see and use HAI OS, laid out as panels.
+- **Box**: the computer Pronis runs on, with the window and cockpit you see, the services behind them and what they record about themselves.
+- **Cockpit**: the page in your browser, or in the always-on window, where you see and use Pronis, laid out as panels.
 - **Addon**: a feature that is not part of the core, switched on or off in the Marketplace.
 - **Tailnet**: a private Tailscale network, which only invited machines can join.
 
@@ -43,7 +43,7 @@ Any directory works; `~/Documents/GitHub/hai-os` is only an example. The install
 
 ### If the repositories are hosted on someone else's machine
 
-HAI OS can be served from a private Forgejo instance reachable only over a Tailscale network, which is how the author shares it. In that case the person running the server owes you three things before you start: an invitation to the Tailscale network, an account on the Forgejo instance, and the address the instance answers on (for this composition, `https://hai.example.ts.net/hai`).
+Pronis can be served from a private Forgejo instance reachable only over a Tailscale network, which is how the author shares it. In that case the person running the server owes you three things before you start: an invitation to the Tailscale network, an account on the Forgejo instance, and the address the instance answers on (for this composition, `https://hai.example.ts.net/hai`).
 
 Accept the invitation, install Tailscale on your own machine and bring it up. Confirm you can reach the server before going further, since every step below depends on it:
 
@@ -156,7 +156,7 @@ machine/install/model-backend.sh
 
 If you skip this step, everything still comes up with nothing behind the proxy. `hai-llama-server.service` has a `ConditionPathExists` on that binary, so with no model it is _skipped_, silently and successfully. The gateway starts without a model and reaches one when a chat is sent.
 
-Voice is optional too, and this page does not install it. Voice means Talk's microphone and spoken replies, and the "hey jarvis" wake word, which is the Voice addon you switch on in the Marketplace once the app is installed. Tick **Voice** on the cockpit's setup card the first time you open the cockpit, or run `machine/install/companions.py add voice && machine/install/companions.sh` (about 1.7 GB).
+Voice is optional too, and this page does not install it. Voice means Talk's microphone and spoken replies, and the "hey pronis" wake word, which is the Voice addon you switch on in the Marketplace once the app is installed. Tick **Voice** on the cockpit's setup card the first time you open the cockpit, or run `machine/install/companions.py add voice && machine/install/companions.sh` (about 1.7 GB).
 
 ## 5. Start it
 
@@ -251,7 +251,7 @@ To ask the model a question, use the Talk panel on the Cockpit page: type in the
 
 A fresh install runs the core plus the addons the catalogue turns on by default: research (cited web research and vault search for the agent), desktop control and the morning brief. Everything else, such as messages, voice, events and news, money and the desktop senses, is off until you switch it on. The welcome tour shows the Marketplace, and the setup card has a Marketplace button too.
 
-To open it later, open the window menu (the first button left of the avatar) and press its +, beside the pencil that edits the layout. It has three tabs: Addons (switch a feature on or off), Companions (programs that work with HAI OS, installed from a tick-list) and Blueprint (the one-page map of the system). Switching an addon on downloads it, links its panels, jobs and services, and opens a terminal tab that finishes the install. [The Marketplace](../marketplace.md) describes each step.
+To open it later, open the window menu (the first button left of the avatar) and press its +, beside the pencil that edits the layout. It has three tabs: Addons (switch a feature on or off), Companions (programs that work with Pronis, installed from a tick-list) and Blueprint (the one-page map of the system). Switching an addon on downloads it, links its panels, jobs and services, and opens a terminal tab that finishes the install. [The Marketplace](../marketplace.md) describes each step.
 
 ## What you have now
 

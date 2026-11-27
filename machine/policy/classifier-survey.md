@@ -2,7 +2,7 @@
 
 ## What this is about
 
-HAI OS gates every shell command an agent wants to run. The gate does not decide on the raw text; it first asks `classify_command` to put the command into one of five classes — read, write, network, install, destructive — and then compares that class against the bar the current execution context allows. A command whose class sits at or below the bar runs without asking. Everything above it parks and waits for a human. The classifier is therefore the whole security value of the gate: a command it under-classifies runs unattended at a bar that was never meant to cover it.
+Pronis gates every shell command an agent wants to run. The gate does not decide on the raw text; it first asks `classify_command` to put the command into one of five classes — read, write, network, install, destructive — and then compares that class against the bar the current execution context allows. A command whose class sits at or below the bar runs without asking. Everything above it parks and waits for a human. The classifier is therefore the whole security value of the gate: a command it under-classifies runs unattended at a bar that was never meant to cover it.
 
 The classifier lives at `EvolveJarvis/src/openjarvis/security/approval_policy.py`. It is roughly 120 lines of pure Python: it splits a command line on pipes and `&&`/`;` chains and takes the highest class among the segments, recurses into `$(...)` and backtick subshells, notices output redirects, unwraps `sudo`/`env`/`timeout` and friends, and then looks the first word up in a handful of frozen sets, with hand-written special cases for `git`, `find`, `sed`, `docker`, `kubectl` and the package managers.
 

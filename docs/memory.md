@@ -1,6 +1,6 @@
 # Memory
 
-HAI OS remembers things in several places, each with a different job: what happened in past conversations, pages the agents wrote for themselves, text other people wrote, and your own notes. This page says what each one holds, which of them reaches a prompt, how to look at them, and how to correct one that is wrong. The play button left of the Memory panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
+Pronis remembers things in several places, each with a different job: what happened in past conversations, pages the agents wrote for themselves, text other people wrote, and your own notes. This page says what each one holds, which of them reaches a prompt, how to look at them, and how to correct one that is wrong. The play button left of the Memory panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
 ## The idea in one paragraph
 
@@ -14,7 +14,7 @@ In a single memory that holds everything, a web page, a stranger's message and y
 | **Continuity** (anneal) | episodes from past sessions, compressed each hour into one continuity note | `~/.local/state/hai/anneal/` | the continuity note, once per session; episodes when recalled |
 | **Memoryfield** | pages agents write for themselves: facts learned, what each skill and tool is, measured numbers | shared pages in `hai-memoryfield/pages`, per-machine pages in `.hai-shared/memoryfield/pages` | only when searched |
 | **Knowledge store** | text someone else wrote (documentation, imported messages, indexed notes), each piece tagged with its source | the engine's database | only matching excerpts, when searched |
-| **HAI OS pages** | the `?` pages, guides and handbook that explain this system | `docs/` in the checkout, read as they are on disk | the three best-matching sections, before every answer in Talk (see [Talk](talk.md)) |
+| **Pronis pages** | the `?` pages, guides and handbook that explain this system | `docs/` in the checkout, read as they are on disk | the three best-matching sections, before every answer in Talk (see [Talk](talk.md)) |
 | **Your vault** | your own notes | your Obsidian vault | when an agent reads a note |
 | **Conversation scroll** | every turn of every conversation, word for word | `hai-context`'s database | the recent turns of the current conversation |
 
@@ -48,9 +48,9 @@ To read them, open the **Memoryfield** vault in Obsidian (there is an app-menu e
 
 #### What belongs on a page
 
-A shared page reaches every HAI OS box, including the boxes of other people who run it, so it holds only what is true on any box: a measured number with the hardware it was measured on, a seam where the code behaves differently from its docs, an incident and its cause. Three kinds of knowledge go elsewhere.
+A shared page reaches every Pronis box, including the boxes of other people who run it, so it holds only what is true on any box: a measured number with the hardware it was measured on, a seam where the code behaves differently from its docs, an incident and its cause. Three kinds of knowledge go elsewhere.
 
-- **Facts about one box or one person** go to private memory, never to a page. This covers hostnames, home paths, the people in your life, your bank, your schedule, your own hardware and your other machines. For a coding agent like Claude Code, private memory is its own memory folder; for HAI OS itself, it is the Facts store or your vault.
+- **Facts about one box or one person** go to private memory, never to a page. This covers hostnames, home paths, the people in your life, your bank, your schedule, your own hardware and your other machines. For a coding agent like Claude Code, private memory is its own memory folder; for Pronis itself, it is the Facts store or your vault.
 - **How a part of the system works today** goes in that part's documentation (`docs/`, or the sidecar's own docs), because documentation is kept true as the code changes and a page is never edited after it is written. The page keeps only the measurement or the incident that taught it.
 - **A rule for how agents must work** goes in the `CLAUDE.md` of the area it governs.
 

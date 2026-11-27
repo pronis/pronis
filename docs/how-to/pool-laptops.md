@@ -1,12 +1,12 @@
 # Pool several laptops into one model
 
-This guide joins two or more laptops on a wired link so that a model too big for any one of them runs across all of them. It assumes each laptop already runs HAI OS with the model backend installed (`machine/install/model-backend.sh`). Pooling is off by default: every box ships with the pooling worker bound to loopback and the model server naming no peer.
+This guide joins two or more laptops on a wired link so that a model too big for any one of them runs across all of them. It assumes each laptop already runs Pronis with the model backend installed (`machine/install/model-backend.sh`). Pooling is off by default: every box ships with the pooling worker bound to loopback and the model server naming no peer.
 
 ## When it is worth it
 
 Pooling adds memory, not speed. The model is split by layers: each laptop holds a range of them, and every generated token crosses the link once per laptop boundary. A third-party benchmark of the same mechanism over 10 GbE halved decode speed on a 72B model (11.1 to 5.9 tokens per second). Gigabit Ethernet is slower still, and Wi-Fi is not worth trying.
 
-So pool only for a model that fits on no single laptop. The typical case: HAI OS works well from a dense model around 27B parameters, which needs about 16 GB at 4-bit. Two laptops with 8 GB of GPU memory each can hold it between them entirely in VRAM.
+So pool only for a model that fits on no single laptop. The typical case: Pronis works well from a dense model around 27B parameters, which needs about 16 GB at 4-bit. Two laptops with 8 GB of GPU memory each can hold it between them entirely in VRAM.
 
 Check the alternative first: a mixture-of-experts model with few active parameters (Qwen3.6-35B-A3B uses about 3B per token) runs usably from ordinary RAM on one machine, with no link at all.
 
@@ -18,7 +18,7 @@ Check the alternative first: a mixture-of-experts model with few active paramete
 
 ## Keep the worker private
 
-`ggml-rpc-server` has no password or login: anyone who reaches its port can run work on that laptop and read what is sent to it. Its own documentation says never to expose it on an open network. HAI OS therefore binds it to the laptop's tailnet address only, never to the LAN or `0.0.0.0`, and your tailnet policy must let only your own devices reach the port. In Tailscale's grants syntax, a rule such as this lets each person reach port 50052 only on their own devices:
+`ggml-rpc-server` has no password or login: anyone who reaches its port can run work on that laptop and read what is sent to it. Its own documentation says never to expose it on an open network. Pronis therefore binds it to the laptop's tailnet address only, never to the LAN or `0.0.0.0`, and your tailnet policy must let only your own devices reach the port. In Tailscale's grants syntax, a rule such as this lets each person reach port 50052 only on their own devices:
 
 ```json
 { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:50052"] }
@@ -66,7 +66,7 @@ By default llama.cpp divides the layers by free memory across this laptop's GPU 
 
 ## What everything else sees
 
-Nothing changes for the rest of HAI OS. The pooled model is the head laptop's own model, answered under the usual `hai-local` name. The head's chat, its coding lane, your phone through the door, and your other boxes through the tailnet all reach it the way they reached the single-laptop model. A worker laptop's own model server is unaffected, but it shares the same GPU memory, so a worker should not also serve a large model of its own.
+Nothing changes for the rest of Pronis. The pooled model is the head laptop's own model, answered under the usual `hai-local` name. The head's chat, its coding lane, your phone through the door, and your other boxes through the tailnet all reach it the way they reached the single-laptop model. A worker laptop's own model server is unaffected, but it shares the same GPU memory, so a worker should not also serve a large model of its own.
 
 ## Turning it off
 
@@ -74,7 +74,7 @@ On the head: `systemctl --user revert hai-llama-server.service` (or remove the `
 
 ## What has been checked
 
-On one laptop over loopback, a worker on `127.0.0.1` and the model server with `--rpc` and `--device RPC0` served a 0.6B model's completion entirely through the worker. HAI OS has measured no two-laptop run and no speed over a real link yet. If you run one, the numbers belong on a memoryfield measurements page with both laptops and the link named.
+On one laptop over loopback, a worker on `127.0.0.1` and the model server with `--rpc` and `--device RPC0` served a 0.6B model's completion entirely through the worker. Pronis has measured no two-laptop run and no speed over a real link yet. If you run one, the numbers belong on a memoryfield measurements page with both laptops and the link named.
 
 ## Technical details
 

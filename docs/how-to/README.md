@@ -8,7 +8,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 
 ## Start here
 
-- [**Run HAI OS in a virtual machine**](run-hai-os-in-a-vm.md) — a headless Linux guest on any host (what changes on a Mac, Apple silicon included), the packages a server image lacks, linger and a git author, masking the avatar window, the SSH tunnel that puts the cockpit in the host's browser, and what a green doctor does not prove.
+- [**Run Pronis in a virtual machine**](run-hai-os-in-a-vm.md) — a headless Linux guest on any host (what changes on a Mac, Apple silicon included), the packages a server image lacks, linger and a git author, masking the avatar window, the SSH tunnel that puts the cockpit in the host's browser, and what a green doctor does not prove.
 
 ## Connect your accounts
 
@@ -22,12 +22,12 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 
 ## Share it
 
-- [**Share HAI OS over Tailscale**](share-hai-os-over-tailscale.md) — the repositories on a self-hosted Forgejo reachable only inside the tailnet: the access policy that keeps invited users out of everything but the git server, the hardened `app.ini`, and what Syncthing still carries afterwards.
+- [**Share Pronis over Tailscale**](share-hai-os-over-tailscale.md) — the repositories on a self-hosted Forgejo reachable only inside the tailnet: the access policy that keeps invited users out of everything but the git server, the hardened `app.ini`, and what Syncthing still carries afterwards.
 - [**Pool several laptops into one model**](pool-laptops.md) — when splitting a model across laptops pays (one too big for any of them) and when a mixture-of-experts model from RAM is the better answer, keeping the unauthenticated worker reachable only from your own devices, and the two drop-ins that switch it on and off.
 
 ## Build on it
 
-- [**Work on HAI OS with a coding agent**](work-on-hai-os-with-a-coding-agent.md) — the instruction files and when each one loads, the `hai-memory` MCP server and the two paths it takes from the environment, filling the memoryfield on a new box, and which of the three destinations a thing you learned belongs in.
+- [**Work on Pronis with a coding agent**](work-on-hai-os-with-a-coding-agent.md) — the instruction files and when each one loads, the `hai-memory` MCP server and the two paths it takes from the environment, filling the memoryfield on a new box, and which of the three destinations a thing you learned belongs in.
 - [**Read and edit code with an editor**](read-and-edit-code-with-an-editor.md) — choosing the editor files open in, opening a tab's folder and the files its output names, starting a Claude Code or oh-my-pi tab from Zed that the cockpit shows too, and the Neovim launcher.
 - [**Give a panel text from the local model**](give-a-panel-text-from-the-local-model.md) — one gather function and one short question per source, a final prompt that reads only their notes, and keeping those notes so a rerun asks only what changed.
 - [**Clear a new model for coding**](clear-a-new-model.md) — what clearance is, benching a model, folding the measured pass rate per model with its sample size, and the `capabilities.json` line you apply yourself.

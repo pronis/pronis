@@ -406,7 +406,7 @@ def verdict_messages(ids: list[str], facts: dict, research: dict) -> list[dict]:
     digests = "\n\n".join(
         f"{i}:\n<<<\n{r.get('digest') or r.get('error', '')}\n>>>" for i, r in research.items())
     system = (
-        "You run inside HAI OS on the owner's laptop and advise which language models of the owner's fleet should "
+        "You run inside Pronis on the owner's laptop and advise which language models of the owner's fleet should "
         "take which kinds of work. You cannot browse or run tools: you have only the facts below.\n"
         f"The kinds of work:\n{kinds}\n"
         "A small model that takes work a bigger model in the same fleet does better is a fallback at best, and "

@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — template
 
-Every HAI OS repo carries a filled-in copy of this page at `docs/ARCHITECTURE.md`. This file keeps the `.template.md` suffix so it is never mistaken for one: `machine/system/system_map.py` harvests `docs/ARCHITECTURE.md` verbatim, and a template sitting at that path is indexed into the KnowledgeStore as a real answer.
+Every Pronis repo carries a filled-in copy of this page at `docs/ARCHITECTURE.md`. This file keeps the `.template.md` suffix so it is never mistaken for one: `machine/system/system_map.py` harvests `docs/ARCHITECTURE.md` verbatim, and a template sitting at that path is indexed into the KnowledgeStore as a real answer.
 
 One page, clarity only — reasoning goes in commit messages and `BATCH.md`. `SYSTEM.md` in `hai-os` links the set; keep the two agreeing.
 

@@ -1,6 +1,6 @@
 # The box
 
-The box is the computer HAI OS runs on: the window and cockpit you see, the services behind them, and what they record about themselves. This page says which page explains which part, and which guides help when something breaks or you set up another computer. If HAI OS is new to you, start with the first link.
+The box is the computer Pronis runs on: the window and cockpit you see, the services behind them, and what they record about themselves. This page says which page explains which part, and which guides help when something breaks or you set up another computer. If Pronis is new to you, start with the first link.
 
 - [Your first box](tutorials/first-box.md): the tutorial from a fresh account to a working box.
 - [The surface](surface.md): the orb, the avatar, the cockpit, its terminals and notifications, and the gateway behind them.
@@ -9,6 +9,6 @@ The box is the computer HAI OS runs on: the window and cockpit you see, the serv
 - [Find out what is broken](how-to/find-out-what-is-broken.md): step by step, the status, the doctor and the failures worth knowing.
 - [Back up and restore](how-to/back-up-and-restore.md): step by step, what to save, how to prove it restores, and how to delete it.
 - [Share it over Tailscale](how-to/share-hai-os-over-tailscale.md): step by step, the repositories on a private git server another box can pull from.
-- [Run HAI OS in a virtual machine](how-to/run-hai-os-in-a-vm.md): step by step, the whole system inside a Linux virtual machine, used from a browser on the host, on a Mac too.
-- [HAI OS and Windows](windows.md): what runs on Windows, and running the full system inside WSL2.
+- [Run Pronis in a virtual machine](how-to/run-hai-os-in-a-vm.md): step by step, the whole system inside a Linux virtual machine, used from a browser on the host, on a Mac too.
+- [Pronis and Windows](windows.md): what runs on Windows, and running the full system inside WSL2.
 - [Writing an addon](addons.md): for contributors, the manifest, the guards that keep core clean, and how a catalogue row is added.

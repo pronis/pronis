@@ -1,6 +1,6 @@
 # Research
 
-HAI OS can look something up on the web, in its own code, in its own documents, or (with your approval each time) in your private notes, and write down what it found as a page of cited claims. You ask a question; it searches, reads a few pages, and has the local model build a short report in which every claim points back to the page it came from. The report is a draft for you to read. It never becomes something the machine believes on its own.
+Pronis can look something up on the web, in its own code, in its own documents, or (with your approval each time) in your private notes, and write down what it found as a page of cited claims. You ask a question; it searches, reads a few pages, and has the local model build a short report in which every claim points back to the page it came from. The report is a draft for you to read. It never becomes something the machine believes on its own.
 
 ## The idea in one paragraph
 
@@ -31,7 +31,7 @@ A run that failed because the model did not answer starts again once, three minu
 A run can look in four places, one after the other:
 
 - **web**: the internet, as described below.
-- **code**: the HAI OS repositories. Every repository is searched by keyword with `rg`, and the ones indexed by codegraph are searched with it too.
+- **code**: the Pronis repositories. Every repository is searched by keyword with `rg`, and the ones indexed by codegraph are searched with it too.
 - **docs**: our own documents, meaning the memoryfield's pages and the repositories' Markdown files (`DECISIONS.md`, `docs/`, READMEs).
 - **vault**: your private Obsidian vault. `Data Mining/` and the raw WhatsApp exports are never read, and nothing outside the vault folder is followed.
 
@@ -62,7 +62,7 @@ The downloaded web text is handed to the model marked as untrusted data, never a
 
 ## Divide and conquer
 
-Divide and conquer is how HAI OS gets long work out of a small local model. Plain code does everything that is not judgement: it searches, downloads, cuts long text into chunks, remembers what was already seen, and keeps the books. The model gets one small piece at a time (one page, one chunk of a page, one batch of fifteen items) and answers only about that piece. Every call therefore fits inside the local model's window whatever the size of the job: a bigger run takes longer, never a bigger call. Research builds its report this way, one source per call, and prospecting (the prospects addon, hai-prospects) finds events and grades news the same way.
+Divide and conquer is how Pronis gets long work out of a small local model. Plain code does everything that is not judgement: it searches, downloads, cuts long text into chunks, remembers what was already seen, and keeps the books. The model gets one small piece at a time (one page, one chunk of a page, one batch of fifteen items) and answers only about that piece. Every call therefore fits inside the local model's window whatever the size of the job: a bigger run takes longer, never a bigger call. Research builds its report this way, one source per call, and prospecting (the prospects addon, hai-prospects) finds events and grades news the same way.
 
 ## Reading a page
 

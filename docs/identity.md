@@ -6,7 +6,7 @@ The finding identifiers used below (T11, and leaf 2.2 of the T02 attack tree) co
 
 ## The problem, stated cold
 
-HAI OS is a set of programs that run on one person's laptop and act on their behalf. Some of what it acts on is typed by that person. Much of it is not: a message that arrived over a chat network, a file that changed on disk, a web page a research agent fetched, the output of a tool. The system can run a shell, write files, drive the desktop, spend money on a cloud model, and read a private notes vault.
+Pronis is a set of programs that run on one person's laptop and act on their behalf. Some of what it acts on is typed by that person. Much of it is not: a message that arrived over a chat network, a file that changed on disk, a web page a research agent fetched, the output of a tool. The system can run a shell, write files, drive the desktop, spend money on a cloud model, and read a private notes vault.
 
 That combination is dangerous. Simon Willison named it the _lethal trifecta_: private data, untrusted content and a way to communicate outward, all in one system, means an instruction hidden in the untrusted content gets carried out with the owner's privileges, and the owner never sees it happen.[^trifecta] The standard defence is to keep track of _who wrote_ each piece of text and give a stranger's words fewer powers than the owner's.
 
@@ -26,13 +26,13 @@ This is exactly what leaf 2.2 of the attack tree is marked MUST NOT SHIP for: **
 
 ### Odysseus: the same problem, answered with a login
 
-The owner named "odysseus" as a system that solved this. It checks out. **Odysseus** is a self-hosted AI workspace released by Felix Kjellberg (PewDiePie) under AGPL-3.0 and now maintained at [`odysseus-dev/odysseus`](https://github.com/odysseus-dev/odysseus). It is close in shape to HAI OS: chat, autonomous agents, local model serving, shell, file read and write, email, MCP tools, notes and calendar, all running on the owner's own machine.
+The owner named "odysseus" as a system that solved this. It checks out. **Odysseus** is a self-hosted AI workspace released by Felix Kjellberg (PewDiePie) under AGPL-3.0 and now maintained at [`odysseus-dev/odysseus`](https://github.com/odysseus-dev/odysseus). It is close in shape to Pronis: chat, autonomous agents, local model serving, shell, file read and write, email, MCP tools, notes and calendar, all running on the owner's own machine.
 
 It has a login. First boot mints or prompts for an admin password; users are admin or non-admin; and the high-risk capabilities are gated on the admin role rather than on the network being local. Its [`SECURITY.md`](https://github.com/odysseus-dev/odysseus/blob/main/SECURITY.md) says, in order: _"Keep `AUTH_ENABLED=true` for any network-accessible deployment"_, _"Leave high-risk agent tools restricted to admins: shell, Python, file read/write, email send/read, MCP, app API, task/skill/memory management, settings, tokens, and model serving"_, and — the sentence that matters most here — _"Keep `LOCALHOST_BYPASS=false` outside local development."_
 
-`LOCALHOST_BYPASS` is leaf 2.2 as a named configuration flag. A project that started from "it's local, it's fine" grew a switch for exactly that assumption, and then wrote in its own security policy that the switch is for development only. Users noticed the change: someone opened [issue #142](https://github.com/pewdiepie-archdaemon/odysseus/issues/142) in May 2026 because they were pushed to a login screen despite setting both flags off. The lesson HAI OS should take is not the password prompt specifically. It is that a workspace with a shell and an inbox eventually needs a principal, and that "reachable only from loopback" is not one.
+`LOCALHOST_BYPASS` is leaf 2.2 as a named configuration flag. A project that started from "it's local, it's fine" grew a switch for exactly that assumption, and then wrote in its own security policy that the switch is for development only. Users noticed the change: someone opened [issue #142](https://github.com/pewdiepie-archdaemon/odysseus/issues/142) in May 2026 because they were pushed to a login screen despite setting both flags off. The lesson Pronis should take is not the password prompt specifically. It is that a workspace with a shell and an inbox eventually needs a principal, and that "reachable only from loopback" is not one.
 
-The honest caveat: Odysseus solves the multi-_user_ problem, which is not quite HAI OS's. Its non-admin users are people you deliberately gave accounts to. HAI OS's `unknown` tier is a stranger who messaged you, who never had an account and never will. The mechanism transfers; the user model does not.
+The honest caveat: Odysseus solves the multi-_user_ problem, which is not quite Pronis's. Its non-admin users are people you deliberately gave accounts to. Pronis's `unknown` tier is a stranger who messaged you, who never had an account and never will. The mechanism transfers; the user model does not.
 
 ### What the operating system can and cannot attest
 
@@ -46,7 +46,7 @@ The pitfall is documented with a CVE. polkit once identified a process subject b
 
 PAM can be set aside. PAM authenticates a _login_ — it is the stack that `login` and `su` defer to, and it runs once, when a session is granted.[^pam] A daemon receiving a message an hour later has only the artefacts that run left behind. There is no per-message PAM check and there was never meant to be one.
 
-**The summary for HAI OS:** the kernel can attest a Unix account and a process. logind can attest a local, active session. Neither distinguishes "the owner typed this" from "a program running as the owner typed this" — and since every part of HAI OS runs as that same account, the user id is a container boundary, not a principal.
+**The summary for Pronis:** the kernel can attest a Unix account and a process. logind can attest a local, active session. Neither distinguishes "the owner typed this" from "a program running as the owner typed this" — and since every part of Pronis runs as that same account, the user id is a container boundary, not a principal.
 
 ### Capabilities: label the channel, do not interrogate the caller
 
@@ -54,13 +54,13 @@ The capability tradition answers the question by refusing it. In the object-capa
 
 The most directly transferable instance is Wayland's `security-context-v1`. A sandbox creates a listening socket, hands the file descriptor to the compositor together with a sandbox engine name, an application id and an instance id, and every client that connects on that socket inherits that label. Nesting is forbidden, precisely so a sandboxed client cannot relabel itself.[^wayland] A Wayland and portals maintainer argues directly that this is better than reading peer credentials: getting the pid is easy, but _"the hard part is knowing what to do with the pid"_ — a pid identifies a process, not an application.[^wick]
 
-This is the cheapest correct answer to the "another local process" half of HAI OS's problem, and it is a much smaller change than a login.
+This is the cheapest correct answer to the "another local process" half of Pronis's problem, and it is a much smaller change than a login.
 
 ### Agent frameworks: nobody ships this
 
 The search for precedent among agent frameworks came back close to empty. The MCP authorization specification is HTTP-only and explicitly declines the local case: implementations over stdio _"SHOULD NOT follow this specification, and instead retrieve credentials from the environment."_[^mcp] The Agent2Agent protocol pushes identity out of the protocol entirely and states that its payloads _"don't carry user or client identity information directly."_[^a2a] LangGraph Platform comes closest, with an `@auth.authenticate` hook that returns an identity and `@auth.on` handlers that filter resources by owner — but self-hosted deployments have no default authentication, so it is a place to hang the mechanism rather than the mechanism itself.[^langgraph]
 
-No agent framework today ships a multi-principal inbox. Every one of them assumes a single trusted caller. If HAI OS wants stranger, owner and local process as distinct principals, that layer is its own to build.
+No agent framework today ships a multi-principal inbox. Every one of them assumes a single trusted caller. If Pronis wants stranger, owner and local process as distinct principals, that layer is its own to build.
 
 ### What the messaging layer already gives you
 
@@ -78,7 +78,7 @@ Two long-running local daemons already solve "a human proved something once, and
 
 A token proves possession of a specific authenticator, plus, if user presence is required, that a human was physically present at that moment, plus, if a PIN is required, that they knew it. It proves nothing about _which_ human beyond "whoever holds this token and its PIN". And every assertion is an interactive event — a tap, a prompt on a terminal a daemon may not have — so it is viable as a gate on privileged actions with a short cache, and not viable as per-message authentication.
 
-## Three options for HAI OS
+## Three options for Pronis
 
 Each is described by what it authenticates, what it costs to build, what it breaks, and which findings it closes. They are not exclusive; the recommendation composes them.
 
@@ -104,7 +104,7 @@ The unlock factor is deliberately pluggable, because the factor is the cheap par
 
 **What it costs.** Real work. A session store with a clock, a prompt path that the model provably cannot type into (`hai-hands` already refuses to type into password fields and terminals, and that guard would have to cover this surface too), plumbing into the approvals route so an answer carries a session, and a policy for what the background operator may do at three in the morning when no session is live.
 
-**What it breaks.** The unattended agent, on purpose, and this is the crux. An always-on background operator that can act as the owner between unlocks is precisely what leaf 2.2 forbids; an operator that cannot is an operator with less reach than the one HAI OS is being built to have. Where that line sits is a judgement about how the owner wants to live with the machine, not an engineering question.
+**What it breaks.** The unattended agent, on purpose, and this is the crux. An always-on background operator that can act as the owner between unlocks is precisely what leaf 2.2 forbids; an operator that cannot is an operator with less reach than the one Pronis is being built to have. Where that line sits is a judgement about how the owner wants to live with the machine, not an engineering question.
 
 **What it closes.** T11 completely, for the owner tier. Leaf 2.2 completely.
 
@@ -157,7 +157,7 @@ NIST's Digital Identity Guidelines do not treat a biometric as a factor at all. 
 
 Android encodes the same conclusion as a hardware requirement. Its biometric classes are separated by spoof acceptance rate, and Class 2 _"can integrate with `BiometricPrompt`, but cannot integrate with Keystore"_ — it cannot release a key.[^android] Camera-only 2D face lands in Class 1 or 2 on typical hardware. Apple's Face ID is the contrast case that shows what the missing hardware buys: a projected dot pattern and an infrared image, matched against depth information _"which isn't found in print or 2D digital photographs"_, plus attention detection.[^faceid] That is a different sensor, not a better model.
 
-The empirical picture on ordinary cameras is worse than the standards imply. Windows Hello face authentication was bypassed by a custom USB device feeding a single valid infrared frame (CVE-2021-34466); Microsoft's mitigation was to stop trusting external USB cameras, and full protection requires firmware shipped by the manufacturer.[^hello] An HAI OS camera would be exactly the untrusted external or laptop webcam with no attested capture path that this fix excluded. Researchers defeated commercial motion-based liveness in roughly half of trials using textured 3D models built from an average of fifteen public photographs.[^virtualu] And the open-source stacks a sidecar would actually use — dlib's `face_recognition`, InsightFace — are embedding-and-distance with no liveness check at all, so a phone screen held to the lens is an accepted match. There is no bug there to fix; there is simply no check.[^deepface]
+The empirical picture on ordinary cameras is worse than the standards imply. Windows Hello face authentication was bypassed by a custom USB device feeding a single valid infrared frame (CVE-2021-34466); Microsoft's mitigation was to stop trusting external USB cameras, and full protection requires firmware shipped by the manufacturer.[^hello] A Pronis camera would be exactly the untrusted external or laptop webcam with no attested capture path that this fix excluded. Researchers defeated commercial motion-based liveness in roughly half of trials using textured 3D models built from an average of fifteen public photographs.[^virtualu] And the open-source stacks a sidecar would actually use — dlib's `face_recognition`, InsightFace — are embedding-and-distance with no liveness check at all, so a phone screen held to the lens is an accepted match. There is no bug there to fix; there is simply no check.[^deepface]
 
 NIST has measured how well passive liveness detection works, in NIST IR 8491, and the results cut both ways. The best commercial algorithms drive printed-photo and replay attacks to essentially zero, but the report's own summary is that _"PAD performance varied widely across algorithms, use cases, and PA types, with only a small percentage of algorithms evaluated demonstrating notable detection capabilities"_, and it is explicitly silent on attacks that subvert the software after capture.[^ir8491] That last exclusion is the one that decides the question locally: creating a fake camera on Linux is `modprobe v4l2loopback` and one `ffmpeg` command, needing no privilege beyond the account being authenticated.
 
@@ -183,7 +183,7 @@ An agent must not resolve this by guessing. It is written in `DECISIONS.md`'s en
 
 ### D.11 What the `owner` trust tier is allowed to mean
 
-**Today:** nothing authenticates a _human_ anywhere in HAI OS. Since 2026-09-08 each component has a token of its own (`~/.config/hai/tokens/<principal>`, minted by `machine/install/install.sh`), so the components are distinguishable from one another — but the owner, the unattended background operator, and any process running as the same Unix user can read every one of those files and so are still one principal. `[channel.identity]` is off (`machine/THREAT_MODEL.md`, "What is actually switched on"), and `resolve_trust` (`EvolveJarvis/src/openjarvis/security/trust.py:61`) is a lookup table over sender strings, not an authenticator. An approval answered through `/v1/approvals/{id}/approve` means "something holding the token said yes".
+**Today:** nothing authenticates a _human_ anywhere in Pronis. Since 2026-09-08 each component has a token of its own (`~/.config/hai/tokens/<principal>`, minted by `machine/install/install.sh`), so the components are distinguishable from one another — but the owner, the unattended background operator, and any process running as the same Unix user can read every one of those files and so are still one principal. `[channel.identity]` is off (`machine/THREAT_MODEL.md`, "What is actually switched on"), and `resolve_trust` (`EvolveJarvis/src/openjarvis/security/trust.py:61`) is a lookup table over sender strings, not an authenticator. An approval answered through `/v1/approvals/{id}/approve` means "something holding the token said yes".
 
 **Alternative:** an owner session with a lifetime — an unlock through a factor the agent cannot drive (a passphrase to a trusted prompt, a FIDO2 tap via `libfido2`, or delegation to polkit's `auth_admin`), cached for a TTL the way `gpg-agent` caches a passphrase, outside which no message resolves to `owner` and no approval can be answered. The cost is not the code. It is that the background operator loses the ability to act with the owner's authority whenever the session has lapsed, which is the point of the control and also a direct reduction in what an always-on system can do unattended. Where that line sits — how long the session lasts, whether an unattended tick may hold one at all, whether a lapsed session parks work or drops it — is a judgement about how he wants to live with the machine.
 
@@ -279,4 +279,4 @@ For a real Matrix channel it did: the homeserver asserts the sender. For the `se
 
 So if `[channel.identity]` were enabled today with an unqualified entry such as `alex` in the `owner` list, anything able to POST to the senses door with the shared token could declare itself the owner and be believed. That configuration would be worse than leaving the feature off, because it would create a tier that reads as authenticated and is not.
 
-Three further facts shape what can be built. Every HAI OS port is TCP on loopback, not a Unix domain socket, so the kernel's peer-credential mechanisms are not available without changing transport. Authentication in each sidecar is a single constant-time comparison returning a boolean (`hai-context/src/hai_context/auth.py:27-31`, and the same shape in hai-surface and hai-senses), so it currently cannot return _who_ even if it knew. And nothing anywhere in the composition — not the voice loop, not the senses adapters — identifies a person.
+Three further facts shape what can be built. Every Pronis port is TCP on loopback, not a Unix domain socket, so the kernel's peer-credential mechanisms are not available without changing transport. Authentication in each sidecar is a single constant-time comparison returning a boolean (`hai-context/src/hai_context/auth.py:27-31`, and the same shape in hai-surface and hai-senses), so it currently cannot return _who_ even if it knew. And nothing anywhere in the composition — not the voice loop, not the senses adapters — identifies a person.

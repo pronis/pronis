@@ -1,6 +1,6 @@
 # Trust, approvals and spending
 
-HAI OS runs agents that can execute commands, and it can pay for a cloud model when the local one is not enough. How far it may go without asking you is set in one place, the trust dial. This page explains what the dial controls, what reaches you as a question, and what the machine may spend. The play button left of the Trust panel's **?** plays a short narrated tour of the dial ([The tour](surface.md#the-tour)).
+Pronis runs agents that can execute commands, and it can pay for a cloud model when the local one is not enough. How far it may go without asking you is set in one place, the trust dial. This page explains what the dial controls, what reaches you as a question, and what the machine may spend. The play button left of the Trust panel's **?** plays a short narrated tour of the dial ([The tour](surface.md#the-tour)).
 
 ## The idea in one paragraph
 

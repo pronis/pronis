@@ -42,7 +42,7 @@ Open the project in Zed, run the command `task: spawn`, and pick one of the HAI 
 
 The session lives in the cockpit: it is in the tab row, it comes back after a reboot, and closing Zed's terminal only leaves it. The session takes the size of whichever window you typed in last, so switching between the two may redraw it.
 
-The installer and Zed's companion card add these tasks to `~/.config/zed/tasks.json`, next to any tasks of your own. If you installed Zed another way after HAI OS, add them by running:
+The installer and Zed's companion card add these tasks to `~/.config/zed/tasks.json`, next to any tasks of your own. If you installed Zed another way after Pronis, add them by running:
 
 ```sh
 python3 ~/.local/share/hai/root/machine/install/zed_tasks.py

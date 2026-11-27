@@ -1,6 +1,6 @@
 # Agents and coding
 
-HAI OS runs coding agents: in the cockpit's terminal while you watch, and in the coding lane while nobody is at the keyboard. Every run is recorded, and how far an agent may go without asking you is set in one place. This page says which page explains which part.
+Pronis runs coding agents: in the cockpit's terminal while you watch, and in the coding lane while nobody is at the keyboard. Every run is recorded, and how far an agent may go without asking you is set in one place. This page says which page explains which part.
 
 - [The terminal](terminal.md): the cockpit panel that runs real programs, its launchers, and tabs that outlive a restart.
 - [The coding lane](coding-lane.md): how a coding goal is planned by a strong model, carried out by a cheaper one, judged and recorded, with nobody at the keyboard.
@@ -8,4 +8,4 @@ HAI OS runs coding agents: in the cockpit's terminal while you watch, and in the
 - [The run ledger](run-ledger.md): one row per run (a conversation turn, an agent, a research question, a job), whether it finished, and what it cost.
 - [Trust, approvals and spending](trust.md): the trust dial, what reaches you as a question, and what the box may spend on cloud models.
 - [Read and edit code with an editor](how-to/read-and-edit-code-with-an-editor.md): step by step, opening what a tab names in your editor and starting agents from Zed that the cockpit shows.
-- [Work on it with a coding agent](how-to/work-on-hai-os-with-a-coding-agent.md): step by step, what an agent loads when it works on HAI OS itself and where it writes.
+- [Work on it with a coding agent](how-to/work-on-hai-os-with-a-coding-agent.md): step by step, what an agent loads when it works on Pronis itself and where it writes.

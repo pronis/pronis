@@ -1,6 +1,6 @@
 # Small questions, then one answer
 
-How HAI OS gets good text out of a small local model. The morning's direction and the evening's reflection are written this way, and so should anything else on the box that asks the local model to read several sources at once.
+How Pronis gets good text out of a small local model. The morning's direction and the evening's reflection are written this way, and so should anything else on the box that asks the local model to read several sources at once.
 
 ## The problem
 

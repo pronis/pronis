@@ -1,7 +1,7 @@
 ---
 name: hai-self-change
-description: Change HAI OS's own code — mechanics unattended, merge with the owner. Use when a
-  reflection pass, an eval, or an owner request asks for a change to a HAI OS repo, and when
+description: Change Pronis's own code — mechanics unattended, merge with the owner. Use when a
+  reflection pass, an eval, or an owner request asks for a change to a Pronis repo, and when
   reviewing a proposal already parked in the conductor note. Not for changes to a contract
   (Spec 1-5) or to the vault.
 tags:
@@ -14,7 +14,7 @@ metadata:
   budget: 2500 tokens (hai-research skills.SKILL_TOKEN_BUDGET)
 ---
 
-# Changing HAI OS from inside HAI OS
+# Changing Pronis from inside Pronis
 
 Every mechanical step runs unattended. The merge — starting the task — is the
 owner's, and the parked line is where the two meet.

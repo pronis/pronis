@@ -73,7 +73,7 @@ gates = []
 # an unchanged file, so a run where nothing changed reads the files and writes
 # nothing. No tokens, no model: no gates, like observe.
 [jobs.docs-index]
-description = "Indexes every HAI OS doc into the engine's knowledge store so the cockpit can search them; rewrites only what changed and costs no tokens."
+description = "Indexes every Pronis doc into the engine's knowledge store so the cockpit can search them; rewrites only what changed and costs no tokens."
 enabled = true
 repo = "~/.local/share/hai/root"
 entrypoint = "machine/system/system_map.py"
@@ -109,7 +109,7 @@ gates = []
 # pending card in the evening review. It installs nothing, so it ships on; turning
 # it off in the Background panel is this box's way to stop the offers.
 [jobs.offer-shared-skills]
-description = "Offers each skill another HAI OS box shared through hai-kit as a pending card in your evening review; nothing is installed until you approve it. Costs no tokens."
+description = "Offers each skill another Pronis box shared through hai-kit as a pending card in your evening review; nothing is installed until you approve it. Costs no tokens."
 enabled = true
 repo = "~/.local/share/hai/root"
 entrypoint = "machine/proposals.py"
@@ -266,7 +266,7 @@ gates = []
 # `every` is the timer's shipped period, and naming it lets the panel switch the timer off
 # and pick another period on this box (hai-surface jobs.py `_save_timer`, a systemd drop-in).
 [jobs.git-sync]
-description = "Pulls and pushes every HAI OS checkout with Forgejo, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
+description = "Pulls and pushes every Pronis checkout with Forgejo, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
 timer = "hai-git-sync.timer"
 trigger = "timer"
 every = "15m"
