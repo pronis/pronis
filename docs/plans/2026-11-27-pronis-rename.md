@@ -32,4 +32,9 @@ Each chunk runs its repo's suite unsandboxed, commits on its branch with a paths
 | 5 | EvolveJarvis | Guest app wake default and settings label, its UI strings; branch `evolve`, code and tests only | frontend tests; the guest app reaches users only with its next release |
 | 6 | hai-surface | Wake label and defaults (`gateway.py`, `handlers/models.py`, `cockpit/*.js`, `index.html`), remaining UI strings and `docs/` | suite; gate |
 
+## Status (2026-11-27)
+
+- Chunk 1 done (hai-surface cdbc89f, gate OK). Chunk 3 done (hai-os 3503738, dff383c); its gate reds were two upstream OpenJarvis changes, fixed in 30988b6. Chunk 5 committed (EvolveJarvis a920dde0) but its wake keyword is blocked, below.
+- Wake word blocked: "hey pronis" fires on 11% of synthetic utterances on the gigaspeech keyword spotter, against 91% for "hey jarvis" (0 false wakes either way). hai-voice's edits are held uncommitted; hai-surface keeps "hey jarvis"; EvolveJarvis a920dde0's `KEYWORDS` must follow whatever is decided. Next: a spelling sweep on the same audio, then the owner's choice of phrase or spotter.
+
 A commit to hai-surface, hai-context, EvolveJarvis or hai-research restarts its unit through git_sync, which waits while a Talk turn, a run or an `@jarvis` turn is live.
