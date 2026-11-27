@@ -99,48 +99,48 @@ claude1-runG-symptoms	planned-test	9a5bf5d	PASS	1192	58	11	4	3	691 passed	0	1	0	
 claude1-runG-symptoms	planned-test	a865a3a	PASS	362	22	1	3	1	386 passed	0	0	0	18689	42.0	111.1	17	0	19	0
 claude1-runG-symptoms	planned-test	b220748	PASS	591	30	5	3	2	259 passed	1	0	0	20291	34.2	233.6	14	0	28	0
 claude1-runG-symptoms	planned-test	cadce0f	fail	226	7	0	0	0	None	0	0	0	8189	15.4	16.2	5	0	6	0
-claude1-runG-symptoms	told	014a041	PASS	977	49	2	3	1	134 passed	1	0	0	43529	93.2	374.7	0	0	47	0
+claude1-runG-symptoms	told	014a041	PASS	977	49	2	4	1	111 passed	1	0	0	43529	93.2	374.7	0	0	47	0
 claude1-runG-symptoms	told	14c31b0	PASS	1805	45	6	2	3	133 passed	0	0	0	58321	363.8	481.6	0	0	44	4
-claude1-runG-symptoms	told	4d7e228	fail	1202	58	9	0	2	None	1	0	0	55691	120.2	461.4	0	0	56	0
-claude1-runG-symptoms	told	4e33b87	PASS	785	30	2	0	1	None	0	0	0	44768	85.1	299.2	0	0	29	0
-claude1-runG-symptoms	told	56a46a2	PASS	389	25	3	3	1	10 passed	1	0	0	19579	41.7	142.9	0	0	22	0
-claude1-runG-symptoms	told	5e5ce06	PASS	263	21	2	0	0	None	1	0	0	16297	35.8	83.1	0	0	21	0
-claude1-runG-symptoms	told	92d22cb	PASS	1410	66	5	0	1	None	1	0	0	53788	106.2	548.5	0	0	66	0
-claude1-runG-symptoms	told	9a5bf5d	fail	778	31	2	3	1	13 passed	0	0	0	49385	148.4	228.4	0	0	30	1
-claude1-runG-symptoms	told	a865a3a	PASS	675	41	5	0	1	None	0	1	0	33413	72.4	247.9	0	0	38	0
-claude1-runG-symptoms	told	b220748	PASS	1746	43	6	4	1	258 passed	1	0	0	50314	87.5	770.3	0	0	40	0
-claude1-runG-symptoms	told-both	014a041	PASS	1024	55	1	8	0	130 passed	0	0	0	37715	71.5	411.7	0	0	53	0
-claude1-runG-symptoms	told-both	14c31b0	PASS	815	45	3	0	2	None	0	0	0	33834	62.5	282.5	0	0	44	0
-claude1-runG-symptoms	told-both	4d7e228	fail	818	38	4	2	0	57 passed	1	0	0	43366	89.2	306.7	0	0	37	1
-claude1-runG-symptoms	told-both	4e33b87	fail	1804	38	4	1	0	None	1	0	2	52600	371.7	547.1	0	0	38	3
+claude1-runG-symptoms	told	4d7e228	fail	1202	58	9	2	2	113 passed	1	0	0	55691	120.2	461.4	0	0	56	0
+claude1-runG-symptoms	told	4e33b87	PASS	785	30	2	4	0	77 passed	0	0	0	44768	85.1	299.2	0	0	29	0
+claude1-runG-symptoms	told	56a46a2	PASS	389	25	3	4	1	47 passed	1	0	0	19579	41.7	142.9	0	0	22	0
+claude1-runG-symptoms	told	5e5ce06	PASS	263	21	2	1	0	13 passed	1	0	0	16297	35.8	83.1	0	0	21	0
+claude1-runG-symptoms	told	92d22cb	PASS	1410	66	5	7	1	229 passed	1	0	0	53788	106.2	548.5	0	0	66	0
+claude1-runG-symptoms	told	9a5bf5d	fail	778	31	2	4	1	108 passed	0	0	0	49385	148.4	228.4	0	0	30	1
+claude1-runG-symptoms	told	a865a3a	PASS	675	41	5	4	1	60 passed	0	1	0	33413	72.4	247.9	0	0	38	0
+claude1-runG-symptoms	told	b220748	PASS	1746	43	6	5	1	21 passed	1	0	0	50314	87.5	770.3	0	0	40	0
+claude1-runG-symptoms	told-both	014a041	PASS	1024	55	1	11	0	130 passed	0	0	0	37715	71.5	411.7	0	0	53	0
+claude1-runG-symptoms	told-both	14c31b0	PASS	815	45	3	4	2	1 failed	0	0	0	33834	62.5	282.5	0	0	44	0
+claude1-runG-symptoms	told-both	4d7e228	fail	818	38	4	3	0	104 passed	1	0	0	43366	89.2	306.7	0	0	37	1
+claude1-runG-symptoms	told-both	4e33b87	fail	1804	38	4	2	0	2 failed, 46 passed	1	0	2	52600	371.7	547.1	0	0	38	3
 claude1-runG-symptoms	told-both	56a46a2	PASS	425	31	3	3	2	88 passed	1	0	0	22353	49.5	148.5	0	0	28	0
-claude1-runG-symptoms	told-both	5e5ce06	PASS	443	28	2	0	0	None	1	0	0	23024	48.8	160.2	0	0	28	0
+claude1-runG-symptoms	told-both	5e5ce06	PASS	443	28	2	2	0	13 passed	1	0	0	23024	48.8	160.2	0	0	28	0
 claude1-runG-symptoms	told-both	92d22cb	fail	1805	18	0	0	0	None	0	0	0	35557	689.2	129.9	0	0	16	17
-claude1-runG-symptoms	told-both	9a5bf5d	fail	1805	67	5	0	3	None	1	0	0	61121	250.2	547.9	0	0	65	7
-claude1-runG-symptoms	told-both	a865a3a	PASS	539	33	4	0	0	None	0	0	0	34025	70.9	184.5	0	0	30	0
+claude1-runG-symptoms	told-both	9a5bf5d	fail	1805	67	5	5	3	159 passed	1	0	0	61121	250.2	547.9	0	0	65	7
+claude1-runG-symptoms	told-both	a865a3a	PASS	539	33	4	3	0	60 passed	0	0	0	34025	70.9	184.5	0	0	30	0
 claude1-runG-symptoms	told-both	b220748	PASS	1813	35	1	1	0	3 failed, 6 passed	0	0	0	50735	72.5	824.6	0	0	34	0
 claude1-runG-symptoms	told-both	cadce0f	fail	887	18	0	0	0	None	0	0	0	19578	192.4	294.1	0	1	18	9
 claude1-runG-symptoms	told	cadce0f	fail	700	9	0	0	0	None	0	0	0	27208	147.8	291.6	0	1	9	3
-claude1-runG-symptoms	told-docs	014a041	PASS	1111	55	3	7	2	28 passed	0	0	0	44942	90.0	439.5	0	0	54	0
-claude1-runG-symptoms	told-docs	14c31b0	PASS	727	29	1	0	2	None	0	0	0	36738	59.6	265.5	0	0	29	0
+claude1-runG-symptoms	told-docs	014a041	PASS	1111	55	3	8	2	107 passed	0	0	0	44942	90.0	439.5	0	0	54	0
+claude1-runG-symptoms	told-docs	14c31b0	PASS	727	29	1	3	2	111 passed	0	0	0	36738	59.6	265.5	0	0	29	0
 claude1-runG-symptoms	told-docs	4d7e228	fail	1804	43	1	0	0	None	0	0	0	41673	616.0	218.0	0	0	42	10
-claude1-runG-symptoms	told-docs	4e33b87	PASS	988	37	7	2	0	42 passed	0	0	0	42046	156.9	298.0	0	0	36	4
-claude1-runG-symptoms	told-docs	56a46a2	PASS	1049	43	5	2	0	8 passed	1	0	0	27811	217.4	254.9	0	0	42	8
-claude1-runG-symptoms	told-docs	5e5ce06	PASS	245	17	3	0	0	None	2	0	0	15143	32.0	80.5	0	0	17	0
+claude1-runG-symptoms	told-docs	4e33b87	PASS	988	37	7	4	0	90 passed	0	0	0	42046	156.9	298.0	0	0	36	4
+claude1-runG-symptoms	told-docs	56a46a2	PASS	1049	43	5	6	0	16 passed	1	0	0	27811	217.4	254.9	0	0	42	8
+claude1-runG-symptoms	told-docs	5e5ce06	PASS	245	17	3	2	0	13 passed	2	0	0	15143	32.0	80.5	0	0	17	0
 claude1-runG-symptoms	told-docs	92d22cb	fail	1805	20	0	0	0	None	0	0	0	50972	515.9	132.9	0	0	12	11
-claude1-runG-symptoms	told-docs	9a5bf5d	PASS	1236	47	2	0	1	None	0	0	0	48962	99.8	415.1	0	0	46	0
-claude1-runG-symptoms	told-docs	a865a3a	PASS	523	37	4	0	0	None	0	0	0	22814	50.9	188.5	0	0	35	0
-claude1-runG-symptoms	told-docs	b220748	PASS	993	30	6	6	2	258 passed	1	1	0	37261	65.4	423.0	0	0	28	0
-claude1-runG-symptoms	told-docs	cadce0f	PASS	1292	27	3	0	1	None	1	0	0	22767	205.5	356.9	0	0	26	9
+claude1-runG-symptoms	told-docs	9a5bf5d	PASS	1236	47	2	5	1	690 passed	0	0	0	48962	99.8	415.1	0	0	46	0
+claude1-runG-symptoms	told-docs	a865a3a	PASS	523	37	4	3	0	70 passed	0	0	0	22814	50.9	188.5	0	0	35	0
+claude1-runG-symptoms	told-docs	b220748	PASS	993	30	6	7	2	21 passed	1	1	0	37261	65.4	423.0	0	0	28	0
+claude1-runG-symptoms	told-docs	cadce0f	PASS	1292	27	3	1	1	27 passed	1	0	0	22767	205.5	356.9	0	0	26	9
 claude1-runG-symptoms	told-memory	014a041	fail	212	10	0	0	0	None	0	0	0	21051	36.6	68.2	0	0	8	0
 claude1-runG-symptoms	told-memory	14c31b0	fail	1805	34	2	0	0	None	0	0	0	41241	550.4	207.1	0	0	19	17
-claude1-runG-symptoms	told-memory	4d7e228	fail	1320	48	2	1	0	46 passed	1	0	0	52429	103.3	535.1	0	0	47	0
-claude1-runG-symptoms	told-memory	4e33b87	fail	548	26	4	0	0	None	1	0	0	30208	57.8	205.6	0	0	25	0
-claude1-runG-symptoms	told-memory	56a46a2	PASS	484	30	5	3	1	29 passed	0	0	0	23881	51.5	178.4	0	0	28	0
-claude1-runG-symptoms	told-memory	5e5ce06	PASS	573	42	5	0	1	None	1	0	0	21784	53.6	209.1	0	0	42	0
+claude1-runG-symptoms	told-memory	4d7e228	fail	1320	48	2	3	0	46 passed	1	0	0	52429	103.3	535.1	0	0	47	0
+claude1-runG-symptoms	told-memory	4e33b87	fail	548	26	4	1	0	48 passed	1	0	0	30208	57.8	205.6	0	0	25	0
+claude1-runG-symptoms	told-memory	56a46a2	PASS	484	30	5	5	1	35 passed	0	0	0	23881	51.5	178.4	0	0	28	0
+claude1-runG-symptoms	told-memory	5e5ce06	PASS	573	42	5	5	1	58 passed	1	0	0	21784	53.6	209.1	0	0	42	0
 claude1-runG-symptoms	told-memory	92d22cb	fail	1804	31	0	0	0	None	0	0	0	42147	479.2	361.3	0	0	18	11
-claude1-runG-symptoms	told-memory	9a5bf5d	PASS	1805	63	5	0	3	None	1	0	0	56429	322.7	586.0	0	0	63	2
-claude1-runG-symptoms	told-memory	a865a3a	PASS	599	34	2	0	1	None	0	0	0	33157	69.6	212.4	0	0	31	0
+claude1-runG-symptoms	told-memory	9a5bf5d	PASS	1805	63	5	5	3	159 passed	1	0	0	56429	322.7	586.0	0	0	63	2
+claude1-runG-symptoms	told-memory	a865a3a	PASS	599	34	2	2	1	60 passed	0	0	0	33157	69.6	212.4	0	0	31	0
 claude1-runG-symptoms	told-memory	b220748	fail	1804	53	1	1	0	3 failed, 6 passed	0	0	3	45959	77.2	808.5	0	0	51	0
 claude1-runG-symptoms	told-memory	cadce0f	fail	1804	36	6	0	0	None	0	0	1	48203	80.4	790.6	0	0	35	0
 claude1-runG-symptoms	villani	014a041	fail	881	15	0	0	0	None	0	0	0	26213	41.8	488.1	0	1	14	0
@@ -240,148 +240,159 @@ claude1-runI-spec	villani	d312304	PASS	1466	40	2	4	0	61 passed	0	1	0	56289	302.6
 claude1-runI-spec	villani	d4effb4	PASS	1923	25	2	6	4	396 passed	1	0	0	76527	722.7	287.7	0	0	14	10
 claude1-runI-spec	villani	e054984	PASS	1923	22	7	2	0	3 failed, 3 passed	0	0	0	31870	37.5	926.2	0	0	21	0
 claude1-runL60-testfirst	told-60	014a041	fail	51	3	0	0	0	None	0	0	0	8409	14.3	12.4	0	0	3	0
-claude1-runL60-testfirst	told-60	14c31b0	fail	1545	73	6	6	1	112 passed	1	0	0	69261	143.9	561.7	0	0	73	0
-claude1-runL60-testfirst	told-60	4d7e228	fail	487	24	2	3	0	47 passed	1	0	0	37619	73.5	160.3	0	0	24	0
-claude1-runL60-testfirst	told-60	4e33b87	fail	1783	62	14	12	1	93 passed	1	0	0	63136	117.8	733.9	0	0	62	0
-claude1-runL60-testfirst	told-60	56a46a2	PASS	932	42	7	4	0	10 passed	1	0	0	35851	73.4	371.1	0	0	42	0
+claude1-runL60-testfirst	told-60	14c31b0	fail	1545	73	6	11	1	112 passed	1	0	0	69261	143.9	561.7	0	0	73	0
+claude1-runL60-testfirst	told-60	4d7e228	fail	487	24	2	4	0	47 passed	1	0	0	37619	73.5	160.3	0	0	24	0
+claude1-runL60-testfirst	told-60	4e33b87	fail	1783	62	14	14	1	93 passed	1	0	0	63136	117.8	733.9	0	0	62	0
+claude1-runL60-testfirst	told-60	56a46a2	PASS	932	42	7	6	0	34 passed	1	0	0	35851	73.4	371.1	0	0	42	0
 claude1-runL60-testfirst	told-60	5e5ce06	fail	78	4	0	0	0	None	0	0	0	11640	19.7	19.9	0	0	4	0
 claude1-runL60-testfirst	told-60	92d22cb	fail	1255	56	4	4	0	1 failed	1	0	29	54482	116.1	492.4	0	0	56	0
-claude1-runL60-testfirst	told-60	9a5bf5d	fail	3153	119	6	8	0	110 passed	2	0	0	90139	210.5	1276.5	0	0	119	0
-claude1-runL60-testfirst	told-60	a865a3a	PASS	506	29	3	3	0	45 passed	1	1	0	32014	64.1	172.2	0	0	28	0
+claude1-runL60-testfirst	told-60	9a5bf5d	fail	3153	119	6	11	0	97 passed	2	0	0	90139	210.5	1276.5	0	0	119	0
+claude1-runL60-testfirst	told-60	a865a3a	PASS	506	29	3	4	0	45 passed	1	1	0	32014	64.1	172.2	0	0	28	0
 claude1-runL60-testfirst	told-60	b220748	PASS	887	38	8	7	1	259 passed	1	0	0	34858	68.5	358.9	0	0	38	0
 claude1-runL60-testfirst	told-60	cadce0f	fail	3604	52	13	10	0	2 failed, 7 passed	1	0	2	72729	122.0	1694.2	0	1	52	0
 claude1-runL-testfirst	told	014a041	fail	49	7	0	0	0	None	0	0	0	7037	4.2	13.1	0	0	6	0
 claude1-runL-testfirst	told	14c31b0	fail	1804	85	2	6	0	1 failed	1	0	1	56361	129.9	729.7	0	0	83	0
-claude1-runL-testfirst	told	4d7e228	fail	699	35	4	0	1	None	1	0	0	41352	83.6	252.4	0	0	33	0
+claude1-runL-testfirst	told	4d7e228	fail	699	35	4	7	1	121 passed	1	0	0	41352	83.6	252.4	0	0	33	0
 claude1-runL-testfirst	told	4e33b87	fail	1804	47	8	6	0	1 failed	1	2	1	50239	172.7	671.7	0	0	45	3
-claude1-runL-testfirst	told	56a46a2	PASS	392	23	3	0	1	None	1	0	0	19408	40.4	147.1	0	0	21	0
-claude1-runL-testfirst	told	5e5ce06	PASS	308	22	4	0	1	None	1	0	0	15434	34.5	106.2	0	0	20	0
+claude1-runL-testfirst	told	56a46a2	PASS	392	23	3	3	1	23 passed	1	0	0	19408	40.4	147.1	0	0	21	0
+claude1-runL-testfirst	told	5e5ce06	PASS	308	22	4	3	1	13 passed	1	0	0	15434	34.5	106.2	0	0	20	0
 claude1-runL-testfirst	told	92d22cb	fail	1804	72	8	7	0	2 failed	1	0	5	77012	178.0	716.0	0	0	71	0
-claude1-runL-testfirst	told	9a5bf5d	fail	1804	59	0	0	0	None	0	0	0	53322	93.7	704.7	0	0	58	0
-claude1-runL-testfirst	told	a865a3a	PASS	526	30	4	0	0	None	1	0	0	33093	68.8	182.5	0	0	28	0
-claude1-runL-testfirst	told	b220748	PASS	1110	37	5	8	0	263 passed	2	0	0	51645	97.3	445.5	0	0	35	0
+claude1-runL-testfirst	told	9a5bf5d	fail	1804	59	0	1	0	56 passed	0	0	0	53322	93.7	704.7	0	0	58	0
+claude1-runL-testfirst	told	a865a3a	PASS	526	30	4	4	0	16 passed	1	0	0	33093	68.8	182.5	0	0	28	0
+claude1-runL-testfirst	told	b220748	PASS	1110	37	5	9	0	263 passed	2	0	0	51645	97.3	445.5	0	0	35	0
 claude1-runL-testfirst	told	cadce0f	fail	671	10	0	0	0	None	0	0	0	28723	47.6	381.7	0	1	9	0
-claude1-runN-spec	coder-context	0b6452a	fail	547	32	4	1	2	1 failed, 7 passed	0	0	1	31625	50.1	190.1	0	0	32	0
-claude1-runN-spec	coder-context	1c0f895	PASS	544	44	1	0	1	None	0	0	0	28265	66.1	170.5	0	0	44	0
-claude1-runN-spec	coder-context	21692bb	PASS	434	10	3	0	1	None	1	0	0	16550	9.8	94.7	0	0	9	9
-claude1-runN-spec	coder-context	2dc3bca	PASS	163	9	2	0	3	None	2	0	0	12160	35.4	61.3	0	0	9	0
-claude1-runN-spec	coder-context	364690e	fail	1130	30	3	0	2	None	0	0	7	44040	147.4	350.4	0	0	30	54
+claude1-runN-spec	coder-context	0b6452a	fail	547	32	4	3	2	1 failed, 7 passed	0	0	1	31625	50.1	190.1	0	0	32	0
+claude1-runN-spec	coder-context	1c0f895	PASS	544	44	1	1	1	59 passed	0	0	0	28265	66.1	170.5	0	0	44	0
+claude1-runN-spec	coder-context	21692bb	PASS	434	10	3	1	1	None	1	0	0	16550	9.8	94.7	0	0	9	9
+claude1-runN-spec	coder-context	2dc3bca	PASS	163	9	2	1	3	22 passed	2	0	0	12160	35.4	61.3	0	0	9	0
+claude1-runN-spec	coder-context	364690e	fail	1130	30	3	1	2	6 failed, 22 passed	0	0	7	44040	147.4	350.4	0	0	30	54
 claude1-runN-spec	coder-context	398bf82	fail	1109	32	0	0	0	None	0	0	0	40650	56.7	562.1	0	1	32	0
-claude1-runN-spec	coder-context	4cdcc85	fail	1804	54	4	0	0	None	0	0	2	81232	169.2	602.9	0	0	52	0
-claude1-runN-spec	coder-context	6d1c85c	fail	311	16	1	0	1	None	0	0	0	14059	34.5	138.8	0	0	14	0
-claude1-runN-spec	coder-context	6ed72ff	PASS	268	12	3	0	0	None	1	0	0	15918	39.2	104.2	0	0	10	1
-claude1-runN-spec	coder-context	7783081	PASS	277	17	5	0	0	None	1	0	0	19405	40.0	91.5	0	0	15	1
+claude1-runN-spec	coder-context	4cdcc85	fail	1804	54	4	1	0	61 passed	0	0	2	81232	169.2	602.9	0	0	52	0
+claude1-runN-spec	coder-context	6d1c85c	fail	311	16	1	2	1	41 passed	0	0	0	14059	34.5	138.8	0	0	14	0
+claude1-runN-spec	coder-context	6ed72ff	PASS	268	12	3	1	0	12 passed	1	0	0	15918	39.2	104.2	0	0	10	1
+claude1-runN-spec	coder-context	7783081	PASS	277	17	5	1	0	25 passed	1	0	0	19405	40.0	91.5	0	0	15	1
 claude1-runN-spec	coder-context	8656f08	fail	77	7	0	0	0	None	0	0	0	15707	20.2	23.1	0	0	7	0
-claude1-runN-spec	coder-context	8a39f44	PASS	445	26	4	0	0	None	0	0	0	21742	78.5	122.0	0	0	25	1
-claude1-runN-spec	coder-context	a0d7472	PASS	686	25	5	0	1	None	1	0	0	21251	49.1	260.7	0	0	23	2
-claude1-runN-spec	coder-context	ae26333	PASS	364	22	3	0	0	None	1	0	0	22178	44.1	130.3	0	0	20	0
-claude1-runN-spec	coder-context	d312304	PASS	1166	34	3	1	1	61 passed	0	0	0	40249	189.4	326.5	0	0	27	6
-claude1-runN-spec	coder-context	d4effb4	PASS	607	31	3	0	1	None	1	0	0	38958	77.1	205.1	0	0	30	0
-claude1-runN-spec	coder-context	e054984	PASS	413	18	4	0	2	None	0	0	0	22064	43.0	156.0	0	0	18	0
-claude1-runN-spec	coder-reply16k	0b6452a	PASS	337	17	4	0	0	None	1	0	0	22254	29.6	113.5	0	0	16	0
-claude1-runN-spec	coder-reply16k	1c0f895	PASS	363	25	1	0	1	None	0	1	0	27821	56.6	110.5	0	0	25	0
-claude1-runN-spec	coder-reply16k	21692bb	PASS	537	27	3	0	1	None	0	0	0	19119	27.1	191.5	0	0	26	15
-claude1-runN-spec	coder-reply16k	2dc3bca	PASS	91	6	2	0	0	None	2	0	0	9185	20.3	25.0	0	0	6	0
-claude1-runN-spec	coder-reply16k	364690e	fail	1804	23	6	0	1	None	1	0	2	33691	486.0	229.2	0	0	14	12
+claude1-runN-spec	coder-context	8a39f44	PASS	445	26	4	1	0	17 passed	0	0	0	21742	78.5	122.0	0	0	25	1
+claude1-runN-spec	coder-context	a0d7472	PASS	686	25	5	3	0	1 passed	1	0	0	21251	49.1	260.7	0	0	23	2
+claude1-runN-spec	coder-context	ae26333	PASS	364	22	3	2	0	19 passed	1	0	0	22178	44.1	130.3	0	0	20	0
+claude1-runN-spec	coder-context	d312304	PASS	1166	34	3	3	1	61 passed	0	0	0	40249	189.4	326.5	0	0	27	6
+claude1-runN-spec	coder-context	d4effb4	PASS	607	31	3	2	1	14 passed	1	0	0	38958	77.1	205.1	0	0	30	0
+claude1-runN-spec	coder-context	e054984	PASS	413	18	4	2	2	28 passed	0	0	0	22064	43.0	156.0	0	0	18	0
+claude1-runN-spec	coder-reply16k	0b6452a	PASS	337	17	4	2	0	8 passed	1	0	0	22254	29.6	113.5	0	0	16	0
+claude1-runN-spec	coder-reply16k	1c0f895	PASS	363	25	1	1	1	59 passed	0	1	0	27821	56.6	110.5	0	0	25	0
+claude1-runN-spec	coder-reply16k	21692bb	PASS	537	27	3	2	1	62 passed	0	0	0	19119	27.1	191.5	0	0	26	15
+claude1-runN-spec	coder-reply16k	2dc3bca	PASS	91	6	2	1	0	22 passed	2	0	0	9185	20.3	25.0	0	0	6	0
+claude1-runN-spec	coder-reply16k	364690e	fail	1804	23	6	1	1	5 failed, 23 passed	1	0	2	33691	486.0	229.2	0	0	14	12
 claude1-runN-spec	coder-reply16k	398bf82	fail	42	1	0	0	0	None	0	0	0	9763	3.0	2.3	0	0	1	0
-claude1-runN-spec	coder-reply16k	4cdcc85	PASS	1712	46	5	2	1	2 passed	1	0	0	73642	277.3	493.1	0	0	44	2
-claude1-runN-spec	coder-reply16k	6d1c85c	PASS	1426	26	6	4	1	28 passed	1	0	0	30068	44.8	659.3	0	0	24	0
-claude1-runN-spec	coder-reply16k	6ed72ff	PASS	362	19	4	0	1	None	1	0	0	17161	32.8	134.4	0	0	18	0
-claude1-runN-spec	coder-reply16k	7783081	fail	242	15	1	0	1	None	0	2	1	18558	25.7	69.3	0	0	14	0
-claude1-runN-spec	coder-reply16k	8656f08	PASS	255	10	1	0	0	None	0	0	0	22356	32.4	92.6	0	0	9	0
-claude1-runN-spec	coder-reply16k	8a39f44	PASS	767	59	5	1	3	17 passed	0	0	0	30461	75.6	263.8	0	0	58	0
-claude1-runN-spec	coder-reply16k	a0d7472	PASS	337	21	1	2	1	1 passed	0	0	0	15294	21.6	113.8	0	0	20	0
-claude1-runN-spec	coder-reply16k	ae26333	PASS	791	30	3	1	2	18 passed	0	0	0	27705	68.0	279.6	0	0	29	1
-claude1-runN-spec	coder-reply16k	d312304	PASS	567	30	4	0	2	None	0	0	0	35019	58.0	201.3	0	0	29	4
-claude1-runN-spec	coder-reply16k	d4effb4	PASS	324	18	1	0	1	None	0	0	0	32613	64.6	89.9	0	0	17	0
-claude1-runN-spec	coder-reply16k	e054984	PASS	537	24	3	1	1	78 passed	0	0	0	22424	46.0	213.2	0	0	24	0
-claude1-runN-spec	lane-opus-plan	0b6452a	fail	1879	51	5	3	2	1 failed, 6 passed	1	0	0	39445	248.5	464.7	0	0	48	4
-claude1-runN-spec	lane-opus-plan	1c0f895	PASS	1954	60	5	3	5	483 passed	1	0	0	32341	419.9	478.9	0	0	60	8
-claude1-runN-spec	lane-opus-plan	21692bb	fail	1972	58	6	3	2	694 passed	1	1	0	37415	326.4	561.0	0	0	53	5
+claude1-runN-spec	coder-reply16k	4cdcc85	PASS	1712	46	5	6	1	2 passed	1	0	0	73642	277.3	493.1	0	0	44	2
+claude1-runN-spec	coder-reply16k	6d1c85c	PASS	1426	26	6	5	1	28 passed	1	0	0	30068	44.8	659.3	0	0	24	0
+claude1-runN-spec	coder-reply16k	6ed72ff	PASS	362	19	4	1	1	12 passed	1	0	0	17161	32.8	134.4	0	0	18	0
+claude1-runN-spec	coder-reply16k	7783081	fail	242	15	1	3	1	1 failed, 24 passed	0	2	1	18558	25.7	69.3	0	0	14	0
+claude1-runN-spec	coder-reply16k	8656f08	PASS	255	10	1	1	0	24 passed	0	0	0	22356	32.4	92.6	0	0	9	0
+claude1-runN-spec	coder-reply16k	8a39f44	PASS	767	59	5	2	3	17 passed	0	0	0	30461	75.6	263.8	0	0	58	0
+claude1-runN-spec	coder-reply16k	a0d7472	PASS	337	21	1	4	1	1 passed	0	0	0	15294	21.6	113.8	0	0	20	0
+claude1-runN-spec	coder-reply16k	ae26333	PASS	791	30	3	2	2	18 passed	0	0	0	27705	68.0	279.6	0	0	29	1
+claude1-runN-spec	coder-reply16k	d312304	PASS	567	30	4	1	2	61 passed	0	0	0	35019	58.0	201.3	0	0	29	4
+claude1-runN-spec	coder-reply16k	d4effb4	PASS	324	18	1	1	1	13 passed	0	0	0	32613	64.6	89.9	0	0	17	0
+claude1-runN-spec	coder-reply16k	e054984	PASS	537	24	3	2	1	78 passed	0	0	0	22424	46.0	213.2	0	0	24	0
+claude1-runN-spec	lane-opus-plan	0b6452a	fail	1879	51	5	7	2	8 passed	1	0	0	39445	248.5	464.7	0	0	48	4
+claude1-runN-spec	lane-opus-plan	1c0f895	PASS	1954	60	5	4	5	483 passed	1	0	0	32341	419.9	478.9	0	0	60	8
+claude1-runN-spec	lane-opus-plan	21692bb	fail	1972	58	6	5	2	1 passed	1	1	0	37415	326.4	561.0	0	0	53	5
 claude1-runN-spec	lane-opus-plan	2dc3bca	PASS	162	7	2	1	1	22 passed	2	0	0	11114	20.1	43.0	0	0	7	0
-claude1-runN-spec	lane-opus-plan	364690e	PASS	716	25	10	2	5	843 passed	1	0	0	31505	45.4	258.5	0	0	25	0
-claude1-runN-spec	lane-opus-plan	398bf82	fail	3612	127	11	0	5	None	1	0	1	66797	428.2	1055.1	0	0	121	5
+claude1-runN-spec	lane-opus-plan	364690e	PASS	716	25	10	3	5	101 passed	1	0	0	31505	45.4	258.5	0	0	25	0
+claude1-runN-spec	lane-opus-plan	398bf82	fail	3612	127	11	4	5	None	1	0	1	66797	428.2	1055.1	0	0	121	5
 claude1-runN-spec	lane-opus-plan	4cdcc85	fail	3170	102	17	2	0	1 failed	1	0	0	64686	426.9	1026.3	0	0	101	3
 claude1-runN-spec	lane-opus-plan	6d1c85c	PASS	1050	36	2	4	9	128 passed	1	0	0	17875	207.5	239.5	0	0	26	11
-claude1-runN-spec	lane-opus-plan	6ed72ff	PASS	555	30	5	2	2	12 passed	1	0	0	31859	65.2	176.0	0	0	29	0
-claude1-runN-spec	lane-opus-plan	7783081	PASS	649	17	4	0	5	None	1	1	0	38967	121.5	132.8	0	0	16	1
+claude1-runN-spec	lane-opus-plan	6ed72ff	PASS	555	30	5	4	2	12 passed	1	0	0	31859	65.2	176.0	0	0	29	0
+claude1-runN-spec	lane-opus-plan	7783081	PASS	649	17	4	2	5	869 passed	1	1	0	38967	121.5	132.8	0	0	16	1
 claude1-runN-spec	lane-opus-plan	8656f08	PASS	577	21	4	3	2	130 passed	1	0	0	22382	46.1	217.3	0	0	20	0
-claude1-runN-spec	lane-opus-plan	8a39f44	fail	1308	39	6	0	2	None	1	1	0	31303	265.7	299.2	0	0	33	17
+claude1-runN-spec	lane-opus-plan	8a39f44	fail	1308	39	6	3	1	None	1	1	0	31303	265.7	299.2	0	0	33	17
 claude1-runN-spec	lane-opus-plan	a0d7472	fail	1264	59	8	4	6	2 passed	1	1	0	25422	167.2	322.3	0	0	59	16
-claude1-runN-spec	lane-opus-plan	ae26333	fail	1437	59	13	1	1	945 passed	1	0	0	35935	88.2	522.8	0	0	59	0
+claude1-runN-spec	lane-opus-plan	ae26333	fail	1437	59	13	3	1	945 passed	1	0	0	35935	88.2	522.8	0	0	59	0
 claude1-runN-spec	lane-opus-plan	d312304	fail	2596	66	9	4	6	734 passed	1	0	0	42914	729.0	514.0	0	0	57	8
-claude1-runN-spec	lane-opus-plan	d4effb4	PASS	530	23	4	1	1	14 passed	1	0	0	30636	59.1	179.0	0	0	23	0
-claude1-runN-spec	lane-opus-plan	e054984	fail	1769	55	10	5	1	82 passed	1	0	0	39894	120.6	737.6	0	0	54	0
-claude1-runN-spec	lane-tiiny-plan	0b6452a	PASS	489	24	6	0	1	None	0	0	0	21748	28.0	177.9	0	0	24	0
+claude1-runN-spec	lane-opus-plan	d4effb4	PASS	530	23	4	3	1	397 passed	1	0	0	30636	59.1	179.0	0	0	23	0
+claude1-runN-spec	lane-opus-plan	e054984	fail	1769	55	10	6	1	82 passed	1	0	0	39894	120.6	737.6	0	0	54	0
+claude1-runN-spec	lane-tiiny-plan	0b6452a	PASS	489	24	6	2	1	1 failed, 7 passed	0	0	0	21748	28.0	177.9	0	0	24	0
 claude1-runN-spec	lane-tiiny-plan	1c0f895	fail	347	13	1	2	2	503 passed	0	0	0	15086	44.0	102.1	0	0	13	0
 claude1-runN-spec	lane-tiiny-plan	21692bb	fail	175	7	2	0	0	None	0	0	0	11300	19.7	26.5	0	0	5	1
-claude1-runN-spec	lane-tiiny-plan	2dc3bca	PASS	179	8	3	0	1	None	2	0	0	10892	31.9	54.9	0	0	8	1
-claude1-runN-spec	lane-tiiny-plan	364690e	PASS	1355	54	7	3	1	1 passed	1	0	0	27577	115.2	470.6	0	0	54	0
-claude1-runN-spec	lane-tiiny-plan	398bf82	fail	2064	77	15	2	0	1 failed	1	0	0	53870	120.4	831.1	0	0	76	0
+claude1-runN-spec	lane-tiiny-plan	2dc3bca	PASS	179	8	3	1	1	22 passed	2	0	0	10892	31.9	54.9	0	0	8	1
+claude1-runN-spec	lane-tiiny-plan	364690e	PASS	1355	54	7	5	1	843 passed	1	0	0	27577	115.2	470.6	0	0	54	0
+claude1-runN-spec	lane-tiiny-plan	398bf82	fail	2064	77	15	5	0	1 failed	1	0	0	53870	120.4	831.1	0	0	76	0
 claude1-runN-spec	lane-tiiny-plan	4cdcc85	fail	3372	110	0	0	0	None	0	0	0	49532	237.2	1342.4	0	1	110	1
 claude1-runN-spec	lane-tiiny-plan	6d1c85c	fail	584	22	6	4	1	128 passed	1	0	0	19810	44.5	230.2	0	0	21	0
-claude1-runN-spec	lane-tiiny-plan	6ed72ff	PASS	165	10	2	0	0	None	0	0	0	11723	23.6	53.3	0	0	9	1
-claude1-runN-spec	lane-tiiny-plan	7783081	PASS	315	17	2	0	1	None	0	1	0	17334	51.3	87.6	0	0	15	1
+claude1-runN-spec	lane-tiiny-plan	6ed72ff	PASS	165	10	2	1	0	11 passed	0	0	0	11723	23.6	53.3	0	0	9	1
+claude1-runN-spec	lane-tiiny-plan	7783081	PASS	315	17	2	2	1	1 failed, 24 passed	0	1	0	17334	51.3	87.6	0	0	15	1
 claude1-runN-spec	lane-tiiny-plan	8656f08	PASS	982	38	8	6	3	130 passed	1	0	0	24097	84.7	368.4	0	0	36	2
-claude1-runN-spec	lane-tiiny-plan	8a39f44	fail	890	41	7	0	0	None	0	0	0	24896	93.5	327.8	0	0	41	0
-claude1-runN-spec	lane-tiiny-plan	a0d7472	PASS	435	19	6	0	0	None	1	0	0	14704	37.1	148.2	0	0	18	1
-claude1-runN-spec	lane-tiiny-plan	ae26333	fail	886	40	6	0	1	None	0	0	0	24337	74.6	292.4	0	0	39	1
-claude1-runN-spec	lane-tiiny-plan	d4effb4	PASS	234	15	1	0	2	None	0	0	0	14662	29.9	58.2	0	0	15	0
-claude1-runN-spec	lane-tiiny-plan	e054984	fail	1118	52	6	0	3	None	1	0	0	25671	69.9	450.4	0	0	52	0
-claude1-runN2-rejected	lane-opus-plan	e054984	fail	2391	72	10	3	1	81 passed	1	0	0	53687	200.8	956.8	0	0	72	80
-claude1-runN2-rejected	lane-tiiny-plan	e054984	fail	2521	60	7	1	1	6 passed	0	0	0	29737	475.0	681.6	0	0	60	95
-claude1-runN2-rejected	lane-opus-plan	0b6452a	fail	1396	60	6	5	1	8 passed	1	1	0	39496	116.9	424.3	0	0	60	40
-claude1-runN2-rejected	lane-tiiny-plan	0b6452a	PASS	1581	62	9	0	2	None	0	0	0	40823	163.7	538.4	0	0	62	50
-claude1-runN2-rejected	lane-opus-plan	ae26333	PASS	724	37	8	1	1	945 passed	1	0	0	28959	74.0	204.2	0	0	37	21
-claude1-runN2-rejected	lane-tiiny-plan	ae26333	PASS	375	15	6	0	1	None	0	0	0	20443	23.7	121.3	0	0	15	9
+claude1-runN-spec	lane-tiiny-plan	8a39f44	fail	890	41	7	3	0	11 passed	0	0	0	24896	93.5	327.8	0	0	41	0
+claude1-runN-spec	lane-tiiny-plan	a0d7472	PASS	435	19	6	2	0	1 passed	1	0	0	14704	37.1	148.2	0	0	18	1
+claude1-runN-spec	lane-tiiny-plan	ae26333	fail	886	40	6	1	1	18 passed	0	0	0	24337	74.6	292.4	0	0	39	1
+claude1-runN-spec	lane-tiiny-plan	d4effb4	PASS	234	15	1	1	2	13 passed	0	0	0	14662	29.9	58.2	0	0	15	0
+claude1-runN-spec	lane-tiiny-plan	e054984	fail	1118	52	6	3	3	80 passed	1	0	0	25671	69.9	450.4	0	0	52	0
+claude1-runN2-rejected	lane-opus-plan	e054984	fail	2391	72	10	4	1	9 passed	1	0	0	53687	200.8	956.8	0	0	72	80
+claude1-runN2-rejected	lane-tiiny-plan	e054984	fail	2521	60	7	2	1	6 passed	0	0	0	29737	475.0	681.6	0	0	60	95
+claude1-runN2-rejected	lane-opus-plan	0b6452a	fail	1396	60	6	7	1	8 passed	1	1	0	39496	116.9	424.3	0	0	60	40
+claude1-runN2-rejected	lane-tiiny-plan	0b6452a	PASS	1581	62	9	2	2	8 passed	0	0	0	40823	163.7	538.4	0	0	62	50
+claude1-runN2-rejected	lane-opus-plan	ae26333	PASS	724	37	8	2	1	945 passed	1	0	0	28959	74.0	204.2	0	0	37	21
+claude1-runN2-rejected	lane-tiiny-plan	ae26333	PASS	375	15	6	1	1	18 passed	0	0	0	20443	23.7	121.3	0	0	15	9
 claude1-runN2-rejected	lane-opus-plan	a0d7472	fail	2084	95	15	6	15	2 passed	1	0	0	30307	364.1	514.8	0	0	95	51
-claude1-runN2-rejected	lane-tiiny-plan	a0d7472	PASS	397	16	4	0	1	None	1	0	0	13140	44.7	113.0	0	0	16	6
+claude1-runN2-rejected	lane-tiiny-plan	a0d7472	PASS	397	16	4	1	1	1 passed	1	0	0	13140	44.7	113.0	0	0	16	6
 claude1-runN2-rejected	lane-opus-plan	21692bb	fail	1796	69	5	7	4	1 passed	1	0	0	41471	158.2	619.2	0	0	69	29
-claude1-runN2-rejected	lane-tiiny-plan	21692bb	fail	923	42	7	4	4	694 passed	1	2	0	21013	74.6	319.7	0	0	42	19
-claude1-runN2-rejected	lane-opus-plan	8a39f44	fail	2810	47	7	1	3	29 passed	1	0	0	46389	478.6	440.4	0	0	47	56
-claude1-runN2-rejected	lane-tiiny-plan	8a39f44	fail	1549	45	5	1	2	17 passed	0	0	0	34502	245.7	402.3	0	0	45	8
+claude1-runN2-rejected	lane-tiiny-plan	21692bb	fail	923	42	7	5	4	694 passed	1	2	0	21013	74.6	319.7	0	0	42	19
+claude1-runN2-rejected	lane-opus-plan	8a39f44	fail	2810	47	7	3	3	6 passed	1	0	0	46389	478.6	440.4	0	0	47	56
+claude1-runN2-rejected	lane-tiiny-plan	8a39f44	fail	1549	45	5	2	2	17 passed	0	0	0	34502	245.7	402.3	0	0	45	8
 claude1-runN2-rejected	lane-opus-plan	1c0f895	PASS	1552	76	5	6	4	505 passed	1	0	0	36385	145.5	563.7	0	0	76	0
 claude1-runN2-rejected	lane-tiiny-plan	1c0f895	fail	849	26	1	2	1	503 passed	0	0	0	20018	177.3	194.2	0	0	26	5
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	6ed72ff	PASS	328	16	5	4	2	12 passed	1	0	0	14326	28.5	97.7	0	0	16	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8656f08	PASS	216	8	1	0	0	None	0	0	0	10877	22.1	49.7	0	0	8	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	e054984	fail	2442	71	14	2	2	78 passed	0	0	0	39953	137.6	1041.8	0	0	71	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	4cdcc85	PASS	553	21	3	1	1	None	0	0	0	33977	47.7	148.5	0	0	21	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	0b6452a	fail	242	8	3	0	0	None	1	0	0	14600	32.4	56.8	0	0	8	1
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	ae26333	PASS	706	41	7	0	0	None	1	0	0	20228	61.8	214.4	0	0	41	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8656f08	PASS	216	8	1	2	0	24 passed	0	0	0	10877	22.1	49.7	0	0	8	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	e054984	fail	2442	71	14	3	2	6 passed	0	0	0	39953	137.6	1041.8	0	0	71	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	4cdcc85	PASS	553	21	3	3	1	61 passed	0	0	0	33977	47.7	148.5	0	0	21	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	0b6452a	fail	242	8	3	2	0	8 passed	1	0	0	14600	32.4	56.8	0	0	8	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	ae26333	PASS	706	41	7	1	0	19 passed	1	0	0	20228	61.8	214.4	0	0	41	1
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	398bf82	fail	2478	48	9	3	0	1 failed	0	0	0	38624	614.8	636.4	0	1	48	10
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	7783081	PASS	503	25	4	1	0	1 passed	1	1	0	15508	52.4	119.9	0	0	25	1
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	364690e	fail	548	22	3	0	1	None	0	0	5	20590	45.3	140.0	0	0	22	1
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	a0d7472	PASS	475	24	3	0	0	None	1	1	0	13023	50.2	123.7	0	0	24	1
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	d312304	PASS	887	32	4	2	1	61 passed	0	0	0	23763	82.3	300.9	0	0	32	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	21692bb	PASS	1978	71	5	4	1	694 passed	1	2	0	34859	114.2	770.8	0	0	71	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8a39f44	PASS	787	43	3	3	1	17 passed	0	0	0	25019	90.4	243.5	0	0	43	1
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	1c0f895	PASS	800	44	2	0	0	None	0	0	0	20415	77.6	263.8	0	0	44	1
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	d4effb4	PASS	223	12	1	0	1	None	0	0	0	11965	23.9	41.6	0	0	12	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	2dc3bca	PASS	145	6	2	0	1	None	2	0	0	10199	18.4	32.6	0	0	6	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	6ed72ff	PASS	317	12	5	0	0	None	1	0	0	13948	26.3	98.9	0	0	12	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8656f08	PASS	200	8	1	0	0	None	0	0	0	11345	23.0	47.2	0	0	8	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	e054984	fail	3075	76	4	3	1	78 passed	0	0	0	40826	151.9	1336.2	0	0	75	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	7783081	PASS	503	25	4	4	0	869 passed	1	1	0	15508	52.4	119.9	0	0	25	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	364690e	fail	548	22	3	1	1	6 failed, 22 passed	0	0	5	20590	45.3	140.0	0	0	22	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	a0d7472	PASS	475	24	3	2	0	1 passed	1	1	0	13023	50.2	123.7	0	0	24	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	d312304	PASS	887	32	4	3	1	61 passed	0	0	0	23763	82.3	300.9	0	0	32	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	21692bb	PASS	1978	71	5	6	1	694 passed	1	2	0	34859	114.2	770.8	0	0	71	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8a39f44	PASS	787	43	3	4	1	17 passed	0	0	0	25019	90.4	243.5	0	0	43	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	1c0f895	PASS	800	44	2	3	0	59 passed	0	0	0	20415	77.6	263.8	0	0	44	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	d4effb4	PASS	223	12	1	1	1	13 passed	0	0	0	11965	23.9	41.6	0	0	12	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	2dc3bca	PASS	145	6	2	1	1	22 passed	2	0	0	10199	18.4	32.6	0	0	6	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	6ed72ff	PASS	317	12	5	2	0	12 passed	1	0	0	13948	26.3	98.9	0	0	12	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8656f08	PASS	200	8	1	1	0	24 passed	0	0	0	11345	23.0	47.2	0	0	8	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	e054984	fail	3075	76	4	5	1	78 passed	0	0	0	40826	151.9	1336.2	0	0	75	1
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	4cdcc85	PASS	1394	62	6	10	3	63 passed	3	0	0	54718	103.4	470.4	0	0	62	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	0b6452a	PASS	222	7	3	1	0	1 passed	1	0	0	16062	14.0	55.2	0	0	7	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	ae26333	fail	746	31	5	1	0	19 passed	1	0	0	26163	60.2	241.4	0	0	31	6
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	0b6452a	PASS	222	7	3	3	0	8 passed	1	0	0	16062	14.0	55.2	0	0	7	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	ae26333	fail	746	31	5	2	0	19 passed	1	0	0	26163	60.2	241.4	0	0	31	6
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	398bf82	fail	2785	61	6	5	3	902 passed	0	0	0	45720	277.2	904.9	0	1	61	105
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	7783081	PASS	235	9	4	3	1	1 passed	1	0	0	13157	9.9	59.5	0	0	9	1
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	7783081	PASS	235	9	4	4	1	25 passed	1	0	0	13157	9.9	59.5	0	0	9	1
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	364690e	fail	533	24	3	5	2	1 passed	0	0	5	22217	49.1	140.5	0	0	24	0
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	a0d7472	PASS	835	30	6	0	0	None	1	0	0	13824	111.2	150.7	0	0	30	7
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	a0d7472	PASS	835	30	6	4	0	1 passed	1	0	0	13824	111.2	150.7	0	0	30	7
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	d312304	PASS	1570	54	4	3	1	61 passed	0	1	0	27204	139.9	576.1	0	0	54	5
 claude1-runNd-tiiny-plan	lane-tiiny-plan-d	21692bb	PASS	1146	41	5	4	2	693 passed	1	1	0	28779	91.4	390.0	0	0	41	16
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8a39f44	PASS	1845	41	10	8	1	18 passed	1	0	0	63313	117.6	759.5	0	0	41	29
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	1c0f895	PASS	354	14	1	0	1	None	0	0	0	19955	37.1	106.3	0	0	14	4
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	d4effb4	PASS	193	9	1	0	0	None	0	0	0	10613	20.6	39.6	0	0	9	2
-claude1-runNd-tiiny-plan	lane-tiiny-plan-d	2dc3bca	PASS	146	7	2	1	1	22 passed	2	0	0	10116	18.7	35.7	0	0	7	4
-claude1-runO-opus-test-told	opus-test-told	14c31b0	PASS	791	37	2	3	1	10 passed	0	0	0	35400	130.7	220.1	0	0	35	1
-claude1-runO-opus-test-told	opus-test-told	92d22cb	PASS	1114	52	7	4	0	67 passed	1	0	0	48979	102.3	395.3	0	0	51	0
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	8a39f44	PASS	1845	41	10	10	1	18 passed	1	0	0	63313	117.6	759.5	0	0	41	29
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	1c0f895	PASS	354	14	1	1	1	59 passed	0	0	0	19955	37.1	106.3	0	0	14	4
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	d4effb4	PASS	193	9	1	1	0	13 passed	0	0	0	10613	20.6	39.6	0	0	9	2
+claude1-runNd-tiiny-plan	lane-tiiny-plan-d	2dc3bca	PASS	146	7	2	2	1	22 passed	2	0	0	10116	18.7	35.7	0	0	7	4
+claude1-runO-opus-test-told	opus-test-told	14c31b0	PASS	791	37	2	4	1	10 passed	0	0	0	35400	130.7	220.1	0	0	35	1
+claude1-runO-opus-test-told	opus-test-told	92d22cb	PASS	1114	52	7	6	0	67 passed	1	0	0	48979	102.3	395.3	0	0	51	0
 claude1-runO-opus-test-told	opus-test-told	4e33b87	fail	530	18	0	0	0	None	0	0	1	17612	67.4	52.2	0	0	11	7
 claude1-runO-opus-test-told	opus-test-told	9a5bf5d	fail	234	10	0	0	0	None	0	0	1	12131	22.5	19.7	0	0	7	2
 claude1-runO-opus-test-told	opus-test-told	4d7e228	fail	332	14	0	1	0	1 failed	0	0	1	24443	44.3	78.5	0	0	12	0
-claude1-runO-opus-test-told	opus-test-told	56a46a2	PASS	239	13	2	0	0	None	0	0	0	14215	28.7	65.6	0	0	11	0
-claude1-runO-opus-test-told	opus-test-told	a865a3a	PASS	545	28	4	0	0	None	0	0	0	20152	67.7	132.7	0	0	24	4
+claude1-runO-opus-test-told	opus-test-told	56a46a2	PASS	239	13	2	1	0	11 passed	0	0	0	14215	28.7	65.6	0	0	11	0
+claude1-runO-opus-test-told	opus-test-told	a865a3a	PASS	545	28	4	4	0	16 passed	0	0	0	20152	67.7	132.7	0	0	24	4
 claude1-runO-opus-test-told	opus-test-told	b220748	fail	908	22	1	1	0	None	0	0	3	25192	45.9	378.8	0	0	20	0
-claude1-runO-opus-test-told	opus-test-told	014a041	PASS	287	16	3	0	0	None	0	0	0	11636	25.5	89.6	0	0	14	0
-claude1-runO-opus-test-told	opus-test-told	cadce0f	PASS	823	29	1	2	0	2 passed	0	0	0	24911	46.5	335.9	0	0	27	0
-claude1-runO-opus-test-told	opus-test-told	5e5ce06	PASS	214	17	2	0	2	None	1	0	0	11513	26.9	49.0	0	0	15	0
+claude1-runO-opus-test-told	opus-test-told	014a041	PASS	287	16	3	4	0	138 passed	0	0	0	11636	25.5	89.6	0	0	14	0
+claude1-runO-opus-test-told	opus-test-told	cadce0f	PASS	823	29	1	3	0	28 passed	0	0	0	24911	46.5	335.9	0	0	27	0
+claude1-runO-opus-test-told	opus-test-told	5e5ce06	PASS	214	17	2	3	2	14 passed	1	0	0	11513	26.9	49.0	0	0	15	0
+claude1-runP-tiiny-test-told	tiiny-test-told	14c31b0	PASS	2161	49	3	5	3	39 passed	1	0	0	38746	302.1	307.9	0	0	39	13
+claude1-runP-tiiny-test-told	tiiny-test-told	92d22cb	PASS	1893	52	6	4	2	815 passed	1	0	0	51945	104.1	467.3	0	0	50	1
+claude1-runP-tiiny-test-told	tiiny-test-told	4e33b87	fail	2249	30	4	2	0	49 passed	0	0	1	29729	46.2	208.3	0	0	29	6
+claude1-runP-tiiny-test-told	tiiny-test-told	cadce0f	fail	3609	27	1	1	0	26 passed	0	0	0	36671	202.1	633.1	0	0	18	9
+claude1-runP-tiiny-test-told	tiiny-test-told	9a5bf5d	fail	2437	76	1	5	0	57 passed	0	0	12	53114	104.4	722.0	0	0	75	0
+claude1-runP-tiiny-test-told	tiiny-test-told	5e5ce06	PASS	684	10	3	1	1	14 passed	0	0	0	13161	25.0	81.7	0	0	8	0
+claude1-runP-tiiny-test-told	tiiny-test-told	4d7e228	fail	688	27	3	4	3	47 passed	1	0	1	16735	38.7	102.1	0	0	25	0
+claude1-runP-tiiny-test-told	tiiny-test-told	56a46a2	fail	473	4	0	0	0	None	0	0	1	10395	17.6	15.2	0	0	3	0
+claude1-runP-tiiny-test-told	tiiny-test-told	a865a3a	fail	1108	27	3	4	2	45 passed	1	0	0	23146	48.5	131.9	0	0	25	0
+claude1-runP-tiiny-test-told	tiiny-test-told	b220748	fail	594	3	0	0	0	None	0	0	2	8845	14.9	8.9	0	0	2	0
+claude1-runP-tiiny-test-told	tiiny-test-told	014a041	PASS	940	27	2	5	2	130 passed	0	0	0	47726	77.8	337.8	0	0	27	1

@@ -1,0 +1,15 @@
+[plan]
+name = "claude1-runP-tiiny-test-told"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportP.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+# Run O with the local model as its own test writer: a separate step writes only the failing test
+# (other edits thrown away), then a fresh session makes it pass.
+[variants.tiiny-test-told]
+agent = "tiiny"
+test_by = "tiiny"
+context = true
