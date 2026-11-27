@@ -31,6 +31,10 @@ Every pass first points `~/.local/share/hai/root` at the checkout it runs from. 
 
 A box that pulled the link and the units naming it in one pass had those units restarted onto a missing path by the old code. Each pass therefore starts again every failed `hai-*` unit that failed before the link was made, except a oneshot, which its timer runs. A unit that fails with the link in place stays failed for a person to read. The heal reads systemd's unix timestamps, which need systemd 251 or newer; on an older box, and on a box that only runs `git pull` with no timer, rerunning `machine/install/install.sh` makes the link and the units start on the next boot or `systemctl --user start hai.target`.
 
+### The engine's constitution
+
+Each tick also recomposes the engine's personas (`machine/alignment/compose.py`, into `~/.openjarvis/personas/`) when `compose.py` or a file under `machine/alignment/proposals/` is newer than the owner persona's `SOUL.md`. Before this, only `install.sh` and a SOUL save in the cockpit composed them, so a pull that changed `SOUL.shared.md` never reached another box's prompts. The engine reads the persona files on each turn, so nothing restarts. A box that has never been composed is left to `install.sh`.
+
 ## Restarting what changed
 
 A pull only changes files. A running service keeps executing the code it started with. So after the pulls, every tick restarts each running unit whose code changed after the unit started. A unit's settings file counts too: an `EnvironmentFile=` its tracked unit names (hai-surface's `~/.config/hai/surface.env`), edited after the unit started, restarts it on the next tick, since systemd reads that file only at start. The same happens when the server is asleep, because a local commit makes a unit just as stale as a pull does. `install.sh` runs the same step with `--restart-only`. Talk's `git_sync` tool runs a whole pass with `--from-chat`, in a transient unit of its own (`systemd-run --user --wait`), and that pass leaves hai-surface, hai-gateway and hai-context to the next tick: the chat that asked runs through them, and restarting the engine would cut off the reply that carries the report.

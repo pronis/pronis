@@ -450,7 +450,7 @@ def sink_inputs() -> list[dict]:
     """PipeWire/PulseAudio's playback streams; empty when `pactl` is missing or fails."""
     try:
         done = subprocess.run(["pactl", "-f", "json", "list", "sink-inputs"],
-                              capture_output=True, text=True, timeout=TIMEOUT)
+                              capture_output=True, text=True, timeout=TIMEOUT, check=False)
         return json.loads(done.stdout) if done.returncode == 0 else []
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
         return []
@@ -974,7 +974,33 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = Fa
     and the pieces shared between boxes (`shared_stale`)."""
     return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
-            + shared_stale(root, dry_run) + browser_stale(root, dry_run))
+            + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))
+
+
+def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Recompose the engine's personas when a pull changed what they are made from; one line.
+
+    Only install.sh and a cockpit SOUL save ran compose.py, so another box kept
+    the previous constitution after a pull changed SOUL.shared.md (the Pronis
+    rename, 2026-11-27). The engine reads the files on each turn: no restart.
+    """
+    alignment = root / "machine/alignment"
+    target = Path.home() / ".openjarvis/personas/owner/SOUL.md"  # compose.PERSONAS
+    # A box install.sh never composed on is not this step's to start.
+    if dry_run or not target.is_file():
+        return []
+    inputs = [alignment / "compose.py", *(alignment / "proposals").glob("*.md")]
+    if not _newer([str(p) for p in inputs], target.stat().st_mtime):
+        return []
+    try:
+        done = subprocess.run([sys.executable, str(alignment / "compose.py")],
+                              capture_output=True, text=True, timeout=TIMEOUT, check=False)
+    except subprocess.TimeoutExpired:
+        return ["personas: compose timed out, retried next tick"]
+    if done.returncode:
+        tail = (done.stderr or done.stdout).strip().splitlines()
+        return ["personas: compose failed, retried next tick" + (f" ({tail[-1][:200]})" if tail else "")]
+    return ["personas: recomposed from machine/alignment"]
 
 
 def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:

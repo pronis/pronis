@@ -1615,3 +1615,29 @@ def test_addon_sync_waits_for_the_target_and_for_the_seam(sync_scripts, monkeypa
 def test_restart_stale_runs_the_addon_sync_scripts(sync_scripts):
     root, _, _ = sync_scripts
     assert f"stand-in: ran with --root {root}" in git_sync.restart_stale(root)
+
+
+def test_a_pull_that_changes_the_constitution_recomposes_the_personas(tmp_path, monkeypatch):
+    """Only install.sh and a cockpit save ran compose.py, so another box kept its old
+    constitution after a pull changed SOUL.shared.md (the Pronis rename, 2026-11-27)."""
+    home, root = tmp_path / "home", tmp_path / "root"
+    monkeypatch.setenv("HOME", str(home))
+    proposals = root / "machine/alignment/proposals"
+    proposals.mkdir(parents=True)
+    target = home / ".openjarvis/personas/owner/SOUL.md"
+    (root / "machine/alignment/compose.py").write_text(
+        "import pathlib\n"
+        f"pathlib.Path({str(target)!r}).write_text(pathlib.Path({str(proposals / 'SOUL.shared.md')!r}).read_text())\n")
+    shared = proposals / "SOUL.shared.md"
+    shared.write_text("Pronis\n")
+
+    assert git_sync.personas_stale(root) == [], "a box install.sh never composed on is left alone"
+    target.parent.mkdir(parents=True)
+    target.write_text("HAI OS\n")
+    os.utime(target, (time.time() - 60,) * 2)
+    os.utime(root / "machine/alignment/compose.py", (time.time() - 120,) * 2)
+
+    assert git_sync.personas_stale(root, dry_run=True) == []
+    assert git_sync.personas_stale(root) == ["personas: recomposed from machine/alignment"]
+    assert target.read_text() == "Pronis\n"
+    assert git_sync.personas_stale(root) == [], "nothing changed since: no second compose"
