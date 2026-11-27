@@ -12,8 +12,6 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import pytest
-
 from machine.name import NAME
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +24,7 @@ STATIC = {
     "docs/hai-os-blueprint.json": "prose data of the blueprint page",
     "hai-voice/pyproject.toml": "package description; TOML cannot read a variable",
     "hai-voice/units/hai-wake.service": "systemd Description= line",
+    "hai-surface/terminals.toml": "a terminal's title, data the cockpit shows as written",
     f"{ANDROID}/tauri.conf.json": "the app's product name, read by the Tauri build",
     f"{ANDROID}/gen/android/app/src/main/res/values/strings.xml": "app_name, which Kotlin reads as R.string.app_name",
 }
@@ -61,7 +60,6 @@ def test_hai_os_code_holds_no_literal_name():
     assert offenders(ROOT, "", files) == []
 
 
-@pytest.mark.xfail(strict=True, reason="chunks B and C pending (docs/plans/2026-11-27-product-name-variable.md)")
 def test_sidecar_code_holds_no_literal_name():
     walked, found = 0, []
     for repo in sidecars():
