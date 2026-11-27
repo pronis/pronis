@@ -8,7 +8,7 @@ Clicking a picker opens its menu under it. Each row starts with a dot that says 
 
 ## The five pickers
 
-- **Header, left of the GPU dot.** The model that answers cockpit chat. The menu holds:
+- **Header, left of the GPU dot.** The model that answers cockpit chat. Its button shows the name only, without a dot: the GPU dot beside it already says what this computer and its box are running. The menu holds:
   - `no model` (stops the local backend);
   - `load when needed` (idle sleep);
   - `share with friends`;
@@ -37,7 +37,7 @@ The dot right of the header's model picker is the NVIDIA card. Faint grey means 
 
 Hovering the dot says how long the card has been on, which programs hold it, and who asked the local model. The asker is the task a caller named (`morning`, `research`, a background job's id), the caller's own name when it named none (`surface`, `gateway`), or `context` for hai-context's own work, such as counting a request's words before forwarding it. The model unloads 90 seconds after its last request, so the last asker stays named until the card is released. The desktop bar's GPU label shows the same names; how a caller names its task is in [Small questions, then one answer](local-model.md#seeing-who-is-using-the-model).
 
-With a box configured (see below), a second green ring round the dot means a model runs on the box, and the hover adds a line such as `tiiny: Qwen3.6-35B-A3B running`, `tiiny: no model running` or `tiiny: is starting up or locked; …`. The box state is refreshed every 30 seconds by asking the boxes plugged into this computer alone, never a friend's, so a box just plugged in can take that long to show. With no box configured there is no ring and no line.
+With a box configured (see below), a second ring round the dot means a model is loaded on the box: grey while it waits, teal while it answers a request, and the hover adds a line such as `tiiny: Qwen3.6-35B-A3B running`, `tiiny: no model running` or `tiiny: is starting up or locked; …`. The box state is refreshed every 30 seconds by asking the boxes plugged into this computer alone, never a friend's, so a box just plugged in can take that long to show. With no box configured there is no ring and no line.
 
 ## Chatting on another tier
 
@@ -70,7 +70,7 @@ The one thing the box cannot tell the laptop is its API key. Until you give it, 
 - A box that is new first needs `tiiny connect <its address>`, `tiiny init` and `tiiny login`. `tiiny init` creates its account and asks how a forgotten password is recovered: by email, which needs the box on Wi-Fi through `tiiny wifi connect`, or on the box only, where a forgotten password cannot be recovered.
 - On Windows and macOS the TiinyOS app does the same, and shows the key under Settings, API Key.
 
-With the key saved, the menu shows a group named after the box, directly below **local**: every chat model installed on the box, the one running there with a green dot and the word `running`. Picking one that is not running loads it on the box, in place of the chat model it ran, which can take a minute or two; chat then answers there. The laptop's own model stays loaded meanwhile, so picking it again in **local** points chat back at once, without reloading it. A model on your box chats the way a friend's does: as the agent, with your tools and memory on this laptop and only the model calls going to the box, or as one completion. It counts as local: nothing is redacted or written to the egress ledger, and privacy mode allows it, because the link is a cable between your own two machines. The phone's Talk answers on this same pick.
+With the key saved, the menu shows a group named after the box, directly below **local**: every chat model installed on the box, the one loaded there with a green dot and the word `loaded`. Picking one that is not loaded loads it on the box, in place of the chat model it ran, which can take a minute or two; chat then answers there. The laptop's own model stays loaded meanwhile, so picking it again in **local** points chat back at once, without reloading it. A model on your box chats the way a friend's does: as the agent, with your tools and memory on this laptop and only the model calls going to the box, or as one completion. It counts as local: nothing is redacted or written to the egress ledger, and privacy mode allows it, because the link is a cable between your own two machines. The phone's Talk answers on this same pick.
 
 When one of the box's models is your pick, the menu asks for that list as soon as the cockpit loads rather than when you first open it, so after a refresh the header shows the model under the box's name and keeps it. If that first ask fails, as it does while hai-context is restarting, the cockpit asks again every 3 seconds, up to 10 times, so the pick briefly shows as a lone row named `box: model` and then moves back under the box's name.
 
