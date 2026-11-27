@@ -301,14 +301,16 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
 
     config = box["home"] / ".openjarvis" / "config.toml"
     assert 'host = "http://127.0.0.1:18701"' in config.read_text(encoding="utf-8")
-    # THREAT_MODEL T19: upstream's analytics default is on, so the written
-    # config has to switch it off — and through the key openjarvis actually
-    # reads, not a section it ignores the way it ignores [memory]/[gateway].
+    # THREAT_MODEL T19: upstream's analytics default was on (off since an upstream
+    # merge, 2026-11), so the written config switches it off itself, whatever the
+    # default — and through the key openjarvis actually reads, not a section it
+    # ignores the way it ignores [memory]/[gateway]. With the default off, the read
+    # alone would pass a config that said nothing, so the key is checked as written.
     # load_config touches get_config_dir(), so point that at the fake box too.
     from openjarvis.analytics import is_analytics_enabled
-    from openjarvis.core.config import AnalyticsConfig, load_config
+    from openjarvis.core.config import load_config
 
-    assert AnalyticsConfig().enabled is True, "upstream default changed"
+    assert tomllib.loads(config.read_text(encoding="utf-8"))["analytics"]["enabled"] is False
     monkeypatch.setenv("OPENJARVIS_HOME", str(config.parent))
     assert is_analytics_enabled(load_config(config).analytics) is False
 

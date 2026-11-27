@@ -50,7 +50,7 @@ def test_drafts_fit_the_raised_budgets_untruncated(cfg):
         system_prompt_config=cfg.system_prompt,
     )
     sections = {s.name: s for s in builder.sections()}
-    assert set(sections) == {"soul", "user", "today"}
+    assert set(sections) == {"soul", "user", "current_time"}
     assert sections["soul"].content == "## Agent Persona\n\n" + SOUL.read_text(encoding="utf-8")
     assert sections["user"].content == "## User Profile\n\n" + USER.read_text(encoding="utf-8")
     assert sections["soul"].cache_segment == sections["user"].cache_segment == "frozen_prefix"
@@ -83,4 +83,4 @@ def test_unknown_sender_still_gets_the_constitution(cfg):
     )
     builder.private_session = True
     # The constitution stays; the owner's profile does not (EvolveJarvis 09011bb4).
-    assert [s.name for s in builder.sections()] == ["soul", "today"]
+    assert [s.name for s in builder.sections()] == ["soul", "current_time"]
