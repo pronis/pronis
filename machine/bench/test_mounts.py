@@ -90,6 +90,18 @@ def test_a_mounted_folder_is_readable_and_read_only_inside_bwrap(world):
         assert not (folder / "planted").exists()
 
 
+def test_a_sidecar_in_the_sandbox_finds_the_name_where_its_checkout_would(tmp_path):
+    # A sidecar's name module reads `<hai-os root>/NAME` three levels above
+    # `src/<pkg>/name.py`; at /repo that is `/NAME`, so a lane run's imports fail without it.
+    _skip_if_bwrap_unusable()
+    module = tmp_path / "src" / "pkg" / "name.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("from pathlib import Path\nprint((Path(__file__).resolve().parents[3] / 'NAME').read_text().strip())\n")
+    done = subprocess.run(sandbox.bwrap_argv(["python3", "src/pkg/name.py"], tmp_path),
+                          capture_output=True, text=True, timeout=30, check=False)
+    assert done.stdout.strip() == NAME, done.stderr
+
+
 def test_an_omp_sandbox_binds_each_mount_read_only(tmp_path):
     folder = tmp_path / "pages"
     folder.mkdir()

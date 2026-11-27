@@ -33,6 +33,9 @@ from bridge import ENV_FILE, port_bridge
 # Omarchy — use it): the toolchain is one read-only bind and four symlinks, so
 # the argv does not vary with the host it is built on.
 RO_BIND = ("/usr", "/etc")
+# The system's display name, at `/NAME`: a sidecar at /repo reads it three levels above
+# `src/<pkg>/name.py`, where its checkout inside hai-os keeps it (docs/plans/2026-11-27-product-name-variable.md).
+NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"
 SYMLINK = (("usr/bin", "/bin"), ("usr/sbin", "/sbin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64"))
 # The sandbox's /dev has no GPU nodes, but glvnd still picks NVIDIA's EGL vendor
 # where the host has one, and Xvfb segfaults in it: point glvnd at Mesa instead.
@@ -150,6 +153,7 @@ def bwrap_argv(
     argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
     for path in RO_BIND:
         argv += ["--ro-bind", path, path]
+    argv += ["--ro-bind", str(NAME_FILE), "/NAME"]
     for target, link in SYMLINK:
         argv += ["--symlink", target, link]
     argv += extra
