@@ -506,11 +506,14 @@ class AgentCandidate:
     context: bool = False
     #: Reference pages bound read-only beside the repo, as of the task's start (`mounts.KINDS`).
     mounts: tuple[str, ...] = ()
+    #: A skill from `coder.skill_catalogue`, inlined after the goal as the lane inlines one (`coder.inline_skill`).
+    skill: str = ""
 
     @property
     def name(self) -> str:
         return (f"agent/{self.label}@{self.tier}" + (f"+test-by-{self.test_by}" if self.test_by else "")
-                + ("+context" if self.context else "") + "".join(f"+{kind}" for kind in self.mounts))
+                + ("+context" if self.context else "") + "".join(f"+{kind}" for kind in self.mounts)
+                + (f"+skill-{self.skill}" if self.skill else ""))
 
     def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
         from mounts import time_cut
@@ -525,6 +528,8 @@ class AgentCandidate:
         # The lane installs the repo's locked dependencies before its agents run; without
         # the same `.venv` the control cannot import the code it tests (2026-11-16 night).
         prepared = coder.prepare_repo(repo_copy)
+        if self.skill:
+            prompt += "\n\n" + coder.inline_skill(coder.skill_catalogue()[self.skill]).rstrip()
         if self.context:
             tier = catalogue.tier(self.tier)
             budget = coder.agent_budget(tier, catalogue.monitor, self.max_time_s or coder.DEFAULT_MAX_TIME_S)

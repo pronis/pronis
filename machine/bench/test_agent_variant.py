@@ -197,3 +197,36 @@ def test_an_omp_agent_is_told_its_sandbox_unless_the_plan_says_false(tmp_path):
 def test_context_must_be_true_or_false(tmp_path):
     with pytest.raises(PlanError, match="context"):
         load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ncontext = "yes"\n'))
+
+
+def test_an_agent_given_a_skill_gets_it_as_the_lane_inlines_it(tmp_path, monkeypatch):
+    """`skill` hands the agent a SKILL.md the way the lane hands one to its coder: after the goal,
+    before the sandbox text, through the lane's own `skill_block`."""
+    md = tmp_path / "tdd" / "SKILL.md"
+    md.parent.mkdir()
+    md.write_text("---\nname: tdd\ndescription: d\n---\nWrite the test first.\n")
+    monkeypatch.setattr(coder, "skill_catalogue", lambda: {"tdd": coder.SkillRef("tdd", "published", md, "d")})
+    (variant,) = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\nskill = "tdd"\n')).variants
+    made = harness_candidate(variant)
+    assert variant.skill == "tdd" and made.skill == "tdd" and "+skill-tdd" in made.name
+    prompts: list = []
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd, **k: "PREPARED-SENTENCE")
+    monkeypatch.setattr(coder, "run_tier", lambda tier, prompt, **k: prompts.append(prompt)
+                        or coder.StepResult(prompt, True, "s", None, "", 0, cost_usd=0.0))
+    repo = tmp_path / "cell" / "repo"
+    repo.mkdir(parents=True)
+    made.run(repo, "the goal")
+    told = prompts[0]
+    assert told.startswith("the goal\n\nFollow this skill, tdd, for how to do the work:\n<skill>\nWrite the test first.\n</skill>")
+    assert told.index("</skill>") < told.index("PREPARED-SENTENCE")
+
+
+@pytest.mark.parametrize("body, message", [
+    ('agent = "tiiny"\nskill = "no-such-skill"\n', "no-such-skill"),
+    ('agent = "tiiny"\nharness = "pi"\nskill = "tdd"\n', "omp agent"),
+    ('skill = "tdd"\n', "without `agent`"),
+])
+def test_a_bad_skill_is_refused_at_load(tmp_path, monkeypatch, body, message):
+    monkeypatch.setattr(coder, "skill_catalogue", lambda: {"tdd": None})
+    with pytest.raises(PlanError, match=message):
+        load_plan(_plan(tmp_path, "[variants.v]\n" + body))

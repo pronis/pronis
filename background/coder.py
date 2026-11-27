@@ -2088,6 +2088,11 @@ class SkillRef:
         return text if len(text) <= SKILL_MAX_CHARS else text[:SKILL_MAX_CHARS] + "\n[skill cut short here]"
 
 
+def inline_skill(skill: SkillRef) -> str:
+    """How a coding agent is handed a skill in its prompt: the lane's coder, and the bench's `skill` variant."""
+    return f"Follow this skill, {skill.name}, for how to do the work:\n<skill>\n{skill.body()}\n</skill>\n\n"
+
+
 def _skill_meta(path: Path) -> tuple[str, str]:
     """`name` and `description` out of a SKILL.md's flat frontmatter, folded blocks included."""
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -3034,8 +3039,7 @@ def _run_task(
                 drafted.name, "drafted", str(drafted.path), "trial")
     skill_block = ""
     if task.skill:
-        body = SkillRef(task.skill, task.skill_source, Path(task.skill_path), "").body()
-        skill_block = f"Follow this skill, {task.skill}, for how to do the work:\n<skill>\n{body}\n</skill>\n\n"
+        skill_block = inline_skill(SkillRef(task.skill, task.skill_source, Path(task.skill_path), ""))
 
     if _control_due(task, catalogue.skills):
         # The same task without its skill, on the tier the plan chose: what the skill is
