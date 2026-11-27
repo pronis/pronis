@@ -221,7 +221,7 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
             raise PlanError(f"variant {name!r}: `harness` is one of {sorted(_cli_harnesses())}, not {harness!r}")
         if harness and test_by:
             raise PlanError(f"variant {name!r}: `test_by` runs before an omp agent, not an outside harness")
-        context = table.get("context", False)
+        context = table.get("context", not harness)
         if not isinstance(context, bool) or (context and harness):
             raise PlanError(f"variant {name!r}: `context` is true or false, on an omp agent only")
         from mounts import KINDS

@@ -12,10 +12,12 @@ max_tasks = 12
 
 [variants.noted]
 agent = "tiiny"
+context = false
 
 # A cloud model writes the failing test first; the Tiiny's Qwen makes it pass; the test is put back as written.
 [variants.planned-test]
 agent = "tiiny"
+context = false
 test_by = "openrouter-coder"
 baseline = "noted"
 

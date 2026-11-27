@@ -186,6 +186,14 @@ def test_an_agent_told_its_context_gets_what_the_lane_tells_its_agents(tmp_path,
     assert "no network" in told and "failed commands in a row" in told and "30 minutes" in told
 
 
+def test_an_omp_agent_is_told_its_sandbox_unless_the_plan_says_false(tmp_path):
+    # ENGINEERING.md: a limit an agent finds by failing costs its whole budget, so told is the default.
+    (told,) = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\n')).variants
+    (bare,) = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ncontext = false\n')).variants
+    (pi,) = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\nharness = "pi"\n')).variants
+    assert (told.context, bare.context, pi.context) == (True, False, False)
+
+
 def test_context_must_be_true_or_false(tmp_path):
     with pytest.raises(PlanError, match="context"):
         load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ncontext = "yes"\n'))

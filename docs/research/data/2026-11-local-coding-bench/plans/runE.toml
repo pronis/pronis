@@ -11,11 +11,14 @@ max_tasks = 6
 
 [variants.noted]
 agent = "tiiny"
+context = false
 
 [variants.helped]
 agent = "tiiny-helped"
+context = false
 baseline = "noted"
 
 [variants.long]
 agent = "tiiny-60"
+context = false
 baseline = "noted"

@@ -11,6 +11,7 @@ max_tasks = 12
 
 [variants.noted]
 agent = "tiiny"
+context = false
 
 [variants.little-coder]
 agent = "tiiny"

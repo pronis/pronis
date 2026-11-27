@@ -11,9 +11,11 @@ max_tasks = 4
 
 [variants.coder]
 agent = "tiiny"
+context = false
 
 [variants.coder-think]
 agent = "tiiny-think"
+context = false
 baseline = "coder"
 
 [variants.pi]

@@ -10,7 +10,9 @@ max_tasks = 6
 
 [variants.coder]
 agent = "tiiny"
+context = false
 
 [variants.coder-think]
 agent = "tiiny-think"
+context = false
 baseline = "coder"

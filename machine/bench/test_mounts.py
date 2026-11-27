@@ -133,7 +133,7 @@ def test_a_mounted_agent_is_told_each_mount_and_its_sandbox_gets_the_cut_folders
 @pytest.mark.parametrize(
     "variant, message",
     [
-        ('mounts = ["memory"]', "needs `context = true`"),
+        ('context = false\nmounts = ["memory"]', "needs `context = true`"),
         ('context = true\nmounts = ["vault"]', "distinct names"),
         ('context = true\nmounts = ["memory", "memory"]', "distinct names"),
         ('context = true\nmounts = "memory"', "distinct names"),
