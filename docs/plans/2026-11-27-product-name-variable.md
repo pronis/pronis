@@ -25,4 +25,4 @@ A lands first (it creates `NAME` and `/name.js`); B and C then run in parallel o
 
 ## Status
 
-- 2026-11-27: plan written.
+- 2026-11-27: plan written. Chunk A done (hai-os f8c560a; the check failed on one literal put back; gate suite 2103 passed, tree dirty only from another session's USER.template.md). B and C running.
