@@ -1,0 +1,16 @@
+# Run O (2026-11-27): do the two levers of run G add up? Opus (subscription) writes one failing test from the
+# symptom, then the Tiiny's Qwen, told its sandbox like run G's `told`, makes it pass; the test is put back as
+# written and the golden tests grade. Compare by task with run G's `told` (8/11) and `planned-test` (7/11).
+[plan]
+name = "claude1-runO-opus-test-told"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportO.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+[variants.opus-test-told]
+agent = "tiiny"
+test_by = "opus"
+context = true
