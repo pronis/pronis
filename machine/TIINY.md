@@ -14,7 +14,7 @@ The first unit was set up on 2026-11-08 on the Ubuntu laptop, and `machine/scrip
 6. `tiiny auth key` prints the API key.
 7. In the cockpit, open the model menu in the header. HAI OS finds the Tiiny on the USB link and writes it into `~/.config/hai/boxes.json` as `tiiny` (a second one becomes `tiiny-2`).
 8. The setup card now shows a key field for it: paste the key and press Save key. It is written to `~/.config/hai/credentials/box-tiiny`, readable only by you.
-9. Open the model menu again: a `tiiny` group below the local models lists every chat model installed on the box, the running one marked ✓.
+9. Open the model menu again: a `tiiny` group below the local models lists every chat model installed on the box, the running one with a green dot and the word `running`.
 
 Picking a Tiiny model loads it there (a minute or two at most) and points chat at it; this box's own model stays loaded, and picking it again points chat back. Turning on "share with friends" also lends the Tiiny's running model, and the Sharing panel has a tick per box. The cockpit's own help pages explain this to the owner: `docs/models.md`, "Your own box on the USB link", and `docs/sharing.md`.
 
