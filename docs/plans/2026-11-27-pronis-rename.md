@@ -24,7 +24,7 @@ Leave as is:
 Each chunk runs its repo's suite unsandboxed, commits on its branch with a pathspec, then runs `./.conductor-check` and quotes the closing line.
 
 | # | Repo | What | Done-check |
-|---|------|------|------------|
+| --- | --- | --- | --- |
 | 1 | hai-surface | Header name and hover (Personal Reasoning Orchestrator: Notices, Interprets, Serves) on hover and keyboard focus, header fit re-measured | cockpit leg incl. keyboard-focus check; screenshots 1400/800 px. Done: cdbc89f |
 | 2 | hai-voice | Wake default "hey pronis" in code, unit, addon description, README, `docs/voice.md`, checks' spoken phrase and near-misses; "HAI OS" prose | `scripts/live_wake_check.py --phrase "hey pronis"`: recall and false wakes reported against the jarvis baseline (91%, 0/120); suite; gate |
 | 3 | hai-os root | Docs, `docs/HAI-OS.html`, README, SOUL.shared, catalogue and install text, tour, notification text | suite; gate (needs `~/.cargo/bin` on PATH) |
