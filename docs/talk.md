@@ -4,7 +4,7 @@ The Talk panel is where you write to the box and read its answers. It sits on th
 
 ## One conversation at a time, the others kept
 
-Past talks are listed on the left, the one most recently answered first, each named after the first thing you said in it. The conversation you are having is on the right: your messages in teal on the right, the box's answers in grey boxes on the left. Until its first words arrive, an answer's box shows three dots filling in, so a question being worked on never looks like an empty box. An answer is drawn as formatted text while it is still being written: bold, lists, headings, code, tables and links. A link opens in your browser; only web and Obsidian links are clickable.
+Past talks are listed on the left, the one most recently answered first, each named after the first thing you said in it; a talk a tour wrote into before you said anything is named after the tour ("The tour of HAI OS") and keeps that name. The conversation you are having is on the right: your messages in teal on the right, the box's answers in grey boxes on the left. Until its first words arrive, an answer's box shows three dots filling in, so a question being worked on never looks like an empty box. An answer is drawn as formatted text while it is still being written: bold, lists, headings, code, tables and links. A link opens in your browser; only web and Obsidian links are clickable.
 
 Each past talk shows when it was last answered: the time alone for today, "Yesterday" and the time, otherwise the day and month, with the year only when it is not this one. Opening a talk, reading its answer or a run adding its line to it never moves it in the list. Only a new message said in it does.
 
