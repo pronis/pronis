@@ -18,7 +18,7 @@ Right of the agents, just before **+**, the **coder** button hands a goal to the
 
 - the goal;
 - the repository it works in. It follows the folder the terminal is in, changing with every hop in the directory row and written with `~` so its end shows; while a run is going it keeps that run's repository. It stays editable. A run starts only from the top folder of a git repository inside the folder that holds HAI OS's own checkout (`~/Documents/GitHub` on a usual install), so after a hop into a subfolder, go back up to the repository or type its path;
-- an optional check that must pass after every task;
+- an optional check that must pass after every task. A goal that comes with its tests already written gets far better work from a local model: [What a local model can code](research/2026-11-local-coding-bench.md) has the measurements and how to use the lane best;
 - two menus, "reasoning" for the model that plans the goal and "coding" for the one model every task runs on. Both read "auto" to leave the choice to the lane.
 
 **start** sends the form. **cancel**, Escape or a second click on **coder** closes it. Beside the buttons a grey line says what happened: "planning…" once sent, the reason when the run is refused (for example a folder outside `~/Documents/GitHub`, a folder that is not the top of a repository, or a run already going) or fails, and the last run's result once it ends.

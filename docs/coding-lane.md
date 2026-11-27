@@ -1,6 +1,6 @@
 # The coding lane
 
-HAI OS can take a coding goal, split it into tasks and have agents carry them out with nobody at the keyboard. A strong model plans the work and a cheaper model does it, preferably one the owner can run on his own hardware. Every run leaves a record behind, so the next plan can see what worked. This page describes that lane end to end. Every step below is built; what is not built is listed under "Not covered yet".
+HAI OS can take a coding goal, split it into tasks and have agents carry them out with nobody at the keyboard. A strong model plans the work and a cheaper model does it, preferably one the owner can run on his own hardware. Every run leaves a record behind, so the next plan can see what worked. This page describes that lane end to end. How well a local model does in it, and why writing the tests first matters most, is measured in [What a local model can code](research/2026-11-local-coding-bench.md). Every step below is built; what is not built is listed under "Not covered yet".
 
 ## The idea in one paragraph
 
@@ -392,6 +392,6 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 
 **The repository run.** The decision is D.83. The sandbox is `machine/bench/sandbox.py`.
 
-**Measured.** The decisions are D.39 (which models can execute) and D.127 (the Tiiny's rest after each request). The Tiiny bench ran in `machine/bench`. Every run, its tasks and why cells fail: `docs/research/2026-11-local-coding-bench.md` (plan: `docs/plans/2026-11-16-local-coding-night.md`).
+**Measured.** The decisions are D.39 (which models can execute) and D.127 (the Tiiny's rest after each request). The Tiiny bench ran in `machine/bench`. Every run, its tasks and why cells fail: [What a local model can code](research/2026-11-local-coding-bench.md) (plan: `docs/plans/2026-11-16-local-coding-night.md`).
 
 **Not covered yet.** The seam for recording interactive skills is a `PostToolUse` hook on the `Skill` tool.

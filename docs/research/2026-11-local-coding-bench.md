@@ -2,18 +2,40 @@
 
 Measured 2026-11-16 to 2026-11-25 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
 
+## Conclusions
+
+Every cell is one run of one task, and the same setup run twice differed by 4 of 17 tasks, so a gap of four tasks or fewer between two variants is within chance (see Noise below).
+
+- **A local model fixes real code well when a test already says what "fixed" means.** Shown the test the original author wrote, Qwen3.6-35B-A3B on the home model box passed 8 to 14 of 17 real past commits. Given only the commit message, it passed none of 8.
+- **Part of that gain may be the test naming what the grader checks.** The hidden tests call functions and fields the commit message never names, so an agent without the test built the right behaviour under other names and failed. A test written in advance does the same job in real use: it fixes the names as well as the behaviour. So the claim the runs support is "write the tests first, as the specification, then the local model makes them pass", not "the local model can work from a description alone".
+- **A test written first by a cloud model also helped, with no such leak.** On 11 tasks described only as a user's symptom, a cheap cloud model (DeepSeek V4.1 Flash) wrote one failing test, then the local model made it pass. It passed 7 of 11 against 3 of 11 without the test, graded by the author's hidden tests, at about $0.03 a task.
+- **Telling the agent its sandbox took the same symptom tasks from 3 to 8 of 11**: no network, the dependencies are installed, and the command that runs the tests and the lint. It is the one lever above this bench's noise floor, and the coding lane already does it.
+- **Asking the local model to write its own failing test first did not help.** With a one-line request in its prompt, it passed 4 of 11 against 8 of 11 without; it spent its 30 minutes debugging its own test. With 60 minutes it passed 3. This was a prompt line, not the test-driven-development skill the project's own agents use.
+- **No other lever showed a gain**: thinking, more time, a cloud helper the agent may call, other agent harnesses, or the project's reference pages.
+- **The whole coding lane did worse than the bare agent** (8 of 17 and 8 of 16, against 11 and 14 of 17). Opus planned and judged, and most of the gap is its judge rejecting work the tests pass: a rerun (run N2) found 7 of 8 rejected attempts passing. About half of the judge's reasons named behaviour those tests do not check.
+- **Telling the local planner what each instruction must carry** (run Nd) lifted the lane to 12 of 16 in both repeats, three tasks above its old plans: a lead below the noise floor, not yet a result.
+- **Ornith-1.5-35B-A3B-Turbo is no replacement for Qwen3.6-35B-A3B**: with the same agent it passed none of 5 symptom tasks, against Qwen3.6's 3, and made no edit in four of them.
+
+## How to use it best
+
+Suggested by Claude, at the strength the runs above measured:
+
+- **Give the local model a test to pass.** Write the failing test yourself, or have a strong model write it from the bug report, and hand the local model the test with the task. A description alone is where it fails.
+- **Tell it where it runs.** The coding lane's agents already get the sandbox text (`agent_context` in `background/coder.py`); a bare agent started by hand should get the same: no network, what is installed, and the one command that runs the tests and the lint.
+- **Keep its prompt short.** Every paragraph added beside the sandbox text (reference pages, a test-first request) went with fewer lint runs and, in four of five variants, fewer passes.
+- **Review what the judge rejected before discarding it.** The lane now keeps each rejected attempt as a commit outside its branch (hai-os 3f2ddb4); most of them passed the tests.
+
+## What would settle it next
+
+Suggested by Claude. None of these has run yet:
+
+- **A strong model or a person writes the tests from the symptom, then the local model codes.** Opus took part only as the lane's planner and judge; it never wrote a test first. A run of `planned-test` with Opus as the test writer, combined with the sandbox text (`told`), on the 11 symptom tasks, would show whether the two levers add up; together they covered 9 of 11.
+- **The local agent working under the project's test-driven-development skill**, its full text rather than a one-line request, with enough time that the clock does not decide it.
+- **Repeats.** Each variant twice on the same tasks, so a gap below four tasks can be read.
+
 ## The question
 
 HAI OS has a background coding lane: an agent takes a goal, edits a copy of the repository in a sandbox, and the result is graded by the repository's own tests before anyone sees it. On a cloud model that works. The question here is how far the same lane gets on a model that runs at home, and which levers move it: the agent harness, the model's thinking mode, more time, telling the agent its limits, letting it ask a cloud model for help, and how the task is written.
-
-## Results at a glance
-
-- **Seeing the test decides most of it.** With the golden test in the prompt, the local model passed 8 to 14 of 17 real past commits. With only the commit message, it passed none of 8 cells.
-- **On a user's symptom, telling the agent its sandbox took it from 3 to 8 of 11.** That is the one lever above this bench's noise floor of four tasks.
-- **No other lever showed a gain**: thinking, more time, a cloud helper, other agent harnesses, the project's reference pages, or asking for a failing test first.
-- **The whole coding lane did worse than the bare agent** (8 of 17 and 8 of 16 against 11 and 14 of 17), mostly because its judge rejected work the golden tests would grade and the lane discarded it. A rerun of those cells (run N2) found 7 of 8 rejected attempts passing the golden tests; about half of the judge's reasons named behaviour those tests do not check.
-- **Telling the local planner what each instruction must carry** (run Nd) lifted the lane to 12 of 16 in both repeats, three tasks above its old plans: a lead below the noise floor, not yet a result.
-- **Ornith-1.5-35B-A3B-Turbo is no replacement for Qwen3.6-35B-A3B**: with the same agent it passed none of 5 symptom tasks, against Qwen3.6's 3, and made no edit in four of them.
 
 ## Setup
 

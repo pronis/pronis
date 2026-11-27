@@ -4,6 +4,7 @@ HAI OS runs coding agents: in the cockpit's terminal while you watch, and in the
 
 - [The terminal](terminal.md): the cockpit panel that runs real programs, its launchers, and tabs that outlive a restart.
 - [The coding lane](coding-lane.md): how a coding goal is planned by a strong model, carried out by a cheaper one, judged and recorded, with nobody at the keyboard.
+- [What a local model can code](research/2026-11-local-coding-bench.md): the measured answer, conclusions first. A local model fixes real code well when a test written in advance says what "fixed" means, and how to use the lane best because of it.
 - [The run ledger](run-ledger.md): one row per run (a conversation turn, an agent, a research question, a job), whether it finished, and what it cost.
 - [Trust, approvals and spending](trust.md): the trust dial, what reaches you as a question, and what the box may spend on cloud models.
 - [Read and edit code with an editor](how-to/read-and-edit-code-with-an-editor.md): step by step, opening what a tab names in your editor and starting agents from Zed that the cockpit shows.
