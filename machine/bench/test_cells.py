@@ -192,3 +192,10 @@ def test_a_cell_with_no_test_writer_has_none(tmp_path):
         ("2026-11-17T13:01:30+00:00", "2026-11-17T13:01:36+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM),
     ])
     assert cells.rebuild(ROW, PROMPT, db)["writer"] is None
+
+
+def test_the_test_command_a_told_agent_is_given_counts_as_a_test_run():
+    """`agent_context` hands an omp agent `python3 /opt/hai-tests.py <files>`, not pytest by name."""
+    import candidate
+
+    assert cells._kind("bash", {"command": f"cd /repo && python3 {candidate._coder().SANDBOX_TESTS} tests/test_x.py"}) == "test"

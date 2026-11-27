@@ -33,7 +33,7 @@ DB = Path.home() / ".local/share/hai/context/transcripts.sqlite3"
 #: its copy is checked out, and the row is written after the grade.
 SLACK_BEFORE, SLACK_AFTER = 30, 5
 GUEST_CALL_S = 30.0  # a guest agent's call on the Tiiny, 2026-11-20: 10 to 40 s
-TEST_RE = re.compile(r"pytest|run_tests|unittest|conductor-check|cargo test|npm test")
+TEST_RE = re.compile(r"pytest|run_tests|hai-tests|unittest|conductor-check|cargo test|npm test")
 LINT_RE = re.compile(r"\bruff\b|flake8|pylint|mypy|conductor-check")
 OUTCOME_RE = re.compile(r"(\d+ failed(?:, \d+ passed)?|\d+ passed(?:, \d+ failed)?|\d+ errors?)(?= in |\b)")
 PATH_KEYS = ("path", "file_path", "filePath", "absolute_path")
