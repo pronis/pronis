@@ -6,8 +6,11 @@ each such request evicts the agent's cache, and every later call prefills its wh
 again (run K, 2026-11-19, a classify job: 0 cache hits on every call, against 22 of 23 to 66 of 67
 in clean cells). Or other callers held the box for a quarter of its clock or more (`other_held_s`,
 twice over, as the box rests as long as each call worked): it waited at the box's gate, so its
-clock measured the queue (run M, 2026-11-20). Such a cell measures the box's other load, not the model. Its row is appended to `--void` and dropped
-from the results file, written atomically.
+clock measured the queue (run M, 2026-11-20). Such a cell measures the box's other load, not the model.
+A cell is cut when hai-context cut one of its calls for the owner's own request (`owner_first`): the
+agent read the refusal as the end and stopped (run R, 2026-11-28: three cells ended after 20 s to
+9 minutes). A cut cell is voided whatever its result, so the reruns favour no outcome.
+Its row is appended to `--void` and dropped from the results file, written atomically.
 
     python void_cells.py <plan.toml> --void <file.jsonl> [--since 2026-11-19T08:00] [--dry-run]
 
@@ -53,12 +56,14 @@ def main(argv: list[str] | None = None) -> int:
         row = json.loads(line) if line.strip() else {}
         ours = bool(plans.plan_rows(plan, [row])) and not row["variant"].startswith("(")
         mine += ours
-        hit = (ours and row.get("ts", "") >= args.since
-               and crowded(cells.rebuild(row, prompts.get(row["turn_id"], ""), args.db)))
-        (moved if hit else keep).append(line)
-        if hit:
-            print(f"crowded: {row['variant']} {row['turn_id'][:7]} r{row.get('repeat', 0)} {row['ts']}")
-    print(f"{len(moved)} crowded of {mine} rows of {plan.name}")
+        why = ""
+        if ours and row.get("ts", "") >= args.since:
+            trace = cells.rebuild(row, prompts.get(row["turn_id"], ""), args.db)
+            why = "crowded" if crowded(trace) else "cut" if trace.get("cut_calls") else ""
+        (moved if why else keep).append(line)
+        if why:
+            print(f"{why}: {row['variant']} {row['turn_id'][:7]} r{row.get('repeat', 0)} {row['ts']}")
+    print(f"{len(moved)} voided of {mine} rows of {plan.name}")
     if moved and not args.dry_run:
         with args.void.open("a", encoding="utf-8") as handle:
             handle.writelines(moved)

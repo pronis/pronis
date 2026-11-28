@@ -20,11 +20,11 @@ def _db(tmp_path, exchanges):
     )
     db.execute("create table cloud_calls (at text, session_key text, task text, purpose text, model text,"
                " status text, cost_usd real)")
-    for started, finished, principal, upstream, body, response in exchanges:
+    for started, finished, principal, upstream, body, response, *error in exchanges:
         db.execute(
-            "insert into exchanges (started_at, finished_at, principal, upstream, request_body, response_body)"
-            " values (?, ?, ?, ?, ?, ?)",
-            (started, finished, principal, upstream, json.dumps(body).encode(), response.encode()),
+            "insert into exchanges (started_at, finished_at, principal, upstream, request_body, response_body, error)"
+            " values (?, ?, ?, ?, ?, ?, ?)",
+            (started, finished, principal, upstream, json.dumps(body).encode(), response.encode(), *(error or [None])),
         )
     db.execute("insert into cloud_calls values ('2026-11-17T13:01:00+00:00', 's', 't', 'p', 'deepseek', 'ok', 0.0004)")
     db.execute("insert into cloud_calls values ('2026-11-17T09:00:00+00:00', 's', 't', 'p', 'deepseek', 'ok', 9.0)")
@@ -219,3 +219,19 @@ def test_a_row_that_records_its_start_is_read_from_it_not_from_its_graded_time(t
     no_call = {**ROW, "wall_clock_s": 20.0, "ts": "2026-11-17T13:02:00+00:00"}
     assert cells.rebuild(no_call, PROMPT, db)["calls"] == 1  # the previous cell's call, taken as its own
     assert cells.rebuild({**no_call, "started_at": "2026-11-17T13:01:35+00:00"}, PROMPT, db)["calls"] == 0
+
+
+def test_a_call_the_owners_request_cut_is_counted_as_the_cells_own(tmp_path):
+    """Run R, 2026-11-28: hai-context cuts a background call when the owner asks the box something
+    (owner_first); omp read "retry in a minute" as the end, and the cell stopped after 20 s to 8 min."""
+    db = _db(tmp_path, [
+        ("2026-11-17T12:57:30+00:00", "2026-11-17T12:57:40+00:00", "gateway", "box", {"messages": CONVERSATION[:2]}, STREAM),
+        ("2026-11-17T12:58:00+00:00", "2026-11-17T12:58:01+00:00", "gateway", "box", {"messages": CONVERSATION},
+         "", "owner_first"),
+        # a peer session's call cut the same way is not this cell's
+        ("2026-11-17T12:59:00+00:00", "2026-11-17T12:59:01+00:00", "evals", "box",
+         {"messages": [{"role": "user", "content": "hi"}]}, "", "owner_first"),
+    ])
+    assert cells.rebuild(ROW, PROMPT, db)["cut_calls"] == 1
+    (tmp_path / "clean").mkdir()
+    assert cells.rebuild(ROW, PROMPT, _db(tmp_path / "clean", []))["cut_calls"] == 0
