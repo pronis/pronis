@@ -181,7 +181,7 @@ TABLE: list[dict] = [
         "id": "thunderbird",
         "label": "Thunderbird",
         "docs": "https://support.mozilla.org/products/thunderbird",
-        "why": "Pronis reads your mail and calendars from Thunderbird's offline copy (docs/mail.md).",
+        "why": f"{NAME} reads your mail and calendars from Thunderbird's offline copy (docs/mail.md).",
         "version": "161.0",
         "detect": ["which:thunderbird", "/usr/bin/thunderbird", "/snap/bin/thunderbird",
                    "/var/lib/flatpak/exports/bin/org.mozilla.Thunderbird",
