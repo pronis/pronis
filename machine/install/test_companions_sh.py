@@ -446,3 +446,28 @@ def test_a_run_whose_parent_holds_the_lock_does_not_wait_on_it(box):
     held.close()
     assert r.returncode == 0, r.stderr
     assert (home / ".local/bin/Obsidian.AppImage").is_file()
+
+
+def test_thunderbird_tar_xz_unpacks_under_local_with_its_command_and_menu_entry(box, tmp_path):
+    import io
+    import tarfile
+    env, home, _ = box
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:xz") as t:
+        data = b"#!/bin/sh\n"
+        info = tarfile.TarInfo("thunderbird/thunderbird")
+        info.size, info.mode = len(data), 0o755
+        t.addfile(info, io.BytesIO(data))
+    (tmp_path / "www/tb.tar.xz").write_bytes(buf.getvalue())
+    row = {"id": "thunderbird", "label": "TB", "why": "w", "version": "1", "detect": [".local/thunderbird/thunderbird"],
+           "release": [{"url": f"{GH}/tb.tar.xz", "dest": ".local", "unpack": "tar",
+                        "sha256": hashlib.sha256(buf.getvalue()).hexdigest()}]}
+    cat = tmp_path / "tb.json"
+    cat.write_text(json.dumps([row]))
+    env["HAI_COMPANIONS_CATALOGUE"] = str(cat)
+    tick(env, "thunderbird")
+    r = run(env)
+    assert r.returncode == 0, r.stderr
+    assert (home / ".local/thunderbird/thunderbird").is_file()
+    assert (home / ".local/bin/thunderbird").resolve() == (home / ".local/thunderbird/thunderbird").resolve()
+    assert "x-scheme-handler/mailto" in (home / ".local/share/applications/thunderbird.desktop").read_text()

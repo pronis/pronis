@@ -14,12 +14,15 @@ Where each picture on the Marketplace's companion cards comes from. Each was dow
 | `polybar.png` | Polybar | https://github.com/polybar/polybar (doc/_static/banner.png) | MIT | 2026-11-24 | The project's banner, 640x173, unchanged in size; the project has no square icon. |
 | `obsidian.png` | Obsidian | The app's own icon inside the Obsidian AppImage this row installs (`usr/share/icons/hicolor/512x512/apps/obsidian.png`) | Trademark of Obsidian; https://obsidian.md/brand asks that the logo is not edited, recoloured or distorted, and that commercial use is cleared with them | 2026-11-25 | Only reduced from 512 to 256 px, otherwise unchanged; shown only to name the app on its card. |
 | `zed.png` | Zed | The app's own icon inside the release tarball this row installs (`zed.app/share/icons/hicolor/512x512/apps/zed.png`, zed-linux-x86_64.tar.gz v1.29.3) | The repository is GPL-3.0 and AGPL-3.0 with Apache-2.0 parts; the Zed name and logo are trademarks of Zed Industries | 2026-11-25 | Only reduced from 512 to 256 px with Pillow (LANCZOS), otherwise unchanged; shown only to name the app on its card. |
+| `actual.png` | Actual Budget | The app's own icon inside the Actual-linux-x86_64.AppImage v26.11.0 this row installs (`usr/share/icons/hicolor/1024x1024/apps/actual.png`); the project's repository is https://github.com/actualbudget/actual | MIT (Copyright James Long) | 2026-11-28 | Only reduced from 1024 to 256 px with Pillow (LANCZOS), otherwise unchanged; shown only to name the app on its card. |
 | `claude-code.png` | Claude Code | Drawn for Pronis: a terminal prompt (`>_`) on a dark tile, by the script below | Part of Pronis | 2026-11-25 | Not Anthropic's logo: Anthropic's trademark guidelines (https://www.anthropic.com/legal/trademark-guidelines) allow its marks only with its prior approval, so the card uses a generic picture of what the app is. |
 | `gliner.png` | The three GLiNER PII rows | https://github.com/urchade/GLiNER (assets/banner.png) | Apache-2.0 | 2026-11-24 | The banner of the GLiNER library the models run on, 2172x510 reduced to 640x150. The model repositories on Hugging Face carry no picture of their own. |
 
 ## Apps with no picture
 
 The cards of these apps show the initial-letter placeholder.
+
+- Thunderbird: Mozilla's trademark policy (https://www.mozilla.org/en-US/foundation/trademarks/policy/, read 2026-11-28) lets anyone use its logos to truthfully refer to Mozilla products, but grants no licence to reuse the logo file, so no picture is shipped until a licence is clearly stated.
 
 - Voice: Pronis's own package of several third-party engines has no logo of its own. It belongs to the Voice addon, so it has no companion card anyway.
 

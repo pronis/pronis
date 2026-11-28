@@ -440,7 +440,7 @@ def test_cli_end_to_end(world, tmp_path, home):
         {"id": "cli", "image": None, "art": None, "stability": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
          "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
-         "requires": {"addons": [], "apps": []}, "missing_apps": [], "download": None}]
+         "requires": {"addons": [], "apps": []}, "missing_apps": [], "brings": [], "suggests": [], "download": None}]
     assert run("enable", "nope").returncode == 2
     before = run("contributions").stdout
     assert run("enable", "cli").returncode == 0
@@ -1094,3 +1094,41 @@ def test_a_docs_page_is_validated_listed_and_shown_on_the_row(world):
         world.add("bad", docs=bad)
         with pytest.raises(addons.ManifestError):
             addons.load_manifest("bad", world.repos / "hai-bad")
+
+
+@pytest.mark.parametrize("bad", ['suggests_apps = "obsidian"', "suggests_apps = [3]", 'suggests_apps = ["Not An Id"]'])
+def test_suggests_apps_is_validated(tmp_path, bad):
+    with pytest.raises(addons.ManifestError, match="suggests_apps must be a list of companion ids"):
+        addons.load_catalogue(write_rows(tmp_path, bad + "\n"))
+    assert addons.load_catalogue(write_rows(tmp_path, 'suggests_apps = ["obsidian"]\n'))["x"]["suggests_apps"] == ["obsidian"]
+    assert addons.load_catalogue(write_rows(tmp_path, ""))["x"]["suggests_apps"] == []
+
+
+def test_rows_carry_the_apps_an_addon_brings_and_suggests_before_any_clone(world, monkeypatch):
+    probe = world.repos.parent / "present"
+    probe.write_text("")
+    cats = world.repos.parent / "companions.json"
+    cats.write_text(json.dumps([
+        {"id": "bundled", "addon": "bare", "label": "Bundled", "why": "", "version": "1", "detect": [str(probe)]},
+        {"id": "nice", "label": "Nice", "why": "", "version": "1", "detect": [str(probe) + "x"]},
+        {"id": "other", "addon": "elsewhere", "label": "Other", "why": "", "version": "1", "detect": [str(probe) + "x"]}]))
+    monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
+    world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "hai-bare", "default": False,
+                               "name": "Bare", "description": "d", "suggests_apps": ["nice", "bundled", "gone"]}
+    world.add("plain")
+    by_id = {r["id"]: r for r in addons.rows(*world.args())}
+    assert by_id["bare"]["installed"] is False  # no clone yet
+    assert by_id["bare"]["brings"] == [{"id": "bundled", "label": "Bundled", "installed": True}]
+    assert by_id["bare"]["suggests"] == [{"id": "nice", "label": "Nice", "installed": False},
+                                         {"id": "bundled", "label": "Bundled", "installed": True}]
+    assert by_id["plain"]["brings"] == [] and by_id["plain"]["suggests"] == []
+
+
+def test_the_real_catalogue_and_companions_name_each_other_by_real_ids():
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    comp = {r["id"]: r for r in addons._companions().TABLE}
+    suggested = {a for row in cat.values() for a in row["suggests_apps"]}
+    assert suggested and suggested <= set(comp), suggested - set(comp)
+    bound = {r["addon"] for r in comp.values() if r.get("addon")}
+    assert bound and bound <= set(cat), bound - set(cat)
+    assert cat["money"]["suggests_apps"] == ["obsidian"] and comp["actual"]["addon"] == "money"

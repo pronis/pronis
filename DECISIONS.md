@@ -2775,3 +2775,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Why.** A trusted caller's ambiguous questions got "no", so the answer ran without the messages they pointed at, looped on `system_status` 18 times and posted reasoning as its answer (2026-11-28, Qwen3.6-35B on the Tiiny). Measured with the check script on invented requests: the old question said no to 11 of 11 ambiguous ones; the reworded one still to 7 of 11 (self-contained ones stayed no, 9 of 9). Under a bench's load the call took 60 to 181 s, past the old 30 s, where a timeout reads as no. The owner: "in those cases it's also good to look at the surrounding messages".
 
 **Tradeoff.** A short request now hands the model the last messages of the chat, other people's lines among them, which widens D.125's injection channel for short requests; they stay marked as data and on the owner's computers. Rejected: a better prompt alone (still 7 of 11 wrong) and always reading the chat (drops D.125's narrowing for every request).
+
+## D.170 — An addon brings its companion apps and suggests others, both known before it is cloned
+
+**Date:** 2026-11-28 · **Files:** `machine/install/companions.py` (rows `actual`, `thunderbird`), `machine/install/companions.sh` (`post_actual`, `post_thunderbird`, `.tar.xz` unpacking), `machine/addons/addons.py` (`suggests_apps`, `brings` and `suggests` in `rows()`), `machine/addons/catalogue.toml`, `docs/marketplace.md`, `docs/addons.md`, plan `docs/plans/2026-11-28-addon-companions.md` · **Amends:** D.152
+
+**What.** A companion row with `"addon": "<id>"` is an app that addon brings: the addons rows list it under `brings`, and the Companions tab lists it too with a "Comes with" tag instead of hiding it. The catalogue key `suggests_apps` lists companion ids that go well with an addon; the rows list them under `suggests`, and they are offered when the addon is switched on and never installed without a press. Actual Budget (the desktop app, pinned AppImage) is the first brought app, with Bank statements; Thunderbird is a new companion that the Morning brief suggests, Obsidian is suggested by Bank statements, Research and Prospects, and ActivityWatch by Desktop senses.
+
+**Why.** The owner: Actual Budget should be a companion installed automatically with Bank statements, the addon's card should say it comes with it, and other fitting companions should be suggested when an addon is switched on.
+
+**Tradeoff.** A suggestion lives in the catalogue, so changing one never needs an addon repo's pin bumped, and the card knows it before a clone. The cost is that the catalogue, not the addon's own manifest, says what goes well with it. A test checks every suggested id and every `addon` value against the real companion ids and addon ids. Rejected: `suggests` in the addon's manifest (five pin bumps, and no card text before a clone); hiding addon-bound rows from the Companions tab (Actual is useful alone).
+
+**Who:** the owner, 2026-11-28.

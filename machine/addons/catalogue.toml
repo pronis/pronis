@@ -13,6 +13,7 @@
 #   adopts_apps = ["companion-id"]                    # companions: a box with one installed keeps the addon
 #   adopts_config = { file = ["word"] }               # a file under ~/.config/hai holding one of the words keeps the addon
 #   adopts_unless_off = ["job-id"]                    # a job that ran by default: the addon stays unless the box switched every one off
+#   suggests_apps = ["companion-id"]                  # companions offered (never installed alone) when the addon is switched on
 #   adopts_all = true                                 # every box that has not seen the row keeps the addon
 #   path = "addons/<name>"                            # the manifest sits in this subfolder of a core repo (commit must then be "")
 #
@@ -28,6 +29,7 @@ commit  = "21a4c0bb2d3c53a07822a310c88af7cc41c944a6"
 dir     = "hai-money"
 default = false
 art     = "money.webp"
+suggests_apps = ["obsidian"]
 stability = "beta"
 
 [addons.research]
@@ -39,6 +41,7 @@ commit  = "6e5f7ae5d79f9c461c1d5dcff851c1574246725e"
 dir     = "hai-research"
 default = true
 art     = "research.webp"
+suggests_apps = ["obsidian"]
 stability = "stable"
 
 [addons.hands]
@@ -62,6 +65,7 @@ dir     = "hai-surface"
 path    = "addons/morning"
 default = true
 art     = "morning.webp"
+suggests_apps = ["thunderbird"]
 stability = "stable"
 adopts_unless_off = ["morning-brief"]
 
@@ -75,6 +79,7 @@ dir     = "hai-senses"
 path    = "addons/sources"
 default = false
 art     = "senses-sources.webp"
+suggests_apps = ["activitywatch"]
 stability = "experimental"
 adopts_all = true
 
@@ -87,6 +92,7 @@ commit  = "a09cfba3ab29e1f9313720d5366a6bf0fe947ce4"
 dir     = "hai-prospects"
 default = false
 art     = "prospects.webp"
+suggests_apps = ["obsidian"]
 stability = "beta"
 adopts  = ["prospect-event", "prospect-news"]
 

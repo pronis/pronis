@@ -109,7 +109,7 @@ unpack() { # url sha dest unpack strip members file
       if [ "$members" != "-" ]; then
         for m in $members; do if [ "$strip" -gt 0 ]; then pats+=("*/$m"); else pats+=("$m"); fi; done
       fi
-      tar xzf "$file" -C "$dest" --strip-components="$strip" --wildcards --no-wildcards-match-slash "${pats[@]}" ;;
+      tar xf "$file" -C "$dest" --strip-components="$strip" --wildcards --no-wildcards-match-slash "${pats[@]}" ;;
     file) mkdir -p "$(dirname "$dest")"; cp "$file" "$dest"; chmod +x "$dest" ;;
     *) bad "unknown unpack kind $kind"; return 1 ;;
   esac
@@ -176,6 +176,36 @@ Exec=$HOME/.local/bin/Obsidian.AppImage %u
 Type=Application
 Categories=Office;
 MimeType=x-scheme-handler/obsidian;
+EOF
+}
+
+post_actual() {
+  local desk="$HOME/.local/share/applications/actual.desktop"
+  [ -f "$desk" ] && return 0
+  mkdir -p "$(dirname "$desk")"
+  cat >"$desk" <<EOF
+[Desktop Entry]
+Name=Actual Budget
+Exec=$HOME/.local/bin/Actual.AppImage --no-sandbox %U
+Type=Application
+Categories=Office;Finance;
+EOF
+}
+
+post_thunderbird() {
+  # The release tarball unpacks to ~/.local/thunderbird; the command and a menu entry (mailto handler) are not in it.
+  local app="$HOME/.local/thunderbird" desk="$HOME/.local/share/applications/thunderbird.desktop"
+  mkdir -p "$HOME/.local/bin" "$(dirname "$desk")"
+  [ -e "$HOME/.local/bin/thunderbird" ] || ln -s "$app/thunderbird" "$HOME/.local/bin/thunderbird"
+  [ -f "$desk" ] && return 0
+  cat >"$desk" <<EOF
+[Desktop Entry]
+Name=Thunderbird
+Exec=$app/thunderbird %u
+Icon=$app/chrome/icons/default/default256.png
+Type=Application
+Categories=Network;Email;
+MimeType=x-scheme-handler/mailto;
 EOF
 }
 

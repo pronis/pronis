@@ -37,8 +37,8 @@ def test_table_shape():
             assert not a["dest"].startswith("/")
 
 
-# No picture: Voice has no logo of its own; see SOURCES.md.
-NO_IMAGE = {"voice"}
+# No picture: Voice has no logo of its own and Mozilla licenses none for Thunderbird; see SOURCES.md.
+NO_IMAGE = {"voice", "thunderbird"}
 
 
 def test_a_row_image_is_a_real_small_file_and_read_gives_its_url():
@@ -243,7 +243,7 @@ AI_ROWS = {"claude", "omp", "openjarvis", "openjarvis-upstream", "anneal", "glin
 
 def test_the_ai_apps_are_a_section_and_voice_belongs_to_its_addon():
     assert {r["id"] for r in companions.TABLE if r.get("section") == "ai"} == AI_ROWS
-    assert {r["id"]: r["addon"] for r in companions.TABLE if r.get("addon")} == {"voice": "voice"}
+    assert {r["id"]: r["addon"] for r in companions.TABLE if r.get("addon")} == {"voice": "voice", "actual": "money"}
 
 
 def test_read_carries_section_and_addon_and_keeps_the_voice_row():
@@ -253,3 +253,16 @@ def test_read_carries_section_and_addon_and_keeps_the_voice_row():
     # Kept: git_sync heals a ticked app from `read`, so a ticked voice must still be listed.
     assert rows["voice"]["addon"] == "voice" and rows["voice"]["section"] is None
     assert rows["voice"]["version"] == "1.7 GB"
+
+
+def test_the_actual_and_thunderbird_rows_pin_a_verified_download_and_a_post_step():
+    rows = {r["id"]: r for r in companions.TABLE}
+    actual, tb = rows["actual"], rows["thunderbird"]
+    assert actual["addon"] == "money" and "addon" not in tb
+    assert actual["release"][0]["dest"] == ".local/bin/Actual.AppImage" and actual["release"][0]["unpack"] == "file"
+    assert actual["release"][0]["url"].endswith(f"v{actual['version']}/Actual-linux-x86_64.AppImage")
+    assert tb["release"][0]["url"].endswith(f"{tb['version']}/linux-x86_64/en-US/thunderbird-{tb['version']}.tar.xz")
+    assert (tb["release"][0]["dest"], tb["release"][0]["unpack"]) == (".local", "tar")
+    assert "current" not in tb and ".local/thunderbird/thunderbird" in tb["detect"]
+    sh = SCRIPT.with_name("companions.sh").read_text()
+    assert "post_actual() {" in sh and "post_thunderbird() {" in sh

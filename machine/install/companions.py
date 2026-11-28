@@ -25,8 +25,9 @@ A row with `"offer": False` is left out of the setup card's list but installs th
 are alternatives, so naming one in `choose` or `add` unticks the others of its group (the last named wins); each
 installs to its own file, and unticking never uninstalls.
 A row with `"section": "ai"` is an AI app: the Companions tab lists those apart from the others. A row with
-`"addon": "<id>"` belongs to that addon (voice): the addon's switch installs it, so the tab does not list it as a
-companion; it stays in `read` because git_sync heals a ticked row from there.
+`"addon": "<id>"` belongs to that addon (voice, actual): the addon's switch installs it, and the addons rows list it as `brings`
+(addons.py). The Companions tab lists it too, tagged "Comes with <addon name>", since the app is useful alone; it stays in `read`
+because git_sync heals a ticked row from there.
 A `command` may be a {package manager: command} map; the first manager on the PATH wins.
 `HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
 table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
@@ -152,6 +153,47 @@ TABLE: list[dict] = [
                 "url": f"{GITHUB}/zed-industries/zed/releases/download/v1.29.3/zed-linux-aarch64.tar.gz",
                 "arch": "aarch64",
                 "sha256": "5f1de233ac02d8c9eff68e9ab4207274df3ddbd2cf9fa6f8a80ef5487f03e8ee",
+                "dest": ".local",
+                "unpack": "tar",
+            },
+        ],
+    },
+    {
+        "id": "actual",
+        "addon": "money",
+        "label": "Actual Budget",
+        "docs": "https://actualbudget.org/docs/",
+        "image": "actual.png",
+        "why": "The app to browse the budget the Bank statements addon fills: its accounts, categories and transactions. The addon's bin/open opens it.",
+        "version": "26.11.0",
+        "detect": ["which:actual", ".local/bin/Actual.AppImage"],
+        "release": [
+            {
+                "url": f"{GITHUB}/actualbudget/actual/releases/download/v26.11.0/Actual-linux-x86_64.AppImage",
+                "arch": "x86_64",
+                "sha256": "cc4d555a8bde6f74a3dd0eb4c0dda9c13d44d69806874861d595b51e1e4b2080",
+                "dest": ".local/bin/Actual.AppImage",
+                "unpack": "file",
+            },
+        ],
+    },
+    {
+        "id": "thunderbird",
+        "label": "Thunderbird",
+        "docs": "https://support.mozilla.org/products/thunderbird",
+        "why": "Pronis reads your mail and calendars from Thunderbird's offline copy (docs/mail.md).",
+        "version": "161.0",
+        "detect": ["which:thunderbird", "/usr/bin/thunderbird", "/snap/bin/thunderbird",
+                   "/var/lib/flatpak/exports/bin/org.mozilla.Thunderbird",
+                   ".local/share/flatpak/exports/bin/org.mozilla.Thunderbird", ".local/thunderbird/thunderbird"],
+        # No `current`: Thunderbird updates itself, so a copy past this pin is not older than it.
+        # No image: Mozilla's trademark policy gives no licence for the logo beyond naming its products.
+        "release": [
+            {
+                # sha256 from the release's SHA256SUMS and confirmed by download (2026-11-28).
+                "url": "https://download-installer.cdn.mozilla.net/pub/thunderbird/releases/161.0/linux-x86_64/en-US/thunderbird-161.0.tar.xz",
+                "arch": "x86_64",
+                "sha256": "dabba4ad768d14d3d840947ed966377a0978e3c16546fe429ac371ca2ae5c055",
                 "dest": ".local",
                 "unpack": "tar",
             },

@@ -108,9 +108,10 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts",
                                                                      "adopts_apps", "adopts_config", "name",
                                                                      "description", "from_core", "path",
-                                                                     "adopts_unless_off", "adopts_all", "art", "stability"}:
+                                                                     "adopts_unless_off", "adopts_all", "art", "stability",
+                                                                     "suggests_apps"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability")
+                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability, suggests_apps")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
@@ -129,6 +130,9 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         apps = row.get("adopts_apps", [])
         if not isinstance(apps, list) or not all(isinstance(a, str) and ID.fullmatch(a) for a in apps):
             raise ManifestError(f"{path}: addons.{aid}: adopts_apps must be a list of companion ids")
+        suggests = row.get("suggests_apps", [])
+        if not isinstance(suggests, list) or not all(isinstance(a, str) and ID.fullmatch(a) for a in suggests):
+            raise ManifestError(f"{path}: addons.{aid}: suggests_apps must be a list of companion ids")
         cfg = row.get("adopts_config", {})
         if not isinstance(cfg, dict) or not all(
                 isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9-]*", k) and isinstance(v, list) and v
@@ -149,7 +153,8 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
             raise ManifestError(f"{path}: addons.{aid}: art must name a png, webp or jpg of at most "
                                 f"{IMAGE_MAX // 1024} KB in the art/ folder beside the catalogue")
         out[aid] = {"name": aid, "description": None, "from_core": False, "adopts_unless_off": [], "adopts_all": False,
-                    **row, "adopts": adopts, "adopts_apps": apps, "adopts_config": cfg}
+                    **row, "adopts": adopts, "adopts_apps": apps, "adopts_config": cfg,
+                    "suggests_apps": suggests}
     return out
 
 
@@ -612,11 +617,17 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
             loaded[aid] = _manifest(catalogue, root, aid), None
         except ManifestError as exc:
             loaded[aid] = None, str(exc)
-    # Install state only for an app some manifest requires.
-    needed = {a for m, _ in loaded.values() if m for a in m["requires"]["apps"]}
     comp = _companions()
-    apps = {r["id"]: {"id": r["id"], "version": r["version"], "installed": comp.installed(r)}
-            for r in comp.table() if r["id"] in needed}
+    table = comp.table()
+    brought = {aid: [r["id"] for r in table if r.get("addon") == aid] for aid in catalogue}
+    # Install state only for an app a manifest requires or a row brings or suggests.
+    needed = {a for m, _ in loaded.values() if m for a in m["requires"]["apps"]}
+    needed |= {a for ids in brought.values() for a in ids} | {a for row in catalogue.values() for a in row.get("suggests_apps", ())}
+    apps = {r["id"]: {"id": r["id"], "label": r["label"], "version": r["version"], "installed": comp.installed(r)}
+            for r in table if r["id"] in needed}
+
+    def card(ids):
+        return [{"id": a, "label": apps[a]["label"], "installed": apps[a]["installed"]} for a in ids if a in apps]
     out = []
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]
@@ -630,6 +641,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
                     "adds": _adds(m) if m else None, "requires": m["requires"] if m else None,
                     # The required apps still to install (the page queues them) and what that downloads.
                     "missing_apps": [a["id"] for a in _missing_apps(m, apps)],
+                    "brings": card(brought[aid]), "suggests": card(row.get("suggests_apps", ())),
                     "download": download([a["version"] for a in _missing_apps(m, apps)])})
     return out
 
