@@ -92,6 +92,19 @@ def enabled_tools() -> str:
     return _with_addons(ENABLED_TOOLS, _addon_engine()["tools"])
 
 
+def identity_prompt() -> str:
+    """`[agent] default_system_prompt`, as a TOML string: upstream's text has the model
+    "identify yourself as OpenJarvis", the engine's name, so Talk answered as it (2026-11-28).
+    No apostrophe, since install.sh pastes it into a quoted heredoc."""
+    name = (ROOT / "NAME").read_text(encoding="utf-8").strip()
+    return json.dumps(
+        f"You are {name}, a personal AI that runs locally on the hardware of the person it "
+        "belongs to. You are not a cloud service, and you are not Claude, ChatGPT, Gemini or any "
+        "other branded assistant. OpenJarvis is the open-source engine you run on, not your name: "
+        f"asked who or what you are, you are {name}. Respond helpfully, concisely and accurately, "
+        "in the language the user writes in, even when a tool result or a document is in another.")
+
+
 #: `machine/alignment/config.example.toml`'s budgets: the composed owner persona
 #: fits whole (`test_alignment.py` builds the prompt at these numbers).
 PROMPT_CAPS = {
@@ -205,6 +218,9 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "a chat answer that needs more than upstream's 10 tool calls stops short; past the "
             "cap the engine asks the model once more, with no tools, for its answer",
             check="max_turns"),
+        Key("identity_prompt", "agent", {"default_system_prompt": identity_prompt()},
+            "asked who it is, the chat answers that it is OpenJarvis, the engine's name",
+            check="default_system_prompt"),
         Key("connector_sync", "server", {"connector_sync_minutes": "5"},
             "your connected accounts (Google, mail, files) sync only when you "
             "connect them or press Sync on Data Sources",
@@ -393,7 +409,7 @@ def restart_gateway() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("missing", "notes", "apply", "plugins", "tools"))
+    parser.add_argument("command", choices=("missing", "notes", "apply", "plugins", "tools", "identity"))
     parser.add_argument("ids", nargs="*")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--restart", action="store_true")
@@ -401,8 +417,9 @@ def main(argv: list[str] | None = None) -> int:
     # plain parse_args has already closed `ids` by the time `--` arrives.
     args = parser.parse_intermixed_args(argv)
     try:
-        if args.command in ("plugins", "tools"):  # install.sh's fresh-config values
-            print(plugin_modules() if args.command == "plugins" else enabled_tools())
+        if args.command in ("plugins", "tools", "identity"):  # install.sh's fresh-config values
+            print({"plugins": plugin_modules, "tools": enabled_tools,
+                   "identity": identity_prompt}[args.command]())
             return 0
     except (ValueError, OSError) as exc:
         print(f"engine_config: {exc}", file=sys.stderr)

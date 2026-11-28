@@ -17,7 +17,7 @@ Leave as is:
 - History: `DECISIONS.md`, `REPORT.md`, `PROGRESS.md`, `BATCH.md`, changelogs, dated plans under `docs/plans/`, measured results quoted with their date.
 - Any string code matches on: a window title (`HAI OS avatar`, matched by xdotool, KWin and ActivityWatch), a vault path (`Work/Plans/HAI OS/...`), an `app_name` compared elsewhere. Listed in the chunk's report instead.
 - `hai-memoryfield/` (written only through `memory_write`).
-- `@jarvis` (the chat trigger) and the engine name OpenJarvis: open question for the owner.
+- `@jarvis` (the chat trigger) and the engine name OpenJarvis: open question for the owner. The model itself answers as Pronis, with OpenJarvis named only as its engine (the owner, 2026-11-28).
 
 ## Chunks
 

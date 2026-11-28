@@ -85,6 +85,7 @@ soul_max_chars = 12000
 context_in_turn = true
 [agent]
 max_turns = 30
+default_system_prompt = "You are Pronis, a personal AI that runs locally on the hardware of the person it belongs to. You are not a cloud service, and you are not Claude, ChatGPT, Gemini or any other branded assistant. OpenJarvis is the open-source engine you run on, not your name: asked who or what you are, you are Pronis. Respond helpfully, concisely and accurately, in the language the user writes in, even when a tool result or a document is in another."
 [server]
 connector_sync_minutes = 5
 """
@@ -341,3 +342,23 @@ def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
     assert "bluetooth" in tools
     # The Mysterium node, managed from chat; the restart always asks (owner, 2026-11-26).
     assert {"myst_status", "myst_restart"} <= set(tools)
+
+
+def test_the_chat_names_itself_after_the_system_not_the_engine(tmp_path):
+    # Upstream's default_system_prompt says "identify yourself as OpenJarvis"; Talk answered so (2026-11-28).
+    before = BEFORE_SANDBOXED.replace(f"default_system_prompt = {engine_config.identity_prompt()}\n", "")
+    assert before != BEFORE_SANDBOXED
+    assert "identity_prompt" in [k.id for k in engine_config.missing(before, Dial.PARTNER)]
+    config = tmp_path / "config.toml"
+    config.write_text(before)
+    engine_config.apply(["identity_prompt"], path=config, dial=Dial.PARTNER, now=NOW)
+    engine = Path(__file__).resolve().parents[2] / "EvolveJarvis"
+    code = "from openjarvis.core.config import load_config;print(load_config().agent.default_system_prompt)"
+    out = subprocess.run(
+        [str(engine / ".venv/bin/python"), "-c", code],
+        env={"OPENJARVIS_CONFIG": str(config), "OPENJARVIS_HOME": str(tmp_path), "PATH": "/usr/bin"},
+        capture_output=True, text=True, check=True,
+    ).stdout
+    name = (Path(__file__).resolve().parents[2] / "NAME").read_text().strip()
+    assert name and f"you are {name}." in out
+    assert "identify yourself as OpenJarvis" not in out

@@ -406,6 +406,8 @@ def test_the_written_config_offers_the_composition_its_own_tools(box: dict) -> N
     # list replaces them, so leaving them out would silently drop `think`.
     assert {"think", "calculator", "web_search"} <= enabled
     assert {"hai_research.plugin", "background.plugin"} <= set(loaded["plugins"]["modules"])
+    # Through sh -c and a quoted heredoc, intact: the model names itself after the system.
+    assert "you are Pronis." in loaded["agent"]["default_system_prompt"]
 
 
 def test_an_existing_config_with_no_tools_section_says_what_is_unreachable(

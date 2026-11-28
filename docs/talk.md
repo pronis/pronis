@@ -130,6 +130,8 @@ The local model sometimes writes a tool call out as text instead of making it, a
 
 The rulebook it reads is the composed one, which a fresh install points the engine at. A box installed earlier is offered the switch on the setup card, as "persona".
 
+Asked who or what it is, the model answers that it is Pronis, short for Personal Reasoning Orchestrator: Notices, Interprets, Serves. OpenJarvis is the engine it runs on, not its name. The rulebook says so on every channel, `@jarvis` chats included. The engine's own opening instruction used to tell the model it was OpenJarvis; a fresh install now replaces it (`[agent] default_system_prompt`), and a box installed earlier is offered the change on the setup card, as "identity_prompt".
+
 ## Starting coding work
 
 In agent mode the model can start coding work with its `code` tool, on the runner it judges fits the task. Every start asks you first: an approval card appears in the cockpit showing the runner, the folder and the whole task, and nothing starts until you approve it. The card is there so you see the box doing something that makes sense, so read the task on it; it is not a fence round what the work may do afterwards. Neither the dial nor an earlier "always allow" answers it. Only you can approve it, from the cockpit or from your own phone app (below), and it offers no "always".

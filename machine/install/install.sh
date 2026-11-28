@@ -649,6 +649,7 @@ note "engine config: $ENGINE_CONFIG"
 # own anneal server is holding open.
 # A dry run on a fresh box has no addon checkout to read yet, so the list stays empty there.
 PLUGIN_MODULES="$(python3 "$HERE/engine_config.py" plugins)" || [ "$DRY" = 1 ] || fail "engine_config.py plugins failed"
+IDENTITY_PROMPT="$(python3 "$HERE/engine_config.py" identity)" || [ "$DRY" = 1 ] || fail "engine_config.py identity failed"
 # Registering a tool is not offering it. `ToolRegistry.register` puts a tool in
 # the process; `cli/serve.py::_resolve_allowed_tools` decides what the agent is
 # handed, and with no [tools] section it falls back to its own default
@@ -731,8 +732,10 @@ context_in_turn = true
 
 # Upstream's 10 tool calls cut an answer off with nothing said; past the cap the
 # engine asks the model once more, with no tools, for its answer.
+# The model names itself after the system, not the engine (upstream says OpenJarvis).
 [agent]
 max_turns = 30
+default_system_prompt = $IDENTITY_PROMPT
 
 # Connected accounts sync when the engine starts and every 5 minutes after,
 # not only when Sync is pressed on Data Sources.
