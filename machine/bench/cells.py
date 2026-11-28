@@ -109,8 +109,8 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
         end, start = begin + wall, begin
     else:
         # A row from before `started_at` (2026-11-28): `ts` is written after grading, so the clock
-        # is placed late by the grading time; the slack takes back a cell's first calls in a short
-        # grade, and can take the previous cell's last ones on the same task.
+        # is placed late by the grading time; the slack takes back a cell's first calls when the
+        # grade was short, and misses them when it was long.
         end = datetime.fromisoformat(row["ts"])
         begin = end - wall
         start = begin - timedelta(seconds=SLACK_BEFORE)

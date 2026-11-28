@@ -202,9 +202,9 @@ def test_the_test_command_a_told_agent_is_given_counts_as_a_test_run():
 
 
 def test_a_row_that_records_its_start_is_read_from_it_not_from_its_graded_time(tmp_path):
-    """Run Q, 2026-11-28: `ts` is written after grading, so `ts - wall_clock_s` starts late by the
-    grading time. A 20-second cell on 014a041 that made no call took the previous cell's last calls
-    on the same task as its own, and a long grade puts a cell's own first calls outside its window."""
+    """`ts` is written after grading, so `ts - wall_clock_s` starts late by the grading time: in 128
+    of 209 published cells a call carrying the task came before it. A long grade puts a cell's own
+    first calls outside the window, and the 30-second slack can reach an earlier cell's calls."""
     db = _db(tmp_path, [
         # a cell graded for 90 s: its first call comes 90 s before `ts - wall_clock_s`
         ("2026-11-17T12:55:30+00:00", "2026-11-17T12:55:40+00:00", "gateway", "box", {"messages": CONVERSATION[:2]}, STREAM),
