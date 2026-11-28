@@ -48,3 +48,7 @@ Files: `cockpit/marketplace.js`, its CSS, `cockpit/selftest.py` or the repo's ma
 - Loads `impeccable` and `frontend-design` first. Done: selftest/gate green, screenshots of card, details and the suggestion strip, light and dark.
 
 Order: A and B in parallel (disjoint repos), then C on B's rows, then the money pin bump in the catalogue and the live checks (migration of the owner's real Actual data with its backup, a real switch-on).
+
+## Status (2026-11-28)
+
+Landed: hai-money ecf1b8d and b3ba577 (a `[sync]` script reruns `npm ci` when `package-lock.json` changes, so a pin bump reaches other boxes), hai-os 978d56c, 6412dc4 and 47b02f3 (money pinned to b3ba577), hai-surface 884e89b. Live on the owner's laptop: Actual Budget installed as a companion; the old Docker data migrated with its backup kept, and the budget opens through the npm server. Open: `bin/classify` still runs actual-ai in Docker, since actual-ai is published only as an image.
