@@ -20,11 +20,12 @@ def _db(tmp_path, exchanges):
     )
     db.execute("create table cloud_calls (at text, session_key text, task text, purpose text, model text,"
                " status text, cost_usd real)")
-    for started, finished, principal, upstream, body, response, *error in exchanges:
+    for started, finished, principal, upstream, body, response, *extra in exchanges:
+        error, status = (extra + [None, 200])[:2]
         db.execute(
-            "insert into exchanges (started_at, finished_at, principal, upstream, request_body, response_body, error)"
-            " values (?, ?, ?, ?, ?, ?, ?)",
-            (started, finished, principal, upstream, json.dumps(body).encode(), response.encode(), *(error or [None])),
+            "insert into exchanges (started_at, finished_at, principal, upstream, request_body, response_body, error,"
+            " status) values (?, ?, ?, ?, ?, ?, ?, ?)",
+            (started, finished, principal, upstream, json.dumps(body).encode(), response.encode(), error, status),
         )
     db.execute("insert into cloud_calls values ('2026-11-17T13:01:00+00:00', 's', 't', 'p', 'deepseek', 'ok', 0.0004)")
     db.execute("insert into cloud_calls values ('2026-11-17T09:00:00+00:00', 's', 't', 'p', 'deepseek', 'ok', 9.0)")
@@ -235,3 +236,19 @@ def test_a_call_the_owners_request_cut_is_counted_as_the_cells_own(tmp_path):
     assert cells.rebuild(ROW, PROMPT, db)["cut_calls"] == 1
     (tmp_path / "clean").mkdir()
     assert cells.rebuild(ROW, PROMPT, _db(tmp_path / "clean", []))["cut_calls"] == 0
+
+
+def test_a_call_refused_because_the_model_was_swapped_out_is_counted_as_the_cells_own(tmp_path):
+    """Run R's reruns, 2026-11-28: the Tiiny's model was swapped while they ran, so every call got 404
+    "is not loaded" and each cell ended in 3 s with no edit, graded as a failure of the model."""
+    unloaded = '{"error":{"message":"\\"Qwen\\" is not loaded.","type":"model_not_found","code":404}}'
+    db = _db(tmp_path, [
+        ("2026-11-17T12:58:00+00:00", "2026-11-17T12:58:01+00:00", "gateway", "box", {"messages": CONVERSATION},
+         unloaded, None, 404),
+        # a peer's refused call is not this cell's
+        ("2026-11-17T12:59:00+00:00", "2026-11-17T12:59:01+00:00", "evals", "box",
+         {"messages": [{"role": "user", "content": "hi"}]}, unloaded, None, 404),
+    ])
+    assert cells.rebuild(ROW, PROMPT, db)["unloaded_calls"] == 1
+    (tmp_path / "clean").mkdir()
+    assert cells.rebuild(ROW, PROMPT, _db(tmp_path / "clean", []))["unloaded_calls"] == 0

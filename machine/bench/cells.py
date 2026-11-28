@@ -119,7 +119,8 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
         rows = con.execute(
-            "select started_at, finished_at, upstream, request_body, response_body, principal, error from exchanges"
+            "select started_at, finished_at, upstream, request_body, response_body, principal, error, status"
+            " from exchanges"
             " where started_at between ? and ? order by id", window,
         ).fetchall()
         cost = con.execute("select coalesce(sum(cost_usd), 0) from cloud_calls where at between ? and ?",
@@ -131,7 +132,7 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
             guests = []
     finally:
         con.close()
-    calls, writer, cloud, seconds, prefill, generate, max_prompt, lengths, cut = [], [], 0, 0.0, 0.0, 0.0, 0, 0, 0
+    calls, writer, cloud, seconds, prefill, generate, max_prompt, lengths, cut, unloaded = [], [], 0, 0.0, 0.0, 0.0, 0, 0, 0, 0
     # Another request on the model box between the cell's calls: with one KV slot it evicts the
     # agent's cache, and every later call prefills its whole conversation again.
     mine, others, cache_hits = [], list(guests), 0
@@ -143,7 +144,7 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
     def hold(started: str, finished: str | None) -> float:
         a, b = max(datetime.fromisoformat(started), begin), min(datetime.fromisoformat(finished or started), end)
         return max(0.0, (b - a).total_seconds())
-    for started, finished, upstream, request, response, who, error in rows:
+    for started, finished, upstream, request, response, who, error, status in rows:
         cloud_call = "openrouter" in (upstream or "")
         if who != principal:
             if not cloud_call:
@@ -168,6 +169,8 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
         mine.append(started)
         # hai-context cut it for the owner's request (owner_first): the agent may read that as the end
         cut += error == "owner_first"
+        # the box answered 404 "is not loaded": its model was swapped out under the run (owner_swap)
+        unloaded += status == 404
         if any(WRITER_MARKER in _text(m.get("content")) for m in messages if m.get("role") == "user"):
             writer.append((messages, response))
             continue
@@ -186,7 +189,7 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
     trace["gate_failing"] = len(row.get("gate_failing") or [])
     trace.update(calls=len(calls), cloud_calls=cloud, cloud_cost_usd=round(cost, 6), call_seconds=round(seconds, 1),
                  prefill_s=round(prefill, 1), generate_s=round(generate, 1), max_prompt_tokens=max_prompt,
-                 length_stops=lengths, cache_hit_calls=cache_hits, cut_calls=cut,
+                 length_stops=lengths, cache_hit_calls=cache_hits, cut_calls=cut, unloaded_calls=unloaded,
                  other_calls=sum(1 for s in others if mine and min(mine) < s < max(mine)),
                  other_held_s=round(held, 1),
                  writer={"calls": len(writer), **_read(writer)} if writer else None)

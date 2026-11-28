@@ -10,6 +10,8 @@ clock measured the queue (run M, 2026-11-20). Such a cell measures the box's oth
 A cell is cut when hai-context cut one of its calls for the owner's own request (`owner_first`): the
 agent read the refusal as the end and stopped (run R, 2026-11-28: three cells ended after 20 s to
 9 minutes). A cut cell is voided whatever its result, so the reruns favour no outcome.
+A cell is unloaded when the box answered one of its calls 404 "is not loaded": its model was swapped
+out under the run (owner_swap), and the agent ended without it (run R's reruns, 2026-11-28: 3 s, no edit).
 Its row is appended to `--void` and dropped from the results file, written atomically.
 
     python void_cells.py <plan.toml> --void <file.jsonl> [--since 2026-11-19T08:00] [--dry-run]
@@ -59,7 +61,8 @@ def main(argv: list[str] | None = None) -> int:
         why = ""
         if ours and row.get("ts", "") >= args.since:
             trace = cells.rebuild(row, prompts.get(row["turn_id"], ""), args.db)
-            why = "crowded" if crowded(trace) else "cut" if trace.get("cut_calls") else ""
+            why = ("crowded" if crowded(trace) else "cut" if trace.get("cut_calls")
+                   else "unloaded" if trace.get("unloaded_calls") else "")
         (moved if why else keep).append(line)
         if why:
             print(f"{why}: {row['variant']} {row['turn_id'][:7]} r{row.get('repeat', 0)} {row['ts']}")
