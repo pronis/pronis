@@ -472,7 +472,7 @@ def bench(
     try:
         # Named as its source: hai-os's own tests find themselves by directory name.
         copy = checkout(repo, plan.start_sha, base / Path(repo).resolve().name, plan.overlay)
-        started = time.monotonic()
+        started, started_at = time.monotonic(), datetime.now(timezone.utc).isoformat()
         result = candidate.run(copy, plan.prompt)
         wall_clock_s = time.monotonic() - started
         candidate_files: set[str] = set()
@@ -517,6 +517,8 @@ def bench(
                 # and the cell's sessions are gone once the row is written.
                 "candidate_tail": result.stdout[-GATE_TAIL:] or None,
                 "wall_clock_s": wall_clock_s,
+                # `ts` comes after grading; the candidate's own calls are placed from this (cells.py)
+                "started_at": started_at,
                 "diff_files_touched": len(candidate_files),
                 "diff_lines_changed": diff_lines,
                 "file_overlap_precision": precision,

@@ -103,9 +103,17 @@ def _edited(args: dict) -> list[str]:
 
 def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dict:
     """One cell's trace: what the agent did, what it saw, and what it claimed."""
-    end = datetime.fromisoformat(row["ts"])
-    begin = end - timedelta(seconds=float(row.get("wall_clock_s") or 0))
-    start = end - timedelta(seconds=float(row.get("wall_clock_s") or 0) + SLACK_BEFORE)
+    wall = timedelta(seconds=float(row.get("wall_clock_s") or 0))
+    if row.get("started_at"):
+        begin = datetime.fromisoformat(row["started_at"])
+        end, start = begin + wall, begin
+    else:
+        # A row from before `started_at` (2026-11-28): `ts` is written after grading, so the clock
+        # is placed late by the grading time; the slack takes back a cell's first calls in a short
+        # grade, and can take the previous cell's last ones on the same task.
+        end = datetime.fromisoformat(row["ts"])
+        begin = end - wall
+        start = begin - timedelta(seconds=SLACK_BEFORE)
     window = (start.isoformat(), (end + timedelta(seconds=SLACK_AFTER)).isoformat())
     marker = _marker(prompt)
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
@@ -130,7 +138,7 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
     # How long other callers held the box inside the cell: the agent waited that long at its gate.
     # shortcut: a guest's call has no start time, so it counts GUEST_CALL_S; upgrade when the door
     # stores one.
-    held = GUEST_CALL_S * sum(1 for at in guests if begin.isoformat() < at < row["ts"])
+    held = GUEST_CALL_S * sum(1 for at in guests if begin.isoformat() < at < end.isoformat())
 
     def hold(started: str, finished: str | None) -> float:
         a, b = max(datetime.fromisoformat(started), begin), min(datetime.fromisoformat(finished or started), end)

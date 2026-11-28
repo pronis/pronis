@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -125,7 +126,7 @@ def test_the_copy_holds_no_commit_after_the_start(fixture, tmp_path):
 ROW_KEYS = {
     "schema", "grader", "model", "task_type", "repo", "turn_id", "resolved", "fidelity", "cost_usd", "turns",
     "wall_clock_s", "diff_files_touched", "diff_lines_changed", "file_overlap_precision",
-    "file_overlap_recall", "tree_dirty", "gate_failing", "gate_tail", "candidate_tail", "ts",
+    "file_overlap_recall", "tree_dirty", "gate_failing", "gate_tail", "candidate_tail", "ts", "started_at",
 }
 
 
@@ -148,6 +149,8 @@ def test_the_golden_patch_resolves(fixture, tmp_path, capsys):
     assert row["file_overlap_precision"] == 1.0
     assert row["file_overlap_recall"] == 1.0
     assert row["wall_clock_s"] >= 0
+    # `ts` is written after grading; cells.py places the candidate's calls from `started_at`
+    assert datetime.fromisoformat(row["started_at"]).replace(microsecond=0) <= datetime.fromisoformat(row["ts"])
     assert json.loads(results.read_text().splitlines()[-1]) == row
 
 

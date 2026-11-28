@@ -199,3 +199,23 @@ def test_the_test_command_a_told_agent_is_given_counts_as_a_test_run():
     import candidate
 
     assert cells._kind("bash", {"command": f"cd /repo && python3 {candidate._coder().SANDBOX_TESTS} tests/test_x.py"}) == "test"
+
+
+def test_a_row_that_records_its_start_is_read_from_it_not_from_its_graded_time(tmp_path):
+    """Run Q, 2026-11-28: `ts` is written after grading, so `ts - wall_clock_s` starts late by the
+    grading time. A 20-second cell on 014a041 that made no call took the previous cell's last calls
+    on the same task as its own, and a long grade puts a cell's own first calls outside its window."""
+    db = _db(tmp_path, [
+        # a cell graded for 90 s: its first call comes 90 s before `ts - wall_clock_s`
+        ("2026-11-17T12:55:30+00:00", "2026-11-17T12:55:40+00:00", "gateway", "box", {"messages": CONVERSATION[:2]}, STREAM),
+        # the previous cell on the same task, 15 s before a 20-second cell graded in 5 s
+        ("2026-11-17T13:01:20+00:00", "2026-11-17T13:01:26+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM),
+    ])
+    long_grade = {**ROW, "wall_clock_s": 300.0, "ts": "2026-11-17T13:02:00+00:00"}
+    late = cells.rebuild(long_grade, PROMPT, db)  # misses its own call, takes the later cell's
+    assert (late["calls"], len(late["tools"])) == (1, 5)
+    timed = cells.rebuild({**long_grade, "started_at": "2026-11-17T12:55:30+00:00"}, PROMPT, db)
+    assert (timed["calls"], timed["tools"]) == (1, [])
+    no_call = {**ROW, "wall_clock_s": 20.0, "ts": "2026-11-17T13:02:00+00:00"}
+    assert cells.rebuild(no_call, PROMPT, db)["calls"] == 1  # the previous cell's call, taken as its own
+    assert cells.rebuild({**no_call, "started_at": "2026-11-17T13:01:35+00:00"}, PROMPT, db)["calls"] == 0
