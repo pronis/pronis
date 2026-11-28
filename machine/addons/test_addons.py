@@ -437,7 +437,7 @@ def test_cli_end_to_end(world, tmp_path, home):
 
     r = run()
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
-        {"id": "cli", "image": None, "art": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
+        {"id": "cli", "image": None, "art": None, "stability": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
          "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
          "requires": {"addons": [], "apps": []}, "missing_apps": [], "download": None}]
@@ -1057,6 +1057,23 @@ def test_card_art_must_be_a_small_picture_in_the_art_folder(tmp_path, bad):
     (tmp_path / "art/big.png").write_bytes(b"\0" * (addons.IMAGE_MAX + 1))
     with pytest.raises(addons.ManifestError, match="art must"):
         addons.load_catalogue(write_rows(tmp_path, bad + "\n"))
+
+
+def test_stability_is_one_of_three_words_and_reaches_the_card(tmp_path, world):
+    assert addons.load_catalogue(write_rows(tmp_path, 'stability = "beta"\n'))["x"]["stability"] == "beta"
+    for bad in ('stability = "alpha"', "stability = 1"):
+        with pytest.raises(addons.ManifestError, match="stability must"):
+            addons.load_catalogue(write_rows(tmp_path, bad + "\n"))
+    world.catalogue["far"] = {"repo": "hai-far", "commit": "", "dir": "hai-far", "default": False, "stability": "experimental",
+                              "name": "Far", "description": "A catalogue row not cloned yet."}
+    world.add("plain")
+    by_id = {r["id"]: r for r in addons.rows(*world.args())}
+    assert by_id["far"]["stability"] == "experimental" and by_id["plain"]["stability"] is None
+
+
+def test_every_catalogue_addon_says_how_stable_it_is():
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    assert cat and [aid for aid, row in cat.items() if row.get("stability") not in addons.STABILITY] == []
 
 
 def test_every_catalogue_addon_has_card_art():

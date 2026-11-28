@@ -43,6 +43,8 @@ MODULE = re.compile(r"[a-z_][a-z0-9_.]*")
 SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connectors", "hands", "surface",
          "voice", "security", "alignment", "background", "knowhow", "owner", "machine"}
 TIERS = {"supported", "community"}
+#: How far along an addon is, the catalogue's own judgement, shown as a coloured chip on its card.
+STABILITY = ("stable", "beta", "experimental")
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
 KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
         "install", "sync", "doctor", "overrides", "surface", "image", "docs"}
@@ -106,9 +108,9 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         if not {"repo", "commit", "dir", "default"} <= set(row) <= {"repo", "commit", "dir", "default", "adopts",
                                                                      "adopts_apps", "adopts_config", "name",
                                                                      "description", "from_core", "path",
-                                                                     "adopts_unless_off", "adopts_all", "art"}:
+                                                                     "adopts_unless_off", "adopts_all", "art", "stability"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art")
+                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
@@ -138,6 +140,8 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
             raise ManifestError(f"{path}: addons.{aid}: adopts_unless_off must be a non-empty list of job ids")
         if not isinstance(row.get("adopts_all", False), bool):
             raise ManifestError(f"{path}: addons.{aid}: adopts_all must be true or false")
+        if "stability" in row and row["stability"] not in STABILITY:
+            raise ManifestError(f"{path}: addons.{aid}: stability must be one of {', '.join(STABILITY)}")
         art = row.get("art")
         if "art" in row and not (isinstance(art, str) and art == Path(art).name and Path(art).suffix.lower() in IMAGE_TYPES
                                  and (path.parent / "art" / art).is_file()
@@ -617,7 +621,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]
         out.append({"id": aid, "image": f"/addons/{aid}/{Path(m['image']).name}" if m and m["image"] else None,
-                    "art": f"/addon-art/{row['art']}" if row.get("art") else None,
+                    "art": f"/addon-art/{row['art']}" if row.get("art") else None, "stability": row.get("stability"),
                     "name": m["name"] if m else row["name"],
                     "description": m["description"] if m else row["description"], "default": row["default"], "enabled": aid in on, "new": aid not in done,
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],

@@ -7,6 +7,7 @@
 #   default = false                                   # on in a fresh install?
 #   name, description                                 # what the Marketplace and the notices say before a clone
 #   art = "<id>.webp"                                 # the card picture, a file in art/ (made by art/make_art.py)
+#   stability = "stable"                              # stable, beta or experimental: the coloured chip on the card
 #   from_core = true                                  # was part of core: every box is told it moved (addons.py news)
 #   adopts = ["job-id"]                               # former core jobs: a box with one on keeps the addon
 #   adopts_apps = ["companion-id"]                    # companions: a box with one installed keeps the addon
@@ -27,6 +28,7 @@ commit  = "21a4c0bb2d3c53a07822a310c88af7cc41c944a6"
 dir     = "hai-money"
 default = false
 art     = "money.webp"
+stability = "beta"
 
 [addons.research]
 name    = "Research"
@@ -37,6 +39,7 @@ commit  = "6e5f7ae5d79f9c461c1d5dcff851c1574246725e"
 dir     = "hai-research"
 default = true
 art     = "research.webp"
+stability = "stable"
 
 [addons.hands]
 name    = "Desktop control"
@@ -47,6 +50,7 @@ commit  = "51a8dec1183df12fda72a46f95417d266d267640"
 dir     = "hai-hands"
 default = true
 art     = "hands.webp"
+stability = "beta"
 
 [addons.morning]
 name    = "Morning brief, mail"
@@ -58,6 +62,7 @@ dir     = "hai-surface"
 path    = "addons/morning"
 default = true
 art     = "morning.webp"
+stability = "stable"
 adopts_unless_off = ["morning-brief"]
 
 [addons.senses-sources]
@@ -70,6 +75,7 @@ dir     = "hai-senses"
 path    = "addons/sources"
 default = false
 art     = "senses-sources.webp"
+stability = "experimental"
 adopts_all = true
 
 [addons.prospects]
@@ -81,6 +87,7 @@ commit  = "a09cfba3ab29e1f9313720d5366a6bf0fe947ce4"
 dir     = "hai-prospects"
 default = false
 art     = "prospects.webp"
+stability = "beta"
 adopts  = ["prospect-event", "prospect-news"]
 
 [addons.voice]
@@ -92,6 +99,7 @@ commit  = "6f384bae3d01fb92af9734d3b2e774915ada9434"
 dir     = "hai-voice"
 default = false
 art     = "voice.webp"
+stability = "beta"
 adopts_apps = ["voice"]
 
 [addons.messages]
@@ -103,5 +111,6 @@ commit  = "37e5efe4743e692c34aa810d628e009d8715fac5"
 dir     = "hai-texting"
 default = false
 art     = "messages.webp"
+stability = "beta"
 adopts  = ["bridges-update"]
 adopts_config = { messages = ["own", "friend"] }
