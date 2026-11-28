@@ -1,0 +1,21 @@
+# Run Q (2026-11-27 night): repeats of run G's `told` (8/11) and run O's `opus-test-told` (7/11) on the same 11
+# symptom tasks, two more samples each, to tell whether the one-task gap is noise. Cells run repeat -> task ->
+# variant, so a run cut short still holds both arms for each finished repeat.
+[plan]
+name = "claude1-runQ-told-vs-opus-test"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportQ.md"
+repeats = 2
+self_comparison = false
+max_tasks = 12
+
+[variants.told]
+agent = "tiiny"
+context = true
+
+[variants.opus-test-told]
+agent = "tiiny"
+test_by = "opus"
+context = true
+baseline = "told"

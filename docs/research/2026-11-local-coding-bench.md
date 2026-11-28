@@ -1,17 +1,17 @@
 # Coding on a local model: what a 35B model on a small box can fix in a real codebase
 
-Measured 2026-11-16 to 2026-11-27 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
+Measured 2026-11-16 to 2026-11-28 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
 
 ## Conclusions
 
-Every cell is one run of one task, and the same setup run twice differed by 4 of 17 tasks, so a gap of four tasks or fewer between two variants is within chance (see Noise below).
+Most cells are one run of one task. The same setup run twice differed by 4 of 17 tasks (run I), and by 3 of 11 in totals, with 5 of 11 tasks changing result, when run Q repeated run G's best variant (see Noise below). A gap of four tasks or fewer between two variants is within chance.
 
 - **A local model fixes real code well when a test already says what "fixed" means.** Shown the test the original author wrote, Qwen3.6-35B-A3B on the home model box passed 8 to 14 of 17 real past commits. Given only the commit message, it passed none of 8.
 - **Part of that gain may be the test naming what the grader checks.** The hidden tests call functions and fields the commit message never names, so an agent without the test built the right behaviour under other names and failed. A test written in advance does the same job in real use: it fixes the names as well as the behaviour. So the claim the runs support is "write the tests first, as the specification, then the local model makes them pass", not "the local model can work from a description alone".
 - **A test written first by a cloud model also helped, with no such leak.** On 11 tasks described only as a user's symptom, a cheap cloud model (DeepSeek V4.1 Flash) wrote one failing test, then the local model made it pass. It passed 7 of 11 against 3 of 11 without the test, graded by the author's hidden tests, at about $0.03 a task.
-- **Opus as the test writer did not add to telling the agent its sandbox.** Opus wrote the failing test from the symptom, the local model was told its sandbox and made the test pass (run O): 7 of 11, against 8 of 11 for the sandbox text alone and 7 of 11 for DeepSeek's test alone. The three variants together still solve 10 of 11, each failing different tasks, so the tasks each one misses look like chance more than a weakness of the method.
-- **Telling the agent its sandbox took the same symptom tasks from 3 to 8 of 11**: no network, the dependencies are installed, and the command that runs the tests and the lint. It is the one lever above this bench's noise floor, and the coding lane already does it.
-- **Asking the local model to write its own failing test first did not help.** With a one-line request in its prompt, it passed 4 of 11 against 8 of 11 without; it spent its 30 minutes debugging its own test. With 60 minutes it passed 3. This was a prompt line, not the test-driven-development skill the project's own agents use. As a step of its own, a first session writing only the test and a fresh one fixing the code (run P), it passed 4 of 11 again: it left no test file in 4 cells, and of the 7 cells that kept its test only 1 passed. Each gap is at the noise floor of four tasks, but two runs landed on the same 4 of 11; the test is worth a cloud model, not the local one.
+- **Opus as the test writer did not add to telling the agent its sandbox.** Opus wrote the failing test from the symptom, the local model was told its sandbox and made the test pass. Over three runs of each on the same 11 tasks (runs G, O and Q), the sandbox text alone passed 19 of 33 and Opus's test on top of it 16 of 33; each run of either landed between 4 and 8 of 11. Each variant passed some tasks the other mostly failed (Opus's test cadce0f and 9a5bf5d, the sandbox text alone 4e33b87 and 5e5ce06), so the test changed which tasks pass more than how many.
+- **Telling the agent its sandbox is still the best-supported lever, but smaller than first measured.** No network, the dependencies are installed, and the command that runs the tests and the lint. The bare agent passed 3 of 11 symptom tasks; told its sandbox, 8 of 11 in run G, then 5 and 6 of 11 in two repeats (run Q). A gain of about three tasks is at this bench's noise floor, but every one of the three runs beat the bare agent's single run, and the coding lane already does it.
+- **Asking the local model to write its own failing test first did not help.** With a one-line request in its prompt, it passed 4 of 11 against 8 of 11 without in the same week (5 and 6 of 11 in later repeats); it spent its 30 minutes debugging its own test. With 60 minutes it passed 3. This was a prompt line, not the test-driven-development skill the project's own agents use. As a step of its own, a first session writing only the test and a fresh one fixing the code (run P), it passed 4 of 11 again: it left no test file in 4 cells, and of the 7 cells that kept its test only 1 passed. Each gap is within the noise, and the repeats of the agent without a test (5 and 6 of 11) narrowed it further, but two runs landed on the same 4 of 11 and neither beat any run without the step; the test is worth a cloud model, not the local one.
 - **No other lever showed a gain**: thinking, more time, a cloud helper the agent may call, other agent harnesses, or the project's reference pages.
 - **The whole coding lane did worse than the bare agent** (8 of 17 and 8 of 16, against 11 and 14 of 17). Opus planned and judged, and most of the gap is its judge rejecting work the tests pass: a rerun (run N2) found 7 of 8 rejected attempts passing. About half of the judge's reasons named behaviour those tests do not check.
 - **Telling the local planner what each instruction must carry** (run Nd) lifted the lane to 12 of 16 in both repeats, three tasks above its old plans: a lead below the noise floor, not yet a result.
@@ -28,10 +28,11 @@ Suggested by Claude, at the strength the runs above measured:
 
 ## What would settle it next
 
-Suggested by Claude. Opus writing the test with the sandbox text ran as run O, and the local model writing it as run P, both reported above; the repeats below are running as run Q:
+Suggested by Claude. Opus writing the test with the sandbox text ran as run O, the local model writing it as run P, and the repeats as run Q, all reported above:
 
-- **The local agent working under the project's test-driven-development skill**, its full text rather than a one-line request, with enough time that the clock does not decide it.
-- **Repeats.** Each variant twice on the same tasks, so a gap below four tasks can be read. Run O's `opus-test-told` against run G's `told` is the pair most worth repeating: a test written first is what the lane would add, and one run cannot tell 7 from 8. Run Q, started the evening of 2026-11-27, runs both twice more on the same 11 tasks.
+- **The local agent working under the project's test-driven-development skill**, its full text rather than a one-line request (run R, `tdd-told`, running on 2026-11-28 on the same 11 tasks).
+- **More repeats of the bare agent.** `noted`, the bare control, ran once (3 of 11). The sandbox text's gain now rests on that one run against three; two more runs of `noted` would say whether three tasks is the effect or the noise.
+- **Larger samples before a ranking.** With 5 of 11 tasks changing result between two runs of the same setup, a comparison between variants on these 11 tasks needs three or more runs each to read a gap below four.
 
 ## The question
 
@@ -109,6 +110,8 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | N | test shown, all 17, fixed sandbox | `coder-context` with a 16,384-token reply cap (`coder-reply16k`) | 14/17 | 10.3 min |
 | O | symptom, all 11, fixed sandbox | `told` + Opus writes the failing test first (`opus-test-told`) | 7/11 | 9.1 min |
 | P | symptom, all 11, fixed sandbox | `told` + the local model writes the failing test first, in a session of its own (`tiiny-test-told`) | 4/11 | 25.5 min |
+| Q | symptom, all 11, fixed sandbox | `told`, run twice more | 5/11, 6/11 | 15.4 min |
+| Q | symptom, all 11, fixed sandbox | `opus-test-told`, run twice more | 5/11, 4/11 | 10.6 min |
 
 Runs A to E ran in a sandbox with a defect (next section); run E was stopped after its first task when the defect was found, and everything after it reruns on new plan names in the fixed sandbox, so no comparison mixes the two.
 
@@ -121,7 +124,7 @@ What runs A to D show, on 4 tasks:
 
 What run G shows, on all 11 gradeable symptom tasks in the fixed sandbox:
 
-- **Telling the agent its sandbox turns 3 of 11 into 8 of 11.** Against `noted`, `told` passed 5 more tasks and lost none. With one run per task that is still a small sample, but five one-way flips out of five have a probability of 0.06 under a coin flip (exact sign test). (First read as 2 of 11 and six flips; `noted`'s cell on 56a46a2 was crowded, and its rerun on 2026-11-22 passed.) The text it was given is the one the coding lane already gives its own agents (`agent_context` in `background/coder.py`): no network, the dependencies are installed, and the test command to run.
+- **Telling the agent its sandbox turns 3 of 11 into 8 of 11.** (Run Q repeated `told` twice: 5 and 6 of 11, so 8 was its best run; see What run Q shows.) Against `noted`, `told` passed 5 more tasks and lost none. With one run per task that is still a small sample, but five one-way flips out of five have a probability of 0.06 under a coin flip (exact sign test). (First read as 2 of 11 and six flips; `noted`'s cell on 56a46a2 was crowded, and its rerun on 2026-11-22 passed.) The text it was given is the one the coding lane already gives its own agents (`agent_context` in `background/coder.py`): no network, the dependencies are installed, and the test command to run.
 - **Much of that is the lint.** The lane's test command also runs ruff on the changed files. `noted` ran a lint in none of its 11 cells, `told` in 8 and `planned-test` in 9. Three of `noted`'s eight failures were a single ruff finding (E501, I001, F401) on a fix the other two variants also made; two more ran out of time.
 - **A cloud-written test does about as well, faster.** `planned-test` passed 7 of 11 (4 more than `noted`, none fewer; p = 0.13) and took 11 minutes a task against 16. The cloud stage wrote a test in 10 of 11 tasks; in one the local agent edited that test and the bench put it back before grading. Its cost was $0.30 for the 11 tasks, $0.010 to $0.080 each, because the cloud model explores the repository with its own tool calls before writing the test.
 - **Between the two levers there is no difference yet**: `told` alone passed 2 tasks `planned-test` failed, and `planned-test` alone passed 1. Together they cover 9 of 11.
@@ -212,6 +215,8 @@ What the Ornith clearance run shows: whether Ornith-1.5-35B-A3B-Turbo, the faste
 
 No run before I carries a self-comparison: with one run per cell, a difference of one task between two variants can be chance. Run I runs omp twice on the same 17 tasks (`coder` and its twin `coder-selfcheck`): 12 passes against 8, four tasks flipping with nothing changed. That is the floor below which no difference between variants on a sample this size means anything. The harness numbers are read as "no harness clearly better", not as a ranking; run G's `told` result (five one-way flips, none back) is just above it, while any gap of four tasks or fewer is not.
 
+Run Q repeated two symptom variants twice each on the same 11 tasks. `told` passed 8, 5 and 6 of 11 over its three runs, and 5 of 11 tasks changed result between its two run Q repeats; `opus-test-told` passed 7, 5 and 4, with 3 tasks changing. On these 11 tasks, a single run of one setup can land anywhere in a range of about three tasks, and which tasks pass changes more than the count. A single-run gap of three, as between `told` and the bare agent, is therefore not a measured effect, though it is the direction all three `told` runs took.
+
 ## Why cells fail
 
 Every failed cell of runs A to E (23 of 45) was classified from its rebuilt conversation, by the cause that decided it:
@@ -262,12 +267,35 @@ Run P asked whether the local model can write that first test itself, as a step 
 
 Run L asked for the same thing inside one session and also passed 4 of 11, so moving the test into a step of its own did not help. Both gaps to `told` are four tasks, the size of this bench's noise floor, but two runs landed on the same number. With the sandbox text kept in both sessions, the reading these runs support is that the test is worth a cloud model: written by Opus or DeepSeek it held the local agent at 7 of 11, written by the local model it cost tasks against having no test at all. No answer leaked: no session of run P ran a git command reaching past its start commit, and no cell shared the model box with another job.
 
+## What run Q shows
+
+Run Q repeated run G's `told` and run O's `opus-test-told` twice each on the same 11 symptom tasks (2026-11-27 21:51 to 2026-11-28 08:37), to read the one-task gap between them. `told` passed 5 and 6 of 11, `opus-test-told` 5 and 4. With runs G and O, that is 19 of 33 against 16 of 33.
+
+| task    | `told` (G, Q, Q) | `opus-test-told` (O, Q, Q) |
+| ------- | ---------------- | -------------------------- |
+| 4e33b87 | 3/3              | 1/3                        |
+| 5e5ce06 | 3/3              | 1/3                        |
+| a865a3a | 3/3              | 2/3                        |
+| 92d22cb | 2/3              | 1/3                        |
+| 56a46a2 | 2/3              | 3/3                        |
+| b220748 | 2/3              | 0/3                        |
+| 014a041 | 2/3              | 2/3                        |
+| 14c31b0 | 1/3              | 1/3                        |
+| cadce0f | 1/3              | 3/3                        |
+| 9a5bf5d | 0/3              | 2/3                        |
+| 4d7e228 | 0/3              | 0/3                        |
+
+- **Run G's 8 of 11 was `told`'s best draw.** Its two repeats passed 5 and 6, and 5 of the 11 tasks changed result between them. The page's earlier reading of `told` against the other variants used that 8.
+- **Opus's test moved which tasks pass, not how many.** It passed cadce0f in all three runs and 9a5bf5d in two, which `told` passed once and never; `told` passed 4e33b87 and 5e5ce06 in all three runs, which Opus's test held to one each. Only 4d7e228 beat both every time.
+- **The two fail differently.** `told` failed 11 cells: 5 at the 30-minute limit, one stopped by the run monitor, and in 6 its last test run passed though the golden tests did not. `opus-test-told` failed 13 cells, and was quicker (10.6 minutes a cell against 15.4): one reached the limit, the run monitor stopped 4 (three for repeating the same read, two of them within the first two minutes), and in 6 the agent's last test run passed. A passing test the agent wrote or was given, with the golden tests failing, means it fixed what that test checks and not what the author's tests check.
+- **Rerun cells.** Two cells shared the model box with another job and lost its cache (`void_cells.py`) and ran again. One of the reruns, at 08:26, met the owner's own chat on the box: the box switched models, the agent's calls were refused, and it ran a third time. A third cell, on 014a041, was rerun by mistake: it ended in 20 seconds and looked like an environment failure, but its log shows the model answered its first turn by restating the task, with no tool call, so its first result (a fail) is the one kept. No cell read past its start commit: one agent ran `git log --all`, after the repository copy had stopped holding later commits (hai-os a00cd4d).
+
 ## What it means for the coding lane
 
 Each point below rests on single runs per task, so a gap of four tasks or fewer on these samples is within the noise.
 
-- **A local model can fix real commits when it can see the test.** Who writes the test mattered less than having one, as long as a cloud model wrote it: DeepSeek's and Opus's tests did about as well (7 of 11 each, run G and run O), and the local model's own did worse than none (4 of 11, run P). Shown the golden test, omp on the local model passed 8 to 14 of 17 tasks across runs I and N. Given only a symptom, it passed 3 of 11 bare and 8 of 11 when told its sandbox. For the lane, that suggests handing the local coder a test to pass whenever one can be had: the person's own, or one a cloud model writes first, which passed 7 of 11 at about $0.03 a task in run G.
-- **Telling the agent its sandbox is the one lever measured above the noise**, and the lane already does it (`agent_context`). Text added beside it, such as the reference-page mounts (run K) or a request to write a failing test first (runs L and L60), went with fewer passes in four of those five variants (`told-docs` passed one more). That is a pattern across three runs, not a proven effect. An earlier version of this page also saw fewer lint runs there; that was the bench not counting the test command, which lints too, and counted, the drop is one to three cells.
+- **A local model can fix real commits when it can see the test.** Who writes the test mattered less than having one, as long as a cloud model wrote it: DeepSeek's and Opus's tests did about as well (7 of 11 each, run G and run O), and the local model's own did worse than none (4 of 11, run P). Shown the golden test, omp on the local model passed 8 to 14 of 17 tasks across runs I and N. Given only a symptom, it passed 3 of 11 bare and 5 to 8 of 11 (19 of 33 over three runs) when told its sandbox. For the lane, that suggests handing the local coder a test to pass whenever one can be had: the person's own, or one a cloud model writes first, which passed 7 of 11 at about $0.03 a task in run G.
+- **Telling the agent its sandbox is the best-supported lever**, though its gain of about three tasks over the bare agent is at the noise floor once repeated, and the lane already does it (`agent_context`). Text added beside it, such as the reference-page mounts (run K) or a request to write a failing test first (runs L and L60), went with fewer passes in four of those five variants (`told-docs` passed one more). That is a pattern across three runs, not a proven effect. An earlier version of this page also saw fewer lint runs there; that was the bench not counting the test command, which lints too, and counted, the drop is one to three cells.
 - **More time, a cloud helper the agent may call, other harnesses and the reference pages showed no gain.** The helper was almost never called, and the pages were almost never opened.
 - **The lane's judge rejects work the golden tests would grade, and the lane then throws the work away.** In run N this cost the lane its lead over the bare agent: on seven tasks every attempt was rejected while a bare variant passed. Most rejections were about documentation, scope or how a test was written, which the project's rules ask for and the golden tests do not check. Two were real defects. Since run N, the lane keeps each rejected attempt as a commit outside its branch, and the bench grades the last one beside the end state (hai-os 3f2ddb4). Run N2 reran those cells: 7 of 8 rejected attempts passed the golden tests, and in 4 of the 7 the judge's reason named a behaviour change the tests miss. The judge stops both kinds, so neither dropping it nor trusting it alone is supported. Suggested by Claude: show that kept attempt to the person for review, instead of only its rejection.
 - **Opus plans ask for more than the commit did.** They asked for documentation in 16 of 17 tasks, where 6 golden commits touched a Markdown file. Each extra request is more work for the local model and one more thing for the judge to find missing. A plan written by the local model did as well in the lane, in half the time. Told what each instruction must carry, the local planner's plans passed 11 of 15 shared tasks in both of two repeats against 8 (run Nd), a lead below the noise floor.
@@ -280,7 +308,7 @@ Everything the tables above count is published beside this page, in `docs/resear
 - `plans/`: the plan file of each run, with every variant's settings.
 - `tasks/`: the task sets, each task's repository, start and golden commit, and the exact prompt the agent was given (`prompt`; absent for commit-message tasks, which use the commit message).
 - `results.jsonl`: one graded row per cell, as the bench wrote it: pass or fail, wall time, cloud cost, files touched, file precision and recall, the gate's failing checks and the tail of its output.
-- `cells.tsv`: one line per cell, rebuilt from the gateway's request log: calls, edits, test and lint runs and the last test result the agent saw, tool errors, largest prompt, seconds reading versus generating, cloud calls. Rebuilt on 2026-11-27 after two fixes (hai-os 7c2141f and 8f670a4): the test command a told agent is given (`python3 /opt/hai-tests.py`) now counts as a test run, where earlier copies of this file missed it in every told and lane cell, and a local test writer's session is read apart from the agent it hands to.
+- `cells.tsv`: one line per cell, rebuilt from the gateway's request log: calls, edits, test and lint runs and the last test result the agent saw, tool errors, largest prompt, seconds reading versus generating, cloud calls. Rebuilt on 2026-11-27 after two fixes (hai-os 7c2141f and 8f670a4): the test command a told agent is given (`python3 /opt/hai-tests.py`) now counts as a test run, where earlier copies of this file missed it in every told and lane cell, and a local test writer's session is read apart from the agent it hands to. Rows from run Q's last cell on carry `started_at`, the candidate's start; earlier rows are placed from `ts`, written after grading, so their window starts late by the grading time and its 30-second slack may miss a cell's first calls (hai-os 0cd7c17). Repeats of one task share a key; their lines follow `results.jsonl`'s order.
 - `reports/`: the report the bench wrote for each run.
 
 The repositories the tasks come from are this project's own sidecars, so every start and golden commit can be checked out and graded again. `export.py` in the same folder rebuilds the folder from a bench's state directory and strips absolute paths and the host's name.
@@ -299,7 +327,7 @@ A different model box or model is a tier's `model` and `window` in `background/t
 
 ## What is not known
 
-- Every cell is one run. Without repeats, a pass rate on 4 or 5 tasks says little about the next 4 or 5.
+- Most cells are one run. Only run Q's two variants ran three times, and they moved by three tasks of 11 between runs; every other comparison here is a single run against a single run.
 - All tasks come from one project, mostly one repository (`hai-context`), all Python.
 - Sampling was the server's default; Qwen's recommended coding sampling was used only with thinking on.
 - Whether the judge's reasons in run N2 are right: the four behaviour changes it named are its own account, not checked against the kept diffs.
