@@ -2,7 +2,7 @@
 
 One picker, drawn the same everywhere, and one list behind it. The cockpit has five places where the owner chooses what answers. The play button left of the Local model panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
-Every picker lists the tiers of `background/tiers.toml`, with the same names, in groups always shown in the same order: `local` (the model on this box), `cloud` (paid per token through OpenRouter), then `subscription` (a Claude tier, flat-rate). A tier a picker cannot run is still listed, greyed, with the reason on hover.
+Every picker lists models, built from the tiers of `background/tiers.toml` (and, in the header, the GGUFs on this computer), with the same names, in groups always shown in the same order: `local` (this computer), one group per box of your own, `shared` (friends' models), `cloud` (paid per token through OpenRouter), then `subscription` (a Claude tier, flat-rate). A model a picker cannot run is left out of that picker, never greyed (D.90).
 
 Clicking a picker opens its menu under it. Each row starts with a dot that says whether the model is ready: green when it is loaded on its machine and answers right away, amber when its box is busy answering someone's request, hollow when it is not loaded, so the first answer waits while it loads. A grey word on the right says the same in words: `loaded`, `busy`, or `loads on pick` for a model on this computer or your own box, where picking it loads it there and unloads the one loaded before. A friend's model shows whose box it is, then its state (`friend · loaded`, `friend · not loaded`, `friend · busy`); a friend whose box does not report it shows only the name. "any shared" takes the dot of the model it would use now. The model in use is teal, with a bar on its left. A box such as a Tiiny rests between requests (see its page), and while it does, its group's heading says so on the right, counting down while the menu is open (`resting 0:40`), with the number of requests waiting for it (`2 waiting`). A name too long for the menu ends in "…"; resting the pointer on it, or moving onto it with the arrow keys, shows the whole name and what picking it does. Typing filters the rows by name, grey word or group. The arrow keys move, Enter picks, and Escape closes the menu without changing anything.
 
@@ -14,14 +14,13 @@ Clicking a picker opens its menu under it. Each row starts with a dot that says 
   - `share with friends`;
   - `transcribe on <box>` (the microphone's words are transcribed on your own keyed box; shown only when you have one, and the Talk page says more);
 
-  These four come last, under **settings**, each with a small switch that is lit when it is on. The tiers come first.
+  These four come last, under **settings**, each with a small switch that is lit when it is on. The models come first.
 
-  The local one-completion tier (`ctx-local`) is the engine chat on the loaded GGUF, with its tools and memory; any other tier answers with no tools (below). Greyed, with the reason on hover: omp agents (they cannot answer without tools), a cloud tier whose model no hai-context route serves, and every tier that leaves the box while privacy mode is on. The pick survives a gateway restart.
+  The `local` group lists the GGUFs on this computer by name, and picking one loads it. How the chat runs on it, agent (the engine chat, with its tools and memory) or one completion, is the switch beside the compose box ([Talk](talk.md)); a cloud or subscription pick answers with no tools (below). Left out: omp agents (they cannot answer without tools), a cloud model no hai-context route serves, and everything that leaves the box while privacy mode is on. The pick survives a gateway restart.
 
-- **Header, the small menu before it.** Which GGUF on disk llama-server loads: a power choice, not a model, so it is not in the list. Picking one restarts llama-server, so the menu is disabled until the gateway answers. It is hidden when no GGUF is on disk.
-- **Coder, "reasoning" menu.** The tier that plans a coding run. Tiers that may not plan (an omp agent cannot promise not to write) are greyed. "reasoning: auto" leaves the choice to the lane.
+- **Coder, "reasoning" menu.** The tier that plans a coding run. Only tiers marked as planners are listed (an omp agent cannot promise not to write). "reasoning: auto" leaves the choice to the lane.
 - **Coder, "coding" menu.** The one tier every task of the run uses. "coding: auto" leaves it to the plan.
-- **Morning page, beside the write-again arrow.** The model that writes the direction and the reflection; applies on the next write. The local tier is the request the brief always sent. **any loaded, box first** and the models on your box are offered too, as in the Background panel. omp agents are greyed, as in the header, and so are cloud tiers: hai-context lets only the gateway drive a cloud model, and the brief does not run as the gateway.
+- **Morning page, beside the write-again arrow.** The model that writes the direction and the reflection; applies on the next write. The local tier is the request the brief always sent. **any loaded, box first** and the models on your box are offered too, as in the Background panel. omp agents are left out, as in the header, and so are cloud tiers: hai-context lets only the gateway drive a cloud model, and the brief does not run as the gateway.
 - **Background panel, one per job.** The tier a job's model calls run on. Only a job that calls a model shows it (`prospect-event`, `prospect-news`, `bridges-update`, `work-summary`, `inbox-drafts`, `meeting-inbox`), once its `model` is set: by the shipped default, or by this machine's own choice, which the picker writes. Every other job shows nothing there.
   - Under **local**, beside the loaded GGUF's name, the picker offers **any loaded, box first**. Each call goes to the chat model running on your inference box (a Tiiny plugged in by USB, `~/.config/hai/boxes.json`) when one runs there, then to one running on a box plugged into another of your computers on the tailnet. The local-model jobs (`prospect-event`, `prospect-news`, `work-summary`, `inbox-drafts`) ship on it. Which model answered is whatever runs on the box at that moment; the header's box rows choose it.
   - When no box runs a chat model, for example just after it was switched on, the call starts the model the box last ran (this computer's box first, then another computer's) and is answered once it runs, which takes up to a minute. The laptop's own model answers only when no box is reachable (unplugged, locked, no key, the other computer off, or its box answering busy) or a box has never run a chat model.
@@ -43,7 +42,7 @@ With a box configured (see below), a second ring round the dot means a model is 
 
 Picking a Claude tier in the header sends the chat as one read-only call with no tools and no memory. The turn never passes through the engine, so nothing of it reaches long-term memory. It runs only with privacy mode confirmed off: an unreadable ledger refuses the turn, since the turn leaves the box. Every turn is recorded as a run of its own kind, which is how the Trust panel counts them apart from coding runs.
 
-Picking a cloud tier sends the turn up hai-context's escalation lane as the gateway, on the purpose whose route is that tier's model. A cloud tier whose model no route serves stays greyed; to chat on it, point a route at its model or add a tier for a routed one.
+Picking a cloud tier sends the turn up hai-context's escalation lane as the gateway, on the purpose whose route is that tier's model. A cloud tier whose model no route serves is left out of the menu; to chat on it, point a route at its model or add a tier for a routed one.
 
 ## The Trust panel's subscription lines
 
@@ -58,7 +57,7 @@ The **Local model** tile on the system page answers the first question about the
 - **A model on disk.** One line, such as `This computer: Nemotron-….gguf — 2.92 GB, 32768 token window`: the model this computer serves, its size in gigabytes and its token window (raised in `hai-llama-server.service`; hovering the line says so). When the llama-server program is missing, a hint under it says to run `machine/install/model-backend.sh`. The other model files on this computer are not listed here: each has its own row under **What each model may do**.
 - **Each model box.** Under that, one line per model box whose models are listed below, such as `tiiny: Qwen3.6-35B-A3B`, names the models it is running now, or says `no model running`.
 
-The header's small menu (above) is the way to switch between GGUF files already on disk without editing the unit.
+The header's model menu (above) is the way to switch between GGUF files already on disk without editing the unit.
 
 ## Your own box on the USB link
 
