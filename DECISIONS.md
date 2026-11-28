@@ -2765,3 +2765,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Verified.** A Sonnet subagent tested on a throwaway home with no credentials copied. The settings build, all 28 hooks exit 0, the rules reach the session, `--append-system-prompt-file` carries the prompt in interactive mode (a quote came back, and was absent without the flag), and an interactive tmux tab starts. Then, on a fresh home, `install.sh`'s plugin step followed by the first claude-hai start loaded all 10 plugins in hai-os and 9 in another folder; plain `claude` loaded none, and the person's settings were unchanged. A box that installed HAI OS before this gets the plugins on its next install run.
 
 **Who:** the owner, 2026-11-26 (one claude-hai, the full setup, no second login, a new box must work); the flags, the rewrite and the install-then-restore by Claude.
+
+## D.169 — A short `@jarvis` request reads the chat's earlier messages without asking the model
+
+**Date:** 2026-11-28 · **Files:** `hai-texting/surface/hai_messages/jarvis_live.py` (`needs_context`, `DECIDE`, `SHORT_WORDS`, `DECIDE_TIMEOUT_S`), `hai-texting/scripts/jarvis_context_gate_check.py`, `docs/jarvis-mentions.md` · **Amends:** D.125
+
+**What.** D.125's gate asks the local model, given only the caller's line, whether the request needs the chat's earlier messages. A request of eight words or fewer after its trigger now reads them without that call; a longer one is still asked, with a question that says yes for a request pointing at something it does not say itself. The call waits up to 120 s instead of 30, and a "yes" wrapped in quotes or stars counts.
+
+**Why.** A trusted caller's ambiguous questions got "no", so the answer ran without the messages they pointed at, looped on `system_status` 18 times and posted reasoning as its answer (2026-11-28, Qwen3.6-35B on the Tiiny). Measured with the check script on invented requests: the old question said no to 11 of 11 ambiguous ones; the reworded one still to 7 of 11 (self-contained ones stayed no, 9 of 9). Under a bench's load the call took 60 to 181 s, past the old 30 s, where a timeout reads as no. The owner: "in those cases it's also good to look at the surrounding messages".
+
+**Tradeoff.** A short request now hands the model the last messages of the chat, other people's lines among them, which widens D.125's injection channel for short requests; they stay marked as data and on the owner's computers. Rejected: a better prompt alone (still 7 of 11 wrong) and always reading the chat (drops D.125's narrowing for every request).
