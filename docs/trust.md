@@ -17,7 +17,7 @@ Separate sliders for spending, daily usage, which commands run unasked and how o
 | Dreaming's own changes approved for it | none | informational ones | informational and reviewed ones | same as partner |
 | Your Claude Code terminal asks permission | yes | yes | yes | **no** |
 
-In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. Experimental is partner plus one thing: the Claude Code terminal in the cockpit runs without its permission prompts. It never opens the cloud any further: only the main conversation lane may ask for a cloud model, whatever the dial says.
+In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. Experimental is partner plus two things: the Claude Code terminal in the cockpit runs without its permission prompts, and the cockpit's terminal offers the **shell** and **nvim** launchers (`terminal.md`), which run commands with nobody asking first. It never opens the cloud any further: only the main conversation lane may ask for a cloud model, whatever the dial says.
 
 ## Turning the dial
 
