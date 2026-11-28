@@ -148,7 +148,7 @@ Sharing is built so that nothing on your box records what a friend asks or what 
 
 ## Using a friend's model
 
-First tell your box where the friend's box is. Your friend's Sharing panel shows its address (for example `https://their-box.example.ts.net:18710`). In your own Sharing panel, under **friends' models you use**, type a short name for that box and the address, then press **Add**. Only an `https` address on a Tailscale network is accepted; without a port, 18710 is used.
+A new install already lists the home box, `hai`, so on the owner's tailnet its model is in the Shared group with nothing typed; removing it in the panel keeps it removed. First tell your box where the friend's box is. Your friend's Sharing panel shows its address (for example `https://their-box.example.ts.net:18710`). In your own Sharing panel, under **friends' models you use**, type a short name for that box and the address, then press **Add**. Only an `https` address on a Tailscale network is accepted; without a port, 18710 is used.
 
 The model menu in the header then has a **Shared** group directly below your local models. It is filled in when you open the menu, by asking each friend's box what it lends, and is not refreshed in the background, because asking can wake the friend's model. Each model a friend lends is a row of its own: the model's name, with the friend's box in grey on the right.
 
@@ -193,7 +193,7 @@ A deep research shows each step under the question while it runs (the search, ea
 
 When a chat calls tools, the answer shows only what the assistant wrote after its last tool call: the lines it writes while working ("Let me search…") are dropped from the answer, and its steps stay on the tool cards. An app older than build 1.0.18 still shows those lines. If the phone loses the research partway (the app put in the background, a network change), the app sends the question again when it reconnects and gets the same run back, steps and answer, instead of starting a new one; the answer stays available for 30 minutes.
 
-When your computer cannot be reached (it is off, asleep or the door is stopped), the app says the assistant is offline and still lets the friend send. Each message is kept on the phone marked "Waiting to send", survives the app being closed, and goes out as one message once the door answers again, while the app is open. A refusal from the door (you are using the model, their daily limit, the box is locked) is not "offline": the app says why instead.
+When your computer cannot be reached (it is off, asleep or the door is stopped), the app says it is waiting for your computer, asks the friend to check that Tailscale is on on their device (a phone with Tailscale off cannot be told apart from your computer being off), and still lets the friend send. Each message is kept on the phone marked "Waiting to send", survives the app being closed, and goes out as one message once the door answers again, while the app is open. A refusal from the door (you are using the model, their daily limit, the box is locked) is not "offline": the app says why instead.
 
 From 1.0.20 the desktop app behaves the same way. It opens even while your computer is off. Its own engine starts without the door, and a friend sees "Waiting for <your name>'s computer" above the message box (your first name as the door last gave it), with their messages marked "Waiting to send" until the door answers.
 
@@ -239,7 +239,7 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 | Programs that never count as using the graphics card | `gpu_ignore` in `sharing.json`, a list of program names as `ps -o comm` shows them | none (Pronis's own model server never counts) |
 | The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
 | The folder the guest app's updates are served from | `HAI_GUEST_UPDATES` on `hai-context` | `~/.local/share/hai/context/guest-updates` |
-| The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | none |
+| The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | the home box `hai`, written once by the installer while the file is absent (never on the home box itself; `HAI_HOME_DOOR=` skips it, or names another door) |
 | Which of your own boxes are lent | `boxes` in `sharing.json`, a list of the names in `~/.config/hai/boxes.json`; written by the panel's tick | none until sharing is switched on |
 | Whether friends may have images drawn on your box (`POST /v1/images/generations`, Z-Image-Turbo on the Tiiny only, never a cloud model) | `images` in `sharing.json` (`true` turns it on; also needs the box in `boxes`); an image holds the box for seconds, so chats wait for it. It decides only for friends: your own pictures, from any of your computers, are always drawn (`docs/models.md`) | off |
 

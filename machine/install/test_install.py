@@ -194,7 +194,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert not box["repos"].exists()
     # Two read-only probes and nothing else: uv's version and the tailnet's serve config.
     assert box["calls"].read_text(encoding="utf-8").splitlines() == [
-        "uv --version", "tailscale serve status --json"]
+        "uv --version", "tailscale serve status --json", "tailscale status --json"]
 
 
 
@@ -675,6 +675,28 @@ def test_the_guest_door_is_published_on_the_tailnet_once_and_never_funnelled(box
     assert again.returncode == 0, again.stdout + again.stderr
     assert not [c for c in box["calls"].read_text(encoding="utf-8").splitlines()
                 if c.startswith("tailscale serve --bg")]
+
+
+def test_a_new_box_lists_the_home_box_once_and_never_on_the_home_box(box: dict):
+    make_checkouts(box)
+    remotes = box["home"] / ".config" / "hai" / "remotes.json"
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert json.loads(remotes.read_text(encoding="utf-8")) == {
+        "remotes": {"hai": {"url": "https://hai.example.ts.net:18710"}}}
+    # The owner took it out in the Sharing panel: a re-run leaves the file as he left it.
+    remotes.write_text('{"remotes": {}}\n', encoding="utf-8")
+    again = install(box)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert json.loads(remotes.read_text(encoding="utf-8")) == {"remotes": {}}
+    # On the home box itself nothing is listed.
+    remotes.unlink()
+    stub(box["home"].parent / "bin", "tailscale",
+         'echo \'{"Self": {"DNSName": "hai.example.ts.net."}}\'\nexit 0')
+    home = install(box)
+    assert home.returncode == 0, home.stdout + home.stderr
+    assert not remotes.exists()
+    assert "this box is the home box" in home.stdout
 
 
 def test_the_omp_profile_is_a_link_to_the_template_and_a_stale_copy_is_kept(box: dict):

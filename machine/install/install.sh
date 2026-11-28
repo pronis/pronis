@@ -846,6 +846,24 @@ else
   note "  sudo tailscale set --operator=\$USER   then re-run this installer"
 fi
 
+# A box that has never listed a friend's box starts with the owner's home box listed, so a new
+# install on the owner's tailnet has the home model in its Shared group with nothing typed.
+# Only while remotes.json is absent: removing it in the Sharing panel leaves the file, and it
+# stays removed. Never on the home box itself, which would list its own door as a friend.
+# HAI_HOME_DOOR= (empty) skips it.
+HOME_DOOR="${HAI_HOME_DOOR-https://hai.example.ts.net:18710}"
+REMOTES_FILE="${HAI_REMOTES_FILE:-$HOME/.config/hai/remotes.json}"
+if [ -n "$HOME_DOOR" ] && [ ! -e "$REMOTES_FILE" ]; then
+  HOME_HOST="${HOME_DOOR#https://}"; HOME_HOST="${HOME_HOST%%:*}"
+  SELF_HOST="$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
+  if [ "$SELF_HOST" = "$HOME_HOST" ]; then
+    note "this box is the home box — no friend's box listed"
+  else
+    note "friends' boxes — listing the home box ($HOME_HOST)"
+    run "mkdir -p '$(dirname "$REMOTES_FILE")' && printf '%s\n' '{\"remotes\": {\"hai\": {\"url\": \"$HOME_DOOR\"}}}' > '$REMOTES_FILE.tmp' && mv '$REMOTES_FILE.tmp' '$REMOTES_FILE'"
+  fi
+fi
+
 # The services start at boot with nobody logged in (linger), but logind suspends a
 # laptop whose lid is closed about 25 s after boot, plugged in or not, and a
 # suspended box drops off the tailnet. Ignore the lid only on mains power, so a
