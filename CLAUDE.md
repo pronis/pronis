@@ -10,6 +10,7 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 - How a part works today starts at its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), which links the page that answers it; load only that page.
 - Search the memoryfield (`hai-memory` MCP) before asking where something lives or building it: it holds a page per skill, repo, tool and script, and the facts agents learned here.
 - In a repo carrying `.codegraph/` (hai-os, hai-surface, hai-context), `codegraph_explore` before Read or grep.
+- A session started here has no Playwright or mcp-image MCP (they load only in hai-surface): a browser check drives headless Chrome over CDP.
 - `DECISIONS.md` runs to thousands of lines: grep it for the D-number or the keyword, never read it whole, and read the entry before proposing a shape it already weighed.
 - Python under `machine/`, `background/`, `memory/` runs on `EvolveJarvis/.venv/bin/python`: stdlib, openjarvis and pytest only.
 - `~/Documents/GitHub/nexus` is the archived v0.3 prototype: read-only source material.
