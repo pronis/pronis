@@ -1110,7 +1110,7 @@ def test_rows_carry_the_apps_an_addon_brings_and_suggests_before_any_clone(world
     cats = world.repos.parent / "companions.json"
     cats.write_text(json.dumps([
         {"id": "bundled", "addon": "bare", "label": "Bundled", "why": "", "version": "1", "detect": [str(probe)]},
-        {"id": "nice", "label": "Nice", "why": "", "version": "1", "detect": [str(probe) + "x"]},
+        {"id": "nice", "label": "Nice", "why": "", "version": "1", "detect": [str(probe) + "x"], "image": "nice.png"},
         {"id": "other", "addon": "elsewhere", "label": "Other", "why": "", "version": "1", "detect": [str(probe) + "x"]}]))
     monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
     world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "hai-bare", "default": False,
@@ -1118,9 +1118,10 @@ def test_rows_carry_the_apps_an_addon_brings_and_suggests_before_any_clone(world
     world.add("plain")
     by_id = {r["id"]: r for r in addons.rows(*world.args())}
     assert by_id["bare"]["installed"] is False  # no clone yet
-    assert by_id["bare"]["brings"] == [{"id": "bundled", "label": "Bundled", "installed": True}]
-    assert by_id["bare"]["suggests"] == [{"id": "nice", "label": "Nice", "installed": False},
-                                         {"id": "bundled", "label": "Bundled", "installed": True}]
+    # image: the same URL the Companions tab's card uses, or None for the initial-letter placeholder.
+    assert by_id["bare"]["brings"] == [{"id": "bundled", "label": "Bundled", "installed": True, "image": None}]
+    assert by_id["bare"]["suggests"] == [{"id": "nice", "label": "Nice", "installed": False, "image": "/companion-images/nice.png"},
+                                         {"id": "bundled", "label": "Bundled", "installed": True, "image": None}]
     assert by_id["plain"]["brings"] == [] and by_id["plain"]["suggests"] == []
 
 

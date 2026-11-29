@@ -623,11 +623,11 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
     # Install state only for an app a manifest requires or a row brings or suggests.
     needed = {a for m, _ in loaded.values() if m for a in m["requires"]["apps"]}
     needed |= {a for ids in brought.values() for a in ids} | {a for row in catalogue.values() for a in row.get("suggests_apps", ())}
-    apps = {r["id"]: {"id": r["id"], "label": r["label"], "version": r["version"], "installed": comp.installed(r)}
+    apps = {r["id"]: {"id": r["id"], "label": r["label"], "version": r["version"], "installed": comp.installed(r), "image": comp.image_url(r)}
             for r in table if r["id"] in needed}
 
     def card(ids):
-        return [{"id": a, "label": apps[a]["label"], "installed": apps[a]["installed"]} for a in ids if a in apps]
+        return [{k: apps[a][k] for k in ("id", "label", "installed", "image")} for a in ids if a in apps]
     out = []
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]

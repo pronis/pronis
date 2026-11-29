@@ -537,6 +537,11 @@ def command(row: dict) -> str:
     return next((c for m, c in cmd.items() if shutil.which(m)), next(iter(cmd.values())))
 
 
+def image_url(r: dict) -> str | None:
+    """Where the Marketplace loads a row's card image from; None means the initial-letter placeholder."""
+    return f"/companion-images/{r['image']}" if r.get("image") else None
+
+
 def read() -> list[dict]:
     ticked = chosen()
     return [
@@ -548,7 +553,7 @@ def read() -> list[dict]:
             "installed": installed(r),
             "chosen": r["id"] in ticked,
             "needs_sudo": "command" in r,
-            "image": f"/companion-images/{r['image']}" if r.get("image") else None,
+            "image": image_url(r),
             "docs": r.get("docs"),
             "outdated": outdated(r),
             "section": r.get("section"),
