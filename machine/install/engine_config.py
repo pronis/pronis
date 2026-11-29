@@ -58,7 +58,7 @@ PROXY = "http://127.0.0.1:18701"
 SEARXNG_URL = "http://127.0.0.1:18711"
 ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "notify", "code", "learn", "remember",'
-    ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft",'
+    ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "chat_messages", "today", "mail", "imap_draft",'
     ' "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart",'
     ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type",'
     # Google tools are hidden from the model until their account is connected (`BaseTool.available`).

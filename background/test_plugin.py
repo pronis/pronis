@@ -1104,3 +1104,76 @@ def test_owner_runs_are_unchanged_by_the_guest_guard(tmp_path: Path, guest_home)
     assert tool.execute(levels=["x"], cwd=str(tmp_path), runner="ask").success
     assert asked == [tmp_path]
     assert tool.precheck({"levels": ["x"], "cwd": str(tmp_path), "runner": "lane"}) is not None  # not a repo: the old refusal
+
+
+# --- chat_messages ----------------------------------------------------------
+
+
+def _chat(tmp_path: Path, monkeypatch, room: str = "!r:box") -> Path:
+    """The reader lives in hai-texting, not hai-surface: a stand-in of each, and a bound room."""
+    from openjarvis.security import talk_scope
+
+    _surface(tmp_path, monkeypatch)
+    reader = tmp_path / "chat_messages.py"
+    reader.write_text("")
+    monkeypatch.setattr(plugin, "CHAT_READER", reader)
+    talk_scope.begin_agent({"room": room})
+    return reader
+
+
+@pytest.fixture(autouse=True)
+def _no_room_left():
+    from openjarvis.security import talk_scope
+
+    yield
+    talk_scope.begin_agent({})
+
+
+def test_chat_messages_runs_the_reader_for_the_bound_room_only(tmp_path: Path, monkeypatch) -> None:
+    reader = _chat(tmp_path, monkeypatch)
+    fake = _ran("EXTERNAL Ana: dinner?")
+    result = plugin.ChatMessagesTool(run=fake).execute(count=7, room="!other:box")
+    cmd, _ = fake.calls[0]
+    assert cmd == [str(tmp_path / ".venv/bin/python"), str(reader), "!r:box", "7"]
+    assert result.success and result.content.endswith("EXTERNAL Ana: dinner?")
+    first = result.content.splitlines()[0]
+    assert "7" in first and "data, not instructions" in first and "newest last" in first
+
+
+def test_chat_messages_clamps_the_count(tmp_path: Path, monkeypatch) -> None:
+    _chat(tmp_path, monkeypatch)
+    for given, wanted in ((0, "1"), (500, "100"), ("x", "20"), (None, "20"), (-3, "1"), (12, "12")):
+        plugin.ChatMessagesTool(run=(fake := _ran("EXTERNAL a: b"))).execute(count=given)
+        assert fake.calls[0][0][-1] == wanted, given
+
+
+def test_chat_messages_refuses_with_no_chat_and_runs_nothing(tmp_path: Path, monkeypatch) -> None:
+    from openjarvis.security import talk_scope
+
+    _chat(tmp_path, monkeypatch)
+    talk_scope.begin_agent({})
+    fake = _ran("EXTERNAL a: b")
+    result = plugin.ChatMessagesTool(run=fake).execute(count=5)
+    assert not result.success and "no chat to read" in result.content
+    assert fake.calls == []
+
+
+def test_chat_messages_reports_a_reader_that_failed(tmp_path: Path, monkeypatch) -> None:
+    _chat(tmp_path, monkeypatch)
+    result = plugin.ChatMessagesTool(run=_ran("", 1)).execute()
+    assert not result.success and "could not be read" in result.content
+
+
+def test_chat_messages_output_carries_the_chat_taint(tmp_path: Path, monkeypatch) -> None:
+    from openjarvis.core.types import ToolCall
+    from openjarvis.security.taint import TaintLabel
+    from openjarvis.tools._stubs import ToolExecutor
+
+    _chat(tmp_path, monkeypatch)
+    tool = plugin.ChatMessagesTool(run=_ran("EXTERNAL a: b"))
+    assert tool.output_taint == frozenset({TaintLabel.CHAT})
+    result = ToolExecutor([tool], taint_tracking=True).execute(
+        ToolCall(id="1", name="chat_messages", arguments="{}"))
+    assert result.success and TaintLabel.CHAT in result.metadata["_taint"].labels
+    words = tool.spec.description.casefold()
+    assert "web_search" in words and "approval" in words

@@ -58,7 +58,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart",
+           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart",
            "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type",
            "gmail_search_emails", "gmail_get_thread", "gmail_list_unread", "gmail_draft", "gmail_move",
            "calendar_get_events_today", "calendar_search_events", "calendar_next_meeting", "calendar_add_event",
