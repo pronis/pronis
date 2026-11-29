@@ -37,6 +37,8 @@ The mail panel lists the messages in up to three groups: **Important**, **Since 
 
 A read mail is never Important. As soon as you open one, from this page or anywhere the page can see (below), it leaves the group and the next one takes its place. The **✓** at the right of each Important row does the same without opening it: the mail is marked read on its mail server (for an account connected to the engine; Thunderbird's copy is never written, so there it only leaves this list) and never comes back to Important. Each ✓ press and each opening of an Important mail is written to `mail-dismissed.jsonl` beside the rating's state (`~/.local/state/hai/brief/`), with the score, sender and subject the rating had, so the rating can later be tuned against the mail you set aside.
 
+A conversation takes one row in Important, however many of its mails are unread: its best-rated mail, the newest among equals, so the other places go to other mail. The mails of one conversation are those with the same subject once "Re:" and "Fwd:" are taken off. Opening that row or pressing its **✓** sets the whole conversation aside, every mail of it marked read and logged; a reply that arrives later is new mail and is rated again. Two senders writing under the same subject (two "Invoice" mails) count as one conversation.
+
 Pronis's own notice mails (subject `Claude Code · …`) are never rated and never Important.
 
 Three kinds of mail lose 3 points:
