@@ -2789,3 +2789,17 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** A suggestion lives in the catalogue, so changing one never needs an addon repo's pin bumped, and the card knows it before a clone. The cost is that the catalogue, not the addon's own manifest, says what goes well with it. A test checks every suggested id and every `addon` value against the real companion ids and addon ids. Rejected: `suggests` in the addon's manifest (five pin bumps, and no card text before a clone); hiding addon-bound rows from the Companions tab (Actual is useful alone).
 
 **Who:** the owner, 2026-11-28.
+
+## D.171 — A `@jarvis` turn can read the calling chat on demand, and a read shuts the outbound tools
+
+**Date:** 2026-11-29 · **Files:** `background/plugin.py` (`chat_messages`), `hai-texting/scripts/chat_messages.py`, `hai-texting/surface/hai_messages/jarvis_turn.py` (`room` in the agent config, `check_agent`), `jarvis_live.py` (`TRUSTED_TOOLS`), EvolveJarvis `talk_scope.room()` and `TaintLabel.CHAT` with its `SINK_POLICY` entries, `docs/jarvis-mentions.md`, plan `docs/plans/2026-11-29-jarvis-chat-tool.md` · **Amends:** D.125, D.160
+
+**What.** The turn's tool `chat_messages` returns 1 to 100 (default 20) earlier lines of the chat that called it. The reader runs in hai-surface, which already holds the Matrix access; the engine gets only the lines. The room is not an argument: hai-texting writes it into the managed agent's config, `talk_scope.begin_agent` binds it when the turn starts, and `check_agent` refuses a record whose room changed (a talk made before this has none and reads nothing). The output is stamped with a new taint label `CHAT`. After it, `web_search`, `research` and `code` need the owner's approval card on his own turn and are refused with no card for anyone else's, the shape of D.160. The tool is in `DEFAULT_TOOLS` and `TRUSTED_TOOLS`. D.125's pre-fetch (the gate and the last 10 messages) and D.169's short-request rule stay as they were.
+
+**Why.** D.125 rejected an on-demand reader because the engine would need a Matrix token; reading through hai-surface with a caller-bound room removes that reason. The model can then ask for more than 10 lines when the request needs it, and a read it makes is fenced instead of free.
+
+**Owner decisions (2026-11-29).** Read through hai-surface. After a read: a card for the owner, a refusal for anyone else. Outbound tools only: notes, vault and calendar reads stay open. Whether to drop the pre-fetch waits for a measurement of how well the local model decides to call the tool (plan chunk 4).
+
+**Tradeoff.** Other people's lines can steer a turn that then has no way to send text off the box without the owner seeing it, but the owner's card is one more tap and a trusted caller loses the web for that turn. Rejected: tainting the turn with `EXTERNAL`, which would also block a second `web_search` after a first, since web results are already `EXTERNAL`.
+
+**Who:** the owner, 2026-11-29; the code by Claude.
