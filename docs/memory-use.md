@@ -1,0 +1,54 @@
+# What Pronis costs in RAM
+
+Pronis replaces several desktop apps: a chat app per network, a mail client's notifications, a dashboard. Each of those desktop apps is usually an Electron app costing 300 to 500 MB, so Pronis is only worth running if it costs less than they would together. This page says what each part costs, how to measure it on your own box, and what to look at when the number climbs.
+
+All numbers below were measured on one box, a laptop with 15.5 GB of RAM and a 16 GB swap file, on 2026-11-29, about 15 minutes after the window and the surface were restarted. They are a starting point for comparison, not a promise: your pages, rooms and tabs change them.
+
+## Where the memory goes
+
+**The window** (`hai-window`) is the largest part. It is one GTK process plus one WebKit web process per page it shows, and one network process they share:
+
+| Part | RAM + swap |
+|---|---|
+| The window's own process | about 105 MB |
+| Network process (shared by all pages) | about 60 MB |
+| The orb page | about 65 MB when healthy |
+| The cockpit page | about 225 MB |
+| Messages, the HAI account (Cinny) | about 400 MB |
+| Messages, the other account (Cinny) | about 140 MB |
+
+Both Messages views start with the window, even if you never open them, so that switching to them is instant and the other account's notifications arrive. Together they are about half of the window's cost.
+
+**The services behind the window:**
+
+| Service | RAM + swap |
+|---|---|
+| `hai-surface` (the cockpit's gateway, terminals, background loops) | about 280 MB |
+| `hai-tuwunel` (the Matrix server) | about 400 MB |
+| `hai-context` (model calls, caps, ledger) | about 310 MB |
+| `hai-gateway` (the engine) | about 260 MB |
+| `hai-wake` (wake word) | about 210 MB |
+| The chat bridges (WhatsApp, Signal, Slack, Telegram) | about 120 MB together |
+| The senses and the other small units | under 100 MB together |
+
+**Claude Code sessions** in the cockpit's terminals are not part of Pronis, but they are often the biggest cost on the box. Each session takes 150 to 300 MB, and each also starts its own copy of every MCP server configured for it. On 2026-11-29, twelve idle tabs held about 4.4 GB, and their MCP servers about 3.3 GB more, until the servers were limited to the projects that use them (below).
+
+## What was fixed on 2026-11-29
+
+- **MCP servers per project.** A server configured in user scope starts once per Claude session, in every project. mcp-image alone was about 1 GB across 42 processes. Servers now live in local scope (`claude mcp add -s local`, stored per folder in `~/.claude.json`): Playwright and mcp-image only where pages are built, codegraph only where a `.codegraph/` index exists. The shared profile installer does the same for other boxes.
+- **The surface's spend counter** kept every Claude turn ever written in memory, 82 MB at 149k turns; it now keeps two days in full and the rest as small ids (20 MB).
+- **The surface's heap** grew in 35 MB steps, one per worker thread, from 390 MB to 1.2 GB over a day; it now uses at most two heap arenas.
+- **The pages' memory limit.** WebKit's default limit is 3 GB per page, so it never released caches on a 16 GB box. The window now gives each page a 600 MB limit: from a third of it WebKit frees caches and collects garbage, and harder from half. No page is ever ended for its size.
+- **The cockpit's Jobs panel** rebuilt its model pickers every minute and kept the old ones alive, about 1,300 page nodes a minute, even while the cockpit was hidden. Measured after the fix: 32.6k nodes at 30 seconds, 33.6k at 8 minutes, flat.
+
+## Measuring it yourself
+
+- **Per service:** systemd counts each unit's memory. `systemctl --user status hai-window` prints it, and `/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice/<unit>/memory.stat` splits it into `anon` (the processes' own), `shmem` and `file`.
+- **Per process:** add `Pss` and `SwapPss` from `/proc/<pid>/smaps_rollup`. Resident size alone misleads when swap is busy: it falls while the process's real memory does not.
+- **Which web process is which page:** WebKit gives no direct link, but the threads tell them apart (`cat /proc/<pid>/task/*/comm`): the Messages pages run `ServiceWorker` and `CryptoQueue` threads, and the cockpit runs `JITWorker` threads.
+
+## Still open
+
+- The orb page sometimes shows no face, and while it does its web process swings between about 60 and 950 MB every few seconds at half a CPU core (its peak that day: 1.18 GB). It has not been reproduced on a virtual display, where the canvas is drawn in software; the suspect is the GPU-drawn canvas path that the window takes on the real desktop.
+- The window's memory group held about 745 MB of shared memory that none of its own processes map. Its source is not known yet.
+- Whether to start the Messages views only when first opened, or unload them after a while hidden, is undecided: it would save 140 to 400 MB each, but an unloaded view sends no notifications.

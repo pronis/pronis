@@ -5,6 +5,7 @@ The box is the computer Pronis runs on: the window and cockpit you see, the serv
 - [Your first box](tutorials/first-box.md): the tutorial from a fresh account to a working box.
 - [The surface](surface.md): the orb, the avatar, the cockpit, its terminals and notifications, and the gateway behind them.
 - [The Marketplace](marketplace.md): the panel where you switch addons on and off and install companion apps.
+- [What Pronis costs in RAM](memory-use.md): what each part uses, what was fixed, and how to measure it on your box.
 - [What the box records about itself](records.md): the tiles that only report, each reading something the box wrote down as it ran.
 - [Find out what is broken](how-to/find-out-what-is-broken.md): step by step, the status, the doctor and the failures worth knowing.
 - [Back up and restore](how-to/back-up-and-restore.md): step by step, what to save, how to prove it restores, and how to delete it.
