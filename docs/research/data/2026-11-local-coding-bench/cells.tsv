@@ -385,15 +385,6 @@ claude1-runO-opus-test-told	opus-test-told	9a5bf5d	PASS	759	47	6	3	0	40 passed	0
 claude1-runO-opus-test-told	opus-test-told	4d7e228	fail	932	33	5	4	3	403 passed	1	0	0	38458	140.2	276.8	0	0	31	1
 claude1-runO-opus-test-told	opus-test-told	a865a3a	PASS	278	16	1	2	0	386 passed	0	0	0	16310	33.7	73.4	0	0	14	0
 claude1-runO-opus-test-told	opus-test-told	b220748	fail	1843	40	5	6	0	1 failed, 5 passed	0	0	1	38308	118.6	723.6	0	0	37	1
-claude1-runP-tiiny-test-told	tiiny-test-told	4e33b87	fail	2249	30	4	2	0	49 passed	0	0	1	29729	46.2	208.3	0	0	29	6
-claude1-runP-tiiny-test-told	tiiny-test-told	cadce0f	fail	3609	27	1	1	0	26 passed	0	0	0	36671	202.1	633.1	0	0	18	9
-claude1-runP-tiiny-test-told	tiiny-test-told	9a5bf5d	fail	2437	76	1	5	0	57 passed	0	0	12	53114	104.4	722.0	0	0	75	0
-claude1-runP-tiiny-test-told	tiiny-test-told	5e5ce06	PASS	684	10	3	1	1	14 passed	0	0	0	13161	25.0	81.7	0	0	8	0
-claude1-runP-tiiny-test-told	tiiny-test-told	4d7e228	fail	688	27	3	4	3	47 passed	1	0	1	16735	38.7	102.1	0	0	25	0
-claude1-runP-tiiny-test-told	tiiny-test-told	56a46a2	fail	473	4	0	0	0	None	0	0	1	10395	17.6	15.2	0	0	3	0
-claude1-runP-tiiny-test-told	tiiny-test-told	a865a3a	fail	1108	27	3	4	2	45 passed	1	0	0	23146	48.5	131.9	0	0	25	0
-claude1-runP-tiiny-test-told	tiiny-test-told	b220748	fail	594	3	0	0	0	None	0	0	2	8845	14.9	8.9	0	0	2	0
-claude1-runP-tiiny-test-told	tiiny-test-told	014a041	PASS	940	27	2	5	2	130 passed	0	0	0	47726	77.8	337.8	0	0	27	1
 claude1-runQ-told-vs-opus-test	told	92d22cb	fail	1805	61	11	5	0	1 failed	0	0	1	57854	107.8	755.9	0	0	59	0
 claude1-runQ-told-vs-opus-test	opus-test-told	92d22cb	fail	1863	64	11	5	0	1 failed	0	0	0	60490	111.4	698.0	0	0	62	0
 claude1-runQ-told-vs-opus-test	told	4e33b87	PASS	648	34	3	1	1	48 passed	0	0	0	29748	82.9	207.2	0	0	33	1
@@ -438,3 +429,25 @@ claude1-runQ-told-vs-opus-test	opus-test-told	014a041	fail	98	3	0	0	0	None	0	0	4
 claude1-runQ-told-vs-opus-test	opus-test-told	14c31b0	fail	461	24	1	1	1	74 passed	0	0	0	32321	64.5	131.9	0	0	22	0
 claude1-runQ-told-vs-opus-test	told	4e33b87	fail	720	37	10	1	0	48 passed	1	0	0	26176	53.6	287.2	0	0	36	0
 claude1-runQ-told-vs-opus-test	told	014a041	PASS	1678	60	8	11	2	135 passed	1	0	0	50891	100.8	704.4	0	0	59	0
+claude1-runR-tdd-skill-told	tdd-told	92d22cb	fail	1805	84	13	9	0	1 failed	1	0	5	79395	183.1	641.8	0	0	82	0
+claude1-runR-tdd-skill-told	tdd-told	4e33b87	fail	1337	50	9	6	0	91 passed	2	0	0	57625	106.1	542.9	0	0	50	0
+claude1-runR-tdd-skill-told	tdd-told	014a041	PASS	997	30	2	6	0	25 passed	1	1	0	41343	208.7	251.9	0	0	23	5
+claude1-runR-tdd-skill-told	tdd-told	14c31b0	fail	359	17	0	0	0	None	0	0	0	36214	68.8	100.2	0	0	16	0
+claude1-runR-tdd-skill-told	tdd-told	5e5ce06	PASS	599	26	4	4	1	14 passed	1	0	0	20914	44.2	147.8	0	0	24	0
+claude1-runR-tdd-skill-told	tdd-told	56a46a2	fail	159	8	0	0	0	None	0	0	0	15872	28.1	34.5	0	0	7	0
+claude1-runR-tdd-skill-told	tdd-told	a865a3a	PASS	798	47	5	11	0	387 passed	1	1	0	44806	85.5	285.6	0	0	47	0
+claude1-runR-tdd-skill-told	tdd-told	b220748	PASS	855	34	5	7	1	10 passed	1	0	0	36585	68.1	342.6	0	0	32	0
+claude1-runR-tdd-skill-told	tdd-told	cadce0f	PASS	1506	49	3	7	0	27 passed	1	0	0	37891	72.9	654.5	0	0	48	0
+claude1-runR-tdd-skill-told	tdd-told	9a5bf5d	fail	1434	47	0	1	0	56 passed	0	0	0	44880	71.7	611.2	0	0	46	0
+claude1-runR-tdd-skill-told	tdd-told	4d7e228	fail	630	33	4	6	0	47 passed	1	0	0	33166	66.6	236.2	0	0	32	0
+claude1-runP-tiiny-test-told	tiiny-test-told	4e33b87	fail	2249	30	4	2	0	49 passed	0	0	1	29729	46.2	208.3	0	0	29	6
+claude1-runP-tiiny-test-told	tiiny-test-told	cadce0f	fail	3609	27	1	1	0	26 passed	0	0	0	36671	202.1	633.1	0	0	18	9
+claude1-runP-tiiny-test-told	tiiny-test-told	9a5bf5d	fail	2437	76	1	5	0	57 passed	0	0	12	53114	104.4	722.0	0	0	75	0
+claude1-runP-tiiny-test-told	tiiny-test-told	5e5ce06	PASS	684	10	3	1	1	14 passed	0	0	0	13161	25.0	81.7	0	0	8	0
+claude1-runP-tiiny-test-told	tiiny-test-told	4d7e228	fail	688	27	3	4	3	47 passed	1	0	1	16735	38.7	102.1	0	0	25	0
+claude1-runP-tiiny-test-told	tiiny-test-told	56a46a2	fail	473	4	0	0	0	None	0	0	1	10395	17.6	15.2	0	0	3	0
+claude1-runP-tiiny-test-told	tiiny-test-told	a865a3a	fail	1108	27	3	4	2	45 passed	1	0	0	23146	48.5	131.9	0	0	25	0
+claude1-runP-tiiny-test-told	tiiny-test-told	b220748	fail	594	3	0	0	0	None	0	0	2	8845	14.9	8.9	0	0	2	0
+claude1-runP-tiiny-test-told	tiiny-test-told	014a041	PASS	940	27	2	5	2	130 passed	0	0	0	47726	77.8	337.8	0	0	27	1
+claude1-runP-tiiny-test-told	tiiny-test-told	14c31b0	fail	1449	24	3	3	1	113 passed	0	0	0	23079	35.3	171.7	0	0	23	0
+claude1-runP-tiiny-test-told	tiiny-test-told	92d22cb	fail	1851	41	3	8	1	66 passed	1	0	5	42239	77.9	243.9	0	0	41	0

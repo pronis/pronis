@@ -1,0 +1,16 @@
+# Run R: the local agent told its sandbox and handed the project's test-driven-development skill whole, the
+# way the lane hands a skill to its coder (`skill`), on the 11 symptom tasks. Run L's one-line test-first
+# request passed 4/11 against `told`'s 8/11; this asks whether the full skill does better than the line.
+[plan]
+name = "claude1-runR-tdd-skill-told"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportR.md"
+repeats = 1
+self_comparison = false
+max_tasks = 12
+
+[variants.tdd-told]
+agent = "tiiny"
+context = true
+skill = "test-driven-development"

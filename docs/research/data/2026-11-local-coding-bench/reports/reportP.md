@@ -16,11 +16,11 @@ Mean alone hides the variance this harness exists to measure, so low/high and th
 | --- | --- | --- | --- | --- | --- | --- |
 | `tiiny-test-told` | `cost_usd` | 11 | 0.000 | 0.000 | 0.000 | 0.000 |
 | `tiiny-test-told` | `turns` | 11 | 2.000 | 2.000 | 2.000 | 0.000 |
-| `tiiny-test-told` | `wall_clock_s` | 11 | 1477.633 | 472.923 | 3608.987 | 3136.064 |
-| `tiiny-test-told` | `diff_files_touched` | 11 | 2.091 | 1.000 | 3.000 | 2.000 |
-| `tiiny-test-told` | `diff_lines_changed` | 11 | 68.000 | 2.000 | 154.000 | 152.000 |
-| `tiiny-test-told` | `file_overlap_precision` | 11 | 0.515 | 0.000 | 1.000 | 1.000 |
-| `tiiny-test-told` | `file_overlap_recall` | 11 | 0.530 | 0.000 | 1.000 | 1.000 |
+| `tiiny-test-told` | `wall_clock_s` | 11 | 1461.955 | 472.923 | 3608.987 | 3136.064 |
+| `tiiny-test-told` | `diff_files_touched` | 11 | 2.182 | 1.000 | 3.000 | 2.000 |
+| `tiiny-test-told` | `diff_lines_changed` | 11 | 64.818 | 2.000 | 131.000 | 129.000 |
+| `tiiny-test-told` | `file_overlap_precision` | 11 | 0.530 | 0.000 | 1.000 | 1.000 |
+| `tiiny-test-told` | `file_overlap_recall` | 11 | 0.561 | 0.000 | 1.000 | 1.000 |
 
 ## Per task
 
