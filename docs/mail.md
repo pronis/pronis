@@ -33,13 +33,19 @@ Every connected account syncs on its own: once when the engine starts, and again
 
 The mail panel lists the messages in up to three groups: **Important**, **Since last night** and **Earlier**.
 
-**Important** comes first, while the "Morning brief, mail" addon is on. It is on by default; the Marketplace switches it off, and the group is then simply absent. It holds the unread mail the `morning-brief` background job rated 7 or more out of 10, at most ten (ten senders when grouped by person, below), the best and newest first. A mail loses half a point for each day it has waited, so a 9 from a week ago sits below last night's 7. Pronis's own notice mails (subject `Claude Code · …`) are never rated and never Important.
+**Important** comes first, while the "Morning brief, mail" addon is on. It is on by default; the Marketplace switches it off, and the group is then simply absent. It holds the unread mail the `morning-brief` background job rated 7 or more out of 10, at most ten (ten senders when grouped by person, below), the best first. A mail loses a fifth of a point for each day it has waited, so age only breaks near ties: last night's 8 sits above a 9 from a week ago, which still sits above this morning's 7.
+
+A read mail is never Important. As soon as you open one, from this page or anywhere the page can see (below), it leaves the group and the next one takes its place. The **✓** at the right of each Important row does the same without opening it: the mail is marked read on its mail server (for an account connected to the engine; Thunderbird's copy is never written, so there it only leaves this list) and never comes back to Important. Each ✓ press and each opening of an Important mail is written to `mail-dismissed.jsonl` beside the rating's state (`~/.local/state/hai/brief/`), with the score, sender and subject the rating had, so the rating can later be tuned against the mail you set aside.
+
+Pronis's own notice mails (subject `Claude Code · …`) are never rated and never Important.
 
 Three kinds of mail lose 3 points:
 
 - Mail that keeps coming in the same shape, such as a monthly receipt or a weekly meeting reminder, once two earlier messages from the same sender with the same subject (numbers and dates aside) have arrived, read or not. A reply or a forward never counts: that is a conversation. A receipt rated 9 drops to 6 and leaves Important, while a 10 still shows. The job remembers those shapes for four months, so the demotion starts working as mail arrives; a deep run (see **reads** below) teaches it the backlog at once.
 - A confirmation of something you did yourself (a subject like "Registration confirmed", "Your booking is confirmed", "Confirmation de votre inscription"), the first time, unless someone forwarded it to you.
 - Mailing lists, newsletters, promotions and automatic mail (see below), so such mail reaches Important only when the model rated it 10.
+
+None of the three applies to a mail whose subject names an obligation: "convocation", "obligatoire", "mandatory", "compulsory", "summons", "oproeping" or "verplicht". A public body's convocation sent from a no-reply address keeps the model's score.
 
 The `morning-brief` job runs from 06:00 every half hour (Background panel), on the model picked on its row. By default that is the model on your inference box when one is plugged in, and this machine's otherwise. It reads the sender, the subject and how personal and urgent the headers say a message is, against your note **What mail matters** (`Profile/mail.md` in the prospecting folder; open it from the job's row or the library, and write in your own words what makes mail important to you). The job writes that note with a starting text the first time it runs; changing it, or the job's model, rates everything again on the next run. Each message is rated once, so most runs ask the model nothing. The page itself never asks the model.
 
