@@ -1,0 +1,14 @@
+# Run S (2026-11-29): two more runs of run G's bare control `noted` (3/11, one run) on the same 11 symptom tasks,
+# so the sandbox text's gain (`told`: 8, 5, 5) is read against three runs of the bare agent, not one.
+[plan]
+name = "claude1-runS-noted-repeats"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportS.md"
+repeats = 2
+self_comparison = false
+max_tasks = 12
+
+[variants.noted]
+agent = "tiiny"
+context = false

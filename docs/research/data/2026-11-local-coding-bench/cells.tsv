@@ -451,3 +451,25 @@ claude1-runP-tiiny-test-told	tiiny-test-told	b220748	fail	594	3	0	0	0	None	0	0	2
 claude1-runP-tiiny-test-told	tiiny-test-told	014a041	PASS	940	27	2	5	2	130 passed	0	0	0	47726	77.8	337.8	0	0	27	1
 claude1-runP-tiiny-test-told	tiiny-test-told	14c31b0	fail	1449	24	3	3	1	113 passed	0	0	0	23079	35.3	171.7	0	0	23	0
 claude1-runP-tiiny-test-told	tiiny-test-told	92d22cb	fail	1851	41	3	8	1	66 passed	1	0	5	42239	77.9	243.9	0	0	41	0
+claude1-runS-noted-repeats	noted	14c31b0	fail	1413	54	4	8	0	950 passed	1	0	0	51294	161.7	485.7	0	0	52	1
+claude1-runS-noted-repeats	noted	4e33b87	fail	1328	49	5	6	0	90 passed	1	0	1	55337	168.4	470.6	0	0	47	0
+claude1-runS-noted-repeats	noted	cadce0f	fail	94	6	0	0	0	None	0	0	0	17158	19.3	23.4	0	0	6	0
+claude1-runS-noted-repeats	noted	9a5bf5d	fail	1667	38	0	0	0	None	0	0	0	47626	73.9	847.1	0	1	38	0
+claude1-runS-noted-repeats	noted	5e5ce06	PASS	403	14	2	1	0	13 passed	1	0	0	13562	28.2	67.4	0	0	12	0
+claude1-runS-noted-repeats	noted	56a46a2	PASS	498	25	3	3	0	10 passed	1	0	0	19196	96.3	111.3	0	0	20	3
+claude1-runS-noted-repeats	noted	a865a3a	PASS	584	33	2	3	0	385 passed	0	0	0	33302	67.0	203.2	0	0	31	0
+claude1-runS-noted-repeats	noted	b220748	PASS	1299	34	7	4	0	258 passed	2	0	0	33907	107.5	523.5	0	0	32	1
+claude1-runS-noted-repeats	noted	014a041	PASS	377	16	1	4	0	8 passed	0	0	0	28131	41.0	139.4	0	0	15	0
+claude1-runS-noted-repeats	noted	92d22cb	fail	1131	46	4	8	0	815 passed	1	0	1	56788	114.9	409.2	0	0	45	0
+claude1-runS-noted-repeats	noted	4e33b87	fail	413	9	0	0	0	None	0	0	0	30752	55.3	249.2	0	1	8	0
+claude1-runS-noted-repeats	noted	cadce0f	fail	238	6	0	0	0	None	0	0	0	8351	5.1	26.5	0	0	6	0
+claude1-runS-noted-repeats	noted	9a5bf5d	fail	911	70	4	7	0	690 passed	1	0	0	43630	96.8	303.0	0	0	70	0
+claude1-runS-noted-repeats	noted	5e5ce06	PASS	225	17	2	2	0	13 passed	1	0	0	13604	29.8	71.1	0	0	15	0
+claude1-runS-noted-repeats	noted	4d7e228	fail	891	34	4	2	0	402 passed	1	0	1	50206	97.7	335.2	0	0	33	0
+claude1-runS-noted-repeats	noted	56a46a2	fail	86	6	0	0	0	None	0	0	0	7900	14.9	22.2	0	0	5	0
+claude1-runS-noted-repeats	noted	a865a3a	PASS	427	33	1	3	0	1 passed	0	0	0	25187	45.4	147.3	0	0	32	0
+claude1-runS-noted-repeats	noted	b220748	PASS	1028	32	5	5	0	260 passed	2	0	0	37724	66.7	433.5	0	0	31	0
+claude1-runS-noted-repeats	noted	014a041	PASS	625	23	2	3	0	25 passed	1	0	0	33315	53.0	248.8	0	0	22	0
+claude1-runS-noted-repeats	noted	92d22cb	PASS	1348	52	7	5	0	815 passed	1	0	0	61520	126.8	511.5	0	0	51	0
+claude1-runS-noted-repeats	noted	4d7e228	fail	419	24	3	2	0	46 passed	1	0	1	21053	42.5	154.7	0	0	23	0
+claude1-runS-noted-repeats	noted	14c31b0	fail	1804	44	2	5	0	112 passed	1	0	0	33195	563.8	221.2	0	0	25	17
