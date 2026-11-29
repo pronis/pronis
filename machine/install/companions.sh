@@ -250,6 +250,13 @@ Type=Application
 EOF
 }
 
+post_cinny() {
+  # The Messages addon installs Cinny itself (its pin, sha256 and bundle patch); this only asks it to.
+  local dir="${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}/hai-texting"
+  [ -x "$dir/.venv/bin/python" ] || { bad "cinny: comes with the Messages addon; switch it on in the Marketplace"; return 1; }
+  (cd "$dir" && .venv/bin/python -m hai_texting.cli matrix install-cinny) || { bad "cinny: hai-texting's install-cinny failed"; return 1; }
+}
+
 post_voice() {
   # hai-voice's own environment, as install.sh's step 3 and git_sync's ENVIRONMENTS keep it;
   # 3.12 is install.sh's PYTHON_PIN (HAI_PYTHON here names an interpreter, not a version).

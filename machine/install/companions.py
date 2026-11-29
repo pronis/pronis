@@ -348,6 +348,19 @@ TABLE: list[dict] = [
         "sudo udevadm trigger --action=add --subsystem-match=powercap",
     },
     {
+        "id": "cinny",
+        "addon": "messages",
+        "label": "Cinny",
+        "docs": "https://github.com/cinnyapp/cinny",
+        # No image: see companion-images/SOURCES.md.
+        "why": "The Matrix chat client the Messages panel shows, served on this box for its own Matrix server and for your own account.",
+        # hai-texting's CINNY_VERSION (test_companions reads it back): that addon's install-cinny is the only
+        # installer, with its sha256 and its patch to the bundle, so this row has no release of its own.
+        "version": "4.12.7",
+        "detect": [".local/share/hai-texting/cinny/index.html"],
+        # No release and no command: companions.sh's post_cinny runs the Messages addon's install-cinny.
+    },
+    {
         "id": "voice",
         "addon": "voice",
         "label": "Voice",

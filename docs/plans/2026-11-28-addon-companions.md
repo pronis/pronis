@@ -6,7 +6,7 @@ Owner, 2026-11-28: Actual Budget should be a companion app, installed automatica
 
 - **Brings** (installed with the addon): a companion row with `"addon": "<id>"` (as Voice already does) plus the addon manifest's `[requires] apps`. The companion row is in hai-os, so the card can say "Comes with Actual Budget" before the addon is cloned.
 - **Suggests** (offered, never installed on its own): a catalogue key `suggests_apps = ["obsidian"]` in `machine/addons/catalogue.toml`, beside `art`, so no addon repo needs a pin bump and the card knows it before a clone (same reasoning as `art`, D.152 amendment 2026-11-24).
-- Pairs: money brings `actual`, suggests `obsidian`; research suggests `obsidian` (vault search); prospects suggests `obsidian` (clippings); morning suggests `thunderbird` (mail and calendar come from Thunderbird's offline copy, `docs/mail.md`); senses-sources suggests `activitywatch` (its app history). Messages, hands: none fits. Voice: already brings `voice`.
+- Pairs: money brings `actual`, suggests `obsidian`; research suggests `obsidian` (vault search); prospects suggests `obsidian` (clippings); morning suggests `thunderbird` (mail and calendar come from Thunderbird's offline copy, `docs/mail.md`); senses-sources suggests `activitywatch` (its app history). Messages brings `cinny` (owner, 2026-11-29): a row with no release, installed by hai-texting's own `install-cinny` (its pin, sha256 and bundle patch) through `post_cinny`, so there is one installer; whether Tuwunel and the bridges get a line too is asked. Hands: none fits. Voice: already brings `voice`.
 - Companions tab: addon-bound rows are now listed too, each with a "Comes with <addon name>" tag (before, the tab hid them; Actual is useful alone).
 
 ## Contract between chunks

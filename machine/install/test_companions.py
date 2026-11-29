@@ -37,8 +37,8 @@ def test_table_shape():
             assert not a["dest"].startswith("/")
 
 
-# No picture: Voice has no logo of its own and Mozilla licenses none for Thunderbird; see SOURCES.md.
-NO_IMAGE = {"voice", "thunderbird"}
+# No picture: Voice has no logo of its own, Mozilla licenses none for Thunderbird, Cinny states none for its logo; see SOURCES.md.
+NO_IMAGE = {"voice", "thunderbird", "cinny"}
 
 
 def test_a_row_image_is_a_real_small_file_and_read_gives_its_url():
@@ -243,7 +243,18 @@ AI_ROWS = {"claude", "omp", "openjarvis", "openjarvis-upstream", "anneal", "glin
 
 def test_the_ai_apps_are_a_section_and_voice_belongs_to_its_addon():
     assert {r["id"] for r in companions.TABLE if r.get("section") == "ai"} == AI_ROWS
-    assert {r["id"]: r["addon"] for r in companions.TABLE if r.get("addon")} == {"voice": "voice", "actual": "money"}
+    assert {r["id"]: r["addon"] for r in companions.TABLE if r.get("addon")} == {"voice": "voice", "actual": "money", "cinny": "messages"}
+
+
+def test_cinny_shows_the_version_the_messages_addon_installs():
+    # hai-texting's install-cinny is Cinny's only installer: the row only names its pin, so the two must agree.
+    matrix = Path(companions.__file__).resolve().parents[2] / "hai-texting" / "src" / "hai_texting" / "matrix.py"
+    if not matrix.exists():
+        pytest.skip("no hai-texting checkout beside this one")
+    pin = re.search(r'^CINNY_VERSION = "([^"]+)"', matrix.read_text(), re.M)
+    assert pin, "matrix.py lost CINNY_VERSION"
+    row = next(r for r in companions.TABLE if r["id"] == "cinny")
+    assert row["version"] == pin.group(1) and "release" not in row
 
 
 def test_read_carries_section_and_addon_and_keeps_the_voice_row():
