@@ -117,7 +117,8 @@ A tour walks you through the cockpit while the box narrates. The welcome tour st
 The power button in the cockpit's header has two daily times, and on a box that runs the owner's Claude Code hooks a third, in a drawer that the small arrow beside the button slides open. It stays open until you press the arrow again, also across a reload, and while it is open the shutdown countdown, or the button's own question ("Click again"), is shown at its top instead of under the button.
 
 - Each row is a name, a time and a switch, lined up in three columns. The switch turns the row on or off; off keeps the time, greyed, and a click on that greyed time (or on the row's name) turns it back on at that time. Changing a time turns its row on too. A time never set shows 20:00 for the shutdown and 08:00 for the turn-on until you switch it on; the last time each was on at is kept in the cockpit for the next time.
-- **Auto shut down** is off until you switch it on on this box. When the time passes, the gateway arms the same watch as "Shut down after last activity".
+- Hovering a row says what it does; hovering its switch says what a click changes.
+- **Auto shut down** is off until you switch it on on this box. The first time it is on, a line in the drawer says what it does (it waits for quiet, then shuts down) until you close the drawer. When the time passes, the gateway arms the same watch as "Shut down after last activity".
   - An agent that is working, waiting on you or running background work holds the shutdown. So does anyone using the desktop: a key, the mouse or a gamepad in the last minute, a Moonlight stream's input included, or a playing video. The box powers off once all of that has been quiet for the idle minutes.
   - The desktop is read from the compositor's idle clock (KWin and Hyprland). Where none answers, the terminals alone decide.
   - A box switched on after that time stays up for the evening, and the time fires once a day.
