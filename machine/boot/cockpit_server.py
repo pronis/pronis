@@ -11,7 +11,8 @@ other than this server's own is a DNS-rebinding page (403, for every file), and
 `/addons/` is answered by hai-surface's `addon_routes.py` (D.152): the enabled
 addons' panel list (token-gated) and only the panel files they declare. `/companion-images/<file>`
 is a card picture from `machine/install/companion-images/` and `/addon-art/<file>` one from
-`machine/addons/art/` (flat folders of png/webp/jpg; nothing else).
+`machine/addons/art/` (flat folders of png/webp/jpg; nothing else). `/app-icons/<companion>` is the icon of an
+installed companion's own copy, for a row whose logo cannot ship (companions.py `app_icon`).
 """
 
 import functools
@@ -61,6 +62,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.name_answer()
         if path.startswith("/addons/"):
             return self.addon_answer()
+        if path.startswith("/app-icons/"):
+            return self.app_icon(path[len("/app-icons/"):])
         for prefix, folder in self.PICTURES.items():
             if path.startswith(prefix):
                 return self.picture(folder, path[len(prefix):])
@@ -114,6 +117,29 @@ class Handler(SimpleHTTPRequestHandler):
         body = (folder / name).read_bytes()
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "max-age=3600")
+        self.end_headers()
+        return io.BytesIO(body)
+
+    def app_icon(self, companion: str):
+        """An installed companion's own icon (companions.py app_icon), for an app whose logo cannot ship. Only a row
+        that names an `icon` answers, and only with the file its probes resolve to."""
+        spec = importlib.util.spec_from_file_location(
+            "hai_companions", Path(self.directory).resolve().parents[1] / "machine/install/companions.py")
+        if spec is None or spec.loader is None or not Path(spec.origin or "").is_file():
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return None
+        comp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(comp)
+        row = next((r for r in comp.table() if r["id"] == companion and r.get("icon")), None)
+        found = comp.app_icon(row) if row else None
+        if not found:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return None
+        body = found.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", comp.ICON_TYPES[found.suffix])
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "max-age=3600")
         self.end_headers()

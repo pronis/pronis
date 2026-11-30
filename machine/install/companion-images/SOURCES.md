@@ -22,7 +22,7 @@ Where each picture on the Marketplace's companion cards comes from. Each was dow
 
 The cards of these apps show the initial-letter placeholder.
 
-- Thunderbird: Mozilla's trademark policy (https://www.mozilla.org/en-US/foundation/trademarks/policy/, read 2026-11-28) lets anyone use its logos to truthfully refer to Mozilla products, but grants no licence to reuse the logo file, so no picture is shipped until a licence is clearly stated.
+- Thunderbird: Mozilla's trademark policy (https://www.mozilla.org/en-US/foundation/trademarks/policy/, read 2026-11-28) lets anyone use its logos to truthfully refer to Mozilla products, but grants no licence to reuse the logo file, so no picture is shipped until a licence is clearly stated. Once Thunderbird is installed, its card shows the icon of that copy, read at runtime from its desktop entry or its own folder (companions.py `app_icon`), so the logo never enters this repository.
 - Cinny: the project (https://github.com/cinnyapp/cinny) is AGPL-3.0 and states no separate terms for its logo, so none is shipped until they are clear; its card shows the initial letter.
 
 - Voice: Pronis's own package of several third-party engines has no logo of its own. It belongs to the Voice addon, so it has no companion card anyway.

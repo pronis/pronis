@@ -56,7 +56,7 @@ GITHUB = "https://github.com"
 # with `strip` leading components dropped).
 # offer (optional, default true), group (optional), section (optional), addon (optional): see the docstring.
 # image (optional): a file in companion-images/ shown on the Marketplace card (served at /companion-images/<file>);
-# a row without one gets the card's initial-letter placeholder. A logo is used only with its source and license named in companion-images/SOURCES.md.
+# a row without one gets the card's initial-letter placeholder, or with `icon` the installed copy's own icon (app_icon()). A logo is used only with its source and license named in companion-images/SOURCES.md.
 # docs: the project's official documentation, an https URL, shown on the card and carried through `read`.
 # detect: "/abs/path", "which:cmd" or a path relative to $HOME; any hit = installed.
 # current (optional): {"run": [program relative to $HOME, *args], "has": text}; an installed
@@ -187,7 +187,10 @@ TABLE: list[dict] = [
                    "/var/lib/flatpak/exports/bin/org.mozilla.Thunderbird",
                    ".local/share/flatpak/exports/bin/org.mozilla.Thunderbird", ".local/thunderbird/thunderbird"],
         # No `current`: Thunderbird updates itself, so a copy past this pin is not older than it.
-        # No image: Mozilla's trademark policy gives no licence for the logo beyond naming its products.
+        # No image: Mozilla's trademark policy gives no licence for the logo beyond naming its products. The card shows
+        # the icon of the copy installed on the box instead (snap, flatpak, distro package, then Mozilla's tarball).
+        "icon": ["desktop:thunderbird_thunderbird", "desktop:org.mozilla.Thunderbird", "desktop:thunderbird",
+                 ".local/thunderbird/chrome/icons/default/default128.png"],
         "release": [
             {
                 # sha256 from the release's SHA256SUMS and confirmed by download (2026-11-28).
@@ -552,7 +555,66 @@ def command(row: dict) -> str:
 
 def image_url(r: dict) -> str | None:
     """Where the Marketplace loads a row's card image from; None means the initial-letter placeholder."""
-    return f"/companion-images/{r['image']}" if r.get("image") else None
+    if r.get("image"):
+        return f"/companion-images/{r['image']}"
+    return f"/app-icons/{r['id']}" if app_icon(r) else None
+
+
+ICON_TYPES = {".png": "image/png", ".svg": "image/svg+xml"}
+#: Flatpak's and snap's system exports: a systemd user unit's XDG_DATA_DIRS often lacks them.
+SYSTEM_EXPORTS = [Path("/var/lib/flatpak/exports/share"), Path("/var/lib/snapd/desktop")]
+
+
+def _data_dirs() -> list[Path]:
+    """Where desktop entries and icon themes live (XDG), plus flatpak's and snap's exports."""
+    home = Path.home()
+    dirs = [Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")]
+    dirs += [Path(d) for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
+    return dirs + [home / ".local/share/flatpak/exports/share", *SYSTEM_EXPORTS]
+
+
+def _themed(name: str) -> Path | None:
+    """The icon an app installed under `name`: from the hicolor theme (where apps put their own; any other theme is
+    a redraw), its scalable copy else its largest, then pixmaps."""
+    found = []
+    for d in _data_dirs():
+        for f in (d / "icons/hicolor").glob(f"*/apps/{name}.*"):
+            size = re.match(r"(\d+)x", f.parts[-3])
+            if f.suffix in ICON_TYPES:
+                found.append((10_000 if f.parts[-3] == "scalable" else int(size[1]) if size else 0, str(f)))
+    if found:
+        return Path(max(found)[1])
+    return next((p for d in _data_dirs() for ext in ICON_TYPES if (p := d / "pixmaps" / f"{name}{ext}").is_file()), None)
+
+
+def _entry_icon(entry: str) -> Path | None:
+    """The icon a desktop entry names: a file, or a name looked up as `_themed` does."""
+    for d in _data_dirs():
+        f = d / "applications" / f"{entry}.desktop"
+        if not f.is_file():
+            continue
+        icon = next((line[5:].strip() for line in f.read_text(errors="replace").splitlines() if line.startswith("Icon=")), "")
+        p = Path(icon)
+        if p.is_absolute() and p.suffix in ICON_TYPES and p.is_file():
+            return p
+        if icon and not p.is_absolute() and (themed := _themed(icon)):
+            return themed
+    return None
+
+
+def app_icon(row: dict) -> Path | None:
+    """The installed copy's own icon, for a row whose logo cannot ship (`icon`): read from the box, never copied
+    into the repo; None when no copy is installed. Each probe in turn: "desktop:<id>" reads that desktop entry's
+    Icon=, anything else is a picture path relative to $HOME."""
+    for probe in row.get("icon", []):
+        if probe.startswith("desktop:"):
+            p = _entry_icon(probe[8:])
+        else:
+            p = Path.home() / probe
+            p = p if p.suffix in ICON_TYPES and p.is_file() else None
+        if p:
+            return p
+    return None
 
 
 def read() -> list[dict]:

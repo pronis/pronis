@@ -154,3 +154,33 @@ def test_name_js_serves_the_display_name_without_a_token(served):
     assert status == 200
     assert body == f"export const NAME = {json.dumps(NAME)};\n".encode()
     assert get(served, "/name.js", host="evil.example:1")[0] == 403
+
+
+def test_app_icons_serve_only_an_installed_companions_own_icon(tmp_path, monkeypatch):
+    """The real companions table: Thunderbird's own icon is served (the box's snap or flatpak copy where one is
+    installed, else the tarball icon the test puts in HOME), a row without `icon` and an unknown id are not."""
+    import importlib.util
+    from pathlib import Path
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "none"))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("companions_for_test", root / "machine/install/companions.py")
+    comp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(comp)
+    expected = comp.app_icon(next(r for r in comp.TABLE if r["id"] == "thunderbird"))
+    if expected is None:
+        expected = home / ".local/thunderbird/chrome/icons/default/default128.png"
+        expected.parent.mkdir(parents=True)
+        expected.write_bytes(b"\x89PNG tb")
+    server = make_server(0, str(root / "hai-surface/cockpit"), tmp_path / "token")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_port
+    try:
+        assert get(port, "/app-icons/thunderbird") == (200, expected.read_bytes())
+        for miss in ("syncthing", "nope", "..%2fthunderbird"):
+            assert get(port, "/app-icons/" + miss)[0] == 404, miss
+        assert get(port, "/app-icons/thunderbird", host="evil.example:1")[0] == 403
+    finally:
+        server.shutdown()

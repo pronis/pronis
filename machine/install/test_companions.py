@@ -17,6 +17,10 @@ SCRIPT = Path(companions.__file__)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("HAI_COMPANIONS_CATALOGUE", raising=False)
+    # The box's own desktop entries and icons stay out: an installed Thunderbird would give its row an icon.
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "system-share"))
+    monkeypatch.setattr(companions, "SYSTEM_EXPORTS", [])
     return tmp_path
 
 
@@ -277,3 +281,37 @@ def test_the_actual_and_thunderbird_rows_pin_a_verified_download_and_a_post_step
     assert "current" not in tb and ".local/thunderbird/thunderbird" in tb["detect"]
     sh = SCRIPT.with_name("companions.sh").read_text()
     assert "post_actual() {" in sh and "post_thunderbird() {" in sh
+
+
+def test_an_installed_thunderbird_lends_the_card_its_own_icon(home, monkeypatch):
+    tb = next(r for r in companions.TABLE if r["id"] == "thunderbird")
+    image = lambda: {r["id"]: r for r in companions.read()}["thunderbird"]["image"]
+    assert companions.app_icon(tb) is None and image() is None
+    # Mozilla's tarball, where companions.sh unpacks it.
+    tarball = home / ".local/thunderbird/chrome/icons/default/default128.png"
+    tarball.parent.mkdir(parents=True)
+    tarball.write_bytes(b"png")
+    assert companions.app_icon(tb) == tarball and image() == "/app-icons/thunderbird"
+    # A distro package's entry names an icon of the hicolor theme: its scalable copy, else its largest.
+    share = home / "system-share"
+    (share / "applications").mkdir(parents=True)
+    (share / "applications/thunderbird.desktop").write_text("[Desktop Entry]\nName=Thunderbird\nIcon=thunderbird\n")
+    for size in ("48x48", "256x256"):
+        (share / f"icons/hicolor/{size}/apps").mkdir(parents=True)
+        (share / f"icons/hicolor/{size}/apps/thunderbird.png").write_bytes(b"png")
+    assert companions.app_icon(tb) == share / "icons/hicolor/256x256/apps/thunderbird.png"
+    (share / "icons/hicolor/scalable/apps").mkdir(parents=True)
+    (share / "icons/hicolor/scalable/apps/thunderbird.svg").write_text("<svg/>")
+    assert companions.app_icon(tb) == share / "icons/hicolor/scalable/apps/thunderbird.svg"
+    # A snap's entry names its file outright, and is tried first; a named file that is no picture is passed over.
+    snap = home / "snapd"
+    (snap / "applications").mkdir(parents=True)
+    entry = snap / "applications/thunderbird_thunderbird.desktop"
+    entry.write_text("[Desktop Entry]\nIcon=/etc/passwd\n")
+    monkeypatch.setattr(companions, "SYSTEM_EXPORTS", [snap])
+    assert companions.app_icon(tb) == share / "icons/hicolor/scalable/apps/thunderbird.svg"
+    gui = home / "snap/meta/gui/thunderbird.png"
+    gui.parent.mkdir(parents=True)
+    gui.write_bytes(b"png")
+    entry.write_text(f"[Desktop Entry]\nIcon={gui}\n")
+    assert companions.app_icon(tb) == gui
