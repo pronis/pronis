@@ -2817,3 +2817,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** A self-contained request that happens to use a pronoun ("what do they sell at Ikea") reads the chat and, in a group, loses its outbound tools to the card; the model cannot overrule the word check. Rejected: keeping the word count beside the check (it is what fetched for "status"), and asking the model a reworded question again (still 7 of 11 wrong on D.169's measurement).
 
 **Who:** the owner, 2026-11-29 ("make it a bit smarter about the pre-fetch"); the word list and its limits by Claude.
+
+## D.173 — A trusted person's chat-tainted tool call asks the owner instead of being refused
+
+**Date:** 2026-11-30 · **Files:** EvolveJarvis `src/openjarvis/tools/_stubs.py` (`ToolExecutor.execute`, sink-policy ask), `tests/security/test_chat_label.py`, `docs/jarvis-mentions.md` · **Amends:** D.171
+
+**What.** In a run that answers someone else (`talk_scope.asker()` set), a `SINK_POLICY` hit whose only offending label is `chat` now goes to the owner's approval card, naming who asks, like on his own turn. A hit that also carries `secret` or `pii` (a calendar or vault read in the same answer) is still refused outright with no card, as D.160 decided.
+
+**Why.** A trusted person's own request is a chat line someone other than the owner wrote, so `jarvis_turn.chat_taint` labels nearly every one of their turns `chat`, and D.171 then refused `code`, `web_search` and `research` for them every time. On 2026-11-30 a trusted person's `@claude` request to upgrade the Mysterium node got "the system blocks sending chat content to the code tool" with no card queued. The owner: "it should ask for my approval before sending it to a tool is all".
+
+**Tradeoff.** A trusted person's web search or research now waits up to the approval timeout on a card the owner may not be watching, which D.160 rejected for vault-tainted searches; for `chat` alone the owner chose the wait over a refusal. Rejected: lifting the refusal for `secret` too (vault text could leave in a query, D.160's reason stands); special-casing `code` only (the same dead end hit `web_search` and `research`).
+
+**Who:** the owner, 2026-11-30; the chat-only cut by Claude.
