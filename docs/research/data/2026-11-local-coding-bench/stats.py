@@ -3,8 +3,9 @@
 Prints Markdown tables: (1) per-variant pass rate with Wilson 95% interval and per-run counts,
 (2) run-to-run noise, (3) paired comparisons on shared tasks (sign test, paired bootstrap),
 (4) failure taxonomy of failed cells. A "run" is one (plan, repeat); cells are pooled by variant
-name across plans (the task set is told apart only by turn_id in the paired and noise tables,
-which use shared tasks). Controls (variant starting with "(") are dropped. Standard library only.
+name across plans that share a task set and a sandbox (runs A to E ran in the sandbox whose test
+command failed, hai-os 3bc9c33), so a variant name is listed once per such group. Controls (variant
+starting with "(") are dropped. Standard library only.
 
     EvolveJarvis/.venv/bin/python docs/research/data/2026-11-local-coding-bench/stats.py
 """
@@ -22,9 +23,28 @@ HERE = Path(__file__).resolve().parent
 # Run L reused the name `told` for a different agent (asked to write a failing test first);
 # without this it would pool with run G's and Q's `told`.
 RENAME = {("L", "told"): "told-testfirst-runL"}
-PAIRS = [("told", "noted"), ("opus-test-told", "told"), ("tiiny-test-told", "told"),
-         ("tdd-told", "told"), ("planned-test", "noted"), ("coder-reply16k", "coder-context"),
-         ("lane-tiiny-plan-d", "lane-tiiny-plan")]
+# How each plan's task set reads in the tables; the testfirst set is the symptom set with a
+# test-first request in the prompt, and the rejected set reruns run N's rejected lane cells.
+SETS = {"taskset-candidates.json": "message", "taskset-spec.json": "test shown",
+        "taskset-spec-rejected.json": "test shown, rejected rerun",
+        "taskset-symptoms.json": "symptom", "taskset-symptoms-testfirst.json": "symptom"}
+OLD_SANDBOX = set("ABCDE")
+S, T = "symptom", "test shown"
+PAIRS = [(("told", S), ("noted", S)), (("opus-test-told", S), ("told", S)),
+         (("tiiny-test-told", S), ("told", S)), (("tdd-told", S), ("told", S)),
+         (("planned-test", S), ("noted", S)), (("coder-reply16k", T), ("coder-context", T)),
+         (("lane-tiiny-plan-d", T), ("lane-tiiny-plan", T))]
+PAIRS = [tuple(f"{v} ({s})" for v, s in pair) for pair in PAIRS]
+
+
+def task_set(letter: str) -> str:
+    """The plan file of run <letter> (runA's is runA4.toml) names its task set."""
+    plan = HERE / "plans" / f"run{letter}.toml"
+    if not plan.exists():
+        (plan,) = (HERE / "plans").glob(f"run{letter}[0-9]*.toml")
+    name = next(ln.split("=")[1].strip().strip('"') for ln in plan.read_text().splitlines()
+                if ln.startswith("taskset"))
+    return SETS[name] + (", old sandbox" if letter in OLD_SANDBOX else "")
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -57,6 +77,7 @@ def load():
         r["rep"] = int(r.get("repeat") or 0)
         r["letter"] = r["plan"].split("-")[1].removeprefix("run")
         r["name"] = RENAME.get((r["letter"], r["variant"]), r["variant"])
+        r["name"] += f" ({task_set(r['letter'])})"
         r["run"] = (r["letter"], r["rep"])
         rows.append(r)
     # cells.tsv: repeats of a (plan, variant, task) key follow results.jsonl's order.
@@ -163,11 +184,12 @@ def _selfcheck(rows) -> None:
     assert wilson(0, 10)[0] == 0 and abs(wilson(0, 10)[1] - 0.2775) < 1e-3
     assert abs(wilson(5, 10)[0] - 0.2366) < 1e-3
     assert rows, "no graded rows parsed"
+    assert task_set("A") == "message, old sandbox" and task_set("L60") == "symptom"
 
 
 if __name__ == "__main__":
     rows = load()
     _selfcheck(rows)
     V = by_variant(rows)
-    print(f"{len(rows)} graded non-control cells, {len(V)} variants, pooled by variant name across plans.\n")
+    print(f"{len(rows)} graded non-control cells, {len(V)} variants, pooled by variant name within a task set and sandbox.\n")
     table1(V); table2(V); table3(V); table4(V)

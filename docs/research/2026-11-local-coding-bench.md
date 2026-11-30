@@ -1,6 +1,6 @@
 # Coding on a local model: what a 35B model on a small box can fix in a real codebase
 
-Measured 2026-11-16 to 2026-11-28 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
+Measured 2026-11-16 to 2026-11-29 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
 
 ## Conclusions
 
@@ -218,6 +218,38 @@ No run before I carries a self-comparison: with one run per cell, a difference o
 
 Run Q repeated two symptom variants twice each on the same 11 tasks. `told` passed 8, 5 and 5 of 11 over its three runs, and 6 of 11 tasks changed result between its two run Q repeats; `opus-test-told` passed 9, 5 and 4, with 3 tasks changing. On these 11 tasks, a single run of one setup can land anywhere in a range of about three tasks, and which tasks pass changes more than the count. A single-run gap of three, as between `told` and the bare agent, is therefore not a measured effect, though it is the direction all three `told` runs took.
 
+## Statistics
+
+Computed by `stats.py` in the data folder (below) from the published rows; it uses the standard library only and rebuilds every number in this section.
+
+**How cells are grouped.** A variant's cells are pooled across runs only when the runs share a task set and a sandbox. The same variant name was used on the commit-message, test-shown and symptom sets, and runs A to E ran in the sandbox whose test command failed (see "The sandbox defect"), so `coder` is four groups, not one. Run L's `told` asked for a failing test first and is counted apart from run G's and Q's. Intervals are Wilson 95% intervals over cells, which treats a task's repeats as independent and so understates the spread when one task passes or fails every time.
+
+The symptom variants with three runs:
+
+| variant (symptom set) | runs | passes per run | passes | rate, Wilson 95% | tasks changed between two runs (mean) |
+| --- | --- | --- | --- | --- | --- |
+| `told` | G, Q, Q | 8, 5, 5 | 18 of 33 | 0.55 (0.38 to 0.70) | 42% |
+| `opus-test-told` | O, Q, Q | 9, 5, 4 | 18 of 33 | 0.55 (0.38 to 0.70) | 36% |
+| `noted` | G, S, S | 3, 6, 4 | 13 of 33 | 0.39 (0.25 to 0.56) | 24% |
+
+Paired over the same tasks, each task scored by its share of passing repeats. The sign test counts the tasks where one variant did better and ignores ties; the difference in pass rate is bootstrapped over tasks:
+
+| A against B | tasks | A better | B better | sign test p | pass rate A, B | A minus B, 95% bootstrap |
+| --- | --- | --- | --- | --- | --- | --- |
+| `told` against `noted` (symptom) | 11 | 5 | 1 | 0.22 | 0.55, 0.39 | +0.15 (0.00 to +0.30) |
+| `planned-test` against `noted` (symptom) | 11 | 5 | 1 | 0.22 | 0.64, 0.39 | +0.24 (+0.03 to +0.48) |
+| `opus-test-told` against `told` (symptom) | 11 | 3 | 4 | 1.0 | 0.55, 0.55 | 0.00 (-0.27 to +0.30) |
+| `tdd-told` against `told` (symptom) | 11 | 3 | 4 | 1.0 | 0.45, 0.55 | -0.09 (-0.33 to +0.15) |
+| `tiiny-test-told` against `told` (symptom) | 11 | 1 | 7 | 0.07 | 0.18, 0.55 | -0.36 (-0.58 to -0.12) |
+| `coder-reply16k` against `coder-context` (test shown) | 17 | 4 | 1 | 0.38 | 0.82, 0.65 | +0.18 (-0.06 to +0.41) |
+| `lane-tiiny-plan-d` against `lane-tiiny-plan` (test shown) | 15 | 5 | 2 | 0.45 | 0.73, 0.53 | +0.20 (-0.10 to +0.50) |
+
+No sign test reaches p < 0.05. Two bootstrap intervals exclude zero: the cloud-written test over the bare agent (one run against three), and the local model's own test against `told`, a loss. The bootstrap resamples 11 tasks and is optimistic on so few, so both are read as leads, not results.
+
+**What "false pass" means here.** In the failure tables, a "false pass" is a failed cell whose last test run in the agent's own conversation passed: the agent saw green and stopped while the author's hidden tests failed. It is a proxy read from the rebuilt conversation (`cells.tsv`, `last_test`): the agent's last run may have covered only some tests, and a cell with no test run counts as none.
+
+**Crowded and cut cells.** Runs were made while the model box was also in other use. A cell whose calls shared the box with another job, had one call cut for the owner's own request, or was refused because the owner had switched the model was voided whatever its result and run again (see "The data"). The check covers the coding cells only. The planning passes of runs N and Nd, where the local model wrote every plan before any cell ran, were not checked: a planning call that shared the box loses its cache and runs slower, which can stretch a plan's time (run Nd's 10.5 minutes a plan) but is not what the cells grade.
+
 ## Why cells fail
 
 Every failed cell of runs A to E (23 of 45) was classified from its rebuilt conversation, by the cause that decided it:
@@ -349,7 +381,7 @@ A different model box or model is a tier's `model` and `window` in `background/t
 
 ## What is not known
 
-- Most cells are one run. Only run Q's two variants ran three times, and they moved by three tasks of 11 between runs; every other comparison here is a single run against a single run.
+- Most cells are one run. Only `told`, `opus-test-told` and `noted` ran three times, on the 11 symptom tasks, and each moved by three to five tasks of 11 between runs; every other comparison here is a single run against a single run.
 - All tasks come from one project, mostly one repository (`hai-context`), all Python.
 - Sampling was the server's default; Qwen's recommended coding sampling was used only with thinking on.
 - Whether the judge's reasons in run N2 are right: the four behaviour changes it named are its own account, not checked against the kept diffs.
