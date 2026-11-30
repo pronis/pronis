@@ -53,18 +53,21 @@ A thread you have already written in gains 2 points, up to 10, so the "I missed 
 
 None of the three applies to a mail whose subject names an obligation: "convocation", "obligatoire", "mandatory", "compulsory", "summons", "oproeping" or "verplicht". A public body's convocation sent from a no-reply address keeps the model's score.
 
+A mail you starred (Thunderbird's star, or the flag of your mail app on an engine account) and left unread is one you kept on purpose: it heads Important with a 10, whatever the model gave it, and never loses points to age or drops off after two months. Take the star off and it goes back to its own score. A star is read at each rating run, so a mail starred after it was rated moves up at the next run, or at once with ↻ (below). Like any mail, a starred one is only seen among the unread messages the job reads (the newest 30 of each inbox by default).
+
 The `morning-brief` job runs from 06:00 every half hour (Background panel), on the model picked on its row. By default that is the model on your inference box when one is plugged in, and this machine's otherwise. It reads the sender, the subject and how personal and urgent the headers say a message is, against your note **What mail matters** (`Profile/mail.md` in the prospecting folder; open it from the job's row or the library, and write in your own words what makes mail important to you). The job writes that note with a starting text the first time it runs; changing it, or the job's model, rates everything again on the next run. Each message is rated once, so most runs ask the model nothing. The page itself never asks the model.
 
 - It rates the accounts connected to the engine, asking the mail server itself for the unread messages, and Thunderbird's offline copy only for an account the engine does not hold, the same rule as the list.
 - It rates only unread mail. A message you read elsewhere leaves Important without waiting for the next run: one read in Thunderbird as soon as Thunderbird marks it read, and one read on another device once the page asks the server again (every four minutes at most for the newest twelve, at the next run for older ones).
 - By default it rates the newest 30 unread messages of each inbox, however many read ones sit above them. To go through a backlog once, set **reads** on the job's row to a few hundred, press **Run now**, then clear it: what that run found stays under Important, even below the newest rows, until you read it or it is two months old.
 - Until the job has run, the group is absent.
+- The **↻** at the top of the Mail panel runs the job now, without waiting for its half hour, as **Run now** on its row does. The heading says _rating now…_ until the new rating lands, and Important redraws then; a run that rates many new messages on the model can take a few minutes.
 
 The small button on the **Important** heading switches between one row per mail (**by mail**) and mail grouped by sender (**by person**). Grouped, each sender's name appears once, with how many mails, and a short line per mail under it, opened by a click as usual. Click a sender's name to fold their mails away under it (the caret turns to ▸), and click it again to open them. The page remembers the choice and which senders are folded.
 
 Grouped, Important lists every important mail of its first ten senders instead of ten mails, so four mails from one person leave room for the others. When fewer than ten senders have mail rated 7 or more, the free places go to the next-best unread mail rated 5 or 6, its subject a step dimmer (a mail of that kind from a sender already listed joins them). One row per mail never shows it.
 
-**Since last night** and **Earlier** follow. Inside each, mail you have not opened yet comes first, then the more personal and urgent. A message you have read is dimmed, and the line under the greeting says how many of the night's messages are still unread. How personal a message is:
+**Since last night** and **Earlier** follow. Inside each, mail you have not opened yet comes first, then the more personal and urgent. A message you have read is dimmed, and the line under the greeting says how many of the night's messages are still unread. Resting the pointer on any mail row shows the start of its text, about the first 480 characters, without opening it or marking it read. How personal a message is:
 
 1. a person writing to you, alone or with up to three people;
 2. a thread sent to more people than that;
