@@ -2803,3 +2803,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** Other people's lines can steer a turn that then has no way to send text off the box without the owner seeing it, but the owner's card is one more tap and a trusted caller loses the web for that turn. Rejected: tainting the turn with `EXTERNAL`, which would also block a second `web_search` after a first, since web results are already `EXTERNAL`.
 
 **Who:** the owner, 2026-11-29; the code by Claude.
+
+## D.172 — `@jarvis` reads the chat when the request's own words point at it, and reads wider to catch up
+
+**Date:** 2026-11-30 · **Files:** `hai-texting/surface/hai_messages/jarvis_live.py` (`referent`, `context_lines`, `WIDE_LINES`), `hai-texting/scripts/jarvis_context_gate_check.py`, `docs/jarvis-mentions.md`, plan `docs/plans/2026-11-29-jarvis-chat-tool.md` (chunk 5) · **Amends:** D.125, D.169
+
+**What.** Before any model call, a word check reads the caller's line alone. A catch-up request ("summarise", "catch me up", "what did I miss", "what did he say", "résume") reads the last 50 lines, or `context` if larger. A request with a pronoun or demonstrative naming something it does not say (it, that, her, them, which one, the other one, again, agree, what do you think; ça, il, elle, lui, a clitic as in "tu peux l'aider", l'autre) reads `context` (10). Words that only look like pointers are set aside first: "what time is it", "will it rain", "quelle heure est-il", "il y a", "il fait", "this week". Anything else goes to D.125's yes/no question as before. D.169's eight-word rule is gone.
+
+**Why.** The owner kept the pre-fetch (one call instead of a tool round trip) and asked for it smarter (2026-11-29). The model alone said no to 15 of 28 ambiguous requests (gate check, 2026-11-29 on the Tiiny), and D.169's word count also fetched for short self-contained requests ("what is on my calendar today"). Since hai-texting 46bfebd a fetch holding someone else's line stamps the turn `CHAT`, which puts `web_search`, `research` and `code` behind a card, so a needless fetch now costs the turn its outbound tools. The word check settles all 14 ambiguous gate requests without the model and none of the 9 self-contained ones.
+
+**Tradeoff.** A self-contained request that happens to use a pronoun ("what do they sell at Ikea") reads the chat and, in a group, loses its outbound tools to the card; the model cannot overrule the word check. Rejected: keeping the word count beside the check (it is what fetched for "status"), and asking the model a reworded question again (still 7 of 11 wrong on D.169's measurement).
+
+**Who:** the owner, 2026-11-29 ("make it a bit smarter about the pre-fetch"); the word list and its limits by Claude.
