@@ -1,6 +1,7 @@
 """addons.py: schema, state file, enable/disable/switch rules, contributions, the four-guard seam."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -16,7 +17,7 @@ REAL_CATALOGUE = SCRIPT.with_name("catalogue.toml")
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    for var in ("HAI_ADDONS_CATALOGUE", "HAI_REPOS", "HAI_COMPANIONS_CATALOGUE"):
+    for var in ("HAI_ADDONS_CATALOGUE", "HAI_REPOS", "HAI_COMPANIONS_CATALOGUE", "XDG_CACHE_HOME"):
         monkeypatch.delenv(var, raising=False)
     return tmp_path / "home"
 
@@ -440,7 +441,8 @@ def test_cli_end_to_end(world, tmp_path, home):
         {"id": "cli", "image": None, "art": None, "stability": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
          "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
-         "requires": {"addons": [], "apps": []}, "missing_apps": [], "brings": [], "suggests": [], "download": None}]
+         "requires": {"addons": [], "apps": []}, "missing_apps": [], "brings": [], "suggests": [], "includes": [], "uses": [], "download": None,
+         "about": {"size": 125, "created": None, "updated": None, "version": None}}]
     assert run("enable", "nope").returncode == 2
     before = run("contributions").stdout
     assert run("enable", "cli").returncode == 0
@@ -1114,7 +1116,8 @@ def test_rows_carry_the_apps_an_addon_brings_and_suggests_before_any_clone(world
         {"id": "other", "addon": "elsewhere", "label": "Other", "why": "", "version": "1", "detect": [str(probe) + "x"]}]))
     monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
     world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "hai-bare", "default": False,
-                               "name": "Bare", "description": "d", "suggests_apps": ["nice", "bundled", "gone"]}
+                               "name": "Bare", "description": "d", "suggests_apps": ["nice", "bundled", "gone"],
+                               "includes": ["A server"], "uses": ["Docker"]}
     world.add("plain")
     by_id = {r["id"]: r for r in addons.rows(*world.args())}
     assert by_id["bare"]["installed"] is False  # no clone yet
@@ -1123,6 +1126,9 @@ def test_rows_carry_the_apps_an_addon_brings_and_suggests_before_any_clone(world
     assert by_id["bare"]["suggests"] == [{"id": "nice", "label": "Nice", "installed": False, "image": "/companion-images/nice.png"},
                                          {"id": "bundled", "label": "Bundled", "installed": True, "image": None}]
     assert by_id["plain"]["brings"] == [] and by_id["plain"]["suggests"] == []
+    # What is not a companion is said in words, before a clone too.
+    assert (by_id["bare"]["includes"], by_id["bare"]["uses"]) == (["A server"], ["Docker"])
+    assert (by_id["plain"]["includes"], by_id["plain"]["uses"]) == ([], [])
 
 
 def test_the_real_catalogue_and_companions_name_each_other_by_real_ids():
@@ -1133,3 +1139,41 @@ def test_the_real_catalogue_and_companions_name_each_other_by_real_ids():
     bound = {r["addon"] for r in comp.values() if r.get("addon")}
     assert bound and bound <= set(cat), bound - set(cat)
     assert cat["money"]["suggests_apps"] == ["obsidian"] and comp["actual"]["addon"] == "money"
+
+
+def test_rows_say_a_downloaded_addons_size_dates_and_version(world):
+    d = world.add("dated")
+    world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "hai-bare", "default": False,
+                               "name": "Bare", "description": "d"}
+    (d / "blob.bin").write_bytes(b"x" * 5000)
+    git = lambda when, *a: subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                          check=True, capture_output=True, env={**os.environ, "GIT_COMMITTER_DATE": when,
+                                                                               "GIT_AUTHOR_DATE": when})
+    git("2026-10-02T10:00:00", "init", "-q")
+    git("2026-10-02T10:00:00", "add", "hai-addon.toml")
+    git("2026-10-02T10:00:00", "commit", "-qm", "first")
+    git("2026-11-28T10:00:00", "add", "blob.bin")
+    git("2026-11-28T10:00:00", "commit", "-qm", "second")
+    short = subprocess.run(["git", "-C", str(d), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    size = 5000 + (d / "hai-addon.toml").stat().st_size  # .git is not counted
+    by_id = {r["id"]: r for r in addons.rows(*world.args())}
+    assert by_id["dated"]["about"] == {"size": size, "created": "2026-10-02", "updated": "2026-11-28", "version": short}
+    assert by_id["bare"]["about"] is None  # not downloaded: nothing to say yet
+    # Kept until the folder changes: a planted size is answered back, a new file recomputes it.
+    cache = Path.home() / ".cache/hai/addon-about.json"
+    kept = json.loads(cache.read_text())
+    kept[str(d)]["size"] = 1
+    cache.write_text(json.dumps(kept))
+    assert {r["id"]: r for r in addons.rows(*world.args())}["dated"]["about"]["size"] == 1
+    (d / "more.bin").write_bytes(b"y" * 10)
+    assert {r["id"]: r for r in addons.rows(*world.args())}["dated"]["about"]["size"] == size + 10
+    cache.write_text("{broken")
+    assert {r["id"]: r for r in addons.rows(*world.args())}["dated"]["about"]["size"] == size + 10
+
+
+@pytest.mark.parametrize("bad", ['includes = "Docker"', 'uses = [""]', "uses = [1]"])
+def test_the_catalogue_refuses_includes_or_uses_that_are_not_sentences(tmp_path, bad):
+    cat = tmp_path / "catalogue.toml"
+    cat.write_text(f'[addons.x]\nrepo = "r"\ncommit = ""\ndir = "hai-x"\ndefault = false\n{bad}\n')
+    with pytest.raises(addons.ManifestError, match="a list of sentences"):
+        addons.load_catalogue(cat)

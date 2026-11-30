@@ -109,9 +109,9 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
                                                                      "adopts_apps", "adopts_config", "name",
                                                                      "description", "from_core", "path",
                                                                      "adopts_unless_off", "adopts_all", "art", "stability",
-                                                                     "suggests_apps"}:
+                                                                     "suggests_apps", "includes", "uses"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability, suggests_apps")
+                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability, suggests_apps, includes, uses")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
@@ -133,6 +133,9 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         suggests = row.get("suggests_apps", [])
         if not isinstance(suggests, list) or not all(isinstance(a, str) and ID.fullmatch(a) for a in suggests):
             raise ManifestError(f"{path}: addons.{aid}: suggests_apps must be a list of companion ids")
+        for k in ("includes", "uses"):
+            if not isinstance(row.get(k, []), list) or not all(isinstance(x, str) and x.strip() for x in row.get(k, [])):
+                raise ManifestError(f"{path}: addons.{aid}: {k} must be a list of sentences")
         cfg = row.get("adopts_config", {})
         if not isinstance(cfg, dict) or not all(
                 isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9-]*", k) and isinstance(v, list) and v
@@ -154,7 +157,7 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
                                 f"{IMAGE_MAX // 1024} KB in the art/ folder beside the catalogue")
         out[aid] = {"name": aid, "description": None, "from_core": False, "adopts_unless_off": [], "adopts_all": False,
                     **row, "adopts": adopts, "adopts_apps": apps, "adopts_config": cfg,
-                    "suggests_apps": suggests}
+                    "suggests_apps": suggests, "includes": row.get("includes", []), "uses": row.get("uses", [])}
     return out
 
 
@@ -605,6 +608,49 @@ def download(sizes: list[str]) -> str | None:
     return f"{round(mb / 1000, 1):g} GB" if mb >= 1000 else f"{round(mb):g} MB"
 
 
+def _git(d: Path, *args: str) -> list[str]:
+    done = subprocess.run(["git", "-C", str(d), *args], capture_output=True, text=True)
+    return done.stdout.split() if done.returncode == 0 else []
+
+
+def _bytes(d: Path) -> int:
+    total = 0
+    for top, dirs, files in os.walk(d):
+        dirs[:] = [x for x in dirs if x != ".git"]
+        total += sum(os.lstat(os.path.join(top, f)).st_size for f in files)
+    return total
+
+
+def about(d: Path, cache: Path) -> dict:
+    """What the details say of a downloaded addon: its folder's size on disk (with its own environment, not its
+    git history), the dates of its first and latest commit, and the version checked out. Walking a folder of
+    gigabytes on every read is slow, so the answer is kept in `cache` until the commit or the folder changes."""
+    head = _git(d, "rev-parse", "--short", "HEAD")
+    # shortcut: the folder's and its .venv's own mtimes stand for a change inside them; a file rewritten deeper
+    # keeps the old size until the next commit or the next top-level change, fine for a size shown in MB.
+    key = f"{head[:1]}:{d.stat().st_mtime_ns}:{(d / '.venv').stat().st_mtime_ns if (d / '.venv').exists() else 0}"
+    try:
+        kept = json.loads(cache.read_text())
+    except (OSError, ValueError):
+        kept = {}  # a missing or broken cache is only a miss: it is rebuilt below
+    if not isinstance(kept, dict):
+        kept = {}
+    if isinstance(kept.get(str(d)), dict) and kept[str(d)].get("key") == key:
+        return {k: v for k, v in kept[str(d)].items() if k != "key"}
+    dates = _git(d, "log", "--format=%cs", "--", ".")
+    fresh = {"size": _bytes(d), "created": dates[-1] if dates else None, "updated": dates[0] if dates else None,
+             "version": head[0] if head else None}
+    kept[str(d)] = {"key": key, **fresh}
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache.with_suffix(".tmp")
+        tmp.write_text(json.dumps(kept))
+        os.replace(tmp, cache)
+    except OSError:
+        pass  # read-only state: the facts are still answered, only not kept
+    return fresh
+
+
 def _missing_apps(m: dict | None, apps: dict[str, dict]) -> list[dict]:
     return [apps[a] for a in (m["requires"]["apps"] if m else []) if a in apps and not apps[a]["installed"]]
 
@@ -628,6 +674,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
 
     def card(ids):
         return [{k: apps[a][k] for k in ("id", "label", "installed", "image")} for a in ids if a in apps]
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "hai" / "addon-about.json"
     out = []
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]
@@ -642,7 +689,9 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
                     # The required apps still to install (the page queues them) and what that downloads.
                     "missing_apps": [a["id"] for a in _missing_apps(m, apps)],
                     "brings": card(brought[aid]), "suggests": card(row.get("suggests_apps", ())),
-                    "download": download([a["version"] for a in _missing_apps(m, apps)])})
+                    "includes": row.get("includes", []), "uses": row.get("uses", []),
+                    "download": download([a["version"] for a in _missing_apps(m, apps)]),
+                    "about": about(addon_dir(row, root), cache) if m else None})
     return out
 
 

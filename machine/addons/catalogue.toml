@@ -14,6 +14,8 @@
 #   adopts_config = { file = ["word"] }               # a file under ~/.config/hai holding one of the words keeps the addon
 #   adopts_unless_off = ["job-id"]                    # a job that ran by default: the addon stays unless the box switched every one off
 #   suggests_apps = ["companion-id"]                  # companions offered (never installed alone) when the addon is switched on
+#   includes = ["what it is, in words"]               # parts it installs that are not companions (a server, a bridge)
+#   uses = ["what it is, in words"]                   # what it needs on the box and does not install itself (Docker)
 #   adopts_all = true                                 # every box that has not seen the row keeps the addon
 #   path = "addons/<name>"                            # the manifest sits in this subfolder of a core repo (commit must then be "")
 #
@@ -31,6 +33,8 @@ default = false
 art     = "money.webp"
 suggests_apps = ["obsidian"]
 stability = "beta"
+includes = ["Actual's sync server, from npm, where the budget is kept"]
+uses = ["Docker, to run the actual-ai classifier that sorts each transaction"]
 
 [addons.research]
 name    = "Research"
@@ -43,6 +47,7 @@ default = true
 art     = "research.webp"
 suggests_apps = ["obsidian"]
 stability = "stable"
+uses = ["SearXNG, the box's own search engine, in Docker (searches go to DuckDuckGo without it)"]
 
 [addons.hands]
 name    = "Desktop control"
@@ -54,6 +59,7 @@ dir     = "hai-hands"
 default = true
 art     = "hands.webp"
 stability = "beta"
+uses = ["On X11: xdotool, xprop, xwininfo and ImageMagick", "On KDE Wayland: Spectacle and KWin scripting"]
 
 [addons.morning]
 name    = "Morning brief, mail"
@@ -92,9 +98,10 @@ commit  = "a09cfba3ab29e1f9313720d5366a6bf0fe947ce4"
 dir     = "hai-prospects"
 default = false
 art     = "prospects.webp"
-suggests_apps = ["obsidian"]
+suggests_apps = ["obsidian", "thunderbird"]
 stability = "beta"
 adopts  = ["prospect-event", "prospect-news"]
+uses = ["Chromium or Chrome, only for sources that need a browser"]
 
 [addons.voice]
 name    = "Voice"
@@ -120,3 +127,5 @@ art     = "messages.webp"
 stability = "beta"
 adopts  = ["bridges-update"]
 adopts_config = { messages = ["own", "friend"] }
+suggests_apps = ["tailscale"]
+includes = ["Tuwunel, the Matrix server your chats are kept on", "A mautrix bridge for each chat app you connect (WhatsApp, Signal, Telegram, Slack and others)"]
