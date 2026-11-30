@@ -17,7 +17,7 @@ Pronis gets a FOSDEM 2027 devroom talk (30–31 January, Brussels) and its repos
    - Each published repo gets a fresh squashed history (owner's call per repo; EvolveJarvis keeps upstream history).
    - Owner decides which addons stay private (hai-money and hai-prospects have no LICENSE yet) and whether NOTICE keeps his name.
 
-6. **Jarvis answer checks (from the 2026-11-30 pattern scan of 75 answers).** Built 2026-11-30: EvolveJarvis d63f3c7e, hai-texting b9f1d8e 6e79fe4, docs 6b728bb; check 3 flags 5 of 134 tool-less stored answers, all true claims. Not yet seen on a live turn. Files: EvolveJarvis, where a Talk/Jarvis turn drops its tools ("late" turns) and where the final answer is produced. Done, each with a test on the real turn path that fails before the fix:
+6. **Jarvis answer checks (from the 2026-11-30 pattern scan of 75 answers).** Built 2026-11-30: EvolveJarvis d63f3c7e, hai-texting b9f1d8e 6e79fe4, docs 6b728bb; check 3 flags 5 of 134 tool-less stored answers, each a real unbacked claim (tuned on that same sample). Not yet seen on a live turn. Files: EvolveJarvis, where a Talk/Jarvis turn drops its tools ("late" turns) and where the final answer is produced. Done, each with a test on the real turn path that fails before the fix:
    - a turn without tools is told so in its prompt (about 25% of turn starts had none);
    - an answer containing raw tool-call markup (`<tool_call>`, `<function=`) is never sent: the turn retries once, then fails visibly;
    - an answer claiming an action or check ("initiated", "launched", "I checked") with no matching successful tool call in that turn gets the claim flagged, not posted as done.
