@@ -1,0 +1,12 @@
+# FOSDEM 2027 talk and going public
+
+Pronis gets a FOSDEM 2027 devroom talk (30–31 January, Brussels) and its repositories go public before then; the owner decided on 2026-11-30 that it will be public by FOSDEM. Main track closed 16 November; open devrooms are AI Plumbers (30 Nov AoE), Decentralized Internet and Privacy (2 Dec 23:59 CET) and Local-First (3 Dec, "midnight CET"), all through https://pretalx.fosdem.org/fosdem-2027/cfp.
+
+## Chunks
+
+1. **Jarvis knows the date, and why it answered FOSDEM wrong.** Files: `hai-texting/surface/hai_messages/jarvis_turn.py` and whatever builds the chat turn's system prompt in EvolveJarvis. Constraint: the date and time come from code on every turn, never from the model; one copy of the mechanism. Done: a test on the real turn path fails before the fix and passes after; the root cause of the two wrong answers (2026-11-29 "deadline 16 Nov is tomorrow", "Feb 6–7") is written in the commit and, if it changes a decision, `DECISIONS.md`.
+2. **OpenJarvis licence compliance.** Research only first: what Apache-2.0 section 4 requires of a modified, redistributed fork, measured against `EvolveJarvis/NOTICE` and `PATCHES.md`. Done: a short finding with sources, and the smallest list of changes it warrants (possibly none).
+3. **Public-readiness audit.** Read-only: is the marketplace / paid-addon side split from the core so the core can go public without it; what in tracked files must not go public (names, hostnames, tailnet names, home paths, keys); which pages to show devroom organisers before the repos open. Done: a list of findings with file paths, nothing changed.
+4. **AI Plumbers submission.** Title, abstract, bio drafted from `docs/HAI-OS.html` and the README; the owner submits it himself.
+
+Chunks 1–3 run as parallel subagents; 4 runs in the main session. Each result is checked before anything is committed.
