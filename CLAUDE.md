@@ -65,4 +65,5 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 - "Idle" or "away" is read from the person at the desktop (input, a stream, a playing video), never from the terminals alone (`hai-surface/src/hai_surface/desk_idle.py`).
 - The owner is not the only user: a feature built for an account or device he lacks (omp-cloud, for a ChatGPT plan) is kept, documented for whoever has it, and never judged by whether he can use it.
 - A system package needs sudo, so setup names it: in the companion's install line, or as an `install.sh` warning with the pacman and apt commands, like xvfb and pasta.
+- A third party's logo ships only where its owner's published brand policy allows it; otherwise the app is named in words (Thunderbird, Claude Code).
 - A build or sync step another box needs goes in `git_sync.restart_stale`; a config key, in `machine/install/engine_config.py`'s `keys()` table.
