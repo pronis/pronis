@@ -460,7 +460,7 @@ def test_cli_end_to_end(world, tmp_path, home):
         {"id": "cli", "image": None, "art": None, "stability": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
          "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
-         "requires": {"addons": [], "apps": []}, "missing_apps": [], "brings": [], "suggests": [], "includes": [], "uses": [], "download": None,
+         "requires": {"addons": [], "apps": []}, "missing_apps": [], "brings": [], "needs": [], "suggests": [], "includes": [], "uses": [], "download": None,
          "about": {"size": 125, "created": None, "updated": None, "version": None}}]
     assert run("enable", "nope").returncode == 2
     before = run("contributions").stdout
@@ -1138,8 +1138,12 @@ def test_rows_carry_the_apps_an_addon_brings_and_suggests_before_any_clone(world
                                "name": "Bare", "description": "d", "suggests_apps": ["nice", "bundled", "gone"],
                                "includes": ["A server"], "uses": ["Docker"]}
     world.add("plain")
+    world.add("needy", extra='[requires]\napps = ["nice", "nocard"]\n')
     by_id = {r["id"]: r for r in addons.rows(*world.args())}
     assert by_id["bare"]["installed"] is False  # no clone yet
+    # A required app with a companion card is sent as one (its icon, a link to it); one without stays a plain id.
+    assert by_id["needy"]["needs"] == [{"id": "nice", "label": "Nice", "installed": False, "image": "/companion-images/nice.png"}]
+    assert by_id["bare"]["needs"] == [] and by_id["plain"]["needs"] == []
     # image: the same URL the Companions tab's card uses, or None for the initial-letter placeholder.
     assert by_id["bare"]["brings"] == [{"id": "bundled", "label": "Bundled", "installed": True, "image": None}]
     assert by_id["bare"]["suggests"] == [{"id": "nice", "label": "Nice", "installed": False, "image": "/companion-images/nice.png"},

@@ -697,7 +697,9 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
                     "adds": _adds(m) if m else None, "requires": m["requires"] if m else None,
                     # The required apps still to install (the page queues them) and what that downloads.
                     "missing_apps": [a["id"] for a in _missing_apps(m, apps)],
-                    "brings": card(brought[aid]), "suggests": card(row.get("suggests_apps", ())),
+                    # needs: the required apps that have a companion card, so the page can show and point to them.
+                    "brings": card(brought[aid]), "needs": card(m["requires"]["apps"] if m else ()),
+                    "suggests": card(row.get("suggests_apps", ())),
                     "includes": row.get("includes", []), "uses": row.get("uses", []),
                     "download": download([a["version"] for a in _missing_apps(m, apps)]),
                     "about": about(addon_dir(row, root), cache) if m else None})
