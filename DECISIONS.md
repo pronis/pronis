@@ -2841,3 +2841,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** Other boxes get the requirement with the next pin bump of the messages addon. The refusal checks that Tailscale is installed, not that it is logged in with HTTPS on; `matrix init` still says that.
 
 **Who:** the owner, 2026-11-30; refusal shape by Claude.
+
+## D.175 — Four addons are proprietary for now; the core stays Apache
+
+**Decision.** Messages (`hai-texting`, whole repo), Bank statements (`hai-money`), Events and news (`hai-prospects`) and Desktop senses (`hai-senses/addons/sources/` plus `adapters/activitywatch.py`, `dbus_notify.py`, `watchdog.py`) carry a proprietary LICENSE: personal use and changes on a box the owner gave access to, no redistribution, resale or paid installs without written permission. The rest of hai-senses (the ingest door, the Matrix channel) and every other repo stay Apache 2.0. hai-texting's old Apache text moves to `LICENSE-APACHE`, because copies published before 2026-11-30 and lines other contributors wrote under it keep that licence.
+
+**Why.** The owner, 2026-11-30, after weighing donations (Open Collective via Open Source Europe), an Obsidian-style supporter tier and a paid installer licence for resellers: his worry is technical people reselling the addons to non-technical people. Proprietary is the holding position while he decides; he expects to open them fully later. Going closed first keeps every option open, since Apache code once published cannot be taken back.
+
+**Rejected.** FSL or PolyForm Shield now: the owner wants time before picking a public licence. Marking all of hai-senses: its ingest door is core plumbing the gateway loads.
+
+**Known limits.** The Marketplace does not show an addon's licence. Boxes get the LICENSE files with each addon's next pin bump.
+
+**Who:** the owner, 2026-11-30; scope and licence text by Claude.
