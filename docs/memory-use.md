@@ -50,6 +50,6 @@ Both Messages views start with the window, even if you never open them, so that 
 
 ## Still open
 
-- The orb page sometimes shows no face, and while it does its web process swings between about 60 and 950 MB every few seconds at half a CPU core. On the evening of 2026-11-29 it grew steadily from about 150 to 590 MB over 80 minutes, then reached 7 GB, until the window was restarted. It has not been reproduced on a virtual display, where the canvas is drawn in software. Since 2026-11-30 the orb asks for a software canvas (`willReadFrequently`); whether that stops it is being watched.
+- The orb page sometimes shows no face, and while it does its web process swings between about 60 and 950 MB every few seconds at half a CPU core. On the evening of 2026-11-29 it grew steadily from about 150 to 590 MB over 80 minutes, then reached 7 GB, until the window was restarted. It has not been reproduced on a virtual display, where the canvas is drawn in software. A software canvas (`willReadFrequently`) was tried on 2026-11-30 and taken back the same hour: the orb flickered with it.
 - The window's memory group holds 600 to 800 MB of graphics buffers (see "Graphics memory" above), most of it the cockpit page's. Swapped out, they move from `shmem` to `swap`, which is why the window's swap read about 2 GB overnight while its processes' own swap was far lower.
 - Whether to start the Messages views only when first opened, or unload them after a while hidden, is undecided: it would save 140 to 400 MB each, but an unloaded view sends no notifications.
