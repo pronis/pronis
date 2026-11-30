@@ -185,6 +185,21 @@ def test_two_variants_two_turns_two_repeats_is_the_full_matrix(bench_fixture, ca
     assert len(stubs["alpha"].calls) == 4
 
 
+
+def test_each_model_cell_holds_the_box_and_frees_it_after(bench_fixture):
+    """A friend picking another model waits for the gap between two cells (2026-11-30): the box
+    is held around each model cell, never around the golden or start checks."""
+    plan = _plan(bench_fixture, variants=TWO_VARIANTS)
+    stubs = {"alpha": WriteStub("alpha"), "beta": WriteStub("beta")}
+    calls: list[tuple[bool, int]] = []
+    rows = run_plan(plan, candidate_factory=_factory(stubs),
+                    hold=lambda on: calls.append((on, len(stubs["alpha"].calls) + len(stubs["beta"].calls))))
+    model_cells = len(_runs(rows))
+    assert model_cells > 0
+    assert [on for on, _ in calls] == [True, False] * model_cells
+    # Each hold is taken before its cell runs and freed after it.
+    assert [n for _, n in calls] == [n for i in range(model_cells) for n in (i, i + 1)]
+
 def test_the_self_comparison_lane_is_added_by_default(bench_fixture):
     plan = _plan(bench_fixture, variants=TWO_VARIANTS, self_comparison=True)
     names = [v.name for v in plan.variants]

@@ -2853,3 +2853,17 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** The Marketplace does not show an addon's licence. Boxes get the LICENSE files with each addon's next pin bump.
 
 **Who:** the owner, 2026-11-30; scope and licence text by Claude.
+
+## D.176 — A friend's model pick waits for the gap between two bench cells; a bench call is not the owner using the box
+
+**Date:** 2026-11-30 · **Files:** `hai-context/src/hai_context/gate.py`, `hai-context/src/hai_context/boxes.py`, `hai-context/src/hai_context/guests.py`, `hai-context/src/hai_context/app.py`, `machine/bench/plan.py`, `hai-surface/src/hai_surface/choices.py`, `hai-surface/cockpit/model-select.js`, `docs/sharing.md`, `docs/models.md` · Amends D.140.
+
+**Decision.** Only the owner's own requests (not `background`, not a `BACKGROUND_PRINCIPALS` caller) start D.140's 10-minute "he used the box" clock. A bench holds each box it uses for one cell through `POST /v1/guests/hold` (surface principal, `until` epoch seconds or null, lapsing by itself), and frees it after the cell. A picker whose model is not the loaded one queues as a swap ticket: the gate admits it only while no hold is set, with no `queue_wait_s` limit, so it waits for the gap instead of getting 503 `owner_busy`. A new hold waits until every waiting swap ticket has had its answer, then puts back the guest's swap before it returns, so the reload stays out of the next cell's clock. The model menu's box heading shows `bench running` and `N waiting for a gap`.
+
+**Why.** The owner, 2026-11-30: a friend's turn got 503 `owner_busy` while run U ran on the Tiiny, because every bench call stamped the owner's last use and the box was never idle 10 minutes. He wants the request to wait, not fail, and a swap only ever between two bench elements, never inside one, since a mid-cell swap reloads the model and empties the box's cache on that cell's clock.
+
+**Rejected.** Swap in any gap between calls (a lane cell is many calls with a rest after each, so the swap lands mid-cell). Answering the friend with the loaded model instead (the owner asked for the pick to be honoured). Holding the swap until the whole run ends (hours).
+
+**Known limits.** A bench killed mid-cell leaves its hold for up to `CELL_HOLD_S` (two hours) before it lapses. A plan already running when this landed keeps its old code and takes no holds. The owner's own recent use still refuses a picker with `owner_busy`, as D.140 had it.
+
+**Who:** the owner, 2026-11-30; mechanism by Claude.

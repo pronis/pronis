@@ -38,6 +38,7 @@ import os
 import statistics
 import subprocess
 import sys
+import time
 import tomllib
 import traceback
 from dataclasses import dataclass, field
@@ -445,6 +446,29 @@ def declare_busy(plan: Plan, seconds: float | None) -> None:
             print(f"busy-until for {box} not declared: {said['error']}", file=sys.stderr)
 
 
+#: How long one cell's hold on a box lasts if the bench dies before clearing it; run U's longest
+#: lane cell took 46 min (2026-11-30).
+CELL_HOLD_S = 2 * 3600
+
+#: How long taking a hold may wait: a friend's answer in the gap, then the box's models put back.
+HOLD_WAIT_S = 1800
+
+
+def hold_boxes(plan: Plan, held: bool) -> None:
+    """Hold each box this plan uses for one cell (`held`), or free it between cells, so a friend
+    who picks another model waits for the gap instead of swapping it mid-cell; taking the hold
+    returns once the box runs its models again. A refusal is printed, never fatal."""
+    import clearance_bench  # here: it imports this module
+
+    until = time.time() + CELL_HOLD_S if held else None
+    for box in sorted(boxes_used(plan)):
+        try:
+            clearance_bench.context_call("POST", "/v1/guests/hold", {"box": box, "until": until},
+                                         timeout=HOLD_WAIT_S)
+        except (clearance_bench.Refused, ConnectionError) as exc:
+            print(f"hold on {box} not {'taken' if held else 'freed'}: {exc}", file=sys.stderr)
+
+
 def harness_candidate(variant: Variant) -> Candidate:
     """The default: `claude -p` configured by the variant, model held fixed. A lane
     variant runs the coding lane instead — in no bench sandbox: omp and the claude
@@ -491,6 +515,7 @@ def run_plan(
     on_error: Callable[[Task, Variant, int, Exception], None] | None = None,
     max_cells: int | None = None,
     checks_only: bool = False,
+    hold: Callable[[bool], None] | None = None,
 ) -> list[dict]:
     """Run every missing cell of turns x variants x repeats; return this plan's
     rows, the resumed ones included.
@@ -504,6 +529,8 @@ def run_plan(
     rows resulted. This is `slice.py`'s hook — one bench-slice invocation runs
     one cell of a matrix that can otherwise be hours long, and resumes the rest
     next time it's offered.
+
+    `hold(True)` runs before each model cell and `hold(False)` after it (`hold_boxes`).
     """
     tasks = list(tasks) if tasks is not None else load_tasks(plan.taskset, limit=plan.max_tasks)
     if not tasks:
@@ -530,6 +557,9 @@ def run_plan(
         # call goes through restarted meanwhile; a cut row goes to `<results>.cut.jsonl` instead.
         scratch = plan.results.with_name(plan.results.name + ".cell")
         cut = plan.results.with_name(plan.results.stem + ".cut.jsonl")
+        held = hold is not None and variant.name not in CHECKS
+        if held:
+            hold(True)
         try:
             for _ in range(CUT_RETRIES + 1):
                 before = service_starts() if variant.name not in CHECKS else None
@@ -565,6 +595,9 @@ def run_plan(
                 print(f"cell failed: {task.turn_id} {variant.name} #{repeat}: {exc}", file=sys.stderr)
                 traceback.print_exc(file=sys.stderr)
             return None
+        finally:
+            if held:
+                hold(False)
 
     def golden(task: Task) -> Candidate:
         # A turn that cannot be reconstructed has no golden patch: graded as the
@@ -946,7 +979,7 @@ def main(argv: list[str] | None = None) -> int:
         tasks = load_tasks(plan.taskset, limit=plan.max_tasks)
         declare_busy(plan, seconds_left(plan, tasks, read_rows(plan.results)))
         try:
-            rows = run_plan(plan, tasks=tasks)
+            rows = run_plan(plan, tasks=tasks, hold=lambda on: hold_boxes(plan, on))
         finally:
             declare_busy(plan, None)
     if args.checks_only:

@@ -192,7 +192,7 @@ class Refused(Exception):
     """hai-context answered 4xx: waiting will not change it."""
 
 
-def context_call(method: str, path: str, body: dict | None = None) -> dict:
+def context_call(method: str, path: str, body: dict | None = None, *, timeout: float = 15) -> dict:
     """One call to hai-context as the `surface` principal. The token is read here, sent, and
     scrubbed from any message; HTTPError text carries no header, but the scrub costs nothing."""
     token = read_token("surface")
@@ -200,7 +200,7 @@ def context_call(method: str, path: str, body: dict | None = None) -> dict:
         CONTEXT + path, method=method, data=None if body is None else json.dumps(body).encode(),
         headers={"authorization": f"Bearer {token}", "content-type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read())
     except urllib.error.HTTPError as exc:
         raise Refused(f"hai-context answered {exc.code} to {method} {path}") from None
