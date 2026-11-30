@@ -40,6 +40,7 @@ Both Messages views start with the window, even if you never open them, so that 
 - **The surface's heap** grew in 35 MB steps, one per worker thread, from 390 MB to 1.2 GB over a day; it now uses at most two heap arenas.
 - **The pages' memory limit.** WebKit's default limit is 3 GB per page, so it never released caches on a 16 GB box. The window now gives each page a 600 MB limit: from a third of it WebKit frees caches and collects garbage, and harder from half. No page is ever ended for its size.
 - **The cockpit's Jobs panel** rebuilt its model pickers every minute and kept the old ones alive, about 1,300 page nodes a minute, even while the cockpit was hidden. Measured after the fix: 32.6k nodes at 30 seconds, 33.6k at 8 minutes, flat.
+- **The orb's heap.** The orb's web process held 7.2 GB after 9 hours, all of it in the C library's main heap (`[heap]` in its `smaps`), most of it swapped out. The C library raises its threshold for serving a large block from its own mapping each time such a block is freed, so the orb's canvas buffers ended up in the main heap, which can only shrink from its top and so kept the freed space. The window now fixes that threshold at 128 KB for its web processes (`MALLOC_MMAP_THRESHOLD_`). Measured after the fix on the laptop's own display, every 30 minutes from 21:51 on 2026-11-29 to 08:51 the next morning: the orb's main heap stayed at 7.7 MB, resident plus swapped, in all 23 readings.
 
 ## Measuring it yourself
 
@@ -50,6 +51,6 @@ Both Messages views start with the window, even if you never open them, so that 
 
 ## Still open
 
-- The orb page sometimes shows no face, and while it does its web process swings between about 60 and 950 MB every few seconds at half a CPU core. On the evening of 2026-11-29 it grew steadily from about 150 to 590 MB over 80 minutes, then reached 7 GB, until the window was restarted. It has not been reproduced on a virtual display, where the canvas is drawn in software. A software canvas (`willReadFrequently`) was tried on 2026-11-30 and taken back the same hour: the orb flickered with it.
+- The orb page sometimes shows no face, and while it does its web process swings between about 60 and 950 MB every few seconds at half a CPU core. On the evening of 2026-11-29 it grew steadily from about 150 to 590 MB over 80 minutes, then reached 7 GB, until the window was restarted; that growth was the heap fixed above, but the swings and the missing face are not explained. It has not been reproduced on a virtual display, where the canvas is drawn in software. A software canvas (`willReadFrequently`) was tried on 2026-11-30 and taken back the same hour: the orb flickered with it.
 - The window's memory group holds 600 to 800 MB of graphics buffers (see "Graphics memory" above), most of it the cockpit page's. Swapped out, they move from `shmem` to `swap`, which is why the window's swap read about 2 GB overnight while its processes' own swap was far lower.
 - Whether to start the Messages views only when first opened, or unload them after a while hidden, is undecided: it would save 140 to 400 MB each, but an unloaded view sends no notifications.
