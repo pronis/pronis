@@ -8,21 +8,21 @@ All numbers below were measured on one box, a laptop with 15.5 GB of RAM and a 1
 
 **The window** (`hai-window`) is the largest part. It is one GTK process plus one WebKit web process per page it shows, and one network process they share:
 
-| Part | RAM + swap |
-|---|---|
-| The window's own process | about 105 MB |
-| Network process (shared by all pages) | about 60 MB |
-| The orb page | about 65 MB when healthy |
-| The cockpit page | about 225 MB |
-| Messages, the HAI account (Cinny) | about 400 MB |
-| Messages, the other account (Cinny) | about 140 MB |
+| Part                                  | RAM + swap               |
+| ------------------------------------- | ------------------------ |
+| The window's own process              | about 105 MB             |
+| Network process (shared by all pages) | about 60 MB              |
+| The orb page                          | about 65 MB when healthy |
+| The cockpit page                      | about 225 MB             |
+| Messages, the HAI account (Cinny)     | about 400 MB             |
+| Messages, the other account (Cinny)   | about 140 MB             |
 
 Both Messages views start with the window, even if you never open them, so that switching to them is instant and the other account's notifications arrive. Together they are about half of the window's cost.
 
 **The services behind the window:**
 
 | Service | RAM + swap |
-|---|---|
+| --- | --- |
 | `hai-surface` (the cockpit's gateway, terminals, background loops) | about 280 MB |
 | `hai-tuwunel` (the Matrix server) | about 245 MB (400 MB before 2026-11-30) |
 | `hai-context` (model calls, caps, ledger) | about 310 MB |
