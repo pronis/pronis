@@ -109,9 +109,9 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
                                                                      "adopts_apps", "adopts_config", "name",
                                                                      "description", "from_core", "path",
                                                                      "adopts_unless_off", "adopts_all", "art", "stability",
-                                                                     "suggests_apps", "includes", "uses"}:
+                                                                     "suggests_apps", "includes", "uses", "commands"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability, suggests_apps, includes, uses")
+                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability, suggests_apps, includes, uses, commands")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
@@ -136,6 +136,11 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         for k in ("includes", "uses"):
             if not isinstance(row.get(k, []), list) or not all(isinstance(x, str) and x.strip() for x in row.get(k, [])):
                 raise ManifestError(f"{path}: addons.{aid}: {k} must be a list of sentences")
+        for rx in row.get("commands", []):
+            try:
+                re.compile(rx)
+            except (TypeError, re.error) as exc:
+                raise ManifestError(f"{path}: addons.{aid}: commands must be a list of regular expressions: {exc}") from exc
         cfg = row.get("adopts_config", {})
         if not isinstance(cfg, dict) or not all(
                 isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9-]*", k) and isinstance(v, list) and v
@@ -285,6 +290,12 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
             raise ManifestError(f"{where}: overrides: kind must be panel or job, id must match [a-z][a-z-]*")
         out["overrides"].append({"kind": o["kind"], "id": o["id"]})
     return out
+
+
+def category_of(command: str, catalogue: dict[str, dict]) -> str | None:
+    """The name of the first addon whose `commands` pattern matches a shell command, else None."""
+    return next((row["name"] for row in catalogue.values()
+                 if any(re.search(rx, command) for rx in row.get("commands", []))), None)
 
 
 # --- state -----------------------------------------------------------------------------------

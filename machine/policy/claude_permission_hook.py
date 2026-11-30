@@ -168,12 +168,37 @@ def point_at_terminal(event: dict) -> None:
         pass  # unmarked, the generic popup shows too: one extra notice, nothing lost
 
 
+def addons_module():
+    """machine/addons/addons.py, loaded by path: the category comes from its catalogue."""
+    spec = importlib.util.spec_from_file_location(
+        "hai_addons", Path(__file__).resolve().parents[1] / "addons" / "addons.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def category(command: str, sent: bool) -> str:
+    """The add-on name a command falls under, from the add-on catalogue, or "".
+
+    A send belongs to the messaging add-on, whose gate recognised it; any other
+    command belongs to the first add-on whose `commands` pattern matches it."""
+    try:
+        addons = addons_module()
+        catalogue = addons.load_catalogue()
+        return catalogue["messages"]["name"] if sent else addons.category_of(command, catalogue) or ""
+    except (OSError, ImportError, SyntaxError, AttributeError, KeyError, ValueError, re.error):
+        return ""  # no catalogue: the card carries no category
+
+
 def preview(event: dict) -> dict:
-    """`{"preview": <who gets what>}` for a Bash call that sends a chat message, else `{}`.
+    """`{"preview": <what the card says about the command>}` for a Bash call, else `{}`.
 
     The card shows the call's arguments, and a send's arguments name a text file:
-    without this the owner would approve a message he cannot read. A gate that is
-    missing or broken previews nothing, and the card falls back to the command."""
+    without this the owner would approve a message he cannot read. A send keeps
+    its recipient and text under its add-on's name; any other command reads
+    "<Add-on>: <agent's description>." The card has few lines, so nothing says what
+    the command is not. A gate that is missing or broken previews nothing, and the
+    card falls back to the command."""
     tool_input = event.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if event.get("tool_name") != "Bash" or not isinstance(command, str):
@@ -185,15 +210,17 @@ def preview(event: dict) -> dict:
         said = gate.describe(command, event.get("cwd"))
     except (OSError, ImportError, SyntaxError, AttributeError):
         return {}
-    if isinstance(said, str) and said:
-        return {"preview": said}
-    # Not a send: say so, with the agent's own one-line purpose, so a card about a
-    # lookup never reads like a message going out.
+    sent = isinstance(said, str) and bool(said)
+    label = category(command, sent)
+    if sent:
+        return {"preview": f"{label}\n{said}" if label else said}
     assert isinstance(tool_input, dict)  # a str command came out of it above
     what = tool_input.get("description")
     what = what.strip().rstrip(".") + "." if isinstance(what, str) and what.strip() else ""
     outside = " Runs outside the sandbox." if tool_input.get("dangerouslyDisableSandbox") else ""
-    return {"preview": f"No chat message is sent. {what or 'Runs a shell command.'}{outside}".strip()}
+    what = what or "Runs a shell command."
+    body = f"{label}: {what}" if label else what
+    return {"preview": f"{body}{outside}".strip()}
 
 
 def cockpit_tab() -> dict:

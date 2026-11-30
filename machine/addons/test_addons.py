@@ -1200,3 +1200,12 @@ def test_the_catalogue_refuses_includes_or_uses_that_are_not_sentences(tmp_path,
     cat.write_text(f'[addons.x]\nrepo = "r"\ncommit = ""\ndir = "hai-x"\ndefault = false\n{bad}\n')
     with pytest.raises(addons.ManifestError, match="a list of sentences"):
         addons.load_catalogue(cat)
+
+
+def test_commands_name_the_addon_a_shell_command_belongs_to(tmp_path):
+    catalogue = addons.load_catalogue(write_rows(tmp_path, 'name = "Shots"\ncommands = ["chromium.* --screenshot"]\n'))
+    assert addons.category_of("chromium --headless --screenshot=a.png", catalogue) == "Shots"
+    assert addons.category_of("git status", catalogue) is None
+    for bad in ('commands = ["("]', "commands = [3]"):
+        with pytest.raises(addons.ManifestError, match="commands"):
+            addons.load_catalogue(write_rows(tmp_path, bad + "\n"))

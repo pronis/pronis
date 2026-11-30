@@ -16,6 +16,7 @@
 #   suggests_apps = ["companion-id"]                  # companions offered (never installed alone) when the addon is switched on
 #   includes = ["what it is, in words"]               # parts it installs that are not companions (a server, a bridge)
 #   uses = ["what it is, in words"]                   # what it needs on the box and does not install itself (Docker)
+#   commands = ["regex"]                              # shell commands that belong to the addon: the permission card names it (matched anywhere in the command)
 #   adopts_all = true                                 # every box that has not seen the row keeps the addon
 #   path = "addons/<name>"                            # the manifest sits in this subfolder of a core repo (commit must then be "")
 #

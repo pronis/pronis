@@ -138,7 +138,7 @@ def test_an_approval_on_the_orb_allows_the_call(token_file: Path) -> None:
     assert behaviour(output) == {"behavior": "allow"}
     assert engine.hits[0] == ("POST", "/v1/approvals",
                               {"tool": "Bash", "input": {"command": "touch hello.txt"},
-                               "preview": "No chat message is sent. Runs a shell command."})
+                               "preview": "Runs a shell command."})
     assert engine.auth == {f"Bearer {TOKEN}"}
 
 
@@ -172,6 +172,7 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
     _, engine = run([{"status": "approved"}], token_file, prompt=send,
                     tmux={"HOME": str(tmp_path)})
     said = engine.hits[0][2]["preview"]
+    assert said.startswith("Messages\n")  # the messaging add-on's name, from the catalogue
     assert "!room:hai" in said and "Hello Nelson, here is the guide." in said
     assert "guide.html" in said
 
@@ -181,7 +182,25 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
         "description": "Check send script for file support", "dangerouslyDisableSandbox": True}}
     _, read = run([{"status": "approved"}], token_file, prompt=look, tmux={"HOME": str(tmp_path)})
     assert read.hits[0][2]["preview"] == (
-        "No chat message is sent. Check send script for file support. Runs outside the sandbox.")
+        "Check send script for file support. Runs outside the sandbox.")
+
+
+def test_a_command_an_addon_claims_shows_the_addon_name(token_file: Path, tmp_path: Path) -> None:
+    catalogue = tmp_path / "catalogue.toml"
+    catalogue.write_text(
+        '[addons.shots]\nrepo = "hai-shots"\ncommit = ""\ndir = "hai-shots"\ndefault = false\n'
+        'name = "Screenshots"\ncommands = ["chromium.* --screenshot"]\n')
+    shot = {**PROMPT, "tool_input": {
+        "command": "chromium --headless --screenshot=/tmp/a.png https://example.com",
+        "description": "Capture the page", "dangerouslyDisableSandbox": True}}
+    _, engine = run([{"status": "approved"}], token_file, prompt=shot,
+                    tmux={"HAI_ADDONS_CATALOGUE": str(catalogue)})
+    assert engine.hits[0][2]["preview"] == "Screenshots: Capture the page. Runs outside the sandbox."
+    # The same command with no add-on claiming it carries no category.
+    plain = {**PROMPT, "tool_input": {"command": "git status", "description": "Show the tree"}}
+    _, engine = run([{"status": "approved"}], token_file, prompt=plain,
+                    tmux={"HAI_ADDONS_CATALOGUE": str(catalogue)})
+    assert engine.hits[0][2]["preview"] == "Show the tree."
 
 
 def test_a_denial_tells_claude_the_owners_message(token_file: Path) -> None:
