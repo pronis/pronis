@@ -1,0 +1,13 @@
+# Run U (2026-11-29): two more runs of run N's `lane-tiiny-plan` (8/16) with its old plans, beside run Nd's
+# `lane-tiiny-plan-d` (12/16 twice), to tell whether the plan-writer prompt's three-task gain is noise.
+[plan]
+name = "claude1-runU-lane-plan-repeats"
+taskset = "taskset-spec.json"
+results = "checks.jsonl"
+report = "reportU.md"
+repeats = 2
+self_comparison = false
+max_tasks = 17
+
+[variants.lane-tiiny-plan]
+lane = { planner = "tiiny", coder = "tiiny", judge = "opus", plans = "~/.local/state/hai/tiiny-bench/agentic/claude1/plansN-tiiny.json" }

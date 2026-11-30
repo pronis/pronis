@@ -1,0 +1,20 @@
+# Run T (2026-11-29): two more runs of run N's bare agents on the 17 test-shown tasks: `coder-context` (11/17) and
+# `coder-reply16k` (14/17, the same with a 16,384-token reply cap), to tell whether the reply cap's lead is noise
+# before the tier's default changes.
+[plan]
+name = "claude1-runT-reply-cap-repeats"
+taskset = "taskset-spec.json"
+results = "checks.jsonl"
+report = "reportT.md"
+repeats = 2
+self_comparison = false
+max_tasks = 17
+
+[variants.coder-context]
+agent = "tiiny"
+context = true
+
+[variants.coder-reply16k]
+agent = "tiiny-reply16k"
+context = true
+baseline = "coder-context"

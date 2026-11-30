@@ -1,6 +1,6 @@
 # Coding on a local model: what a 35B model on a small box can fix in a real codebase
 
-Measured 2026-11-16 to 2026-11-29 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
+Measured 2026-11-16 to 2026-12-01 with this repository's bench (`machine/bench`). Every number below comes from a graded run; where a run was still going when a section was written, the section says so.
 
 ## Conclusions
 
@@ -12,9 +12,9 @@ Most cells are one run of one task. The same setup run twice differed by 4 of 17
 - **Opus as the test writer did not add to telling the agent its sandbox.** Opus wrote the failing test from the symptom, the local model was told its sandbox and made the test pass. Over three runs of each on the same 11 tasks (runs G, O and Q), both passed 18 of 33; each run of either landed between 4 and 9 of 11. Each variant passed some tasks the other mostly failed (Opus's test cadce0f and 9a5bf5d in all three runs, the sandbox text alone 5e5ce06 and b220748), so the test changed which tasks pass, not how many. Opus's test made the agent quicker: 11.1 minutes a cell against 16.2.
 - **Telling the agent its sandbox helps less than first measured, and its gain is now within the noise.** The text says: no network, the dependencies are installed, and the command that runs the tests and the lint. Over three runs each on the same 11 symptom tasks, the bare agent passed 13 of 33 (3, 6 and 4 of 11; runs G and S) and the agent told its sandbox 18 of 33 (8, 5 and 5; runs G and Q). Task by task, the told agent did better on 5 tasks and worse on 1 (p = 0.22). Run G's 3 against 8 paired the bare agent's lowest run with the told agent's highest. What stays clear is the lint: the bare agent ran it in none of its 33 cells. The coding lane already gives the sandbox text, and nothing measured argues for removing it.
 - **Asking the local model to write its own failing test first did not help.** With a one-line request in its prompt, it passed 4 of 11 against 8 of 11 without in the same week (5 and 5 of 11 in later repeats); it spent its 30 minutes debugging its own test. With 60 minutes it passed 3. As a step of its own, a first session writing only the test and a fresh one fixing the code (run P), it passed 2 of 11: of the 9 cells that kept its test only 1 passed. Under the project's full test-driven-development skill instead of a one-line request (run R), it passed 5 of 11, the same as `told`'s two repeats. Each gap is within the noise, but no run with a local test step beat any run without one; the test is worth a cloud model, not the local one.
-- **No other lever showed a gain**: thinking, more time, a cloud helper the agent may call, other agent harnesses, or the project's reference pages.
-- **The whole coding lane did worse than the bare agent** (8 of 17 and 8 of 16, against 11 and 14 of 17). Opus planned and judged, and most of the gap is its judge rejecting work the tests pass: a rerun (run N2) found 7 of 8 rejected attempts passing. About half of the judge's reasons named behaviour those tests do not check.
-- **Telling the local planner what each instruction must carry** (run Nd) lifted the lane to 12 of 16 in both repeats, three tasks above its old plans: a lead below the noise floor, not yet a result.
+- **No other lever showed a gain**: thinking, more time, a cloud helper the agent may call, other agent harnesses, the project's reference pages, or a larger reply cap (14 of 17 in its first run, then level with the default over two more: 39 of 51 against 36 of 51, run T).
+- **The whole coding lane did worse than the bare agent** (8 of 17 and 8 of 16, against 11 and 14 of 17; over three runs each, 30 of 48 with the local plans against 36 and 39 of 51, runs T and U). Opus planned and judged, and most of the gap is its judge rejecting work the tests pass: a rerun (run N2) found 7 of 8 rejected attempts passing. About half of the judge's reasons named behaviour those tests do not check.
+- **Telling the local planner what each instruction must carry** (run Nd) passed 12 of 16 in both repeats. The old plans, run twice more (run U), passed 11 of 16 both times, against 8 in their first run, so most of the three-task lead was the old plans' low first run: 24 of 32 against 30 of 48, better on 6 tasks and worse on 3 (p = 0.51).
 - **Ornith-1.5-35B-A3B-Turbo is no replacement for Qwen3.6-35B-A3B**: with the same agent it passed none of 5 symptom tasks, against Qwen3.6's 3, and made no edit in four of them.
 
 ## How to use it best
@@ -28,7 +28,7 @@ Suggested by Claude, at the strength the runs above measured:
 
 ## What would settle it next
 
-Suggested by Claude. Opus writing the test with the sandbox text ran as run O, the local model writing it as run P, the repeats as run Q, the test-driven-development skill as run R, and two more runs of the bare agent as run S, all reported above:
+Suggested by Claude. Opus writing the test with the sandbox text ran as run O, the local model writing it as run P, the repeats as run Q, the test-driven-development skill as run R, two more runs of the bare agent as run S, of the reply cap as run T and of the old local plans as run U, all reported above:
 
 - **A repeat of the help pages.** `told-docs` passed 9 of 11 in its single run (run K), the best single result on the symptom tasks; one more run of it is queued (run V), with one more of `tdd-told`.
 - **Larger samples before a ranking.** With 5 of 11 tasks changing result between two runs of the same setup, a comparison between variants on these 11 tasks needs three or more runs each to read a gap below four.
@@ -113,6 +113,9 @@ n is the number of graded cells; every cell is one run (no repeats), so a single
 | Q | symptom, all 11, fixed sandbox | `opus-test-told`, run twice more | 5/11, 4/11 | 10.5 min |
 | R | symptom, all 11, fixed sandbox | `told` + the project's test-driven-development skill in its prompt (`tdd-told`) | 5/11 | 15.9 min |
 | S | symptom, all 11, fixed sandbox | `noted`, run twice more | 6/11, 4/11 | 13.0 min |
+| T | test shown, all 17, fixed sandbox | `coder-context`, run twice more | 13/17, 12/17 | 8.8 min |
+| T | test shown, all 17, fixed sandbox | `coder-reply16k`, run twice more | 12/17, 13/17 | 10.9 min |
+| U | test shown, all 17, fixed sandbox | `lane-tiiny-plan` with run N's plans, run twice more | 11/16, 11/16 | 14.0 min |
 
 Runs A to E ran in a sandbox with a defect (next section); run E was stopped after its first task when the defect was found, and everything after it reruns on new plan names in the fixed sandbox, so no comparison mixes the two.
 
@@ -186,7 +189,7 @@ What run N shows, on run I's 17 test-shown tasks, with the coding lane itself ar
 - **Most of the gap is the judge.** Nine lane cells ended with every attempt rejected: five with an Opus plan, four with a local plan. The lane keeps no rejected work, so such a cell is graded on the untouched start state. On all seven tasks where it happened, a bare variant passed the golden tests. The judge's reasons, as recorded in the rows: a README, docstring or architecture line missing or wrong (three tasks), code reformatted beyond what was asked (one), a test not written as the plan specified (one), and two real defects (an assignment that missed a `global`, a 401 answer unlike every other route's). The golden tests check none of the first three kinds. Whether the rejected work would have passed them is not known, because it was discarded.
 - **The rest ran out of time, hit the run monitor, or exited early.** On 4cdcc85 both attempts reached the 30-minute limit in both lanes, and on 398bf82 (which no variant solved) the last attempt did. The monitor stopped the last attempt in two cells, once for re-reading the same file and once for five failed commands in a row. On 21692bb the local-plan lane's agent exited on its own after 135 and 26 seconds without finishing. Its log went with the cell, so the cause is not known, and the cell counts as the agent's. One Opus-planned change the judge accepted failed the gate on a prettier finding in a README (8a39f44).
 - **The planner made no difference to the pass rate.** On the 16 tasks both planned, the two lanes differ by 2 tasks each way. The plans differ a lot. Opus wrote one task per plan, with a median of 3,790 characters, code blocks in 16 of 17, and the lint named in all 17. It asked for a README, docstring or other documentation change in 16 of 17, while only 6 of the 17 golden commits touch a Markdown file. The local model's plans had a median of 1,503 characters, code blocks in 8 of 16, the lint named in 2 and documentation in 4. Both named the files the golden commit changes equally often. The longer plans took longer to carry out: 25 minutes a cell against 14, with 6 cells against 2 running past 30 minutes over their two attempts. The local model wrote no plan for one task (d312304): the lane refused its task kind, so `lane-tiiny-plan` has 16 cells.
-- **The reply cap may help, within the noise.** `coder-reply16k` passed 14 of 17, the best on these tasks so far: 4 gained and 1 lost against `coder-context` (p = 0.375), 3 and 1 against run I's omp, 7 and 1 against omp's twin (p = 0.07). It ran the lint in 13 cells against 10. Only one `coder-context` cell stopped on the 4,096-token cap, so the cap alone explains at most one of the four.
+- **The reply cap may help, within the noise.** `coder-reply16k` passed 14 of 17, the best on these tasks so far: 4 gained and 1 lost against `coder-context` (p = 0.375), 3 and 1 against run I's omp, 7 and 1 against omp's twin (p = 0.07). It ran the lint in 13 cells against 10. Only one `coder-context` cell stopped on the 4,096-token cap, so the cap alone explains at most one of the four. Two more runs of both (run T) did not repeat the lead.
 - **Telling the agent its sandbox did not matter here.** `coder-context` passed 11 against run I's omp 12 (1 gained, 2 lost). When the prompt shows the test, the agent already knows what to run.
 - **All 67 cells are clean; 12 had to run again, some more than once.** The first pass lost three cells to hai-context restarts and six to other callers on the model box. A rerun without the gateway token failed every cell in seconds, a setup error now refused by `plan.py` (hai-os 7ce5cc9). Two harness defects each spoiled one more cell. A replayed plan was refused for naming a skill that the cell's memory search did not offer again (fixed in 2a6ffb1). A lane step's run monitor crashed on a log row it did not expect (fixed in bb92edc). That cell's rerun was then crowded (other callers held the box for 366 of its 1,409 seconds) and ran a third time. Every voided row is kept in a side file.
 
@@ -201,7 +204,7 @@ What run N2 shows: whether the judge stops bad fixes or good ones. It reran both
 
 What run Nd shows: whether telling the local planner what each instruction must carry helps the lane. Its plan-writing prompt now says the agent doing each task starts with nothing but its instruction, so each one carries the test file and the test to write first, the code to change quoted as it was read, and one sentence on why (hai-os 7945ff1). A planning pass wrote 16 plans this way (10.5 minutes a plan), then the lane ran each twice with the local model coding and Opus judging, as in run N's `lane-tiiny-plan`. 32 cells, none crowded.
 
-- **The new plans passed 12 of 16 tasks in each repeat.** On the 15 tasks both local plan sets cover, that is 11 of 15 in each repeat, against 8 of 15 for run N's local plans, 7 for its Opus plans, and 10 and 12 for the two bare variants. Three tasks failed with the old plans in run N and run N2 and passed both times with the new ones (1c0f895, 21692bb, 8a39f44); one passed with the old plans in run N and failed both times with the new ones (364690e). A gain of three tasks is below this bench's noise floor of four, so this is a lead, not a result: the two repeats agree, but the baseline is a single run.
+- **The new plans passed 12 of 16 tasks in each repeat.** On the 15 tasks both local plan sets cover, that is 11 of 15 in each repeat, against 8 of 15 for run N's local plans, 7 for its Opus plans, and 10 and 12 for the two bare variants. Three tasks failed with the old plans in run N and run N2 and passed both times with the new ones (1c0f895, 21692bb, 8a39f44); one passed with the old plans in run N and failed both times with the new ones (364690e). A gain of three tasks is below this bench's noise floor of four, so this is a lead, not a result: the two repeats agree, but the baseline is a single run. Run U repeated that baseline twice; it passed 11 of 16 both times.
 - **The plans changed in the asked direction, partly.** 13 of 16 quote code in a fenced block, against 8 of 16 before, and one asks for documentation, against four. The median plan grew from 1,503 to 1,787 characters. They named fewer of the golden commit's files (25 of 42, against 32 of 41) and no more test files (11 plans, against 12), so the gain, if it is one, does not come from pointing at the right files.
 - **The judge still ended 4 cells with every attempt rejected**, as many as with the old plans in run N; in 3 of them the last rejected attempt passed the golden tests.
 - **One task got no plan.** For 6d1c85c the planner answered without reading a file, and the lane refused that plan by code ("written without reading a file of the repository"), so the task has no cells. In run N a different task (d312304) was the one left unplanned.
@@ -224,13 +227,16 @@ Computed by `stats.py` in the data folder (below) from the published rows; it us
 
 **How cells are grouped.** A variant's cells are pooled across runs only when the runs share a task set and a sandbox. The same variant name was used on the commit-message, test-shown and symptom sets, and runs A to E ran in the sandbox whose test command failed (see "The sandbox defect"), so `coder` is four groups, not one. Run L's `told` asked for a failing test first and is counted apart from run G's and Q's. Intervals are Wilson 95% intervals over cells, which treats a task's repeats as independent and so understates the spread when one task passes or fails every time.
 
-The symptom variants with three runs:
+The variants with three runs:
 
-| variant (symptom set) | runs | passes per run | passes | rate, Wilson 95% | tasks changed between two runs (mean) |
+| variant (task set) | runs | passes per run | passes | rate, Wilson 95% | tasks changed between two runs (mean) |
 | --- | --- | --- | --- | --- | --- |
-| `told` | G, Q, Q | 8, 5, 5 | 18 of 33 | 0.55 (0.38 to 0.70) | 42% |
-| `opus-test-told` | O, Q, Q | 9, 5, 4 | 18 of 33 | 0.55 (0.38 to 0.70) | 36% |
-| `noted` | G, S, S | 3, 6, 4 | 13 of 33 | 0.39 (0.25 to 0.56) | 24% |
+| `told` (symptom) | G, Q, Q | 8, 5, 5 | 18 of 33 | 0.55 (0.38 to 0.70) | 42% |
+| `opus-test-told` (symptom) | O, Q, Q | 9, 5, 4 | 18 of 33 | 0.55 (0.38 to 0.70) | 36% |
+| `noted` (symptom) | G, S, S | 3, 6, 4 | 13 of 33 | 0.39 (0.25 to 0.56) | 24% |
+| `coder-context` (test shown) | N, T, T | 11, 13, 12 | 36 of 51 | 0.71 (0.57 to 0.81) | 31% |
+| `coder-reply16k` (test shown) | N, T, T | 14, 12, 13 | 39 of 51 | 0.76 (0.63 to 0.86) | 16% |
+| `lane-tiiny-plan` (test shown) | N, U, U | 8, 11, 11 | 30 of 48 | 0.62 (0.48 to 0.75) | 25% |
 
 Paired over the same tasks, each task scored by its share of passing repeats. The sign test counts the tasks where one variant did better and ignores ties; the difference in pass rate is bootstrapped over tasks:
 
@@ -241,8 +247,8 @@ Paired over the same tasks, each task scored by its share of passing repeats. Th
 | `opus-test-told` against `told` (symptom) | 11 | 3 | 4 | 1.0 | 0.55, 0.55 | 0.00 (-0.27 to +0.30) |
 | `tdd-told` against `told` (symptom) | 11 | 3 | 4 | 1.0 | 0.45, 0.55 | -0.09 (-0.33 to +0.15) |
 | `tiiny-test-told` against `told` (symptom) | 11 | 1 | 7 | 0.07 | 0.18, 0.55 | -0.36 (-0.58 to -0.12) |
-| `coder-reply16k` against `coder-context` (test shown) | 17 | 4 | 1 | 0.38 | 0.82, 0.65 | +0.18 (-0.06 to +0.41) |
-| `lane-tiiny-plan-d` against `lane-tiiny-plan` (test shown) | 15 | 5 | 2 | 0.45 | 0.73, 0.53 | +0.20 (-0.10 to +0.50) |
+| `coder-reply16k` against `coder-context` (test shown) | 17 | 6 | 4 | 0.75 | 0.76, 0.71 | +0.06 (-0.10 to +0.22) |
+| `lane-tiiny-plan-d` against `lane-tiiny-plan` (test shown) | 15 | 6 | 3 | 0.51 | 0.73, 0.64 | +0.09 (-0.18 to +0.36) |
 
 No sign test reaches p < 0.05. Two bootstrap intervals exclude zero: the cloud-written test over the bare agent (one run against three), and the local model's own test against `told`, a loss. The bootstrap resamples 11 tasks and is optimistic on so few, so both are read as leads, not results.
 
@@ -343,6 +349,25 @@ Run S ran `noted`, the bare agent (only the symptom, not told its sandbox), twic
 - **It never ran the lint.** In none of its 22 cells, as in none of run G's 11; it ran the tests in 17 of 22. One cell reached the 30-minute limit, and a cell took 13.0 minutes on average, against `told`'s 16.2.
 - **All 22 cells are clean.** Four were crowded at first and ran again (three, then one); the history check found no cell reading a later commit.
 
+## What run T shows
+
+Run T ran run N's two bare agents twice more on the 17 test-shown tasks: `coder-context` (told its sandbox) and `coder-reply16k` (the same with a 16,384-token reply cap), to tell whether the cap's three-task lead in run N was noise before the tier's default changes.
+
+- **The lead did not repeat.** `coder-context` passed 13 and 12 of 17, `coder-reply16k` 12 and 13. Over three runs each, 36 of 51 against 39 of 51; task by task the cap did better on 6 tasks and worse on 4, with 7 ties (p = 0.75).
+- **No cell stopped on the cap.** None of run T's 68 cells ended a reply on the token limit, with the 4,096 cap or the 16,384 one; in run N one `coder-context` cell did.
+- **Tasks swapped between runs.** On 0b6452a the cap passed in run N and failed both times in run T, while `coder-context` did the reverse. 5 of 17 tasks changed result between run T's two repeats of `coder-context`, 3 of 17 for `coder-reply16k`.
+- **The capped agent ran the lint more often and took longer:** in 26 of 34 cells against 20, and 10.9 minutes a cell against 8.8.
+- **All 68 cells are clean; 15 ran again.** Seven were refused as "not loaded" after the model on the box was switched during the run, five were cut, for the owner's own requests or by a hai-context restart,, and three were crowded. No cell read past its start commit.
+
+## What run U shows
+
+Run U ran run N's `lane-tiiny-plan`, the whole lane replaying the plans the local model wrote in run N, twice more on the same tasks, to tell whether run Nd's new plan-writing prompt (12 of 16 in both its repeats) beat the old plans (8 of 16 in one run).
+
+- **The old plans passed 11 of 16 in both repeats.** Over three runs that is 30 of 48, against the new plans' 24 of 32. On the 15 tasks both plan sets cover, the new plans did better on 6 and worse on 3 (p = 0.51). Run N's 8 was the old plans' low run.
+- **Some tasks favour one plan set every time.** 364690e passed in all three runs with the old plans and in neither with the new; 1c0f895 and 4cdcc85 the reverse.
+- **Every failed cell was the judge's rejection.** In all 10 failed cells every attempt was rejected. The lane kept the last rejected attempt in 7 of them, and 3 of those 7 passed the golden tests, fewer than run N2's 7 of 8.
+- **All 32 cells are clean; 9 ran again.** Seven were cut, for the owner's own requests or by a hai-context restart, and two were crowded. No cell read past its start commit.
+
 ## What it means for the coding lane
 
 Each point below rests on single runs per task, so a gap of four tasks or fewer on these samples is within the noise.
@@ -351,8 +376,8 @@ Each point below rests on single runs per task, so a gap of four tasks or fewer 
 - **Telling the agent its sandbox is the best-supported lever**, though over three runs each its gain over the bare agent is under two tasks a run (18 of 33 against 13 of 33, runs G, Q and S), within the noise, and the lane already does it (`agent_context`). Text added beside it, such as the reference-page mounts (run K) or a request to write a failing test first (runs L and L60), went with fewer passes in four of those five variants (`told-docs` passed one more). That is a pattern across three runs, not a proven effect. An earlier version of this page also saw fewer lint runs there; that was the bench not counting the test command, which lints too, and counted, the drop is one to three cells.
 - **More time, a cloud helper the agent may call, other harnesses and the reference pages showed no gain.** The helper was almost never called, and the pages were almost never opened.
 - **The lane's judge rejects work the golden tests would grade, and the lane then throws the work away.** In run N this cost the lane its lead over the bare agent: on seven tasks every attempt was rejected while a bare variant passed. Most rejections were about documentation, scope or how a test was written, which the project's rules ask for and the golden tests do not check. Two were real defects. Since run N, the lane keeps each rejected attempt as a commit outside its branch, and the bench grades the last one beside the end state (hai-os 3f2ddb4). Run N2 reran those cells: 7 of 8 rejected attempts passed the golden tests, and in 4 of the 7 the judge's reason named a behaviour change the tests miss. The judge stops both kinds, so neither dropping it nor trusting it alone is supported. Suggested by Claude: show that kept attempt to the person for review, instead of only its rejection.
-- **Opus plans ask for more than the commit did.** They asked for documentation in 16 of 17 tasks, where 6 golden commits touched a Markdown file. Each extra request is more work for the local model and one more thing for the judge to find missing. A plan written by the local model did as well in the lane, in half the time. Told what each instruction must carry, the local planner's plans passed 11 of 15 shared tasks in both of two repeats against 8 (run Nd), a lead below the noise floor.
-- **A larger reply cap is a cheap setting to try.** `coder-reply16k` passed 14 of 17, the best on these tasks, but within the noise of `coder-context`. Suggested by Claude: a repeat run of the two before changing the tier's default.
+- **Opus plans ask for more than the commit did.** They asked for documentation in 16 of 17 tasks, where 6 golden commits touched a Markdown file. Each extra request is more work for the local model and one more thing for the judge to find missing. A plan written by the local model did as well in the lane, in half the time. Told what each instruction must carry, the local planner's plans passed 11 of 15 shared tasks in both of two repeats, but the old plans, run twice more, passed 10 and 11 of those 15 (run U).
+- **A larger reply cap gave nothing measurable.** `coder-reply16k` passed 14 of 17 in run N, then level with `coder-context` over two more runs (run T), and no reply in those runs reached the old cap. Suggested by Claude: keep the tier's default.
 
 ## The data
 
@@ -381,8 +406,8 @@ A different model box or model is a tier's `model` and `window` in `background/t
 
 ## What is not known
 
-- Most cells are one run. Only `told`, `opus-test-told` and `noted` ran three times, on the 11 symptom tasks, and each moved by three to five tasks of 11 between runs; every other comparison here is a single run against a single run.
+- Most cells are one run. Six variants ran three times: `told`, `opus-test-told` and `noted` on the 11 symptom tasks, each moving by three to five tasks between runs, and `coder-context`, `coder-reply16k` and `lane-tiiny-plan` on the test-shown tasks, each moving by two to three. Every other comparison here is a single run against a single run.
 - All tasks come from one project, mostly one repository (`hai-context`), all Python.
 - Sampling was the server's default; Qwen's recommended coding sampling was used only with thinking on.
 - Whether the judge's reasons in run N2 are right: the four behaviour changes it named are its own account, not checked against the kept diffs.
-- Whether run Nd's planner prompt helps the lane: its gain of three tasks over run N's local plans is below the noise floor; a repeat of run N's `lane-tiiny-plan` beside it would settle it.
+- Whether run Nd's planner prompt helps the lane: over three runs of the old plans and two of the new, the new lead by at most one task a run, with 6 tasks better and 3 worse (p = 0.51).

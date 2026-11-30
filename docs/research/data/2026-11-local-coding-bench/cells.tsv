@@ -473,3 +473,103 @@ claude1-runS-noted-repeats	noted	014a041	PASS	625	23	2	3	0	25 passed	1	0	0	33315
 claude1-runS-noted-repeats	noted	92d22cb	PASS	1348	52	7	5	0	815 passed	1	0	0	61520	126.8	511.5	0	0	51	0
 claude1-runS-noted-repeats	noted	4d7e228	fail	419	24	3	2	0	46 passed	1	0	1	21053	42.5	154.7	0	0	23	0
 claude1-runS-noted-repeats	noted	14c31b0	fail	1804	44	2	5	0	112 passed	1	0	0	33195	563.8	221.2	0	0	25	17
+claude1-runT-reply-cap-repeats	coder-context	6ed72ff	fail	279	22	3	1	2	11 passed	0	0	0	17629	37.3	82.0	0	0	21	0
+claude1-runT-reply-cap-repeats	coder-reply16k	6ed72ff	PASS	205	11	1	1	1	11 passed	0	0	0	13082	24.6	65.6	0	0	10	0
+claude1-runT-reply-cap-repeats	coder-context	6d1c85c	fail	91	5	0	0	0	None	0	0	0	12253	21.6	21.7	0	0	4	0
+claude1-runT-reply-cap-repeats	coder-reply16k	6d1c85c	fail	38	2	0	0	0	None	0	0	0	7618	2.8	15.4	0	0	2	0
+claude1-runT-reply-cap-repeats	coder-context	8656f08	PASS	443	17	1	1	1	24 passed	0	0	0	19938	38.2	172.7	0	0	15	0
+claude1-runT-reply-cap-repeats	coder-reply16k	8656f08	PASS	465	8	1	1	1	24 passed	0	0	0	16394	105.1	118.4	0	0	4	3
+claude1-runT-reply-cap-repeats	coder-context	e054984	PASS	485	19	2	3	2	78 passed	0	0	0	22036	42.0	189.9	0	0	17	0
+claude1-runT-reply-cap-repeats	coder-reply16k	e054984	PASS	1264	24	3	5	0	78 passed	0	0	0	40583	67.6	554.1	0	0	23	0
+claude1-runT-reply-cap-repeats	coder-context	4cdcc85	PASS	1123	54	5	8	0	193 passed	0	1	0	50106	107.2	401.2	0	0	53	0
+claude1-runT-reply-cap-repeats	coder-reply16k	4cdcc85	PASS	1726	68	10	6	4	63 passed	1	1	0	50573	276.3	430.2	0	0	64	3
+claude1-runT-reply-cap-repeats	coder-context	0b6452a	PASS	620	44	4	2	0	8 passed	1	0	0	26329	59.9	215.2	0	0	42	0
+claude1-runT-reply-cap-repeats	coder-reply16k	0b6452a	fail	902	48	4	5	2	117 passed	0	0	1	40523	86.1	337.0	0	0	47	0
+claude1-runT-reply-cap-repeats	coder-context	ae26333	PASS	250	16	2	1	0	18 passed	0	0	0	19991	29.3	90.2	0	0	15	0
+claude1-runT-reply-cap-repeats	coder-reply16k	ae26333	PASS	425	26	3	2	1	19 passed	1	0	0	22982	49.1	152.6	0	0	24	0
+claude1-runT-reply-cap-repeats	coder-context	398bf82	PASS	1364	70	1	4	3	14 passed	0	0	1	53250	121.8	512.4	0	0	69	0
+claude1-runT-reply-cap-repeats	coder-reply16k	398bf82	fail	1804	69	0	0	0	None	0	0	1	65341	125.5	745.0	0	0	69	0
+claude1-runT-reply-cap-repeats	coder-context	7783081	fail	182	13	1	2	3	24 passed	0	0	1	14624	19.5	65.4	0	0	12	0
+claude1-runT-reply-cap-repeats	coder-reply16k	7783081	fail	244	14	1	2	1	1 failed, 24 passed	0	0	1	15435	31.2	84.4	0	0	12	0
+claude1-runT-reply-cap-repeats	coder-context	364690e	fail	47	2	0	0	0	None	0	0	0	8094	13.5	8.5	0	0	1	0
+claude1-runT-reply-cap-repeats	coder-reply16k	364690e	fail	889	43	3	6	4	6 failed, 837 passed	0	0	6	42682	76.9	326.4	0	0	42	0
+claude1-runT-reply-cap-repeats	coder-context	a0d7472	PASS	377	19	3	2	1	1 passed	1	0	0	18833	35.5	141.9	0	0	17	0
+claude1-runT-reply-cap-repeats	coder-reply16k	a0d7472	PASS	192	10	1	1	1	1 passed	0	0	0	10731	21.9	71.0	0	0	8	0
+claude1-runT-reply-cap-repeats	coder-context	d312304	PASS	431	16	5	1	1	65 passed	1	0	0	25724	46.1	162.7	0	0	15	0
+claude1-runT-reply-cap-repeats	coder-reply16k	d312304	PASS	731	31	5	3	1	65 passed	1	0	0	33788	55.0	293.6	0	0	31	0
+claude1-runT-reply-cap-repeats	coder-context	21692bb	PASS	587	21	3	3	2	694 passed	1	1	0	22936	30.8	240.4	0	0	21	0
+claude1-runT-reply-cap-repeats	coder-reply16k	21692bb	PASS	332	17	4	2	1	1 passed	1	0	0	17667	24.2	133.8	0	0	16	0
+claude1-runT-reply-cap-repeats	coder-context	8a39f44	PASS	554	39	5	3	0	17 passed	0	1	0	25080	59.0	195.5	0	0	37	0
+claude1-runT-reply-cap-repeats	coder-reply16k	8a39f44	PASS	884	38	4	4	2	17 passed	0	0	0	38201	76.8	347.6	0	0	37	0
+claude1-runT-reply-cap-repeats	coder-context	d4effb4	PASS	653	36	1	1	1	13 passed	0	0	0	38010	69.1	238.2	0	0	35	0
+claude1-runT-reply-cap-repeats	coder-reply16k	d4effb4	PASS	386	24	1	3	0	59 passed	0	0	0	33682	69.6	112.7	0	0	22	0
+claude1-runT-reply-cap-repeats	coder-context	2dc3bca	PASS	135	8	2	1	0	22 passed	2	0	0	9328	19.1	42.4	0	0	6	0
+claude1-runT-reply-cap-repeats	coder-reply16k	2dc3bca	PASS	177	11	3	1	2	22 passed	2	0	0	11046	23.2	59.1	0	0	9	0
+claude1-runT-reply-cap-repeats	coder-context	6ed72ff	PASS	214	12	1	1	1	11 passed	0	0	0	17431	31.8	66.5	0	0	11	0
+claude1-runT-reply-cap-repeats	coder-reply16k	6ed72ff	PASS	251	17	2	2	1	11 passed	0	0	0	14286	29.1	82.3	0	0	16	0
+claude1-runT-reply-cap-repeats	coder-context	6d1c85c	fail	596	32	6	4	4	28 passed	1	0	1	22171	48.6	231.2	0	0	30	0
+claude1-runT-reply-cap-repeats	coder-reply16k	6d1c85c	PASS	270	12	2	1	1	27 passed	0	0	0	14756	28.7	100.2	0	0	10	0
+claude1-runT-reply-cap-repeats	coder-context	8656f08	PASS	405	12	1	2	0	24 passed	0	0	0	26837	45.9	150.1	0	0	10	0
+claude1-runT-reply-cap-repeats	coder-reply16k	8656f08	PASS	585	22	2	1	1	24 passed	0	0	0	25148	45.2	232.5	0	0	20	0
+claude1-runT-reply-cap-repeats	coder-context	e054984	PASS	1118	29	4	2	1	6 passed	0	0	0	27914	46.6	548.2	0	0	28	0
+claude1-runT-reply-cap-repeats	coder-reply16k	e054984	PASS	689	33	6	5	1	80 passed	1	0	0	27864	47.7	227.8	0	0	32	0
+claude1-runT-reply-cap-repeats	coder-context	4cdcc85	fail	81	4	0	0	0	None	0	0	0	15661	26.7	14.0	0	0	3	0
+claude1-runT-reply-cap-repeats	coder-reply16k	4cdcc85	PASS	1804	57	11	6	1	63 passed	2	1	0	69864	224.9	643.3	0	0	55	1
+claude1-runT-reply-cap-repeats	coder-context	0b6452a	PASS	435	19	5	3	0	8 passed	1	0	0	36314	57.0	151.6	0	0	18	0
+claude1-runT-reply-cap-repeats	coder-reply16k	0b6452a	fail	662	36	4	2	1	1 failed, 7 passed	0	0	1	35531	71.5	238.3	0	0	35	0
+claude1-runT-reply-cap-repeats	coder-context	ae26333	PASS	394	25	4	1	1	18 passed	0	0	0	26428	43.8	140.5	0	0	24	0
+claude1-runT-reply-cap-repeats	coder-reply16k	ae26333	PASS	582	30	2	2	2	18 passed	0	0	0	25277	50.3	223.4	0	0	28	0
+claude1-runT-reply-cap-repeats	coder-context	398bf82	PASS	1097	38	1	3	1	13 passed	0	0	1	57336	112.1	415.1	0	0	36	0
+claude1-runT-reply-cap-repeats	coder-reply16k	398bf82	fail	1345	44	5	0	0	None	0	0	3	61918	224.9	425.4	0	0	42	0
+claude1-runT-reply-cap-repeats	coder-context	7783081	PASS	450	24	6	2	0	25 passed	1	0	0	23683	49.3	165.1	0	0	22	0
+claude1-runT-reply-cap-repeats	coder-reply16k	7783081	PASS	362	25	6	3	0	25 passed	1	0	0	17811	40.0	126.9	0	0	23	0
+claude1-runT-reply-cap-repeats	coder-context	364690e	fail	1465	57	12	8	2	5 failed, 194 passed	1	0	5	55161	113.9	587.5	0	0	55	0
+claude1-runT-reply-cap-repeats	coder-reply16k	364690e	fail	701	26	3	1	3	5 failed, 23 passed	0	1	5	41362	79.1	260.4	0	0	25	0
+claude1-runT-reply-cap-repeats	coder-context	d312304	PASS	1209	45	5	4	3	65 passed	1	0	0	40978	117.3	381.8	0	0	42	2
+claude1-runT-reply-cap-repeats	coder-context	21692bb	fail	376	18	1	0	0	None	0	0	6	20470	39.1	110.4	0	0	17	0
+claude1-runT-reply-cap-repeats	coder-context	1c0f895	PASS	624	29	4	5	1	1 passed	1	1	0	28442	57.7	241.4	0	0	27	0
+claude1-runT-reply-cap-repeats	coder-reply16k	1c0f895	PASS	558	37	3	5	1	95 passed	0	1	0	29008	62.6	195.6	0	0	35	0
+claude1-runT-reply-cap-repeats	coder-context	a0d7472	PASS	317	16	3	3	0	1 passed	1	1	0	14772	28.3	121.2	0	0	15	0
+claude1-runT-reply-cap-repeats	coder-reply16k	a0d7472	fail	34	3	0	0	0	None	0	0	0	9439	5.1	12.1	0	0	3	0
+claude1-runT-reply-cap-repeats	coder-reply16k	d312304	PASS	730	38	4	3	1	61 passed	0	0	0	37739	66.9	275.4	0	0	38	0
+claude1-runT-reply-cap-repeats	coder-reply16k	21692bb	PASS	1133	38	2	4	3	640 passed	0	0	0	29322	42.9	494.6	0	0	38	0
+claude1-runT-reply-cap-repeats	coder-context	8a39f44	PASS	470	26	4	1	2	17 passed	0	0	0	30979	52.1	171.9	0	0	25	0
+claude1-runT-reply-cap-repeats	coder-reply16k	8a39f44	PASS	563	34	4	7	2	17 passed	0	0	0	32681	67.9	200.0	0	0	32	0
+claude1-runT-reply-cap-repeats	coder-context	1c0f895	PASS	815	52	4	6	2	59 passed	0	0	0	35938	82.8	290.1	0	0	50	0
+claude1-runT-reply-cap-repeats	coder-reply16k	1c0f895	PASS	698	41	4	8	0	109 passed	1	1	0	35302	73.4	249.6	0	0	39	0
+claude1-runT-reply-cap-repeats	coder-context	d4effb4	fail	23	1	0	0	0	None	0	0	0	7706	12.5	5.0	0	0	0	0
+claude1-runT-reply-cap-repeats	coder-reply16k	d4effb4	PASS	387	23	1	1	1	13 passed	0	0	0	36480	60.9	118.3	0	0	22	0
+claude1-runT-reply-cap-repeats	coder-context	2dc3bca	PASS	203	16	4	1	2	22 passed	4	0	0	10299	24.1	65.7	0	0	14	4
+claude1-runT-reply-cap-repeats	coder-reply16k	2dc3bca	PASS	150	10	2	2	3	22 passed	2	0	0	10386	21.6	48.9	0	0	8	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	e054984	PASS	1207	53	6	3	1	17 passed	0	0	0	26947	94.8	461.2	0	0	52	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	4cdcc85	fail	2333	82	6	4	1	61 passed	0	0	0	66820	282.0	823.9	0	0	80	1
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	0b6452a	PASS	599	29	6	4	2	7 passed	0	0	0	37280	63.5	196.3	0	0	29	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	ae26333	fail	820	31	5	2	1	944 passed	0	0	0	24247	105.2	245.5	0	0	29	2
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	7783081	PASS	269	13	2	2	1	1 failed	0	1	0	13838	27.3	61.5	0	0	12	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	364690e	PASS	981	46	3	3	1	3 passed	0	0	0	22587	94.5	322.8	0	0	45	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	a0d7472	PASS	490	19	3	2	1	1 passed	1	0	0	13484	48.1	144.4	0	0	17	1
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	21692bb	fail	529	24	7	3	5	694 passed	1	2	0	19868	56.1	180.8	0	0	22	1
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	8a39f44	PASS	1252	52	6	4	1	17 passed	0	0	0	28911	86.6	495.0	0	0	52	4
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	1c0f895	fail	624	30	1	1	1	59 passed	0	0	0	18752	54.0	209.4	0	0	29	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	d4effb4	PASS	305	12	1	2	1	17 passed	0	0	0	12658	29.8	68.3	0	0	11	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	2dc3bca	PASS	199	6	3	1	1	22 passed	2	0	0	10840	18.8	42.6	0	0	5	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	6ed72ff	PASS	261	14	2	2	1	11 passed	0	0	0	12859	25.5	70.2	0	0	13	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	6d1c85c	fail	832	19	2	5	2	27 passed	1	0	0	19471	115.0	256.1	0	0	15	3
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	8656f08	fail	1124	30	4	4	1	25 passed	1	0	0	21122	125.5	385.8	0	0	26	2
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	e054984	PASS	826	35	8	7	0	6 passed	0	0	0	32300	55.6	301.9	0	0	35	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	4cdcc85	fail	1253	45	4	8	2	61 passed	0	0	0	43589	89.6	507.9	0	0	44	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	0b6452a	PASS	551	17	6	2	1	1 failed, 7 passed	0	0	0	33960	87.8	153.0	0	0	16	1
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	ae26333	PASS	481	22	6	1	1	18 passed	0	0	0	22114	65.3	130.1	0	0	21	1
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	7783081	PASS	249	13	2	2	1	1 failed	0	1	0	14243	16.9	64.8	0	0	13	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	364690e	PASS	593	26	8	4	0	843 passed	1	0	0	20234	54.0	158.9	0	0	25	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	a0d7472	PASS	425	20	4	2	1	1 passed	1	1	0	13445	46.9	126.6	0	0	18	1
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	21692bb	PASS	1085	33	4	3	3	694 passed	1	1	0	18546	175.0	267.5	0	0	25	7
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	8a39f44	PASS	1076	55	7	4	1	29 passed	1	0	0	37934	117.9	356.1	0	0	53	1
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	1c0f895	fail	610	29	1	2	1	503 passed	0	0	0	18197	61.3	207.8	0	0	27	1
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	d4effb4	PASS	185	8	1	1	1	13 passed	0	0	0	11569	11.4	37.0	0	0	8	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	2dc3bca	PASS	169	5	3	1	2	22 passed	2	0	0	10711	18.2	42.6	0	0	4	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	398bf82	fail	2743	78	3	0	0	None	0	0	1	36754	487.7	783.5	0	0	70	7
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	398bf82	fail	2927	101	6	2	0	1 failed	1	0	1	47724	224.1	1134.0	0	0	99	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	6ed72ff	PASS	178	7	2	1	1	11 passed	0	0	0	11428	20.9	44.8	0	0	6	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	6d1c85c	PASS	962	25	2	4	1	27 passed	1	0	0	20492	53.1	389.8	0	0	24	0
+claude1-runU-lane-plan-repeats	lane-tiiny-plan	8656f08	PASS	763	25	2	5	0	24 passed	0	0	0	17927	52.2	277.1	0	0	24	0
