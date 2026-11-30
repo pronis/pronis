@@ -9,4 +9,12 @@ Pronis gets a FOSDEM 2027 devroom talk (30–31 January, Brussels) and its repos
 3. **Public-readiness audit.** Read-only: is the marketplace / paid-addon side split from the core so the core can go public without it; what in tracked files must not go public (names, hostnames, tailnet names, home paths, keys); which pages to show devroom organisers before the repos open. Done: a list of findings with file paths, nothing changed.
 4. **AI Plumbers submission.** Title, abstract, bio drafted from `docs/HAI-OS.html` and the README; the owner submits it himself.
 
+5. **Going public (from the chunk 2 and 3 findings, 2026-11-30).** Done when each line holds:
+   - `EvolveJarvis/NOTICE` no longer claims every change is in `PATCHES.md`; it points at `PATCHES.md` plus `git diff upstream/main...evolve`. The EvolveJarvis README says it is an unofficial fork and drops the upstream logo, badges and X link.
+   - No tracked file names the tailnet (`docs/tutorials/first-box.md`, `docs/how-to/share-hai-os-over-tailscale.md`, `machine/install/test_install.py`, `hai-memoryfield/README.md`). The `HOME_DOOR` default in `machine/install/install.sh` (owner's door hardcoded) moves into the box's config, with friend boxes still finding their home door.
+   - No home path (`machine/doctor/README.md`, `machine/install/README.md`, memoryfield pages) and no friend's name (hai-texting docs, `DECISIONS.md`) in what is published.
+   - `install.sh` clones hai-voice and hai-texting only when their addon is enabled, as the catalogue says.
+   - Each published repo gets a fresh squashed history (owner's call per repo; EvolveJarvis keeps upstream history).
+   - Owner decides which addons stay private (hai-money and hai-prospects have no LICENSE yet) and whether NOTICE keeps his name.
+
 Chunks 1–3 run as parallel subagents; 4 runs in the main session. Each result is checked before anything is committed.
