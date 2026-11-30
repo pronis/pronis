@@ -256,6 +256,17 @@ entrypoint = "background/forgejo_notify.py"
 trigger = "idle"
 gates = []
 
+# Off by default on every box: it restarts a node other people's sessions run through (owner,
+# 2026-11-30: "why doesn't the mysterium service update itself? turn that on").
+[jobs.myst-update]
+description = "Daily, pulls the newest image of the Mysterium node's Docker container; when it is newer, recreates the container with the same settings, checks its services come up Running and puts the old one back if not. Does nothing on a box without the node."
+enabled = false
+repo = "~/.local/share/hai/root"
+entrypoint = "background/myst_update.py"
+trigger = "idle"
+gates = []
+min_interval = "1d"
+
 # Jobs systemd runs on their own timers (`timer` names the unit). The runner never starts
 # them; the Background panel shows each with its timer's last and next fire and its last
 # result, and Run now starts the service. git sync stays on systemd rather than in a runner
