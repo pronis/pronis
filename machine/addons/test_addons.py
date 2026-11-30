@@ -315,6 +315,25 @@ def test_an_app_the_companions_table_lacks_is_a_refusal_not_a_crash(world, monke
     assert addons.enabled(world.catalogue, world.state_path) == []
 
 
+def test_an_app_only_sudo_installs_refuses_the_enable_with_its_command(world, monkeypatch, home):
+    """The switch cannot run sudo, and the addon's install fails without the app (Messages without Tailscale):
+    the refusal says the command to run, ticks nothing, and the enable goes through once the app is there."""
+    probe = world.repos.parent / "vpn-bin"
+    cats = world.repos.parent / "companions.json"
+    cats.write_text(json.dumps([{"id": "vpn", "label": "Vpn", "why": "", "version": "1", "detect": [str(probe)],
+                                 "command": "curl -fsSL https://vpn.example/install.sh | sh\nsudo vpn up"}]))
+    monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
+    world.add("chat", extra='[requires]\napps = ["vpn"]\n')
+    with pytest.raises(addons.Refused) as refused:
+        addons.enable("chat", *world.args(), [])
+    assert "needs Vpn, which needs sudo" in str(refused.value)
+    assert "curl -fsSL https://vpn.example/install.sh | sh; then sudo vpn up" in str(refused.value)
+    assert addons.enabled(world.catalogue, world.state_path) == [] and not (home / ".config/hai/companions").exists()
+    probe.write_text("")
+    addons.enable("chat", *world.args(), ["vpn"])
+    assert addons.enabled(world.catalogue, world.state_path) == ["chat"]
+
+
 def test_switch_ticks_the_new_addons_app(world, monkeypatch, home):
     companion_world(world, monkeypatch)
     world.add("old")

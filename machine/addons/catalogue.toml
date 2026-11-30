@@ -127,5 +127,4 @@ art     = "messages.webp"
 stability = "beta"
 adopts  = ["bridges-update"]
 adopts_config = { messages = ["own", "friend"] }
-suggests_apps = ["tailscale"]
 includes = ["Tuwunel, the Matrix server your chats are kept on", "A mautrix bridge for each chat app you connect (WhatsApp, Signal, Telegram, Slack and others)"]

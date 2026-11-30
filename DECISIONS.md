@@ -2829,3 +2829,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Tradeoff.** A trusted person's web search or research in a turn holding a third person's line now waits up to the approval timeout on a card the owner may not be watching, which D.160 rejected for vault-tainted searches; for `chat` alone the owner chose the wait over a refusal. Rejected: lifting the refusal for `secret` too (vault text could leave in a query, D.160's reason stands); special-casing `code` only (the same dead end hit `web_search` and `research`).
 
 **Who:** the owner, 2026-11-30; the chat-only cut by Claude.
+
+## D.174 — An addon refuses its switch-on while a required app that only sudo installs is missing
+
+**Decision.** Messages requires Tailscale (`requires.apps` in hai-texting's manifest) instead of suggesting it. When an addon requires a companion whose row is a `command` (a sudo install the switch cannot run) and it is not installed, `addons.py` `_check` refuses the enable or switch with the command to run, and nothing is ticked; once the app is installed the switch goes through. Apps with a release keep D.159: the switch installs them.
+
+**Why.** The owner, 2026-11-30, chose to make Tailscale required for Messages: its Matrix server takes its permanent name from the box's tailnet name and its federation HTTPS from `tailscale serve`, so `matrix init` fails outright without it, bridges included. Ticking a sudo app as D.159 does would only print the command in the companions log and report the install done, then the addon's install would fail with "cannot ask tailscale for this box's name".
+
+**Rejected.** A local-only server name for boxes without Tailscale (offered to the owner as option 2): the name can never change, so that box could never join others later without a new server. Keeping Tailscale as "Goes well with": it hid that Messages cannot start without it.
+
+**Known limits.** Other boxes get the requirement with the next pin bump of the messages addon. The refusal checks that Tailscale is installed, not that it is logged in with HTTPS on; `matrix init` still says that.
+
+**Who:** the owner, 2026-11-30; refusal shape by Claude.

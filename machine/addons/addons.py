@@ -532,6 +532,15 @@ def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]
         both = set(new["provides"]) & set(theirs["provides"])
         if both:
             raise Refused(f"{aid}: capability '{sorted(both)[0]}' is already provided by {other}")
+    # An app only a sudo command installs (Tailscale for Messages) is the exception: the switch cannot install it,
+    # and the addon's own install would fail without it, so the refusal hands over the command instead.
+    if new["requires"]["apps"]:
+        comp = _companions()
+        for row in comp.table():
+            if row["id"] in new["requires"]["apps"] and "command" in row and not comp.installed(row):
+                steps = "; then ".join(comp.command(row).splitlines())
+                raise Refused(f"{new['name']} needs {row['label']}, which needs sudo to install. "
+                              f"Run this in a terminal: {steps}. Then switch {new['name']} on again.")
     return [a for a in new["requires"]["apps"] if a not in apps]
 
 
