@@ -45,10 +45,11 @@ Both Messages views start with the window, even if you never open them, so that 
 
 - **Per service:** systemd counts each unit's memory. `systemctl --user status hai-window` prints it, and `/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice/<unit>/memory.stat` splits it into `anon` (the processes' own), `shmem` and `file`.
 - **Per process:** add `Pss` and `SwapPss` from `/proc/<pid>/smaps_rollup`. Resident size alone misleads when swap is busy: it falls while the process's real memory does not.
+- **Graphics memory:** on a laptop whose graphics share the system's RAM (Intel), the buffers a page draws into count as `shmem` in the window's memory group but appear in no process's `smaps`. Each process's share is in its `/proc/<pid>/fdinfo/*` lines `drm-total-system0` and `drm-resident-system0`, in KiB; count each `drm-client-id` once. On 2026-11-30, right after a restart, this was about 820 MB: the cockpit page about 580 MB, the window's own process about 230 MB, the orb 50 MB.
 - **Which web process is which page:** WebKit gives no direct link, but the threads tell them apart (`cat /proc/<pid>/task/*/comm`): the Messages pages run `ServiceWorker` and `CryptoQueue` threads, and the cockpit runs `JITWorker` threads.
 
 ## Still open
 
-- The orb page sometimes shows no face, and while it does its web process swings between about 60 and 950 MB every few seconds at half a CPU core (its peak that day: 1.18 GB). It has not been reproduced on a virtual display, where the canvas is drawn in software; the suspect is the GPU-drawn canvas path that the window takes on the real desktop.
-- The window's memory group held about 745 MB of shared memory that none of its own processes map. Its source is not known yet.
+- The orb page sometimes shows no face, and while it does its web process swings between about 60 and 950 MB every few seconds at half a CPU core. On the evening of 2026-11-29 it grew steadily from about 150 to 590 MB over 80 minutes, then reached 7 GB, until the window was restarted. It has not been reproduced on a virtual display, where the canvas is drawn in software. Since 2026-11-30 the orb asks for a software canvas (`willReadFrequently`); whether that stops it is being watched.
+- The window's memory group holds 600 to 800 MB of graphics buffers (see "Graphics memory" above), most of it the cockpit page's. Swapped out, they move from `shmem` to `swap`, which is why the window's swap read about 2 GB overnight while its processes' own swap was far lower.
 - Whether to start the Messages views only when first opened, or unload them after a while hidden, is undecided: it would save 140 to 400 MB each, but an unloaded view sends no notifications.
