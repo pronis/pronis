@@ -72,7 +72,7 @@ In a small window the header gives way in steps rather than letting the page but
 4. The row moves to a line of its own under the music, and that line keeps only the page numbers.
 5. If the page numbers still do not fit on their line, the page buttons fold too: the ⌘K button then shows the open page's number, and pressing it opens the page list, the same one Ctrl+K opens.
 
-The window menu needs no step of its own: it is one button at every width, which opens on hover or on a click. Hovering a button still says what its page holds.
+The window menu needs no step of its own: it is one button at every width, which opens on hover or on a click; one a click opened closes on a click anywhere outside it. Hovering a button still says what its page holds.
 
 Edit mode shows the same page numbers and gives way in the same steps, with two differences:
 
