@@ -24,7 +24,7 @@ Both Messages views start with the window, even if you never open them, so that 
 | Service | RAM + swap |
 |---|---|
 | `hai-surface` (the cockpit's gateway, terminals, background loops) | about 280 MB |
-| `hai-tuwunel` (the Matrix server) | about 400 MB |
+| `hai-tuwunel` (the Matrix server) | about 245 MB (400 MB before 2026-11-30) |
 | `hai-context` (model calls, caps, ledger) | about 310 MB |
 | `hai-gateway` (the engine) | about 260 MB |
 | `hai-wake` (wake word) | about 210 MB |
@@ -41,6 +41,12 @@ Both Messages views start with the window, even if you never open them, so that 
 - **The pages' memory limit.** WebKit's default limit is 3 GB per page, so it never released caches on a 16 GB box. The window now gives each page a 600 MB limit: from a third of it WebKit frees caches and collects garbage, and harder from half. No page is ever ended for its size.
 - **The cockpit's Jobs panel** rebuilt its model pickers every minute and kept the old ones alive, about 1,300 page nodes a minute, even while the cockpit was hidden. Measured after the fix: 32.6k nodes at 30 seconds, 33.6k at 8 minutes, flat.
 - **The orb's heap.** The orb's web process held 7.2 GB after 9 hours, all of it in the C library's main heap (`[heap]` in its `smaps`), most of it swapped out. The C library raises its threshold for serving a large block from its own mapping each time such a block is freed, so the orb's canvas buffers ended up in the main heap, which can only shrink from its top and so kept the freed space. The window now fixes that threshold at 128 KB for its web processes (`MALLOC_MMAP_THRESHOLD_`). Measured after the fix on the laptop's own display, every 30 minutes from 21:51 on 2026-11-29 to 08:51 the next morning: the orb's main heap stayed at 7.7 MB, resident plus swapped, in all 23 readings.
+
+## What changed on 2026-11-30
+
+- **The Matrix server's threads.** Tuwunel sizes its database worker pool by the disk's queue count, which gave 1,642 threads on a 20-queue NVMe drive, and its cache by the core count. The installer now caps the pool at 64 workers and the cache at 256 MB. Measured 4 minutes after the restart: 106 threads, 132 MB resident plus 113 MB swapped, against about 130 MB resident plus 250 MB swapped before.
+- **The cockpit's panels** kept their entrance animation's last frame (`animation-fill-mode: both`), which keeps each panel a composited layer with its own graphics tiles; they now fill only backwards. Fix applied, effect unverified: it shows only once the cockpit has been open a while.
+- **Tried and taken back:** keeping 10 events per room instead of 50 in the HAI Messages view's sync store. The view measured 403 MB both before and after, so the store is not where its memory goes.
 
 ## Measuring it yourself
 
