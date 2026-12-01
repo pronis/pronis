@@ -24,6 +24,13 @@ On a weekend day, the Today panel of the Home page writes a weekend direction (r
 - The Week button shows every morning, not only on weekend days: it always shows the last week that is over.
 - The analysis is not written into a journal note; it lives in the brief cache only.
 
+## Asked 2026-12-01, not built yet
+
+- The `week-review` job failed every run from 2026-11-21 (no `surface.env` in `hai-scheduler.service`, so no journal folder); fixed in hai-os `94f485f`. The first automatic run after the fix is due the morning of Saturday 2026-12-05 (the week of 30 November).
+- The Today panel shows the morning direction and the evening reflection at once: the owner wants the morning on the left and the evening on the right.
+- The Week button is hard to find from the Home page: it belongs in that layout, clearly for the past.
+- The chat analysis (How you chatted, Needs you) should run for a past day, and a button should bring the page back to today while it shows the past.
+
 ## Next step
 
 The owner opens the Home page, presses Week and reads the look back at 9 to 13 November; the `week-review` row in the Background panel shows its first run.
