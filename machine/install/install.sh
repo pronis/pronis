@@ -206,8 +206,12 @@ fi
 # A sandbox with internet (the scout's install step, the bench candidates) runs
 # in pasta's network namespace so the host's loopback services are out of its
 # reach; without pasta machine/bench/sandbox.py refuses to start one.
-if command -v pasta >/dev/null 2>&1; then
+if command -v pasta >/dev/null 2>&1 && pasta --help 2>&1 | grep -q -- --map-host-loopback; then
   note "pasta    present — sandboxes with internet cannot reach this box's loopback"
+elif command -v pasta >/dev/null 2>&1; then
+  # Ubuntu 24.04's passt (2024-02) lacks the option, so a sandbox with internet refuses.
+  note "WARNING: pasta is too old for --map-host-loopback; the scout and the bench candidates will refuse to run"
+  note "  install a newer passt (https://passt.top), one whose 'pasta --help' lists that option"
 else
   note "WARNING: pasta is missing; the scout and the bench candidates will refuse to run"
   note "  sudo pacman -S passt"

@@ -82,6 +82,12 @@ def test_a_bridged_env_reaches_the_child_but_never_the_argv(tmp_path):
         assert not list(sockets.iterdir()), "the env file outlived the bridge's start"
 
 
+needs_pasta = pytest.mark.skipif(
+    shutil.which("bwrap") is None or __import__("sandbox").pasta_problem() is not None,
+    reason="no pasta that can hold an allowlisted sandbox")
+
+
+@needs_pasta
 def test_bwrap_run_keeps_a_key_off_the_argv_on_an_allowlisted_sandbox(tmp_path, monkeypatch):
     # The bench candidates pass OPENROUTER_API_KEY and ANTHROPIC_API_KEY this way.
     import sandbox
@@ -98,7 +104,6 @@ def test_bwrap_run_keeps_a_key_off_the_argv_on_an_allowlisted_sandbox(tmp_path, 
     assert done.returncode == 0, done.stderr
 
 
-needs_pasta = pytest.mark.skipif(shutil.which("pasta") is None, reason="pasta is not installed")
 
 
 @needs_pasta
@@ -158,6 +163,17 @@ def test_an_allowlist_without_pasta_is_refused(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sandbox.shutil, "which", lambda name: None)
     with pytest.raises(SandboxRefused, match="pasta"):
+        sandbox.bwrap_run(["true"], tmp_path, ("pypi.org",))
+
+
+def test_a_pasta_too_old_for_the_loopback_flag_is_refused_by_name(tmp_path, monkeypatch):
+    import sandbox
+    from sandbox import SandboxRefused
+
+    old = subprocess.CompletedProcess([], 0, stdout="Usage: pasta [OPTION]...\n  -t, --tcp-ports SPEC\n", stderr="")
+    monkeypatch.setattr(sandbox.shutil, "which", lambda name: "/usr/bin/pasta")
+    monkeypatch.setattr(sandbox.subprocess, "run", lambda *a, **k: old)
+    with pytest.raises(SandboxRefused, match="too old for --map-host-loopback"):
         sandbox.bwrap_run(["true"], tmp_path, ("pypi.org",))
 
 
