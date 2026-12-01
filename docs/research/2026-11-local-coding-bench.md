@@ -30,7 +30,7 @@ Suggested by Claude, at the strength the runs above measured:
 
 Suggested by Claude. Opus writing the test with the sandbox text ran as run O, the local model writing it as run P, the repeats as run Q, the test-driven-development skill as run R, two more runs of the bare agent as run S, of the reply cap as run T, of the old local plans as run U, and of the reference pages and the test-driven-development skill as run V, all reported above:
 
-- **A prompt-order test.** Every addition beside the sandbox text went with as many passes or fewer, and the skill lost on 5 tasks and gained on none (p = 0.06). A run with the addition placed before the sandbox text, or offered only as a tool, would tell whether the placement or the content costs the passes.
+- **A prompt-order test.** Every addition beside the sandbox text went with as many passes or fewer, and the skill lost on 5 tasks and gained on none (p = 0.06). Each addition sits between the goal and the sandbox text. Run W, running since 2026-12-01, puts the skill after the sandbox text instead (`tdd-after`), with `told` beside it as the same-week control, to tell whether the place or the content costs the passes.
 - **Larger samples before a ranking.** With 5 of 11 tasks changing result between two runs of the same setup, a comparison between variants on these 11 tasks needs three or more runs each to read a gap below four.
 
 ## The question
