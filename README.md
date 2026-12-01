@@ -92,6 +92,34 @@ Nothing is written outside your home directory. The installer ends with `hai-doc
 
 The full walk-through, from a fresh account to a box answering a question you typed, is [`docs/tutorials/first-box.md`](docs/tutorials/first-box.md). The task-shaped guides (find out what is broken, back up and restore, build a box) are in [`docs/how-to/`](docs/how-to/README.md).
 
+### Or let your coding agent do it
+
+If you use a coding agent (Claude Code, Codex, omp, Cursor or another one that can run commands), paste this to it from an empty folder. It installs the whole system, reads the doctor, and fixes what is broken on your machine, asking you before anything that needs `sudo`, a password or a key.
+
+```text
+Set up Pronis on this computer, from nothing to a working box, and fix whatever breaks along the way.
+
+Source: https://github.com/pronis/pronis (the entry point; its installer clones the other repos from https://github.com/pronis).
+
+1. Clone it: git clone https://github.com/pronis/pronis.git && cd pronis
+2. Read README.md, then docs/tutorials/first-box.md end to end. That tutorial is the procedure; follow it step by step. SYSTEM.md names every process, port and contract; docs/how-to/find-out-what-is-broken.md is the troubleshooting guide.
+3. Check the prerequisites the tutorial lists (Linux, Python 3.12, the cairo and gobject-introspection headers, cargo). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
+4. Run machine/install/install.sh --dry-run and show me a short summary of what it will do. Then run machine/install/install.sh.
+5. Ask me before machine/install/model-backend.sh: it builds llama.cpp and downloads a ~3.1 GB local model.
+6. Start it: systemctl --user enable --now hai.target. Then run machine/doctor/hai-doctor.
+7. Every line that is not "up": read the doctor's verbatim error, the unit's journal (journalctl --user -u <unit> -n 100) and the code it points to, find the root cause, and fix it. Re-run hai-doctor after each fix. A yellow "missing" line is an optional program and is fine.
+8. When everything is up, open the cockpit at the address the tutorial gives and send one chat message to confirm it answers.
+
+Rules while you work:
+- Never paste, print or move a secret (API keys, tokens under ~/.config/hai/tokens). If a step needs a key, tell me where to put it and let me do it.
+- Never add a cloud model key unless I ask; the local model is the default.
+- Fix bugs in the repo checkout as small, focused changes with a test where the repo has tests (run them with that repo's .venv). Keep a list of every change you made and why.
+- If the bug is in Pronis itself rather than my machine, write it up for me as an issue for the matching repo at https://github.com/pronis (what you ran, what happened, the error, your fix), and I will file it.
+- Stop and ask me when something is a choice (which addons, which model, sharing with friends), not a bug.
+
+At the end, give me: what is installed, what hai-doctor says, every change you made, and anything left for me to do.
+```
+
 ## Learn more
 
 - **[The handbook](docs/HAI-OS.html)**: what Pronis is, for a newcomer. The cockpit opens the same page when you click its name.
