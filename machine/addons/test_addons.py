@@ -581,6 +581,13 @@ def test_the_real_catalogue_names_repos_on_the_boxs_server():
     assert rows and all("/" not in r["repo"] for r in rows.values())
 
 
+def test_the_public_organisation_maps_names_and_refuses_private_addons(world, monkeypatch):
+    monkeypatch.setenv("HAI_GIT_BASE", "https://github.com/pronis")
+    assert addons.repo_url("hai-research", world.repos) == "https://github.com/pronis/research.git"
+    with pytest.raises(addons.CloneFailed, match="hai-money is not published at https://github.com/pronis"):
+        addons.repo_url("hai-money", world.repos)
+
+
 def test_clone_never_touches_an_existing_checkout(world, remote):
     far(world, remote)
     addons.enable("far", *world.args(), [])

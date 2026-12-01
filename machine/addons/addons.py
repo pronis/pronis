@@ -442,7 +442,10 @@ def repo_url(repo: str, root: Path) -> str:
     base = _companions().git_base(root)
     if not base:
         raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no forgejo remote on {root} to take the git server from")
-    return f"{base}/{repo}.git"
+    name = _companions().repo_name(repo, base)
+    if not name:
+        raise CloneFailed(f"{repo} is not published at {base}")
+    return f"{base}/{name}.git"
 
 
 def clone(aid: str, catalogue: dict, root: Path) -> bool:

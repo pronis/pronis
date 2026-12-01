@@ -242,6 +242,26 @@ def test_git_base_comes_from_hai_git_base_else_the_forgejo_remote(monkeypatch):
     assert companions.git_base() == "https://github.com/x"
 
 
+def test_the_public_organisation_names_repos_without_the_prefix_and_lacks_the_private_ones():
+    pub = "https://github.com/pronis/"
+    assert companions.repo_name("hai-os", pub) == "pronis"
+    assert companions.repo_name("EvolveJarvis", pub) == "engine"
+    assert companions.repo_name("hai-context", pub) == "context"
+    assert companions.repo_name("hai-texting", pub) == ""
+    assert companions.repo_name("hai-memoryfield", pub) == ""
+    assert companions.repo_name("hai-texting", "https://forge.example/hai") == "hai-texting"
+
+
+def test_git_base_falls_back_to_the_origin_of_a_fresh_clone(monkeypatch):
+    monkeypatch.delenv("HAI_GIT_BASE", raising=False)
+    def run(argv, **k):
+        if argv[-1] == "forgejo":
+            raise subprocess.CalledProcessError(2, argv)
+        return subprocess.CompletedProcess(argv, 0, stdout="https://github.com/pronis/pronis.git\n")
+    monkeypatch.setattr(companions.subprocess, "run", run)
+    assert companions.git_base() == "https://github.com/pronis"
+
+
 AI_ROWS = {"claude", "omp", "openjarvis", "openjarvis-upstream", "anneal", "gliner-pii-large", "gliner-pii-base", "gliner-pii"}
 
 

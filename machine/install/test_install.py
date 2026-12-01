@@ -229,6 +229,17 @@ def test_a_forgejo_origin_is_renamed_and_a_foreign_one_is_not(box: dict) -> None
     assert f"would: git -C {theirs} fetch --quiet origin evolve" in out
 
 
+def test_a_box_built_from_the_public_organisation_clones_the_public_names(box: dict) -> None:
+    """github.com/pronis carries the repos without their hai- prefix and without the private
+    ones; the checkouts keep their local names."""
+    box["env"]["HAI_GIT_BASE"] = "https://github.com/pronis"
+    out = install(box, "--dry-run").stdout
+    assert f"would: git clone --origin forgejo --branch evolve https://github.com/pronis/engine.git {box['repos']}/EvolveJarvis" in out
+    assert f"https://github.com/pronis/context.git {box['repos']}/hai-context" in out
+    assert "hai-texting is not published at https://github.com/pronis" in out
+    assert "pronis/hai-" not in out
+
+
 def test_the_installer_says_whether_forgejo_accepts_a_push(box: dict, tmp_path: Path) -> None:
     """Write access is invisible until something pushes, and the first push is the
     sync timer's a quarter of an hour later — so install.sh asks while someone is

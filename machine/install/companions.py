@@ -676,12 +676,31 @@ def git_base(root: Path | None = None) -> str:
     base = os.environ.get("HAI_GIT_BASE")
     if base:
         return base.rstrip("/")
-    try:
-        url = subprocess.run(["git", "-C", str(root or Path(__file__).resolve().parents[2]), "remote", "get-url", "forgejo"],
-                             capture_output=True, text=True, timeout=10, check=True).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    # A fresh clone of the public repo has only `origin` until install.sh renames it.
+    for remote in ("forgejo", "origin"):
+        try:
+            url = subprocess.run(["git", "-C", str(root or Path(__file__).resolve().parents[2]), "remote", "get-url", remote],
+                                 capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        return url.rsplit("/", 1)[0] if "/" in url else ""
+    return ""
+
+
+# The public organisation drops the hai- prefix (the composition root is `pronis`, the engine `engine`) and
+# lacks the repos kept private; local directory names stay as they are.
+PUBLIC_BASE = "https://github.com/pronis"
+PUBLIC_NAMES = {"hai-os": "pronis", "EvolveJarvis": "engine"}
+UNPUBLISHED = {"hai-texting", "hai-money", "hai-prospects", "hai-memoryfield"}
+
+
+def repo_name(name: str, base: str) -> str:
+    """The name repository `name` has on the git server `base`; "" when that server does not carry it."""
+    if base.rstrip("/") != PUBLIC_BASE:
+        return name
+    if name in UNPUBLISHED:
         return ""
-    return url.rsplit("/", 1)[0] if "/" in url else ""
+    return PUBLIC_NAMES.get(name, name.removeprefix("hai-"))
 
 
 def plan(update: bool = False) -> list[str]:
@@ -731,8 +750,14 @@ def main(argv: list[str]) -> int:
             # One `id<TAB>label<TAB>pinned version` line per installed app older than its pin.
             print("\n".join("\t".join([r["id"], r["label"], r["version"]]) for r in table() if outdated(r)))
             return 0
+        elif argv == ["git-base"]:
+            print(git_base())
+            return 0
+        elif argv[:1] == ["repo-name"] and len(argv) == 3:
+            print(repo_name(argv[1], argv[2]))
+            return 0
         elif argv and argv != ["read"]:
-            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated]", file=sys.stderr)
+            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | repo-name NAME BASE]", file=sys.stderr)
             return 2
     except ValueError as exc:
         print(exc, file=sys.stderr)

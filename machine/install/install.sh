@@ -43,7 +43,11 @@ DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
 # still on disk as a rollback (DECISIONS.md B.15).
 REPOS="${HAI_REPOS:-$ROOT}"
 NAME="$(head -n 1 "$ROOT/NAME")"  # the system's display name, one file for every rename
-GIT_BASE="${HAI_GIT_BASE:-https://github.com/Hurleveur}"
+# The server the checkout itself came from, so a box built from one server takes the rest from it too.
+GIT_BASE="${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}"
+GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
+# The repository `$1` is called on $GIT_BASE ("" when that server does not carry it): companions.py repo_name.
+repo_name() { python3 "$ROOT/machine/install/companions.py" repo-name "$1" "$GIT_BASE"; }
 PYTHON_PIN="${HAI_PYTHON:-3.12}"
 
 # "<directory>:<branch>", the engine first — the sidecars are peers. hai-voice stays core: Talk's
@@ -286,16 +290,17 @@ fi
 # remote, skipped" for anything else — so a box cloned as `origin` looks healthy
 # in the timer's log while never fetching or pushing anything.
 for entry in $REPO_LIST; do
-  name="${entry%%:*}"; branch="${entry#*:}"; dir="$REPOS/$name"
+  name="${entry%%:*}"; branch="${entry#*:}"; dir="$REPOS/$name"; remote_name="$(repo_name "$name")"
   if [ ! -d "$dir/.git" ]; then
-    run "git clone --origin forgejo --branch $branch $GIT_BASE/$name.git $dir"
+    if [ -z "$remote_name" ]; then note "$name is not published at $GIT_BASE — skipped"; continue; fi
+    run "git clone --origin forgejo --branch $branch $GIT_BASE/$remote_name.git $dir"
     continue
   fi
   # A checkout cloned before 2026-09-18 calls that same remote `origin`. Rename
   # it, but only when it points at $GIT_BASE — a checkout whose origin is GitHub
   # is somebody else's remote and git_sync is right to leave it alone.
   if ! git -C "$dir" remote get-url forgejo >/dev/null 2>&1 \
-     && [ "$(git -C "$dir" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$name.git" ]; then
+     && [ "$(git -C "$dir" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$remote_name.git" ]; then
     run "git -C $dir remote rename origin forgejo"
   fi
   if git -C "$dir" remote get-url forgejo >/dev/null 2>&1; then
@@ -336,7 +341,7 @@ exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 # (docs/tutorials/first-box.md), so it is the one checkout the loop never sees —
 # and the one whose commits matter most. Same rename, same rule.
 if ! git -C "$ROOT" remote get-url forgejo >/dev/null 2>&1 \
-   && [ "$(git -C "$ROOT" remote get-url origin 2>/dev/null)" = "$GIT_BASE/hai-os.git" ]; then
+   && [ "$(git -C "$ROOT" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$(repo_name hai-os).git" ]; then
   run "git -C $ROOT remote rename origin forgejo"
 fi
 
@@ -344,7 +349,9 @@ fi
 # reads and writes. Not in REPO_LIST — it has no code to `uv sync`, and it exists
 # only on the Forgejo instance, so a base without it is a note, not a failure;
 # pages stay local until it is cloned.
-if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
+if [ ! -d "$REPOS/hai-memoryfield/.git" ] && [ -z "$(repo_name hai-memoryfield)" ]; then
+  note "no hai-memoryfield at $GIT_BASE — learned pages stay on this box"
+elif [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
   run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin forgejo $GIT_BASE/hai-memoryfield.git $REPOS/hai-memoryfield 2>/dev/null || echo '   no hai-memoryfield at $GIT_BASE — learned pages stay on this box'"
 fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
