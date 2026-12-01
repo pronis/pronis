@@ -689,6 +689,7 @@ def git_base(root: Path | None = None) -> str:
 PUBLIC_BASE = "https://github.com/pronis"
 PUBLIC_NAMES = {"hai-os": "pronis", "EvolveJarvis": "engine"}
 UNPUBLISHED = {"hai-texting", "hai-money", "hai-prospects", "hai-memoryfield"}
+UNPUBLISHED |= {n.removeprefix("hai-") for n in UNPUBLISHED}  # the renamed directories, same repositories
 
 
 def repo_name(name: str, base: str) -> str:

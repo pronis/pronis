@@ -43,8 +43,8 @@ def default_token_file() -> Path:
 
 
 def presented_token(headers) -> str:
-    """The `x-hai-token` header, or an `Authorization: Bearer` value, else "" (hai-senses/auth.py)."""
-    value = (headers.get("x-hai-token") or "").strip()
+    """The `x-pronis-token` or `x-hai-token` header, or an `Authorization: Bearer` value, else "" (hai-senses/auth.py)."""
+    value = (headers.get("x-pronis-token") or headers.get("x-hai-token") or "").strip()
     scheme, _, rest = (headers.get("authorization") or "").partition(" ")
     return value or (rest.strip() if scheme.lower() == "bearer" else "")
 

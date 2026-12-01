@@ -216,7 +216,9 @@ def repos(root: Path = ROOT) -> list[Path]:
     """The composition root and every sidecar checkout beside it, sorted."""
     found = [root] if (root / ".git").exists() else []
     found += sorted(p.parent for p in root.glob("*/.git"))
-    return found
+    # A rename leaves the old directory name as a symlink to the new: one checkout is one repository.
+    seen: set[Path] = set()
+    return [p for p in found if not (p.resolve() in seen or seen.add(p.resolve()))]
 
 
 #: Checkouts every instance should have beside the composition root, cloned from
@@ -236,14 +238,16 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     a quiet report line, never a notice: pages simply stay on that box.
     """
     url = git(root, "remote", "get-url", REMOTE, check=False)
-    if not url.endswith("/hai-os.git"):
+    server = url.removesuffix("/hai-os.git").removesuffix("/pronis.git")
+    if server == url:
         return []
     reports = []
     for name in CLONED:
         target = root / name
-        if target.exists():
+        # The checkout may already sit under its new name (the rename drops the prefix).
+        if target.exists() or (root / name.removeprefix("hai-")).exists():
             continue
-        source = f"{url.removesuffix('hai-os.git')}{name}.git"
+        source = f"{server}/{name}.git"
         if dry_run:
             reports.append(f"{name}: would clone {source}")
             continue
@@ -675,6 +679,16 @@ def _user_units() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd/user"
 
 
+def unit_aliases(unit: Path) -> list[str]:
+    """Names from the `Alias=` lines of a unit file: a symlink install never runs `systemctl enable`,
+    which would create them, so both installers link them (boot/install.sh does the same)."""
+    names: list[str] = []
+    for line in unit.read_text().splitlines():
+        if line.startswith("Alias="):
+            names += line.removeprefix("Alias=").split()
+    return names
+
+
 def _enable_new_unit(root: Path, name: str) -> bool:
     """Link one unit a pull brought and enable it; boot/install.sh is not run by a sync."""
     unit, dest = root / "machine/boot/units" / name, _user_units()
@@ -683,6 +697,9 @@ def _enable_new_unit(root: Path, name: str) -> bool:
     dest.mkdir(parents=True, exist_ok=True)
     (dest / unit.name).unlink(missing_ok=True)
     (dest / unit.name).symlink_to(unit)
+    for alias in unit_aliases(unit):
+        (dest / alias).unlink(missing_ok=True)
+        (dest / alias).symlink_to(unit)
     systemctl("daemon-reload")
     return systemctl("enable", "--now", unit.name).returncode == 0
 

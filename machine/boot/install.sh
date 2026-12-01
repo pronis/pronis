@@ -20,6 +20,13 @@ mkdir -p "$DEST"
 for unit in "$UNITS_DIR"/*; do
   ln -sf "$unit" "$DEST/$(basename "$unit")"
 done
+# An `Alias=` line in [Install] names the unit a second way (a rename keeps the old name
+# working): linked here because a plain symlink install never runs `systemctl enable`, which would.
+for unit in "$UNITS_DIR"/*; do
+  sed -n 's/^Alias=//p' "$unit" | tr ' ' '\n' | while read -r alias; do
+    [ -n "$alias" ] && ln -sf "$unit" "$DEST/$alias"
+  done
+done
 
 # "Load when needed" is the default: both llama backends unload after
 # $LLAMA_IDLE_S idle seconds and reload on the next request, which lets the GPU

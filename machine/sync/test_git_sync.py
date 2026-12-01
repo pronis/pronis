@@ -472,6 +472,38 @@ def test_an_existing_directory_is_never_cloned_over(forge):
     assert (root / "hai-memoryfield" / "note.md").read_text() == "mine\n"
 
 
+def test_a_checkout_under_its_new_name_is_not_cloned_again(forge):
+    _, root = forge
+    (root / "memoryfield").mkdir()
+    assert git_sync.clone_missing(root) == []
+    assert not (root / "hai-memoryfield").exists()
+
+
+def test_a_renamed_symlinked_sidecar_lists_one_repository(tmp_path):
+    root = tmp_path / "pronis"
+    for repo in (root, root / "surface", root / "context"):
+        repo.mkdir(parents=True, exist_ok=True)
+        run(repo, "init", "--quiet", "--initial-branch=main")
+    (root / "hai-surface").symlink_to("surface")
+    found = git_sync.repos(root)
+    assert sorted(p.name for p in found) == ["context", "pronis", "surface"] or \
+        sorted(p.name for p in found) == ["context", "hai-surface", "pronis"]
+    assert len(found) == 3
+    assert len({p.resolve() for p in found}) == 3
+
+
+def test_a_unit_alias_is_linked_beside_the_unit(tmp_path, monkeypatch):
+    root, home = tmp_path / "root", tmp_path / "units"
+    (root / "machine/boot/units").mkdir(parents=True)
+    unit = root / "machine/boot/units/pronis-x.service"
+    unit.write_text("[Service]\nExecStart=/bin/true\n[Install]\nAlias=hai-x.service hai-y.service\n")
+    monkeypatch.setattr(git_sync, "_user_units", lambda: home)
+    monkeypatch.setattr(git_sync, "systemctl", lambda *a, **k: subprocess.CompletedProcess(a, 0))
+    assert git_sync._enable_new_unit(root, "pronis-x.service")
+    for name in ("pronis-x.service", "hai-x.service", "hai-y.service"):
+        assert (home / name).resolve() == unit
+
+
 def test_a_server_without_the_repository_is_reported_quietly(forge):
     server, root = forge
     import shutil

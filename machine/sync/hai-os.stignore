@@ -34,5 +34,9 @@
 !/EvolveJarvis/PATCHES.md
 !/EvolveJarvis/PROGRESS.md
 !/EvolveJarvis/.leak-words
+// The engine's renamed directory (Pronis rename, compat layer): both names stay until the old one goes.
+!/engine/PATCHES.md
+!/engine/PROGRESS.md
+!/engine/.leak-words
 
 **

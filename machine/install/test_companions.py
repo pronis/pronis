@@ -249,6 +249,12 @@ def test_the_public_organisation_names_repos_without_the_prefix_and_lacks_the_pr
     assert companions.repo_name("hai-context", pub) == "context"
     assert companions.repo_name("hai-texting", pub) == ""
     assert companions.repo_name("hai-memoryfield", pub) == ""
+    # The renamed directory names resolve to the same repositories.
+    assert companions.repo_name("pronis", pub) == "pronis"
+    assert companions.repo_name("engine", pub) == "engine"
+    assert companions.repo_name("context", pub) == "context"
+    assert companions.repo_name("texting", pub) == ""
+    assert companions.repo_name("memoryfield", pub) == ""
     assert companions.repo_name("hai-texting", "https://forge.example/hai") == "hai-texting"
     # Every public copy is pushed to `main`, the engine's `evolve` included (publish_public.py).
     assert companions.repo_branch("evolve", pub) == "main"

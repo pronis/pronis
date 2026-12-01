@@ -26,10 +26,10 @@ def served(tmp_path):
     server.shutdown()
 
 
-def get(port, path, host=None, token=None):
+def get(port, path, host=None, token=None, header="x-hai-token"):
     headers = {"Host": host or f"127.0.0.1:{port}"}
     if token is not None:
-        headers["x-hai-token"] = token
+        headers[header] = token
     try:
         with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers)) as r:
             return r.status, r.read()
@@ -68,6 +68,11 @@ def test_data_needs_the_token(served):
     assert get(served, "//data/../data/snapshot.json")[0] == 401
     assert get(served, "/data/snapshot.json", token=SECRET) == (200, b'{"board": 1}')
     assert get(served, "/index.html")[0] == 200
+
+
+def test_data_takes_the_token_under_the_new_header_spelling(served):
+    assert get(served, "/data/snapshot.json", token=SECRET, header="x-pronis-token") == (200, b'{"board": 1}')
+    assert get(served, "/data/snapshot.json", token="wrong", header="x-pronis-token")[0] == 401
 
 
 def test_a_missing_token_file_refuses_data(tmp_path):

@@ -158,3 +158,29 @@ def test_the_whisper_chain_is_socket_then_proxy_then_a_stop_when_unneeded_worker
     proxy_idle = int(re.search(r"--exit-idle-time=(\d+)", proxy)[1])
     worker_idle = int(re.search(r"HAI_WHISPER_IDLE_S=(\d+)", worker)[1])
     assert worker_idle > proxy_idle
+
+
+def test_an_alias_line_links_the_unit_under_its_second_name(tmp_path: Path) -> None:
+    boot = tmp_path / "tree/machine/boot"
+    (boot / "units").mkdir(parents=True)
+    (boot / "install.sh").write_text(INSTALL.read_text())
+    unit = boot / "units/pronis-x.service"
+    unit.write_text("[Service]\nExecStart=/bin/true\n[Install]\nAlias=hai-x.service hai-y.service\n")
+    (boot / "units/hai-plain.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (boot / "units/hai-llama-server.service").write_text("[Service]\nExecStart=/bin/true\n")
+    home = tmp_path / "home"
+    home.mkdir()
+    fakebin = tmp_path / "bin"
+    fakebin.mkdir()
+    (fakebin / "systemctl").write_text("#!/bin/sh\nexit 0\n")
+    (fakebin / "systemctl").chmod(0o755)
+    env = {**os.environ, "HOME": str(home), "PATH": f"{fakebin}:{os.environ['PATH']}"}
+    env.pop("XDG_CONFIG_HOME", None)
+    env.pop("XDG_DATA_HOME", None)
+    done = subprocess.run(["sh", str(boot / "install.sh")], env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    dest = home / ".config/systemd/user"
+    for name in ("pronis-x.service", "hai-x.service", "hai-y.service"):
+        assert (dest / name).resolve() == unit.resolve(), name
+    assert sorted(p.name for p in dest.iterdir() if p.is_symlink()) == [
+        "hai-llama-server.service", "hai-plain.service", "hai-x.service", "hai-y.service", "pronis-x.service"]
