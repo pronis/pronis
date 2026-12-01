@@ -41,8 +41,8 @@ def test_table_shape():
             assert not a["dest"].startswith("/")
 
 
-# No picture: Voice has no logo of its own, Mozilla licenses none for Thunderbird, Cinny states none for its logo; see SOURCES.md.
-NO_IMAGE = {"voice", "thunderbird", "cinny"}
+# No picture: Voice has no logo of its own; Mozilla licenses none for Thunderbird, Cinny states none for its logo, and Obsidian, Zed and Sunshine ship none (their marks or artwork are not ours to redistribute); see SOURCES.md.
+NO_IMAGE = {"voice", "thunderbird", "cinny", "obsidian", "zed", "sunshine"}
 
 
 def test_a_row_image_is_a_real_small_file_and_read_gives_its_url():
@@ -61,7 +61,7 @@ def test_a_row_image_is_a_real_small_file_and_read_gives_its_url():
     rows = {r["id"]: r for r in companions.read()}
     assert rows["syncthing"]["image"] == "/companion-images/syncthing.png"
     assert rows["omp"]["image"] == "/companion-images/omp.png"
-    assert rows["obsidian"]["image"] == "/companion-images/obsidian.png"
+    assert rows["obsidian"]["image"] is None
     assert rows["voice"]["image"] is None
 
 
@@ -250,6 +250,9 @@ def test_the_public_organisation_names_repos_without_the_prefix_and_lacks_the_pr
     assert companions.repo_name("hai-texting", pub) == ""
     assert companions.repo_name("hai-memoryfield", pub) == ""
     assert companions.repo_name("hai-texting", "https://forge.example/hai") == "hai-texting"
+    # Every public copy is pushed to `main`, the engine's `evolve` included (publish_public.py).
+    assert companions.repo_branch("evolve", pub) == "main"
+    assert companions.repo_branch("evolve", "https://forge.example/hai") == "evolve"
 
 
 def test_git_base_falls_back_to_the_origin_of_a_fresh_clone(monkeypatch):

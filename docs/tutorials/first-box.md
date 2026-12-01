@@ -166,7 +166,7 @@ systemctl --user enable --now hai.target
 
 Nothing prints. That one target pulls up the whole composition: the model server, the context proxy, the engine, the surface gateway, the ingest door, the cockpit page, the machine sense adapter, and the background timer.
 
-The installer's closing lines suggest `haictl up` instead: it runs this same command, also enables the sync timer, and then waits until each service answers.
+The installer's closing lines suggest `pronis up` instead: it runs this same command, also enables the sync timer, and then waits until each service answers.
 
 ### If the repositories are hosted on someone else's machine
 

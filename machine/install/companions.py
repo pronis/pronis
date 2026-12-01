@@ -116,7 +116,6 @@ TABLE: list[dict] = [
         "id": "obsidian",
         "label": "Obsidian",
         "docs": "https://help.obsidian.md/",
-        "image": "obsidian.png",
         "why": "Opens the vault notes the engine writes.",
         "version": "1.14.4",
         "detect": ["which:obsidian", "/opt/obsidian/obsidian", ".local/bin/Obsidian.AppImage"],
@@ -134,7 +133,6 @@ TABLE: list[dict] = [
         "id": "zed",
         "label": "Zed",
         "docs": "https://zed.dev/docs/",
-        "image": "zed.png",
         "why": "The code editor the cockpit opens a Ctrl+clicked file in, with tasks that start or join a cockpit tab from the open project.",
         "version": "1.29.3",
         # Zed's own installer's layout (~/.local/zed.app, linked from ~/.local/bin/zed); zeditor is Arch's package.
@@ -293,7 +291,6 @@ TABLE: list[dict] = [
         "id": "sunshine",
         "label": "Sunshine",
         "docs": "https://docs.lizardbyte.dev/projects/sunshine/",
-        "image": "sunshine.png",
         "why": "Streams this desktop to another device.",
         "version": "2026.516.143833",
         "detect": ["which:sunshine"],
@@ -703,6 +700,12 @@ def repo_name(name: str, base: str) -> str:
     return PUBLIC_NAMES.get(name, name.removeprefix("hai-"))
 
 
+def repo_branch(branch: str, base: str) -> str:
+    """The branch a repository worked on as `branch` has on the git server `base`: publish_public.py pushes
+    every public copy to `main`, the engine's `evolve` included."""
+    return "main" if base.rstrip("/") == PUBLIC_BASE else branch
+
+
 def plan(update: bool = False) -> list[str]:
     """Tab lines for companions.sh, one app after another, ticked apps only; with
     `update`, also every installed app older than its pin, planned as not installed.
@@ -756,8 +759,11 @@ def main(argv: list[str]) -> int:
         elif argv[:1] == ["repo-name"] and len(argv) == 3:
             print(repo_name(argv[1], argv[2]))
             return 0
+        elif argv[:1] == ["repo-branch"] and len(argv) == 3:
+            print(repo_branch(argv[1], argv[2]))
+            return 0
         elif argv and argv != ["read"]:
-            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | repo-name NAME BASE]", file=sys.stderr)
+            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | repo-name NAME BASE | repo-branch BRANCH BASE]", file=sys.stderr)
             return 2
     except ValueError as exc:
         print(exc, file=sys.stderr)

@@ -5,7 +5,7 @@
 | path | owns |
 | --- | --- |
 | `machine/install/` | `install.sh`, the engine-config key table, setup state — every change to a box |
-| `machine/boot/` | systemd units under `hai.target`, `haictl` up/down/restart |
+| `machine/boot/` | systemd units under `hai.target`, `pronis` up/down/restart (old name `haictl`) |
 | `machine/policy/` | Claude Code and omp permission hooks, the pane state the cockpit reads |
 | `machine/alignment/` | `SOUL.md`/`USER.md` (the box's constitution), `compose.py`, `ENGINEERING.md` |
 | `machine/contracts/` | tests that hold one repo to another's contract |

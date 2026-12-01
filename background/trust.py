@@ -189,7 +189,7 @@ def budget_for(dial: Dial) -> TrustBudget:
 def unsafe_flag() -> Path:
     """The flag file a terminal command writes to unlock the unsafe dial.
 
-    Off on every box until its owner runs `haictl trust unlock-unsafe` there;
+    Off on every box until its owner runs `pronis trust unlock-unsafe` there;
     `hai-surface/sources.py` restates this path (its venv has no hai-os package).
     """
     return Path(os.environ.get("HAI_UNSAFE_UNLOCK_FILE", "~/.config/hai/unsafe-unlocked")).expanduser()

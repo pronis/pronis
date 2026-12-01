@@ -40,7 +40,7 @@ While you are away, a job called **dreaming** looks back over the day and leaves
 
 ## Private by design
 
-- **The default model is local.** A small model (Nemotron 3 Nano 4B, about 3 GB) runs on your own disk. Unless you allow a cloud model, your chats are read only by models on your own computers.
+- **The default model is local.** A small model (Nemotron 3 Nano 4B, about 3 GB) runs on your own disk. The installer downloads that model from its [Hugging Face page](https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF) under NVIDIA's own Open Model License, not Apache-2.0. Unless you allow a cloud model, your chats are read only by models on your own computers.
 - **The cloud is optional and capped.** Every model call passes through one local proxy that checks your spending caps before anything leaves, redacts what looks like a secret or personal data, and writes every attempt to a ledger. With no key set up there is no cloud route at all.
 - **One dial sets how far it may go.** The trust dial runs from _watch_ to _unsafe_; a fresh install starts on _assist_ (agents may read but not write without asking; $0.25 per task, $2 per day, $20 per month of cloud). _Unsafe_ stays locked until you unlock it from a terminal on that computer.
 - **Some actions always ask.** Installing software, writing a mail draft, acting on a web page or starting coding work puts a card in the cockpit, whatever the dial says. No answer in time counts as no.

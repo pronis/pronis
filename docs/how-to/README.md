@@ -17,7 +17,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 
 ## Keep it running
 
-- [**Find out what is broken**](find-out-what-is-broken.md) — `haictl status` and `hai-doctor`, what `impaired` means that `absent` does not, the four failures worth recognising by their exact text, and how to prove a completion really crossed the proxy.
+- [**Find out what is broken**](find-out-what-is-broken.md) — `pronis status` and `hai-doctor`, what `impaired` means that `absent` does not, the four failures worth recognising by their exact text, and how to prove a completion really crossed the proxy.
 - [**Back up, restore, export, delete**](back-up-and-restore.md) — restic to a second machine, a verify step that is more than "the command exited 0", a restore drill, and an export/delete story per store rather than one blanket "back up `~`".
 
 ## Share it

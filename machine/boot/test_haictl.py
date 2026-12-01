@@ -728,4 +728,4 @@ def test_trust_unlock_unsafe_writes_the_flag_and_lock_removes_it(tmp_path, monke
     assert haictl.main(["trust", "lock-unsafe"]) == 0
     assert not flag.exists()
     assert haictl.cmd_trust(None) == 2
-    assert "usage: haictl trust" in capsys.readouterr().err
+    assert "usage: pronis trust" in capsys.readouterr().err

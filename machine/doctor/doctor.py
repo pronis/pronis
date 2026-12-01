@@ -1,6 +1,6 @@
 """``hai-doctor`` — the verbatim state of every part of the composition.
 
-Every other status surface summarises: ``haictl status`` (D4) answers "is the
+Every other status surface summarises: ``pronis status`` (D4) answers "is the
 unit up", the installer answers "did it install". This one answers "what did
 the part actually say when asked", and prints that answer unedited — an HTTP
 status line and the first bytes of the body, or the exact OSError text, or the

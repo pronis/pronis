@@ -48,6 +48,7 @@ GIT_BASE="${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-ba
 GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
 # The repository `$1` is called on $GIT_BASE ("" when that server does not carry it): companions.py repo_name.
 repo_name() { python3 "$ROOT/machine/install/companions.py" repo-name "$1" "$GIT_BASE"; }
+repo_branch() { python3 "$ROOT/machine/install/companions.py" repo-branch "$1" "$GIT_BASE"; }
 PYTHON_PIN="${HAI_PYTHON:-3.12}"
 
 # "<directory>:<branch>", the engine first — the sidecars are peers. hai-voice stays core: Talk's
@@ -290,7 +291,7 @@ fi
 # remote, skipped" for anything else — so a box cloned as `origin` looks healthy
 # in the timer's log while never fetching or pushing anything.
 for entry in $REPO_LIST; do
-  name="${entry%%:*}"; branch="${entry#*:}"; dir="$REPOS/$name"; remote_name="$(repo_name "$name")"
+  name="${entry%%:*}"; branch="$(repo_branch "${entry#*:}")"; dir="$REPOS/$name"; remote_name="$(repo_name "$name")"
   if [ ! -d "$dir/.git" ]; then
     if [ -z "$remote_name" ]; then note "$name is not published at $GIT_BASE — skipped"; continue; fi
     run "git clone --origin forgejo --branch $branch $GIT_BASE/$remote_name.git $dir"
@@ -553,22 +554,24 @@ fi
 # two-line wrapper rather than a symlink because haictl.py's own shebang is
 # plain `env python3` and RULES.md's hai-os python runs under EvolveJarvis's
 # venv. Bypasses run() the same way the cloud key below does: it writes
-# content, not a single command line.
-HAICTL_BIN="$HOME/.local/bin/haictl"
+# content, not a single command line. `pronis` is the name; `haictl`, the old
+# one, stays as the same wrapper so scripts and fingers that know it still work.
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
-  *) note "$HOME/.local/bin is not on PATH — haictl will still be written there; add it to your shell rc yourself, this script never edits one" ;;
+  *) note "$HOME/.local/bin is not on PATH — pronis will still be written there; add it to your shell rc yourself, this script never edits one" ;;
 esac
-if [ -f "$HAICTL_BIN" ] && grep -qF "$ROOT/machine/boot/haictl.py" "$HAICTL_BIN" 2>/dev/null; then
-  note "$HAICTL_BIN exists and already points at this checkout — unchanged"
-elif [ "$DRY" = 1 ]; then
-  echo "   would: write $HAICTL_BIN (wrapper to $ROOT/machine/boot/haictl.py under EvolveJarvis's venv)"
-else
-  mkdir -p "$HOME/.local/bin"
-  printf '#!/bin/sh\nexec "%s/EvolveJarvis/.venv/bin/python" "%s/machine/boot/haictl.py" "$@"\n' "$ROOT" "$ROOT" > "$HAICTL_BIN"
-  chmod +x "$HAICTL_BIN"
-  echo "   + wrote $HAICTL_BIN"
-fi
+for HAICTL_BIN in "$HOME/.local/bin/pronis" "$HOME/.local/bin/haictl"; do
+  if [ -f "$HAICTL_BIN" ] && grep -qF "$ROOT/machine/boot/haictl.py" "$HAICTL_BIN" 2>/dev/null; then
+    note "$HAICTL_BIN exists and already points at this checkout — unchanged"
+  elif [ "$DRY" = 1 ]; then
+    echo "   would: write $HAICTL_BIN (wrapper to $ROOT/machine/boot/haictl.py under EvolveJarvis's venv)"
+  else
+    mkdir -p "$HOME/.local/bin"
+    printf '#!/bin/sh\nexec "%s/EvolveJarvis/.venv/bin/python" "%s/machine/boot/haictl.py" "$@"\n' "$ROOT" "$ROOT" > "$HAICTL_BIN"
+    chmod +x "$HAICTL_BIN"
+    echo "   + wrote $HAICTL_BIN"
+  fi
+done
 
 # The one unit this script does enable. Everything else waits for the owner,
 # because starting the composition is their call — but a box whose repositories
@@ -789,7 +792,7 @@ if [ "$FRESH_CONFIG" = 1 ]; then
   fi
 fi
 if [ "$TRUST" = experimental ] && [ ! -e "${HAI_UNSAFE_UNLOCK_FILE:-$HOME/.config/hai/unsafe-unlocked}" ]; then
-  note "dial: unsafe stays locked and runs as partner until you run: haictl trust unlock-unsafe"
+  note "dial: unsafe stays locked and runs as partner until you run: pronis trust unlock-unsafe"
 fi
 
 # The coding lane's omp profile. `background/coder.py` and the cockpit's
@@ -1018,10 +1021,10 @@ fi
 
 echo
 echo "hai-install: done"
-if PATH="$LOGIN_PATH" command -v haictl >/dev/null 2>&1; then
-  echo "  up:      haictl up   (down/restart/status also work; haictl.py start still does)"
+if PATH="$LOGIN_PATH" command -v pronis >/dev/null 2>&1; then
+  echo "  up:      pronis up   (down/restart/status also work; haictl, the old name, still does)"
 else
-  echo "  up:      $ROOT/machine/boot/haictl.py start   ($HOME/.local/bin/haictl was written but is not on PATH yet — open a new shell)"
+  echo "  up:      $ROOT/machine/boot/haictl.py start   ($HOME/.local/bin/pronis was written but is not on PATH yet — open a new shell)"
 fi
 echo "  status:  $ROOT/machine/doctor/hai-doctor"
 if [ -n "${PUSH_PROBE:-}" ]; then

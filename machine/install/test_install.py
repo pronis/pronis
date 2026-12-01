@@ -234,7 +234,7 @@ def test_a_box_built_from_the_public_organisation_clones_the_public_names(box: d
     ones; the checkouts keep their local names."""
     box["env"]["HAI_GIT_BASE"] = "https://github.com/pronis"
     out = install(box, "--dry-run").stdout
-    assert f"would: git clone --origin forgejo --branch evolve https://github.com/pronis/engine.git {box['repos']}/EvolveJarvis" in out
+    assert f"would: git clone --origin forgejo --branch main https://github.com/pronis/engine.git {box['repos']}/EvolveJarvis" in out
     assert f"https://github.com/pronis/context.git {box['repos']}/hai-context" in out
     assert "hai-texting is not published at https://github.com/pronis" in out
     assert "pronis/hai-" not in out
@@ -336,8 +336,9 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # crash-loops, while every other command in the repo works fine — so the
     # gap only shows on a box nobody ever ran the extra on by hand.
     syncs = [c for c in calls if c.startswith("uv sync")]
-    # The core repos, then the two default-on addons' install hooks; no .venv-live: Voice is not ticked.
-    assert len(syncs) == len(REPO_NAMES) + len(ADDON_NAMES)
+    # The core repos, then the default-on research addon's install hook (desktop control is off by default
+    # since 2026-12-01: hai-hands is checked out, not synced); no .venv-live: Voice is not ticked.
+    assert len(syncs) == len(REPO_NAMES) + 1
     assert syncs[0] == ("uv sync --locked --inexact --python 3.12 --extra server --extra dev"
                         " --extra documents --extra browser")
     assert "systemctl --user daemon-reload" in calls
@@ -758,11 +759,22 @@ def test_an_install_that_leaves_desktop_control_on_prints_its_warning(box: dict)
     assert "WARNING: Desktop control: It can move the mouse and type as you; each input asks first." in again.stdout
 
 
+def test_an_install_writes_the_pronis_command_and_keeps_haictl_as_its_old_name(box: dict):
+    make_checkouts(box)
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    bin_dir = Path(box["env"]["HOME"]) / ".local/bin"
+    for name in ("pronis", "haictl"):
+        wrapper = (bin_dir / name).read_text(encoding="utf-8")
+        assert wrapper.startswith("#!/bin/sh\nexec ") and "/machine/boot/haictl.py\" \"$@\"\n" in wrapper, name
+        assert os.access(bin_dir / name, os.X_OK), name
+
+
 def test_an_install_asked_for_unsafe_says_it_stays_locked_until_unlocked(box: dict):
     make_checkouts(box)
     result = install(box, "--trust", "experimental")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "haictl trust unlock-unsafe" in result.stdout
+    assert "pronis trust unlock-unsafe" in result.stdout
 
 
 def test_a_fresh_install_keeps_a_dial_synced_from_the_other_box(box: dict):
@@ -944,6 +956,8 @@ def test_hai_money_gets_npm_ci_and_nothing_else_runs(box: dict):
     (box["home"] / ".config" / "hai").mkdir(parents=True, exist_ok=True)
     (box["home"] / ".config" / "hai" / "addons").write_text("money research hands\n", encoding="utf-8")
     (box["repos"] / "hai-money" / "package-lock.json").write_text("{}", encoding="utf-8")
+    (box["repos"] / "hai-money" / "bin").mkdir(exist_ok=True)
+    (box["repos"] / "hai-money" / "bin" / "money_sync.py").write_text("", encoding="utf-8")  # the manifest's sync.script
     stub(Path(box["env"]["PATH"].split(":")[0]), "npm", f'echo "npm $* in $PWD" >> {box["calls"]}\nexit 0')
     result = install(box)
     assert result.returncode == 0, result.stdout + result.stderr

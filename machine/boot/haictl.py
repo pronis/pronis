@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""``haictl status`` — one line per HAI OS service, degraded state visible,
+"""``pronis status`` — one line per HAI OS service, degraded state visible,
 never silent (PRD R12). ``systemctl --user`` gives process state; a short GET
 against each service's own health path (or, for a WS-only endpoint with none,
 plain reachability) catches a process that is running but wedged — a state
@@ -348,7 +348,7 @@ def stop_commands() -> list[list[str]]:
     `.hai-shared/terminals/sessions-<hostname>.json` still names every session and its
     agent's own id, and `restore_sessions` runs when a page opens the terminal
     socket (hai-surface `terminal.py`, at the connect handler, not at startup)
-    — so `haictl up` on its own leaves tmux empty until something connects.
+    — so `pronis up` on its own leaves tmux empty until something connects.
     Verified end to end here 2026-09-22: a `down` killed hai-claude-1 and the
     next `up` brought it back resumed once the window connected. What a kill does cost is whatever an agent was
     mid-turn on, which is why the count is printed first.
@@ -412,7 +412,7 @@ def cmd_restart(
     return cmd_start(dry_run=dry_run, root=root, run=run, urlopen=urlopen, sleep=sleep)
 
 
-#: `haictl up`/`haictl down` read better to some fingers than start/stop —
+#: `pronis up`/`pronis down` read better to some fingers than start/stop —
 #: both spellings do the same thing, so this is just which word reaches main().
 ALIASES: dict[str, str] = {"up": "start", "down": "stop"}
 
@@ -421,18 +421,18 @@ def cmd_trust(action: str | None) -> int:
     if action == "unlock-unsafe":
         trust.unlock_unsafe()
         print(f"unsafe unlocked on this box ({trust.unsafe_flag()}): the cockpit's trust dial can now be set to unsafe, "
-              "where Claude Code runs without permission prompts. Undo with: haictl trust lock-unsafe")
+              "where Claude Code runs without permission prompts. Undo with: pronis trust lock-unsafe")
         return 0
     if action == "lock-unsafe":
         trust.lock_unsafe()
         print("unsafe locked: a dial left on unsafe runs as partner until it is unlocked again")
         return 0
-    print("usage: haictl trust unlock-unsafe | lock-unsafe", file=sys.stderr)
+    print("usage: pronis trust unlock-unsafe | lock-unsafe", file=sys.stderr)
     return 2
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=f"haictl — {NAME} composition control")
+    parser = argparse.ArgumentParser(description=f"pronis — {NAME} composition control")
     parser.add_argument(
         "command",
         choices=["status", "start", "stop", "restart", "up", "down", "trust"],

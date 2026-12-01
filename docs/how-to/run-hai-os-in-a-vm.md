@@ -72,7 +72,7 @@ The avatar window (`hai-window.service`) needs a graphical session. On a guest w
 systemctl --user mask --force --now hai-window.service
 ```
 
-Nothing else depends on it. `haictl status` keeps a `window` row, which then reads inactive. If the guest later gets a desktop, undo with `systemctl --user unmask hai-window.service`.
+Nothing else depends on it. `pronis status` keeps a `window` row, which then reads inactive. If the guest later gets a desktop, undo with `systemctl --user unmask hai-window.service`.
 
 The engine also needs the `anneal-memory` companion, and `hai-gateway.service` crash-loops without it. The installer installs it when it is missing, whatever the setup card says.
 

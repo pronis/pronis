@@ -5,7 +5,7 @@ Two scripts, both stdlib-only, both runnable on a box with nothing started.
 - `hai-doctor` — asks every part of the composition and prints its answer **verbatim**: the HTTP status line and the first bytes of the body, the exact `OSError`, the stat of a file. Never a summary; a summary is exactly where the one detail that names the fault goes missing. Writes a JSON twin to `machine/doctor/last.json` by default (gitignored — it is a run artifact); `HAI_DOCTOR_JSON` overrides the path, and `--json` wins over both — the same convention as `HAI_TOKEN_FILE`, and how a test driving `install.sh` (which invokes `hai-doctor` with no flag) keeps its run out of the live file.
 - `hai-smoke` — a fresh venv in a temp dir, the networked sidecars installed from their own repos, everything started, then `hai-doctor` asked whether they answer. Nothing it creates outlives the run.
 
-`haictl status` (D4) answers a different question and stays: _is the unit up_. This answers _what did the part say_, including for parts systemd never holds.
+`pronis status` (D4) answers a different question and stays: _is the unit up_. This answers _what did the part say_, including for parts systemd never holds.
 
 ## Statuses, and why the last two differ
 
