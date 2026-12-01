@@ -205,7 +205,7 @@ The app installed by default is the simplified staff app, without upstream's "Sh
 
 ## Who may call @jarvis in your chats
 
-With the Messages addon on, the bottom of the panel lists the people besides you who may start `@jarvis`, `@claude` or `@axela` in a chat you share with them ("People you trust" in `jarvis-mentions.md`). Each line shows the name you gave them, their chat network and Matrix id, a tick for each word they may call, and their tools, folded under "tools", where "(the default)" means you never narrowed them.
+With the Messages addon on, the bottom of the panel lists the people besides you who may start `@jarvis`, `@claude` or `@axela` in a chat you share with them ("People you trust" on the Messages addon's "@jarvis in your chats" page). Each line shows the name you gave them, their chat network and Matrix id, a tick for each word they may call, and their tools, folded under "tools", where "(the default)" means you never narrowed them.
 
 To let someone in, type a name for them and their Matrix id (in Messages, click their name or picture on one of their messages, not the chat's name at the top, and choose Copy User ID; it looks like `@whatsapp_lid-…:your-server`) and press Add. A new person may call `@jarvis` only; tick more words on their line. A tick takes effect on their next message, with no restart. Remove asks for a second press before it takes the person out.
 

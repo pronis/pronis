@@ -2881,3 +2881,15 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** `.leak-words` is gitignored and not synced: a box with its own copy, such as the Omarchy laptop, keeps failing on the name until its two lines are removed there too. Commit e-mail stays the GitHub noreply address in public history; this decision is about the name only.
 
 **Who:** the owner, 2026-12-01; edit by Claude.
+
+## D.178 — An addon's documentation lives in the addon and reaches the library only while it is on
+
+**Decision.** An addon's pages are files in its own repository, declared by a `[[pages]]` table in its `hai-addon.toml` (id, title, blurb, file, tab, hub, panels). `addons.py contributions` lists them for enabled addons only, and the cockpit library (`hai-surface/src/hai_surface/library.py`) merges them with core's pages, read-only; a hub draws a "From your addons" list under itself from them, never written into its file. Core's pages name an addon's page in words, never link it. Moved on 2026-12-01: Messages, `@jarvis` in your chats and Connect your messaging apps into `hai-texting/docs/pages/`, Research into `hai-research/docs/pages/`. Without the addon, its Marketplace card's `docs` page is the only documentation shown.
+
+**Why.** The owner, 2026-12-01: "it should be the case for all addons you only get their doc when you have them installed (or by looking at said doc in the marketplace)". Four addons are proprietary (D.175), and their pages sat in the public core repo, describing systems the public cannot run.
+
+**Rejected.** Keeping the pages in core and hiding them by addon state: the text of a proprietary addon would still publish with core. Hand-editing each hub per box: a hub is one file every box shares. Making the pages editable from the cockpit: a save would commit into the addon's repo, often on a pinned, detached checkout.
+
+**Known limits.** An addon not yet downloaded has no `docs` page to show on its card, because the file comes with the clone. The Morning page's Mail page (`docs/mail.md`) stays in core: the Mail panel and the mail reading are core, and only the ordering is the Morning brief addon's.
+
+**Who:** the owner, 2026-12-01; design by Claude.

@@ -105,7 +105,7 @@ Each chat is one call to the model on your own computers, a couple of minutes ea
 
 The chats are read only when the Morning picker names a model on your own computers. With a cloud model picked, the text says so and no chat is read, and a pick changed to a cloud model while it is reading stops it before anything leaves.
 
-Neither text is written to the journal note, kept in the page's browser storage, or open to rewriting. Only the final text is kept, in this computer's day cache (`~/.local/state/hai/brief/`, readable only by you), and it is deleted after seven days. The model's reading of each chat exists only while it runs and is never written, so asking again (↻) reads the chats again. ([@jarvis in your chats](jarvis-mentions.md))
+Neither text is written to the journal note, kept in the page's browser storage, or open to rewriting. Only the final text is kept, in this computer's day cache (`~/.local/state/hai/brief/`, readable only by you), and it is deleted after seven days. The model's reading of each chat exists only while it runs and is never written, so asking again (↻) reads the chats again. (The Messages addon's page "@jarvis in your chats" says more.)
 
 ### The week, looking back
 

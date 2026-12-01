@@ -47,7 +47,9 @@ TIERS = {"supported", "community"}
 STABILITY = ("stable", "beta", "experimental")
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
 KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
-        "install", "sync", "doctor", "overrides", "surface", "image", "docs"}
+        "install", "sync", "doctor", "overrides", "surface", "image", "docs", "pages"}
+#: The cockpit library tabs an addon's own pages may join (the Instructions tab is the owner's files).
+PAGE_TABS = ("documentation", "how-to")
 #: A card picture: a file the page shows in an <img>. No SVG (it can carry script) and a size bound, so one addon cannot bloat the Marketplace.
 IMAGE_TYPES = {".png", ".webp", ".jpg", ".jpeg"}
 IMAGE_MAX = 150 * 1024
@@ -187,6 +189,33 @@ def _table(data, where: str, key: str, allowed: set[str]) -> dict:
     return data
 
 
+def _pages(value, addon_dir: Path, where: str) -> list[dict]:
+    """`[[pages]]`: the addon's own documentation pages, which the cockpit library lists only while it is enabled."""
+    if not isinstance(value, list):
+        raise ManifestError(f"{where}: pages: must be a list of tables")
+    out = []
+    for p in value:
+        p = _table(p, where, "pages", {"id", "title", "blurb", "file", "tab", "hub", "panels"})
+        if not ID.fullmatch(str(p.get("id"))):
+            raise ManifestError(f"{where}: pages: needs an id matching [a-z][a-z-]*")
+        key = f"pages.{p['id']}"
+        for field in ("title", "blurb"):
+            if not isinstance(p.get(field), str) or not p[field].strip():
+                raise ManifestError(f"{where}: {key}.{field}: must be a non-empty string")
+        file = _rel(addon_dir, where, f"{key}.file", p.get("file"))
+        if file.suffix.lower() != ".md":
+            raise ManifestError(f"{where}: {key}.file: must be a Markdown file (.md)")
+        tab = p.get("tab", "documentation")
+        if tab not in PAGE_TABS:
+            raise ManifestError(f"{where}: {key}.tab: must be one of {', '.join(PAGE_TABS)}")
+        hub = p.get("hub", "")
+        if not isinstance(hub, str) or (hub and not ID.fullmatch(hub)):
+            raise ManifestError(f"{where}: {key}.hub: must be a hub page's id")
+        out.append({"id": p["id"], "title": p["title"], "blurb": p["blurb"], "file": str(file), "tab": tab,
+                    "hub": hub, "panels": _strs(p.get("panels", []), where, f"{key}.panels", ID)})
+    return out
+
+
 def _strs(value, where: str, key: str, pattern: re.Pattern | None = None) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(v, str) and (not pattern or pattern.fullmatch(v))
                                               for v in value):
@@ -247,6 +276,7 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
                           for k in ("html", "js", "css")},
                        **({"place": "page"} if p.get("place") == "page" else {})})
     out["panels"] = panels
+    out["pages"] = _pages(m.get("pages", []), addon_dir, where)
     jobs = _table(m.get("jobs", {}), where, "jobs", {"file"})
     out["jobs_file"] = str(_rel(addon_dir, where, "jobs.file", jobs["file"])) if "file" in jobs else None
     eng = _table(m.get("engine", {}), where, "engine", {"plugins", "pythonpath", "tools"})
@@ -763,7 +793,7 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
            "units": [], "setup_steps": [], "install_scripts": [], "sync_scripts": [], "doctor": [], "overrides": [], "provides": {}, "jobs_owner": {},
-           "surface": [], "missing": []}
+           "surface": [], "pages": [], "missing": []}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
             raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
@@ -776,6 +806,7 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
             continue
         out["addons"].append(aid)
         out["panels"] += [{"addon": aid, **p} for p in m["panels"]]
+        out["pages"] += [{"addon": aid, **p} for p in m["pages"]]
         out["jobs_files"] += [m["jobs_file"]] if m["jobs_file"] else []
         out["jobs_owner"].update({m["jobs_file"]: aid} if m["jobs_file"] else {})
         for k in ("plugins", "pythonpath", "tools"):

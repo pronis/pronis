@@ -142,7 +142,8 @@ def add_addon_checkout(box: dict, name: str) -> None:
         (repo / rel).mkdir(parents=True)
     hook = manifest["install"]["script"]
     (repo / hook).parent.mkdir(parents=True, exist_ok=True)
-    for rel in ("hai-addon.toml", hook, manifest.get("image"), manifest.get("docs")):
+    pages = [page["file"] for page in manifest.get("pages", [])]
+    for rel in ("hai-addon.toml", hook, manifest.get("image"), manifest.get("docs"), *pages):
         if rel is None:
             continue
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)

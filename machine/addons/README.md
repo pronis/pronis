@@ -20,6 +20,7 @@ Unknown keys, at the top level or inside a table, are errors, and the message na
 | `tier` | yes | `supported` or `community`. |
 | `provides` | no | List of capability names (same pattern as ids), such as `matrix-client`. Two enabled addons may never provide the same capability. |
 | `requires` | no | Table with `addons` (addon ids that must be enabled first) and `apps` (companion ids installed with the addon: enable ticks the missing ones through `companions.py`). |
+| `[[pages]]` | no | `id`, `title`, `blurb`, `file` (a `.md` in the repo), `tab` (`documentation` or `how-to`), `hub` (a core hub page's id), `panels`: the addon's pages in the cockpit library, listed by `addons.py contributions` (`pages`) only while the addon is enabled (`docs/addons.md`). |
 | `[[panels]]` | no | `id`, `category`, `js` (required), `html` and `css` (optional), all relative paths; `place` (optional): `grid` (default, a panel in the grid) or `page` (no grid panel: the html goes into the page body and the script wires it, as the Messages dialog does). |
 | `[jobs]` | no | `file`: a jobs file in the schema of `background/jobs.toml`. |
 | `[engine]` | no | `plugins` (dotted module names), `pythonpath` (relative directories), `tools` (strings). |
