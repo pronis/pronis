@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+from machine.name import NAME
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import engine_config  # noqa: E402
@@ -27,7 +29,7 @@ INSTALL_SH = Path(__file__).resolve().parent / "install.sh"
 NOW = datetime(2026, 9, 27, 20, 0, 0)
 
 #: A box installed before 2026-09-27: every key but the sandboxed bar.
-BEFORE_SANDBOXED = """\
+BEFORE_SANDBOXED = f"""\
 # the owner's own note, which must survive
 [engine.llamacpp]
 host = "http://127.0.0.1:18701"
@@ -85,7 +87,7 @@ soul_max_chars = 12000
 context_in_turn = true
 [agent]
 max_turns = 30
-default_system_prompt = "You are Pronis, a personal AI that runs locally on the hardware of the person it belongs to. You are not a cloud service, and you are not Claude, ChatGPT, Gemini or any other branded assistant. OpenJarvis is the open-source engine you run on, not your name: asked who or what you are, you are Pronis. Respond helpfully, concisely and accurately, in the language the user writes in, even when a tool result or a document is in another."
+default_system_prompt = "You are {NAME}, a personal AI that runs locally on the hardware of the person it belongs to. You are not a cloud service, and you are not Claude, ChatGPT, Gemini or any other branded assistant. OpenJarvis is the open-source engine you run on, not your name: asked who or what you are, you are {NAME}. Respond helpfully, concisely and accurately, in the language the user writes in, even when a tool result or a document is in another."
 [server]
 connector_sync_minutes = 5
 """

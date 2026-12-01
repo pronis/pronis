@@ -135,6 +135,7 @@ def test_a_job_stops_when_free_memory_runs_low(tmp_path, monkeypatch):
     proc = Proc()
     monkeypatch.setattr(tb.subprocess, "Popen", lambda *a, **k: proc)
     monkeypatch.setattr(tb, "free_ram_gb", lambda: 0.9)
+    monkeypatch.setattr(tb.shutil, "disk_usage", lambda p: tb.shutil._ntuple_diskusage(1e12, 0, 1e12))  # the box's own disk never decides this test
     monkeypatch.setattr(tb.time, "sleep", lambda s: None)
     result = tb.harbor(tmp_path, "oracle", [], deadline=None)
     assert result["stopped"] == "ram: 0.9 GB available"
