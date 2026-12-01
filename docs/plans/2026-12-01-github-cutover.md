@@ -37,6 +37,13 @@ The new history is the filter-repo output of the old one, so a box with nothing 
 
 Chunks 1–4 and 6 change code that ships to every box through Forgejo before the cutover, so each must be a no-op until `cutover = true`.
 
+## Owner's requirements for the move, 2026-12-01 evening (to plan properly on 2026-12-02)
+
+- The move of a box is a script that `install.sh` runs (and `git_sync` on its tick), replacing "a box with unpushed commits is left alone": it moves the box over and carries its local branches and unpushed commits onto the new history, rather than refusing.
+- Before it changes anything, it backs the box up: every repo's refs, local branches and stashes (`git bundle create --all`) and its uncommitted changes, kept on the box where the person can find them and restore by hand.
+- Forgejo stays on until every box has taken that update and moved to GitHub; only then is it bundled and stopped.
+- To decide tomorrow: how the owner learns that each box has moved (a friend's, collab2's, the other laptop); how a local commit maps onto the rewritten history (filter-repo's `commit-map` from the last rebuild, cherry-picked onto the mapped parent, the rules run over it so nothing private lands on GitHub); and whether Forgejo refuses pushes after the cutover so a box not yet moved cannot add commits there that GitHub never gets.
+
 ## Open
 
 - Writing to the shared memoryfield from a friend's box needs write access to `pronis/memoryfield`; org members have read only. The owner's call.
