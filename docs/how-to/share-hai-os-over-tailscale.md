@@ -4,6 +4,8 @@ The goal: the nine git repositories that make up Pronis become pullable by a sma
 
 This recipe was run on one box; [As built](#as-built-2026-09-17) records where that install differs from the recipe. Every command is written to run on the machine named in its heading. Facts were checked against live Tailscale and Forgejo documentation; the version numbers and config keys below are not from memory.
 
+This recipe describes the self-hosted Forgejo server as it runs today. Pronis is moving its git hosting to GitHub, to the `pronis` organisation: until the cutover lands, boxes keep syncing with their `forgejo` remote and everything below holds. After the move to GitHub the repositories under `github.com/pronis` are the only history, Forgejo is no longer the server boxes sync with, and a collaborator's access is a GitHub login instead of a Forgejo account and a Tailscale grant. The sync mechanism is described in `machine/sync/README.md`, "Moving to GitHub". The private addons (texting, money, prospects, memoryfield) are private repositories in the same organisation, readable by its members.
+
 ## The two machines
 
 | Name here | Tailscale name | Tailscale IP | Role |
@@ -340,7 +342,7 @@ sudo -u git forgejo admin user create --config /etc/forgejo/app.ini \
 
 Hand the generated password over out of band, once. They change it on first login and enrol a second factor at the same time.
 
-On the as-built box, one command does this and the team step below: `python3 machine/scripts/forgejo_add_collaborator.py <name> <email> [--write]` (run it outside any sandbox, since it reaches Forgejo on localhost and its database). It creates a restricted account with a random 24-character password that must be changed at first login, adds it to the `collaborators` team (read access over every repository, present and future), with `--write` also gives write on `hai/hai-os`, checks the permission Forgejo reports there, and prints the password once. It works through an admin token the Forgejo CLI mints for that run and deletes afterwards, because the token git pushes with has no organization scope. Write on the other repositories a box syncs, and the person's Tailscale login in `group:collab`, are still separate steps.
+On the as-built box, one command does this and the team step below (it is removed at the move to GitHub): `python3 machine/scripts/forgejo_add_collaborator.py <name> <email> [--write]` (run it outside any sandbox, since it reaches Forgejo on localhost and its database). It creates a restricted account with a random 24-character password that must be changed at first login, adds it to the `collaborators` team (read access over every repository, present and future), with `--write` also gives write on `hai/hai-os`, checks the permission Forgejo reports there, and prints the password once. It works through an admin token the Forgejo CLI mints for that run and deletes afterwards, because the token git pushes with has no organization scope. Write on the other repositories a box syncs, and the person's Tailscale login in `group:collab`, are still separate steps.
 
 The web interface does the same: Site administration, then User accounts, then Create user account, with "must change password" ticked, followed by adding the person to the team.
 

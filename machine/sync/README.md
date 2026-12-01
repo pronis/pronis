@@ -70,7 +70,7 @@ A new unit, or a new path an existing unit runs, needs a line in `RUNS`.
 
 ## Installing it on a box
 
-`machine/install/install.sh` does this for you on any box whose checkouts have a `forgejo` remote: step 5 enables the timer, and re-running the script is safe. By hand, from the checkout (here `~/Documents/GitHub/hai-os`; any location works):
+`machine/install/install.sh` does this for you on any box whose checkouts have a `forgejo` remote (or, after the move to GitHub, an `origin`): step 5 enables the timer, and re-running the script is safe. By hand, from the checkout (here `~/Documents/GitHub/hai-os`; any location works):
 
 ```sh
 ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.service \
@@ -83,7 +83,9 @@ systemctl --user enable --now hai-git-sync.timer
 
 Once a day (`OnCalendar=daily`, `Persistent=true` so a box that was off catches up when it wakes, spread by up to 30 minutes), on a calendar schedule rather than the `OnUnitActiveSec=` the other timers here use — those are started with `hai.target` at boot and so have something to anchor to, while this one is standalone and would end up with no next elapse at all.
 
-The box needs to be able to authenticate to Forgejo without a person present, which means answering the password prompt once, by hand, while someone is there to answer it. Nothing has to be cloned — the checkouts already exist, and a fetch in one of them prompts just as well:
+This section describes the Forgejo remote, which every box keeps until the cutover lands. After the move to GitHub the remote is `origin`, pointing at `github.com/pronis/<repo>`, and the box authenticates to GitHub instead: `gh auth login` then `gh auth setup-git`, or a fine-grained token (resource owner `pronis`, Contents: read, plus write on a box that pushes) stored with `git config --global credential.helper store`. The private addons (texting, money, prospects, memoryfield) are private repositories in the `pronis` organisation, readable by its members, so cloning them needs that login; `install.sh` prints this guidance and carries on without the addon when GitHub refuses. After the cutover the `github.com/pronis` repositories are the only history and nothing is rewritten any more. A push from the owner's box first passes a leak check (`machine/scripts/publish_public.py --check-push`, run by the hook script `machine/scripts/pre-push-check.sh`), installed only on a box that has `~/.config/hai/publish`.
+
+Until then, the box needs to be able to authenticate to Forgejo without a person present, which means answering the password prompt once, by hand, while someone is there to answer it. Nothing has to be cloned — the checkouts already exist, and a fetch in one of them prompts just as well:
 
 ```sh
 git config --global credential.helper store

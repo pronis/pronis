@@ -195,6 +195,8 @@ Turning travel times on sends data out of the box. For each in-person event in t
 
 ## New issues and pull requests on Forgejo
 
+The `forgejo-notify` job, and with it these notices, is removed at the move to GitHub; until the cutover lands it works as described here.
+
 When someone opens an issue or a pull request on the Forgejo server this box syncs with, a notice from "Forgejo" says which one, in which repository, with its link. The `forgejo-notify` background job asks Forgejo for your unread notifications every five minutes, so a notice can arrive up to five minutes late. A box without a Forgejo login stays silent, and turning the job off in the Background panel stops the notices.
 
 Forgejo decides what counts: only repositories you watch, and never what you opened yourself. Each one is announced once on each box, even if a later comment makes it unread again. The job signs in as the account git pushes with on this box, and what it announces depends on that account. The server's administrator hears of every issue and pull request opened. Anyone else hears of nothing opened, only of a comment someone else leaves on an issue or pull request they opened, once per comment.
@@ -225,7 +227,7 @@ The cockpit only receives notifications while it holds the desktop's notificatio
 
 **Quiet notifications and do not disturb.** The report file a background job may leave is the `HAI_JOB_REPORT` file. Lines that arrived before the briefcase existed get it too, the next time Pronis restarts.
 
-**New issues and pull requests on Forgejo.** The `forgejo-notify` background job is `background/forgejo_notify.py`.
+**New issues and pull requests on Forgejo.** The `forgejo-notify` background job is `background/forgejo_notify.py`; it is removed at the move to GitHub.
 
 **Looking up Activity lines from a terminal.** The session store is `~/.local/state/hai-surface/sessions.db`.
 

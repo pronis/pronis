@@ -62,14 +62,14 @@ They also stay interchangeable, and we do not maintain them. We pin a version an
 
 ## How a change lands
 
-Collaborators who run a box have write access, and every box pulls and runs what lands on `main` within minutes. A commit is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit.
+Collaborators who run a box have write access, and every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit.
 
 Never work around a gate: not the trust dial, not an approval card, not a failing check. If one blocks you, report that it blocked you and why; a gate that is wrong gets fixed in the open, never bypassed. Beyond that, how much ceremony a change needs depends on what it touches:
 
 - **A bug fix** can go straight to `main`, without a pull request, once the gate passes. Add a test that fails without the fix.
 - **A new feature** may land before it is fully polished, as long as someone owns it and keeps improving it. Nobody depends on it yet, so it takes nothing away from anyone. The Inbox drafts a reply to each waiting message, but its prompts and its setup on the AI side are not tuned yet, so the shipped layout leaves the panel out until you add it; hai-money runs, but its categories still need checking by hand. Both were added features with an owner, so both could land early. Say on its `?` page what does not work yet, and make it an addon that is off by default if it acts on anything by itself.
-- **An idea or a problem you cannot fix yourself** goes in an issue on Forgejo. Open a pull request only when you know how to implement the change; otherwise the issue is the better start, and the discussion there decides the shape. Bug fixes are the exception, as above.
-- **A change to how something already works** goes through a pull request on Forgejo, all the more as it gets bigger: other people use the current behaviour and may rely on it. Say what problem it solves, and if it overrules an entry in `DECISIONS.md`, say which one and why. The reasoning behind a behaviour change goes into `DECISIONS.md` with the change.
+- **An idea or a problem you cannot fix yourself** goes in an issue on Forgejo, or on GitHub (`github.com/pronis`) once the cutover lands. Open a pull request only when you know how to implement the change; otherwise the issue is the better start, and the discussion there decides the shape. Bug fixes are the exception, as above.
+- **A change to how something already works** goes through a pull request on Forgejo, or on GitHub once the cutover lands, all the more as it gets bigger: other people use the current behaviour and may rely on it. Say what problem it solves, and if it overrules an entry in `DECISIONS.md`, say which one and why. The reasoning behind a behaviour change goes into `DECISIONS.md` with the change.
 
 Getting your own box running is [Your first Pronis box](docs/tutorials/first-box.md).
 
@@ -101,7 +101,7 @@ Feel free to add panels just for yourself. An addon is the way to do it: it can 
 
 ## Tell us what you hit
 
-Report any feedback: a bug, something confusing, a page that did not answer your question, a default that did not suit you. Open an issue on the Forgejo server; the owner's box announces new issues as they come in. Feedback from someone running a box that is not the owner's is exactly how the problems that only show on other machines get found.
+Report any feedback: a bug, something confusing, a page that did not answer your question, a default that did not suit you. Open an issue on the Forgejo server, or on GitHub (`github.com/pronis`) once the cutover lands. Until then the owner's box announces new issues as they come in; that announcement goes away at the cutover. Feedback from someone running a box that is not the owner's is exactly how the problems that only show on other machines get found.
 
 ## Become a collaborator, own a part
 
