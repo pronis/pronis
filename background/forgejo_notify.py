@@ -36,7 +36,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from machine import notify  # noqa: E402
-from machine.sync.git_sync import REMOTE  # noqa: E402
+from machine.sync.git_sync import OLD_REMOTE as REMOTE  # noqa: E402
 
 STATE_FILE = Path(os.environ.get("HAI_FORGEJO_NOTIFIED") or "~/.local/state/hai/forgejo-notified.json").expanduser()
 CREDENTIALS = Path.home() / ".git-credentials"
