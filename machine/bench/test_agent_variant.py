@@ -221,6 +221,40 @@ def test_an_agent_given_a_skill_gets_it_as_the_lane_inlines_it(tmp_path, monkeyp
     assert told.index("</skill>") < told.index("PREPARED-SENTENCE")
 
 
+def test_skill_after_puts_the_skill_after_the_sandbox_text(tmp_path, monkeypatch):
+    """`skill_after` moves the skill past the sandbox text (run W), to tell whether the skill's place
+    in the prompt or its content cost run V's passes; the row's model name says which order ran."""
+    md = tmp_path / "tdd" / "SKILL.md"
+    md.parent.mkdir()
+    md.write_text("---\nname: tdd\ndescription: d\n---\nWrite the test first.\n")
+    monkeypatch.setattr(coder, "skill_catalogue", lambda: {"tdd": coder.SkillRef("tdd", "published", md, "d")})
+    (variant,) = load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ncontext = true\nskill = "tdd"\n'
+                                           'skill_after = true\n')).variants
+    made = harness_candidate(variant)
+    assert made.skill_after and made.name.endswith("+skill-tdd-after")
+    prompts: list = []
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd, **k: "PREPARED-SENTENCE")
+    monkeypatch.setattr(coder, "run_tier", lambda tier, prompt, **k: prompts.append(prompt)
+                        or coder.StepResult(prompt, True, "s", None, "", 0, cost_usd=0.0))
+    repo = tmp_path / "cell" / "repo"
+    repo.mkdir(parents=True)
+    made.run(repo, "the goal")
+    told = prompts[0]
+    assert told.startswith("the goal\n\n") and told.index("PREPARED-SENTENCE") < told.index("<skill>")
+    assert told.rstrip().endswith("</skill>")
+
+
+@pytest.mark.parametrize("body, message", [
+    ('agent = "tiiny"\ncontext = true\nskill_after = true\n', "skill_after"),
+    ('agent = "tiiny"\ncontext = false\nskill = "tdd"\nskill_after = true\n', "skill_after"),
+    ('agent = "tiiny"\ncontext = true\nskill = "tdd"\nskill_after = "yes"\n', "skill_after"),
+])
+def test_a_bad_skill_after_is_refused_at_load(tmp_path, monkeypatch, body, message):
+    monkeypatch.setattr(coder, "skill_catalogue", lambda: {"tdd": None})
+    with pytest.raises(PlanError, match=message):
+        load_plan(_plan(tmp_path, "[variants.v]\n" + body))
+
+
 @pytest.mark.parametrize("body, message", [
     ('agent = "tiiny"\nskill = "no-such-skill"\n', "no-such-skill"),
     ('agent = "tiiny"\nharness = "pi"\nskill = "tdd"\n', "omp agent"),

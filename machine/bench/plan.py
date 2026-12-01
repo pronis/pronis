@@ -111,6 +111,8 @@ class Variant:
     mounts: tuple[str, ...] = ()
     #: With `agent` (omp): a skill from `coder.skill_catalogue`, inlined after the goal as the lane does.
     skill: str = ""
+    #: With `skill` and `context`: the skill follows the sandbox text instead of preceding it (run W).
+    skill_after: bool = False
     #: The variant the per-task flips compare this one with; None means the first variant.
     baseline: str | None = None
 
@@ -195,13 +197,13 @@ def _cli_harnesses() -> dict:
 
 
 def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
-    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "test_by", "context", "mounts", "skill", "baseline"}
+    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "test_by", "context", "mounts", "skill", "skill_after", "baseline"}
     if unknown:
         raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
     baseline = table.get("baseline")
     if baseline is not None and (not isinstance(baseline, str) or baseline == name):
         raise PlanError(f"variant {name!r}: `baseline` must name another variant")
-    for key in ("harness", "test_by", "context", "mounts", "skill"):
+    for key in ("harness", "test_by", "context", "mounts", "skill", "skill_after"):
         if key in table and "agent" not in table:
             raise PlanError(f"variant {name!r} sets `{key}` without `agent`, the tier it runs")
     if "agent" in table:
@@ -241,8 +243,11 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
             raise PlanError(f"variant {name!r}: `skill` names one skill, on an omp agent only")
         if skill and skill not in _coder().skill_catalogue():
             raise PlanError(f"variant {name!r}: no skill {skill!r} in the lane's skill catalogue")
+        skill_after = table.get("skill_after", False)
+        if not isinstance(skill_after, bool) or (skill_after and not (skill and context)):
+            raise PlanError(f"variant {name!r}: `skill_after` is true or false, and needs `skill` and `context = true`")
         return Variant(name=name, agent=agent, harness=harness, test_by=test_by, context=context,
-                       mounts=tuple(mounts), skill=skill, baseline=baseline)
+                       mounts=tuple(mounts), skill=skill, skill_after=skill_after, baseline=baseline)
     if "lane" in table:
         clash = sorted(set(table) & set(HARNESS_KEYS))
         if clash:
@@ -324,6 +329,7 @@ def load_plan(path: Path) -> Plan:
                 context=first.context,
                 mounts=first.mounts,
                 skill=first.skill,
+                skill_after=first.skill_after,
                 twin_of=first.name,
             )
         )
@@ -481,7 +487,8 @@ def harness_candidate(variant: Variant) -> Candidate:
         return CliAgentCandidate(variant.harness, variant.agent, label=variant.name)
     if variant.agent:
         return AgentCandidate(variant.agent, label=variant.name, test_by=variant.test_by, context=variant.context,
-                              mounts=variant.mounts, skill=variant.skill)
+                              mounts=variant.mounts, skill=variant.skill,
+                              skill_after=variant.skill_after)
     return HarnessCandidate(variant.as_harness_variant())
 
 

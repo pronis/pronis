@@ -508,12 +508,14 @@ class AgentCandidate:
     mounts: tuple[str, ...] = ()
     #: A skill from `coder.skill_catalogue`, inlined after the goal as the lane inlines one (`coder.inline_skill`).
     skill: str = ""
+    #: The skill follows the sandbox text instead of preceding it (run W: does its place cost passes?).
+    skill_after: bool = False
 
     @property
     def name(self) -> str:
         return (f"agent/{self.label}@{self.tier}" + (f"+test-by-{self.test_by}" if self.test_by else "")
                 + ("+context" if self.context else "") + "".join(f"+{kind}" for kind in self.mounts)
-                + (f"+skill-{self.skill}" if self.skill else ""))
+                + (f"+skill-{self.skill}" if self.skill else "") + ("-after" if self.skill_after else ""))
 
     def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
         from mounts import time_cut
@@ -528,13 +530,16 @@ class AgentCandidate:
         # The lane installs the repo's locked dependencies before its agents run; without
         # the same `.venv` the control cannot import the code it tests (2026-11-16 night).
         prepared = coder.prepare_repo(repo_copy)
-        if self.skill:
-            prompt += "\n\n" + coder.inline_skill(coder.skill_catalogue()[self.skill]).rstrip()
+        skill = "\n\n" + coder.inline_skill(coder.skill_catalogue()[self.skill]).rstrip() if self.skill else ""
+        if not self.skill_after:
+            prompt += skill
         if self.context:
             tier = catalogue.tier(self.tier)
             budget = coder.agent_budget(tier, catalogue.monitor, self.max_time_s or coder.DEFAULT_MAX_TIME_S)
             prompt += "\n\n" + coder.agent_context(tier.runner, catalogue.tests, None, prepared, budget=budget,
                                                     mounts=[(target, holds) for _, target, holds in cut])
+        if self.skill_after:
+            prompt += skill
         before = self.spent()
         steps, story, written = [], "", ""
         if self.test_by:
