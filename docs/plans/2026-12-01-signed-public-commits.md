@@ -1,6 +1,6 @@
 # Signed commits on the public Pronis repos
 
-Status: open question, not built (2026-12-01). The aim: every commit on github.com/pronis shows GitHub's "Verified" badge, proving the owner made it, and `main` could then require signed commits.
+Status: open question, not built (2026-12-01). Its premise ends at the cutover in `2026-12-01-github-cutover.md`: from then on nothing is rewritten, commits land on the public history as made, so a commit signed on the owner's box stays signed and `main` can require signed commits without option 2. What remains to decide then is the key type, and whether every box that commits gets a key GitHub knows. The aim: every commit on github.com/pronis shows GitHub's "Verified" badge, proving the owner made it, and `main` could then require signed commits.
 
 ## How the public repos are made today
 
