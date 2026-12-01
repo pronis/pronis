@@ -1,45 +1,110 @@
-# hai-os
+<h1 align="center">Pronis</h1>
 
-Composition root of Pronis, a local-first cognitive AI OS. It runs on your own machine, keeps what it learns about you there, and is built to be changed by the person using it rather than shipped at them.
+<p align="center"><strong>A personal AI layer that runs on your own computer.</strong><br>It remembers what you tell it there, and takes on the everyday work around reading, replying, remembering and planning your day.</p>
 
-There are too many apps and websites to keep up with, and Pronis is one place that ties all of it together. It runs background research, learns from your context, surfaces what matters and stays quiet otherwise. Everything runs on your hardware, and the cloud is a backup for extra power when you ask for it. You see it through a cockpit in your browser and an avatar, and every panel carries a `?` page that says what it shows and what is happening behind it.
+<p align="center">
+  <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-2fd4c2"></a>
+  <img alt="Linux" src="https://img.shields.io/badge/runs%20on-Linux-2fd4c2">
+  <img alt="Local model by default" src="https://img.shields.io/badge/model-local%20by%20default-34d399">
+  <img alt="Status: early" src="https://img.shields.io/badge/status-early-f59e0b">
+</p>
 
-## Start here
+<p align="center"><img src="docs/img/cockpit.png" alt="The Pronis cockpit: today's clock and day line, the morning greeting and objective, and the mail and agenda panels" width="900"></p>
 
-1. **[`docs/HAI-OS.html`](docs/HAI-OS.html)** — what Pronis is and why it exists.
-2. **[`docs/tutorials/first-box.md`](docs/tutorials/first-box.md)** — from a fresh account to a running box answering a question you typed. Start here if you have not run it yet.
-3. **[`docs/how-to/`](docs/how-to/README.md)** — the task-shaped guides: find out what is broken, back up and restore, build a box, import a corpus.
+Your chats, mail, notes, research and coding agents meet in one place. Research runs in the background, and nothing interrupts you unless you chose it. A small language model on your own disk answers by default; a cloud model is a backup you can allow when a job needs more power, and you can leave it switched off.
 
-The repositories live on a private git server reachable only over a Tailscale network, so installing needs an invitation onto that tailnet from whoever hosts it. To join it and clone from the server, see [_If the repositories are hosted on someone else's machine_](docs/tutorials/first-box.md#if-the-repositories-are-hosted-on-someone-elses-machine) for access, first sign-in, tokens, and the failures seen so far.
+You see it through a **cockpit**, a page of panels in a window on your desktop or in your browser, and an **avatar** you can talk to. Every panel has a `?` button that opens a page saying what the panel shows and what is happening behind it.
 
-## How it is built
+Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves._
 
-The system is one engine and seven sidecars. The engine is [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), forked here as EvolveJarvis on branch `evolve`. Each sidecar owns one job and speaks one frozen contract: the surface you see, the context window, everything the machine notices, the voice, the messaging corpus, the research stack, the hand on the desktop. This repo owns what no sidecar owns: the rules, the contract tests against the engine, the installer and one-command boot, the doctor, the policy evaluator, the alignment evals, the background operator, and the map.
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/img/avatar-idle.png" width="150" alt="The avatar at rest"><br><sub>idle</sub></td>
+    <td align="center"><img src="docs/img/avatar-listening.png" width="150" alt="The avatar listening"><br><sub>listening</sub></td>
+    <td align="center"><img src="docs/img/avatar-thinking.png" width="150" alt="The avatar thinking"><br><sub>thinking</sub></td>
+    <td align="center"><img src="docs/img/avatar-speaking.png" width="150" alt="The avatar speaking"><br><sub>speaking</sub></td>
+  </tr>
+</table>
 
-- **[`SYSTEM.md`](SYSTEM.md)** — the map. Every component on one page: its port, its contract, how it enters the engine, and where its decisions live. Read it for _what is this made of_.
-- **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — this repo in the shape every repo uses: what it owns, its seams, what breaks it. Each sidecar has its own at `<repo>/docs/ARCHITECTURE.md`; the blank copy is [`docs/ARCHITECTURE.template.md`](docs/ARCHITECTURE.template.md).
-- **[`DECISIONS.md`](DECISIONS.md)** — what is still open, what is provisional, and which calls only the person at the machine can make. Read it before changing behaviour, to know whether you are settling a question or overruling an answer.
-- **[`COLLABORATING.md`](COLLABORATING.md)** — the current state for anyone building on Pronis or running their own box, starting with the platforms it runs on ([`docs/windows.md`](docs/windows.md)).
+## What it does
 
-## Running it
+| You already… | What gets in the way | What Pronis does |
+| --- | --- | --- |
+| Remember things | Past conversations are hard to find again | Keeps past conversations, facts about you and notes its agents wrote, and brings them into answers. |
+| Look things up | Too much to read | Turns a question into a page of cited claims, from the web or from your own notes. |
+| Start and end the day | The day starts in someone else's inbox | Builds a morning page (agenda, mail that matters, one objective) and an evening one (reflection, journal). |
+| Write code | An agent left alone is hard to check | Runs coding agents in a terminal inside the cockpit while you watch, or on their own, every run recorded. |
+| Use more than one box | A good graphics card sits idle for others | Lends your loaded model to friends over Tailscale, with a daily limit per friend, and uses theirs. |
 
-- [`machine/install/`](machine/install/README.md) — one command from a fresh account to a running box: repos, deps, per-principal tokens, units, engine config, doctor. `model-backend.sh` builds llama.cpp and serves the local model on `:18703`.
-- [`machine/boot/`](machine/boot/README.md) — systemd user units under `hai.target`, and `haictl.py status` for what is actually up.
-- [`machine/doctor/`](machine/doctor/README.md) — `hai-doctor` and `hai-smoke`: what every part of the composition says about itself, stdlib only.
-- [`docs/how-to/back-up-and-restore.md`](docs/how-to/back-up-and-restore.md) — backup, restore, export, delete.
-- [`background/`](background/README.md) — the operator: `jobs.toml` off a timer, `dream.toml` off the engine's own scheduler.
+While you are away, a job called **dreaming** looks back over the day and leaves notes and proposals for you to review.
 
-## Working in it
+## Private by design
 
-- **[`RULES.md`](RULES.md)** — repos, branches, ports, gates, hard stops. Every task reads this first; it overrides older notes.
-- `.conductor-check` at every repo root is the gate. Run it before committing and quote its closing line — conductor reverts a commit whose gate fails.
-- [`BATCH.md`](BATCH.md) — one section per batch: what landed, what is unverified, what waits on a person. [`REPORT.md`](REPORT.md) — the review-day brief. `PROGRESS.md` — the append-only trail, one line per task.
+- **The default model is local.** A small model (Nemotron 3 Nano 4B, about 3 GB) runs on your own disk. Unless you allow a cloud model, your chats are read only by models on your own computers.
+- **The cloud is optional and capped.** Every model call passes through one local proxy that checks your spending caps before anything leaves, redacts what looks like a secret or personal data, and writes every attempt to a ledger. With no key set up there is no cloud route at all.
+- **One dial sets how far it may go.** The trust dial runs from _watch_ to _unsafe_; a fresh install starts on _assist_ (agents may read but not write without asking; $0.25 per task, $2 per day, $20 per month of cloud). _Unsafe_ stays locked until you unlock it from a terminal on that computer.
+- **Some actions always ask.** Installing software, writing a mail draft, acting on a web page or starting coding work puts a card in the cockpit, whatever the dial says. No answer in time counts as no.
 
-## Understanding it
+## How it fits together
 
-- [`docs/HAI-OS.html`](docs/HAI-OS.html) and [`docs/hai-os-blueprint.json`](docs/hai-os-blueprint.json) — the two long-form pages, drawn by the cockpit in its own theme: the handbook, what Pronis is for a newcomer, and the slot-by-slot blueprint for someone changing it, with the alternatives weighed for each slot. The blueprint opens on what a fresh Pronis install runs, each default linked to the decision and page that explain it; its **Ask an AI** button hands a picked build to an AI chat as a Markdown file. Both have a **Share** button that saves the page as one file that opens offline.
-- [`docs/borrowed-ai.html`](docs/borrowed-ai.html) — lending the model to friends and NGO staff, written for non-technical readers.
-- [`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md) — read against the composition as it runs, with a measured on/off table rather than an intended one.
-- [`machine/PROFILE.md`](machine/PROFILE.md) — the hardware this was measured on. [`machine/TIINY.md`](machine/TIINY.md) — the runbook for the next box to arrive.
+<p align="center"><img src="docs/img/architecture.svg" alt="The cockpit talks to the engine, which reaches every model through the context proxy, with sidecars and addons around it" width="680"></p>
 
-`~/Documents/GitHub/nexus` is the archived v0.3 prototype: read-only source material, never extended.
+Pronis is one **engine** and several **sidecars**. The engine is [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), an open-source local-first agent framework, forked here with Pronis's changes. Each sidecar is a separate service that owns one job and talks to the engine through one fixed contract:
+
+| Repository | Role |
+| --- | --- |
+| **pronis** (this one) | Composition root: installer, boot, doctor, policy, background jobs, alignment, the docs. |
+| [engine](https://github.com/pronis/engine) | The OpenJarvis fork: agents, tools, memory, the chat server. |
+| [context](https://github.com/pronis/context) | The context proxy every model call passes through: caps, redaction, ledger, routing. |
+| [surface](https://github.com/pronis/surface) | The cockpit, the avatar and the desktop window. |
+| [senses](https://github.com/pronis/senses) | What reaches the engine from outside: the ingest daemon marks it untrusted at the door and scores it before it can interrupt you. |
+| [voice](https://github.com/pronis/voice) | Speech in and out: a live voice turn you can interrupt, and transcripts of voice notes. |
+| [research](https://github.com/pronis/research) | The research lane: questions in, pages of cited claims out. |
+| [hands](https://github.com/pronis/hands) | Desktop control: screenshots, mouse and keyboard, each input behind an approval card; terminals and password windows stay off limits. |
+
+The engine, the surface, the context proxy, the background runner and the memory are the **core**. Everything else is an **addon**, switched on or off in the cockpit's Marketplace.
+
+### The Marketplace
+
+<p align="center"><img src="docs/img/marketplace.png" alt="The Marketplace: addon cards for desktop control, messages, bank statements, the morning brief, events and news, research, desktop senses and voice, each with a switch" width="900"></p>
+
+Each addon is a card with a switch: turning it on clones and installs what it needs, links its services and adds its panels, jobs and tools. A card says what the addon does, what it brings along and how stable it is; desktop control carries its warning on the card for as long as it is on. The Companions tab installs the apps Pronis works with (Obsidian, Tailscale, Syncthing and others). Not every addon in the catalogue is open source: Messages, Bank statements and the senses' desktop sources are kept separately.
+
+### The Blueprint
+
+<p align="center"><img src="docs/img/blueprint.png" alt="The Blueprint: a robot figure whose parts (router, context manager, security, memory, voice, hands and others) are each labelled with what fills that slot, beside a 'Build your own AI system' summary" width="900"></p>
+
+The Blueprint draws an AI system as a robot taken apart: each part is a job (the router, the context manager, memory, voice, the hands…) and each label is what fills it. It opens on what this box runs, and you can compare it with Pronis's defaults, OpenJarvis as shipped or a minimal local build. Click a part to see the alternatives weighed for that slot, with the decision behind the default. **Ask an AI** hands the build you picked to any AI chat as a Markdown file, and **Share** saves the whole page as one file that opens offline.
+
+## Install
+
+Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2. It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager.
+
+```sh
+git clone https://github.com/pronis/pronis.git && cd pronis
+machine/install/install.sh --dry-run   # print every action, execute none
+machine/install/install.sh             # clone the sidecars, sync deps, mint tokens, link units
+machine/install/model-backend.sh       # build llama.cpp and fetch the local model (~3.1 GB)
+systemctl --user enable --now hai.target
+```
+
+Nothing is written outside your home directory. The installer ends with `hai-doctor`, which says what every part reports about itself; red lines before the first start are expected.
+
+The full walk-through, from a fresh account to a box answering a question you typed, is [`docs/tutorials/first-box.md`](docs/tutorials/first-box.md). The task-shaped guides (find out what is broken, back up and restore, build a box) are in [`docs/how-to/`](docs/how-to/README.md).
+
+## Learn more
+
+- **[The handbook](docs/HAI-OS.html)**: what Pronis is, for a newcomer. The cockpit opens the same page when you click its name.
+- **[`SYSTEM.md`](SYSTEM.md)**: every component on one page, with its port, its contract and where its decisions live.
+- **[`DECISIONS.md`](DECISIONS.md)**: what was decided, what was turned down and why. Search it before proposing a change.
+- **[`COLLABORATING.md`](COLLABORATING.md)**: how the project thinks about change, so a proposal fits on the first try.
+- **[`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md)**: the threat model, read against the system as it runs.
+- **[`docs/borrowed-ai.html`](docs/borrowed-ai.html)**: lending your model to friends, for non-technical readers.
+
+## Status
+
+Pronis is one person's daily system, opened up early. It changes fast, its interfaces are not frozen, and the installer is tested on a handful of machines. Issues and pull requests are welcome; read [`COLLABORATING.md`](COLLABORATING.md) first.
+
+## Licence
+
+Apache 2.0, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). The engine keeps OpenJarvis's licence and notices; it is an unofficial fork, not endorsed by the OpenJarvis authors.
