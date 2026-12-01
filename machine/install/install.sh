@@ -319,6 +319,10 @@ for entry in $REPO_LIST; do
   fi
 done
 
+# The owner's settings and keys live under ~/.config/hai: theirs alone, whatever the umask.
+# git_sync.config_private does the same for a box installed before.
+run "mkdir -p $HOME/.config/hai && chmod 700 $HOME/.config/hai"
+
 # Chat is the `messages` addon. The answer is recorded here; own or friend also switches the addon on
 # (cloned and linked just below), off leaves the addon as it is.
 if [ "$(cat "$MESSAGES_FILE" 2>/dev/null || true)" != "$MESSAGES" ]; then
