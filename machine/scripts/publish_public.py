@@ -57,7 +57,7 @@ def found(rule: Rule, text: bytes) -> bool:
     return bool(pat.search(text))
 
 
-def leftovers(repo: Path, pats: list[Rule], branch: str) -> list[str]:
+def leftovers(repo: Path, pats: list[Rule], revs: list[str]) -> list[str]:
     """Every rule pattern still found in a blob, a commit message or an author line.
 
     The identities the mailmap writes are taken out of the author lines first: crediting
@@ -65,7 +65,7 @@ def leftovers(repo: Path, pats: list[Rule], branch: str) -> list[str]:
     A binary blob is checked against the literal rules only: a short name regex finds
     `a friend` in any mp3 or font by chance."""
     hits = []
-    log = subprocess.run(["git", "-C", repo, "log", branch, "--format=%H%n%an <%ae>%n%cn <%ce>%n%B%x00"],
+    log = subprocess.run(["git", "-C", repo, "log", *revs, "--format=%H%n%an <%ae>%n%cn <%ce>%n%B%x00", "--"],
                          capture_output=True, check=True).stdout
     for line in (CONF / "mailmap").read_bytes().splitlines():
         if b">" in line and not line.startswith(b"#"):
@@ -73,7 +73,7 @@ def leftovers(repo: Path, pats: list[Rule], branch: str) -> list[str]:
     for rule in pats:
         if found(rule, log):
             hits.append(f"commit metadata: {rule[0].pattern!r}")
-    objs = subprocess.run(["git", "-C", repo, "rev-list", "--objects", branch],
+    objs = subprocess.run(["git", "-C", repo, "rev-list", "--objects", *revs, "--"],
                           capture_output=True, check=True).stdout.split(b"\n")
     paths = b"\n".join(o.split(b" ", 1)[1] for o in objs if b" " in o)
     for rule in pats:
@@ -151,8 +151,13 @@ def publish(name: str, spec: dict, push: bool) -> bool:
     drop = CONF / f"drop-{name}.txt"
     if drop.exists():
         cmd += ["--invert-paths", "--paths-from-file", str(drop)]
+    revs = [branch]
+    if spec.get("keep"):  # an upstream's commits stay byte for byte: rewriting drops their signatures and every id after them
+        subprocess.run(["git", "-C", dest, "fetch", "--quiet", str(src), f"{spec['keep']}:refs/keep/upstream"], check=True)
+        revs.append("^refs/keep/upstream")
+        cmd += ["--refs", *revs]
     subprocess.run(cmd, cwd=dest, check=True)
-    hits = leftovers(dest, patterns(rules), branch)
+    hits = leftovers(dest, patterns(rules), revs)
     print(f"{name}: {len(hits)} leftover matches")
     for h in hits[:20]:
         print("  ", h)
