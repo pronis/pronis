@@ -457,7 +457,7 @@ def test_cli_end_to_end(world, tmp_path, home):
 
     r = run()
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
-        {"id": "cli", "image": None, "art": None, "stability": None, "warning": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
+        {"id": "cli", "image": None, "art": None, "stability": None, "unpublished": False, "warning": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
          "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
          "requires": {"addons": [], "apps": []}, "missing_apps": [], "brings": [], "needs": [], "suggests": [], "includes": [], "uses": [], "download": None,
@@ -687,14 +687,14 @@ def test_guard4_real_addon_enable_then_disable_is_byte_stable(aid, tmp_path):
     assert json.dumps(addons.contributions(*args), indent=1, sort_keys=True) == before
 
 
-def test_a_fresh_box_gets_research_and_hands_with_research_s_engine_entries(tmp_path):
-    """Owner-confirmed defaults: research, hands and the morning brief on, money off, from the real manifests."""
+def test_a_fresh_box_gets_research_and_the_morning_brief_with_research_s_engine_entries(tmp_path):
+    """Owner-confirmed defaults: research and the morning brief on, desktop control and money off (2026-12-01), from the real manifests."""
     cat = addons.load_catalogue(REAL_CATALOGUE)
     absent = [r["dir"] for r in cat.values() if r["default"] and not addons.addon_dir(r, REPO_ROOT).is_dir()]
     if absent:
         pytest.skip(f"no {absent} checkout beside this tree")
     got = addons.contributions(cat, REPO_ROOT, tmp_path / "no-state-file")
-    assert got["addons"] == ["hands", "morning", "research"]
+    assert got["addons"] == ["morning", "research"]
     assert got["engine"]["plugins"] == ["hai_research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
     assert [Path(p).parent.name for p in got["engine"]["pythonpath"]] == ["hai-research"]
@@ -1099,6 +1099,22 @@ def test_stability_is_one_of_three_words_and_reaches_the_card(tmp_path, world):
     assert by_id["far"]["stability"] == "experimental" and by_id["plain"]["stability"] is None
 
 
+def test_on_the_public_server_an_addon_a_switch_cannot_fetch_is_in_development(world, monkeypatch):
+    world.catalogue["secret"] = {"repo": "hai-texting", "commit": "", "dir": "hai-texting", "default": False,
+                                 "name": "Messages", "description": "Not published."}
+    world.catalogue["far"] = {"repo": "hai-far", "commit": "", "dir": "hai-far", "default": False,
+                              "name": "Far", "description": "Published, not cloned yet."}
+    world.catalogue["part"] = {"repo": "hai-far2", "commit": "", "dir": "hai-far2", "path": "addons/sources", "default": False,
+                               "name": "Part", "description": "Its repo is here, its folder was dropped from the public copy."}
+    world.add("plain")
+    (world.args()[1] / "hai-far2").mkdir()
+    monkeypatch.setenv("HAI_GIT_BASE", "https://github.com/pronis")
+    public = {r["id"]: r["unpublished"] for r in addons.rows(*world.args())}
+    assert public == {"secret": True, "far": False, "part": True, "plain": False}
+    monkeypatch.setenv("HAI_GIT_BASE", "https://git.example.org/hai")
+    assert not any(r["unpublished"] for r in addons.rows(*world.args()))
+
+
 def test_every_catalogue_addon_says_how_stable_it_is():
     cat = addons.load_catalogue(REAL_CATALOGUE)
     assert cat and [aid for aid, row in cat.items() if row.get("stability") not in addons.STABILITY] == []
@@ -1220,9 +1236,8 @@ def test_commands_name_the_addon_a_shell_command_belongs_to(tmp_path):
 
 def test_the_real_catalogue_warns_that_desktop_control_drives_the_pointer_and_keyboard():
     cat = addons.load_catalogue(REAL_CATALOGUE)
-    assert cat["hands"]["default"] is True  # reported to the owner, not changed here
-    assert "move the mouse and type on this computer" in cat["hands"]["warning"]
-    assert "Marketplace" in cat["hands"]["warning"]
+    assert cat["hands"]["default"] is False  # a stranger turns it on, past its two-press switch
+    assert "move the mouse and type as you" in cat["hands"]["warning"]
 
 
 def test_a_warning_reaches_the_card_and_the_cli_prints_it_for_enabled_addons_only(tmp_path, world, home, capsys):

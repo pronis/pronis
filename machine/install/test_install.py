@@ -747,9 +747,15 @@ def test_a_fresh_install_sets_the_dial_on_its_own_box(box: dict):
 
 def test_an_install_that_leaves_desktop_control_on_prints_its_warning(box: dict):
     make_checkouts(box)
-    result = install(box)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "WARNING: Desktop control: Desktop control lets the assistant move the mouse and type on this computer, as you." in result.stdout
+    fresh = install(box)
+    assert fresh.returncode == 0, fresh.stdout + fresh.stderr
+    assert "WARNING: Desktop control" not in fresh.stdout  # off by default since 2026-12-01
+    state = Path(box["env"]["HOME"]) / ".config/hai/addons"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text("hands\n", encoding="utf-8")  # switched on from the cockpit
+    again = install(box)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "WARNING: Desktop control: It can move the mouse and type as you; each input asks first." in again.stdout
 
 
 def test_an_install_asked_for_unsafe_says_it_stays_locked_until_unlocked(box: dict):

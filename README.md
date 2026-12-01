@@ -127,6 +127,7 @@ At the end, give me: what is installed, what hai-doctor says, every change you m
 - **[`DECISIONS.md`](DECISIONS.md)**: what was decided, what was turned down and why. Search it before proposing a change.
 - **[`COLLABORATING.md`](COLLABORATING.md)**: how the project thinks about change, so a proposal fits on the first try.
 - **[`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md)**: the threat model, read against the system as it runs.
+- **[`SECURITY.md`](SECURITY.md)**: how to report a vulnerability privately.
 - **[`docs/borrowed-ai.html`](docs/borrowed-ai.html)**: lending your model to friends, for non-technical readers.
 
 ## Status

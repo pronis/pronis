@@ -700,11 +700,20 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
     def card(ids):
         return [{k: apps[a][k] for k in ("id", "label", "installed", "image")} for a in ids if a in apps]
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "hai" / "addon-about.json"
+    base = comp.git_base(root)
+
+    def unpublished(row: dict, m: dict | None, err: str | None) -> bool:
+        """On the public git server, an addon with no manifest on disk that a switch cannot fetch: its repo is not
+        published, or its repo is already here without it (a part dropped from the public copy, like Desktop senses)."""
+        if base != comp.PUBLIC_BASE or m or err:
+            return False
+        return (root / row["dir"]).exists() or ("/" not in row["repo"] and not comp.repo_name(row["repo"], base))
     out = []
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]
         out.append({"id": aid, "image": f"/addons/{aid}/{Path(m['image']).name}" if m and m["image"] else None,
                     "art": f"/addon-art/{row['art']}" if row.get("art") else None, "stability": row.get("stability"),
+                    "unpublished": unpublished(row, m, err),
                     # Said on the card while the addon is on, and by the installer: a power the person should know it has.
                     "warning": row.get("warning"),
                     "name": m["name"] if m else row["name"],

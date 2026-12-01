@@ -58,10 +58,10 @@ from_core = true
 repo    = "hai-hands"
 commit  = "51a8dec1183df12fda72a46f95417d266d267640"
 dir     = "hai-hands"
-default = true
+default = false
 art     = "hands.webp"
 stability = "beta"
-warning = "Desktop control lets the assistant move the mouse and type on this computer, as you. Every input is flagged for approval, but anything it can see it can act on. Turn it off in the Marketplace if you do not want that."
+warning = "It can move the mouse and type as you; each input asks first."
 uses = ["On X11: xdotool, xprop, xwininfo and ImageMagick", "On KDE Wayland: Spectacle and KWin scripting"]
 
 [addons.morning]
