@@ -2867,3 +2867,17 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** A bench killed mid-cell leaves its hold for up to `CELL_HOLD_S` (two hours) before it lapses. A plan already running when this landed keeps its old code and takes no holds. The owner's own recent use still refuses a picker with `owner_busy`, as D.140 had it.
 
 **Who:** the owner, 2026-11-30; mechanism by Claude.
+
+## D.177 — The owner's own name may appear anywhere; other people's names still may not
+
+**Date:** 2026-12-01 · **Files:** `EvolveJarvis/.conductor-check`, `EvolveJarvis/.leak-words` (gitignored, per box), `machine/alignment/ENGINEERING.md`, `CLAUDE.md`, every repo's `NOTICE`.
+
+**Decision.** Alexandre De Groodt's name is allowed in tracked files, commit authors and the public repos: he claims the work as its author. The engine's leaked-name check keeps running for everyone else's names, so `.leak-words` loses only his entries. Every `NOTICE` names the project Pronis instead of HAI OS.
+
+**Why.** The owner, 2026-12-01, when the engine's gate failed on its own `NOTICE` line: "keep the name and allow my name anywhere now I'm claiming this stuff anyway, also yeah hai os should be pronis".
+
+**Rejected.** A handle or "the Pronis contributors" in `NOTICE` (the owner wants the copyright in his name). Allowlisting `NOTICE` alone in the check (his name would still fail anywhere else).
+
+**Known limits.** `.leak-words` is gitignored and not synced: a box with its own copy, such as the Omarchy laptop, keeps failing on the name until its two lines are removed there too. Commit e-mail stays the GitHub noreply address in public history; this decision is about the name only.
+
+**Who:** the owner, 2026-12-01; edit by Claude.

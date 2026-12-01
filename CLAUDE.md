@@ -33,7 +33,7 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 
 - Commit on `main` with a pathspec, even when a peer session's hunks ride along; split only when the mix would break HEAD. Never stash on this checkout.
 - `git_sync` pushes every commit within minutes, so a commit is the publish: verify before committing.
-- `EvolveJarvis` works on branch `evolve` and commits code and tests only, never a real name (its `CLAUDE.md`).
+- `EvolveJarvis` works on branch `evolve` and commits code and tests only, never a real name other than the owner's (D.177).
 - A catalogue pin bump deploys every commit between the old and new pin: check `git log <oldpin>..<newpin>` for others' commits first, and `git branch -f main` an addon commit made on a detached HEAD before pinning it, or the next git_sync tick moves it off.
 - A dependency bump in EvolveJarvis relocks (`uv lock`) every sidecar that path-depends on openjarvis in the same change, or their gates go red at `uv sync --locked`.
 - The coding lane (`background/coder.py`, `docs/coding-lane.md`) runs in the background and lands on `hai-coder/<run>`; that branch is the lane's own, any other branch needs a request.
