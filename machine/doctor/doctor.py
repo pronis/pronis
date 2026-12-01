@@ -45,6 +45,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
+import vault_paths  # noqa: E402
+
+# The vault row's target: its path is the box's config (`background/vault_paths.py`), never a literal.
+VAULT = "@vault"
 DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UNITS_DIR = REPO_ROOT / "machine" / "boot" / "units"
@@ -175,7 +180,7 @@ PARTS: tuple[Part, ...] = (
          missing_exit=3,
          note="up only means each program starts; a tab that still fails has a cause this "
               "check cannot see (an omp profile, a login), still unknown until a `code` run finds it"),
-    Part("vault", "path", "~/Documents/vault", require="AGENTS.md"),
+    Part("vault", "path", VAULT, require="AGENTS.md"),
 )
 
 
@@ -308,7 +313,7 @@ def probe_token(target: str) -> Result:
 
 
 def probe_path(target: str, *, require: str = "") -> Result:
-    path = Path(target).expanduser()
+    path = vault_paths.private() if target == VAULT else Path(target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: no such path")
     if not os.access(path, os.R_OK):

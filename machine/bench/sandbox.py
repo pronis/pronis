@@ -24,10 +24,13 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
 from bridge import ENV_FILE, port_bridge
+import vault_paths
 
 # Merged-/usr layout (both his boxes — this one on Ubuntu, the other on Arch/
 # Omarchy — use it): the toolchain is one read-only bind and four symlinks, so
@@ -42,7 +45,8 @@ SYMLINK = (("usr/bin", "/bin"), ("usr/sbin", "/sbin"), ("usr/lib", "/lib"), ("us
 MESA_EGL = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
 # Never in the mount set, at any depth. The benchmark replays his own prompts
 # against other vendors' models; a transcript's repo path is attacker-adjacent
-# input, so the refusal is checked rather than assumed.
+# input, so the refusal is checked rather than assumed. The vaults are added from
+# the box's config on every check (`vault_paths.denied`), never named here.
 DENIED = (
     ".claude",
     ".claude-conductor",
@@ -50,8 +54,6 @@ DENIED = (
     ".gnupg",
     ".aws",
     ".config",
-    "Documents/vault",
-    "Documents/company-vault",
     "Documents/ingram",
     "Documents/GitHub/sandbox-office-vault",
 )
@@ -88,7 +90,7 @@ def denied_root(path: Path) -> str | None:
     """
     resolved = Path(path).expanduser().resolve()
     home = Path.home().resolve()
-    for name in DENIED:
+    for name in (*DENIED, *vault_paths.denied()):
         root = (home / name).resolve()
         if resolved == root or root in resolved.parents or resolved in root.parents:
             return str(root)

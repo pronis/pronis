@@ -48,7 +48,11 @@ def runs_elsewhere(tmp_path, monkeypatch):
 
     monkeypatch.setattr(coder, "context_call", no_hai_context)
     # A job that writes notes writes into the owner's vault unless pointed away.
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "vault"))
+    # Beside tmp_path, not in it: a repo under tmp_path may not contain a denied vault.
+    vault = tmp_path.parent / f"{tmp_path.name}-vault"
+    monkeypatch.setenv("HAI_VAULT", str(vault))
+    monkeypatch.setenv("HAI_VAULTS_FILE", str(tmp_path / "no-vaults.toml"))
+    monkeypatch.setenv("HAI_OBSIDIAN_JSON", str(tmp_path / "no-obsidian.json"))
     monkeypatch.delenv("HAI_JOB_MODEL", raising=False)
     # The jobs table merges the owner's enabled addons (~/.config/hai/addons); the suite runs
     # on jobs.toml alone, and machine/addons/test_seams.py covers the merge.

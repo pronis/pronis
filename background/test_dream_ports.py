@@ -586,3 +586,8 @@ def test_a_503_that_is_not_a_cut_is_not_asked_again(monkeypatch):
     with pytest.raises(RuntimeError, match="answered 503"):
         ask_model("hi", urlopen=urlopen, sleep=lambda s: pytest.fail("slept"))
     assert len(calls) == 1
+
+
+def test_the_briefing_note_goes_to_the_vault_the_box_configures(tmp_path, monkeypatch):
+    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "mine"))
+    assert VaultNotes()._root == tmp_path / "mine"

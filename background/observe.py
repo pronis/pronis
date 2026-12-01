@@ -50,6 +50,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import vault_paths
 from trust import load_jobs_table  # run as a script from background/, which is on sys.path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -517,7 +518,7 @@ def vault() -> dict:
     app that owns it. Names only is the vault's own rule, and it is also all a
     dashboard needs.
     """
-    root = Path(os.environ.get("HAI_VAULT") or HOME / "Documents/vault")
+    root = vault_paths.private()
     if not root.is_dir():
         raise FileNotFoundError(str(root))
     name = root.name

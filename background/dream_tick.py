@@ -1233,7 +1233,6 @@ def _parse(value: str | None) -> Any:
 # on disk as a rollback (DECISIONS.md B.15).
 DEFAULT_REPOS_BASE = Path(__file__).resolve().parent.parent
 DEFAULT_REVIEW_DIR = Path("~/.local/state/hai-os/dream-review").expanduser()
-DEFAULT_CONDUCTOR_PATH = Path("~/Documents/vault/Conductor.md").expanduser()
 
 
 class _LazyReviewDir:
@@ -1263,14 +1262,15 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     import dream_ports
+    import vault_paths
     from runner import GATED_ENV, read_daily_tokens_spent
 
     parser = argparse.ArgumentParser(description="Run one dream tick, gated for real")
     parser.add_argument("--dream-toml", type=Path, default=Path(__file__).with_name("dream.toml"))
     parser.add_argument("--repos-base", type=Path, default=DEFAULT_REPOS_BASE)
-    parser.add_argument("--conductor-path", type=Path, default=DEFAULT_CONDUCTOR_PATH)
+    parser.add_argument("--conductor-path", type=Path, default=vault_paths.private() / "Conductor.md")
     parser.add_argument("--review-dir", type=Path, default=DEFAULT_REVIEW_DIR)
-    parser.add_argument("--vault", type=Path, default=dream_ports.VAULT)
+    parser.add_argument("--vault", type=Path, default=vault_paths.private())
     parser.add_argument(
         "--state", type=Path, default=None,
         help="what carries across ticks (default: dream-state.json beside the review dir)",

@@ -931,6 +931,8 @@ def test_a_claude_run_is_isolated_from_the_owners_setup(tmp_path: Path, monkeypa
     assert sandbox["failIfUnavailable"] is True and sandbox["allowUnsandboxedCommands"] is False
     # The token store is out of Bash's reach, the repo the run works in is not.
     assert str(Path.home() / ".config") in sandbox["filesystem"]["denyRead"]
+    # The vault is the box's config, read when the settings are built.
+    assert str(tmp_path.parent / f"{tmp_path.name}-vault") in sandbox["filesystem"]["denyRead"]
     assert str(tmp_path.resolve()) in sandbox["filesystem"]["allowRead"]
     assert settings["permissions"]["blockReadsOutsideWorkingDirectories"] is True
     # The Bash tool's env is the login shell's, which sources the Context7 key itself.

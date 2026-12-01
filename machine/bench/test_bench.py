@@ -394,15 +394,32 @@ def test_nothing_of_his_is_ever_mounted(tmp_path, denied):
         sandbox.bwrap_argv(["true"], Path.home() / denied / "copy")
 
 
+def test_the_configured_vaults_are_never_mounted(tmp_path, monkeypatch):
+    """The vaults are the box's config (`vault_paths.denied`), read on every check: the private
+    one from HAI_VAULT, the others from vaults.toml's `[vaults]` and `denied`."""
+    vaults_file = tmp_path / "vaults.toml"
+    vaults_file.write_text(f'denied = ["{tmp_path}/company"]\n[vaults]\nteam = "{tmp_path}/team"\n')
+    monkeypatch.setenv("HAI_VAULTS_FILE", str(vaults_file))
+    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "mine"))
+    for name in ("mine", "company", "team"):
+        with pytest.raises(sandbox.SandboxRefused, match=name):
+            sandbox.bwrap_argv(["true"], tmp_path / name / "copy")
+    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "moved"))
+    with pytest.raises(sandbox.SandboxRefused, match="moved"):
+        sandbox.bwrap_argv(["true"], tmp_path / "moved")
+    sandbox.bwrap_argv(["true"], tmp_path / "mine")  # no longer the vault: read at call time
+
+
 def test_an_ancestor_of_a_denied_root_is_refused_too(tmp_path, monkeypatch):
     """Containment runs both ways: mounting a path that CONTAINS a denied root
     would still expose that root at some depth once bound, so it is refused
     exactly like a path INSIDE one."""
     fake_home = tmp_path / "home"
-    (fake_home / "Documents" / "private").mkdir(parents=True)
+    (fake_home / "Elsewhere" / "notes").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(fake_home))
-    with pytest.raises(sandbox.SandboxRefused, match="private"):
-        sandbox.bwrap_argv(["true"], fake_home / "Documents")
+    monkeypatch.setenv("HAI_VAULT", str(fake_home / "Elsewhere" / "notes"))
+    with pytest.raises(sandbox.SandboxRefused, match="notes"):
+        sandbox.bwrap_argv(["true"], fake_home / "Elsewhere")
 
 
 def test_a_symlinked_denied_root_is_refused_by_its_real_target(tmp_path, monkeypatch):

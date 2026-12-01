@@ -102,6 +102,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ENGINEERING.parent))
 from compose import ComposeError, select  # noqa: E402
 from bridge import port_bridge  # noqa: E402
+import vault_paths  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
 from dream_ports import PRIORITY_HEADER, RUNNER_JOB_ENV, ask_model, context_call  # noqa: E402
 import track_record  # noqa: E402
@@ -1172,7 +1173,7 @@ SECRET_PATHS = (
     ".password-store", ".aws", ".docker", ".netrc", ".git-credentials", ".npmrc", ".pypirc",
     # `Documents` whole would be tighter, but `allowRead` did not reopen a venv under
     # it (measured 2026-09-15), and the repos and their interpreters live there.
-    ".mozilla", "Documents/vault", "whatsapp",
+    ".mozilla", "whatsapp",
 )
 
 
@@ -1298,7 +1299,8 @@ def claude_settings(
             # reach it. Names only: the setting has no pattern form.
             "credentials": {"envVars": [{"name": n, "mode": "deny"} for n in _secret_env_names()]},
             "filesystem": {
-                "denyRead": [str(Path.home() / p) for p in SECRET_PATHS],
+                "denyRead": [str(Path.home() / p) for p in SECRET_PATHS]
+                + [str(p) for p in vault_paths.denied()],
                 # `blockReadsOutsideWorkingDirectories` masks every read outside the
                 # repo for Bash too, so the interpreter the check runs on is reopened.
                 "allowRead": _reopened_paths(cwd),

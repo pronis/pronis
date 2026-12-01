@@ -39,14 +39,13 @@ from runner import (
     read_tokens,
     token_for,
 )
+import vault_paths
 from machine.name import NAME  # runner has put the repo root on sys.path
 
 #: hai-context's base URL, from the one knob `runner.py` already reads for its meter.
 CONTEXT = TOKEN_METER_URL.removesuffix("/v1/tokens/spent")
 #: The engine (hai-gateway.service), which holds the composition's anneal server.
 ENGINE = "http://127.0.0.1:8000"
-#: The owner's private vault; the briefing is a note in it, never a published page.
-VAULT = Path.home() / "Documents" / "private"
 #: hai-context's cloud purpose for compressing a wrap, the one the scheduler may use.
 WRAP_PURPOSE = "wrap"
 #: What `EngineAnneal.prepare_wrap` raises with when the store has no episodes;
@@ -254,13 +253,14 @@ class VaultNotes:
 
     def __init__(
         self,
-        root: Path = VAULT,
+        root: Path | None = None,
         *,
         folder_description: str = f"Notes {NAME}'s dream tick writes while the owner is away.",
         confidence: int = 60,
         today: Callable[[], str] = lambda: datetime.now(UTC).date().isoformat(),
     ) -> None:
-        self._root = root
+        # The owner's private vault; the briefing is a note in it, never a published page.
+        self._root = root or vault_paths.private()
         self._folder_description = folder_description
         self._confidence = confidence
         self._today = today

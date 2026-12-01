@@ -15,6 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import doctor
+import vault_paths
 
 #: The real reader; the autouse fixture stands an empty one in for every other test.
 ADDON_PARTS = doctor.addon_parts
@@ -549,7 +550,7 @@ def test_research_row_flips_to_impaired_when_its_src_dir_is_empty(tmp_path):
 
 def test_vault_row_flips_to_impaired_when_agents_md_is_missing(tmp_path):
     part = _real_part("vault")
-    _skip_unless_present(part.target)
+    _skip_unless_present(str(vault_paths.private()))
     assert doctor.check(part)["status"] == doctor.UP
     broken = doctor.check(replace(part, target=str(tmp_path)))
     assert broken["status"] == doctor.IMPAIRED
@@ -908,3 +909,11 @@ def test_an_addon_row_with_a_condition_appears_only_while_the_choice_says_so(add
 
 def test_a_box_with_no_addon_rows_has_none_and_core_lists_no_messages_row():
     assert not [p for p in doctor.PARTS if "messages" in p.name or p.kind == "messages"]
+
+
+def test_vault_row_probes_the_vault_the_box_configures(tmp_path, monkeypatch):
+    (tmp_path / "AGENTS.md").write_text("x")
+    monkeypatch.setenv("HAI_VAULT", str(tmp_path))
+    assert doctor.check(_real_part("vault"))["status"] == doctor.UP
+    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "moved"))
+    assert doctor.check(_real_part("vault"))["status"] == doctor.ABSENT

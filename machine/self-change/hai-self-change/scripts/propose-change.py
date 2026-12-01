@@ -15,13 +15,27 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 CONDUCTOR_PY = Path("~/Documents/GitHub/conductor/conductor.py").expanduser()
-DEFAULT_NOTE = Path("~/Documents/vault/Conductor.md").expanduser()
-VAULT = Path("~/Documents/vault").expanduser()
+
+
+def vault() -> Path:
+    """The owner's vault, read per call: `HAI_VAULT`, else `private = "..."` in
+    ~/.config/hai/vaults.toml, else ~/Documents/vault. A copy of background/vault_paths.py's
+    `private()`, because this skill is copied where nothing of the repo is on the path."""
+    try:
+        cfg = tomllib.loads(Path(os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml")
+                            .expanduser().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        cfg = {}
+    return Path(os.environ.get("HAI_VAULT") or cfg.get("private") or "~/Documents/vault").expanduser()
+
+
 GATE = "./.conductor-check"
 NEEDS_OWNER = "needs-owner"
 HEADING = "### Dream proposals"
@@ -94,9 +108,10 @@ def validate(repo: str, title: str, prompt: str, *, parse=None) -> str:
         raise ProposalRejected("pipe-in-field", "`|` separates the cells; it cannot appear in one")
     if repo[:1] not in "~/":
         raise ProposalRejected("bad-repo", f"{repo!r} is not an absolute or ~ path")
-    if Path(repo).expanduser() == VAULT or VAULT in Path(repo).expanduser().parents:
+    here = vault()
+    if Path(repo).expanduser() == here or here in Path(repo).expanduser().parents:
         raise ProposalRejected("writes-vault", f"{repo} is inside the vault")
-    if str(VAULT) in prompt or "Documents/vault" in prompt:
+    if str(here) in prompt or str(here).replace(str(Path.home()), "~", 1) in prompt:
         raise ProposalRejected("writes-vault", "the prompt sends the task into the vault")
     if GATE not in prompt:
         raise ProposalRejected("no-gate", f"the prompt never names `{GATE}`")
@@ -206,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--observable", help="what proves it, re-runnable by a cold reader")
     ap.add_argument("--gate", default=GATE)
     ap.add_argument("--patch-row", help="required when the repo is the engine fork")
-    ap.add_argument("--note", type=Path, default=DEFAULT_NOTE, help="the conductor note")
+    ap.add_argument("--note", type=Path, default=vault() / "Conductor.md", help="the conductor note")
     ap.add_argument("--dry-run", action="store_true", help="print the line, write nothing")
     ap.add_argument("--self-check", action="store_true")
     args = ap.parse_args(argv)
