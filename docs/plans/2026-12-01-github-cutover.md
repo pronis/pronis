@@ -42,3 +42,7 @@ Chunks 1–4 and 6 change code that ships to every box through Forgejo before th
 - Writing to the shared memoryfield from a friend's box needs write access to `pronis/memoryfield`; org members have read only. The owner's call.
 - Tuwunel's sign-in through Forgejo (D.73) was taken off the critical path by D.75; chunk 7 checks the live Matrix server does not still use it before Forgejo stops.
 - `docs/plans/2026-12-01-signed-public-commits.md` assumes the rewrite at every publish; after the cutover commits are made directly on the public history and can be signed as usual.
+
+## Progress
+
+- 2026-12-01: chunk 1 (hai-os 2a1d782, fix 0978f33), chunk 6 (d08d18d), chunk 5 (hai-os 4adf629, hai-surface f07d04f, hai-research 535a790, hai-prospects 1f2fcea, hai-senses 8bff3ba, pins 37ae478) committed. This box's `~/.config/hai/vaults.toml` has `private` and `denied`; `~/.config/hai/home-door` holds the door. Chunk 2 built, under review. Before chunk 7: the owner's other box needs `private` in its `vaults.toml` (its dream, observe and doctor defaults point at `~/Documents/vault` otherwise; denial is covered by the Obsidian registry); Matrix sign-in (D.73/D.75) checked against Forgejo; the box-local Forgejo backup job in `jobs.local.toml` removed with Forgejo.
