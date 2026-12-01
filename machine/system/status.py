@@ -101,7 +101,10 @@ def _repo_state(repo: Path) -> tuple[bool, str]:
         if branch == "HEAD":
             return True, f"{name} is on a detached HEAD, so it is not synced."
         # git_sync compares against `<remote>/<branch>`, not @{u}: no branch here sets an upstream.
-        theirs = f"{git_sync.REMOTE}/{branch}"
+        remote = git_sync.remote_of(repo)
+        if remote is None:
+            return True, f"{name} has no server to sync with, so it is not synced."
+        theirs = f"{remote}/{branch}"
         waiting, unpushed = _count(repo, f"HEAD..{theirs}"), _count(repo, f"{theirs}..HEAD")
     except git_sync.GitError:
         return True, f"{name} has no copy of its branch on the server to compare with, so it is not synced."
