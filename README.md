@@ -66,7 +66,7 @@ The engine, the surface, the context proxy, the background runner and the memory
 
 ### The Marketplace
 
-<p align="center"><img src="docs/img/marketplace.png" alt="The Marketplace: addon cards for desktop control, messages, bank statements, the morning brief, events and news, research, desktop senses and voice, each with a switch" width="900"></p>
+<p align="center"><img src="docs/img/marketplace.png" alt="The Marketplace: addon cards for desktop control, messages, bank statements, the morning brief, events and news, research, desktop senses and voice, each with a switch, the ones not yet published marked in development" width="900"></p>
 
 Each addon is a card with a switch: turning it on clones and installs what it needs, links its services and adds its panels, jobs and tools. A card says what the addon does, what it brings along and how stable it is; desktop control carries its warning on the card for as long as it is on. The Companions tab installs the apps Pronis works with (Obsidian, Tailscale, Syncthing and others). Not every addon in the catalogue is open source: Messages, Bank statements and the senses' desktop sources are kept separately.
 
