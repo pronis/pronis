@@ -16,4 +16,6 @@ WorkingDirectory=%h/.local/share/hai/root/background
 # identical to hai-gateway.service's, which is what actually writes them.
 Environment=HAI_ANNEAL_DB=%h/.local/state/hai/anneal/memory.db
 Environment=HAI_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
+# The hai-surface jobs (week-review, morning-brief) read the journal folder and the brief files from here, as hai-surface.service does.
+EnvironmentFile=-%h/.config/hai/surface.env
 ExecStart=%h/.local/share/hai/root/EvolveJarvis/.venv/bin/python %h/.local/share/hai/root/background/runner.py
