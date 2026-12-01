@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep this box's checkouts level with the Forgejo instance, both ways.
+"""Keep this box's checkouts level with the git server, both ways.
 
 Syncthing used to carry the `.git` directories between the two boxes, which is
 how a ref could arrive before its objects and how an index could be swapped out
@@ -8,7 +8,7 @@ replaces it. Syncthing keeps the per-box state that has no history.
 
 What it will do, per repository, on the branch that is already checked out:
 
-* fetch from the `forgejo` remote;
+* fetch from the box's remote (`forgejo`, or `origin` once the box has moved to GitHub, see `remote_of`);
 * fast-forward the branch to the remote, unless an operation is in progress
   or an incoming commit touches a file with an uncommitted edit here;
 * when both sides committed, merge the remote in and push, but only when
@@ -28,13 +28,15 @@ needs a person: it is left untouched and notified at once. Every other skip is
 routine or clears by itself, and is heard about only if it keeps repeating
 (T12, see `machine/notify.py`): a server asleep, a rejected push, a fetch that
 failed or an operation in progress goes through `notify.notice()` with an hour
-of grace, then every few hours while it persists, never on every 15-minute
-tick. A clean merge of a divergence is one low-urgency notice, so the owner
+of grace, then every few hours while it persists, never on every tick. A clean merge of a divergence is one low-urgency notice, so the owner
 knows his boxes had diverged.
 
 `EvolveJarvis` is why this only ever touches the current branch: `main` there
 tracks the OpenJarvis upstream and the box works on `evolve`. A sync that
 assumed `main` would fight the upstream fast-forward described in RULES.md.
+
+Moving a box from Forgejo to GitHub is `move_to_github`: dormant until the tracked
+`machine/sync/remotes.toml` says `cutover = true` here and in the GitHub copy of hai-os.
 
 Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
 
@@ -67,13 +69,44 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "machine" / "install"))
+import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 from machine.name import NAME  # noqa: E402
 
-#: The remote every checkout is expected to share. A repository without it is
-#: skipped rather than guessed at — a checkout with only a GitHub `origin` is
-#: somebody else's repository that happens to live here.
-REMOTE = "forgejo"
+#: The remote every checkout is expected to share until the box moves. A repository
+#: without a remote this box syncs is skipped rather than guessed at — a checkout
+#: with only a GitHub `origin` is somebody else's repository that happens to live here.
+OLD_REMOTE = "forgejo"
+NEW_REMOTE = "origin"
+#: Tracked switch for the move to GitHub; the GitHub copy of hai-os must say so too.
+REMOTES_FILE = Path("machine") / "sync" / "remotes.toml"
+
+
+def cutover(root: Path | None = None) -> bool:
+    """Whether this checkout's `remotes.toml` says boxes move to GitHub now."""
+    path = (root or ROOT) / REMOTES_FILE
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8")).get("cutover") is True
+    except FileNotFoundError:
+        return False
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise GitError(f"{path} unreadable: {exc}") from exc
+
+
+def remote_of(repo: Path, root: Path | None = None) -> str | None:
+    """The remote this box syncs `repo` with, or None.
+
+    `forgejo` while the checkout has one — so while `cutover` is false nothing about a
+    box's remotes changes — else `origin`, but only once this box's `remotes.toml` says
+    cutover (a moved box has no `forgejo`; a checkout with only a GitHub `origin` before
+    that is somebody else's repository and is left alone)."""
+    names = git(repo, "remote", check=False).split()
+    if OLD_REMOTE in names:
+        return OLD_REMOTE
+    if NEW_REMOTE in names and cutover(root):
+        return NEW_REMOTE
+    return None
 
 
 def root_link() -> Path:
@@ -167,6 +200,8 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
     ("restart failed", "restart-failed"),
     ("dependencies not synced", "deps-failed"),
     ("restart deferred", "held"),
+    ("unpushed commits", "move-blocked"),
+    ("local changes block the move", "move-blocked"),
 )
 
 
@@ -237,7 +272,8 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     server without the repository (a collaborator's Forgejo, a GitHub base) is
     a quiet report line, never a notice: pages simply stay on that box.
     """
-    url = git(root, "remote", "get-url", REMOTE, check=False)
+    remote = remote_of(root, root)
+    url = git(root, "remote", "get-url", remote, check=False) if remote else ""
     server = url.removesuffix("/hai-os.git").removesuffix("/pronis.git")
     if server == url:
         return []
@@ -247,12 +283,13 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         # The checkout may already sit under its new name (the rename drops the prefix).
         if target.exists() or (root / name.removeprefix("hai-")).exists():
             continue
-        source = f"{server}/{name}.git"
+        # GitHub drops the `hai-` prefix, and keeps the private addons under the same organisation.
+        source = f"{server}/{companions.public_name(name) if server == companions.PUBLIC_BASE else name}.git"
         if dry_run:
             reports.append(f"{name}: would clone {source}")
             continue
         try:
-            git(root, "clone", "--quiet", "--origin", REMOTE, source, str(target))
+            git(root, "clone", "--quiet", "--origin", remote, source, str(target))
             reports.append(f"{name}: cloned from {source}")
         except (GitError, subprocess.TimeoutExpired) as exc:
             reports.append(f"{name}: not cloned — {exc}")
@@ -1227,11 +1264,95 @@ def changed(repo: Path, *span: str) -> set[str]:
     return set(out.splitlines())
 
 
-def sync(repo: Path, dry_run: bool = False) -> str:
-    """Bring one repository level with its remote. Returns a one-line report."""
+#: Throwaway refs the move fetches the GitHub history into; deleted before the call returns.
+_TEMP_REF = "refs/hai/cutover"
+
+
+def github_url(repo: Path) -> str:
+    return f"{companions.PUBLIC_BASE}/{companions.public_name(repo.name)}.git"
+
+
+def github_ready(root: Path) -> bool:
+    """Whether the GitHub copy of hai-os says `cutover = true`, so a box never moves onto
+    a GitHub history that predates the cutover. False when it cannot be fetched or read."""
+    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    ref = f"{_TEMP_REF}-check"
+    try:
+        git(root, "fetch", "--quiet", github_url(root), f"+refs/heads/{branch}:{ref}")
+        text = git(root, "show", f"{ref}:{REMOTES_FILE.as_posix()}")
+        return tomllib.loads(text).get("cutover") is True
+    except (GitError, subprocess.TimeoutExpired, tomllib.TOMLDecodeError):
+        return False
+    finally:
+        git(root, "update-ref", "-d", ref, check=False)
+
+
+def move_to_github(repo: Path, root: Path, dry_run: bool = False) -> tuple[bool, str] | None:
+    """Move `repo` from its `forgejo` remote onto GitHub; None when it does not apply.
+
+    Applies only while this box's `remotes.toml` says `cutover = true`, the checkout
+    has `forgejo` and no `origin`, and the GitHub copy of hai-os says so too. The
+    branch moves with `git reset --keep` onto the GitHub history of the same branch:
+    never `--hard`, never a stash. Returns (moved, report); a refusal changes nothing."""
+    names = git(repo, "remote").split()
+    if OLD_REMOTE not in names or NEW_REMOTE in names or not cutover(root):
+        return None
+    branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    if branch == "HEAD" or busy(repo) or not github_ready(root):
+        return None
+    name, url = repo.name, github_url(repo)
+    try:
+        git(repo, "fetch", "--quiet", OLD_REMOTE, branch)
+    except (GitError, subprocess.TimeoutExpired) as exc:
+        return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
+    unpushed = git(repo, "rev-list", "--count", f"{OLD_REMOTE}/{branch}..{branch}")
+    if unpushed != "0":
+        return False, (f"{name}: {unpushed} unpushed commits are not on {OLD_REMOTE}; "
+                       f"push them before this box can move to GitHub")
+    if dry_run:
+        return False, f"{name}: would move to GitHub ({url})"
+    ref = f"{_TEMP_REF}/{branch}"
+    try:
+        git(repo, "fetch", "--quiet", url, f"+refs/heads/{branch}:{ref}")
+        try:
+            git(repo, "reset", "--keep", ref)
+        except GitError as exc:
+            return False, (f"{name}: local changes block the move to GitHub; commit or "
+                           f"set them aside, then it moves on the next tick ({exc})")
+        git(repo, "remote", "rename", OLD_REMOTE, NEW_REMOTE)
+        git(repo, "remote", "set-url", NEW_REMOTE, url)
+        git(repo, "fetch", "--quiet", NEW_REMOTE, branch)
+    except (GitError, subprocess.TimeoutExpired) as exc:
+        return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
+    finally:
+        git(repo, "update-ref", "-d", ref, check=False)
+    return True, f"{name}: moved to GitHub, now at {git(repo, 'rev-parse', '--short', 'HEAD')}"
+
+
+def sync(repo: Path, dry_run: bool = False, root: Path | None = None) -> str:
+    """Bring one repository level with its remote, moving it to GitHub first when
+    that is due. Returns a one-line report."""
+    root = root or ROOT
+    move = move_to_github(repo, root, dry_run)
+    if move and move[0]:
+        return move[1]
+    report = _sync(repo, dry_run, root)
+    if move is None:
+        return report
+    # A blocked move: the pass may just have pushed what blocked it.
+    if not dry_run and "unpushed commits" in move[1]:
+        again = move_to_github(repo, root)
+        if again and again[0]:
+            return again[1]
+        move = again or move
+    return f"{report}; {move[1]}"
+
+
+def _sync(repo: Path, dry_run: bool, root: Path) -> str:
     name = repo.name
-    if REMOTE not in git(repo, "remote").split():
-        return f"{name}: no {REMOTE} remote, skipped"
+    rname = remote_of(repo, root)
+    if rname is None:
+        return f"{name}: no {OLD_REMOTE} remote, skipped"
 
     branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if branch == "HEAD":
@@ -1241,17 +1362,17 @@ def sync(repo: Path, dry_run: bool = False) -> str:
         return f"{name}: detached HEAD, skipped"
 
     try:
-        git(repo, "fetch", "--quiet", REMOTE, branch)
+        git(repo, "fetch", "--quiet", rname, branch)
     except (GitError, subprocess.TimeoutExpired) as exc:
         return f"{name}: fetch failed ({exc}), skipped"
 
     local = git(repo, "rev-parse", branch)
-    remote = git(repo, "rev-parse", f"{REMOTE}/{branch}")
+    remote = git(repo, "rev-parse", f"{rname}/{branch}")
     if local == remote:
         return f"{name}: level at {local[:7]}"
 
-    behind = git(repo, "rev-list", "--count", f"{branch}..{REMOTE}/{branch}")
-    ahead = git(repo, "rev-list", "--count", f"{REMOTE}/{branch}..{branch}")
+    behind = git(repo, "rev-list", "--count", f"{branch}..{rname}/{branch}")
+    ahead = git(repo, "rev-list", "--count", f"{rname}/{branch}..{branch}")
 
     merged = ""
     if behind != "0":
@@ -1260,22 +1381,22 @@ def sync(repo: Path, dry_run: bool = False) -> str:
             return f"{name}: {behind} behind but {reason}, skipped"
         # An uncommitted edit only blocks the pull when an incoming commit
         # touches the same file; anywhere else git carries it across untouched.
-        base = git(repo, "merge-base", branch, f"{REMOTE}/{branch}")
-        clash = sorted(changed(repo) & changed(repo, base, f"{REMOTE}/{branch}"))
+        base = git(repo, "merge-base", branch, f"{rname}/{branch}")
+        clash = sorted(changed(repo) & changed(repo, base, f"{rname}/{branch}"))
         if clash:
             return (f"{name}: {behind} behind and uncommitted edits to "
                     f"{', '.join(clash)} conflict with them — needs a person, skipped")
         if ahead == "0":
             if dry_run:
                 return f"{name}: would fast-forward {behind} commit(s)"
-            git(repo, "merge", "--ff-only", "--quiet", f"{REMOTE}/{branch}")
+            git(repo, "merge", "--ff-only", "--quiet", f"{rname}/{branch}")
             return f"{name}: fast-forwarded {behind} commit(s) to {remote[:7]}"
         # Both sides committed. merge-tree answers whether a merge would
         # conflict without touching the worktree or the index, so a conflict
         # is handed back with nothing to undo.
         trial = subprocess.run(
             ["git", "-C", str(repo), "merge-tree", "--write-tree", "--name-only",
-             "--no-messages", branch, f"{REMOTE}/{branch}"],
+             "--no-messages", branch, f"{rname}/{branch}"],
             capture_output=True, text=True, timeout=TIMEOUT, check=False,
         )
         if trial.returncode == 1:
@@ -1289,7 +1410,7 @@ def sync(repo: Path, dry_run: bool = False) -> str:
         # A merge, not a rebase: the local commits keep their hashes, which
         # commit messages and notes on this box may already cite.
         try:
-            git(repo, "merge", "--no-edit", "--quiet", f"{REMOTE}/{branch}")
+            git(repo, "merge", "--no-edit", "--quiet", f"{rname}/{branch}")
         except (GitError, subprocess.TimeoutExpired) as exc:
             # A hook or an untracked file stopped what merge-tree called clean;
             # never leave a half-merge behind for the next tick to trip on.
@@ -1300,14 +1421,14 @@ def sync(repo: Path, dry_run: bool = False) -> str:
                 return (f"{name}: diverged, but the merge is waiting on local changes "
                         f"a peer left in files the incoming commits touch, skipped")
             return f"{name}: diverged and the merge stopped ({exc}) — needs a person, skipped"
-        merged = f"merged {behind} commit(s) from {REMOTE} under {ahead} local, then "
+        merged = f"merged {behind} commit(s) from {rname} under {ahead} local, then "
 
     if not pushes(repo):
         return f"{name}: {merged}{ahead} local commit(s) kept here (hai.push is false)"
     if dry_run:
         return f"{name}: would push {ahead} commit(s)"
     try:
-        git(repo, "push", REMOTE, branch)
+        git(repo, "push", rname, branch)
     except (GitError, subprocess.TimeoutExpired) as exc:
         return f"{name}: {merged}push failed ({exc}), skipped"
     return f"{name}: {merged}pushed {ahead} commit(s)"
@@ -1320,7 +1441,8 @@ def server_answers(repo: Path, timeout: float = 5.0) -> bool:
     Without this, nine fetches each wait out their own timeout and a run that
     should take two seconds takes minutes, with the next tick queued behind it.
     """
-    url = git(repo, "remote", "get-url", REMOTE, check=False)
+    remote = remote_of(repo)
+    url = git(repo, "remote", "get-url", remote, check=False) if remote else ""
     match = re.match(r"https?://(?:[^@/]+@)?([^/:]+)(?::(\d+))?", url)
     if not match:
         return True  # not a URL we can probe; let the fetch decide
@@ -1371,12 +1493,11 @@ def main(argv: list[str] | None = None) -> int:
             print(report, flush=True)
     synced = False
     found = repos(args.root)
-    probe = next((r for r in found
-                  if REMOTE in git(r, "remote", check=False).split()), None)
+    probe = next((r for r in found if remote_of(r, args.root)), None)
     if args.restart_only:
         pass  # install.sh has just cloned and synced; only the restarts are left
     elif probe is not None and not server_answers(probe):
-        line = f"{REMOTE} is not answering — the server is probably asleep; nothing synced"
+        line = f"the git server is not answering — the server is probably asleep; nothing synced"
         print(line, flush=True)
         if not args.dry_run:
             notify.notice("git_sync:_server:asleep", "git sync: remote unreachable", line,
@@ -1387,7 +1508,7 @@ def main(argv: list[str] | None = None) -> int:
             print(report, flush=True)
         for repo in found:
             try:
-                reports.append(sync(repo, dry_run=args.dry_run))
+                reports.append(sync(repo, dry_run=args.dry_run, root=args.root))
             except (GitError, subprocess.TimeoutExpired) as exc:
                 reports.append(f"{repo.name}: {exc}")
             print(reports[-1], flush=True)

@@ -1674,3 +1674,122 @@ def test_a_pull_that_changes_the_constitution_recomposes_the_personas(tmp_path, 
     assert git_sync.personas_stale(root) == ["personas: recomposed from machine/alignment"]
     assert target.read_text() == f"{NAME}\n"
     assert git_sync.personas_stale(root) == [], "nothing changed since: no second compose"
+
+
+# --- the move from Forgejo to GitHub (docs/plans/2026-12-01-github-cutover.md) ---
+
+def _flag(value: bool) -> str:
+    return f"cutover = {'true' if value else 'false'}\n"
+
+
+def _seed(path: Path, files: dict[str, str]) -> None:
+    path.mkdir(parents=True)
+    run(path, "init", "--quiet", "--initial-branch=main")
+    for name, text in files.items():
+        (path / name).parent.mkdir(parents=True, exist_ok=True)
+        (path / name).write_text(text)
+    run(path, "add", "-A")
+    run(path, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "seed")
+
+
+@pytest.fixture
+def cut(tmp_path, monkeypatch):
+    """A box on the old history (remote `forgejo`) and a stand-in GitHub whose copy of
+    hai-os (`pronis.git`) carries an unrelated history, as the filter-repo output does."""
+    gh = tmp_path / "gh"
+    monkeypatch.setattr(git_sync.companions, "PUBLIC_BASE", f"file://{gh}")
+
+    def build(local: bool = True, github: bool = True) -> Path:
+        _seed(tmp_path / "old", {"file.txt": "old\n", "notes.txt": "n\n", "machine/sync/remotes.toml": _flag(local)})
+        run(tmp_path, "clone", "--bare", "--quiet", str(tmp_path / "old"), str(tmp_path / "forgejo.git"))
+        _seed(tmp_path / "new", {"file.txt": "new\n", "notes.txt": "n\n", "machine/sync/remotes.toml": _flag(github)})
+        gh.mkdir()
+        run(tmp_path, "clone", "--bare", "--quiet", str(tmp_path / "new"), str(gh / "pronis.git"))
+        root = tmp_path / "hai-os"
+        run(tmp_path, "clone", "--quiet", "--origin", "forgejo", str(tmp_path / "forgejo.git"), str(root))
+        run(root, "config", "user.email", "t@example.invalid")
+        run(root, "config", "user.name", "Test")
+        return root
+
+    build.gh_head = lambda: run(gh / "pronis.git", "rev-parse", "main")
+    return build
+
+
+def test_the_box_moves_onto_the_github_history_and_keeps_an_unrelated_edit(cut):
+    root = cut()
+    (root / "notes.txt").write_text("my edit\n")
+    report = git_sync.sync(root, root=root)
+    assert "moved to GitHub" in report and git_sync.notice_reason(report) is None
+    assert run(root, "remote") == "origin"
+    assert run(root, "remote", "get-url", "origin") == f"{git_sync.companions.PUBLIC_BASE}/pronis.git"
+    assert run(root, "rev-parse", "HEAD") == cut.gh_head()
+    assert (root / "file.txt").read_text() == "new\n"
+    assert (root / "notes.txt").read_text() == "my edit\n"
+    assert run(root, "rev-parse", "origin/main") == cut.gh_head()
+    assert "level at" in git_sync.sync(root, root=root)  # the steady state afterwards syncs `origin`
+
+
+def test_unpushed_commits_are_pushed_first_and_the_box_then_moves(cut):
+    root = cut()
+    commit(root, "mine\n", "mine")
+    assert "moved to GitHub" in git_sync.sync(root, root=root)
+    assert "mine" in run(root.parent / "forgejo.git", "log", "--format=%s", "main")
+    assert run(root, "rev-parse", "HEAD") == cut.gh_head()
+
+
+def test_a_box_that_cannot_push_keeps_forgejo_and_says_what_blocks_it(cut):
+    root = cut()
+    run(root, "config", "hai.push", "false")
+    commit(root, "mine\n", "mine")
+    head = run(root, "rev-parse", "HEAD")
+    report = git_sync.sync(root, root=root)
+    assert "unpushed commits" in report and git_sync.notice_reason(report) == "move-blocked"
+    assert run(root, "remote") == "forgejo"
+    assert run(root, "remote", "get-url", "forgejo") == str(root.parent / "forgejo.git")
+    assert run(root, "rev-parse", "HEAD") == head
+
+
+def test_local_changes_in_a_file_that_differs_stop_the_move_and_leave_the_box_as_it_was(cut):
+    root = cut()
+    (root / "file.txt").write_text("my edit\n")
+    head = run(root, "rev-parse", "HEAD")
+    report = git_sync.sync(root, root=root)
+    assert "local changes block the move" in report and git_sync.notice_reason(report) == "move-blocked"
+    assert run(root, "remote") == "forgejo"
+    assert run(root, "remote", "get-url", "forgejo") == str(root.parent / "forgejo.git")
+    assert run(root, "rev-parse", "HEAD") == head
+    assert (root / "file.txt").read_text() == "my edit\n"
+    assert run(root, "for-each-ref", "refs/hai") == ""
+
+
+def test_no_move_while_this_boxes_flag_is_false(cut):
+    root = cut(local=False)
+    assert "level at" in git_sync.sync(root, root=root)
+    assert run(root, "remote") == "forgejo"
+    assert run(root, "rev-parse", "HEAD") != cut.gh_head()
+
+
+def test_no_move_onto_a_github_copy_that_predates_the_cutover(cut):
+    root = cut(github=False)
+    assert "level at" in git_sync.sync(root, root=root)
+    assert run(root, "remote") == "forgejo"
+    assert run(root, "rev-parse", "HEAD") != cut.gh_head()
+
+
+def test_while_dormant_a_github_only_checkout_is_still_left_alone(cut):
+    root = cut(local=False)
+    run(root, "remote", "rename", "forgejo", "origin")
+    assert "no forgejo remote" in git_sync.sync(root, root=root)
+    assert git_sync.remote_of(root, root) is None
+
+
+def test_the_shipped_switch_exists_and_the_sync_is_daily():
+    import tomllib
+    flag = tomllib.loads((git_sync.ROOT / "machine/sync/remotes.toml").read_text())["cutover"]
+    assert isinstance(flag, bool)
+    units = git_sync.ROOT / "machine/boot/units"
+    timer = (units / "hai-git-sync.timer").read_text()
+    assert re.search(r"^OnCalendar=daily$", timer, re.M) and re.search(r"^Persistent=true$", timer, re.M)
+    for unit in ("hai-git-sync.timer", "hai-git-sync.service"):
+        description = re.search(r"^Description=(.*)$", (units / unit).read_text(), re.M).group(1)
+        assert "forgejo" not in description.lower() and "fifteen" not in description.lower()

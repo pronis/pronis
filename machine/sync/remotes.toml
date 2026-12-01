@@ -1,0 +1,2 @@
+# Flip to true on the cutover: git_sync then moves each box from its forgejo remote onto GitHub (README, "Moving to GitHub").
+cutover = false

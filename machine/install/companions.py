@@ -692,13 +692,18 @@ UNPUBLISHED = {"hai-texting", "hai-money", "hai-prospects", "hai-memoryfield"}
 UNPUBLISHED |= {n.removeprefix("hai-") for n in UNPUBLISHED}  # the renamed directories, same repositories
 
 
+def public_name(name: str) -> str:
+    """The name local directory `name` has under the GitHub organisation, private repositories included."""
+    return PUBLIC_NAMES.get(name, name.removeprefix("hai-"))
+
+
 def repo_name(name: str, base: str) -> str:
     """The name repository `name` has on the git server `base`; "" when that server does not carry it."""
     if base.rstrip("/") != PUBLIC_BASE:
         return name
     if name in UNPUBLISHED:
         return ""
-    return PUBLIC_NAMES.get(name, name.removeprefix("hai-"))
+    return public_name(name)
 
 
 def repo_branch(branch: str, base: str) -> str:

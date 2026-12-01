@@ -6,7 +6,7 @@ Syncthing used to carry the `.git` directories between the boxes. That is what m
 
 `git_sync.py` walks the composition root and every sidecar checkout inside it, and on the branch each one already has checked out:
 
-1. fetches from the `forgejo` remote;
+1. fetches from the box's remote: `forgejo`, or `origin` once the box has moved to GitHub (see "Moving to GitHub"; before `cutover = true` a checkout with only `origin` is somebody else's and is skipped);
 2. fast-forwards to the remote, unless a git operation is in progress or an incoming commit touches a file with an uncommitted edit here;
 3. merges the remote in when both sides committed, but only when `git merge-tree` shows the merge applies cleanly;
 4. pushes commits that exist here and not there.
@@ -18,6 +18,14 @@ It never resolves a conflict, rebases, resets, stashes, or forces a push. A conf
 The merge is a merge commit rather than a rebase, so local commits keep the hashes that commit messages and notes may already cite.
 
 Two details worth knowing before changing it. It only ever touches the current branch, because `EvolveJarvis` keeps `main` tracking the OpenJarvis upstream while the box works on `evolve`, and a sync that assumed `main` would fight that. And it probes the server once before the loop and exits when nothing answers: the server is a laptop that sleeps, and without the probe nine fetches each wait out their own timeout while the next tick queues up behind them.
+
+### Moving to GitHub
+
+`machine/sync/remotes.toml` holds one tracked flag, `cutover`, shipped as `false`. While it is false nothing about any box's remotes changes.
+
+Once it says `cutover = true`, a checkout that still has a `forgejo` remote and no `origin` moves onto GitHub on its next pass, but only when the GitHub copy of hai-os (fetched into a throwaway ref and read with `git show`) also says `cutover = true`, so a box never moves onto a history that predates the cutover. The GitHub URL comes from `companions.py` (`PUBLIC_BASE`, `public_name`), the one map of local directory names to GitHub names; the private addons live under the same organisation.
+
+The box moves only when it has no commit the old remote lacks. The pass pushes what it can first; a commit it cannot push (`hai.push false`) leaves the box on Forgejo with a notice saying so. The branch then moves with `git reset --keep` onto the GitHub branch of the same name: an uncommitted edit in a file that is the same in both histories survives, and one in a file that differs makes git refuse, which leaves the box exactly as it was (the remote is renamed only after the reset succeeded) and raises a notice naming the local changes. Never `reset --hard`, never a stash. After the move the remote is `origin` and the sync works as before.
 
 ### Companions heal
 
@@ -56,7 +64,7 @@ Eleven things can hold a restart back. The ones about work in flight are listed 
 - hai-surface also waits while a Morning page text is being written: one of the `.<part>.generating` files in `~/.local/state/hai/brief/` is locked (`brief._generating`). A chat reading keeps nothing until it ends, so a restart half way through read every chat again on the next press.
 - When a process in the unit has a playback stream that is not paused, the restart waits for a later tick. The avatar window (`hai-window`) plays the music and the voice itself, so restarting it would cut them off mid-track.
 
-A deferred restart is retried every tick (every 15 minutes), and its line names every holder. A restart still held after an hour sends one notice (the `held` reason, under `GRACE_S`), repeated every 6 hours while it lasts and cleared once the unit restarts. A turn waiting for the owner's approval does not hold a restart: while the engine's approval store (`approvals.db` in its home) has a `pending` row not yet expired, neither a Talk turn nor a managed agent holds anything. The store does not say which turn waits, so one pending approval releases them all. The header's "Restart what changed" button runs `--restart-only --force`: the owner asked, so it restarts held units too, and its line in the `hai-stack-refresh` journal names what it cut off.
+A deferred restart is retried every tick (once a day by default; the cockpit's Jobs panel can pick a shorter period per box), and its line names every holder. A restart still held after an hour sends one notice (the `held` reason, under `GRACE_S`), repeated every 6 hours while it lasts and cleared once the unit restarts. A turn waiting for the owner's approval does not hold a restart: while the engine's approval store (`approvals.db` in its home) has a `pending` row not yet expired, neither a Talk turn nor a managed agent holds anything. The store does not say which turn waits, so one pending approval releases them all. The header's "Restart what changed" button runs `--restart-only --force`: the owner asked, so it restarts held units too, and its line in the `hai-stack-refresh` journal names what it cut off.
 
 A new unit, or a new path an existing unit runs, needs a line in `RUNS`.
 
@@ -73,7 +81,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now hai-git-sync.timer
 ```
 
-Every fifteen minutes, on a calendar schedule rather than the `OnUnitActiveSec=` the other timers here use — those are started with `hai.target` at boot and so have something to anchor to, while this one is standalone and would end up with no next elapse at all.
+Once a day (`OnCalendar=daily`, `Persistent=true` so a box that was off catches up when it wakes, spread by up to 30 minutes), on a calendar schedule rather than the `OnUnitActiveSec=` the other timers here use — those are started with `hai.target` at boot and so have something to anchor to, while this one is standalone and would end up with no next elapse at all.
 
 The box needs to be able to authenticate to Forgejo without a person present, which means answering the password prompt once, by hand, while someone is there to answer it. Nothing has to be cloned — the checkouts already exist, and a fetch in one of them prompts just as well:
 

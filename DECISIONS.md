@@ -2893,3 +2893,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Known limits.** An addon not yet downloaded has no `docs` page to show on its card, because the file comes with the clone. The Morning page's Mail page (`docs/mail.md`) stays in core: the Mail panel and the mail reading are core, and only the ordering is the Morning brief addon's.
 
 **Who:** the owner, 2026-12-01; design by Claude.
+
+## D.179 — The rewritten history on GitHub becomes the only history; boxes sync once a day
+
+**Decision.** The github.com/pronis repos, made by `machine/scripts/publish_public.py` with git-filter-repo, become the history every box works on; Forgejo is archived as a `git bundle` per repo and switched off. After the cutover nothing is rewritten again: each push is checked instead (`publish_public.py --check-push`, the `pre-push` hook on a box that holds the rules), and a commit carrying a rule's value or a dropped path is refused. `machine/sync/git_sync.py` moves each box once `machine/sync/remotes.toml` says `cutover = true` both locally and in the GitHub copy of hai-os, and only a box with no unpushed commits and no local change that `git reset --keep` refuses. `hai-git-sync.timer` runs daily instead of every 15 minutes (this replaces the `every = "15m"` of the git-sync job); a box can still pick another period in the Background panel. Plan: `docs/plans/2026-12-01-github-cutover.md`.
+
+**Why.** Each publish rewrote every repo from its first commit (about 8 minutes for hai-surface), and keeping two histories meant every fix had to survive the rewrite. Boxes now run a production version that changes once a day, not a development tree that follows every commit.
+
+**Rejected.** Keeping Forgejo as a live read-only mirror: about 100 MB of memory and 530 MB of disk for an archive that a bundle holds. Moving a box whatever its state: a box with unpushed commits would lose them. Switching to `origin` as soon as the code lands: the code ships through Forgejo before the GitHub history is pushed, and a box would reset onto the stale public history.
+
+**Who:** the owner, 2026-12-01; design by Claude.

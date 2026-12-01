@@ -13,7 +13,7 @@ Owner decisions, 2026-12-01:
 - Boxes now run a production version: `git_sync` runs once a day, not every 15 minutes.
 - install.sh guides a person through the GitHub login that private addons need.
 - Forgejo is archived as one `git bundle` per repo, then stopped.
-- The cutover waits until the owner says go (he adds collab2 to the org first).
+- The cutover waits until the owner says go (he adds the last collaborator to the org first).
 
 ## How a box moves over
 
@@ -33,7 +33,7 @@ The new history is the filter-repo output of the old one, so a box with nothing 
 4. **Docs.** `WHERE.md`, `COLLABORATING.md`, `docs/tutorials/first-box.md`, `docs/how-to/share-hai-os-over-tailscale.md`, `docs/surface.md`, `docs/notifications.md`, install and sync READMEs, `CLAUDE.md` (the "git_sync pushes every commit within minutes" line), and a `DECISIONS.md` entry. Done: each page describes GitHub and the daily sync.
 5. **The rewritten trees still run.** Gates of hai-os and hai-surface run on the rewritten copies in `~/.cache/hai/publish`; any code that read a value the rules replaced reads it from `~/.config/hai` instead. Done: both gates green on the copies.
 6. **Pushes are checked instead of rewritten.** `publish_public.py` gains a pre-push check: the rules run over the outgoing commits and a hit refuses the push. install.sh installs it as the `pre-push` hook on a box that has `~/.config/hai/publish`. Done: a test where a commit containing a rule's value is refused.
-7. **Cutover (owner's go).** Commit `cutover = true`, rebuild every repo in `repos.toml` once more, force-push each with `--force-with-lease` (rulesets disabled, then restored), move this box's checkouts, bundle Forgejo (`git bundle create --all`, `git bundle verify`), stop `forgejo.service`, keep its data folder for a few weeks. Done: every box's next daily tick lands on GitHub; checked on this box and on a friend's.
+7. **Cutover (owner's go).** Commit `cutover = true`, rebuild every repo in `repos.toml` once more, force-push each with `--force-with-lease` (rulesets disabled, then restored), move this box's checkouts, bundle Forgejo (`git bundle create --all`, `git bundle verify`), stop `forgejo.service`, keep its data folder for a few weeks. Before the first direct push, this box's git identity becomes the GitHub noreply address the mailmap maps to (the pre-push check refuses the private address). Done: every box's next daily tick lands on GitHub; checked on this box and on one friend's box.
 
 Chunks 1–4 and 6 change code that ships to every box through Forgejo before the cutover, so each must be a no-op until `cutover = true`.
 

@@ -277,10 +277,10 @@ min_interval = "1d"
 # `every` is the timer's shipped period, and naming it lets the panel switch the timer off
 # and pick another period on this box (hai-surface jobs.py `_save_timer`, a systemd drop-in).
 [jobs.git-sync]
-description = "Pulls and pushes every Pronis checkout with Forgejo, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
+description = "Pulls and pushes every Pronis checkout with the git server, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
 timer = "hai-git-sync.timer"
 trigger = "timer"
-every = "15m"
+every = "1d"
 
 [jobs.tiiny-login]
 description = "Every minute, checks whether the Tiiny inference box needs unlocking and unlocks it with the key from the setup card; does nothing on a box without a Tiiny."

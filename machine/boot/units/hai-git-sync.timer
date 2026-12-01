@@ -1,5 +1,5 @@
 [Unit]
-Description=Sync the checkouts with Forgejo every fifteen minutes
+Description=Sync the checkouts with the git server once a day
 
 [Timer]
 # OnCalendar rather than the OnUnitActiveSec= this repo's other timers use:
@@ -7,9 +7,9 @@ Description=Sync the checkouts with Forgejo every fifteen minutes
 # to something. This timer is standalone and may be enabled at any moment, and
 # an OnStartupSec= anchor that has already passed leaves it with no next elapse
 # at all — `systemctl list-timers` shows NEXT empty and it never fires.
-OnCalendar=*:0/15
+OnCalendar=daily
 Persistent=true
-RandomizedDelaySec=60
+RandomizedDelaySec=30min
 Unit=hai-git-sync.service
 
 [Install]

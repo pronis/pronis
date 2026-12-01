@@ -32,7 +32,7 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 ## Git
 
 - Commit on `main` with a pathspec, even when a peer session's hunks ride along; split only when the mix would break HEAD. Never stash on this checkout.
-- `git_sync` pushes every commit within minutes, so a commit is the publish: verify before committing.
+- `git_sync` pushes, pulls and restarts what changed once a day (`hai-git-sync.timer`, D.179), so a commit is still the publish: verify before committing, and restart the unit your change needs yourself.
 - `EvolveJarvis` works on branch `evolve` and commits code and tests only, never a real name other than the owner's (D.177).
 - A catalogue pin bump deploys every commit between the old and new pin: check `git log <oldpin>..<newpin>` for others' commits first, and `git branch -f main` an addon commit made on a detached HEAD before pinning it, or the next git_sync tick moves it off.
 - A dependency bump in EvolveJarvis relocks (`uv lock`) every sidecar that path-depends on openjarvis in the same change, or their gates go red at `uv sync --locked`.
@@ -52,7 +52,7 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 - A live chat you send to the engine authenticates as `tokens/evals`, never `surface`: only `surface` (the cockpit) writes long-term memory. A live check of a cockpit path calls the deployed function in-process as `evals`, never through the cockpit socket, which saves the owner's pick and mode.
 - A loopback test through the door forges only `test-harness@hai.invalid`, and a subagent brief names it and forbids every real guest login.
 - A hai-context restart waits for 5 minutes with no new `guest_usage` row (`transcripts.sqlite3`) and an idle `/v1/guests/queue`; a "guest app check" line is an open app, not a chat, and the door log names no login per chat.
-- A hai-gateway or hai-surface restart first checks for an open Talk exchange and a running lane run (a `runs/<stamp>/repo` worktree without `result.json`); an EvolveJarvis or hai-research commit restarts the gateway through git_sync, so the check comes before that commit.
+- A hai-gateway or hai-surface restart first checks for an open Talk exchange and a running lane run (a `runs/<stamp>/repo` worktree without `result.json`); an EvolveJarvis or hai-research commit restarts the gateway on git_sync's next daily pass, so the check comes before that pass.
 - Whether to restart a service is asked in the chat, never with an AskUserQuestion prompt; a watcher then waits for the restart, which the owner often does himself.
 - The desktop guest app runs its tools in its own engine and uses the door's `/v1/chat/completions` for the model only; a door test of a guest tool goes through `/agent/`.
 - Launching, stopping or stressing a model on a model box (the Tiiny) waits until neither the owner nor a peer's job is using it; afterwards, every model that ran is running again (a near-full load evicts the small ones silently; `tiiny_bench.put_back`).
