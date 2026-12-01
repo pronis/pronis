@@ -105,7 +105,7 @@
 <div><h3>watch</h3><p><strong>$0.05 / $0.25 / $2</strong>cloud per task, day, month</p><p>Agents run nothing without asking.</p></div>
 <div class="lit"><h3>assist <span class="badge on">Fresh install</span></h3><p><strong>$0.25 / $2 / $20</strong>cloud per task, day, month</p><p>Agents may read without asking.</p></div>
 <div><h3>partner</h3><p><strong>$1 / $10 / $100</strong>cloud per task, day, month</p><p>Agents may read and write files without asking.</p></div>
-<div class="warn"><h3>unsafe</h3><p><strong>$2.50 / $25 / $250</strong>cloud per task, day, month</p><p>As partner, and your Claude Code terminal stops asking permission.</p></div>
+<div class="warn"><h3>unsafe</h3><p><strong>$2.50 / $25 / $250</strong>cloud per task, day, month</p><p>As partner, and your Claude Code terminal stops asking permission. Locked until you run <code>haictl trust unlock-unsafe</code> in a terminal on that computer.</p></div>
 </div>
 <p>The full table of what each position allows and costs is in <a data-doc="trust">Trust, approvals and spending</a>.</p>
 </section>
@@ -143,7 +143,7 @@
 </svg>
 <figcaption>Every model call, local, lent or cloud, passes through the context proxy, which is where the limits are enforced.</figcaption>
 </figure>
-<p>The engine, the surface, the context proxy, the background runner and the memory are the <strong>core</strong>. Everything else is an <strong>addon</strong>: a feature with a manifest that you switch on or off in the Marketplace, opened with the <kbd>+</kbd> button in the cockpit header. A fresh install turns on research, desktop control and the morning brief. Messages, voice, events and news, money and the desktop senses stay off until you ask.</p>
+<p>The engine, the surface, the context proxy, the background runner and the memory are the <strong>core</strong>. Everything else is an <strong>addon</strong>: a feature with a manifest that you switch on or off in the Marketplace, opened with the <kbd>+</kbd> button in the cockpit header. A fresh install turns on research, desktop control and the morning brief. Desktop control lets the assistant move the mouse and type on your computer as you, so the installer prints a warning and the card repeats it while the addon is on; turn it off there if you do not want that. Messages, voice, events and news, money and the desktop senses stay off until you ask.</p>
 <p>To go deeper, <a data-doc="system">SYSTEM.md</a> maps every component with its port and contract, <a data-doc="surface">The surface</a> explains the cockpit and its gateway, and <a data-doc="marketplace">The Marketplace</a> and <a data-doc="addons">Writing an addon</a> cover the addons. If you want to swap a part or change Pronis, the <a data-doc="blueprint">blueprint</a> shows every slot, what fills it by default and the alternatives weighed for it.</p>
 </section>
 

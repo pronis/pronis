@@ -28,6 +28,7 @@ stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import tomllib
 from collections.abc import Mapping, Sequence
@@ -183,6 +184,39 @@ TRUST_TABLE: dict[Dial, TrustBudget] = {
 
 def budget_for(dial: Dial) -> TrustBudget:
     return TRUST_TABLE[dial]
+
+
+def unsafe_flag() -> Path:
+    """The flag file a terminal command writes to unlock the unsafe dial.
+
+    Off on every box until its owner runs `haictl trust unlock-unsafe` there;
+    `hai-surface/sources.py` restates this path (its venv has no hai-os package).
+    """
+    return Path(os.environ.get("HAI_UNSAFE_UNLOCK_FILE", "~/.config/hai/unsafe-unlocked")).expanduser()
+
+
+def unsafe_unlocked() -> bool:
+    return unsafe_flag().exists()
+
+
+def unlock_unsafe() -> None:
+    """Write the flag atomically (temp file, then rename)."""
+    flag = unsafe_flag()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    tmp = flag.with_name(flag.name + ".tmp")
+    tmp.write_text("unlocked from a terminal\n", encoding="utf-8")
+    os.replace(tmp, flag)
+
+
+def lock_unsafe() -> None:
+    unsafe_flag().unlink(missing_ok=True)
+
+
+def effective_dial(dial: Dial) -> Dial:
+    """`dial`, except that Experimental without the unlock flag is Partner."""
+    if dial is Dial.EXPERIMENTAL and not unsafe_unlocked():
+        return Dial.PARTNER
+    return dial
 
 
 #: The owner's own caps, per dial, in `dream.toml`: `[operator.budget.<dial>]`
@@ -503,8 +537,13 @@ __all__ = [
     "cap_proactive_items",
     "caps_for",
     "daily_budget_mode",
+    "effective_dial",
+    "lock_unsafe",
     "read_overrides",
     "security_toml",
     "should_report",
+    "unlock_unsafe",
+    "unsafe_flag",
+    "unsafe_unlocked",
     "valid_cap",
 ]

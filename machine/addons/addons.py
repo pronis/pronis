@@ -109,9 +109,9 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
                                                                      "adopts_apps", "adopts_config", "name",
                                                                      "description", "from_core", "path",
                                                                      "adopts_unless_off", "adopts_all", "art", "stability",
-                                                                     "suggests_apps", "includes", "uses", "commands"}:
+                                                                     "suggests_apps", "includes", "uses", "commands", "warning"}:
             raise ManifestError(f"{path}: addons.{aid}: keys must be repo, commit, dir, default and optionally "
-                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability, suggests_apps, includes, uses, commands")
+                                "adopts, adopts_apps, adopts_config, name, description, from_core, path, adopts_unless_off, adopts_all, art, stability, suggests_apps, includes, uses, commands, warning")
         if not all(isinstance(row[k], str) for k in ("repo", "commit", "dir")) or not row["repo"] or not row["dir"] \
                 or "/" in row["dir"] or row["dir"] in (".", "..") or not isinstance(row["default"], bool):
             raise ManifestError(f"{path}: addons.{aid}: bad value")
@@ -136,6 +136,8 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         for k in ("includes", "uses"):
             if not isinstance(row.get(k, []), list) or not all(isinstance(x, str) and x.strip() for x in row.get(k, [])):
                 raise ManifestError(f"{path}: addons.{aid}: {k} must be a list of sentences")
+        if not isinstance(row.get("warning", ""), str):
+            raise ManifestError(f"{path}: addons.{aid}: warning is a sentence")
         for rx in row.get("commands", []):
             try:
                 re.compile(rx)
@@ -160,7 +162,7 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
                                  and (path.parent / "art" / art).stat().st_size <= IMAGE_MAX):
             raise ManifestError(f"{path}: addons.{aid}: art must name a png, webp or jpg of at most "
                                 f"{IMAGE_MAX // 1024} KB in the art/ folder beside the catalogue")
-        out[aid] = {"name": aid, "description": None, "from_core": False, "adopts_unless_off": [], "adopts_all": False,
+        out[aid] = {"name": aid, "description": None, "from_core": False, "adopts_unless_off": [], "adopts_all": False, "warning": None,
                     **row, "adopts": adopts, "adopts_apps": apps, "adopts_config": cfg,
                     "suggests_apps": suggests, "includes": row.get("includes", []), "uses": row.get("uses", [])}
     return out
@@ -700,6 +702,8 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
         m, err = loaded[aid]
         out.append({"id": aid, "image": f"/addons/{aid}/{Path(m['image']).name}" if m and m["image"] else None,
                     "art": f"/addon-art/{row['art']}" if row.get("art") else None, "stability": row.get("stability"),
+                    # Said on the card while the addon is on, and by the installer: a power the person should know it has.
+                    "warning": row.get("warning"),
                     "name": m["name"] if m else row["name"],
                     "description": m["description"] if m else row["description"], "default": row["default"], "enabled": aid in on, "new": aid not in done,
                     "installed": m is not None or err is not None, "slots": m["slots"] if m else [],
@@ -980,6 +984,11 @@ def main(argv: list[str]) -> int:
                 apply(contrib, cat, root)
             print(json.dumps({"adopted": adopted, "news": news(cat, state, seen_path()), "cloned": cloned,
                               "pinned": pinned, "applied": bool(changed or cloned), "errors": errors}))
+        elif argv == ["warnings"]:
+            # The installer prints these: a fresh box has the default addons on without anyone pressing a switch.
+            for a in enabled(cat, state):
+                if a in cat and cat[a].get("warning"):
+                    print(f"{cat[a]['name']}: {cat[a]['warning']}")
         elif argv == ["images"]:
             print(json.dumps(images(cat, root, state)))
         elif argv == ["docs"]:
@@ -992,7 +1001,7 @@ def main(argv: list[str]) -> int:
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | docs | seen | clone | apply | sync | inputs | install-scripts | sync-scripts]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | docs | seen | clone | apply | sync | inputs | warnings | install-scripts | sync-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))

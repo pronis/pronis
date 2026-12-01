@@ -23,6 +23,10 @@ from trust import (
     cap_proactive_items,
     caps_for,
     daily_budget_mode,
+    effective_dial,
+    lock_unsafe,
+    unlock_unsafe,
+    unsafe_unlocked,
     load_dream,
     read_overrides,
     security_toml,
@@ -308,3 +312,17 @@ def test_a_broken_overlay_yields_the_lowest_caps_not_the_presets(tmp_path, capsy
         assert caps_for(dial, overrides) == lowest
     assert (lowest.per_task_usd, lowest.per_day_usd, lowest.per_month_usd) == (0.05, 0.25, 2.0)
     assert "unreadable" in capsys.readouterr().err
+
+
+def test_unsafe_is_locked_until_the_flag_is_written_and_locks_again(tmp_path, monkeypatch):
+    monkeypatch.setenv("HAI_UNSAFE_UNLOCK_FILE", str(tmp_path / "cfg" / "unsafe-unlocked"))
+    assert not unsafe_unlocked()
+    assert effective_dial(Dial.EXPERIMENTAL) is Dial.PARTNER
+    assert effective_dial(Dial.ASSISTANT) is Dial.ASSISTANT
+    unlock_unsafe()
+    assert unsafe_unlocked()
+    assert effective_dial(Dial.EXPERIMENTAL) is Dial.EXPERIMENTAL
+    assert not list((tmp_path / "cfg").glob("*.tmp"))
+    lock_unsafe()
+    lock_unsafe()  # a second lock is not an error
+    assert effective_dial(Dial.EXPERIMENTAL) is Dial.PARTNER

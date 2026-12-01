@@ -575,6 +575,11 @@ fi
 
 # --------------------------------------------------------------------------
 step "5b/6  addon hooks (messages: $MESSAGES)"
+# What an enabled addon can do that its owner should know about (the catalogue's `warning`).
+if [ "$DRY" != 1 ]; then
+  python3 "$ROOT/machine/addons/addons.py" warnings 2>/dev/null | while IFS= read -r line; do echo "WARNING: $line"; done
+fi
+
 # The enabled addons' install hooks (their manifests' [install] script), after the units are linked (step 5), since an addon may start one:
 # an addon's own dependency step, such as hai-research's uv sync or hai-money's npm ci. UV and
 # PYTHON_PIN are the core's, so an addon syncs with the same uv and Python as the repos above.
@@ -775,6 +780,9 @@ if [ "$FRESH_CONFIG" = 1 ]; then
   else
     run "printf '[operator.gates]\\ndial = \"$TRUST\"\\n' >> $DREAM_LOCAL"
   fi
+fi
+if [ "$TRUST" = experimental ] && [ ! -e "${HAI_UNSAFE_UNLOCK_FILE:-$HOME/.config/hai/unsafe-unlocked}" ]; then
+  note "dial: unsafe stays locked and runs as partner until you run: haictl trust unlock-unsafe"
 fi
 
 # The coding lane's omp profile. `background/coder.py` and the cockpit's

@@ -40,6 +40,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine.name import NAME  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
+import trust  # noqa: E402
+
 DEFAULT_RUN: Callable = subprocess.run
 DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 DEFAULT_SLEEP: Callable = time.sleep
@@ -414,14 +417,30 @@ def cmd_restart(
 ALIASES: dict[str, str] = {"up": "start", "down": "stop"}
 
 
+def cmd_trust(action: str | None) -> int:
+    if action == "unlock-unsafe":
+        trust.unlock_unsafe()
+        print(f"unsafe unlocked on this box ({trust.unsafe_flag()}): the cockpit's trust dial can now be set to unsafe, "
+              "where Claude Code runs without permission prompts. Undo with: haictl trust lock-unsafe")
+        return 0
+    if action == "lock-unsafe":
+        trust.lock_unsafe()
+        print("unsafe locked: a dial left on unsafe runs as partner until it is unlocked again")
+        return 0
+    print("usage: haictl trust unlock-unsafe | lock-unsafe", file=sys.stderr)
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"haictl — {NAME} composition control")
     parser.add_argument(
         "command",
-        choices=["status", "start", "stop", "restart", "up", "down"],
+        choices=["status", "start", "stop", "restart", "up", "down", "trust"],
         nargs="?",
         default="status",
     )
+    parser.add_argument("action", nargs="?", choices=["unlock-unsafe", "lock-unsafe"],
+                        help="trust: unlock or lock the cockpit's unsafe dial position")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -430,6 +449,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     command = ALIASES.get(args.command, args.command)
 
+    if command == "trust":
+        return cmd_trust(args.action)
     if command == "start":
         return cmd_start(dry_run=args.dry_run)
     if command == "stop":
@@ -457,6 +478,7 @@ __all__ = [
     "check_service",
     "cmd_restart",
     "cmd_start",
+    "cmd_trust",
     "cmd_stop",
     "collect",
     "degraded",

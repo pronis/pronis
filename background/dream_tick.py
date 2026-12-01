@@ -77,6 +77,7 @@ from trust import (  # noqa: E402
     cap_proactive_items,
     caps_for,
     daily_budget_mode,
+    effective_dial,
     load_dream,
     read_overrides,
     should_report,
@@ -477,7 +478,7 @@ def load_gate_adapters(
         ) from missing
     afk_minutes = float(gates.get("afk_minutes", 10.0))
     try:
-        dial = Dial(gates.get("dial", Dial.ASSISTANT.value))
+        dial = effective_dial(Dial(gates.get("dial", Dial.ASSISTANT.value)))
     except ValueError as unknown:
         raise GateConfigError(f"{dream_toml_path} names an unknown dial: {unknown}") from unknown
     max_sessions = gates.get("max_coding_sessions")
@@ -1281,7 +1282,7 @@ def main(argv: list[str] | None = None) -> int:
         raw = load_dream(args.dream_toml)
         gate_cfg = raw["operator"]["gates"]
         adapters = load_gate_adapters(args.dream_toml, repos_base=args.repos_base, state_path=state_path)
-        dial = Dial(gate_cfg["dial"])
+        dial = effective_dial(Dial(gate_cfg["dial"]))
         config = TickConfig.from_dial(
             dial,
             conductor_path=args.conductor_path,

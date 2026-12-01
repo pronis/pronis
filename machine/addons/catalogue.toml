@@ -17,6 +17,7 @@
 #   includes = ["what it is, in words"]               # parts it installs that are not companions (a server, a bridge)
 #   uses = ["what it is, in words"]                   # what it needs on the box and does not install itself (Docker)
 #   commands = ["regex"]                              # shell commands that belong to the addon: the permission card names it (matched anywhere in the command)
+#   warning = "a power the person should know it has"  # shown on the card while the addon is on, and printed by the installer
 #   adopts_all = true                                 # every box that has not seen the row keeps the addon
 #   path = "addons/<name>"                            # the manifest sits in this subfolder of a core repo (commit must then be "")
 #
@@ -60,6 +61,7 @@ dir     = "hai-hands"
 default = true
 art     = "hands.webp"
 stability = "beta"
+warning = "Desktop control lets the assistant move the mouse and type on this computer, as you. Every input is flagged for approval, but anything it can see it can act on. Turn it off in the Marketplace if you do not want that."
 uses = ["On X11: xdotool, xprop, xwininfo and ImageMagick", "On KDE Wayland: Spectacle and KWin scripting"]
 
 [addons.morning]

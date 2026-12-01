@@ -457,7 +457,7 @@ def test_cli_end_to_end(world, tmp_path, home):
 
     r = run()
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
-        {"id": "cli", "image": None, "art": None, "stability": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
+        {"id": "cli", "image": None, "art": None, "stability": None, "warning": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
          "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
          "requires": {"addons": [], "apps": []}, "missing_apps": [], "brings": [], "needs": [], "suggests": [], "includes": [], "uses": [], "download": None,
@@ -1209,3 +1209,27 @@ def test_commands_name_the_addon_a_shell_command_belongs_to(tmp_path):
     for bad in ('commands = ["("]', "commands = [3]"):
         with pytest.raises(addons.ManifestError, match="commands"):
             addons.load_catalogue(write_rows(tmp_path, bad + "\n"))
+
+
+def test_the_real_catalogue_warns_that_desktop_control_drives_the_pointer_and_keyboard():
+    cat = addons.load_catalogue(REAL_CATALOGUE)
+    assert cat["hands"]["default"] is True  # reported to the owner, not changed here
+    assert "move the mouse and type on this computer" in cat["hands"]["warning"]
+    assert "Marketplace" in cat["hands"]["warning"]
+
+
+def test_a_warning_reaches_the_card_and_the_cli_prints_it_for_enabled_addons_only(tmp_path, world, home, capsys):
+    world.add("risky")
+    world.add("calm")
+    world.catalogue["risky"]["warning"] = "It can do a thing."
+    world.on("risky", "calm")
+    by_id = {r["id"]: r for r in addons.rows(*world.args())}
+    assert by_id["risky"]["warning"] == "It can do a thing." and by_id["calm"]["warning"] is None
+    cat_file = write_rows(tmp_path, 'warning = "It can do a thing."\n')
+    (home / ".config/hai").mkdir(parents=True)
+    (home / ".config/hai/addons").write_text("x")
+    env = {**os.environ, "HOME": str(home), "HAI_ADDONS_CATALOGUE": str(cat_file), "HAI_REPOS": str(world.repos)}
+    out = subprocess.run([sys.executable, str(SCRIPT), "warnings"], env=env, capture_output=True, text=True)
+    assert out.stdout.strip().endswith(": It can do a thing."), out
+    with pytest.raises(addons.ManifestError, match="warning is a sentence"):
+        addons.load_catalogue(write_rows(tmp_path, "warning = 3\n"))
