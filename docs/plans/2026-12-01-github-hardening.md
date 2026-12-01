@@ -1,0 +1,29 @@
+# Protecting the public repos after the cutover
+
+Status: proposed 2026-12-01, waiting for the owner's sign-off. It starts once `2026-12-01-github-cutover.md` has run, because until then `publish_public.py` pushes straight to `main` and every rule below that needs a pull request would stop it.
+
+## Already in place
+
+On every public repo in the `pronis` org: secret scanning with push protection (a push carrying a recognised token is refused, publishes included), Dependabot vulnerability alerts, private vulnerability reporting, a `main` ruleset that refuses deletion and force-push, and a `release tags` ruleset (`refs/tags/v*` cannot be moved or deleted, and only an admin creates one). Dependabot's version-update pull requests on `engine` are paused (`open-pull-requests-limit: 0`) until the cutover, so nothing is merged on GitHub that the publish would then refuse.
+
+## After the cutover, in order
+
+1. **CI on every repo.** One workflow per repo runs its `./.conductor-check` on each pull request and on `main`, on GitHub's runners, with `permissions: contents: read` and every action pinned to a full commit SHA. The checks that need a desktop session, a GPU or a model box stay on the owner's box and are skipped in CI by name, not silently.
+2. **`main` takes pull requests only.** The `main` ruleset adds: a pull request before merging, the CI check green and up to date with `main`, conversations resolved, linear history. Admins keep a bypass for an emergency, and each use shows in the ruleset's history.
+3. **Signed commits.** The `main` ruleset requires signed commits (`2026-12-01-signed-public-commits.md`: after the cutover nothing is rewritten, so a signature made on a box survives). Each member signs with an SSH key added to GitHub as a signing key; `install.sh` sets `gpg.format ssh` and `commit.gpgsign` for a box whose owner has one.
+4. **Code owners.** A `CODEOWNERS` file asks the security reviewer for review on the engine's `security/` and `tools/_stubs.py`, hai-context's egress and sharing code, the sandbox, `install.sh`, `git_sync.py` and `.github/`. The ruleset requires a code owner's review on those paths.
+5. **The engine's inherited workflows.** Before Actions is turned on for `engine`, the workflows inherited from the upstream project are reviewed one by one: the ones Pronis does not use are removed in the engine itself, together with the tests and docs that read them, and the rest are pinned and given read-only permissions. Actions stays off on `engine` until then.
+6. **Dependencies.** Dependabot's version updates come back grouped, once a week, with a limit of a few open pull requests. A bump in EvolveJarvis relocks every sidecar that depends on it in the same pull request (a CI job runs `uv lock` in each and fails if a lock is stale). Dependency review on pull requests refuses a new dependency with a known high-severity vulnerability.
+7. **Code scanning.** CodeQL (Python and JavaScript) on pull requests and weekly, and the OpenSSF Scorecard workflow on `main`, both read-only, their results in the Security tab.
+8. **Releases.** A release is a signed `v*` tag made by an admin. A release workflow, triggered only by such a tag, builds the artifacts, attaches GitHub build provenance (`actions/attest-build-provenance`) and publishes the release; nothing else publishes.
+9. **Organisation.** Two-factor authentication required for every member; members cannot create public repositories; Actions limited to GitHub's own actions and a named list of others, each pinned to a SHA; default workflow token read-only.
+
+## The private addons
+
+Branch rules and required checks on private repos need a paid GitHub plan (Team, billed per member). Until the owner decides on that, the private addons keep their gates on the boxes, and their `main` relies on the members' discipline.
+
+## To decide
+
+- The owner's go for steps 1–9, and who the code owners are.
+- Whether the private addons move to the Team plan.
+- Which checks are too slow or too box-bound for CI.
