@@ -197,7 +197,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert not box["repos"].exists()
     # Two read-only probes and nothing else: uv's version and the tailnet's serve config.
     assert box["calls"].read_text(encoding="utf-8").splitlines() == [
-        "uv --version", "tailscale serve status --json", "tailscale status --json"]
+        "uv --version", "tailscale serve status --json"]
 
 
 
@@ -230,6 +230,107 @@ def test_a_forgejo_origin_is_renamed_and_a_foreign_one_is_not(box: dict) -> None
     assert f"would: git -C {ours} remote rename origin forgejo" in out
     assert f"would: git -C {theirs} remote rename" not in out
     assert f"would: git -C {theirs} fetch --quiet origin evolve" in out
+
+
+@pytest.fixture
+def github(box: dict, tmp_path: Path):
+    """A stand-in for github.com/pronis: file:// repos laid out as `pronis/<public name>.git`, reached through
+    git's own `insteadOf` in the fake home, so the installer runs its real GitHub URLs. `texting` answers 401
+    like a private repository does to a stranger. Returns the server directory."""
+    import http.server
+    import threading
+
+    class Refuse(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="github"')
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Refuse)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    srv = tmp_path / "server" / "pronis"
+    srv.mkdir(parents=True)
+    for public in ("context", "memoryfield"):
+        work = tmp_path / "work" / public
+        work.mkdir(parents=True)
+        (work / "pyproject.toml").write_text(f'[project]\nname = "{public}"\n', encoding="utf-8")
+        for argv in (["init", "-q", "-b", "main"], ["add", "."],
+                     ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one"],
+                     ["clone", "-q", "--bare", ".", str(srv / f"{public}.git")]):
+            subprocess.run(["git", "-C", str(work), *argv], check=True, capture_output=True)
+    (box["home"] / ".gitconfig").write_text(
+        f'[url "file://{srv}/"]\n\tinsteadOf = https://github.com/pronis/\n'
+        f'[url "http://127.0.0.1:{server.server_port}/"]\n\tinsteadOf = https://github.com/pronis/texting.git\n',
+        encoding="utf-8")
+    box["env"]["HAI_GIT_BASE"] = "https://github.com/pronis"
+    yield srv
+    server.shutdown()
+
+
+def cutover(box: dict, tmp_path: Path, on: bool = True) -> None:
+    flag = tmp_path / "remotes.toml"
+    flag.write_text(f"cutover = {str(on).lower()}\n", encoding="utf-8")
+    box["env"]["HAI_CUTOVER_FILE"] = str(flag)
+
+
+def test_after_the_cutover_a_fresh_box_clones_from_github_as_origin(box: dict, tmp_path: Path) -> None:
+    cutover(box, tmp_path)
+    box["env"]["HAI_GIT_BASE"] = "https://github.com/pronis"
+    out = install(box, "--dry-run").stdout
+    assert f"would: git clone --origin origin --branch main https://github.com/pronis/context.git {box['repos']}/hai-context" in out
+    assert "--origin forgejo" not in out
+    assert "git clone --quiet --origin origin --branch main https://github.com/pronis/texting.git" in out
+    assert "pronis/hai-" not in out
+
+
+def test_after_the_cutover_an_origin_checkout_is_not_renamed_to_forgejo(box: dict, tmp_path: Path) -> None:
+    cutover(box, tmp_path)
+    base = "https://github.com/pronis"
+    box["env"]["HAI_GIT_BASE"] = base
+    make_checkouts(box)
+    ours = box["repos"] / "hai-context"
+    subprocess.run(["git", "-C", str(ours), "remote", "add", "origin", f"{base}/context.git"], check=True)
+    out = install(box, "--dry-run").stdout
+    assert "remote rename" not in out
+    assert f"would: git -C {ours} fetch --quiet origin main" in out
+
+
+def test_a_fresh_box_installs_from_a_github_shaped_base_and_goes_on_without_a_refused_private_repo(
+    box: dict, tmp_path: Path, github: Path
+) -> None:
+    """The journey: a person with no GitHub login runs install.sh on a new account after the cutover. The public repo and
+    the memoryfield are cloned as `origin`, the private texting repo is refused with the steps to log in, and the install finishes."""
+    cutover(box, tmp_path)
+    for name in ("EvolveJarvis", "hai-surface", "hai-senses", "hai-voice"):
+        repo = box["repos"] / name
+        repo.mkdir(parents=True)
+        (repo / "pyproject.toml").write_text(f'[project]\nname = "{name}"\n', encoding="utf-8")
+        subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+    for name in ADDON_NAMES:
+        add_addon_checkout(box, name)
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    remotes = lambda name: subprocess.run(["git", "-C", str(box["repos"] / name), "remote"], capture_output=True, text=True).stdout.split()
+    assert remotes("hai-context") == ["origin"]
+    assert remotes("hai-memoryfield") == ["origin"]
+    assert not (box["repos"] / "hai-texting").exists()
+    assert "hai-texting is private and git has no GitHub login" in first.stdout
+    assert "gh auth login" in first.stdout and "gh auth setup-git" in first.stdout
+    assert "hai-texting not installed" in first.stdout
+
+
+def test_the_home_door_is_listed_only_when_the_box_names_it(box: dict) -> None:
+    """The default is empty: a new box lists no friend. The door comes from HAI_HOME_DOOR or ~/.config/hai/home-door."""
+    make_checkouts(box)
+    remotes = box["home"] / ".config" / "hai" / "remotes.json"
+    install(box)
+    assert not remotes.exists()
+    (box["home"] / ".config" / "hai" / "home-door").write_text("https://door.example.invalid:18710\n", encoding="utf-8")
+    install(box)
+    assert json.loads(remotes.read_text(encoding="utf-8"))["remotes"]["hai"]["url"] == "https://door.example.invalid:18710"
 
 
 def test_a_box_built_from_the_public_organisation_clones_the_public_names(box: dict) -> None:
@@ -695,12 +796,13 @@ def test_the_guest_door_is_published_on_the_tailnet_once_and_never_funnelled(box
 
 
 def test_a_new_box_lists_the_home_box_once_and_never_on_the_home_box(box: dict):
+    box["env"]["HAI_HOME_DOOR"] = "https://home.example.invalid:18710"
     make_checkouts(box)
     remotes = box["home"] / ".config" / "hai" / "remotes.json"
     first = install(box)
     assert first.returncode == 0, first.stdout + first.stderr
     assert json.loads(remotes.read_text(encoding="utf-8")) == {
-        "remotes": {"hai": {"url": "https://hai.example.ts.net:18710"}}}
+        "remotes": {"hai": {"url": "https://home.example.invalid:18710"}}}
     # The owner took it out in the Sharing panel: a re-run leaves the file as he left it.
     remotes.write_text('{"remotes": {}}\n', encoding="utf-8")
     again = install(box)
@@ -709,7 +811,7 @@ def test_a_new_box_lists_the_home_box_once_and_never_on_the_home_box(box: dict):
     # On the home box itself nothing is listed.
     remotes.unlink()
     stub(box["home"].parent / "bin", "tailscale",
-         'echo \'{"Self": {"DNSName": "hai.example.ts.net."}}\'\nexit 0')
+         'echo \'{"Self": {"DNSName": "home.example.invalid."}}\'\nexit 0')
     home = install(box)
     assert home.returncode == 0, home.stdout + home.stderr
     assert not remotes.exists()

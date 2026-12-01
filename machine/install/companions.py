@@ -18,8 +18,8 @@ reads it back through `plan`. Each row carries a `release` (what to download
 and where it unpacks under $HOME, no sudo), OR a `command` (printed for the owner to
 run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs),
 OR neither, when its `post_<id>` step is the whole install (voice syncs a uv environment).
-A release url may start with `{git_base}`, the box's Forgejo organisation (HAI_GIT_BASE as install.sh reads it, else the
-hai-os checkout's `forgejo` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
+A release url may start with `{git_base}`, the box's git organisation (HAI_GIT_BASE as install.sh reads it, else the
+hai-os checkout's `forgejo` or `origin` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
 sends the box's stored git login for that server with the download, since the repo is private.
 A row with `"offer": False` is left out of the setup card's list but installs through `add`. Rows sharing a `group`
 are alternatives, so naming one in `choose` or `add` unticks the others of its group (the last named wins); each
@@ -43,6 +43,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -257,7 +258,7 @@ TABLE: list[dict] = [
         "detect": [".local/bin/OpenJarvis.AppImage"],
         "release": [
             {
-                # The fork's plain build (no guest door, updater off), a release of hai/EvolveJarvis on the box's Forgejo.
+                # The fork's plain build (no guest door, updater off), a release of hai/EvolveJarvis on the box's git server.
                 "url": "{git_base}/EvolveJarvis/releases/download/desktop-hai-v1.0.5-hai.1/OpenJarvis_1.0.5-hai.1_amd64.AppImage",
                 "arch": "x86_64",
                 "sha256": "4b90d068e10cb4db8b78bf2d2e3296e53db3b2370451a658faf0aa04521bc93b",
@@ -669,7 +670,7 @@ def machine() -> str:
 
 def git_base(root: Path | None = None) -> str:
     """The box's git server organisation, or "" when it has none: HAI_GIT_BASE (install.sh's variable), else
-    the organisation of the hai-os checkout's `forgejo` remote. One reader for release links and addon clones."""
+    the organisation of the hai-os checkout's `forgejo` remote, or its `origin` once there is none. One reader for release links and addon clones."""
     base = os.environ.get("HAI_GIT_BASE")
     if base:
         return base.rstrip("/")
@@ -697,13 +698,53 @@ def public_name(name: str) -> str:
     return PUBLIC_NAMES.get(name, name.removeprefix("hai-"))
 
 
+#: Tracked switch for the move to GitHub (machine/sync/README.md); git_sync reads it through `cutover`.
+REMOTES_FILE = Path("machine") / "sync" / "remotes.toml"
+
+
+def cutover(root: Path | None = None) -> bool:
+    """Whether `remotes.toml` says boxes live on GitHub now. `HAI_CUTOVER_FILE` points a test box at another file."""
+    path = Path(os.environ.get("HAI_CUTOVER_FILE") or (root or Path(__file__).resolve().parents[2]) / REMOTES_FILE)
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8")).get("cutover") is True
+    except FileNotFoundError:
+        return False
+
+
+def remote_name() -> str:
+    """The remote a fresh clone is made with: `forgejo` until the cutover (git_sync syncs that name), then `origin`."""
+    return "origin" if cutover() else "forgejo"
+
+
 def repo_name(name: str, base: str) -> str:
-    """The name repository `name` has on the git server `base`; "" when that server does not carry it."""
+    """The name repository `name` has on the git server `base`; "" when that server does not carry it.
+
+    The private repositories are on GitHub only after the cutover; their clone then needs a login (`LOGIN_HELP`)."""
     if base.rstrip("/") != PUBLIC_BASE:
         return name
-    if name in UNPUBLISHED:
+    if name in UNPUBLISHED and not cutover():
         return ""
     return public_name(name)
+
+
+def is_private(name: str) -> bool:
+    return name in UNPUBLISHED
+
+
+#: What a person sees when a private repository's clone is refused (install.sh and the addons' clone print it).
+LOGIN_HELP = """\
+The private repositories (texting, money, prospects, the shared memoryfield) are in the pronis GitHub organisation, readable by its members only, so git needs your GitHub login. Do one of these, then run the install again:
+  gh auth login, then gh auth setup-git
+  or make a fine-grained token (github.com/settings/personal-access-tokens, resource owner pronis, Contents: read), then run git config --global credential.helper store and git ls-remote https://github.com/pronis/memoryfield.git once, giving your login and the token as the password
+Until then this box runs without that part; nothing else is affected."""
+
+#: Fragments of the stderr git prints when a clone is refused for want of a login (GitHub answers "not found" to a stranger).
+AUTH_REFUSED = ("could not read username", "authentication failed", "terminal prompts disabled",
+                "repository not found", "permission denied", "invalid username or password")
+
+
+def auth_refused(stderr: str) -> bool:
+    return any(m in stderr.lower() for m in AUTH_REFUSED)
 
 
 def repo_branch(branch: str, base: str) -> str:
@@ -733,7 +774,7 @@ def plan(update: bool = False) -> list[str]:
             # An x86_64 binary on an aarch64 box (a Linux VM on an Apple-silicon Mac) extracts and then fails to run.
             out.append("\t".join(["cmd", r["id"], f"# no pinned {machine()} build: install {r['label']} by hand"]))
         if any("{git_base}" in a["url"] for a in built) and not git_base():
-            out.append("\t".join(["cmd", r["id"], f"# no Forgejo base (HAI_GIT_BASE or a forgejo remote): install {r['label']} by hand"]))
+            out.append("\t".join(["cmd", r["id"], f"# no git base (HAI_GIT_BASE or a hai-os remote): install {r['label']} by hand"]))
             built = []
         for a in built:
             url = a["url"].replace("{git_base}", git_base())
@@ -765,11 +806,23 @@ def main(argv: list[str]) -> int:
         elif argv[:1] == ["repo-name"] and len(argv) == 3:
             print(repo_name(argv[1], argv[2]))
             return 0
+        elif argv == ["remote-name"]:
+            print(remote_name())
+            return 0
+        elif argv == ["cutover"]:
+            print("1" if cutover() else "0")
+            return 0
+        elif argv == ["login-help"]:
+            print(LOGIN_HELP)
+            return 0
+        elif argv[:1] == ["is-private"] and len(argv) == 2:
+            print("1" if is_private(argv[1]) else "0")
+            return 0
         elif argv[:1] == ["repo-branch"] and len(argv) == 3:
             print(repo_branch(argv[1], argv[2]))
             return 0
         elif argv and argv != ["read"]:
-            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | repo-name NAME BASE | repo-branch BRANCH BASE]", file=sys.stderr)
+            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | remote-name | cutover | login-help | is-private NAME | repo-name NAME BASE | repo-branch BRANCH BASE]", file=sys.stderr)
             return 2
     except ValueError as exc:
         print(exc, file=sys.stderr)

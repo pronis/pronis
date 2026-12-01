@@ -212,7 +212,7 @@ def test_every_registered_unit_check_covers_all_real_services():
 # start
 
 
-def _fake_run_start(*, remote_ok: bool, systemctl_returncode: int = 0, systemctl_stderr: str = ""):
+def _fake_run_start(*, remote_ok: bool, systemctl_returncode: int = 0, systemctl_stderr: str = "", remotes: str = "forgejo\n"):
     """Records every command haictl hands to `run`, so a test can assert what
     ran (and what did not) without a real git or systemctl on the machine."""
     calls: list[list[str]] = []
@@ -226,20 +226,30 @@ def _fake_run_start(*, remote_ok: bool, systemctl_returncode: int = 0, systemctl
     def run(cmd, **kwargs):
         calls.append(cmd)
         if cmd[0] == "git":
-            return _Result(0 if remote_ok else 1, stdout="", stderr="" if remote_ok else "fatal: no such remote 'forgejo'\n")
+            return _Result(0 if remote_ok else 1, stdout=remotes if remote_ok else "", stderr="" if remote_ok else "fatal: not a git repository\n")
         return _Result(systemctl_returncode, stdout="", stderr=systemctl_stderr)
 
     return run, calls
 
 
-def test_has_forgejo_remote_true_when_git_succeeds():
+def test_has_sync_remote_true_when_git_succeeds():
     run, _ = _fake_run_start(remote_ok=True)
-    assert haictl.has_forgejo_remote(Path("/fake/root"), run=run) is True
+    assert haictl.has_sync_remote(Path("/fake/root"), run=run) is True
 
 
-def test_has_forgejo_remote_false_when_git_fails():
+def test_has_sync_remote_false_when_git_fails():
     run, _ = _fake_run_start(remote_ok=False)
-    assert haictl.has_forgejo_remote(Path("/fake/root"), run=run) is False
+    assert haictl.has_sync_remote(Path("/fake/root"), run=run) is False
+
+
+def test_an_origin_alone_is_not_a_sync_remote_until_the_cutover(monkeypatch, tmp_path):
+    """git_sync.pick_remote decides: a GitHub `origin` is somebody else's checkout before `cutover = true`."""
+    run, _ = _fake_run_start(remote_ok=True, remotes="origin\n")
+    assert haictl.has_sync_remote(tmp_path, run=run) is False
+    flag = tmp_path / "remotes.toml"
+    flag.write_text("cutover = true\n")
+    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
+    assert haictl.has_sync_remote(tmp_path, run=run) is True
 
 
 def test_start_commands_with_remote_names_both_units():
@@ -269,7 +279,7 @@ def test_start_dry_run_executes_nothing(capsys):
     assert all(c[0] == "git" for c in calls)
 
 
-def test_start_with_forgejo_remote_enables_both_units(monkeypatch):
+def test_start_with_sync_remote_enables_both_units(monkeypatch):
     run, calls = _fake_run_start(remote_ok=True)
     monkeypatch.setattr(haictl, "wait_healthy", lambda **kwargs: (True, []))
     code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)
@@ -281,7 +291,7 @@ def test_start_with_forgejo_remote_enables_both_units(monkeypatch):
     ]
 
 
-def test_start_without_forgejo_remote_enables_only_target(monkeypatch):
+def test_start_without_sync_remote_enables_only_target(monkeypatch):
     run, calls = _fake_run_start(remote_ok=False)
     monkeypatch.setattr(haictl, "wait_healthy", lambda **kwargs: (True, []))
     code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)

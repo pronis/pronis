@@ -82,6 +82,8 @@ git config --global credential.https://hai.example.ts.net.provider generic
 
 `--origin forgejo` names the remote, and it matters: the sync in step 5 moves commits only through a remote called `forgejo`, and skips any repository that has none. If you cloned without it, the installer renames the remote for you in step 3, as long as it points at the same server. It then asks the server whether it accepts a push, so you find out about a read-only token there, while you are still at the keyboard. If it prints a refusal, mint a token with write scope, store it, and run the installer again. The installer is idempotent, and re-running is the intended way to pick up a fixed credential.
 
+Once the repositories have moved to GitHub (`machine/sync/remotes.toml` says `cutover = true`), the remote is called `origin`, and the private repositories (the texting, money and prospects addons and the shared memory) need your GitHub login. Run `gh auth login` and then `gh auth setup-git`, or make a fine-grained token (resource owner pronis, Contents: read) and store it with `git config --global credential.helper store`. Without a login the installer prints these steps, skips those repositories and finishes the rest; run it again after logging in.
+
 Finally, tell the installer where the repositories live. Without this it looks for them on GitHub, where they are not published:
 
 ```sh

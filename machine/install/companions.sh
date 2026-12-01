@@ -77,7 +77,7 @@ trap cleanup EXIT
 TAB="$(printf '\t')"
 fields() { IFS="$TAB" read -r -a F <<<"$1"; }
 
-# A release on the box's own Forgejo (a private repo) needs the login git already uses for that
+# A release on the box's own git server (a private repo) needs the login git already uses for that
 # server. It reaches curl as a config on stdin, never on the command line; GIT_ASKPASS=false so
 # a box with no stored login gets an anonymous request, never a password dialog.
 auth() {

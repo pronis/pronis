@@ -27,6 +27,7 @@ Stdlib only; one JSON object on stdout; exit 2 on a refusal, 1 on corrupt state 
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 import os
@@ -463,15 +464,28 @@ class CloneFailed(Refused):
     """The addon's repo could not be cloned or pinned; nothing was left on disk."""
 
 
+class LoginNeeded(CloneFailed):
+    """A private addon's clone was refused for want of a GitHub login; the box carries on without the addon."""
+
+
+@functools.cache
+def _git_sync():
+    """git_sync.py, the one resolver of the remote a checkout syncs with."""
+    spec = importlib.util.spec_from_file_location("hai_git_sync", HERE.parent / "sync/git_sync.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def repo_url(repo: str, root: Path) -> str:
     """A catalogue `repo` holding no "/" is a name on the box's own git server: `HAI_GIT_BASE` when set
-    (install.sh's variable), else the server the hai-os checkout itself pulls from (its `forgejo` remote),
+    (install.sh's variable), else the server the hai-os checkout itself pulls from (its sync remote),
     so a box built from one server takes its addons from the same one."""
     if "/" in repo:
         return repo
     base = _companions().git_base(root)
     if not base:
-        raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no forgejo remote on {root} to take the git server from")
+        raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no git remote on {root} to take the git server from")
     name = _companions().repo_name(repo, base)
     if not name:
         raise CloneFailed(f"{repo} is not published at {base}")
@@ -490,7 +504,8 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
         return False
     # A repo that wants credentials must fail: no tty wait, and no askpass window (SSH_ASKPASS) on the desktop.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}
-    steps = [("clone", ["git", "clone", "--quiet", "--origin", "forgejo", repo_url(row["repo"], root), str(dest)])]
+    remote = _git_sync().remote_of(root, root) or _git_sync().OLD_REMOTE
+    steps = [("clone", ["git", "clone", "--quiet", "--origin", remote, repo_url(row["repo"], root), str(dest)])]
     if row["commit"]:
         steps.append(("checkout", ["git", "-C", str(dest), "checkout", "--quiet", row["commit"]]))
     for label, argv in steps:
@@ -501,6 +516,8 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
             failure = str(exc)
         if failure:
             shutil.rmtree(dest, ignore_errors=True)
+            if label == "clone" and _companions().auth_refused(failure):
+                raise LoginNeeded(f"{aid}: git clone refused, no GitHub login\n{_companions().LOGIN_HELP}")
             raise CloneFailed(f"{aid}: git {label} failed: {failure.splitlines()[-1]}")
     return True
 
@@ -521,7 +538,7 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if head == row["commit"]:
         return False
-    for label, argv in (("fetch", [*git, "fetch", "--quiet", "forgejo"]),
+    for label, argv in (("fetch", [*git, "fetch", "--quiet", _git_sync().remote_of(dest, root) or "forgejo"]),
                         ("checkout", [*git, "checkout", "--quiet", row["commit"]])):
         try:
             done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=100)
@@ -999,7 +1016,15 @@ def main(argv: list[str]) -> int:
             print(json.dumps(contributions(cat, root, state), indent=1, sort_keys=True))
         elif argv == ["clone"]:
             # Not contributions(): on a fresh box the enabled addons have no checkout, hence no manifest, yet.
-            print(json.dumps({"cloned": [a for a in enabled(cat, state) if a in cat and clone(a, cat, root)]}))
+            cloned, no_login = [], []
+            for a in enabled(cat, state):
+                try:
+                    if a in cat and clone(a, cat, root):
+                        cloned.append(a)
+                except LoginNeeded as exc:
+                    print(exc, file=sys.stderr)
+                    no_login.append(a)
+            print(json.dumps({"cloned": cloned, **({"no_login": no_login} if no_login else {})}))
         elif argv == ["seen"]:
             # A fresh box has nothing to adopt; without this, adopt() keeps every `adopts_all` row on it.
             _store(sorted(_told(seen_path())[0] | set(cat)), seen_path())

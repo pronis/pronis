@@ -40,6 +40,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine.name import NAME  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sync"))
+import git_sync  # noqa: E402 — the one resolver of the remote a box syncs with
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
 import trust  # noqa: E402
 
@@ -167,26 +170,25 @@ def degraded(rows: list[dict]) -> bool:
     return any(not row["ok"] and row["state"] != "n/a" for row in rows)
 
 
-def has_forgejo_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
-    """No `forgejo` remote means this composition root has nothing to sync
-    against: git_sync.py would report "no forgejo remote, skipped" for every
-    repository, quietly, every fifteen minutes (machine/sync/README.md). A
-    read-only query, so it runs the same under --dry-run as install.sh's own
-    remote checks do."""
+def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
+    """No remote this box syncs (`forgejo`, or `origin` after the move to GitHub) means this composition
+    root has nothing to sync against: git_sync.py would report "no sync remote, skipped" for every
+    repository, quietly (machine/sync/README.md). The remote is picked by git_sync's own `pick_remote`.
+    A read-only query, so it runs the same under --dry-run as install.sh's own remote checks do."""
     result = run(
-        ["git", "-C", str(root), "remote", "get-url", "forgejo"],
+        ["git", "-C", str(root), "remote"],
         capture_output=True,
         text=True,
         check=False,
     )
-    return result.returncode == 0
+    return result.returncode == 0 and git_sync.pick_remote(result.stdout.split(), root) is not None
 
 
 def start_commands(root: Path, *, run: Callable = DEFAULT_RUN) -> list[list[str]]:
     """Every systemctl call `start` will make, decided up front so a
     `--dry-run` and the real run share one source of truth."""
     commands = [["systemctl", "--user", "enable", "--now", "hai.target"]]
-    if has_forgejo_remote(root, run=run):
+    if has_sync_remote(root, run=run):
         commands.append(["systemctl", "--user", "enable", "--now", "hai-git-sync.timer"])
     return commands
 
@@ -279,7 +281,7 @@ def cmd_start(
 # order and no per-unit report.
 # hai-git-sync.timer is deliberately absent: it is not PartOf=hai.target either
 # (its unit says why), so `down` takes the interface down and leaves the
-# checkouts' fifteen-minute sync with Forgejo running.
+# checkouts' daily sync running.
 # The messages addon's units and the activity sync are PartOf the target too (owner,
 # 2026-10-24: down stops all of hai.target); a Messages entry is a no-op on a box
 # without the addon, like hai-wake for voice. The wake-restarter goes first so it cannot
@@ -482,7 +484,7 @@ __all__ = [
     "cmd_stop",
     "collect",
     "degraded",
-    "has_forgejo_remote",
+    "has_sync_remote",
     "main",
     "note",
     "render",

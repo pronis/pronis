@@ -529,13 +529,73 @@ def test_a_bare_repo_name_resolves_on_the_boxs_own_git_server(world, remote, tmp
     monkeypatch.setenv("HAI_GIT_BASE", str(base))
     assert addons.clone("far", world.catalogue, world.repos) is True
     monkeypatch.delenv("HAI_GIT_BASE")
-    subprocess.run(["git", "init", "-q", str(world.repos)], check=True)
-    subprocess.run(["git", "-C", str(world.repos), "remote", "add", "forgejo", f"{base}/hai-os.git"], check=True)
+    _REAL_RUN(["git", "init", "-q", str(world.repos)], check=True)
+    _REAL_RUN(["git", "-C", str(world.repos), "remote", "add", "forgejo", f"{base}/hai-os.git"], check=True)
     assert addons.repo_url("hai-far", world.repos) == f"{base}/hai-far.git"
     assert addons.repo_url("https://elsewhere/x.git", world.repos) == "https://elsewhere/x.git"
     subprocess.run(["git", "-C", str(world.repos), "remote", "remove", "forgejo"], check=True)
-    with pytest.raises(addons.CloneFailed, match="no HAI_GIT_BASE and no forgejo remote"):
+    with pytest.raises(addons.CloneFailed, match="no HAI_GIT_BASE and no git remote"):
         addons.repo_url("hai-far", world.repos)
+
+
+_REAL_RUN = subprocess.run  # taken before no_network_git patches it: adding a remote reaches no server
+
+
+def _github_cutover(world, monkeypatch, tmp_path):
+    flag = tmp_path / "remotes.toml"
+    flag.write_text("cutover = true\n")
+    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
+    _REAL_RUN(["git", "init", "-q", str(world.repos)], check=True)
+    _REAL_RUN(["git", "-C", str(world.repos), "remote", "add", "origin", "https://github.com/pronis/pronis.git"], check=True)
+
+
+def test_after_the_cutover_an_addon_clone_is_named_origin(world, remote, tmp_path, monkeypatch):
+    _github_cutover(world, monkeypatch, tmp_path)
+    far(world, remote)
+    assert addons.clone("far", world.catalogue, world.repos) is True
+    dest = world.repos / "hai-far"
+    assert subprocess.run(["git", "-C", str(dest), "remote"], capture_output=True, text=True).stdout.split() == ["origin"]
+
+
+def test_a_private_addon_refused_for_want_of_a_login_prints_the_steps_and_the_install_goes_on(
+        world, tmp_path, monkeypatch, capsys):
+    """GitHub answers a stranger 401 for a private repo; install.sh runs `addons.py clone` and must not fail on it."""
+    import http.server
+    import threading
+
+    class Refuse(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="github"')
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    monkeypatch.setattr(addons.subprocess, "run", _REAL_RUN)  # a loopback server of this test, not a real one
+    _github_cutover(world, monkeypatch, tmp_path)
+    server = http.server.HTTPServer(("127.0.0.1", 0), Refuse)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        world.catalogue["far"] = {"repo": f"http://127.0.0.1:{server.server_port}/pronis/texting.git", "commit": "",
+                                  "dir": "hai-far", "default": False}
+        with pytest.raises(addons.LoginNeeded) as seen:
+            addons.clone("far", world.catalogue, world.repos)
+        # install.sh's entry point: the refusal is reported, not raised, and the other addons are still cloned.
+        monkeypatch.setattr(addons, "load_catalogue", lambda *a: world.catalogue)
+        monkeypatch.setattr(addons, "repos_root", lambda: world.repos)
+        monkeypatch.setattr(addons, "state_path", lambda: world.state_path)
+        world.on("far")
+        capsys.readouterr()
+        assert addons.main(["clone"]) == 0
+        said = capsys.readouterr()
+    finally:
+        server.shutdown()
+    assert "gh auth login" in str(seen.value) and "gh auth setup-git" in str(seen.value)
+    assert not (world.repos / "hai-far").exists()
+    assert isinstance(seen.value, addons.CloneFailed)
+    assert json.loads(said.out) == {"cloned": [], "no_login": ["far"]}
+    assert "gh auth login" in said.err
 
 
 def write_rows(tmp_path, body):

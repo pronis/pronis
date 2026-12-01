@@ -80,18 +80,15 @@ from machine.name import NAME  # noqa: E402
 OLD_REMOTE = "forgejo"
 NEW_REMOTE = "origin"
 #: Tracked switch for the move to GitHub; the GitHub copy of hai-os must say so too.
-REMOTES_FILE = Path("machine") / "sync" / "remotes.toml"
+REMOTES_FILE = companions.REMOTES_FILE
 
 
 def cutover(root: Path | None = None) -> bool:
     """Whether this checkout's `remotes.toml` says boxes move to GitHub now."""
-    path = (root or ROOT) / REMOTES_FILE
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8")).get("cutover") is True
-    except FileNotFoundError:
-        return False
+        return companions.cutover(root or ROOT)
     except (OSError, tomllib.TOMLDecodeError) as exc:
-        raise GitError(f"{path} unreadable: {exc}") from exc
+        raise GitError(f"{REMOTES_FILE} unreadable: {exc}") from exc
 
 
 def remote_of(repo: Path, root: Path | None = None) -> str | None:
@@ -101,7 +98,11 @@ def remote_of(repo: Path, root: Path | None = None) -> str | None:
     box's remotes changes — else `origin`, but only once this box's `remotes.toml` says
     cutover (a moved box has no `forgejo`; a checkout with only a GitHub `origin` before
     that is somebody else's repository and is left alone)."""
-    names = git(repo, "remote", check=False).split()
+    return pick_remote(git(repo, "remote", check=False).split(), root)
+
+
+def pick_remote(names: list[str], root: Path | None = None) -> str | None:
+    """`remote_of` for a checkout whose remote names are already known (haictl reads them through its own runner)."""
     if OLD_REMOTE in names:
         return OLD_REMOTE
     if NEW_REMOTE in names and cutover(root):

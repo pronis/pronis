@@ -114,13 +114,14 @@ def _repositories(root: Path) -> dict:
 
 def _shared_memoryfield(root: Path) -> dict:
     """The `hai-memoryfield` checkout (D.52). Not blocking: without it, learned
-    pages stay on this box, which is how a box off the owner's Forgejo runs."""
+    pages stay on this box, which is how a box without the private repositories runs."""
     missing = [] if (root / "hai-memoryfield" / ".git").is_dir() else ["hai-memoryfield"]
     return _step("memoryfield", "shared memoryfield", missing,
-                 "learned pages shared through Forgejo" if not missing
+                 "learned pages shared between boxes" if not missing
                  else "learned pages stay on this box", blocking=False,
-                 fix=f"git clone --origin forgejo <forgejo>/hai/hai-memoryfield.git "
-                     f"{root / 'hai-memoryfield'}")
+                 fix=("gh auth login, then gh auth setup-git (the memoryfield is private), then re-run machine/install/install.sh"
+                      if companions.cutover() else
+                      f"git clone --origin forgejo <git server>/hai/hai-memoryfield.git {root / 'hai-memoryfield'}"))
 
 
 def _dependencies(root: Path) -> dict:

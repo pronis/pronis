@@ -344,3 +344,34 @@ def test_an_installed_thunderbird_lends_the_card_its_own_icon(home, monkeypatch)
     gui.write_bytes(b"png")
     entry.write_text(f"[Desktop Entry]\nIcon={gui}\n")
     assert companions.app_icon(tb) == gui
+
+
+def _cutover(monkeypatch, tmp_path, on=True):
+    flag = tmp_path / "remotes.toml"
+    flag.write_text(f"cutover = {str(on).lower()}\n")
+    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
+
+
+def test_before_the_cutover_a_fresh_clone_is_named_forgejo_and_private_repos_are_absent(monkeypatch, tmp_path):
+    _cutover(monkeypatch, tmp_path, on=False)
+    assert companions.remote_name() == "forgejo"
+    assert companions.repo_name("hai-texting", companions.PUBLIC_BASE) == ""
+
+
+def test_after_the_cutover_a_fresh_clone_is_named_origin_and_private_repos_have_their_public_names(monkeypatch, tmp_path):
+    _cutover(monkeypatch, tmp_path)
+    assert companions.remote_name() == "origin"
+    for private in sorted(companions.UNPUBLISHED):
+        assert companions.is_private(private)
+        assert companions.repo_name(private, companions.PUBLIC_BASE) == companions.public_name(private)
+    assert companions.repo_name("hai-texting", companions.PUBLIC_BASE) == "texting"
+    assert companions.repo_name("hai-memoryfield", companions.PUBLIC_BASE) == "memoryfield"
+    assert not companions.is_private("hai-context")
+
+
+def test_the_login_guidance_names_both_ways_in_and_a_refused_clone_is_recognised():
+    assert "gh auth login" in companions.LOGIN_HELP and "gh auth setup-git" in companions.LOGIN_HELP
+    assert "credential.helper store" in companions.LOGIN_HELP
+    assert companions.auth_refused("fatal: could not read Username for 'https://github.com'")
+    assert companions.auth_refused("remote: Repository not found.")
+    assert not companions.auth_refused("fatal: unable to access: Could not resolve host: github.com")

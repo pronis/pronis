@@ -403,15 +403,15 @@ def test_openjarvis_changed_byte_is_refused(box, tmp_path):
     assert not (home / ".local/bin/OpenJarvis.AppImage").exists()
 
 
-def test_openjarvis_without_a_forgejo_base_is_left_for_hand_install(box, tmp_path):
+def test_openjarvis_without_a_git_base_is_left_for_hand_install(box, tmp_path):
     env, home, _ = box
     _openjarvis_catalogue(tmp_path, env, "0" * 64, "0" * 64)
     env.pop("HAI_GIT_BASE")
-    env["GIT_DIR"] = str(tmp_path / "no-repo")  # the checkout has no forgejo remote here
+    env["GIT_DIR"] = str(tmp_path / "no-repo")  # the checkout has no remote here
     tick(env, "openjarvis")
     r = run(env)
     assert not (home / ".local/bin/OpenJarvis.AppImage").exists()
-    assert "no Forgejo base" in r.stdout + r.stderr
+    assert "no git base" in r.stdout + r.stderr
 
 
 def _hold(lock):
