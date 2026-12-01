@@ -11,12 +11,14 @@ never in a tracked file: ~/.config/hai/publish/ (base-rules.txt applied everywhe
 name-rules.txt where repos.toml says names=true, binary-rules.txt for paths compiled into binaries, rename-<repo>.txt for file names, mailmap, drop-<repo>.txt, repos.toml).
 
     EvolveJarvis/.venv/bin/python machine/scripts/publish_public.py [--push] [repo ...]
+    git hook (pre-push-check.sh):  publish_public.py --check-push < pre-push lines
 """
 
 from __future__ import annotations
 
 import argparse
 import fcntl
+import fnmatch
 import re
 import shutil
 import subprocess
@@ -58,28 +60,32 @@ def found(rule: Rule, text: bytes) -> bool:
     return bool(pat.search(text))
 
 
-def leftovers(repo: Path, pats: list[Rule], revs: list[str]) -> list[str]:
-    """Every rule pattern still found in a blob, a commit message or an author line.
+def scan(repo: Path, pats: list[Rule], revs: list[str], conf: Path = CONF) -> list[tuple[str, str, str, int]]:
+    """Every rule pattern found in a commit message, an author line, a path or a blob of `revs`.
 
-    The identities the mailmap writes are taken out of the author lines first: crediting
-    someone under a public handle is a decision, while the same handle in text is a leak.
+    Returns (kind, sha, path, rule number from 1); kind is commit, path or blob and sha names the
+    commit or the blob. The identities the mailmap writes are taken out of the author lines first:
+    crediting someone under a public handle is a decision, while the same handle in text is a leak.
     A binary blob is checked against the literal rules only: a short name regex finds
     `a friend` in any mp3 or font by chance."""
     hits = []
     log = subprocess.run(["git", "-C", repo, "log", *revs, "--format=%H%n%an <%ae>%n%cn <%ce>%n%B%x00", "--"],
                          capture_output=True, check=True).stdout
-    for line in (CONF / "mailmap").read_bytes().splitlines():
+    mailmap = conf / "mailmap"
+    for line in mailmap.read_bytes().splitlines() if mailmap.exists() else []:
         if b">" in line and not line.startswith(b"#"):
             log = log.replace(line[:line.index(b">") + 1], b"")
-    for rule in pats:
-        if found(rule, log):
-            hits.append(f"commit metadata: {rule[0].pattern!r}")
+    entries = [e.strip(b"\n") for e in log.split(b"\0") if e.strip(b"\n")]
+    for n, rule in enumerate(pats, 1):
+        if found(rule, log):  # one search over the whole log; per-commit only for a rule that hits
+            hits += [("commit", e.split(b"\n", 1)[0].decode(), "", n) for e in entries if found(rule, e)]
     objs = subprocess.run(["git", "-C", repo, "rev-list", "--objects", *revs, "--"],
                           capture_output=True, check=True).stdout.split(b"\n")
-    paths = b"\n".join(o.split(b" ", 1)[1] for o in objs if b" " in o)
-    for rule in pats:
-        if found(rule, paths):
-            hits.append(f"a file path: {rule[0].pattern!r}")
+    names = {sha: path for sha, _, path in (o.partition(b" ") for o in objs) if path}
+    joined = b"\n".join(names.values())
+    for n, rule in enumerate(pats, 1):
+        if found(rule, joined):
+            hits += [("path", sha.decode()[:10], "", n) for sha, path in names.items() if found(rule, path)]
     shas = b"\n".join(o.split(b" ", 1)[0] for o in objs if o) + b"\n"
     batch = subprocess.run(["git", "-C", repo, "cat-file", "--batch"], input=shas,
                            capture_output=True, check=True).stdout
@@ -92,10 +98,84 @@ def leftovers(repo: Path, pats: list[Rule], revs: list[str]) -> list[str]:
         if kind != b"blob":
             continue
         binary = b"\0" in body[:8000]
-        for rule in pats:
+        for n, rule in enumerate(pats, 1):
             if not (binary and rule[2]) and found(rule, body):
-                hits.append(f"blob {sha.decode()[:10]}: {rule[0].pattern!r}")
+                hits.append(("blob", sha.decode(), names.get(sha, b"").decode(errors="replace"), n))
     return hits
+
+
+def leftovers(repo: Path, pats: list[Rule], revs: list[str]) -> list[str]:
+    label = {"commit": "commit metadata", "path": "a file path", "blob": "blob"}
+    return [f"{label[k]}{' ' + sha[:10] if k == 'blob' else ''}: {pats[n - 1][0].pattern!r}"
+            for k, sha, _, n in scan(repo, pats, revs)]
+
+
+def dropped(path: str, entries: list[str]) -> bool:
+    """Is `path` one of the drop list's entries (literal file or directory, glob:, regex:) as filter-repo reads it."""
+    for e in entries:
+        if e.startswith("regex:"):
+            if re.search(e[6:], path):
+                return True
+        elif e.startswith("glob:"):
+            if fnmatch.fnmatchcase(path, e[5:]):
+                return True
+        elif path == e.rstrip("/") or path.startswith(e.rstrip("/") + "/"):
+            return True
+    return False
+
+
+def outgoing(repo: Path, lines: list[str]) -> list[list[str]]:
+    """The rev arguments for each pre-push line `<local ref> <local sha> <remote ref> <remote sha>`:
+    `local ^remote`, or `local --not --remotes` for a new branch (or a remote sha we do not have)."""
+    out = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 4 or set(parts[1]) == {"0"}:  # blank line, or a deletion: nothing is sent
+            continue
+        local, remote = parts[1], parts[3]
+        have = set(remote) != {"0"} and subprocess.run(
+            ["git", "-C", repo, "cat-file", "-e", remote + "^{commit}"], capture_output=True).returncode == 0
+        out.append([local, f"^{remote}"] if have else [local, "--not", "--remotes"])
+    return out
+
+
+def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF) -> list[str]:
+    """One line per refusal for the outgoing commits; none of them holds a matched value."""
+    if not conf.is_dir():
+        return []
+    top = Path(subprocess.run(["git", "-C", repo, "rev-parse", "--show-toplevel"],
+                              capture_output=True, check=True, text=True).stdout.strip())
+    name = "hai-os" if top == ROOT else top.name
+    spec = (tomllib.loads((conf / "repos.toml").read_text()) if (conf / "repos.toml").exists() else {}).get(name, {})
+    pats = patterns(conf / "base-rules.txt")
+    if spec.get("names", True) and (conf / "name-rules.txt").exists():
+        pats += patterns(conf / "name-rules.txt")
+    drop = conf / f"drop-{name}.txt"
+    entries = [l.strip() for l in drop.read_text().splitlines() if l.strip() and not l.startswith("#")] if drop.exists() else []
+    msgs = set()
+    for revs in outgoing(repo, lines):
+        hits = scan(repo, pats, revs, conf)
+        path_rules = {sha: n for k, sha, _, n in hits if k == "path"}
+        for kind, sha, path, n in hits:
+            if kind == "commit":
+                msgs.add(f"commit {sha[:10]}: message or author matches rule {n}")
+            elif kind == "path":
+                msgs.add(f"object {sha}: a file path matches rule {n}")
+            else:
+                shown = "(path hidden)" if sha[:10] in path_rules else path
+                msgs.add(f"blob {sha[:10]} in {_commit_of(repo, revs, sha)}: {shown} matches rule {n}")
+        for o in subprocess.run(["git", "-C", repo, "rev-list", "--objects", *revs, "--"],
+                                capture_output=True, check=True, text=True).stdout.splitlines():
+            sha, _, path = o.partition(" ")
+            if path and dropped(path, entries):
+                msgs.add(f"object {sha[:10]}: path {path} is on the drop list")
+    return sorted(msgs)
+
+
+def _commit_of(repo: Path, revs: list[str], blob: str) -> str:
+    out = subprocess.run(["git", "-C", repo, "log", *revs, "--format=%h", "-1", f"--find-object={blob}", "--"],
+                         capture_output=True, text=True).stdout.strip()
+    return f"commit {out}" if out else "an outgoing commit"
 
 
 # --replace-text leaves binary blobs alone, so a build path compiled into a .wasm survives it.
@@ -174,7 +254,12 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("repos", nargs="*")
     ap.add_argument("--push", action="store_true")
+    ap.add_argument("--check-push", action="store_true", help="refuse the pre-push lines on stdin if a rule matches")
     args = ap.parse_args()
+    if args.check_push:
+        refusals = check_push(sys.stdin.read().splitlines())
+        print("\n".join(refusals))
+        return 1 if refusals else 0
     # Each run wipes and re-clones WORK/<name>: a second run at once replaces the first's rewritten copy under it.
     WORK.mkdir(parents=True, exist_ok=True)
     lock = (WORK / ".lock").open("w")
