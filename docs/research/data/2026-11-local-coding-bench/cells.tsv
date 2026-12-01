@@ -573,3 +573,47 @@ claude1-runU-lane-plan-repeats	lane-tiiny-plan	398bf82	fail	2927	101	6	2	0	1 fai
 claude1-runU-lane-plan-repeats	lane-tiiny-plan	6ed72ff	PASS	178	7	2	1	1	11 passed	0	0	0	11428	20.9	44.8	0	0	6	0
 claude1-runU-lane-plan-repeats	lane-tiiny-plan	6d1c85c	PASS	962	25	2	4	1	27 passed	1	0	0	20492	53.1	389.8	0	0	24	0
 claude1-runU-lane-plan-repeats	lane-tiiny-plan	8656f08	PASS	763	25	2	5	0	24 passed	0	0	0	17927	52.2	277.1	0	0	24	0
+claude1-runV-tdd-docs-repeats	tdd-told	14c31b0	fail	1804	50	4	3	0	2 passed	1	0	1	60155	115.4	758.6	0	0	48	0
+claude1-runV-tdd-docs-repeats	told-docs	14c31b0	fail	777	34	3	0	0	None	0	0	0	56479	102.4	272.3	0	0	34	0
+claude1-runV-tdd-docs-repeats	tdd-told	92d22cb	PASS	1050	50	3	11	0	138 passed	1	0	0	63438	135.3	369.1	0	0	49	0
+claude1-runV-tdd-docs-repeats	told-docs	92d22cb	fail	741	47	1	4	2	103 passed	0	1	2	38651	75.3	261.9	0	0	46	0
+claude1-runV-tdd-docs-repeats	tdd-told	4e33b87	PASS	1011	62	6	14	1	92 passed	1	1	0	50711	117.7	352.9	0	0	61	0
+claude1-runV-tdd-docs-repeats	told-docs	4e33b87	PASS	940	54	5	4	3	90 passed	1	1	0	43843	85.5	352.6	0	0	54	0
+claude1-runV-tdd-docs-repeats	tdd-told	cadce0f	fail	1804	37	9	7	1	27 passed	1	0	1	51458	78.7	806.0	0	0	36	0
+claude1-runV-tdd-docs-repeats	told-docs	cadce0f	PASS	1209	33	3	4	2	29 passed	1	0	0	37568	60.3	531.3	0	0	33	0
+claude1-runV-tdd-docs-repeats	told-docs	9a5bf5d	fail	721	43	1	3	1	95 passed	0	0	0	45446	87.5	247.5	0	0	42	0
+claude1-runV-tdd-docs-repeats	tdd-told	5e5ce06	PASS	206	15	2	4	0	13 passed	1	0	0	15121	31.6	61.1	0	0	13	0
+claude1-runV-tdd-docs-repeats	told-docs	5e5ce06	fail	189	12	1	0	0	None	0	0	1	13709	25.9	62.7	0	0	11	0
+claude1-runV-tdd-docs-repeats	tdd-told	4d7e228	fail	539	25	4	4	1	47 passed	2	0	0	31113	60.1	199.1	0	0	24	0
+claude1-runV-tdd-docs-repeats	told-docs	4d7e228	fail	599	32	4	1	1	46 passed	1	0	0	42765	75.7	207.6	0	0	32	0
+claude1-runV-tdd-docs-repeats	tdd-told	56a46a2	PASS	400	20	3	6	1	16 passed	1	0	0	23939	46.7	145.3	0	0	19	0
+claude1-runV-tdd-docs-repeats	told-docs	56a46a2	fail	70	6	0	0	0	None	0	0	0	12675	11.8	22.8	0	0	6	0
+claude1-runV-tdd-docs-repeats	tdd-told	a865a3a	fail	37	3	0	0	0	None	0	0	0	13116	11.4	7.6	0	0	3	0
+claude1-runV-tdd-docs-repeats	told-docs	a865a3a	PASS	671	44	4	3	6	48 passed	0	1	0	37644	71.7	237.0	0	0	43	0
+claude1-runV-tdd-docs-repeats	tdd-told	b220748	PASS	781	30	5	8	0	262 passed	2	0	0	44631	85.3	291.5	0	0	29	0
+claude1-runV-tdd-docs-repeats	told-docs	b220748	fail	359	17	2	0	0	None	0	0	3	19087	25.2	145.4	0	0	17	0
+claude1-runV-tdd-docs-repeats	tdd-told	014a041	PASS	678	26	3	7	0	67 passed	1	0	0	33049	52.3	268.7	0	0	25	0
+claude1-runV-tdd-docs-repeats	told-docs	014a041	PASS	1770	56	5	8	1	121 passed	1	0	0	55599	199.0	659.0	0	0	54	1
+claude1-runV-tdd-docs-repeats	tdd-told	14c31b0	fail	1415	56	4	8	2	74 passed	1	0	0	76512	164.4	520.2	0	0	55	0
+claude1-runV-tdd-docs-repeats	told-docs	14c31b0	fail	857	50	1	6	1	253 passed	0	0	0	44990	88.0	291.5	0	0	50	0
+claude1-runV-tdd-docs-repeats	tdd-told	92d22cb	fail	1804	68	6	8	0	1 failed, 46 passed	1	0	2	74786	241.5	614.4	0	0	65	1
+claude1-runV-tdd-docs-repeats	told-docs	92d22cb	fail	1804	73	4	1	0	1 failed, 1 passed	1	0	1	70052	145.4	717.1	0	0	73	0
+claude1-runV-tdd-docs-repeats	tdd-told	4e33b87	fail	517	18	0	0	0	None	0	0	0	35893	56.3	298.7	0	1	18	0
+claude1-runV-tdd-docs-repeats	told-docs	4e33b87	fail	208	3	0	0	0	None	0	0	0	8329	3.4	13.0	0	0	3	0
+claude1-runV-tdd-docs-repeats	tdd-told	cadce0f	fail	1804	28	8	4	0	2 failed, 27 passed	1	0	1	44162	58.5	834.0	0	0	28	4
+claude1-runV-tdd-docs-repeats	told-docs	cadce0f	fail	522	16	0	0	0	None	0	0	0	21662	29.0	320.6	0	1	16	0
+claude1-runV-tdd-docs-repeats	tdd-told	9a5bf5d	fail	1805	70	0	0	0	None	0	0	0	66878	133.5	642.9	0	0	70	0
+claude1-runV-tdd-docs-repeats	told-docs	9a5bf5d	fail	1807	76	0	4	0	156 passed	0	0	0	63313	140.0	713.0	0	0	74	0
+claude1-runV-tdd-docs-repeats	tdd-told	5e5ce06	fail	110	7	0	0	0	None	0	0	0	13020	23.2	26.3	0	0	6	0
+claude1-runV-tdd-docs-repeats	told-docs	5e5ce06	PASS	200	13	2	1	0	13 passed	1	0	0	14046	18.3	76.4	0	0	12	0
+claude1-runV-tdd-docs-repeats	tdd-told	4d7e228	fail	816	41	3	5	1	62 passed	1	0	0	57174	119.9	271.0	0	0	40	0
+claude1-runV-tdd-docs-repeats	told-docs	4d7e228	fail	470	26	4	2	0	46 passed	1	0	0	29056	49.1	170.9	0	0	25	0
+claude1-runV-tdd-docs-repeats	tdd-told	56a46a2	PASS	335	20	3	4	1	23 passed	1	0	0	21004	42.6	114.9	0	0	18	0
+claude1-runV-tdd-docs-repeats	told-docs	56a46a2	PASS	549	34	3	5	1	389 passed	0	1	0	19848	45.7	200.3	0	0	32	0
+claude1-runV-tdd-docs-repeats	tdd-told	a865a3a	PASS	1507	58	12	8	2	66 passed	2	0	0	55180	215.2	492.2	0	0	55	1
+claude1-runV-tdd-docs-repeats	told-docs	a865a3a	PASS	437	26	1	2	1	60 passed	0	0	0	30489	62.1	143.3	0	0	24	0
+claude1-runV-tdd-docs-repeats	tdd-told	b220748	fail	64	3	0	0	0	None	0	0	0	9774	16.4	14.3	0	0	2	0
+claude1-runV-tdd-docs-repeats	told-docs	b220748	PASS	991	44	6	6	0	17 passed	1	0	0	33330	58.6	410.4	0	0	44	0
+claude1-runV-tdd-docs-repeats	tdd-told	014a041	fail	30	2	0	0	0	None	0	0	0	9026	5.5	10.3	0	0	2	0
+claude1-runV-tdd-docs-repeats	told-docs	014a041	fail	19	2	0	0	0	None	0	0	0	6775	2.0	6.5	0	0	2	0
+claude1-runV-tdd-docs-repeats	tdd-told	9a5bf5d	fail	1599	61	0	0	0	None	0	0	0	56154	220.0	535.6	0	0	58	0

@@ -1,0 +1,21 @@
+# Run V (2026-11-29): repeats of the two single-run variants on the 11 symptom tasks that a paper would be asked about:
+# `tdd-told` (run R, 5/11, the test-driven-development skill) and `told-docs` (run K, 9/11, the help pages mounted,
+# the best single run on these tasks). The docs mount is cut at each task's start commit (machine/bench/mounts.py), as in run K.
+[plan]
+name = "claude1-runV-tdd-docs-repeats"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportV.md"
+repeats = 2
+self_comparison = false
+max_tasks = 12
+
+[variants.tdd-told]
+agent = "tiiny"
+context = true
+skill = "test-driven-development"
+
+[variants.told-docs]
+agent = "tiiny"
+context = true
+mounts = ["docs"]
