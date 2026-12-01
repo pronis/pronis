@@ -13,7 +13,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 ## Connect your accounts
 
 - [**Connect your Google account**](connect-google.md) — one sign-in for Gmail, Drive, Calendar, Contacts and Tasks: using the owner's Google app on a box or making your own in the Cloud console, the test-user list, and Google's 7-day limit for an app in Testing.
-- [**Connect your messaging apps**](how-to-connect-your-messaging-apps.md) — what a bridge is and what it costs you (decrypted on your box, the box must be on, an app may object), connecting one from the cockpit, Telegram's own `api_id`, and enabling bridges by setup on another box.
+- **Connect your messaging apps** comes with the Messages addon: once it is on, its guide is listed on the Messaging and mail page.
 
 ## Keep it running
 

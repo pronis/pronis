@@ -125,7 +125,7 @@ id = "calendar"
         "install_script": f"{top}/bin/install.sh", "sync_script": f"{top}/bin/sync.py",
         "doctor": [{"name": "full :1", "url": "http://127.0.0.1:1/v", "note": "",
                     "when_file": "full-choice", "when_words": ["own"]}],
-        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None, "image": None, "docs": None,
+        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None, "image": None, "docs": None, "pages": [],
     }
 
 
@@ -1138,6 +1138,38 @@ def test_a_docs_page_is_validated_listed_and_shown_on_the_row(world):
         world.add("bad", docs=bad)
         with pytest.raises(addons.ManifestError):
             addons.load_manifest("bad", world.repos / "hai-bad")
+
+
+PAGE = '\n[[pages]]\nid = "man-guide"\ntitle = "Man"\nblurb = "What it does"\nfile = "docs/pages/man.md"\nhub = "messaging"\npanels = ["man"]\n'
+
+
+def test_an_addons_library_pages_reach_the_cockpit_only_while_it_is_enabled(world):
+    d = world.add("man", extra=PAGE)
+    (d / "docs/pages").mkdir(parents=True)
+    (d / "docs/pages/man.md").write_text("# Man\n")
+    assert addons.contributions(*world.args())["pages"] == [], "a checked-out addon that is off shows no page"
+    world.on("man")
+    assert addons.contributions(*world.args())["pages"] == [{
+        "addon": "man", "id": "man-guide", "title": "Man", "blurb": "What it does",
+        "file": str((d / "docs/pages/man.md").resolve()), "tab": "documentation", "hub": "messaging",
+        "panels": ["man"]}]
+
+
+@pytest.mark.parametrize("bad", [
+    PAGE.replace('"docs/pages/man.md"', '"../out.md"'),
+    PAGE.replace('"docs/pages/man.md"', '"docs/pages/man.txt"'),
+    PAGE.replace('id = "man-guide"', 'id = "Man Guide"'),
+    PAGE.replace('title = "Man"', 'title = ""'),
+    PAGE.replace('hub = "messaging"', 'tab = "instructions"'),
+    PAGE + 'kind = "html"\n',
+])
+def test_a_library_page_is_validated(world, bad):
+    d = world.add("man", extra=bad)
+    (d / "docs/pages").mkdir(parents=True)
+    (d / "docs/pages/man.md").write_text("# Man\n")
+    (d / "docs/pages/man.txt").write_text("Man\n")
+    with pytest.raises(addons.ManifestError, match="pages"):
+        addons.load_manifest("man", d)
 
 
 @pytest.mark.parametrize("bad", ['suggests_apps = "obsidian"', "suggests_apps = [3]", 'suggests_apps = ["Not An Id"]'])

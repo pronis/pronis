@@ -23,7 +23,7 @@ The **total** line sums the tokens and cost of the rows on screen. It is not you
 
 - **Conversation turns** and the engine's own agents, the moment they start.
 - **Coding agents** from the coding lane (see [The coding lane](coding-lane.md)). One goal usually takes several agents: one plans, one does the work, one checks it. Each is its own row, with its own cost. The goal itself also has a row, `goal · <its first line>`, which stays `running` from the plan to the last check.
-- **Research questions**, whether you asked from the Research panel, Talk, the avatar or a terminal (see [Research](research.md)).
+- **Research questions**, whether you asked from the Research panel, Talk, the avatar or a terminal (the Research addon's page explains them).
 - **Background jobs** such as dreaming, the hourly memory wrap and the store check (see [Dreaming](dreaming.md)). A job that repeats keeps a single row that its latest run replaces; the store check runs every few minutes when the machine is idle and would otherwise fill the whole table.
 - **Messaging bridge installs** started from the Messages dialog, as `bridge · <network>`.
 
