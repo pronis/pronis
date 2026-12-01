@@ -165,6 +165,8 @@ The group's first row, **any shared**, does not name one model: each request goe
 
 Every call you make to a friend's box is written to the egress record, like any other call that leaves your machine.
 
+**Your private material asks first.** Once a conversation holds something of yours, it does not go to a friend's box until you say yes on a card. That covers what the assistant read from your notes, messages, mail, calendar, contacts or Drive, and anything that looks like personal data or a secret. The card names the model; a yes covers that model for the rest of the answer, and a no stops it there. **any shared** never picks a friend's box for such a conversation on its own: it uses one of your own computers, and asks only when none of them lends a model. The same card guards a cloud model. A conversation that holds none of these goes to the friend's box as before, with no card.
+
 If the box you ask has unloaded its model to save power ("load when needed" in its model menu), asking what it lends does not wake it. The box answers from its owner's list, with the context window its model had the last time it ran, kept in a file on that box; a model that has never run since sharing began is listed without one. Your first message loads the model, so that answer starts a few seconds later than the next ones.
 
 ## Web search
