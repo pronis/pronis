@@ -16,6 +16,7 @@ name-rules.txt where repos.toml says names=true, binary-rules.txt for paths comp
 from __future__ import annotations
 
 import argparse
+import fcntl
 import re
 import shutil
 import subprocess
@@ -174,6 +175,14 @@ def main() -> int:
     ap.add_argument("repos", nargs="*")
     ap.add_argument("--push", action="store_true")
     args = ap.parse_args()
+    # Each run wipes and re-clones WORK/<name>: a second run at once replaces the first's rewritten copy under it.
+    WORK.mkdir(parents=True, exist_ok=True)
+    lock = (WORK / ".lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f"another publish_public run holds {WORK / '.lock'}; wait for it to end", file=sys.stderr)
+        return 1
     repos = tomllib.loads((CONF / "repos.toml").read_text())
     names = sorted(args.repos or repos, key=lambda n: n == "hai-os")  # hai-os last: pin_rules reads the others' maps
     ok = all([publish(n, repos[n], args.push) for n in names])
