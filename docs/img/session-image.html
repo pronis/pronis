@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Source of session-image.png (FOSDEM session image): the Pronis avatar beside the plumbing a coding agent runs in.
+     Render: google-chrome --headless --hide-scrollbars --window-size=1600,900 --screenshot=session-image.png session-image.html -->
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; width: 1600px; height: 900px; background: #0b1214; color: #e6f1ef; overflow: hidden;
+         font-family: "Helvetica Neue", Arial, sans-serif; display: grid; grid-template-columns: 560px 1fr; align-items: center; }
+  .me { display: flex; flex-direction: column; align-items: center; }
+  .me img { width: 400px; height: 400px; }
+  .me h1 { font-size: 76px; font-weight: 700; margin: 22px 0 6px; letter-spacing: -1px; }
+  .me p { font-size: 26px; color: #8fa8a4; margin: 0; }
+  .flow { padding-right: 90px; display: flex; flex-direction: column; gap: 0; }
+  .box { border: 2px solid #4c6863; border-radius: 14px; background: #121b1d; padding: 22px 30px; }
+  .box b { display: block; font-size: 34px; font-weight: 600; }
+  .box span { font-size: 22px; color: #8fa8a4; }
+  .p { border-color: #25b3a5; }
+  .sandbox { border: 2px dashed #25b3a5; border-radius: 18px; padding: 18px; }
+  .sandbox .tag { font-size: 20px; color: #25b3a5; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; margin: 0 0 12px 4px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .down { height: 46px; display: flex; justify-content: center; }
+  .down::before { content: ""; width: 2px; background: #4c6863; }
+</style></head><body>
+<div class="me">
+  <img src="pronis-mark.svg" alt="">
+  <h1>Pronis</h1>
+  <p>github.com/pronis</p>
+</div>
+<div class="flow">
+  <div class="sandbox">
+    <p class="tag">Sandbox</p>
+    <div class="row">
+      <div class="box p"><b>A failing test</b><span>written first, by a cheap cloud model</span></div>
+      <div class="box"><b>Any coding agent</b><span>omp, Pi, Qwen Code, little-coder…</span></div>
+    </div>
+  </div>
+  <div class="down"></div>
+  <div class="box p"><b>Context proxy</b><span>every model call: spending caps, ledger, pacing</span></div>
+  <div class="down"></div>
+  <div class="box"><b>Local model at home</b><span>Qwen3.6-35B-A3B on a small NPU</span></div>
+</div>
+</body></html>

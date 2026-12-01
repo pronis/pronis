@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Source of bench-teaser.png (FOSDEM session image, no results). Numbers: docs/research/2026-11-local-coding-bench.md, runs A, D, I, G, S.
+     Render: google-chrome --headless --hide-scrollbars --window-size=1600,900 --screenshot=bench-teaser.png bench-teaser.html -->
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; width: 1600px; height: 900px; background: #0b1214; color: #e6f1ef;
+         font-family: "Helvetica Neue", Arial, sans-serif; box-sizing: border-box; padding: 64px 72px; }
+  h1 { font-size: 46px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px; }
+  .sub { font-size: 22px; color: #8fa8a4; margin: 0 0 52px; }
+  .panels { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 56px; }
+  h2 { font-size: 24px; font-weight: 600; margin: 0 0 6px; }
+  .note { font-size: 17px; color: #8fa8a4; margin: 0 0 26px; height: 44px; }
+  .row { margin-bottom: 18px; }
+  .lab { display: flex; justify-content: space-between; font-size: 18px; margin-bottom: 6px; }
+  .lab b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .track { height: 26px; background: #121b1d; border-radius: 0 4px 4px 0; }
+  .bar { height: 26px; border-radius: 0 4px 4px 0; background: #5b6b70; }
+  .hi { background: #25b3a5; }
+  .pipe { position: absolute; left: 72px; right: 72px; top: 690px; }
+  .pipe h3 { font-size: 18px; font-weight: 600; color: #8fa8a4; margin: 0 0 12px; text-transform: uppercase; letter-spacing: 1.5px; }
+  .chain { display: flex; align-items: stretch; gap: 0; }
+  .node { flex: 1; border: 1.5px solid #4c6863; border-radius: 8px; background: #121b1d; padding: 12px 16px; }
+  .node.p { border-color: #25b3a5; }
+  .node b { display: block; font-size: 19px; font-weight: 600; margin-bottom: 4px; }
+  .node span { font-size: 15px; color: #8fa8a4; }
+  .arr { width: 34px; display: flex; align-items: center; justify-content: center; color: #4c6863; font-size: 24px; }
+  .foot { position: absolute; bottom: 48px; left: 72px; right: 72px; display: flex; justify-content: space-between;
+          font-size: 17px; color: #8fa8a4; }
+  .foot b { color: #e6f1ef; font-weight: 600; }
+</style><style>
+  .q { font-size: 64px; font-weight: 700; line-height: 1.1; margin: 90px 0 48px; letter-spacing: -1px; max-width: 1480px; }
+  .q em { font-style: normal; color: #25b3a5; }
+  .chips { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 26px; }
+  .chip { font-size: 22px; padding: 10px 20px; border: 1.5px solid #4c6863; border-radius: 999px; background: #121b1d; }
+  .vs { font-size: 22px; color: #8fa8a4; margin-bottom: 0; }
+  .pipe { top: 650px; }
+</style></head><body>
+<p class="q">Six coding agents, one local model at home.<br>What actually made them <em>fix real bugs?</em></p>
+<div class="chips"><span class="chip">omp</span><span class="chip">Pi</span><span class="chip">Qwen Code</span><span class="chip">little-coder</span><span class="chip">Villani Code</span><span class="chip">a homemade one</span></div>
+<p class="vs">on Qwen3.6-35B-A3B, real past commits, graded by the original author's tests</p>
+<div class="pipe"><h3>The plumbing, as Pronis runs it</h3><div class="chain">
+  <div class="node p"><b>Test first</b><span>a cheap cloud model writes the failing test</span></div><div class="arr">›</div>
+  <div class="node"><b>Any coding agent</b><span>omp, Qwen Code, little-coder…</span></div><div class="arr">›</div>
+  <div class="node p"><b>Sandbox</b><span>no network, told its limits and the test + lint command</span></div><div class="arr">›</div>
+  <div class="node p"><b>Context proxy</b><span>every model call: spending caps, ledger, pacing</span></div><div class="arr">›</div>
+  <div class="node"><b>Local model</b><span>Qwen3.6-35B-A3B on a small NPU at home</span></div>
+</div></div>
+<div class="foot"><span></span><span><b>github.com/pronis</b></span></div>
+</body></html>
