@@ -4,7 +4,7 @@ Status: proposed 2026-12-01, waiting for the owner's sign-off. It starts once `2
 
 ## Already in place
 
-On every public repo in the `pronis` org: secret scanning with push protection (a push carrying a recognised token is refused, publishes included), Dependabot vulnerability alerts, private vulnerability reporting, a `main` ruleset that refuses deletion and force-push, and a `release tags` ruleset (`refs/tags/v*` cannot be moved or deleted, and only an admin creates one). Dependabot's version-update pull requests on `engine` are paused (`open-pull-requests-limit: 0`) until the cutover, so nothing is merged on GitHub that the publish would then refuse.
+On every public repo in the `pronis` org: secret scanning with push protection (a push carrying a recognised token is refused, publishes included), Dependabot vulnerability alerts, private vulnerability reporting, a `main` ruleset that refuses deletion and force-push, and a `release tags` ruleset (`refs/tags/v*` cannot be moved or deleted, and only an admin creates one). In the organisation, Actions runs only GitHub's own actions, each pinned to a full commit SHA, and the workflow token is read-only. Dependabot's version-update pull requests on `engine` are paused (`open-pull-requests-limit: 0`) until the cutover, so nothing is merged on GitHub that the publish would then refuse.
 
 ## After the cutover, in order
 
@@ -16,7 +16,7 @@ On every public repo in the `pronis` org: secret scanning with push protection (
 6. **Dependencies.** Dependabot's version updates come back grouped, once a week, with a limit of a few open pull requests. A bump in EvolveJarvis relocks every sidecar that depends on it in the same pull request (a CI job runs `uv lock` in each and fails if a lock is stale). Dependency review on pull requests refuses a new dependency with a known high-severity vulnerability.
 7. **Code scanning.** CodeQL (Python and JavaScript) on pull requests and weekly, and the OpenSSF Scorecard workflow on `main`, both read-only, their results in the Security tab.
 8. **Releases.** A release is a signed `v*` tag made by an admin. A release workflow, triggered only by such a tag, builds the artifacts, attaches GitHub build provenance (`actions/attest-build-provenance`) and publishes the release; nothing else publishes.
-9. **Organisation.** Two-factor authentication required for every member; members cannot create public repositories; Actions limited to GitHub's own actions and a named list of others, each pinned to a SHA; default workflow token read-only.
+9. **Organisation.** Two-factor authentication required for every member; members cannot create public repositories; the actions the CI needs beyond GitHub's own (for example `astral-sh/setup-uv`) added to the organisation's allowed list by name.
 
 ## The private addons
 
