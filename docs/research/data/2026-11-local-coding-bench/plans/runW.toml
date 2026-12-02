@@ -1,0 +1,21 @@
+# Run W (2026-12-01): does the test-driven-development skill cost passes by its place in the prompt or by its content?
+# `tdd-told` (runs R and V: 5, 6, 2 of 11) puts the skill between the goal and the sandbox text, as the lane does;
+# `tdd-after` puts it after the sandbox text. `told` (runs G and Q: 8, 5, 5) runs beside it as the same-week control.
+[plan]
+name = "claude1-runW-skill-order"
+taskset = "taskset-symptoms.json"
+results = "symptoms.jsonl"
+report = "reportW.md"
+repeats = 2
+self_comparison = false
+max_tasks = 12
+
+[variants.tdd-after]
+agent = "tiiny"
+context = true
+skill = "test-driven-development"
+skill_after = true
+
+[variants.told]
+agent = "tiiny"
+context = true

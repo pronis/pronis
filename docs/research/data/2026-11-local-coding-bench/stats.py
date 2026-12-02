@@ -32,7 +32,7 @@ OLD_SANDBOX = set("ABCDE")
 S, T = "symptom", "test shown"
 PAIRS = [(("told", S), ("noted", S)), (("opus-test-told", S), ("told", S)),
          (("tiiny-test-told", S), ("told", S)), (("tdd-told", S), ("told", S)),
-         (("told-docs", S), ("told", S)),
+         (("told-docs", S), ("told", S)), (("tdd-after", S), ("told", S)), (("tdd-after", S), ("tdd-told", S)),
          (("planned-test", S), ("noted", S)), (("coder-reply16k", T), ("coder-context", T)),
          (("lane-tiiny-plan-d", T), ("lane-tiiny-plan", T))]
 PAIRS = [tuple(f"{v} ({s})" for v, s in pair) for pair in PAIRS]
