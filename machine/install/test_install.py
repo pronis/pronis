@@ -597,19 +597,30 @@ def test_the_repositories_step_waits_for_a_git_sync_pass(box: dict) -> None:
     (box["repos"] / "hai-senses" / "pyproject.toml").unlink()  # stop fast, past step 2
     subprocess.run(["git", "init", "--quiet", str(box["repos"])], check=True)
     lock = box["repos"] / ".git" / "hai-git-sync.lock"
-    holder = subprocess.Popen(["flock", "-o", str(lock), "sleep", "2"])
+    release = box["repos"] / "release"
+    # Held until the installer says it waits: a fixed hold ran out first on a loaded box.
+    holder = subprocess.Popen(["flock", "-o", str(lock), "sh", "-c",
+                               f"until [ -e '{release}' ]; do sleep 0.05; done"])
     try:
-        for _ in range(50):
+        for _ in range(100):
             if lock.exists():
                 break
-            time.sleep(0.1)
-        time.sleep(0.2)
-        result = install(box)
+            time.sleep(0.05)
+        time.sleep(0.2)  # flock creates the file a moment before it holds the lock
+        run = subprocess.Popen(["sh", str(INSTALL)], env=box["env"], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        seen = []
+        for line in run.stdout:
+            seen.append(line)
+            if "git sync is mid-pass" in line:
+                break
+        release.touch()
+        out, err = run.communicate(timeout=180)
     finally:
-        holder.kill()
-        holder.wait()
-    assert "git sync is mid-pass" in result.stdout
-    assert "has no pyproject.toml" in result.stderr
+        release.touch()
+        holder.wait(timeout=10)
+    assert any("git sync is mid-pass" in line for line in seen), "".join(seen)
+    assert "has no pyproject.toml" in err
 
 
 def test_unknown_option_is_refused(box: dict) -> None:
