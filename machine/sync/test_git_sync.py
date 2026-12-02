@@ -330,6 +330,17 @@ def test_main_notifies_once_for_a_notice_worthy_repo(pair, monkeypatch):
     assert cleared == [{f"git_sync:{clone.name}:conflict"}]
 
 
+def test_a_pass_gives_a_checkout_still_under_its_old_name_its_github_name(pair, monkeypatch):
+    """A box that missed the install step renames itself on its next sync (D.180)."""
+    _, clone = pair
+    (clone / "hai-voice").mkdir()
+    run(clone / "hai-voice", "init", "--quiet", "--initial-branch=main")
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda active, **kw: None)
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert (clone / "voice" / ".git").is_dir() and os.readlink(clone / "hai-voice") == "voice"
+
+
 def test_main_tells_the_owner_once_about_a_merge_it_handled(pair, monkeypatch):
     """A clean merge is no condition to escalate, but the owner hears that his
     boxes diverged: one low-urgency notice, and nothing kept in notice state."""
@@ -486,10 +497,8 @@ def test_a_renamed_symlinked_sidecar_lists_one_repository(tmp_path):
         run(repo, "init", "--quiet", "--initial-branch=main")
     (root / "hai-surface").symlink_to("surface")
     found = git_sync.repos(root)
-    assert sorted(p.name for p in found) == ["context", "pronis", "surface"] or \
-        sorted(p.name for p in found) == ["context", "hai-surface", "pronis"]
-    assert len(found) == 3
-    assert len({p.resolve() for p in found}) == 3
+    # Named by the real folder, so a report says `surface` whichever name sorts first.
+    assert [p.name for p in found] == ["pronis", "context", "surface"]
 
 
 def test_a_unit_alias_is_linked_beside_the_unit(tmp_path, monkeypatch):

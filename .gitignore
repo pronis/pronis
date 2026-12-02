@@ -38,6 +38,21 @@ background/jobs.local.toml.lock
 /EvolveJarvis/
 # Every sidecar and every installed addon (hai-money, hai-prospects, ...).
 /hai-*/
+# The same checkouts under their GitHub names (D.180), and their old names, now links that `/hai-*/` does not match.
+/hai-*
+/EvolveJarvis
+/engine/
+/context/
+/hands/
+/memoryfield/
+/money/
+/prospects/
+/research/
+/senses/
+/senses-sources/
+/surface/
+/texting/
+/voice/
 # Parts named without the prefix (CLAUDE.md, Git), one line each; test_addons.py checks every catalogue dir is here.
 /photos/
 

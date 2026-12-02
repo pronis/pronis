@@ -35,9 +35,11 @@ def this_checkout_keeps_its_remotes():
     """install.sh acts on its own checkout whatever the box says; a test that let it rename this
     checkout's origin left it looking unmoved, and a later test moved it onto GitHub again."""
     remotes = lambda: subprocess.run(["git", "-C", str(ROOT), "remote", "-v"], capture_output=True, text=True).stdout
-    before = remotes()
+    folders = lambda: sorted((p.name, p.is_symlink()) for p in [*ROOT.iterdir(), *ROOT.parent.iterdir()])
+    before, names = remotes(), folders()
     yield
     assert remotes() == before, "a test changed this checkout's own git remotes"
+    assert folders() == names, "a test renamed this checkout's own folders (rename_folders.py)"
 UNITS = ROOT / "machine" / "boot" / "units"
 # The principal list install.sh mints, read out of the script rather than copied:
 # adding a caller there must show up here, not silently pass.
@@ -1114,9 +1116,10 @@ def test_hai_money_gets_npm_ci_and_nothing_else_runs(box: dict):
     result = install(box)
     assert result.returncode == 0, result.stdout + result.stderr
     calls = box["calls"].read_text(encoding="utf-8")
-    assert f"npm ci --no-audit --no-fund in {box['repos'] / 'hai-money'}" in calls
+    # install.sh renamed the checkout to its GitHub name (D.180) before running the hooks.
+    assert f"npm ci --no-audit --no-fund in {box['repos'] / 'money'}" in calls
     # Installing never starts Actual or the classifier, and hai-money is no uv repo.
-    assert not [l for l in calls.splitlines() if "hai-money" in l and not l.startswith("npm ci")]
+    assert not [l for l in calls.splitlines() if "/money" in l and not l.startswith("npm ci")]
 
 
 def test_a_fresh_install_runs_the_default_on_addons_only_and_the_card_offers_the_marketplace(box: dict) -> None:
@@ -1176,7 +1179,8 @@ def test_a_failing_addon_hook_is_named_at_the_end_and_runs_again_next_time(box: 
     first = install(box)
     assert first.returncode == 0, first.stdout + first.stderr
     tail = first.stdout.split("hai-install: not everything finished:")[1]
-    assert f"addon hook {hook} failed" in tail
+    # install.sh renamed the checkout to its GitHub name (D.180) before running the hooks.
+    assert f"addon hook {box['repos'] / 'research' / hook.relative_to(box['repos'] / 'hai-research')} failed" in tail
     assert "companion anneal-memory" not in tail
     marker.write_text("")
     second = install(box)

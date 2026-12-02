@@ -1,6 +1,19 @@
 # Sidecars are their own repos with their own .prettierrc.json; EvolveJarvis is an upstream fork.
 hai-*/
 EvolveJarvis/
+# Their GitHub names (D.180).
+engine/
+context/
+hands/
+memoryfield/
+money/
+prospects/
+research/
+senses/
+senses-sources/
+surface/
+texting/
+voice/
 .claude/worktrees/
 machine/evals/fixtures/
 .pytest_cache/

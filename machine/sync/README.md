@@ -35,6 +35,8 @@ The terminal names each checkout as its move starts, since fetching a large hist
 
 After the move the remote is `origin` and the sync works as before.
 
+Each pass, after the pulls, also gives every checkout its GitHub folder name (`machine/install/rename_folders.py`, D.180): `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`. The old name stays as a link to the new folder, so venvs, unit links, `~/.claude` links and open shells keep working through it, and the restarts that follow still find each checkout by its old path. Claude Code keys a project by its real path, so the step also links the old project memory under the new path's name and copies the project's entry in `~/.claude.json`. `install.sh` runs the same step after its clones; both are idempotent.
+
 ### Companions heal
 
 After the restart check, each tick looks at the companion apps the box ticked (`companions.py read`). A ticked app that is missing, or any installed one older than its pin, is installed or updated with `companions.sh --update --only ID`. The tick only decides: it starts a detached `systemd-run --user` unit (`hai-companions-heal`) that does the downloads, so a pass is never held for minutes. The worker holds `companions.lock`; a tick that finds the lock held (the Marketplace's run, a run by hand, an earlier worker) does nothing and looks again next tick, and the Marketplace's own run waits, never fails, behind a worker. An app that needs sudo (its row has a `command`) is never attempted.

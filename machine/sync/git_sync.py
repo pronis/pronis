@@ -72,6 +72,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
+import rename_folders  # noqa: E402
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 from machine.name import NAME  # noqa: E402
 
@@ -256,10 +257,12 @@ def git(repo: Path, *args: str, check: bool = True) -> str:
 def repos(root: Path = ROOT) -> list[Path]:
     """The composition root and every sidecar checkout beside it, sorted."""
     found = [root] if (root / ".git").exists() else []
-    found += sorted(p.parent for p in root.glob("*/.git"))
-    # A rename leaves the old directory name as a symlink to the new: one checkout is one repository.
-    seen: set[Path] = set()
-    return [p for p in found if not (p.resolve() in seen or seen.add(p.resolve()))]
+    # A rename leaves the old directory name as a symlink to the new: one checkout is one repository,
+    # named by its real folder.
+    kids = sorted((p.parent for p in root.glob("*/.git")), key=lambda p: (p.is_symlink(), p.name))
+    seen: set[Path] = {p.resolve() for p in found}
+    found += sorted(p for p in kids if not (p.resolve() in seen or seen.add(p.resolve())))
+    return found
 
 
 #: Checkouts every instance should have beside the composition root, cloned from
@@ -1684,6 +1687,10 @@ def main(argv: list[str] | None = None) -> int:
                 reports.append(f"{repo.name}: {exc}")
             print(reports[-1], flush=True)
 
+    if not args.dry_run:
+        # Each checkout takes its GitHub name (D.180); the old names stay as links, so the restarts below still find them.
+        for report in rename_folders.run(args.root):
+            print(report, flush=True)
     # After the pulls, and even when the server is asleep: a local commit makes
     # a running unit just as stale as a fast-forward does.
     for report in restart_stale(args.root, dry_run=args.dry_run, from_chat=args.from_chat,

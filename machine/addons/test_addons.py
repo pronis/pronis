@@ -1357,6 +1357,9 @@ def test_every_catalogue_checkout_is_ignored_by_hai_os():
     root = SCRIPT.parents[2]
     dirs = sorted({row["dir"] for row in addons.load_catalogue(REAL_CATALOGUE).values()})
     assert dirs, "the catalogue lists no addon"
-    unignored = [d for d in dirs if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", f"{d}/"],
-                                                   check=False).returncode != 0]
+    # After the rename (D.180) each is a folder under its GitHub name and a link under its old one.
+    core = ["EvolveJarvis", "hai-context", "hai-memoryfield", "hai-senses"]
+    paths = [p for d in [*dirs, *core] for p in (f"{d}/", d, f"{addons._companions().public_name(d)}/")]
+    unignored = [p for p in paths if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", p],
+                                                    check=False).returncode != 0]
     assert not unignored, f"add to hai-os .gitignore: {unignored}"

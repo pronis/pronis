@@ -116,7 +116,7 @@ def _repositories(root: Path) -> dict:
 def _github(root: Path) -> dict:
     """The move to GitHub (D.179): blocking once this checkout says the move is due and a
     checkout still syncs with Forgejo, so the card's button is what starts it."""
-    checkouts = [root, *sorted(p for p in root.iterdir() if p.is_dir())] if companions.cutover(root) else []
+    checkouts = [root, *sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink())] if companions.cutover(root) else []
     missing = [p.name for p in checkouts
                if '[remote "forgejo"]' in _read(p / ".git" / "config")]
     return _step("github", "move to GitHub", missing,

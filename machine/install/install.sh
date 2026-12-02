@@ -389,6 +389,8 @@ fi
 # function the marketplace's enable runs. An existing checkout is left as is, since each box
 # keeps its own pin; the catalogue's commit is what a fresh box takes.
 run "python3 $ROOT/machine/addons/addons.py clone"
+# Each checkout takes its GitHub name, a link left at the old one (D.180); git_sync does the same on every pass.
+run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
 
 exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 
