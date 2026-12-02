@@ -19,6 +19,8 @@ It is also a blueprint. Every part of it is a slot you can see, swap and rebuild
 
 Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves._
 
+<p align="center"><strong><a href="#install">Install it</a></strong> on a Linux desktop · <a href="#or-let-your-coding-agent-do-it">let your coding agent install it</a> · <a href="https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html">borrow a friend's</a></p>
+
 ## Contents
 
 - [Why this exists](#why-this-exists)
