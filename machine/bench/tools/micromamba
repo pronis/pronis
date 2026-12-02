@@ -1,0 +1,12 @@
+#!/bin/sh
+# micromamba for a sandboxed agent: fetched once into its throwaway home, then run with the
+# agent's arguments, so `micromamba create -p ./env -c conda-forge glslang` needs no setup step.
+# A local model given the two-step download got it wrong and gave up on installing (2026-12-02).
+set -e
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/hai-micromamba"
+if [ ! -x "$dir/bin/micromamba" ]; then
+	mkdir -p "$dir"
+	curl -fLs https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C "$dir" bin/micromamba \
+		|| { echo "micromamba: download failed (is the internet open in this sandbox?)" >&2; exit 1; }
+fi
+exec "$dir/bin/micromamba" "$@"

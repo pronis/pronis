@@ -39,6 +39,9 @@ RO_BIND = ("/usr", "/etc")
 # The system's display name, at `/NAME`: a sidecar at /repo reads it three levels above
 # `src/<pkg>/name.py`, where its checkout inside hai-os keeps it (docs/plans/2026-11-27-product-name-variable.md).
 NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"
+# Commands every sandboxed agent gets beside the system's (`tools/micromamba`), last on PATH.
+TOOLS = Path(__file__).resolve().parent / "tools"
+SANDBOX_TOOLS = "/opt/hai-tools"
 SYMLINK = (("usr/bin", "/bin"), ("usr/sbin", "/sbin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64"))
 # The sandbox's /dev has no GPU nodes, but glvnd still picks NVIDIA's EGL vendor
 # where the host has one, and Xvfb segfaults in it: point glvnd at Mesa instead.
@@ -181,7 +184,7 @@ def bwrap_argv(
         argv += ["--tmpfs", home]  # before the binds that land under it
     for path in RO_BIND:
         argv += ["--ro-bind", path, path]
-    argv += ["--ro-bind", str(NAME_FILE), "/NAME"]
+    argv += ["--ro-bind", str(NAME_FILE), "/NAME", "--ro-bind", str(TOOLS), SANDBOX_TOOLS]
     for target, link in SYMLINK:
         argv += ["--symlink", target, link]
     argv += extra
@@ -190,7 +193,7 @@ def bwrap_argv(
         # into /run/systemd/resolve, which bwrap creates); bwrap makes the parents.
         argv += ["--ro-bind", str(PASTA_RESOLV), os.path.realpath("/etc/resolv.conf")]
     repo_bind = "--ro-bind" if repo_read_only else "--bind"
-    path = "/usr/bin:/bin:/usr/sbin:/sbin"
+    path = f"/usr/bin:/bin:/usr/sbin:/sbin:{SANDBOX_TOOLS}"
     if (repo_copy / ".venv" / "bin").is_dir() and mount_at != str(repo_copy):
         # uv's editable install and the venv's script shebangs name the copy's host path,
         # so the copy is mounted there too, and its venv comes first: the host's bare

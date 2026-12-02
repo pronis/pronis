@@ -249,3 +249,16 @@ def test_the_repos_own_venv_imports_its_package_inside(tmp_path):
         result = subprocess.run(sandbox.bwrap_argv(["/usr/bin/env", *cmd], repo_copy),
                                 check=False, capture_output=True, text=True, timeout=10)
         assert (result.returncode, result.stdout.strip()) == (0, "toy"), result.stderr
+
+
+def test_micromamba_is_on_the_path_and_runs_the_copy_it_fetched(tmp_path):
+    """A local model handed the two-step micromamba download saved the archive as the
+    program, got "Exec format error" and gave up on installing (2026-12-02); the command
+    is on every sandbox's PATH instead, and runs the copy it fetched into the throwaway home."""
+    repo_copy = tmp_path / "repo"
+    repo_copy.mkdir()
+    _skip_if_bwrap_unusable()
+    fetched = "mkdir -p ~/.cache/hai-micromamba/bin && printf '#!/bin/sh\\necho fetched \"$@\"\\n' > ~/.cache/hai-micromamba/bin/micromamba && chmod +x ~/.cache/hai-micromamba/bin/micromamba"
+    result = subprocess.run(sandbox.bwrap_argv(["/bin/sh", "-c", f"{fetched} && command -v micromamba && micromamba create -y"], repo_copy),
+                            check=False, capture_output=True, text=True, timeout=10)
+    assert result.stdout.split("\n")[:2] == [f"{sandbox.SANDBOX_TOOLS}/micromamba", "fetched create -y"], result.stderr
