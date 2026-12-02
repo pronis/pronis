@@ -18,6 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import rename_folders  # noqa: E402
 import setup_state  # noqa: E402
 
 INSTALL_SH = Path(__file__).resolve().parent / "install.sh"
@@ -239,12 +240,19 @@ def test_a_box_still_on_forgejo_is_offered_the_move_once_it_is_due(box, monkeypa
     flag.write_text("cutover = true\n")
     state = setup_state.read(str(box))
     github = {s["id"]: s for s in state["steps"]}["github"]
-    assert github["missing"] == ["hai-os", "hai-surface"]
+    # Both Forgejo checkouts, and hai-context: moved already, but under its old name.
+    assert github["missing"] == ["hai-context", "hai-os", "hai-surface"]
     assert github["blocking"] is True and state["done"] is False
     assert github["fix"] == "machine/install/install.sh"
-    # Moved: every checkout on origin, and the card has nothing left to offer.
+    assert "GitHub name" in github["detail"]
+    # Moved, the folders still under their old names: the same step names each before the rename.
     _checkout(box / "moved", "origin")
     for path in (box, box / "hai-surface"):
         (path / ".git/config").write_text('[remote "origin"]\n\turl = https://github.com/pronis/x.git\n')
-    state = setup_state.read(str(box))
+    github = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["github"]
+    assert github["missing"] == ["hai-context", "hai-os", "hai-surface"] and github["blocking"] is True
+    assert "hai-context becomes context" in github["detail"]
+    # Renamed by the run the card starts: nothing left to offer.
+    rename_folders.run(box)
+    state = setup_state.read(str(box.parent / "pronis"))
     assert {s["id"]: s for s in state["steps"]}["github"]["ok"] is True and state["done"] is True

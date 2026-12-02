@@ -990,7 +990,7 @@ def test_the_memoryfield_vault_opens_from_the_app_menu_and_reruns_unchanged(tmp_
     subprocess.run(run, env=env, check=True, capture_output=True)
     vault = tmp_path / "Documents" / "memoryfield"
     assert {p.name for p in vault.iterdir()} == {"shared", "skills", "this-box"}
-    assert (vault / "skills").resolve() == ROOT / "hai-memoryfield" / "plugins"
+    assert (vault / "skills").resolve() == (ROOT / "hai-memoryfield" / "plugins").resolve()
     paths = [v["path"] for v in json.loads(listing.read_text())["vaults"].values()]
     assert paths == ["/elsewhere", str(vault)]
     entry = (tmp_path / ".local" / "share" / "applications" / "hai-memoryfield.desktop").read_text()

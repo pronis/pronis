@@ -4,8 +4,9 @@
 The old name stays as a relative symlink until chunk 8.7 (docs/plans/2026-11-30-fosdem-and-going-public.md), so a
 venv's shebangs and `.pth` files, a unit linked by its absolute path, the `~/.claude` links and an open shell keep
 reaching the same files. Claude Code keys a project's memory (`~/.claude/projects`) and its local MCP servers
-(`~/.claude.json`) by the real path, so the new path gets the old one's. Idempotent: install.sh and git_sync run
-it on every pass, under the sync lock, so a box that missed it renames itself.
+(`~/.claude.json`) by the real path, so the new path gets the old one's. Idempotent. Only install.sh runs it,
+in the run that moves a box to GitHub or a later one, after the setup card has named the folders (`pending`); the
+daily sync never does, so no folder changes name unseen.
 
 Usage: rename_folders.py ROOT [--dry-run]
 """
@@ -98,17 +99,29 @@ def _claude(moves: list[tuple[Path, Path]]) -> list[str]:
     return [*lines, *(f"Claude Code settings of {new}: copied from the old path" for new in added)]
 
 
-def run(root: Path, dry_run: bool = False) -> list[str]:
-    """Rename what still has its old name; one line per change, none when everything is already renamed."""
-    root = root.resolve()
-    lines = [_rename(kid, root / companions.public_name(kid.name), dry_run)
-             for kid in sorted(root.iterdir())
+def _pairs(root: Path) -> list[tuple[Path, Path]]:
+    """Each (old, new) still to rename under a resolved root: the checkouts, then the root itself."""
+    pairs = [(kid, root / companions.public_name(kid.name)) for kid in sorted(root.iterdir())
              if _checkout(kid) and companions.public_name(kid.name) != kid.name]
     new_root = root.parent / companions.public_name(root.name)
     if root.name in companions.PUBLIC_NAMES and new_root != root:
-        lines.append(_rename(root, new_root, dry_run))
-        if not dry_run and new_root.is_dir() and not new_root.is_symlink():
-            root = new_root
+        pairs.append((root, new_root))
+    return pairs
+
+
+def pending(root: Path) -> list[str]:
+    """The folders still under their old name, which the setup card names before install.sh renames them."""
+    return sorted(old.name for old, _ in _pairs(root.resolve()))
+
+
+def run(root: Path, dry_run: bool = False) -> list[str]:
+    """Rename what still has its old name; one line per change, none when everything is already renamed."""
+    root = root.resolve()
+    lines = []
+    for old, new in _pairs(root):
+        lines.append(_rename(old, new, dry_run))
+        if old == root and not dry_run and new.is_dir() and not new.is_symlink():
+            root = new
     if not dry_run:
         lines += _claude(_moves(root))
     return lines

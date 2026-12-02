@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import companions  # noqa: E402
 import engine_config  # noqa: E402
+import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
@@ -116,13 +117,23 @@ def _repositories(root: Path) -> dict:
 def _github(root: Path) -> dict:
     """The move to GitHub (D.179): blocking once this checkout says the move is due and a
     checkout still syncs with Forgejo, so the card's button is what starts it."""
-    checkouts = [root, *sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink())] if companions.cutover(root) else []
-    missing = [p.name for p in checkouts
-               if '[remote "forgejo"]' in _read(p / ".git" / "config")]
-    return _step("github", "move to GitHub", missing,
-                 f"{len(missing)} checkouts still sync with Forgejo, which stops soon; "
-                 "Run setup backs them up and moves them" if missing else "every checkout syncs with GitHub",
-                 fix="machine/install/install.sh")
+    due = companions.cutover(root)
+    checkouts = [root, *sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink())] if due else []
+    on_forgejo = [p.name for p in checkouts
+                  if '[remote "forgejo"]' in _read(p / ".git" / "config")]
+    # The same run gives each folder its GitHub name (D.180): named here first, since nothing renames a folder unseen.
+    old_names = rename_folders.pending(root) if due else []
+    missing = sorted({*on_forgejo, *old_names})
+    if on_forgejo:
+        detail = (f"{len(on_forgejo)} checkouts still sync with Forgejo, which stops soon; Run setup backs them up, "
+                  "moves them and gives each folder its GitHub name, the old name kept as a link")
+    elif old_names:
+        detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
+                  f"({', '.join(f'{n} becomes {companions.public_name(n)}' for n in old_names[:3])}), "
+                  "the old name kept as a link")
+    else:
+        detail = "every checkout syncs with GitHub under its GitHub name"
+    return _step("github", "move to GitHub", missing, detail, fix="machine/install/install.sh")
 
 
 def _read(path: Path) -> str:

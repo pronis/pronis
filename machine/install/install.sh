@@ -41,7 +41,7 @@ on_forgejo() {
 case " $* " in *" --dry-run "*) MOVE_DRY=1 ;; *) MOVE_DRY=0 ;; esac
 MOVE_PY="${HAI_REPOS:-$ROOT}/EvolveJarvis/.venv/bin/python"
 if [ "$MOVE_DRY" = 0 ] && [ -z "${HAI_MOVED:-}" ] && [ -x "$MOVE_PY" ] && on_forgejo; then
-  echo "== moving this box from Forgejo to GitHub"
+  echo "== moving this box from Forgejo to GitHub; each folder then takes its GitHub name, the old name kept as a link"
   # A private repository moves only with the person's GitHub login, and this is their terminal:
   # ask for it here, before the move, rather than leave that checkout on a Forgejo about to stop.
   for d in "$ROOT" "${HAI_REPOS:-$ROOT}"/*/; do
@@ -389,7 +389,8 @@ fi
 # function the marketplace's enable runs. An existing checkout is left as is, since each box
 # keeps its own pin; the catalogue's commit is what a fresh box takes.
 run "python3 $ROOT/machine/addons/addons.py clone"
-# Each checkout takes its GitHub name, a link left at the old one (D.180); git_sync does the same on every pass.
+# Each checkout takes its GitHub name, a link left at the old one (D.180), in the run that moves the box to GitHub
+# or the one the setup card starts after naming the folders; the daily sync never renames anything.
 run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
 
 exec 9>&-  # the lock goes with the descriptor; the timer may sync again

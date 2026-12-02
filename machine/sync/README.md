@@ -35,7 +35,7 @@ The terminal names each checkout as its move starts, since fetching a large hist
 
 After the move the remote is `origin` and the sync works as before.
 
-Each pass, after the pulls, also gives every checkout its GitHub folder name (`machine/install/rename_folders.py`, D.180): `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`. The old name stays as a link to the new folder, so venvs, unit links, `~/.claude` links and open shells keep working through it, and the restarts that follow still find each checkout by its old path. Claude Code keys a project by its real path, so the step also links the old project memory under the new path's name and copies the project's entry in `~/.claude.json`. `install.sh` runs the same step after its clones; both are idempotent.
+The move also gives every checkout its GitHub folder name (`machine/install/rename_folders.py`, D.180): `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`. Only `install.sh` renames, in the run that moves the box or a later one the setup card starts, and the card's "move to GitHub" step names the folders first; the daily pass never renames a folder, so the person sees the change before it happens. The old name stays as a link to the new folder, so venvs, unit links, `~/.claude` links and open shells keep working through it, and the restarts that follow still find each checkout by its old path. Claude Code keys a project by its real path, so the step also links the old project memory under the new path's name and copies the project's entry in `~/.claude.json`. It is idempotent.
 
 ### Companions heal
 
