@@ -89,6 +89,8 @@ exit 0""")
         # The dial write is the one step that targets the checkout rather than
         # the home; without this it lands on the developer's own dream.toml.
         HAI_DREAM_TOML=str(dream_toml),
+        # The server is otherwise read off this checkout's own remote, which a moved box has on GitHub.
+        HAI_GIT_BASE="http://forgejo.invalid/hai",
     )
     env.pop("HAI_TOKEN_FILE", None)
     # A fake box has to be fake in every variable that decides where a file
