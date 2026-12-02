@@ -17,7 +17,7 @@ Owner decisions, 2026-12-01:
 
 ## How a box moves over
 
-A box carries the old history and a `forgejo` remote. At the cutover, `git_sync` on each box:
+Superseded on 2026-12-02 by the M chunks below and `machine/sync/README.md` ("Moving to GitHub"): the move is started by a person through `install.sh`, backs up first and carries unpushed commits. The original design: a box carries the old history and a `forgejo` remote. At the cutover, `git_sync` on each box:
 
 1. sees that `machine/sync/remotes.toml` (tracked) says `cutover = true`, and that the GitHub copy of hai-os says so too (so a box never moves onto a GitHub history that predates the cutover);
 2. renames the `forgejo` remote to `origin` with the GitHub URL that file names for each repo;
@@ -52,6 +52,8 @@ Chunks 1–4 and 6 change code that ships to every box through Forgejo before th
 - **M4, rehearsal on real data.** Throwaway copies: bare mirrors of the Forgejo repos as `forgejo`, the rebuilt copies in `~/.cache/hai/publish` as GitHub, a box made of clones with a dirty file, an unpushed commit, a second branch and an addon at its pin. Run the move; check every byte is in the bundle or carried over, and the moved trees' gates pass.
 - **M5, switch (owner's go, given 2026-12-02).** Chunk 3 and `cutover = true` in one commit; rebuild and force-push every repo (ruleset off, then back on); archive the Forgejo repos; move this box with install.sh and check its units; the owner sends a collaborator, a friend and Collab1 the update line (text he approves).
 - **M6, 19:00.** Once a collaborator's box has moved: bundle Forgejo, stop `forgejo.service`, remove the `forgejo-backup` job, keep the newest dump and delete the other six.
+
+- **U, updates are offered, not applied (owner, 2026-12-02).** The daily pass stops pulling by itself: it fetches, and when a repository has new commits the cockpit offers the update the way it offers an app update, with a preview of what changes (the commits and the files, per repository), and installs it on a press. Pushing the box's own commits stays automatic. To plan after M6; until then a moved box syncs daily as before.
 
 How the owner learns a box has moved: its person says so (`git remote -v` shows GitHub), and a moved box's git_sync notice names each repo it moved.
 

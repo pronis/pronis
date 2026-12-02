@@ -29,6 +29,23 @@ HERE="$(cd "$(dirname "$0")" && pwd -P)"
 . "$HERE/../boot/journal-tee.sh"
 journal_tee hai-install
 ROOT="$(cd "$HERE/../.." && pwd)"
+# A box still on Forgejo moves onto GitHub first, once the GitHub copy says the move is due
+# (docs/plans/2026-12-01-github-cutover.md): git_sync bundles every repository before changing
+# it, then this script starts over from the moved checkout, whose remotes the steps below read.
+on_forgejo() {
+  for d in "$ROOT" "${HAI_REPOS:-$ROOT}"/*/; do
+    git -C "$d" remote 2>/dev/null | grep -qx forgejo && return 0
+  done
+  return 1
+}
+case " $* " in *" --dry-run "*) MOVE_DRY=1 ;; *) MOVE_DRY=0 ;; esac
+MOVE_PY="${HAI_REPOS:-$ROOT}/EvolveJarvis/.venv/bin/python"
+if [ "$MOVE_DRY" = 0 ] && [ -z "${HAI_MOVED:-}" ] && [ -x "$MOVE_PY" ] && on_forgejo; then
+  echo "== moving this box from Forgejo to GitHub"
+  "$MOVE_PY" "$ROOT/machine/sync/git_sync.py" --move --root "${HAI_REPOS:-$ROOT}" \
+    || { echo "hai-install: FAIL — the move to GitHub stopped; nothing after the backup changed" >&2; exit 1; }
+  HAI_MOVED=1 exec "$0" "$@"
+fi
 DREAM_TOML="${HAI_DREAM_TOML:-$ROOT/background/dream.toml}"
 # The owner's overlay beside it (D.59): gitignored, synced by Syncthing, and
 # the only file the dial is ever written to.

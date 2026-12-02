@@ -1156,3 +1156,38 @@ def test_an_outdated_companion_is_updated_without_asking_and_a_failed_update_is_
     assert "Install these updates now?" not in result.stdout
     assert "Olda -> 2" in result.stdout
     assert "a companion update failed" in result.stdout.split("hai-install: not everything finished:")[1]
+
+
+def _box_on_forgejo(box: dict, rc: int) -> Path:
+    """A box whose engine checkout still syncs with Forgejo; its interpreter is a stub that logs the move call."""
+    engine = box["repos"] / "EvolveJarvis"
+    subprocess.run(["git", "init", "--quiet", str(engine)], check=True)
+    subprocess.run(["git", "-C", str(engine), "remote", "add", "forgejo", "file:///nowhere"], check=True)
+    log = box["repos"] / "move.log"
+    (engine / ".venv" / "bin").mkdir(parents=True)
+    stub(engine / ".venv" / "bin", "python", f'echo "$*" >> {log}\nexit {rc}')
+    return log
+
+
+def test_a_box_still_on_forgejo_is_moved_first_and_the_install_starts_over(box: dict) -> None:
+    log = _box_on_forgejo(box, 0)
+    result = install(box, "--help")
+    assert result.returncode == 0, result.stderr
+    assert "moving this box from Forgejo to GitHub" in result.stdout
+    (call,) = log.read_text().splitlines()  # once: the restarted install does not move again
+    assert call.endswith(f"machine/sync/git_sync.py --move --root {box['repos']}")
+    assert "Usage" in result.stdout or "install" in result.stdout.lower()
+
+
+def test_a_move_that_fails_stops_the_install_before_anything_else(box: dict) -> None:
+    _box_on_forgejo(box, 1)
+    result = install(box)
+    assert result.returncode == 1
+    assert "the move to GitHub stopped" in result.stderr
+    assert not box["calls"].exists()  # no step after it ran
+
+
+def test_a_dry_run_never_moves(box: dict) -> None:
+    log = _box_on_forgejo(box, 0)
+    install(box, "--dry-run")
+    assert "--move" not in (log.read_text() if log.exists() else "")

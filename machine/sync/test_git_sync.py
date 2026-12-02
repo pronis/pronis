@@ -525,6 +525,10 @@ def test_dry_run_clones_nothing(forge):
 def no_real_units(monkeypatch, tmp_path):
     """No test reads or restarts this box's own systemd units, reads its sound streams, or moves its root link."""
     monkeypatch.setattr(git_sync, "root_link", lambda: tmp_path / "share" / "hai" / "root")
+    # The move's GitHub check and its backups never reach the network or this box's state.
+    monkeypatch.setattr(git_sync.companions, "PUBLIC_BASE", f"file://{tmp_path}/no-github")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(git_sync, "systemctl", lambda *args: calls.append(args)
                         or subprocess.CompletedProcess(args, 0, "", ""))
@@ -1694,31 +1698,44 @@ def _seed(path: Path, files: dict[str, str]) -> None:
 
 @pytest.fixture
 def cut(tmp_path, monkeypatch):
-    """A box on the old history (remote `forgejo`) and a stand-in GitHub whose copy of
-    hai-os (`pronis.git`) carries an unrelated history, as the filter-repo output does."""
+    """A box on the old history (remote `forgejo`) and a stand-in GitHub whose copies carry
+    an unrelated history, as the filter-repo output does: hai-os (`pronis.git`) and, with
+    `sidecar=True`, hai-surface (`surface.git`) checked out beside it."""
     gh = tmp_path / "gh"
+    gh.mkdir()
     monkeypatch.setattr(git_sync.companions, "PUBLIC_BASE", f"file://{gh}")
 
-    def build(local: bool = True, github: bool = True) -> Path:
-        _seed(tmp_path / "old", {"file.txt": "old\n", "notes.txt": "n\n", "machine/sync/remotes.toml": _flag(local)})
-        run(tmp_path, "clone", "--bare", "--quiet", str(tmp_path / "old"), str(tmp_path / "forgejo.git"))
-        _seed(tmp_path / "new", {"file.txt": "new\n", "notes.txt": "n\n", "machine/sync/remotes.toml": _flag(github)})
-        gh.mkdir()
-        run(tmp_path, "clone", "--bare", "--quiet", str(tmp_path / "new"), str(gh / "pronis.git"))
-        root = tmp_path / "hai-os"
-        run(tmp_path, "clone", "--quiet", "--origin", "forgejo", str(tmp_path / "forgejo.git"), str(root))
-        run(root, "config", "user.email", "t@example.invalid")
-        run(root, "config", "user.name", "Test")
+    def pair(name: str, public: str, at: Path, extra_old: dict, extra_new: dict) -> Path:
+        old, new = tmp_path / f"{name}-old", tmp_path / f"{name}-new"
+        _seed(old, {"file.txt": "old\n", "notes.txt": "n\n", **extra_old})
+        run(tmp_path, "clone", "--bare", "--quiet", str(old), str(tmp_path / f"{name}-forgejo.git"))
+        _seed(new, {"file.txt": "new\n", "notes.txt": "n\n", **extra_new})
+        run(tmp_path, "clone", "--bare", "--quiet", str(new), str(gh / f"{public}.git"))
+        run(tmp_path, "clone", "--quiet", "--origin", "forgejo", str(tmp_path / f"{name}-forgejo.git"), str(at))
+        run(at, "config", "user.email", "t@example.invalid")
+        run(at, "config", "user.name", "Test")
+        return at
+
+    def build(local: bool = False, github: bool = True, sidecar: bool = False) -> Path:
+        flag = "machine/sync/remotes.toml"
+        root = pair("hai-os", "pronis", tmp_path / "hai-os", {flag: _flag(local)}, {flag: _flag(github)})
+        if sidecar:
+            pair("hai-surface", "surface", root / "hai-surface", {}, {})
         return root
 
-    build.gh_head = lambda: run(gh / "pronis.git", "rev-parse", "main")
+    build.gh_head = lambda public="pronis": run(gh / f"{public}.git", "rev-parse", "main")
+    build.forgejo = lambda name="hai-os": tmp_path / f"{name}-forgejo.git"
     return build
+
+
+def bundles() -> list[Path]:
+    return sorted((git_sync.state_dir() / "before-github").glob("*.bundle"))
 
 
 def test_the_box_moves_onto_the_github_history_and_keeps_an_unrelated_edit(cut):
     root = cut()
     (root / "notes.txt").write_text("my edit\n")
-    report = git_sync.sync(root, root=root)
+    (report,) = git_sync.move_all(root)
     assert "moved to GitHub" in report and git_sync.notice_reason(report) is None
     assert run(root, "remote") == "origin"
     assert run(root, "remote", "get-url", "origin") == f"{git_sync.companions.PUBLIC_BASE}/pronis.git"
@@ -1729,51 +1746,113 @@ def test_the_box_moves_onto_the_github_history_and_keeps_an_unrelated_edit(cut):
     assert "level at" in git_sync.sync(root, root=root)  # the steady state afterwards syncs `origin`
 
 
-def test_unpushed_commits_are_pushed_first_and_the_box_then_moves(cut):
+def test_the_backup_holds_the_old_history_and_the_uncommitted_and_untracked_files(cut, tmp_path):
     root = cut()
-    commit(root, "mine\n", "mine")
-    assert "moved to GitHub" in git_sync.sync(root, root=root)
-    assert "mine" in run(root.parent / "forgejo.git", "log", "--format=%s", "main")
-    assert run(root, "rev-parse", "HEAD") == cut.gh_head()
+    old = run(root, "rev-parse", "HEAD")
+    (root / "notes.txt").write_text("my edit\n")
+    (root / "scratch.txt").write_text("untracked\n")
+    git_sync.move_all(root)
+    (bundle,) = bundles()
+    restored = tmp_path / "restored"
+    run(tmp_path, "clone", "--quiet", "--mirror", str(bundle), str(restored))
+    assert run(restored, "rev-parse", "refs/hai/before-github/head") == old
+    snap = "refs/hai/before-github/worktree"
+    assert run(restored, "show", f"{snap}:notes.txt") == "my edit"
+    assert run(restored, "show", f"{snap}:scratch.txt") == "untracked"
+    assert (root / "scratch.txt").read_text() == "untracked\n"
+    assert run(root, "status", "--porcelain", "--", "file.txt") == ""  # the real index was never touched
 
 
-def test_a_box_that_cannot_push_keeps_forgejo_and_says_what_blocks_it(cut):
+def test_a_timer_pass_never_moves_and_says_the_move_is_ready(cut, monkeypatch):
     root = cut()
-    run(root, "config", "hai.push", "false")
-    commit(root, "mine\n", "mine")
-    head = run(root, "rev-parse", "HEAD")
-    report = git_sync.sync(root, root=root)
-    assert "unpushed commits" in report and git_sync.notice_reason(report) == "move-blocked"
+    sent = []
+    monkeypatch.setattr(git_sync.notify, "notice", lambda key, *a, **k: sent.append(key))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **k: None)
+    assert "level at" in git_sync.sync(root, root=root)
+    git_sync.main(["--root", str(root)])
     assert run(root, "remote") == "forgejo"
-    assert run(root, "remote", "get-url", "forgejo") == str(root.parent / "forgejo.git")
-    assert run(root, "rev-parse", "HEAD") == head
+    assert run(root, "rev-parse", "HEAD") != cut.gh_head()
+    assert "git_sync:hai-os:move-due" in sent
+    assert bundles() == []
+
+
+def test_a_commit_that_never_reached_forgejo_is_carried_over(cut):
+    root = cut()
+    old = run(root, "rev-parse", "HEAD")
+    (root / "mine.txt").write_text("mine\n")
+    run(root, "add", "mine.txt")
+    run(root, "commit", "--quiet", "-m", "mine")
+    (report,) = git_sync.move_all(root)
+    assert "carried over 1 local commit" in report and git_sync.notice_reason(report) is None
+    assert run(root, "log", "--format=%s", "-1") == "mine"
+    assert run(root, "rev-parse", "HEAD~1") == cut.gh_head()
+    assert (root / "mine.txt").read_text() == "mine\n"
+    assert run(root, "rev-parse", "before-github/main~1") == old  # the old line stays reachable
+    assert "mine" not in run(cut.forgejo(), "log", "--format=%s", "main")  # Forgejo is never pushed to
+
+
+def test_a_commit_that_cannot_be_carried_cleanly_stays_on_its_own_branch(cut):
+    root = cut()
+    commit(root, "mine\n", "mine")  # edits file.txt, which the GitHub history changed too
+    mine = run(root, "rev-parse", "HEAD")
+    (report,) = git_sync.move_all(root)
+    assert "local commits kept on branch before-github/main" in report
+    assert git_sync.notice_reason(report) == "move-blocked"
+    assert run(root, "rev-parse", "HEAD") == cut.gh_head()
+    assert run(root, "rev-parse", "before-github/main") == mine
+    assert run(root, "status", "--porcelain", "--untracked-files=no") == ""
+    assert run(root, "remote") == "origin"
 
 
 def test_local_changes_in_a_file_that_differs_stop_the_move_and_leave_the_box_as_it_was(cut):
     root = cut()
     (root / "file.txt").write_text("my edit\n")
     head = run(root, "rev-parse", "HEAD")
-    report = git_sync.sync(root, root=root)
+    (report,) = git_sync.move_all(root)
     assert "local changes block the move" in report and git_sync.notice_reason(report) == "move-blocked"
     assert run(root, "remote") == "forgejo"
-    assert run(root, "remote", "get-url", "forgejo") == str(root.parent / "forgejo.git")
+    assert run(root, "remote", "get-url", "forgejo") == str(cut.forgejo())
     assert run(root, "rev-parse", "HEAD") == head
     assert (root / "file.txt").read_text() == "my edit\n"
-    assert run(root, "for-each-ref", "refs/hai") == ""
+    assert len(bundles()) == 1
 
 
-def test_no_move_while_this_boxes_flag_is_false(cut):
-    root = cut(local=False)
-    assert "level at" in git_sync.sync(root, root=root)
-    assert run(root, "remote") == "forgejo"
-    assert run(root, "rev-parse", "HEAD") != cut.gh_head()
+def test_the_move_needs_no_forgejo(cut):
+    root = cut()
+    import shutil
+    shutil.rmtree(cut.forgejo())
+    (report,) = git_sync.move_all(root)
+    assert "moved to GitHub" in report
+    assert run(root, "rev-parse", "HEAD") == cut.gh_head()
+
+
+def test_hai_os_moves_first_and_the_sidecar_then_syncs_with_github(cut):
+    root = cut(sidecar=True)
+    reports = git_sync.move_all(root)
+    assert [r.split(":")[0] for r in reports] == ["hai-os", "hai-surface"]
+    side = root / "hai-surface"
+    assert run(side, "rev-parse", "HEAD") == cut.gh_head("surface")
+    assert git_sync.remote_of(side, root) == "origin"
+    assert "level at" in git_sync.sync(side, root=root)
+
+
+def test_a_checkout_at_an_addon_pin_only_changes_remote(cut):
+    root = cut(sidecar=True)
+    side = root / "hai-surface"
+    run(side, "checkout", "--quiet", "--detach")
+    pinned = run(side, "rev-parse", "HEAD")
+    reports = git_sync.move_all(root)
+    assert any(r.startswith("hai-surface: moved to GitHub at its pin") for r in reports)
+    assert run(side, "rev-parse", "HEAD") == pinned
+    assert run(side, "remote", "get-url", "origin").endswith("/surface.git")
 
 
 def test_no_move_onto_a_github_copy_that_predates_the_cutover(cut):
-    root = cut(github=False)
-    assert "level at" in git_sync.sync(root, root=root)
+    root = cut(local=True, github=False)
+    assert git_sync.move_all(root) == ["the GitHub copy does not say the move is due yet; nothing moved"]
     assert run(root, "remote") == "forgejo"
     assert run(root, "rev-parse", "HEAD") != cut.gh_head()
+    assert bundles() == []
 
 
 def test_while_dormant_a_github_only_checkout_is_still_left_alone(cut):

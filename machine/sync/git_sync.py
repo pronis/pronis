@@ -35,8 +35,9 @@ knows his boxes had diverged.
 tracks the OpenJarvis upstream and the box works on `evolve`. A sync that
 assumed `main` would fight the upstream fast-forward described in RULES.md.
 
-Moving a box from Forgejo to GitHub is `move_to_github`: dormant until the tracked
-`machine/sync/remotes.toml` says `cutover = true` here and in the GitHub copy of hai-os.
+Moving a box from Forgejo to GitHub is `move_all` (`--move`, run by install.sh): it acts
+only once the GitHub copy of hai-os says `cutover = true` in `machine/sync/remotes.toml`,
+and a timer pass only says the move is ready, never makes it.
 
 Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
 
@@ -201,8 +202,10 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
     ("restart failed", "restart-failed"),
     ("dependencies not synced", "deps-failed"),
     ("restart deferred", "held"),
-    ("unpushed commits", "move-blocked"),
     ("local changes block the move", "move-blocked"),
+    ("could not be carried over", "move-blocked"),
+    ("local commits not carried over", "move-blocked"),
+    ("the move to GitHub is ready", "move-due"),
 )
 
 
@@ -1265,61 +1268,121 @@ def changed(repo: Path, *span: str) -> set[str]:
     return set(out.splitlines())
 
 
+#: What a pass says while this box still syncs with Forgejo after the GitHub copy says the
+#: move is due; the person starts the move, never the timer.
+MOVE_DUE = ("the move to GitHub is ready: run machine/install/install.sh "
+            "(or machine/sync/git_sync.py --move) to move this box")
 #: Throwaway refs the move fetches the GitHub history into; deleted before the call returns.
 _TEMP_REF = "refs/hai/cutover"
+#: Where the move keeps each repository's backup before it changes anything.
+BACKUP_REFS = "refs/hai/before-github"
 
 
 def github_url(repo: Path) -> str:
     return f"{companions.PUBLIC_BASE}/{companions.public_name(repo.name)}.git"
 
 
+def _check_dir() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "hai" / "cutover-check.git"
+
+
 def github_ready(root: Path) -> bool:
     """Whether the GitHub copy of hai-os says `cutover = true`, so a box never moves onto
-    a GitHub history that predates the cutover. False when it cannot be fetched or read."""
+    a GitHub history that predates the cutover. False when it cannot be fetched or read.
+
+    Read through a shallow throwaway repository, so the box's own hai-os never gains the
+    unrelated GitHub history before it moves."""
     branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
-    ref = f"{_TEMP_REF}-check"
+    check = _check_dir()
     try:
-        git(root, "fetch", "--quiet", github_url(root), f"+refs/heads/{branch}:{ref}")
-        text = git(root, "show", f"{ref}:{REMOTES_FILE.as_posix()}")
+        if not (check / "HEAD").exists():
+            check.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "init", "--quiet", "--bare", str(check)], check=True,
+                           capture_output=True, timeout=TIMEOUT)
+        git(check, "fetch", "--quiet", "--depth=1", github_url(root), f"+refs/heads/{branch}:refs/check")
+        text = git(check, "show", f"refs/check:{REMOTES_FILE.as_posix()}")
         return tomllib.loads(text).get("cutover") is True
-    except (GitError, subprocess.TimeoutExpired, tomllib.TOMLDecodeError):
+    except (GitError, OSError, subprocess.SubprocessError, tomllib.TOMLDecodeError):
         return False
+
+
+def state_dir() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "hai"
+
+
+def backup(repo: Path) -> Path:
+    """Keep everything `repo` holds before the move: every ref and the uncommitted and
+    untracked files, in one bundle a person can clone or fetch from.
+
+    The files go in as a snapshot commit built in a throwaway index, so the worktree and
+    the real index are never touched; it and the old HEAD sit under `BACKUP_REFS` too."""
+    head = git(repo, "rev-parse", "HEAD")
+    env = {**os.environ, "GIT_INDEX_FILE": str(repo / ".git" / "hai-before-github.index")}
+    try:
+        subprocess.run(["git", "-C", str(repo), "read-tree", "HEAD"], env=env, check=True,
+                       capture_output=True, timeout=TIMEOUT)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], env=env, check=True,
+                       capture_output=True, timeout=TIMEOUT)
+        tree = subprocess.run(["git", "-C", str(repo), "write-tree"], env=env, check=True,
+                              capture_output=True, text=True, timeout=TIMEOUT).stdout.strip()
+    except subprocess.CalledProcessError as exc:
+        raise GitError(f"{repo.name}: backup snapshot failed: {exc.stderr.strip()}") from exc
     finally:
-        git(root, "update-ref", "-d", ref, check=False)
+        Path(env["GIT_INDEX_FILE"]).unlink(missing_ok=True)
+    snap = git(repo, "-c", "user.name=Pronis", "-c", "user.email=move@pronis.invalid",
+               "commit-tree", tree, "-p", head, "-m", "uncommitted and untracked files before the move to GitHub")
+    git(repo, "update-ref", f"{BACKUP_REFS}/head", head)
+    git(repo, "update-ref", f"{BACKUP_REFS}/worktree", snap)
+    out = state_dir() / "before-github" / f"{repo.name}-{snap[:12]}.bundle"
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        part = out.with_suffix(".part")
+        git(repo, "bundle", "create", "--quiet", str(part), "--all")
+        git(repo, "bundle", "verify", "--quiet", str(part))
+        part.rename(out)
+    return out
 
 
-def move_to_github(repo: Path, root: Path, dry_run: bool = False) -> tuple[bool, str] | None:
+def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | None = None,
+                   ) -> tuple[bool, str] | None:
     """Move `repo` from its `forgejo` remote onto GitHub; None when it does not apply.
 
-    Applies only while this box's `remotes.toml` says `cutover = true`, the checkout
-    has `forgejo` and no `origin`, and the GitHub copy of hai-os says so too. The
-    branch moves with `git reset --keep` onto the GitHub history of the same branch:
-    never `--hard`, never a stash. Returns (moved, report); a refusal changes nothing."""
+    Applies when the checkout has `forgejo` and no `origin`, and the GitHub copy of hai-os
+    says `cutover = true` (`due`, read once per pass by the caller). Everything the repo
+    holds is bundled first (`backup`). The branch moves with `git reset --keep` onto the
+    GitHub history; the commits the box never got onto Forgejo (past its last-fetched
+    `forgejo/<branch>`) are carried over by cherry-pick, and when that cannot be done cleanly
+    they stay on branch `before-github/<branch>`. Never `--hard`, never a stash, never a fetch
+    from Forgejo, which may already be gone. A checkout at an addon pin (detached) only
+    changes remote: `addons.py` moves it to the pin. Returns (moved, report)."""
     names = git(repo, "remote").split()
-    if OLD_REMOTE not in names or NEW_REMOTE in names or not cutover(root):
+    if OLD_REMOTE not in names or NEW_REMOTE in names:
         return None
-    branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
-    if branch == "HEAD" or busy(repo) or not github_ready(root):
+    if not (github_ready(root) if due is None else due):
         return None
+    if reason := busy(repo):
+        return False, f"{repo.name}: {reason}, the move to GitHub waits"
     name, url = repo.name, github_url(repo)
-    try:
-        git(repo, "fetch", "--quiet", OLD_REMOTE, branch)
-    except (GitError, subprocess.TimeoutExpired) as exc:
-        return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
-    unpushed = git(repo, "rev-list", "--count", f"{OLD_REMOTE}/{branch}..{branch}")
-    if unpushed != "0":
-        return False, (f"{name}: {unpushed} unpushed commits are not on {OLD_REMOTE}; "
-                       f"push them before this box can move to GitHub")
+    branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if dry_run:
         return False, f"{name}: would move to GitHub ({url})"
+    saved = backup(repo)
+    if branch == "HEAD":
+        git(repo, "remote", "rename", OLD_REMOTE, NEW_REMOTE)
+        git(repo, "remote", "set-url", NEW_REMOTE, url)
+        return True, f"{name}: moved to GitHub at its pin (backup {saved})"
+    old = git(repo, "rev-parse", "HEAD")
+    base = git(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/{OLD_REMOTE}/{branch}", check=False)
+    carry = git(repo, "rev-list", "--reverse", f"{base}..{old}").split() if base else []
+    merges = git(repo, "rev-list", "--merges", f"{base}..{old}") if base else ""
     ref = f"{_TEMP_REF}/{branch}"
     try:
         git(repo, "fetch", "--quiet", url, f"+refs/heads/{branch}:{ref}")
         try:
             git(repo, "reset", "--keep", ref)
         except GitError as exc:
-            return False, (f"{name}: local changes block the move to GitHub; commit or "
-                           f"set them aside, then it moves on the next tick ({exc})")
+            return False, (f"{name}: local changes block the move to GitHub; commit or set them "
+                           f"aside and move again (backup {saved}) ({exc})")
         git(repo, "remote", "rename", OLD_REMOTE, NEW_REMOTE)
         git(repo, "remote", "set-url", NEW_REMOTE, url)
         git(repo, "fetch", "--quiet", NEW_REMOTE, branch)
@@ -1327,26 +1390,51 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False) -> tuple[bool,
         return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
     finally:
         git(repo, "update-ref", "-d", ref, check=False)
-    return True, f"{name}: moved to GitHub, now at {git(repo, 'rev-parse', '--short', 'HEAD')}"
+    report = f"{name}: moved to GitHub, now at {{head}} (backup {saved})"
+    if not base:
+        git(repo, "branch", "--force", f"before-github/{branch}", old)
+        report += (f"; no record of what reached Forgejo, so the old {branch} is kept as "
+                   f"branch before-github/{branch} — local commits not carried over")
+    elif carry:
+        git(repo, "branch", "--force", f"before-github/{branch}", old)
+        try:
+            if merges:
+                raise GitError("a merge among them")
+            # A commit whose change GitHub already has comes out empty and is dropped.
+            git(repo, "-c", "core.hooksPath=/dev/null", "cherry-pick", "--empty=drop", *carry)
+            report += f"; carried over {len(carry)} local commit(s) that never reached Forgejo"
+        except GitError:
+            git(repo, "cherry-pick", "--abort", check=False)
+            report += (f"; {len(carry)} local commit(s) that never reached Forgejo could not be carried "
+                       f"over cleanly: local commits kept on branch before-github/{branch}, carry them by hand")
+    return True, report.format(head=git(repo, "rev-parse", "--short", "HEAD"))
+
+
+def move_all(root: Path, dry_run: bool = False) -> list[str]:
+    """Move every checkout still on Forgejo, hai-os first: its `remotes.toml` on the GitHub
+    history is what makes `remote_of` pick `origin` for all the others afterwards."""
+    found = repos(root)
+    waiting = [r for r in found if OLD_REMOTE in git(r, "remote", check=False).split()]
+    if not waiting:
+        return []
+    if not github_ready(root):
+        return ["the GitHub copy does not say the move is due yet; nothing moved"]
+    reports = []
+    for repo in sorted(waiting, key=lambda r: r != root):
+        try:
+            done = move_to_github(repo, root, dry_run, due=True)
+        except (GitError, subprocess.TimeoutExpired) as exc:
+            done = False, f"{repo.name}: {exc}"
+        if done:
+            reports.append(done[1])
+    return reports
 
 
 def sync(repo: Path, dry_run: bool = False, root: Path | None = None) -> str:
-    """Bring one repository level with its remote, moving it to GitHub first when
-    that is due. Returns a one-line report."""
-    root = root or ROOT
-    move = move_to_github(repo, root, dry_run)
-    if move and move[0]:
-        return move[1]
-    report = _sync(repo, dry_run, root)
-    if move is None:
-        return report
-    # A blocked move: the pass may just have pushed what blocked it.
-    if not dry_run and "unpushed commits" in move[1]:
-        again = move_to_github(repo, root)
-        if again and again[0]:
-            return again[1]
-        move = again or move
-    return f"{report}; {move[1]}"
+    """Bring one repository level with its remote. Returns a one-line report.
+
+    The move to GitHub is never made here: a person starts it (`--move`, install.sh)."""
+    return _sync(repo, dry_run, root or ROOT)
 
 
 def _sync(repo: Path, dry_run: bool, root: Path) -> str:
@@ -1467,6 +1555,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="leave the units a chat runs through for the next tick (the engine's git_sync tool)")
     parser.add_argument("--force", action="store_true",
                         help="restart even units with work in flight (the owner's restart button)")
+    parser.add_argument("--move", action="store_true",
+                        help="only move every checkout still on Forgejo onto GitHub (install.sh runs this)")
     parser.add_argument("--heal-companions", nargs="+", metavar="ID",
                         help="the detached worker `companions_heal` starts: install or update these apps")
     args = parser.parse_args(argv)
@@ -1493,7 +1583,17 @@ def main(argv: list[str] | None = None) -> int:
         for report in heal_link_failures():
             print(report, flush=True)
     synced = False
+    if args.move:
+        # Only the move: install.sh, which runs this, then syncs and builds from the moved checkouts.
+        for report in move_all(args.root, dry_run=args.dry_run):
+            print(report, flush=True)
+        return 0
     found = repos(args.root)
+    if (not args.move and not args.restart_only
+            and any(OLD_REMOTE in git(r, "remote", check=False).split() for r in found)
+            and github_ready(args.root)):
+        reports.append(f"{found[0].name}: {MOVE_DUE}")
+        print(reports[-1], flush=True)
     probe = next((r for r in found if remote_of(r, args.root)), None)
     if args.restart_only:
         pass  # install.sh has just cloned and synced; only the restarts are left

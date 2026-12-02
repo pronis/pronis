@@ -21,11 +21,17 @@ Two details worth knowing before changing it. It only ever touches the current b
 
 ### Moving to GitHub
 
-`machine/sync/remotes.toml` holds one tracked flag, `cutover`, shipped as `false`. While it is false nothing about any box's remotes changes.
+`machine/sync/remotes.toml` holds one tracked flag, `cutover`, shipped as `false`. The move happens only when a person starts it: `machine/install/install.sh` runs `git_sync.py --move` first thing on a box that still has a `forgejo` remote, then starts over from the moved checkout. A timer pass never moves anything; once the GitHub copy of hai-os says `cutover = true` (read from a shallow throwaway repository under `~/.cache/hai/cutover-check.git`, so a box never moves onto a history that predates the cutover), it only raises a notice saying the move is ready. The GitHub URL comes from `companions.py` (`PUBLIC_BASE`, `public_name`), the one map of local directory names to GitHub names; the private addons live under the same organisation.
 
-Once it says `cutover = true`, a checkout that still has a `forgejo` remote and no `origin` moves onto GitHub on its next pass, but only when the GitHub copy of hai-os (fetched into a throwaway ref and read with `git show`) also says `cutover = true`, so a box never moves onto a history that predates the cutover. The GitHub URL comes from `companions.py` (`PUBLIC_BASE`, `public_name`), the one map of local directory names to GitHub names; the private addons live under the same organisation.
+The move needs nothing from Forgejo, which may already be gone, and loses nothing:
 
-The box moves only when it has no commit the old remote lacks. The pass pushes what it can first; a commit it cannot push (`hai.push false`) leaves the box on Forgejo with a notice saying so. The branch then moves with `git reset --keep` onto the GitHub branch of the same name: an uncommitted edit in a file that is the same in both histories survives, and one in a file that differs makes git refuse, which leaves the box exactly as it was (the remote is renamed only after the reset succeeded) and raises a notice naming the local changes. Never `reset --hard`, never a stash. After the move the remote is `origin` and the sync works as before.
+1. **Backup first.** Each repository is bundled whole (`git bundle create --all`, verified) into `~/.local/state/hai/before-github/<repo>-<id>.bundle`, with the uncommitted and untracked files as a snapshot commit built in a throwaway index (the worktree and the real index are not touched) and the old HEAD, both under `refs/hai/before-github/`. Restore by hand with `git clone --mirror <bundle>` or `git fetch <bundle> 'refs/*:refs/restored/*'`.
+2. **hai-os first, then the rest:** the GitHub history of hai-os carries `cutover = true`, which is what makes every other checkout sync with `origin` afterwards.
+3. **The branch moves with `git reset --keep`** onto the GitHub branch of the same name. An uncommitted edit in a file that is the same in both histories survives; one in a file that differs makes git refuse, the box stays exactly as it was (backup kept) and a notice names the local changes. Never `reset --hard`, never a stash.
+4. **Commits that never reached Forgejo** (past the box's last-fetched `forgejo/<branch>`) are cherry-picked onto the GitHub branch, and the old branch is kept as `before-github/<branch>`. When one does not apply cleanly, or a merge is among them, none is carried: they stay on `before-github/<branch>` and a notice says so.
+5. Other local branches are left as they are, on the old history. A checkout at an addon pin (detached) only has its remote renamed; `addons.py` moves it to the catalogue's pin.
+
+After the move the remote is `origin` and the sync works as before.
 
 ### Companions heal
 
