@@ -45,9 +45,13 @@ EXIT_VOID = 75
 ENVIRONMENT = """\
 Where you work: a sandbox whose only lasting folder is your current directory, an empty git repository;
 everything else, your home folder included, is thrown away when you stop. The internet is open (git,
-curl, wget, pip). There is no sudo and no package manager you can use, so anything missing goes into
-the repository (CMake FetchContent, a downloaded release, vendored source) or under your home folder
-for the run. Installed: g++ 15, clang, cmake 4, ninja, git, python3, the Vulkan headers and loader
+curl, wget, pip). There is no sudo and the system's package manager is not usable, but conda-forge
+packages install without them:
+`curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba`, then `./bin/micromamba create -y -p <folder> -c conda-forge <packages>` (for example
+`glslang glm glfw`); put that folder inside the repository, git-ignored, so the project builds again
+later. A 404 or a password prompt from GitHub means the address is wrong (an owner, repository or tag
+you misremember), not that GitHub refuses you: look the real one up with
+`curl -s https://api.github.com/repos/<owner>/<repo>/tags`. Installed: g++ 15, clang, cmake 4, ninja, git, python3, the Vulkan headers and loader
 (pkg-config `vulkan`), and the X11 development headers. Not installed: GLFW, GLM, and any GLSL compiler
 (glslc, glslangValidator). The sandbox has no display and no GPU device: a window cannot open, and
 Vulkan finds only lavapipe, the CPU implementation. The program must still open a window when run

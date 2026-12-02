@@ -428,7 +428,7 @@ def argv_for(
 
 
 def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int = 0,
-                    omp_model: dict | None = None, helper: str = "", kind: str = "") -> Path:
+                    omp_model: dict | None = None, helper: str = "", kind: str = "", web: bool = False) -> Path:
     """A throwaway `~/.omp` for one run, carrying the model catalogue and one setting.
 
     omp's profile directory holds auth, sessions and caches as well as the
@@ -458,7 +458,10 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     model of `scout`, the only subagent left on, which has read tools alone, so the helper
     diagnoses and the local agent makes the change; a per-call `model` stays off so no other
     model can be picked, and async is off so the agent waits for the subagent's answer
-    instead of editing while it runs."""
+    instead of editing while it runs.
+
+    `web` adds the omp tabs' MCP servers (`hai-surface/omp-mcp.json`: context7, which needs
+    no key), so a run with the internet can look up a library's current documentation."""
     agent = root / "profiles" / PROFILE / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     # The shipped template, not `~/.omp`'s copy: install.sh never overwrites that one,
@@ -490,6 +493,9 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     )
     (agent / "APPEND_SYSTEM.md").write_text(
         (REPO / "hai-surface" / "omp-hai-APPEND_SYSTEM.md").read_text(encoding="utf-8"), encoding="utf-8")
+    if web:
+        (agent / "mcp.json").write_text((REPO / "hai-surface" / "omp-mcp.json").read_text(encoding="utf-8"),
+                                        encoding="utf-8")
     return root
 
 
@@ -639,7 +645,7 @@ def run_step(
     with contextlib.ExitStack() as scope:
         profile_root = sandbox_profile(Path(scope.enter_context(
             tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model,
-            helper=helper, kind=kind)
+            helper=helper, kind=kind, web=web)
         ports = bridged_ports(profile_root)
         argv = sandbox_argv(
             instruction,

@@ -301,6 +301,13 @@ def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
     assert inside == ["APPEND_SYSTEM.md", "config.yml", "models.yml"], "something of the owner's was copied in"
 
 
+def test_a_run_with_the_internet_gets_the_tabs_documentation_server(tmp_path: Path) -> None:
+    # The omp-hai tab looks a library up through context7; a lane or bench run with the web had no such tool.
+    root = coder.sandbox_profile(tmp_path / "home", web=True)
+    servers = json.loads((root / "profiles" / coder.PROFILE / "agent" / "mcp.json").read_text())["mcpServers"]
+    assert servers["context7"]["url"] == "https://mcp.context7.com/mcp"
+
+
 def test_every_omp_run_is_told_the_local_models_measured_limits(tmp_path: Path) -> None:
     # omp appends the profile's APPEND_SYSTEM.md to its system prompt; the omp-hai Talk tab reads
     # the same template, linked by install.sh, so one text reaches every path.

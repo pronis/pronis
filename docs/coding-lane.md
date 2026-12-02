@@ -40,7 +40,7 @@ Two options override the catalogue for one run.
 
 - `--planner=<tier>` plans the goal on that tier instead of `[roles] planner`. Any tier can plan, because the planner runs read-only: a `claude` tier gets only its reading tools, a `ctx` tier writes nothing back, and an omp tier gets `read,glob,grep` over a repository mounted read-only.
 - `--coder=<tier>` runs every task on that one tier. The planner is offered no other, and a failing task retries there and never climbs the ladder.
-- `--web` gives every task (and the clean-up) the internet: an `omp` agent runs through pasta, so git, curl and pip work, only hai-context and the gate stay reachable on loopback, and its prompt says so; a `claude` task gets its web tools. Without it an `omp` agent has no network. The planner and judges are unchanged, and a box without a usable pasta refuses the run.
+- `--web` gives every task (and the clean-up) the internet: an `omp` agent runs through pasta, so git, curl and pip work, only hai-context and the gate stay reachable on loopback, and its prompt says so, along with how to install a missing tool from conda-forge without sudo; it also gets context7, the documentation lookup the omp-hai tab has; a `claude` task gets its web tools. Without it an `omp` agent has no network. The planner and judges are unchanged, and a box without a usable pasta refuses the run.
 
 `--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set on each (every tier). The cockpit's coder form (the terminal's **coder** launcher) offers exactly that list in its two menus; left on "auto", a run is the default one described below.
 
