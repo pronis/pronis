@@ -27,8 +27,8 @@ On a weekend day, the Today panel of the Home page writes a weekend direction (r
 ## Asked 2026-12-01, not built yet
 
 - The `week-review` job failed every run from 2026-11-21 (no `surface.env` in `hai-scheduler.service`, so no journal folder); fixed in hai-os `94f485f`. The first automatic run after the fix is due the morning of Saturday 2026-12-05 (the week of 30 November).
-- The Today panel shows the morning direction and the evening reflection at once: the owner wants the morning on the left and the evening on the right.
-- The Week button is hard to find from the Home page: it belongs in that layout, clearly for the past.
+- Built 2026-12-02 (hai-surface `ac6d7d76`), waiting for the owner's look in his window and a hai-surface restart for the past-day week: The Today panel shows the morning direction and the evening reflection at once: the owner wants the morning on the left and the evening on the right.
+- Built with it: The Week button is hard to find from the Home page: it belongs in that layout, clearly for the past. A past day's Week shows that day's own week.
 - Built 2026-12-02 (hai-surface `week.py` `_note`): the week review is written into the Daily Journal beside the day notes, reversing "not written into a journal note" above (the owner, 2026-12-01: kept only in the cache, it is invisible from Obsidian). Suggested by Claude: one note per week, `YYYY-Www.md` (ISO week, the Periodic Notes naming), with the day notes' front matter and links to its five days; the cache stays the page's source.
 - The chat analysis (How you chatted, Needs you) should run for a past day, and a button should bring the page back to today while it shows the past.
 
