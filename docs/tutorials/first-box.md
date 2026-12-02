@@ -35,64 +35,26 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . "$H
 ## 1. Get the composition root
 
 ```sh
-git clone <your hai-os remote> ~/Documents/GitHub/hai-os
-cd ~/Documents/GitHub/hai-os
+git clone https://github.com/pronis/pronis.git ~/Documents/GitHub/pronis
+cd ~/Documents/GitHub/pronis
 ```
 
-Any directory works; `~/Documents/GitHub/hai-os` is only an example. The installer links `~/.local/share/hai/root` to wherever you cloned it, and everything else names that link. Run everything below from that directory. You do not clone the other repos by hand; the installer does it in step 3.
+Any directory works; `~/Documents/GitHub/pronis` is only an example. The installer links `~/.local/share/hai/root` to wherever you cloned it, and everything else names that link. Run everything below from that directory. You do not clone the other repos by hand; the installer does it in step 3, each into a folder named after its GitHub repository.
 
-### If the repositories are hosted on someone else's machine
+### The private addons need your GitHub login
 
-Pronis can be served from a private Forgejo instance reachable only over a Tailscale network, which is how the author shares it. In that case the person running the server owes you three things before you start: an invitation to the Tailscale network, an account on the Forgejo instance, and the address the instance answers on (for this composition, `https://hai.example.ts.net/hai`).
-
-Accept the invitation, install Tailscale on your own machine and bring it up. Confirm you can reach the server before going further, since every step below depends on it:
+Most repositories are public. A few addons (texting, money, prospects) and the shared memory pages are private repositories in the `pronis` organisation, readable only by its members. To get them, ask the owner to invite you to the organisation, accept the invitation, then log git in before step 3:
 
 ```sh
-curl -sI https://hai.example.ts.net/ | head -1
+gh auth login
+gh auth setup-git
 ```
 
-An `HTTP/2 200` or a redirect to a login page both mean the network is working. Anything else means it is not, and retrying the clone will not help. The three failures seen so far each have one cause:
+A fine-grained token works too (resource owner `pronis`, Contents: read), stored with `git config --global credential.helper store`. Without a login the installer prints these steps, skips those repositories and finishes the rest; run it again after logging in. The installer is idempotent, and re-running is the intended way to pick up a fixed credential.
 
-- **A hang, then a timeout.** Either the server is asleep (see the end of this section), or the owner has not yet admitted your Tailscale login to the git server. Joining the tailnet does not do that: the owner adds your login to the access policy by hand. Send them the login your Tailscale client shows (`tailscale status --self`, or the account name in the tray menu).
-- **`Could not resolve host`.** Your machine is not using Tailscale's DNS, so the `*.ts.net` name means nothing to it. Check with `tailscale debug prefs | grep -i CorpDNS`. If it says `false`, fix it with `tailscale set --accept-dns=true`. If it already says `true`, your system's resolver is not taking Tailscale's (a fixed `/etc/resolv.conf` with no systemd-resolved, for instance), and `resolvectl status tailscale0` shows it.
-- **`Connection refused`.** The server's git service is down. Tell the owner.
+### If your box was set up from the old Forgejo server
 
-What `tailscale status` shows is not what you can reach. You may see several of the owner's machines listed, but the access policy lets you reach exactly one of them, on HTTPS only: ping, SSH and every other port are dropped on purpose. A `-` in the last column means online with no open connection, not missing. A machine that is down says `offline` in plain words.
-
-Before the first clone, sign in once in a browser at `https://hai.example.ts.net/`. A new account is created with a password you must change at first login. Until you change it, the account can do nothing: every clone fails with a 403. While you are signed in, enable two-factor authentication and create the access token the next step needs.
-
-The repositories are private, so git asks for a username and password on each one, and the installer clones eight of them without stopping to let you type. Store the credential once, before anything clones:
-
-```sh
-git config --global credential.helper store
-git clone --origin forgejo https://hai.example.ts.net/hai/hai-os.git ~/Documents/GitHub/hai-os
-```
-
-That first clone is the one that prompts. Give your Forgejo username and, as the password, an access token generated in the web interface under **Settings → Applications**, not your login password.
-
-Give the token read and write scope on the repositories: the sync in step 5 pushes this box's own commits back, and a read-only token turns every one of those pushes into an authentication failure. Give it read scope on notifications and on issues too: the box reads your notifications with this token to tell you when someone comments on an issue or pull request you opened (see [Notifications](../notifications.md)).
-
-Every later clone and fetch reuses the credential silently. The token is written in plain text to `~/.git-credentials`, so make the file readable only by you (`chmod 600`).
-
-**On Windows, or anywhere Git Credential Manager is installed** (Git for Windows ships it, and most Git GUIs use it), the clone opens a browser page that says only `Forbidden`, even while you are signed in. Git Credential Manager is trying to sign in through Forgejo's OAuth, which this server switches off. Tell it to ask for a username and password instead, then clone again with your username and the token:
-
-```sh
-git config --global credential.https://hai.example.ts.net.provider generic
-```
-
-`--origin forgejo` names the remote, and it matters: the sync in step 5 moves commits only through a remote called `forgejo`, and skips any repository that has none. If you cloned without it, the installer renames the remote for you in step 3, as long as it points at the same server. It then asks the server whether it accepts a push, so you find out about a read-only token there, while you are still at the keyboard. If it prints a refusal, mint a token with write scope, store it, and run the installer again. The installer is idempotent, and re-running is the intended way to pick up a fixed credential.
-
-Once the repositories have moved to GitHub (`machine/sync/remotes.toml` says `cutover = true`), the remote is called `origin`, and the private repositories (the texting, money and prospects addons and the shared memory) need your GitHub login. Run `gh auth login` and then `gh auth setup-git`, or make a fine-grained token (resource owner pronis, Contents: read) and store it with `git config --global credential.helper store`. Without a login the installer prints these steps, skips those repositories and finishes the rest; run it again after logging in.
-
-Finally, tell the installer where the repositories live. Without this it looks for them on GitHub, where they are not published:
-
-```sh
-export HAI_GIT_BASE=https://hai.example.ts.net/hai
-```
-
-Keep that variable set for the rest of this page.
-
-The server is a laptop rather than a machine that is always on, so clones and fetches only work while it is awake and connected. A failure at three in the morning is usually that, not a broken setup.
+A box cloned before the move to GitHub still has a `forgejo` remote. The cockpit's setup card shows a **move to GitHub** step for it: its **Run setup** button runs the installer, which backs every repository up first, moves each checkout onto GitHub, carries over the commits that never reached Forgejo, and gives each folder its GitHub name with a link left at the old one. Nothing of this happens until you press the button.
 
 ## 2. See what the installer will do
 
@@ -170,11 +132,11 @@ Nothing prints. That one target pulls up the whole composition: the model server
 
 The installer's closing lines suggest `pronis up` instead: it runs this same command, also enables the sync timer, and then waits until each service answers.
 
-### If the repositories are hosted on someone else's machine
+### The sync timer
 
-On a box whose repositories live on a Forgejo server, one more thing is already running: a timer that keeps the ten checkouts level with the server. Step 3 enabled it, and it is the only unit the installer starts by itself. `hai.target` deliberately does not pull it up, because the checkouts should stay level whether or not the composition itself is running.
+One more thing is already running: a timer that keeps the checkouts level with GitHub. Step 3 enabled it, and it is the only unit the installer starts by itself. `hai.target` deliberately does not pull it up, because the checkouts should stay level whether or not the composition itself is running.
 
-Every fifteen minutes the timer fetches each repository, fast-forwards the ones that have nothing of yours in the way, and pushes the commits you made here. It never commits, never merges anything that is not a fast-forward, and skips whatever it cannot do safely. To read what it did:
+Once a day the timer fetches each repository, fast-forwards the ones that have nothing of yours in the way, and pushes the commits you made here. On a public repository `main` takes only pull requests, so a push there from a box whose account may not push to `main` is refused and the commit stays on this box: push it on a branch and open a pull request instead. It never commits, never merges anything that is not a fast-forward, and skips whatever it cannot do safely. To read what it did:
 
 ```sh
 journalctl --user -u hai-git-sync.service -n 20

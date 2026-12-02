@@ -354,7 +354,7 @@ A second collaborator hit five walls in one evening, none a fault in the setup. 
 4. **They sign in in a browser first** and change the password; until then every clone is a 403.
 5. **They clone with a token, and on Windows tell Git Credential Manager not to use OAuth.** `[oauth2] ENABLED = false` (Part 2.3) makes its sign-in page answer a bare `Forbidden`. The client-side fix is in the tutorial; turning OAuth on server-wide was considered and not done, since it makes Forgejo an OAuth provider for the whole tailnet to fix one client.
 
-The newcomer's half of this, including a Linux machine that cannot resolve `*.ts.net` names and why they see machines they cannot reach, is in [the tutorial](../tutorials/first-box.md#if-the-repositories-are-hosted-on-someone-elses-machine). Point them there before the first attempt, not after it.
+Since the move to GitHub a newcomer clones from `github.com/pronis` and needs no Forgejo account; the newcomer's half is in [the tutorial](../tutorials/first-box.md#1-get-the-composition-root).
 
 The first collaborator's account also holds direct write access on `hai/hai-os`, on top of the team's read access to the other repositories. The owner wants it that way; the "Read, not write" record under "As built" describes how the account started.
 
