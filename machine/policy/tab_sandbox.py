@@ -19,7 +19,8 @@ The tab's working/waiting/done dot is set through tmux, whose socket would let t
 agent type into every other tab; `pane_state.js` writes each call to a relay file
 instead, and this process, outside, runs the allowed ones (`relay`).
 
-`HAI_TAB_SANDBOX=0` in the launcher's environment runs the command as it is.
+`HAI_TAB_SANDBOX=0` runs the command as it is; the cockpit reads the same switch
+from its own environment and then leaves this out (`terminals/tmux.py` `_argv_for`).
 Without pasta the tab still runs sandboxed, with no internet, and says so.
 """
 

@@ -2924,7 +2924,7 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Why.** The owner, 2026-12-02: the point is that an ordinary person uses coder or omp and it runs on this system smoothly, with the sandbox on by default. On 2026-11-11 sandboxing every agent tab was rejected as "a change to how every launcher starts"; this does it for the one tab built for the local model, through one table key.
 
-**Rejected.** Binding the tmux socket in for the state dot (an escape into every tab); passing every `HAI_*` variable (leaked a key); sandboxing `claude`, `omp` and `omp-cloud` in the same change (the owner's own agents, not asked for). Off switch: `HAI_TAB_SANDBOX=0` in the tab's environment; without pasta the tab runs sandboxed with no internet and says so.
+**Rejected.** Binding the tmux socket in for the state dot (an escape into every tab); passing every `HAI_*` variable (leaked a key); sandboxing `claude`, `omp` and `omp-cloud` in the same change (the owner's own agents, not asked for). Off switch: `HAI_TAB_SANDBOX=0` on hai-surface.service, read by the cockpit when it spawns the tab (a pane's environment is the launcher's, so a switch in the cockpit's never reached it); mounting the llama key for hai-memory's embedder (the bench sandbox refuses `~/.config`; a proxy outside adds it instead); without pasta the tab runs sandboxed with no internet and says so.
 
 **Verified.** A real omp in a throwaway tmux server inside the sandbox answered through hai-context on the Tiiny, wrote in its folder, found no `~/.ssh`, reached PyPI, set `@hai_state` working then done and `@hai_session`, and redrew on resize. Not yet seen: the cockpit's own tab after hai-surface reloads its table, and the hai-memory MCP server inside.
 
