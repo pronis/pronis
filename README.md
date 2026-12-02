@@ -13,6 +13,8 @@
 
 Pronis is a personal AI assistant you run yourself. It reads your mail, keeps your agenda, researches questions in the background, runs coding agents while you work on something else, and remembers what you told it. A small model on your own disk answers by default. A cloud model is a backup you can allow when a job needs more power, behind spending caps you set.
 
+It is measured, not guessed. On a small box at home, a local 35B model solved 8 to 14 of 17 tasks taken from real past commits when handed the test that says what "fixed" means, and none of 8 from a description alone. So when Pronis codes, a strong model writes the test and the local model makes it pass ([the bench](docs/research/2026-11-local-coding-bench.md), and [the rest of the research](docs/research/)).
+
 It is also a blueprint. Every part of it is a slot you can see, swap and rebuild, so it can become the assistant you would have built yourself.
 
 Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves._
@@ -42,7 +44,9 @@ The systems around the models made it worse. The ones I tried either hand a smal
 
 I wanted Jarvis, from Iron Man. One assistant that knows me, answers when I talk to it, works on one thing in the background while I work on another, and tells me when I drift from what I said I wanted. One I own, that no company can take away or change under me.
 
-So I built it, on top of [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), an open-source local-first agent framework, which I forked rather than starting over. This is not just another system. It is my passion, with a lot of intent put into it, so the computer finally helps as much as it could. I am a software engineer with a master's in cybersecurity, and I thought it through part by part: every decision is written down with what it rejected and why ([`DECISIONS.md`](DECISIONS.md)), and the rules every agent works by are on one page ([`ENGINEERING.md`](machine/alignment/ENGINEERING.md)). I built and tested it with friends, on their own computers, and kept it behind closed doors until it was ready.
+So I built it, on top of [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), an open-source local-first agent framework, which I forked rather than starting over. This is not just another system. It is my passion, with a lot of intent put into it, so the computer finally helps as much as it could.
+
+I am a software engineer with a master's in cybersecurity, and I thought it through part by part: every decision is written down with what it rejected and why ([`DECISIONS.md`](DECISIONS.md)), and the rules every agent works by are on one page ([`ENGINEERING.md`](machine/alignment/ENGINEERING.md)). I built and tested it with friends, on their own computers, and kept it behind closed doors until it was ready.
 
 The goal is not an AI that does the work for you. It is one that makes you more capable, so you can use AI to live better and be yourself. The short version is in [`WHY.md`](WHY.md).
 
@@ -89,7 +93,7 @@ A small local model fails when it is handed a big, vague job. Pronis is built ar
 
 - **Code does the work; the model judges small steps.** A job a local model carries is cut by code into small steps. Each item is judged once against a fixed list it must pick from, and code checks the answer. Numbers are computed by code, never by the model.
 - **Look before you build.** Before building anything, an agent checks whether it already exists, in Pronis's own knowledge, the codebase, then the web, and uses or learns from what it finds. Time goes to what nobody has done yet.
-- **Tests first, then the local model.** Measured on real past commits, a 35B model on a small box at home passed 8 to 14 of 17 when shown the test that says what "fixed" means, and none of 8 from a description alone. So the coding lane has a strong model write the failing test and the local model make it pass ([the measurements](docs/research/2026-11-local-coding-bench.md)).
+- **Tests first, then the local model.** The coding lane has a strong model write the failing test and the local model make it pass, because that is what [the measurements](docs/research/2026-11-local-coding-bench.md) showed works.
 - **Every model is told where it runs.** Its prompt says what it can reach, what it cannot (network, installs) and how to check its work, so it does not spend its whole budget finding a wall.
 
 These rules are on one page, [`ENGINEERING.md`](machine/alignment/ENGINEERING.md), and every coding agent Pronis runs is handed them.
