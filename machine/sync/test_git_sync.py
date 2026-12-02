@@ -1852,6 +1852,23 @@ def test_hai_os_moves_first_and_the_sidecar_then_syncs_with_github(cut):
     assert "level at" in git_sync.sync(side, root=root)
 
 
+def test_after_the_move_a_plain_push_and_status_know_the_github_branch(cut):
+    """The owner's box came out of the move with no upstream on main: `git push` refused, `git status` said nothing."""
+    root = cut()
+    run(root, "branch", "--unset-upstream")
+    git_sync.move_all(root)
+    assert run(root, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/main"
+
+
+def test_a_sync_gives_a_branch_without_an_upstream_its_remote_one(cut):
+    """Boxes moved before the move set it heal on their next pass."""
+    root = cut()
+    git_sync.move_all(root)
+    run(root, "branch", "--unset-upstream")
+    git_sync.sync(root, root=root)
+    assert run(root, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/main"
+
+
 def test_the_move_says_each_checkout_as_it_starts_it(cut):
     """A person pressed Run setup and the terminal sat on one line for minutes while the box moved."""
     root = cut(sidecar=True)

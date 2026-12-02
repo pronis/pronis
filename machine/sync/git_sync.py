@@ -1420,6 +1420,8 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
         git(repo, "remote", "rename", OLD_REMOTE, NEW_REMOTE)
         git(repo, "remote", "set-url", NEW_REMOTE, url)
         git(repo, "fetch", "--quiet", NEW_REMOTE, pub)
+        if pub == branch:  # the engine's is set below, once its branch is renamed
+            track(repo, NEW_REMOTE, branch)
     except (GitError, subprocess.TimeoutExpired) as exc:
         return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
     finally:
@@ -1459,6 +1461,13 @@ def _take_public_branch(repo: Path, branch: str, pub: str) -> str:
     except GitError as exc:
         return f"; still on branch {branch}, rename it to {pub} by hand ({exc})"
     return f"; now on branch {pub} (the old local {pub} is kept as before-github/{pub})"
+
+
+def track(repo: Path, remote: str, branch: str) -> None:
+    """Give the branch its upstream when it has none: a plain `git push` refuses without one and
+    `git status` shows no ahead/behind. The move to GitHub left some checkouts without it."""
+    if not git(repo, "config", f"branch.{branch}.merge", check=False):
+        git(repo, "branch", "--set-upstream-to", f"{remote}/{branch}", branch, check=False)
 
 
 def move_all(root: Path, dry_run: bool = False, say=None) -> list[str]:
@@ -1511,6 +1520,7 @@ def _sync(repo: Path, dry_run: bool, root: Path) -> str:
     except (GitError, subprocess.TimeoutExpired) as exc:
         return f"{name}: fetch failed ({exc}), skipped"
 
+    track(repo, rname, branch)
     local = git(repo, "rev-parse", branch)
     remote = git(repo, "rev-parse", f"{rname}/{branch}")
     if local == remote:
