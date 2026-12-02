@@ -161,7 +161,11 @@ echo "hai-model-backend: model  -> $MODEL"
 # --------------------------------------------------------------------------
 step "1/3  llama-server ($BUILD, prebuilt Vulkan build — GPU where there is one)"
 if [ -x "$BIN" ]; then
-  note "$BIN exists — unchanged ($("$BIN" --version 2>&1 | head -1))"
+  if version="$("$BIN" --version 2>&1)"; then
+    note "$BIN exists — unchanged ($(printf '%s\n' "$version" | head -1))"
+  else
+    fail "$BIN exists but --version failed: $version"
+  fi
 elif [ "$DRY" = 1 ]; then
   note "would download $ASSET_URL  ($(mb "$(remote_size "$ASSET_URL")"))"
   note "would extract into $(dirname "$BIN")"
@@ -179,7 +183,11 @@ else
   tar xzf "$tmp/$ASSET" -C "$(dirname "$BIN")" --strip-components=1 \
     || fail "extract failed — is $ASSET still one flat directory?"
   [ -x "$BIN" ] || fail "extracted, but $BIN is not there: the asset layout changed"
-  note "installed $("$BIN" --version 2>&1 | head -1)"
+  if version="$("$BIN" --version 2>&1)"; then
+    note "installed $(printf '%s\n' "$version" | head -1)"
+  else
+    fail "extracted $BIN but --version failed: $version"
+  fi
 fi
 
 # --------------------------------------------------------------------------
