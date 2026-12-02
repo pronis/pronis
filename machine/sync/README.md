@@ -31,6 +31,8 @@ The move needs nothing from Forgejo, which may already be gone, and loses nothin
 4. **Commits that never reached Forgejo** (past the box's last-fetched `forgejo/<branch>`) are cherry-picked onto the GitHub branch, and the old branch is kept as `before-github/<branch>`. When one does not apply cleanly, or a merge is among them, none is carried: they stay on `before-github/<branch>` and a notice says so.
 5. Other local branches are left as they are, on the old history. A checkout at an addon pin (detached) only has its remote renamed; `addons.py` moves it to the catalogue's pin.
 
+The terminal names each checkout as its move starts, since fetching a large history takes minutes. A move started while a sync pass holds the lock waits for it, since install.sh goes on as if moved once the move returns.
+
 After the move the remote is `origin` and the sync works as before.
 
 ### Companions heal

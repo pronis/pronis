@@ -1461,9 +1461,11 @@ def _take_public_branch(repo: Path, branch: str, pub: str) -> str:
     return f"; now on branch {pub} (the old local {pub} is kept as before-github/{pub})"
 
 
-def move_all(root: Path, dry_run: bool = False) -> list[str]:
+def move_all(root: Path, dry_run: bool = False, say=None) -> list[str]:
     """Move every checkout still on Forgejo, hai-os first: its `remotes.toml` on the GitHub
-    history is what makes `remote_of` pick `origin` for all the others afterwards."""
+    history is what makes `remote_of` pick `origin` for all the others afterwards. `say` gets
+    a line as each checkout starts: a large history takes minutes to fetch, and the person
+    watching the terminal must see it working."""
     found = repos(root)
     waiting = [r for r in found if OLD_REMOTE in git(r, "remote", check=False).split()]
     if not waiting:
@@ -1471,7 +1473,10 @@ def move_all(root: Path, dry_run: bool = False) -> list[str]:
     if not github_ready(root):
         return ["the GitHub copy does not say the move is due yet; nothing moved"]
     reports = []
-    for repo in sorted(waiting, key=lambda r: r != root):
+    ordered = sorted(waiting, key=lambda r: r != root)
+    for i, repo in enumerate(ordered, 1):
+        if say:
+            say(f"   {repo.name} ({i}/{len(ordered)}): backing up, then fetching its GitHub history")
         try:
             done = move_to_github(repo, root, dry_run, due=True)
         except (GitError, subprocess.TimeoutExpired) as exc:
@@ -1620,9 +1625,13 @@ def main(argv: list[str] | None = None) -> int:
         try:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("another sync or an install is updating the checkouts; this pass is skipped",
-                  flush=True)
-            return 0
+            if not args.move:
+                print("another sync or an install is updating the checkouts; this pass is skipped",
+                      flush=True)
+                return 0
+            # install.sh carries on as if moved once this returns, so the move waits its turn.
+            print("   a sync pass is updating the checkouts; waiting for it to finish", flush=True)
+            fcntl.flock(held, fcntl.LOCK_EX)
 
     reports: list[str] = []
     if not args.dry_run:
@@ -1636,7 +1645,7 @@ def main(argv: list[str] | None = None) -> int:
     synced = False
     if args.move:
         # Only the move: install.sh, which runs this, then syncs and builds from the moved checkouts.
-        for report in move_all(args.root, dry_run=args.dry_run):
+        for report in move_all(args.root, dry_run=args.dry_run, say=lambda line: print(line, flush=True)):
             print(report, flush=True)
         return 0
     found = repos(args.root)

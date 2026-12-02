@@ -1852,6 +1852,31 @@ def test_hai_os_moves_first_and_the_sidecar_then_syncs_with_github(cut):
     assert "level at" in git_sync.sync(side, root=root)
 
 
+def test_the_move_says_each_checkout_as_it_starts_it(cut):
+    """A person pressed Run setup and the terminal sat on one line for minutes while the box moved."""
+    root = cut(sidecar=True)
+    said: list[str] = []
+    git_sync.move_all(root, say=said.append)
+    assert len(said) == 2
+    assert said[0].startswith("   hai-os (1/2):") and said[1].startswith("   hai-surface (2/2):")
+
+
+def test_a_move_waits_for_a_running_sync_instead_of_skipping(cut, capsys):
+    """install.sh goes on as if moved once the move returns, so a skipped move left the box on Forgejo."""
+    import threading
+    root = cut()
+    first = open(root / ".git" / git_sync.LOCK, "w")
+    fcntl.flock(first, fcntl.LOCK_EX)  # a timer pass in flight
+    move = threading.Thread(target=git_sync.main, args=(["--move", "--root", str(root)],))
+    move.start()
+    move.join(timeout=0.5)
+    assert move.is_alive() and run(root, "remote") == "forgejo"
+    first.close()
+    move.join(timeout=60)
+    assert run(root, "remote") == "origin"
+    assert "waiting for it to finish" in capsys.readouterr().out
+
+
 def test_the_engine_on_evolve_moves_onto_the_github_main_and_works_on_main(cut, tmp_path):
     """The engine's box works on `evolve` while `main` copies the OpenJarvis upstream; its GitHub
     copy has only `main` (the rewritten `evolve`), which a fresh install clones as `main`."""
