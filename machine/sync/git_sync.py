@@ -1027,6 +1027,25 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     return reports
 
 
+def config_private(dry_run: bool = False, folder: Path | None = None) -> list[str]:
+    """Lock `~/.config/hai` to its owner; one line when it changed anything.
+
+    It holds the owner's settings and tokens; its writers use the default umask.
+    install.sh locks a new box, this one installed before. Not part of
+    `restart_stale`, which tests run against the home.
+    """
+    folder = folder or Path.home() / ".config/hai"
+    try:
+        mode = folder.stat().st_mode & 0o777
+    except OSError:
+        return []
+    if not mode & 0o077:
+        return []
+    if not dry_run:
+        folder.chmod(0o700)
+    return [f"config: {folder} locked to its owner (was {mode:o})"]
+
+
 def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
                   force: bool = False) -> list[str]:
     """Restart the stale units (`_restart_units`), then the enabled addons' own sync scripts (`addon_sync`)
@@ -1638,6 +1657,8 @@ def main(argv: list[str] | None = None) -> int:
                                 force=args.force):
         reports.append(report)
         print(report, flush=True)
+    for report in config_private(dry_run=args.dry_run):
+        print(report, flush=True)  # done, nothing to escalate
 
     if args.dry_run:
         return 0

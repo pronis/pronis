@@ -2108,6 +2108,8 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 
 **Who:** the owner asked for a security assessment of agents starting sessions (2026-10-23); the gap turned up while designing the Talk spawn tool and was fixed on its own when that tool was parked (2026-11-11).
 
+**Amended 2026-12-01.** Beside `~/.config/hai`, the engine now treats the credential stores every box keeps in the same place as secret roots by default (`approval_policy.CREDENTIAL_ROOTS`: SSH, GnuPG, pass, the keyring, netrc, git and GitHub CLI logins, Docker, AWS, Azure, gcloud, kube, the Firefox and Chromium profiles). The per-person reasoning above still holds for a vault, so `security.secret_paths` stays empty by default and adds to that list. Before, `cat ~/.ssh/id_ed25519` at the owner's `write` bar ran unasked. **Who:** a friend, security review.
+
 ## D.117 — The learning chain looks before it drafts; a learned skill is shared through hai-kit and offered, never installed, elsewhere
 
 **Decision.** Before drafting a skill, the learning chain searches the memoryfield ("skill for: <need>") and stops when a page scores at least 0.72 (`HAI_LEARN_EXISTS_SCORE`), naming what already covers the need; `--draft-anyway` skips the look. A pending drafted skill gains **Approve and share**: it installs the skill here and commits it into the `hai-learned` package of the `hai-kit` marketplace (`hai-memoryfield/plugins/`), which `git_sync` publishes. On every other HAI OS box the `offer-shared-skills` job, on by default and turned off per box in the Background panel, turns each shared skill that box lacks into a pending card; nothing is installed until that box's owner approves it, and a rejected offer is not made again.

@@ -180,6 +180,8 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     # The engine keeps what uv.lock does not name (its Rust extension).
     assert out.count("uv sync --locked --inexact --python 3.12") == 1
     assert "would: umask 077 && python3 -c" in out
+    config = box["home"] / ".config" / "hai"
+    assert f"would: mkdir -p {config} && chmod 700 {config}" in out
     tokens = box["home"] / ".config" / "hai" / "tokens"
     for principal in PRINCIPALS:
         assert f"{tokens / principal}" in out, principal

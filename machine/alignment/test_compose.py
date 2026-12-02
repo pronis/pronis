@@ -217,8 +217,8 @@ def test_a_shared_section_cannot_drift_on_one_box():
 
 
 def test_a_reflowed_shared_section_is_not_drift_but_a_changed_word_is(monkeypatch, tmp_path):
-    """Two boxes reformat their own SOUL.md at different times: line breaks
-    alone must not read as a local edit, while a changed word still must."""
+    """Two boxes reformat their own SOUL.md at different times: line breaks alone are
+    not drift, nor a stale word (composing takes the shared text); a missing section is."""
     import compose as c
 
     shared = c.sections(c.COMMENT.sub("", c.SOUL_SHARED.read_text(encoding="utf-8")))
@@ -235,6 +235,8 @@ def test_a_reflowed_shared_section_is_not_drift_but_a_changed_word_is(monkeypatc
     soul.write_text(wrapped(words), encoding="utf-8")
     assert c.shared_sections_drifted() == []
     soul.write_text(wrapped(words[:-1] + [words[-1] + "x"]), encoding="utf-8")
+    assert c.shared_sections_drifted() == []
+    soul.write_text(template.replace(f"## {first.heading}\n", "## Renamed here\n", 1), encoding="utf-8")
     assert c.shared_sections_drifted() == [first.heading]
 
 

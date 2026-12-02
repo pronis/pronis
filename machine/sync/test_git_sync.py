@@ -1897,3 +1897,16 @@ def test_the_shipped_switch_exists_and_the_sync_is_daily():
     for unit in ("hai-git-sync.timer", "hai-git-sync.service"):
         description = re.search(r"^Description=(.*)$", (units / unit).read_text(), re.M).group(1)
         assert "forgejo" not in description.lower() and "fifteen" not in description.lower()
+
+
+def test_config_private_locks_an_open_config_folder(tmp_path: Path) -> None:
+    """A folder left group-readable by the default umask is locked to its owner."""
+    folder = tmp_path / "hai"
+    folder.mkdir(mode=0o775)
+    folder.chmod(0o775)
+    assert git_sync.config_private(dry_run=True, folder=folder)
+    assert folder.stat().st_mode & 0o777 == 0o775  # a dry run changes nothing
+    assert git_sync.config_private(folder=folder) == [f"config: {folder} locked to its owner (was 775)"]
+    assert folder.stat().st_mode & 0o777 == 0o700
+    assert git_sync.config_private(folder=folder) == []  # once is enough
+    assert git_sync.config_private(folder=tmp_path / "absent") == []

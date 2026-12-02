@@ -103,7 +103,7 @@ def _repo_state(repo: Path) -> tuple[bool, str]:
         # git_sync compares against `<remote>/<branch>`, not @{u}: no branch here sets an upstream.
         remote = git_sync.remote_of(repo)
         if remote is None:
-            return True, f"{name} has no remote git_sync syncs with, so it is not synced."
+            return True, f"{name} has no server to sync with, so it is not synced."
         theirs = f"{remote}/{branch}"
         waiting, unpushed = _count(repo, f"HEAD..{theirs}"), _count(repo, f"{theirs}..HEAD")
     except git_sync.GitError:

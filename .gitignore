@@ -36,16 +36,8 @@ background/jobs.local.toml.lock
 # Ignored here so they never count as content of hai-os: this repo tracks the
 # composition, not the components.
 /EvolveJarvis/
-/hai-context/
-/hai-hands/
-/hai-research/
-/hai-senses/
-/hai-surface/
-/hai-texting/
-/hai-voice/
-/hai-memoryfield/
-/hai-money/
-/hai-senses-sources/
+# Every sidecar and every installed addon (hai-money, hai-prospects, ...).
+/hai-*/
 
 # Local secrets — never committed (OpenRouter key lives here)
 local.env

@@ -75,6 +75,23 @@ PASTA = (
 PASTA_RESOLV = Path(__file__).with_name("pasta-resolv.conf")
 
 
+def pasta_problem() -> str | None:
+    """Why this box's pasta cannot hold an allowlisted sandbox, or None when it can.
+
+    Ubuntu 24.04's passt (2024-02) predates --map-host-loopback: it exits with its
+    usage text, so every allowlisted run failed with nothing saying why."""
+    if shutil.which(PASTA[0]) is None:
+        return "an allowlisted sandbox needs pasta (`sudo apt install passt`, `pacman -S passt`)"
+    try:
+        usage = subprocess.run([PASTA[0], "--help"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return "pasta did not answer `pasta --help`"
+    if "--map-host-loopback" not in usage.stdout + usage.stderr:
+        return ("this box's pasta is too old for --map-host-loopback (Ubuntu 24.04's is); install"
+                " a newer passt, one whose `pasta --help` lists that option")
+    return None
+
+
 class SandboxRefused(Exception):
     """The requested mount set would expose something that must never be inside."""
 
@@ -207,10 +224,9 @@ def bwrap_run(
     `env` goes through a zero-port bridge, never `--setenv`: the bench candidates
     pass API keys, and argv is readable in /proc by every user on the box."""
     egress_allowlist = list(egress_allowlist)
-    if egress_allowlist and shutil.which(PASTA[0]) is None:
+    if egress_allowlist and (problem := pasta_problem()):
         raise SandboxRefused(
-            "an allowlisted sandbox needs pasta (`sudo apt install passt`, `pacman -S passt`):"
-            " without it the sandbox would share the host's network, loopback included"
+            f"{problem}: without it the sandbox would share the host's network, loopback included"
         )
     with port_bridge([]) as handoff:
         argv = bwrap_argv(

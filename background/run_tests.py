@@ -112,7 +112,8 @@ def main(argv: list[str]) -> int:
         # shortcut: src layout only (every sidecar's); a flat package imports from cwd anyway.
         env["PYTHONPATH"] = os.pathsep.join(p for p in ("src", env.get("PYTHONPATH", "")) if p)
     proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
-    shown = summarize(proc.stdout + proc.stderr, proc.returncode)
+    # stderr first: a plugin warning there must not become the last line, which is the summary.
+    shown = summarize(proc.stderr + proc.stdout, proc.returncode)
     found = lint()
     print(f"{shown}\n{found[:MAX_CHARS]}" if found else shown)
     return proc.returncode or (1 if found else 0)

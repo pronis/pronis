@@ -259,11 +259,11 @@ def _local_sections(path: Path) -> str:
 
 
 def shared_sections_drifted() -> list[str]:
-    """Shared sections whose text in SOUL.md no longer matches SOUL.shared.md.
+    """Shared sections whose text, as this box composes it, differs from SOUL.shared.md.
 
-    The point of the split: a section that is the same on every box cannot be
-    edited on one of them without the suite saying so. Returns the headings
-    that differ, empty when the box is faithful.
+    Composing takes each shared section's body from SOUL.shared.md (`with_shared`), so a
+    stale or locally edited body in SOUL.md never reaches a prompt and is not drift; a
+    shared section SOUL.md lacks is. Returns those headings, empty when the box is faithful.
     """
     if not SOUL_MD.exists():
         return []
@@ -273,7 +273,8 @@ def shared_sections_drifted() -> list[str]:
     # reflowed by prettier before the template) holds the same section.
     flow = lambda body: " ".join(body.split())  # noqa: E731
     canonical = {s.heading: flow(s.body) for s in sections(COMMENT.sub("", SOUL_SHARED.read_text(encoding="utf-8")))}
-    mine = {s.heading: flow(s.body) for s in sections(COMMENT.sub("", SOUL_MD.read_text(encoding="utf-8")))}
+    composed = with_shared(SOUL_MD.read_text(encoding="utf-8"))
+    mine = {s.heading: flow(s.body) for s in sections(COMMENT.sub("", composed))}
     return [h for h, want in canonical.items() if mine.get(h) != want]
 
 
