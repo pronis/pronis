@@ -2908,10 +2908,10 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 ## D.180 — Folders take the GitHub names; new boxes get `pronis` directories
 
-**Decision.** Each checkout's folder takes its github.com/pronis name: `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`, and so on. A box is renamed by an idempotent install step that git_sync also runs, so a box that missed it heals on its next pass; it refuses while a process works inside a folder it would rename. Unit names, Python package names and addon ids stay as they are. A new box gets `~/.config/pronis` and its siblings; an existing box keeps its `hai` directories. Plan: `docs/plans/2026-12-02-pronis-folders.md`.
+**Decision.** Each checkout's folder takes its github.com/pronis name: `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`, and so on. A box is renamed by an idempotent install step that git_sync also runs, so a box that missed it heals on its next pass. Each renamed folder leaves a symlink at its old name until chunk 8.7, so nothing that names the old path breaks. Unit names and an existing box's `hai` directories stay for now; a new box gets `~/.config/pronis` and its siblings. The package renames keep their place in chunk 8 (owner, 2026-12-01). Plan: chunk 8.1a in `docs/plans/2026-11-30-fosdem-and-going-public.md`.
 
 **Why.** The owner, 2026-12-02: "let's start with 1 for the rename … that should be an install step for those who didn't get it yet, for the 2 so long as new users get not /hai but /pronis I'm fine with it for now". The project's name changed in D.178 and its repos in D.179; a fresh clone of `pronis/pronis` already makes a `pronis` folder.
 
-**Rejected.** Renaming units, packages and every existing box's `hai` directories too: it touches every box's services and config for no visible gain (owner, the same day). A rename by hand on each box: the boxes other people run would never get it.
+**Rejected.** Renaming the units and every existing box's `hai` directories in the same step: it touches every box's services and config for little visible gain (owner, the same day: "fine with it for now"). A rename by hand on each box: the boxes other people run would never get it.
 
 **Who:** the owner, 2026-12-02; design by Claude.
