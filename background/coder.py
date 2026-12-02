@@ -3139,12 +3139,21 @@ class Worktree:
     path: Path
 
 
+#: The tree with no file, which every git repository knows without storing it.
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
 def add_worktree(repo: Path, run_dir: Path) -> Worktree:
     """A worktree of `repo`'s HEAD on `hai-coder/<run dir name>`, at `run_dir/repo`."""
     run_dir.mkdir(parents=True)
     top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
-    base_branch = git(top, "rev-parse", "--abbrev-ref", "HEAD").strip()
-    base = git(top, "rev-parse", "HEAD").strip()
+    base_branch = git(top, "symbolic-ref", "-q", "--short", "HEAD").strip() or "HEAD"
+    try:
+        base = git(top, "rev-parse", "--verify", "HEAD").strip()
+    except CoderError:
+        # A folder only `git init`ed, for a program built from nothing: the run's branch starts
+        # from an empty commit no branch of the owner's points at, so theirs stays unborn.
+        base = git(top, "commit-tree", EMPTY_TREE, "-m", "empty start of a coding run").strip()
     branch, work = BRANCH_PREFIX + run_dir.name, run_dir / "repo"
     git(top, "worktree", "add", "-q", "-b", branch, str(work), base)
     _POINTERS[work.resolve()] = (work / ".git").read_text(encoding="utf-8")

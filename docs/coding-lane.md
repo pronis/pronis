@@ -44,7 +44,7 @@ Two options override the catalogue for one run.
 
 `--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set on each (every tier). The cockpit's coder form (the terminal's **coder** launcher) offers exactly that list in its two menus; left on "auto", a run is the default one described below.
 
-The run never touches the checkout it is pointed at. It cuts a git worktree from that repository's `HEAD` into `~/.local/state/hai/coder/runs/<run>/repo`, on a new branch named `hai-coder/<run>`, and every task commits there. When the run ends, the worktree is removed. The branch stays if it changed any file, and is deleted if it did not.
+The run never touches the checkout it is pointed at. It cuts a git worktree from that repository's `HEAD` into `~/.local/state/hai/coder/runs/<run>/repo`, on a new branch named `hai-coder/<run>`, and every task commits there. A repository that is only `git init`ed, with no commit yet, works too: a program built from nothing starts the branch from an empty commit, and your own branch stays without a commit until you merge it. When the run ends, the worktree is removed. The branch stays if it changed any file, and is deleted if it did not.
 
 The run's answer is one JSON object, printed on stdout and saved as `result.json` in the run's directory beside the agents' session transcripts. It names the branch, what each task did and what the run cost. Reviewing a run means reviewing that branch (`git diff main hai-coder/<run>`), then merging or deleting it. The command exits 0 when every task was kept, 1 when the run stopped part-way, and 2 when it could not start (`{"error": ...}`).
 

@@ -1979,6 +1979,27 @@ def test_a_goal_run_commits_on_its_own_branch_and_leaves_the_checkout_alone(tmp_
     assert json.loads((Path(out["run_dir"]) / "result.json").read_text())["branch"] == out["branch"]
 
 
+def test_a_goal_run_builds_a_new_program_in_a_repository_with_no_commit_yet(tmp_path: Path) -> None:
+    """"Build me this app" starts in a folder that is only `git init`: its HEAD names no
+    commit, and the run failed at `git rev-parse HEAD` before any agent started (2026-12-02).
+    The run's branch starts from an empty commit of its own; the owner's branch stays unborn."""
+    root = tmp_path / "new-app"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / ("tidy.txt" if "the clean-up" in prompt else "a.txt")).write_text(model)
+        return "did it"
+
+    out = coder.run_goal("write a.txt", root, runs=tmp_path / "runs", catalogue=catalogue(),
+                         runner=fake_claude(plan, act=act), check=[sys.executable, "-c", "pass"])
+    assert out["ok"] and out["branch"].startswith("hai-coder/")
+    assert "a.txt" in coder.git(root, "ls-tree", "--name-only", out["branch"])
+    assert subprocess.run(["git", "-C", str(root), "rev-parse", "-q", "--verify", "HEAD"],
+                          capture_output=True, check=False).returncode != 0, "the owner's branch got a commit"
+
+
 def _goal_rows() -> list[dict]:
     return [json.loads(line) for line in coder.GOALS.read_text().splitlines()]
 
