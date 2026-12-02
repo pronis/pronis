@@ -218,3 +218,33 @@ def test_a_corrupt_addressed_file_leaves_the_addons_step_short_with_the_reason(b
     path.write_text("BAD")
     step = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "addons")
     assert step["ok"] is False and step["missing"] == ["the addons check"] and "BAD" in step["detail"]
+
+
+def _checkout(path: Path, remote: str) -> None:
+    (path / ".git").mkdir(parents=True)
+    (path / ".git/config").write_text(f'[core]\n\tbare = false\n[remote "{remote}"]\n\turl = https://example.invalid/x.git\n')
+
+
+def test_a_box_still_on_forgejo_is_offered_the_move_once_it_is_due(box, monkeypatch):
+    install_everything(box)
+    _checkout(box, "forgejo")
+    _checkout(box / "hai-surface", "forgejo")
+    _checkout(box / "hai-context", "origin")
+    flag = box / "machine/sync/remotes.toml"
+    flag.parent.mkdir(parents=True)
+    monkeypatch.delenv("HAI_CUTOVER_FILE", raising=False)
+    flag.write_text("cutover = false\n")
+    # Before the cutover a Forgejo remote is the normal state: nothing is offered.
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["github"]["ok"] is True
+    flag.write_text("cutover = true\n")
+    state = setup_state.read(str(box))
+    github = {s["id"]: s for s in state["steps"]}["github"]
+    assert github["missing"] == ["hai-os", "hai-surface"]
+    assert github["blocking"] is True and state["done"] is False
+    assert github["fix"] == "machine/install/install.sh"
+    # Moved: every checkout on origin, and the card has nothing left to offer.
+    _checkout(box / "moved", "origin")
+    for path in (box, box / "hai-surface"):
+        (path / ".git/config").write_text('[remote "origin"]\n\turl = https://github.com/pronis/x.git\n')
+    state = setup_state.read(str(box))
+    assert {s["id"]: s for s in state["steps"]}["github"]["ok"] is True and state["done"] is True

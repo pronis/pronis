@@ -42,6 +42,23 @@ case " $* " in *" --dry-run "*) MOVE_DRY=1 ;; *) MOVE_DRY=0 ;; esac
 MOVE_PY="${HAI_REPOS:-$ROOT}/EvolveJarvis/.venv/bin/python"
 if [ "$MOVE_DRY" = 0 ] && [ -z "${HAI_MOVED:-}" ] && [ -x "$MOVE_PY" ] && on_forgejo; then
   echo "== moving this box from Forgejo to GitHub"
+  # A private repository moves only with the person's GitHub login, and this is their terminal:
+  # ask for it here, before the move, rather than leave that checkout on a Forgejo about to stop.
+  for d in "$ROOT" "${HAI_REPOS:-$ROOT}"/*/; do
+    n="$(basename "$d")"
+    git -C "$d" remote 2>/dev/null | grep -qx forgejo || continue
+    [ "$(python3 "$ROOT/machine/install/companions.py" is-private "$n")" = 1 ] || continue
+    url="https://github.com/pronis/$(python3 "$ROOT/machine/install/companions.py" repo-name "$n" https://github.com/pronis).git"
+    GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git ls-remote "$url" HEAD >/dev/null 2>&1 && continue
+    echo "   $n is private on GitHub and git has no GitHub login yet"
+    if command -v gh >/dev/null 2>&1 && [ -t 0 ]; then
+      gh auth status --hostname github.com >/dev/null 2>&1 || gh auth login --hostname github.com --git-protocol https || true
+      gh auth setup-git --hostname github.com || true
+    else
+      python3 "$ROOT/machine/install/companions.py" login-help | sed 's/^/     /'
+    fi
+    break
+  done
   "$MOVE_PY" "$ROOT/machine/sync/git_sync.py" --move --root "${HAI_REPOS:-$ROOT}" \
     || { echo "hai-install: FAIL — the move to GitHub stopped; nothing after the backup changed" >&2; exit 1; }
   HAI_MOVED=1 exec "$0" "$@"

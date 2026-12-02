@@ -72,6 +72,7 @@ def read(root: str | None = None) -> dict:
     """
     here = Path(root or DEFAULT_ROOT).expanduser()
     steps = [
+        _github(here),
         _repositories(here),
         _dependencies(here),
         _tokens(),
@@ -110,6 +111,25 @@ def _repositories(root: Path) -> dict:
     missing = [name for name in REPOS if not (root / name).is_dir()]
     return _step("repositories", "checkouts", missing,
                  f"{len(REPOS) - len(missing)}/{len(REPOS)} in {root}")
+
+
+def _github(root: Path) -> dict:
+    """The move to GitHub (D.179): blocking once this checkout says the move is due and a
+    checkout still syncs with Forgejo, so the card's button is what starts it."""
+    checkouts = [root, *sorted(p for p in root.iterdir() if p.is_dir())] if companions.cutover(root) else []
+    missing = [p.name for p in checkouts
+               if '[remote "forgejo"]' in _read(p / ".git" / "config")]
+    return _step("github", "move to GitHub", missing,
+                 f"{len(missing)} checkouts still sync with Forgejo, which stops soon; "
+                 "Run setup backs them up and moves them" if missing else "every checkout syncs with GitHub",
+                 fix="machine/install/install.sh")
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except (FileNotFoundError, NotADirectoryError):
+        return ""
 
 
 def _shared_memoryfield(root: Path) -> dict:
