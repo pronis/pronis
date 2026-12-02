@@ -396,6 +396,22 @@ fi
 # runs the server's receive-pack authorization, which is the part a read-only
 # access token fails. A server that does not answer is the ordinary case (it is
 # a laptop) and never fails the install.
+# After the move to GitHub a push lands on the public history: on a box holding the publish
+# rules (the owner's), every checkout's push is checked for their values first (D.179).
+# A pre-push hook of the person's own is left in place and named.
+if [ -d "$HOME/.config/hai/publish" ]; then
+  check="$ROOT/machine/scripts/pre-push-check.sh"
+  for d in "$REPOS" "$REPOS"/*; do
+    [ -e "$d/.git" ] || continue
+    hooks="$(git -C "$d" rev-parse --path-format=absolute --git-path hooks)" || continue
+    if [ -e "$hooks/pre-push" ] && [ "$(readlink -f "$hooks/pre-push")" != "$(readlink -f "$check")" ]; then
+      echo "hai-install: $d has its own pre-push hook; the leak check is not installed there" >&2
+      continue
+    fi
+    [ -L "$hooks/pre-push" ] || run "mkdir -p '$hooks' && ln -sfn '$check' '$hooks/pre-push'"
+  done
+fi
+
 if [ "$DRY" = 0 ] && [ -n "${PUSH_PROBE:-}" ]; then
   probe_out="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git -C "$PUSH_PROBE" push --dry-run "$PROBE_REMOTE" HEAD 2>&1)" && probe=0 || probe=$?
   # Only an http(s) remote has a web page to mint a token on; the userinfo (a stored token) never reaches the screen.

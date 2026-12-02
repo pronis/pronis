@@ -387,6 +387,25 @@ def test_the_installer_says_whether_forgejo_accepts_a_push(box: dict, tmp_path: 
     assert "s3cret" not in out
 
 
+def test_the_leak_check_guards_every_push_only_on_a_box_holding_the_publish_rules(box: dict) -> None:
+    """After the move to GitHub a push lands on the public history, so the owner's box checks each one
+    (D.179); a friend's box has no rules to check against and gets no hook."""
+    make_checkouts(box)
+    repos = [box["repos"] / n for n in REPO_NAMES]
+    hook = lambda r: r / ".git/hooks/pre-push"
+    assert repos and install(box).returncode == 0
+    assert not any(hook(r).exists() for r in repos)
+    (box["home"] / ".config/hai/publish").mkdir(parents=True)
+    own = hook(repos[0])
+    own.write_text("#!/bin/sh\nexit 0\n")
+    result = install(box)
+    assert result.returncode == 0, result.stderr
+    check = (ROOT / "machine/scripts/pre-push-check.sh").resolve()
+    assert all(hook(r).resolve() == check for r in repos[1:])
+    assert own.read_text() == "#!/bin/sh\nexit 0\n"  # a hook of the person's own is never replaced
+    assert f"{repos[0]} has its own pre-push hook" in result.stderr
+
+
 def test_real_run_installs_the_whole_box_then_says_unchanged(
     box: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
