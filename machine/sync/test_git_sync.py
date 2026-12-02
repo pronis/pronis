@@ -14,6 +14,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -1938,6 +1939,19 @@ def test_a_checkout_at_an_addon_pin_only_changes_remote(cut):
     assert any(r.startswith("hai-surface: moved to GitHub at its pin") for r in reports)
     assert run(side, "rev-parse", "HEAD") == pinned
     assert run(side, "remote", "get-url", "origin").endswith("/surface.git")
+
+
+def test_a_pinned_checkout_github_will_not_serve_stays_on_forgejo(cut, tmp_path):
+    # A private addon and git without a GitHub login: renamed anyway, it pointed at a remote it
+    # could never fetch its next pin from, and the checkout failed on the missing commit.
+    root = cut(sidecar=True)
+    side = root / "hai-surface"
+    run(side, "checkout", "--quiet", "--detach")
+    shutil.rmtree(tmp_path / "gh" / "surface.git")
+    reports = git_sync.move_all(root)
+    (line,) = [r for r in reports if r.startswith("hai-surface")]
+    assert "the move to GitHub waits" in line and "fetch failed" in line
+    assert run(side, "remote") == "forgejo"
 
 
 def test_no_move_onto_a_github_copy_that_predates_the_cutover(cut):

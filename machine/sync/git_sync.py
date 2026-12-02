@@ -1404,6 +1404,12 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
         return False, f"{name}: would move to GitHub ({url})"
     saved = backup(repo)
     if branch == "HEAD":
+        # Renamed onto a GitHub copy git cannot read (a private addon, no GitHub login), the
+        # checkout could never fetch its next pin there.
+        try:
+            git(repo, "ls-remote", "--quiet", url, "HEAD")
+        except (GitError, subprocess.TimeoutExpired) as exc:
+            return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
         git(repo, "remote", "rename", OLD_REMOTE, NEW_REMOTE)
         git(repo, "remote", "set-url", NEW_REMOTE, url)
         return True, f"{name}: moved to GitHub at its pin (backup {saved})"
