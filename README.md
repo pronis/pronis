@@ -1,6 +1,6 @@
 <h1 align="center">Pronis</h1>
 
-<p align="center"><strong>A personal AI layer that runs on your own computer.</strong><br>It remembers what you tell it there, and takes on the everyday work around reading, replying, remembering and planning your day.</p>
+<p align="center"><strong>Your own AI assistant, running on your own computer.</strong><br>Built to make you more capable, not to do your thinking for you. Shared between friends on trust, not rented from a big company.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-2fd4c2"></a>
@@ -11,11 +11,66 @@
 
 <p align="center"><img src="docs/img/cockpit.png" alt="The Pronis cockpit: today's clock and day line, the morning greeting and objective, and the mail and agenda panels" width="900"></p>
 
-Your chats, mail, notes, research and coding agents meet in one place. Research runs in the background, and nothing interrupts you unless you chose it. A small language model on your own disk answers by default; a cloud model is a backup you can allow when a job needs more power, and you can leave it switched off.
+Pronis is a personal AI assistant you run yourself. It reads your mail, keeps your agenda, researches questions in the background, runs coding agents while you work on something else, and remembers what you told it. A small model on your own disk answers by default. A cloud model is a backup you can allow when a job needs more power, behind spending caps you set.
 
-You see it through a **cockpit**, a page of panels in a window on your desktop or in your browser, and an **avatar** you can talk to. Every panel has a `?` button that opens a page saying what the panel shows and what is happening behind it.
+It is also a blueprint. Every part of it is a slot you can see, swap and rebuild, so it can become the assistant you would have built yourself.
 
 Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves._
+
+## Contents
+
+- [Why this exists](#why-this-exists)
+- [Find your way in](#find-your-way-in)
+- [What it does](#what-it-does)
+- [How it gets the most out of a small model](#how-it-gets-the-most-out-of-a-small-model)
+- [You stay in the driver's seat](#you-stay-in-the-drivers-seat)
+- [AI shared between friends](#ai-shared-between-friends)
+- [The Blueprint: build it yourself](#the-blueprint-build-it-yourself)
+- [A cockpit you shape](#a-cockpit-you-shape)
+- [How it fits together](#how-it-fits-together)
+- [Install](#install)
+- [Learn more](#learn-more)
+- [Status](#status) · [Licence](#licence)
+
+## Why this exists
+
+I work in AI. For months I tried every assistant I could run myself: OpenClaw, OpenJarvis, Odysseus and others. I bought a small AI box to run models at home and tested local models on my laptop beside it.
+
+They disappointed me, at code and even at simple things: research a question, summarise a meeting transcript, sort a folder. You ask, you wait, and you end up saying it to the screen: come on, do something.
+
+The systems around the models made it worse. The ones I tried either hand a small model a big, vague task and hope, or give an agent your accounts and your shell with little standing between it and a mistake. None was built to get the most out of a model running on my own hardware.
+
+I wanted Jarvis, from Iron Man. One assistant that knows me, answers when I talk to it, works on one thing in the background while I work on another, and tells me when I drift from what I said I wanted. One I own, that no company can take away or change under me.
+
+So I built it. This is not just another system. It is my passion, with a lot of intent put into it, so the computer finally helps as much as it could. I am a software engineer, and I thought it through part by part: every decision is written down with what it rejected and why ([`DECISIONS.md`](DECISIONS.md)), and the rules every agent works by are on one page ([`ENGINEERING.md`](machine/alignment/ENGINEERING.md)).
+
+The goal is not an AI that does the work for you. It is one that makes you more capable, so you can use AI to live better and be yourself. The short version is in [`WHY.md`](WHY.md).
+
+## Find your way in
+
+Pronis can be used two ways: you run your own, or a friend who runs one lends you theirs.
+
+| You are… | Start here |
+| --- | --- |
+| **Not technical, and want an AI assistant** that is not a big company's | [Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html): a friend who runs Pronis lends you their AI. You get a chat app on your Windows or Linux laptop; your conversations stay on it. The [setup guide](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/guest-guide.html) walks you through it. |
+| **Someone with a good graphics card** (a gaming PC, a workstation) that sits idle most of the day | [Install](#install) your own box, then [lend your model to friends](docs/sharing.md) over Tailscale, with a daily limit for each. |
+| **A developer who wants their own assistant** | [Install](#install), or hand the [install prompt](#or-let-your-coding-agent-do-it) to your coding agent. Then [what it does](#what-it-does). |
+| **Someone who wants to design their own AI system** | [The Blueprint](#the-blueprint-build-it-yourself), then [`ENGINEERING.md`](machine/alignment/ENGINEERING.md) and [`DECISIONS.md`](DECISIONS.md). |
+| **Curious about local models for coding** | [What a local model can code](docs/research/2026-11-local-coding-bench.md): measured on real past commits, with what helped and what did not. |
+| **Reviewing its security** | [`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md) and [`SECURITY.md`](SECURITY.md). |
+| **Thinking of contributing** | [`COLLABORATING.md`](COLLABORATING.md). |
+
+## What it does
+
+| You already… | What gets in the way | What Pronis does |
+| --- | --- | --- |
+| Remember things | Past conversations are hard to find again | Keeps past conversations, facts about you and notes its agents wrote, and brings them into answers. |
+| Look things up | Too much to read | Turns a question into a page of cited claims, from the web or from your own notes. |
+| Start and end the day | The day starts in someone else's inbox | Builds a morning page (agenda, mail that matters, one objective) and an evening one (reflection, journal). |
+| Write code | An agent left alone is hard to check | Runs coding agents in a terminal inside the cockpit while you watch, or [on their own in the background](docs/coding-lane.md): a strong model plans, a local model does the work, every run recorded. |
+| Use more than one computer | A good graphics card sits idle for others | Lends your loaded model to friends over Tailscale, with a daily limit per friend, and uses theirs. |
+
+You can talk to it. The avatar listens, thinks and answers out loud, and you can interrupt it.
 
 <table align="center">
   <tr>
@@ -26,24 +81,59 @@ Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves.
   </tr>
 </table>
 
-## What it does
-
-| You already… | What gets in the way | What Pronis does |
-| --- | --- | --- |
-| Remember things | Past conversations are hard to find again | Keeps past conversations, facts about you and notes its agents wrote, and brings them into answers. |
-| Look things up | Too much to read | Turns a question into a page of cited claims, from the web or from your own notes. |
-| Start and end the day | The day starts in someone else's inbox | Builds a morning page (agenda, mail that matters, one objective) and an evening one (reflection, journal). |
-| Write code | An agent left alone is hard to check | Runs coding agents in a terminal inside the cockpit while you watch, or on their own, every run recorded. |
-| Use more than one box | A good graphics card sits idle for others | Lends your loaded model to friends over Tailscale, with a daily limit per friend, and uses theirs. |
-
 While you are away, a job called **dreaming** looks back over the day and leaves notes and proposals for you to review.
 
-## Private by design
+## How it gets the most out of a small model
 
-- **The default model is local.** A small model (Nemotron 3 Nano 4B, about 3 GB) runs on your own disk. The installer downloads that model from its [Hugging Face page](https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF) under NVIDIA's own Open Model License, not Apache-2.0. Unless you allow a cloud model, your chats are read only by models on your own computers.
+A small local model fails when it is handed a big, vague job. Pronis is built around that fact:
+
+- **Code does the work; the model judges small steps.** A job a local model carries is cut by code into small steps. Each item is judged once against a fixed list it must pick from, and code checks the answer. Numbers are computed by code, never by the model.
+- **Look before you build.** Before building anything, an agent checks whether it already exists, in Pronis's own knowledge, the codebase, then the web, and uses or learns from what it finds. Time goes to what nobody has done yet.
+- **Tests first, then the local model.** Measured on real past commits, a 35B model on a small box at home passed 8 to 14 of 17 when shown the test that says what "fixed" means, and none of 8 from a description alone. So the coding lane has a strong model write the failing test and the local model make it pass ([the measurements](docs/research/2026-11-local-coding-bench.md)).
+- **Every model is told where it runs.** Its prompt says what it can reach, what it cannot (network, installs) and how to check its work, so it does not spend its whole budget finding a wall.
+
+These rules are on one page, [`ENGINEERING.md`](machine/alignment/ENGINEERING.md), and every coding agent Pronis runs is handed them.
+
+## You stay in the driver's seat
+
+An assistant that acts for you needs limits you chose. Pronis has them, with a cloud model as much as with a local one.
+
+- **The default model is local.** A small model (Nemotron 3 Nano 4B, about 3 GB) runs on your own disk. The installer downloads it from its [Hugging Face page](https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF) under NVIDIA's own Open Model License, not Apache-2.0. Unless you allow a cloud model, your chats are read only by models on your own computers.
 - **The cloud is optional and capped.** Every model call passes through one local proxy that checks your spending caps before anything leaves, redacts what looks like a secret or personal data, and writes every attempt to a ledger. With no key set up there is no cloud route at all.
 - **One dial sets how far it may go.** The trust dial runs from _watch_ to _unsafe_; a fresh install starts on _assist_ (agents may read but not write without asking; $0.25 per task, $2 per day, $20 per month of cloud). _Unsafe_ stays locked until you unlock it from a terminal on that computer.
 - **Some actions always ask.** Installing software, writing a mail draft, acting on a web page or starting coding work puts a card in the cockpit, whatever the dial says. No answer in time counts as no.
+- **It keeps you on track.** Each morning asks for the day's objective, each evening reflects on the day, and a written constitution ([`SOUL.shared.md`](machine/alignment/proposals/SOUL.shared.md)) puts honesty over agreement: it says when you are wrong and why, and holds a correct answer under pushback. Only your own decision changes how it behaves: what it concludes about you comes back as a proposal you accept or reject ([memory](docs/memory.md)).
+
+## AI shared between friends
+
+A good graphics card can answer for more than one person. Pronis lends the model you have loaded to friends on your Tailscale network, and lets you use the models they lend you.
+
+- A request goes straight from one computer to the other, with no company in the middle. Tailscale decides who may connect; your box decides who may use the model, from a list you keep. There is no key or password to hand out.
+- The door it opens answers "which model do you have?" and "answer this conversation", and nothing else: no files, memory or terminal. A friend's tools and files stay on their machine, and yours on yours.
+- Each friend has a daily token limit you set, and your own work goes first.
+- Several laptops can [pool their memory](docs/how-to/pool-laptops.md) to run a model too big for any one of them.
+
+The aim is GPUs combined between people who trust each other, so nobody is at the mercy of one provider. The details are in [Sharing your model with friends](docs/sharing.md); [Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html) is the version for people who borrow.
+
+## The Blueprint: build it yourself
+
+<p align="center"><img src="docs/img/blueprint.png" alt="The Blueprint: a robot figure whose parts (router, context manager, security, memory, voice, hands and others) are each labelled with what fills that slot, beside a 'Build your own AI system' summary" width="900"></p>
+
+Every AI assistant is made of the same kinds of part: something that routes requests, something that manages context, memory, security, a voice, hands. The Blueprint draws an AI system as a robot taken apart, with each part labelled by what fills it.
+
+It opens on what your box runs, and you can compare it with Pronis's defaults, OpenJarvis as shipped or a minimal local build. Click a part to see the alternatives weighed for that slot and the decision behind the default. Pick others, and **Ask an AI** hands the build you chose to any AI chat as a Markdown file, asking what it would take to build. **Share** saves the whole page as one file that opens offline in any browser.
+
+You start from a working system and change any part of it. The Blueprint lives in the cockpit's Marketplace ([how it works](docs/marketplace.md)); its data, every slot with its options and reasons, is [`docs/hai-os-blueprint.json`](docs/hai-os-blueprint.json).
+
+## A cockpit you shape
+
+You see Pronis through a **cockpit**: a page of panels in a window on your desktop or in your browser. Every panel has a `?` button that opens a page saying what the panel shows and what is happening behind it. You move, resize and choose the panels.
+
+<p align="center"><img src="docs/img/marketplace.png" alt="The Marketplace: addon cards for desktop control, messages, bank statements, the morning brief, events and news, research, desktop senses and voice, each with a switch, the ones not yet published marked in development" width="900"></p>
+
+The **Marketplace** adds what you need. Each addon is a card with a switch: turning it on clones and installs what it needs, links its services and adds its panels, jobs and tools. A card says what the addon does, what it brings along and how stable it is; desktop control carries its warning on the card for as long as it is on. The Companions tab installs the apps Pronis works with (Obsidian, Tailscale, Syncthing and others). Not every addon in the catalogue is open source: Messages, Bank statements and the senses' desktop sources are kept separately.
+
+A panel can already take its text from the local model ([how](docs/how-to/give-a-panel-text-from-the-local-model.md)). Next on the list: a local model building a new panel for you, from your own request.
 
 ## How it fits together
 
@@ -62,23 +152,11 @@ Pronis is one **engine** and several **sidecars**. The engine is [OpenJarvis](ht
 | [research](https://github.com/pronis/research) | The research lane: questions in, pages of cited claims out. |
 | [hands](https://github.com/pronis/hands) | Desktop control: screenshots, mouse and keyboard, each input behind an approval card; terminals and password windows stay off limits. |
 
-The engine, the surface, the context proxy, the background runner and the memory are the **core**. Everything else is an **addon**, switched on or off in the cockpit's Marketplace.
-
-### The Marketplace
-
-<p align="center"><img src="docs/img/marketplace.png" alt="The Marketplace: addon cards for desktop control, messages, bank statements, the morning brief, events and news, research, desktop senses and voice, each with a switch, the ones not yet published marked in development" width="900"></p>
-
-Each addon is a card with a switch: turning it on clones and installs what it needs, links its services and adds its panels, jobs and tools. A card says what the addon does, what it brings along and how stable it is; desktop control carries its warning on the card for as long as it is on. The Companions tab installs the apps Pronis works with (Obsidian, Tailscale, Syncthing and others). Not every addon in the catalogue is open source: Messages, Bank statements and the senses' desktop sources are kept separately.
-
-### The Blueprint
-
-<p align="center"><img src="docs/img/blueprint.png" alt="The Blueprint: a robot figure whose parts (router, context manager, security, memory, voice, hands and others) are each labelled with what fills that slot, beside a 'Build your own AI system' summary" width="900"></p>
-
-The Blueprint draws an AI system as a robot taken apart: each part is a job (the router, the context manager, memory, voice, the hands…) and each label is what fills it. It opens on what this box runs, and you can compare it with Pronis's defaults, OpenJarvis as shipped or a minimal local build. Click a part to see the alternatives weighed for that slot, with the decision behind the default. **Ask an AI** hands the build you picked to any AI chat as a Markdown file, and **Share** saves the whole page as one file that opens offline.
+The engine, the surface, the context proxy, the background runner and the memory are the **core**. Everything else is an **addon**, switched on or off in the Marketplace.
 
 ## Install
 
-Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2. It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager.
+Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2. It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional.
 
 ```sh
 git clone https://github.com/pronis/pronis.git && cd pronis
@@ -90,7 +168,7 @@ systemctl --user enable --now hai.target
 
 Nothing is written outside your home directory. The installer ends with `hai-doctor`, which says what every part reports about itself; red lines before the first start are expected.
 
-The full walk-through, from a fresh account to a box answering a question you typed, is [`docs/tutorials/first-box.md`](docs/tutorials/first-box.md). The task-shaped guides (find out what is broken, back up and restore, build a box) are in [`docs/how-to/`](docs/how-to/README.md).
+The full walk-through, from a fresh account to a box answering a question you typed, is [`docs/tutorials/first-box.md`](docs/tutorials/first-box.md). The task-shaped guides (find out what is broken, back up and restore, run it in a virtual machine) are in [`docs/how-to/`](docs/how-to/README.md).
 
 ### Or let your coding agent do it
 
@@ -122,13 +200,14 @@ At the end, give me: what is installed, what hai-doctor says, every change you m
 
 ## Learn more
 
+- **[`WHY.md`](WHY.md)**: why Pronis exists, in a few lines.
 - **[The handbook](docs/HAI-OS.html)**: what Pronis is, for a newcomer. The cockpit opens the same page when you click its name.
+- **[`ENGINEERING.md`](machine/alignment/ENGINEERING.md)**: the rules every agent that builds Pronis works by.
 - **[`SYSTEM.md`](SYSTEM.md)**: every component on one page, with its port, its contract and where its decisions live.
 - **[`DECISIONS.md`](DECISIONS.md)**: what was decided, what was turned down and why. Search it before proposing a change.
 - **[`COLLABORATING.md`](COLLABORATING.md)**: how the project thinks about change, so a proposal fits on the first try.
 - **[`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md)**: the threat model, read against the system as it runs.
 - **[`SECURITY.md`](SECURITY.md)**: how to report a vulnerability privately.
-- **[`docs/borrowed-ai.html`](docs/borrowed-ai.html)**: lending your model to friends, for non-technical readers.
 
 ## Status
 

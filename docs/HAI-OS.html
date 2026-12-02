@@ -175,7 +175,7 @@
 <li>No cloud service sits in the middle: a request goes straight from one computer to the other.</li>
 </ul>
 <p>The details are in <a data-doc="sharing">Sharing your model with friends</a>. <a data-doc="borrowed-ai">Borrowed AI, explained</a> is written for people who borrow a model without running Pronis themselves.</p>
-<p>Sharing the code is a separate thing: the repositories live on a private git server, and <a data-doc="tailscale">Share it over Tailscale</a> is how someone you invite gets to pull them and install their own box.</p>
+<p>Sharing the code is a separate thing: the repositories are public on GitHub, under <code>github.com/pronis</code>, so anyone can install a box of their own without asking.</p>
 </section>
 
 <section id="getting-started" data-label="Getting started">
@@ -184,7 +184,7 @@
 <div class="cards pair">
 <div class="card accent"><h3>Hardware</h3><p>A graphics card is optional. The local model runs on the processor and uses a graphics card where one exists, and nothing in Pronis depends on one. 8 GB of memory or more is the comfortable size. A virtual machine with 4 GB worked, but the model's first answer took three minutes.</p></div>
 <div class="card warn"><h3>One administrator step</h3><p>A few system packages for building one dependency need <code>sudo</code> once. The installer stops and prints the exact command if they are missing. It also needs Rust, which installs inside your home directory.</p></div>
-<div class="card think"><h3>An invitation</h3><p>The repositories live on a private git server reachable only over a Tailscale network, so installing needs an invitation onto that network from whoever hosts it. The tutorial covers access, first sign-in and the failures seen so far.</p></div>
+<div class="card think"><h3>Where the code is</h3><p>The repositories are public on GitHub, under <code>github.com/pronis</code>. You clone one, and the installer clones the others it needs. The tutorial covers first sign-in and the failures seen so far.</p></div>
 <div class="card ok"><h3>The model</h3><p>The installer never downloads the model without asking. The default is about 3 GB, and you can instead use a friend's model or a cloud tier.</p></div>
 </div>
 <ol class="steps">
