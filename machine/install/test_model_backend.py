@@ -153,6 +153,38 @@ def test_a_comma_locale_still_prints_a_dot(box: dict) -> None:
     assert "609,8" not in result.stdout
 
 
+def test_existing_nonrunnable_server_aborts_before_model_download(box: dict) -> None:
+    binary = box["home"] / "somewhere" / "llama-server"
+    binary.parent.mkdir()
+    binary.write_text("#!/bin/sh\necho 'loader: missing libggml.so' >&2\nexit 126\n", encoding="utf-8")
+    binary.chmod(0o755)
+
+    result = run(box)
+
+    assert result.returncode != 0
+    assert "loader: missing libggml.so" in result.stderr
+    assert "hai-model-backend: done" not in result.stdout
+    calls = box["calls"].read_text(encoding="utf-8") if box["calls"].exists() else ""
+    assert " -o " not in calls
+
+
+def test_extracted_nonrunnable_server_aborts_before_model_download(box: dict) -> None:
+    stub(box["tmp"] / "bin", "tar", f'''echo "tar $*" >> {box["calls"]}
+dest=""; next=0
+for a in "$@"; do [ "$next" = 1 ] && dest="$a" && next=0; [ "$a" = "-C" ] && next=1; done
+[ -n "$dest" ] && mkdir -p "$dest" && printf '#!/bin/sh\\necho "architecture: wrong ELF class" >&2\\nexit 126\\n' > "$dest/llama-server" && chmod 755 "$dest/llama-server"
+exit 0''')
+
+    result = run(box)
+
+    assert result.returncode != 0
+    assert "architecture: wrong ELF class" in result.stderr
+    assert "hai-model-backend: done" not in result.stdout
+    calls = box["calls"].read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("tar ") for line in calls)
+    assert not any(".gguf" in line and " -o " in line for line in calls)
+
+
 def test_real_run_installs_both_then_says_unchanged(box: dict) -> None:
     first = run(box)
     assert first.returncode == 0, first.stdout + first.stderr
