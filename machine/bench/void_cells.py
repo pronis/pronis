@@ -12,6 +12,9 @@ agent read the refusal as the end and stopped (run R, 2026-11-28: three cells en
 9 minutes). A cut cell is voided whatever its result, so the reruns favour no outcome.
 A cell is unloaded when the box answered one of its calls 404 "is not loaded": its model was swapped
 out under the run (owner_swap), and the agent ended without it (run R's reruns, 2026-11-28: 3 s, no edit).
+A cell is unanswered when the box answered none of its calls: its first request waited out the cell's
+whole clock behind another caller (run W, 2026-12-02: a scheduler request held the box for two hours,
+then its rest, and seven cells ran 30 minutes each with no reply).
 Its row is appended to `--void` and dropped from the results file, written atomically.
 
     python void_cells.py <plan.toml> --void <file.jsonl> [--since 2026-11-19T08:00] [--dry-run]
@@ -41,6 +44,10 @@ def crowded(trace: dict) -> bool:
     return cold or starved
 
 
+def unanswered(trace: dict) -> bool:
+    return trace["calls"] == 0
+
+
 def main(argv: list[str] | None = None) -> int:
     import plan as plans
 
@@ -62,7 +69,8 @@ def main(argv: list[str] | None = None) -> int:
         if ours and row.get("ts", "") >= args.since:
             trace = cells.rebuild(row, prompts.get(row["turn_id"], ""), args.db)
             why = ("crowded" if crowded(trace) else "cut" if trace.get("cut_calls")
-                   else "unloaded" if trace.get("unloaded_calls") else "")
+                   else "unloaded" if trace.get("unloaded_calls")
+                   else "unanswered" if unanswered(trace) else "")
         (moved if why else keep).append(line)
         if why:
             print(f"{why}: {row['variant']} {row['turn_id'][:7]} r{row.get('repeat', 0)} {row['ts']}")
@@ -84,4 +92,5 @@ if __name__ == "__main__":
     waited = {"calls": 9, "cache_hit_calls": 6, "other_calls": 53, "wall_clock_s": 1923}
     assert crowded({**waited, "other_held_s": 935}) and not crowded({**waited, "other_held_s": 83})
     assert not crowded({"calls": 0, "cache_hit_calls": 0, "other_calls": 0, "wall_clock_s": 600, "other_held_s": 300})
+    assert unanswered({"calls": 0, "wall_clock_s": 1803}) and not unanswered({"calls": 3, "wall_clock_s": 80})
     sys.exit(main())
