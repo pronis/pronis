@@ -98,6 +98,8 @@ A small local model fails when it is handed a big, vague job. Pronis is built ar
 
 These rules are on one page, [`ENGINEERING.md`](machine/alignment/ENGINEERING.md), and every coding agent Pronis runs is handed them.
 
+<p align="center"><img src="docs/img/bench-chart.png" alt="Bench chart: switching coding agent moved a local Qwen3.6-35B-A3B between 8 and 13 of 17 tasks, while showing it the original test took it from 0 of 8 to 15 of 16, and a test written by a cheap cloud model raised it to 7 of 11" width="900"></p>
+
 ## You stay in the driver's seat
 
 An assistant that acts for you needs limits you chose. Pronis has them, with a cloud model as much as with a local one.
@@ -111,6 +113,8 @@ An assistant that acts for you needs limits you chose. Pronis has them, with a c
 ## AI shared between friends
 
 A good graphics card can answer for more than one person. Pronis lends the model you have loaded to friends on your Tailscale network, and lets you use the models they lend you.
+
+<p align="center"><img src="docs/img/lending-image.png" alt="Lending a model: your assistant and its local proxy stay on your computer; a request goes straight to a friend over Tailscale, where a narrow door lets it use their graphics card" width="900"></p>
 
 - A request goes straight from one computer to the other, with no company in the middle. Tailscale decides who may connect; your box decides who may use the model, from a list you keep. There is no key or password to hand out.
 - The door it opens answers "which model do you have?" and "answer this conversation", and nothing else: no files, memory or terminal. A friend's tools and files stay on their machine, and yours on yours.
@@ -131,11 +135,11 @@ You start from a working system and change any part of it. The Blueprint lives i
 
 ## A cockpit you shape
 
-You see Pronis through a **cockpit**: a page of panels in a window on your desktop or in your browser. Every panel has a `?` button that opens a page saying what the panel shows and what is happening behind it. You move, resize and choose the panels.
-
-<p align="center"><img src="docs/img/marketplace.png" alt="The Marketplace: addon cards for desktop control, messages, bank statements, the morning brief, events and news, research, desktop senses and voice, each with a switch, the ones not yet published marked in development" width="900"></p>
+You see Pronis through a **cockpit**: a page of panels in a window on your desktop or in your browser, like the one at the top of this page. Every panel has a `?` button that opens a page saying what the panel shows and what is happening behind it. You move, resize and choose the panels.
 
 The **Marketplace** adds what you need. Each addon is a card with a switch: turning it on clones and installs what it needs, links its services and adds its panels, jobs and tools. A card says what the addon does, what it brings along and how stable it is; desktop control carries its warning on the card for as long as it is on. The Companions tab installs the apps Pronis works with (Obsidian, Tailscale, Syncthing and others). Not every addon in the catalogue is open source: Messages, Bank statements and the senses' desktop sources are kept separately.
+
+<p align="center"><img src="docs/img/marketplace.png" alt="The Marketplace: addon cards for desktop control, messages, bank statements, the morning brief, events and news, research, desktop senses and voice, each with a switch, the ones not yet published marked in development" width="900"></p>
 
 A panel can already take its text from the local model ([how](docs/how-to/give-a-panel-text-from-the-local-model.md)). Next on the list: a local model building a new panel for you, from your own request.
 
