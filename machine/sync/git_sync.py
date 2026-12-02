@@ -170,6 +170,8 @@ def heal_link_failures() -> list[str]:
 #: repositories step: two fetches into one checkout at once fail with
 #: `cannot lock ref` (2026-10-31, an install run during a timer pass).
 LOCK = "hai-git-sync.lock"
+#: Held by whichever pass is restarting units; a second one waits for it (`restart_stale`).
+RESTART_LOCK = "restart.lock"
 
 
 def pushes(repo: Path) -> bool:
@@ -1049,7 +1051,19 @@ def config_private(dry_run: bool = False, folder: Path | None = None) -> list[st
 def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
                   force: bool = False) -> list[str]:
     """Restart the stale units (`_restart_units`), then the enabled addons' own sync scripts (`addon_sync`)
-    and the pieces shared between boxes (`shared_stale`)."""
+    and the pieces shared between boxes (`shared_stale`).
+
+    Two at once (a tick, the cockpit's restart button, install.sh) would each `uv sync` the same
+    venv, and the loser leaves its unit "on its old code": the second waits, then finds less stale."""
+    if dry_run:
+        return _restart_all(root, dry_run, from_chat, force)
+    _state_dir().mkdir(parents=True, exist_ok=True)
+    with open(_state_dir() / RESTART_LOCK, "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        return _restart_all(root, dry_run, from_chat, force)
+
+
+def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> list[str]:
     return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))

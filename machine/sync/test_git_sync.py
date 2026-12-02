@@ -624,6 +624,22 @@ def test_a_unit_whose_code_changed_after_it_started_is_restarted(composition, no
     assert any(r.startswith("hai-context: restarted") for r in reports)
 
 
+def test_a_second_restart_pass_waits_for_the_first(composition, no_real_units):
+    """The cockpit's restart button and a running pass once synced the engine's venv together; one lost."""
+    import threading
+    change(composition / "hai-context", "src/code.py")
+    git_sync._state_dir().mkdir(parents=True, exist_ok=True)
+    first = open(git_sync._state_dir() / git_sync.RESTART_LOCK, "w")
+    fcntl.flock(first, fcntl.LOCK_EX)  # the pass already restarting
+    second = threading.Thread(target=git_sync.restart_stale, args=(composition,))
+    second.start()
+    second.join(timeout=0.3)
+    assert second.is_alive() and restarted(no_real_units) == []
+    first.close()
+    second.join(timeout=30)
+    assert sorted(restarted(no_real_units)) == ["hai-context.service", "hai-gateway.service"]
+
+
 def test_docs_and_tests_never_restart_anything(composition, no_real_units):
     change(composition / "hai-context", "README.md")
     change(composition / "hai-context", "src/tests/test_code.py")
