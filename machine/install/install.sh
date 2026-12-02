@@ -132,8 +132,8 @@ TOKEN_DIR="$HOME/.config/hai/tokens"
 # local agent turns an owner's `@jarvis` in a bridged chat starts (hai-surface
 # jarvis_turn.py): it writes no long-term memory (only `surface` is in
 # memory_write_principals) and cannot approve `code`, an always-ask tool only
-# `cockpit` approves. `photos` is the photos addon picking a person's best photo with the vision model.
-PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp jarvis phone photos"
+# `cockpit` approves.
+PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp jarvis phone"
 # The name after the colon in hai-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
 CLOUD_CRED_DIR="$HOME/.config/hai/credentials"
