@@ -42,7 +42,7 @@ The systems around the models made it worse. The ones I tried either hand a smal
 
 I wanted Jarvis, from Iron Man. One assistant that knows me, answers when I talk to it, works on one thing in the background while I work on another, and tells me when I drift from what I said I wanted. One I own, that no company can take away or change under me.
 
-So I built it. This is not just another system. It is my passion, with a lot of intent put into it, so the computer finally helps as much as it could. I am a software engineer, and I thought it through part by part: every decision is written down with what it rejected and why ([`DECISIONS.md`](DECISIONS.md)), and the rules every agent works by are on one page ([`ENGINEERING.md`](machine/alignment/ENGINEERING.md)).
+So I built it. This is not just another system. It is my passion, with a lot of intent put into it, so the computer finally helps as much as it could. I am a software engineer with a master's in cybersecurity, and I thought it through part by part: every decision is written down with what it rejected and why ([`DECISIONS.md`](DECISIONS.md)), and the rules every agent works by are on one page ([`ENGINEERING.md`](machine/alignment/ENGINEERING.md)). I built and tested it with friends, on their own computers, and kept it behind closed doors until it was ready.
 
 The goal is not an AI that does the work for you. It is one that makes you more capable, so you can use AI to live better and be yourself. The short version is in [`WHY.md`](WHY.md).
 
