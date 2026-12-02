@@ -61,7 +61,7 @@ How the owner learns a box has moved: its person says so (`git remote -v` shows 
 
 ## Open
 
-- Writing to the shared memoryfield from a friend's box needs write access to `pronis/memoryfield`; org members have read only. The owner's call.
+- Writing to the shared memoryfield from a friend's box: decided 2026-12-02 (owner), the `contributors` team has write on `pronis/memoryfield` and pushes to main directly (a private repository on the free plan has no ruleset). Members still pending their invitation join no team when they accept, so they get read only until added to it.
 - Tuwunel's sign-in through Forgejo (D.73) was taken off the critical path by D.75; chunk 7 checks the live Matrix server does not still use it before Forgejo stops.
 - `docs/plans/2026-12-01-signed-public-commits.md` assumes the rewrite at every publish; after the cutover commits are made directly on the public history and can be signed as usual.
 
