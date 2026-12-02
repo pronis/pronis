@@ -171,6 +171,20 @@ def test_a_level_runs_inside_bwrap_over_one_writable_repo(tmp_path: Path) -> Non
     assert "--unshare-user" in argv
 
 
+def test_a_web_level_gets_the_internet_and_keeps_its_bridge(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "pasta_problem", lambda: None)
+    argv = sandboxed(tmp_path, web=True, bridge=(tmp_path, [18701]))
+    assert argv[0] == "pasta" and "--unshare-net" not in argv
+    assert "/bridge" in argv
+    assert sandboxed(tmp_path)[0] == "bwrap"
+
+
+def test_a_web_level_on_a_box_without_a_usable_pasta_is_refused(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "pasta_problem", lambda: "no pasta")
+    with pytest.raises(coder.CoderError, match="no pasta"):
+        sandboxed(tmp_path, web=True)
+
+
 def test_a_read_only_level_gets_a_read_only_repo_and_no_tool_that_writes(tmp_path: Path) -> None:
     """Two fences for a planner or a judge on omp: the tool whitelist and the mount."""
     argv = sandboxed(tmp_path, read_only=True)

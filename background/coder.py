@@ -103,7 +103,7 @@ sys.path.insert(0, str(ENGINEERING.parent))
 from compose import ComposeError, select  # noqa: E402
 from bridge import port_bridge  # noqa: E402
 import vault_paths  # noqa: E402
-from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv  # noqa: E402
+from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv, pasta_problem  # noqa: E402
 from dream_ports import PRIORITY_HEADER, RUNNER_JOB_ENV, ask_model, context_call  # noqa: E402
 import track_record  # noqa: E402
 import tier_selection  # noqa: E402
@@ -137,6 +137,8 @@ SANDBOX_ENV = ("HAI_TOKEN", "HAI_POLICY_URL")
 #: hardening.md, F1). `machine/bench/bridge.py` hands it back exactly the two
 #: loopback ports a run calls: the model through hai-context, where the profile's
 #: `baseUrl` points (since D.43 the cloud models too), and the gate at `HAI_POLICY_URL`.
+#: What `web` opens: bwrap cannot filter by host, so the whole internet (`sandbox.py`).
+WEB_EGRESS = ("*",)
 LOOPBACK_URL = re.compile(r"\bbaseUrl:\s*http://(?:127\.0\.0\.1|localhost):(\d+)")
 
 #: The profile whose only model provider is hai-context, so every token this
@@ -534,8 +536,11 @@ def sandbox_argv(
     bridge: tuple[Path, Sequence[int]] | None = None,
     helper: str = "",
     mounts: Sequence[tuple[Path, str]] = (),
+    web: bool = False,
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
+
+    `web` opens the internet through pasta; the bridged ports still reach the host.
 
     The gate in front of a tool call decides whether a call is allowed; it has
     never decided what the call could *reach*. This is that second half — one
@@ -548,6 +553,8 @@ def sandbox_argv(
             "bwrap is not installed, so an omp tier cannot be confined; install"
             " bubblewrap or run this lane on a box that has it"
         )
+    if web and (problem := pasta_problem()):
+        raise CoderError(f"{problem}; without it a web run would share the host's network")
     head, omp_binds = _omp_mounts()
     inner = argv_for(
         instruction,
@@ -578,6 +585,7 @@ def sandbox_argv(
         rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
         repo_read_only=read_only,
         bridge=bridge,
+        egress_allowlist=WEB_EGRESS if web else (),
     )
 
 
@@ -611,8 +619,11 @@ def run_step(
     helper: str = "",
     mounts: Sequence[tuple[Path, str]] = (),
     kind: str = "",
+    web: bool = False,
 ) -> StepResult:
     """Run one level to completion in its own omp process.
+
+    `web` gives the run the internet (`sandbox_argv`), refused on a box whose pasta cannot hold it.
 
     `kind` is the `x-hai-kind` the run's provider headers send.
 
@@ -643,6 +654,7 @@ def run_step(
             bridge=(scope.enter_context(port_bridge(ports)), ports),
             helper=helper,
             mounts=mounts,
+            web=web,
         )
         trigger: Trigger | None = None
         if monitor is not None and runner is subprocess.run:
@@ -1790,7 +1802,8 @@ def run_tier(
     Both branches end at `record_run`, because this is the one function every
     lane goes through — `run_levels`, `orchestrate` and the bench arms all call
     it, and a row written anywhere else would miss whichever lane was added
-    next. `web` and `tools` reach only a `claude` tier; the other runners have no such list to set.
+    next. `web` gives a `claude` tier its web tools and an `omp` tier the internet; `tools` reaches only a
+    `claude` tier.
 
     `monitor` is the limits of `tiers.toml [monitor]`; a run gets its own counter from them.
     The `ctx` runner makes one completion and calls no tool, so there is nothing to count."""
@@ -1832,7 +1845,7 @@ def run_tier(
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
             thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
-            helper=tier.helper, mounts=mounts, kind=kind or "",
+            helper=tier.helper, mounts=mounts, kind=kind or "", web=web,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(

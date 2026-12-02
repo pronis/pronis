@@ -193,8 +193,20 @@ def test_closing_the_bridge_ends_its_threads(servers):
     assert threading.active_count() == before
 
 
-def test_a_bridge_and_an_allowlist_are_exclusive(tmp_path):
-    from sandbox import SandboxRefused
-
-    with pytest.raises(SandboxRefused):
-        bwrap_argv(["true"], tmp_path, ("127.0.0.1",), bridge=(tmp_path, [1]))
+@needs_pasta
+def test_a_bridged_allowlisted_sandbox_reaches_its_ports_and_not_the_rest_of_the_loopback(tmp_path, servers):
+    # An agent given the web still reaches hai-context through the bridge, and still not ActivityWatch.
+    bridged, unbridged = servers
+    probe = (
+        "import socket, sys, urllib.request\n"
+        "assert urllib.request.urlopen(f'http://127.0.0.1:{sys.argv[1]}/', timeout=5).read() == b'from the host'\n"
+        "try:\n    socket.create_connection(('127.0.0.1', int(sys.argv[2])), timeout=3).close()\n"
+        "except OSError:\n    sys.exit(7)\n"
+        "sys.exit('reached the host loopback')\n"
+    )
+    with port_bridge([bridged]) as sockets:
+        argv = bwrap_argv([BRIDGE_PYTHON, "-I", "-c", probe, str(bridged), str(unbridged)], tmp_path,
+                          ("*",), bridge=(sockets, [bridged]))
+        assert argv[0] == "pasta" and "--unshare-net" not in argv
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert done.returncode == 7, done.stderr

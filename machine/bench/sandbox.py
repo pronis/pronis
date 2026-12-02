@@ -128,8 +128,8 @@ def bwrap_argv(
     """The argv that runs `cmd` over a writable `repo_copy` and nothing else.
 
     `bridge` is `(directory, ports)` from `bridge.port_bridge`: the sandbox gets no
-    network, and inside it exactly those loopback ports reach the host's. It and an
-    egress allowlist are exclusive, since the allowlist is what opens the network.
+    network, and inside it exactly those loopback ports reach the host's. With an
+    egress allowlist as well, the network is pasta's and those ports still reach the host.
 
     `repo_read_only` mounts the repo read-only instead: the kernel's refusal, for an
     agent (a planner, a judge) whose tools must not be the only thing keeping it out.
@@ -155,8 +155,7 @@ def bwrap_argv(
             extra += [flag, str(source), target]
     allowlist = [host for host in egress_allowlist]
     if bridge is not None:
-        if allowlist and bridge[1]:
-            raise SandboxRefused("a bridged sandbox has no network to allowlist")
+        # With an allowlist the bridge listens on pasta's own loopback, which holds none of the host's.
         if not Path(BRIDGE_PYTHON).exists():
             raise SandboxRefused(f"{BRIDGE_PYTHON} is missing, so the port bridge cannot run inside")
         sockets, ports = bridge

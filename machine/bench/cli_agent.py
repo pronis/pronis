@@ -28,7 +28,7 @@ from pathlib import Path
 
 from bridge import port_bridge
 from candidate import CandidateResult, _coder
-from sandbox import bwrap_argv
+from sandbox import bwrap_argv, pasta_problem, run_group
 
 #: Where each harness's npm prefix lives on this box.
 HARNESS_DIR = Path(os.environ.get("HAI_HARNESS_DIR", "~/.local/share/hai/harnesses")).expanduser()
@@ -183,6 +183,8 @@ class CliAgentCandidate:
     harness: str
     tier: str
     label: str = "cli"
+    #: The internet through pasta, hai-context still bridged (`coder.WEB_EGRESS`); off, no network at all.
+    web: bool = False
 
     @property
     def name(self) -> str:
@@ -199,6 +201,8 @@ class CliAgentCandidate:
             # Without it every model call is refused and the cell grades an untouched tree.
             raise RuntimeError("HAI_TOKEN is not set; launch the plan from a unit that reads it (README)")
         max_time_s = tier.max_time_s or coder.DEFAULT_MAX_TIME_S
+        if self.web and (problem := pasta_problem()):
+            raise RuntimeError(f"{problem}; without it a web cell would share the host's network")
         coder.prepare_repo(repo_copy)
         home = repo_copy.parent / "harness-home"
         background = bool(os.environ.get("HAI_RUNNER_JOB", "").strip())
@@ -214,10 +218,11 @@ class CliAgentCandidate:
                           *((base, base) for base in [venv] if base)),
                 rw_binds=((home, SANDBOX_HOME),),
                 bridge=(sockets, (CONTEXT_PORT,)),
+                egress_allowlist=coder.WEB_EGRESS if self.web else (),
             )
             try:
-                proc = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                                      timeout=max_time_s + 120, check=False)
+                # The whole group: under pasta, killing the first process leaves bwrap running.
+                proc = run_group(argv, max_time_s + 120)
                 out = f"exit {proc.returncode}\n{proc.stdout[-1500:]}\n{proc.stderr[-500:]}"
             except subprocess.TimeoutExpired:
                 out = f"{self.harness} ran past {max_time_s + 120} s and was stopped"

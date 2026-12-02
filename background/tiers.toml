@@ -177,6 +177,20 @@ bench_only = true
 [tiers.tiiny-reply16k.omp_model]
 maxTokens = 16384
 
+# The reply16k tier with 90 minutes, for a project built from an empty repository
+# (machine/bench/greenfield.py): writing whole files and fetching dependencies outlast 30.
+[tiers.tiiny-greenfield]
+runner = "omp"
+model = "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
+window = 131072
+use_for = "the tiiny-reply16k tier with 90 minutes, for a project started from nothing"
+edit = "replace"
+max_time_s = 5400
+bench_only = true
+
+[tiers.tiiny-greenfield.omp_model]
+maxTokens = 16384
+
 # Whichever model a friend lends right now through his sharing door (hai-context resolves
 # `any-shared` to the first remote in remotes.json with a model). Bench-only: never offered to
 # a planner or a picker, so the owner's code reaches a friend's computer only in a bench plan

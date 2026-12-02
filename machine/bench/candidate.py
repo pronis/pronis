@@ -510,6 +510,8 @@ class AgentCandidate:
     skill: str = ""
     #: The skill follows the sandbox text instead of preceding it (run W: does its place cost passes?).
     skill_after: bool = False
+    #: The internet for the agent (`coder.run_tier`'s `web`), hai-context still bridged.
+    web: bool = False
 
     @property
     def name(self) -> str:
@@ -549,7 +551,7 @@ class AgentCandidate:
         steps.append(coder.run_tier(
             catalogue.tier(self.tier), prompt, cwd=repo_copy, session_dir=repo_copy.parent / "agent-sessions",
             runner=self.runner, monitor=catalogue.monitor, mounts=[(folder, target) for folder, target, _ in cut],
-            **kwargs,
+            web=self.web, **kwargs,
         ))
         if written:
             story += keep_written_tests(coder, repo_copy, written)
