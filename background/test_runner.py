@@ -702,7 +702,8 @@ def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
     assert re.fullmatch(r"\d\d:\d\d", job.start or "")
     # Whichever local model is loaded, the inference box's first (hai-context's `any-local`).
     assert (job.min_interval, job.model) == (timedelta(hours=1), "ctx-any-local")
-    assert job.script.is_file() and job.repo.name == "hai-surface"
+    # `hai-surface` on a fresh clone, a link to `surface` once renamed.
+    assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "hai-surface").resolve()
 
 
 def test_every_job_model_is_a_tier_the_catalogue_lists():

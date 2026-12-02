@@ -189,9 +189,11 @@ def test_doc_paths_cover_the_sidecars_and_skip_what_is_not_hai_os():
     assert len(paths) > 100, f"only {len(paths)} docs found — walk broken?"
     rels = {p.relative_to(sm.GITHUB) for p in paths}
     assert Path("SYSTEM.md") in rels and Path("DECISIONS.md") in rels
-    assert Path("hai-voice/docs/ARCHITECTURE.md") in rels
+    # The folder is `hai-voice` on a fresh clone and `voice` once renamed; the walk sees the real one.
+    voice = (sm.GITHUB / "hai-voice").resolve().relative_to(sm.GITHUB.resolve())
+    assert voice / "docs/ARCHITECTURE.md" in rels
     tops = {r.parts[0] for r in rels}
-    assert not tops & {"EvolveJarvis", "hai-memoryfield"}, "upstream or memoryfield pages indexed"
+    assert not tops & {"EvolveJarvis", "engine", "hai-memoryfield", "memoryfield"}, "upstream or memoryfield pages indexed"
     assert not any(part.startswith(".") for r in rels for part in r.parts), "a hidden tree was walked"
 
 

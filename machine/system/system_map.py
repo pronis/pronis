@@ -50,7 +50,7 @@ def repo_path(name: str) -> Path:
     blindly would give `hai-os/hai-os` for the composition root itself.
     """
     head, _, rest = name.partition("/")
-    base = GITHUB if head == GITHUB.name else GITHUB / head
+    base = GITHUB if head in (GITHUB.name, "hai-os") else GITHUB / head
     return base / rest if rest else base
 
 
@@ -167,7 +167,7 @@ def architecture_docs() -> dict[str, Path]:
 DOCS_SOURCE = "hai-os-docs"
 #: Not HAI OS's own words: the public engine fork's upstream docs, the
 #: memoryfield's pages (their own tier), and installed or generated trees.
-DOCS_SKIP = frozenset({"EvolveJarvis", "hai-memoryfield", "node_modules", ".venv", "__pycache__"})
+DOCS_SKIP = frozenset({"EvolveJarvis", "engine", "hai-memoryfield", "memoryfield", "node_modules", ".venv", "__pycache__"})
 
 
 def doc_paths(root: Path = GITHUB) -> list[Path]:

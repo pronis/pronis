@@ -52,7 +52,9 @@ def prefix_for(repo: Path | None) -> str:
     repo = repo.resolve()
     if repo == ROOT or repo.parent != ROOT:
         return ""
-    return f"{repo.name}/"
+    # The list still names sidecars by their old `hai-*` folder, now a link to the renamed one.
+    link = next((s for s in sorted(ROOT.iterdir()) if s.is_symlink() and s.resolve() == repo), None)
+    return f"{(link or repo).name}/"
 
 
 def touched(names, prefix: str = "", patterns: list[str] | None = None) -> list[str]:

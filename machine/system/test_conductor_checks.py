@@ -27,8 +27,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 EVOLVE = REPO / "EvolveJarvis"
 
+def _real(name: str) -> str:
+    """A repo's folder as it is on this box: `hai-voice` on a fresh clone, `voice` once renamed (a link keeps the old name)."""
+    return REPO.name if name == "hai-os" else (REPO / name).resolve().name
+
+
 # Every repo in the composition carries one, per RULES.md "Checks".
-EXPECTED = {
+EXPECTED = {_real(n) for n in (
     "hai-os",
     "EvolveJarvis",
     "hai-context",
@@ -38,12 +43,12 @@ EXPECTED = {
     "hai-surface",
     "hai-texting",
     "hai-voice",
-}
+)}
 
 # The dirs each gate hands to pytest — where its test files must actually be.
-TEST_DIRS = {"hai-os": ("machine", "background", "memory"), "hai-prospects": (".",), "hai-money": ("test",)}
+TEST_DIRS = {_real("hai-os"): ("machine", "background", "memory"), _real("hai-prospects"): (".",), _real("hai-money"): ("test",)}
 # hai-money is a node project: `node --test` collects *.test.mjs.
-TEST_GLOBS = {"hai-money": "*.test.mjs"}
+TEST_GLOBS = {_real("hai-money"): "*.test.mjs"}
 
 # Shape 1, the sidecars and the composition root: pytest's status is captured
 # and a branch on 5 (pytest's "collected nothing") exits nonzero.
@@ -64,8 +69,9 @@ def _checks():
 
 
 def _has_tests(repo: Path) -> bool:
-    for d in TEST_DIRS.get(repo.name, ("tests",)):
-        if next((repo / d).rglob(TEST_GLOBS.get(repo.name, "test_*.py")), None) is not None:
+    name = repo.resolve().name  # the gate of a repo's old-name link is the same repo's
+    for d in TEST_DIRS.get(name, ("tests",)):
+        if next((repo / d).rglob(TEST_GLOBS.get(name, "test_*.py")), None) is not None:
             return True
     return False
 

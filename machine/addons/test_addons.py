@@ -760,7 +760,8 @@ def test_a_fresh_box_gets_research_and_the_morning_brief_with_research_s_engine_
     assert got["addons"] == ["morning", "research"]
     assert got["engine"]["plugins"] == ["hai_research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
-    assert [Path(p).parent.name for p in got["engine"]["pythonpath"]] == ["hai-research"]
+    # The checkout's folder is `hai-research` on a fresh clone and `research` once renamed.
+    assert [Path(p).parent.resolve().name for p in got["engine"]["pythonpath"]] == [(REPO_ROOT / "hai-research").resolve().name]
 
 
 def seen(world):
@@ -1359,7 +1360,9 @@ def test_every_catalogue_checkout_is_ignored_by_hai_os():
     assert dirs, "the catalogue lists no addon"
     # After the rename (D.180) each is a folder under its GitHub name and a link under its old one.
     core = ["EvolveJarvis", "hai-context", "hai-memoryfield", "hai-senses"]
-    paths = [p for d in [*dirs, *core] for p in (f"{d}/", d, f"{addons._companions().public_name(d)}/")]
+    # git refuses `link/` ("beyond a symbolic link"), so a folder that is now a link is checked by its bare name.
+    paths = [p for d in [*dirs, *core] for p in (*([f"{d}/"] if not (root / d).is_symlink() else []), d,
+                                                  f"{addons._companions().public_name(d)}/")]
     unignored = [p for p in paths if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", p],
                                                     check=False).returncode != 0]
     assert not unignored, f"add to hai-os .gitignore: {unignored}"
