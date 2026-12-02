@@ -28,6 +28,16 @@ from machine.name import NAME
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "machine" / "install" / "install.sh"
+
+
+@pytest.fixture(autouse=True)
+def this_checkout_keeps_its_remotes():
+    """install.sh acts on its own checkout whatever the box says; a test that let it rename this
+    checkout's origin left it looking unmoved, and a later test moved it onto GitHub again."""
+    remotes = lambda: subprocess.run(["git", "-C", str(ROOT), "remote", "-v"], capture_output=True, text=True).stdout
+    before = remotes()
+    yield
+    assert remotes() == before, "a test changed this checkout's own git remotes"
 UNITS = ROOT / "machine" / "boot" / "units"
 # The principal list install.sh mints, read out of the script rather than copied:
 # adding a caller there must show up here, not silently pass.
