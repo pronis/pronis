@@ -2905,3 +2905,13 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Rejected.** Keeping Forgejo as a live read-only mirror: about 100 MB of memory and 530 MB of disk for an archive that a bundle holds. Moving a box whatever its state: a box with unpushed commits would lose them. Moving it on a timer pass: the owner wants a person to start anything that changes a box (2026-12-02). Switching to `origin` as soon as the code lands: the code ships through Forgejo before the GitHub history is pushed, and a box would reset onto the stale public history.
 
 **Who:** the owner, 2026-12-01; design by Claude.
+
+## D.180 — Folders take the GitHub names; new boxes get `pronis` directories
+
+**Decision.** Each checkout's folder takes its github.com/pronis name: `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`, and so on. A box is renamed by an idempotent install step that git_sync also runs, so a box that missed it heals on its next pass; it refuses while a process works inside a folder it would rename. Unit names, Python package names and addon ids stay as they are. A new box gets `~/.config/pronis` and its siblings; an existing box keeps its `hai` directories. Plan: `docs/plans/2026-12-02-pronis-folders.md`.
+
+**Why.** The owner, 2026-12-02: "let's start with 1 for the rename … that should be an install step for those who didn't get it yet, for the 2 so long as new users get not /hai but /pronis I'm fine with it for now". The project's name changed in D.178 and its repos in D.179; a fresh clone of `pronis/pronis` already makes a `pronis` folder.
+
+**Rejected.** Renaming units, packages and every existing box's `hai` directories too: it touches every box's services and config for no visible gain (owner, the same day). A rename by hand on each box: the boxes other people run would never get it.
+
+**Who:** the owner, 2026-12-02; design by Claude.
