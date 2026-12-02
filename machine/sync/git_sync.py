@@ -1364,6 +1364,7 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
         return False, f"{repo.name}: {reason}, the move to GitHub waits"
     name, url = repo.name, github_url(repo)
     branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    pub = companions.repo_branch(branch, companions.PUBLIC_BASE)  # the engine's `evolve` is `main` there
     if dry_run:
         return False, f"{name}: would move to GitHub ({url})"
     saved = backup(repo)
@@ -1377,7 +1378,7 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
     merges = git(repo, "rev-list", "--merges", f"{base}..{old}") if base else ""
     ref = f"{_TEMP_REF}/{branch}"
     try:
-        git(repo, "fetch", "--quiet", url, f"+refs/heads/{branch}:{ref}")
+        git(repo, "fetch", "--quiet", url, f"+refs/heads/{pub}:{ref}")
         try:
             git(repo, "reset", "--keep", ref)
         except GitError as exc:
@@ -1385,7 +1386,7 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
                            f"aside and move again (backup {saved}) ({exc})")
         git(repo, "remote", "rename", OLD_REMOTE, NEW_REMOTE)
         git(repo, "remote", "set-url", NEW_REMOTE, url)
-        git(repo, "fetch", "--quiet", NEW_REMOTE, branch)
+        git(repo, "fetch", "--quiet", NEW_REMOTE, pub)
     except (GitError, subprocess.TimeoutExpired) as exc:
         return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
     finally:
@@ -1407,7 +1408,24 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
             git(repo, "cherry-pick", "--abort", check=False)
             report += (f"; {len(carry)} local commit(s) that never reached Forgejo could not be carried "
                        f"over cleanly: local commits kept on branch before-github/{branch}, carry them by hand")
-    return True, report.format(head=git(repo, "rev-parse", "--short", "HEAD"))
+    report = report.format(head=git(repo, "rev-parse", "--short", "HEAD"))
+    if pub != branch:  # after the format: a git error's text may hold braces
+        report += _take_public_branch(repo, branch, pub)
+    return True, report
+
+
+def _take_public_branch(repo: Path, branch: str, pub: str) -> str:
+    """Work on `pub`, as a fresh clone from GitHub does, since git_sync syncs the branch of the
+    same name on the remote. The local `pub` already there (the engine's copy of the OpenJarvis
+    upstream) is kept as `before-github/<pub>`, never deleted."""
+    try:
+        if git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{pub}", check=False):
+            git(repo, "branch", "--move", "--force", pub, f"before-github/{pub}")
+        git(repo, "branch", "--move", branch, pub)
+        git(repo, "branch", "--set-upstream-to", f"{NEW_REMOTE}/{pub}", pub)
+    except GitError as exc:
+        return f"; still on branch {branch}, rename it to {pub} by hand ({exc})"
+    return f"; now on branch {pub} (the old local {pub} is kept as before-github/{pub})"
 
 
 def move_all(root: Path, dry_run: bool = False) -> list[str]:

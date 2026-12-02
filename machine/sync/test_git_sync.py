@@ -1836,6 +1836,31 @@ def test_hai_os_moves_first_and_the_sidecar_then_syncs_with_github(cut):
     assert "level at" in git_sync.sync(side, root=root)
 
 
+def test_the_engine_on_evolve_moves_onto_the_github_main_and_works_on_main(cut, tmp_path):
+    """The engine's box works on `evolve` while `main` copies the OpenJarvis upstream; its GitHub
+    copy has only `main` (the rewritten `evolve`), which a fresh install clones as `main`."""
+    root = cut()
+    old = tmp_path / "engine-old"
+    _seed(old, {"file.txt": "upstream\n"})
+    upstream = run(old, "rev-parse", "HEAD")
+    run(old, "checkout", "--quiet", "-b", "evolve")
+    commit(old, "fork\n", "fork")
+    run(tmp_path, "clone", "--bare", "--quiet", str(old), str(tmp_path / "engine-forgejo.git"))
+    _seed(tmp_path / "engine-new", {"file.txt": "rewritten fork\n"})
+    run(tmp_path, "clone", "--bare", "--quiet", str(tmp_path / "engine-new"), str(tmp_path / "gh/engine.git"))
+    side = root / "EvolveJarvis"
+    run(tmp_path, "clone", "--quiet", "--origin", "forgejo", "--branch", "evolve",
+        str(tmp_path / "engine-forgejo.git"), str(side))
+    run(side, "branch", "main", upstream)
+    reports = git_sync.move_all(root)
+    assert any(r.startswith("EvolveJarvis: moved to GitHub") for r in reports), reports
+    assert run(side, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+    assert run(side, "rev-parse", "HEAD") == cut.gh_head("engine")
+    assert run(side, "rev-parse", "before-github/main") == upstream  # the upstream copy is kept, renamed
+    assert run(side, "rev-parse", "--abbrev-ref", "main@{upstream}") == "origin/main"
+    assert "level at" in git_sync.sync(side, root=root)
+
+
 def test_a_checkout_at_an_addon_pin_only_changes_remote(cut):
     root = cut(sidecar=True)
     side = root / "hai-surface"
