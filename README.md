@@ -114,8 +114,6 @@ An assistant that acts for you needs limits you chose. Pronis has them, with a c
 
 A good graphics card can answer for more than one person. Pronis lends the model you have loaded to friends on your Tailscale network, and lets you use the models they lend you.
 
-<p align="center"><img src="docs/img/lending-image.png" alt="Lending a model: your assistant and its local proxy stay on your computer; a request goes straight to a friend over Tailscale, where a narrow door lets it use their graphics card" width="900"></p>
-
 - A request goes straight from one computer to the other, with no company in the middle. Tailscale decides who may connect; your box decides who may use the model, from a list you keep. There is no key or password to hand out.
 - The door it opens answers "which model do you have?" and "answer this conversation", and nothing else: no files, memory or terminal. A friend's tools and files stay on their machine, and yours on yours.
 - Each friend has a daily token limit you set, and your own work goes first.
