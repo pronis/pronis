@@ -34,7 +34,7 @@ Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves.
 
 ## Why this exists
 
-I work in AI. For months I tried every assistant I could run myself: OpenClaw, OpenJarvis, Odysseus and others. I bought a small AI box to run models at home and tested local models on my laptop beside it.
+I work in AI, and I have been working on this for nine months, much of it experimenting. I tried every assistant I could run myself: OpenClaw, OpenJarvis, Odysseus and others. I bought a small AI box to run models at home and tested local models on my laptop beside it.
 
 They disappointed me, at code and even at simple things: research a question, summarise a meeting transcript, sort a folder. You ask, you wait, and you end up saying it to the screen: come on, do something.
 

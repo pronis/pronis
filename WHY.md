@@ -6,4 +6,4 @@
 - **Already exists:** OpenClaw, OpenJarvis, Odysseus (tried), Hermes Agent. On a local model they hand a small model big vague tasks, or give an agent too much reach with too few safeguards. Pronis forks OpenJarvis as its engine rather than starting over.
 - **Explicitly not doing:** an AI that pulls you in with more notifications and more dependency; anything that needs a company in the middle.
 
-Started 2026-09-01.
+Started around March 2026, as a prototype; this repository on 2026-09-01.
