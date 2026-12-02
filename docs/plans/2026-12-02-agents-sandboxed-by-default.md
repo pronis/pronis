@@ -15,4 +15,4 @@ Not in this plan: sandboxing `claude`, `omp` (the owner's own) and `omp-cloud` t
 
 ## State (2026-12-02 evening)
 
-Chunks 1 to 3 landed (D.181). Open: a cockpit `omp-hai` tab seen running sandboxed after hai-surface reloads; hai-memory's MCP tools inside it; the terminals page in the cockpit library names the sandbox.
+Chunks 1 to 3 landed (D.181). hai-memory's search and read tools work inside (the checkout's old name is mounted too, for venv shebangs; the embedder is reached through a proxy that adds its key outside). Open: a cockpit `omp-hai` tab seen running sandboxed after hai-surface restarts; the terminals page in the cockpit library names the sandbox.

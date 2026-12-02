@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import shutil
+import socket
 import subprocess
 import sys
 import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -24,11 +27,11 @@ def test_the_profile_is_the_one_the_command_names():
     assert tab_sandbox.profile_dir(["omp"], home) == home / ".omp/agent"
 
 
-def test_only_the_models_loopback_port_and_the_gate_are_bridged(tmp_path):
+def test_only_the_models_loopback_port_the_gate_and_the_embedder_are_bridged(tmp_path):
     (tmp_path / "agent").mkdir()
     (tmp_path / "agent" / "models.yml").write_text(MODELS)
-    assert tab_sandbox.ports(tmp_path, {}) == [8000, 18701]
-    assert tab_sandbox.ports(tmp_path, {"HAI_POLICY_URL": "http://127.0.0.1:8123"}) == [8123, 18701]
+    assert tab_sandbox.ports(tmp_path, {}) == [8000, 18701, 18706]
+    assert tab_sandbox.ports(tmp_path, {"HAI_POLICY_URL": "http://127.0.0.1:8123"}) == [8123, 18701, 18706]
 
 
 def test_a_key_in_the_tabs_environment_stays_outside():
@@ -50,6 +53,52 @@ def test_a_profile_file_linked_into_a_checkout_is_mounted_at_the_links_path(tmp_
     ro, rw = tab_sandbox.binds(["omp", "--profile", "hai"], home, home)
     assert rw == [(profile.parent, str(profile.parent))]
     assert ((checkout / "models.yml").resolve(), str(tmp_path / "old-name" / "models.yml")) in ro
+
+
+def test_the_root_is_also_mounted_at_its_old_name(tmp_path, monkeypatch):
+    # A renamed checkout keeps a link at its old name, and its venvs' shebangs still use it.
+    root = tmp_path / "pronis"
+    root.mkdir()
+    (tmp_path / "hai-os").symlink_to("pronis")
+    (tmp_path / "other").mkdir()
+    monkeypatch.setattr(tab_sandbox, "ROOT", root)
+    ro, _ = tab_sandbox.binds(["sh"], tmp_path / "home", tmp_path)
+    assert (root, str(tmp_path / "hai-os")) in ro
+    assert not any(path == str(tmp_path / "other") for _, path in ro)
+
+
+def test_the_embedder_proxy_adds_the_key_outside_and_serves_embeddings_only(tmp_path, monkeypatch):
+    seen = []
+
+    class Embedder(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append((self.path, self.headers.get("Authorization"), self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *_):
+            pass
+
+    upstream = HTTPServer(("127.0.0.1", 0), Embedder)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    (tmp_path / "llama").write_text("k3y\n")
+    monkeypatch.setenv("HAI_LLAMA_KEY_FILE", str(tmp_path / "llama"))
+    port = upstream.server_address[1]
+
+    def post(path):
+        conn = http.client.HTTPConnection("localhost")
+        conn.sock = socket.socket(socket.AF_UNIX)
+        conn.sock.connect(str(tmp_path / f"{port}.sock"))
+        conn.request("POST", path, body=b'{"input": ["a"]}', headers={"Content-Type": "application/json"})
+        return conn.getresponse().status
+
+    with tab_sandbox.embed_proxy(tmp_path, port):
+        assert post("/v1/embeddings") == 200
+        assert post("/v1/chat/completions") == 404
+    upstream.shutdown()
+    assert seen == [("/v1/embeddings", "Bearer k3y", b'{"input": ["a"]}')]
 
 
 def test_the_relay_runs_pane_state_verbs_and_nothing_else(tmp_path, monkeypatch):

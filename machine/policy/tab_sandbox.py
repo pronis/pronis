@@ -8,8 +8,10 @@ The cockpit puts this in front of a launcher marked `sandbox = true` in
 - its tab's folder, writable, at the same path;
 - the composition root (its hooks, the memoryfield, hai-context's venv), read-only;
 - `~/.bun` (omp and bun) read-only, and its omp profile (`--profile <name>`) writable;
+- the memoryfield's search index, and the local embedder through a proxy that adds its
+  key outside (`embed_proxy`), for hai-memory's read-only tools;
 - a home folder that is otherwise empty and thrown away when the tab closes, so
-  `~/.ssh`, `~/.config/hai` (the tokens) and the rest of the owner's files are not there;
+  `~/.ssh`, `~/.config/hai` (the tokens and keys) and the rest of the owner's files are not there;
 - the internet, through pasta; on loopback, only the ports its model and its gate
   answer on (`machine/bench/bridge.py`).
 
@@ -28,12 +30,17 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from contextlib import ExitStack
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,7 +58,11 @@ RELAY_INSIDE = "/run/hai-pane"
 #: tmux server started with, keys included (`HAI_SURFACE_UPSTREAM_KEY`, measured).
 PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_[A-Z_]+|HAI_(TOKEN|POLICY_URL"
                     r"|POLICY_AGENT|POLICY_CONTEXT|CONTEXT_URL|MEMORY_TOOLS|PREFILL))$")
-DEFAULT_PORTS = {"HAI_CONTEXT_URL": 18701, "HAI_POLICY_URL": 8000}
+#: hai-context, the gate, and the embedder the hai-memory MCP server searches with.
+DEFAULT_PORTS = {"HAI_CONTEXT_URL": 18701, "HAI_POLICY_URL": 8000, "HAI_LLAMACPP_EMBED_URL": 18706}
+EMBED_PORT = DEFAULT_PORTS["HAI_LLAMACPP_EMBED_URL"]
+#: hai-context's `config.DEFAULT_BACKEND_KEY_FILE`: the key every local llama-server asks.
+LLAMA_KEY_FILE = "~/.config/hai/credentials/llama"
 
 
 def profile_dir(cmd: list[str], home: Path) -> Path:
@@ -96,6 +107,60 @@ def relay(path: Path, env: dict[str, str], stop: threading.Event) -> None:
         stop.wait(0.2)
 
 
+class _UnixHTTPServer(ThreadingHTTPServer):
+    address_family = socket.AF_UNIX
+    daemon_threads = True
+
+    def server_bind(self) -> None:  # HTTPServer's own reads a host and port off the address
+        self.socket.bind(self.server_address)
+        self.server_name, self.server_port = "localhost", 0
+
+
+@contextmanager
+def embed_proxy(sockets: Path, port: int = EMBED_PORT) -> Iterator[None]:
+    """Serves `<sockets>/<port>.sock`: each `POST /v1/embeddings` goes on to the local
+    embedder with the llama key added here, outside, so the key never enters the
+    sandbox (whose mounts refuse `~/.config`) and the agent gets embeddings, nothing more."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            if self.path != "/v1/embeddings":
+                self.send_error(404)
+                return
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            headers = {"Content-Type": "application/json"}
+            try:
+                key = Path(os.environ.get("HAI_LLAMA_KEY_FILE", LLAMA_KEY_FILE)).expanduser().read_text().strip()
+                headers["Authorization"] = f"Bearer {key}"
+            except FileNotFoundError:
+                pass  # a box that mints no key runs its embedder without one
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/embeddings", body, headers)
+            try:
+                with urllib.request.urlopen(request, timeout=60) as reply:
+                    status, data = reply.status, reply.read()
+            except urllib.error.HTTPError as exc:
+                status, data = exc.code, exc.read()
+            except OSError:
+                self.send_error(502, "the local embedder is not answering")
+                return
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *_args: object) -> None:
+            pass  # the tab's terminal is the agent's screen
+
+    server = _UnixHTTPServer(str(sockets / f"{port}.sock"), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def pane_name(env: dict[str, str]) -> str:
     if not env.get("TMUX_PANE"):
         return ""
@@ -109,7 +174,12 @@ def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]]
     link = home / ".local" / "share" / "hai" / "root"
     if link.is_symlink() and link.resolve() == ROOT:
         ro.append((ROOT, str(link)))  # the hooks are named by the link's path in terminals.toml
-    for extra in (home / ".bun", home / ".omp" / "natives", home / ".local" / "share" / "uv" / "python"):
+    # A renamed checkout keeps a link at its old name, which its venvs' shebangs still carry.
+    ro += [(ROOT, str(alias)) for alias in ROOT.parent.iterdir()
+           if alias.is_symlink() and alias.resolve() == ROOT]
+    # The memoryfield's search index, read-only: the tab's hai-memory tools only search and read.
+    for extra in (home / ".bun", home / ".omp" / "natives", home / ".local" / "share" / "uv" / "python",
+                  home / ".local" / "state" / "hai" / "memoryfield"):
         if extra.exists():
             ro.append((extra, str(extra)))
     program = shutil.which(cmd[0])
@@ -159,7 +229,8 @@ def main(argv: list[str]) -> int:
             env["HAI_PANE_NAME"] = pane_name(dict(os.environ))
             threading.Thread(target=relay, args=(relay_file, dict(os.environ), stop), daemon=True).start()
         open_ports = ports(profile_dir(cmd, home), env)
-        sockets = scope.enter_context(port_bridge(open_ports))
+        sockets = scope.enter_context(port_bridge([p for p in open_ports if p != EMBED_PORT]))
+        scope.enter_context(embed_proxy(sockets))
         full = bwrap_argv(
             cmd, cwd, () if problem else ("*",),
             env=env, ro_binds=ro, rw_binds=[*rw, (relay_dir, RELAY_INSIDE)],
