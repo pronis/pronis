@@ -981,9 +981,13 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> None:
         subprocess.run([systemctl, "--user", "disable", "--now", name], check=False)
     for unit in contrib["units"]:
         # A unit that left core (hai-wake) is still linked to the file the pull deleted, and
-        # `systemctl link` refuses a name that exists; only a dangling link is cleared, never a live one.
+        # `systemctl link` refuses a name that exists. A dangling link is cleared, and so is a live one
+        # to an older copy of this unit inside the composition root (Desktop senses moved from
+        # hai-senses/addons/sources to its own repo before hai-senses dropped the old files); a link
+        # to a file outside the root is the owner's and is never touched.
         old = Path.home() / ".config/systemd/user" / Path(unit).name
-        if old.is_symlink() and not old.exists():
+        if old.is_symlink() and (not old.exists() or (
+                old.resolve() != Path(unit).resolve() and old.resolve().is_relative_to(root.resolve()))):
             old.unlink()
         subprocess.run([systemctl, "--user", "link", unit], check=True)
     _repoint_dangling(contrib)

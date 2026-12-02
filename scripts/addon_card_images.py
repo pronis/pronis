@@ -43,7 +43,7 @@ TARGETS = {
     "messages": ("hai-texting", "docs/marketplace-card.png"),
     "voice": ("hai-voice", "docs/marketplace-card.png"),
     "morning": ("hai-surface/addons/morning", "docs/marketplace-card.png"),
-    "senses-sources": ("hai-senses/addons/sources", "docs/marketplace-card.png"),
+    "senses-sources": ("hai-senses-sources", "docs/marketplace-card.png"),
 }
 
 NOW = time.time()

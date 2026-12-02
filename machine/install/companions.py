@@ -689,7 +689,7 @@ def git_base(root: Path | None = None) -> str:
 # lacks the repos kept private; local directory names stay as they are.
 PUBLIC_BASE = "https://github.com/pronis"
 PUBLIC_NAMES = {"hai-os": "pronis", "EvolveJarvis": "engine"}
-UNPUBLISHED = {"hai-texting", "hai-money", "hai-prospects", "hai-memoryfield"}
+UNPUBLISHED = {"hai-texting", "hai-money", "hai-prospects", "hai-memoryfield", "hai-senses-sources"}
 UNPUBLISHED |= {n.removeprefix("hai-") for n in UNPUBLISHED}  # the renamed directories, same repositories
 
 

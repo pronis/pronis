@@ -365,6 +365,7 @@ def test_after_the_cutover_a_fresh_clone_is_named_origin_and_private_repos_have_
         assert companions.is_private(private)
         assert companions.repo_name(private, companions.PUBLIC_BASE) == companions.public_name(private)
     assert companions.repo_name("hai-texting", companions.PUBLIC_BASE) == "texting"
+    assert companions.public_name("hai-senses-sources") == "senses-sources" and companions.is_private("senses-sources")
     assert companions.repo_name("hai-memoryfield", companions.PUBLIC_BASE) == "memoryfield"
     assert not companions.is_private("hai-context")
 

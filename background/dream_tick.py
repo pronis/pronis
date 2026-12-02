@@ -366,8 +366,8 @@ def sessions_waiting_gate(
 def afk_gate_from_spec(spec: str, repos_base: Path, minutes: float) -> Callable[[], bool | None]:
     """`afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"`.
 
-    The function lives in hai-senses's own venv (it imports `hai_senses` and
-    `adapters.activitywatch`, neither stdlib), so this never imports it --
+    The function lives in hai-senses's own venv (it reads ActivityWatch over
+    HTTP itself), so this never imports it --
     it subprocesses that repo's own `adapters/dream_gate.py --minutes N` CLI,
     the same way `run_job` subprocesses a job entrypoint rather than
     importing its code.

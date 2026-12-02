@@ -315,6 +315,47 @@ def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
     assert live.is_symlink()  # a live link of another name is never touched
 
 
+def test_apply_moves_a_live_link_from_an_older_copy_of_the_unit_in_the_root(box):
+    """Desktop senses' units moved from hai-senses/addons/sources to hai-senses-sources: a box with the addon on
+    is linked to the old file, which exists until hai-senses pulls the removal, and `link` refuses the name."""
+    d = add_addon(box)
+    old = box / "repos/hai-core/addons/sources/units"
+    old.mkdir(parents=True)
+    (old / "hai-demo.service").write_text("[Service]\nExecStart=/bin/true\n")
+    fake = box / "bin"
+    fake.mkdir()
+    units = box / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    # Like the real one: `link` refuses a name that already exists, then makes the link.
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n'
+                                    f'[ "$2" != link ] || {{ [ ! -L {units}/hai-demo.service ] && ln -s "$3" {units}/; }}\n')
+    (fake / "systemctl").chmod(0o755)
+    (units / "hai-demo.service").symlink_to(old / "hai-demo.service")
+    enable(box, "demo")
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert (units / "hai-demo.service").resolve() == (d / "units/hai-demo.service").resolve()
+
+
+def test_apply_never_clears_a_live_link_to_a_file_outside_the_root(box):
+    d = add_addon(box)
+    outside = box / "elsewhere/hai-demo.service"
+    outside.parent.mkdir()
+    outside.write_text("[Service]\nExecStart=/bin/true\n")
+    fake = box / "bin"
+    fake.mkdir()
+    units = box / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    (fake / "systemctl").write_text('#!/bin/sh\n')
+    (fake / "systemctl").chmod(0o755)
+    (units / "hai-demo.service").symlink_to(outside)
+    enable(box, "demo")
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    assert subprocess.run([sys.executable, addons.__file__, "apply"], env=env).returncode == 0
+    assert (units / "hai-demo.service").resolve() == outside.resolve() and d.is_dir()
+
+
 def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_core(box):
     """the four bridge instances (signal, slack, telegram, whatsapp) were enabled against the core template; the pull deleted the template, so the
     instance and its hai.target.wants entry dangle, and `systemctl link` only recreates the template."""
