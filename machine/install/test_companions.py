@@ -14,13 +14,17 @@ SCRIPT = Path(companions.__file__)
 
 
 @pytest.fixture(autouse=True)
-def home(tmp_path, monkeypatch):
+def home(tmp_path, monkeypatch, tmp_path_factory):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("HAI_COMPANIONS_CATALOGUE", raising=False)
     # The box's own desktop entries and icons stay out: an installed Thunderbird would give its row an icon.
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "system-share"))
     monkeypatch.setattr(companions, "SYSTEM_EXPORTS", [])
+    # A test reads the move to GitHub as not yet made unless it says otherwise, never the checkout's own flag.
+    flag = tmp_path_factory.mktemp("cutover") / "remotes.toml"  # outside HOME, which some tests list
+    flag.write_text("cutover = false\n")
+    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
     return tmp_path
 
 

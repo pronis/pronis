@@ -193,16 +193,6 @@ Turning travel times on sends data out of the box. For each in-person event in t
 
 **Your other Matrix account** (the second account in Messages) sends its notifications through the desktop's notification service like any other application, under the name "Other Matrix account", so do not disturb holds them too. They are ranked as an ordinary application, not a messenger: its Cinny says only the room and who wrote, never the text, and cannot tell a group from a one-to-one chat, so a busy room there pops up while do not disturb is off. To keep such a room out entirely, set its notifications to mentions only in that account's Cinny (the room's menu, Notifications). One room's messages share one Activity line like any sender's: Cinny takes back its last notification each time it shows the next, and the box does not count that as you having read it.
 
-## New issues and pull requests on Forgejo
-
-The `forgejo-notify` job, and with it these notices, is removed at the move to GitHub; until the cutover lands it works as described here.
-
-When someone opens an issue or a pull request on the Forgejo server this box syncs with, a notice from "Forgejo" says which one, in which repository, with its link. The `forgejo-notify` background job asks Forgejo for your unread notifications every five minutes, so a notice can arrive up to five minutes late. A box without a Forgejo login stays silent, and turning the job off in the Background panel stops the notices.
-
-Forgejo decides what counts: only repositories you watch, and never what you opened yourself. Each one is announced once on each box, even if a later comment makes it unread again. The job signs in as the account git pushes with on this box, and what it announces depends on that account. The server's administrator hears of every issue and pull request opened. Anyone else hears of nothing opened, only of a comment someone else leaves on an issue or pull request they opened, once per comment.
-
-A box that stores an access token rather than a password needs that token to carry the `read:notification` and `read:issue` scopes beside the repository one; if Forgejo refuses the request, a notice says so with Forgejo's reason.
-
 ## Looking up Activity lines from a terminal
 
 An agent asked about a line in the Activity panel ("I was asked for a permission, is that you?") runs `EvolveJarvis/.venv/bin/python machine/scripts/activity.py` from the Pronis folder rather than asking you. It lists the notifications of the last six hours (`--hours` changes that, `--unread` keeps the lines not yet read). For each one it gives the time, the application, the kind of line (the same kinds as the panel's toggles) and whether it is read. When a line came from a coding agent, it also names the cockpit terminal and the Claude Code session that sent it. A question or a plan from Claude Code often reaches the cockpit without its terminal. The script then names the session from the permission hook's log (`~/.local/state/hai/claude-approvals.log`), and, if that session has ended, from the title of its transcript. It never prints a notification's text.
@@ -226,8 +216,6 @@ The cockpit only receives notifications while it holds the desktop's notificatio
 **Clicking a notification.** A Messages line from before notices named their conversation opens Messages without choosing one.
 
 **Quiet notifications and do not disturb.** The report file a background job may leave is the `HAI_JOB_REPORT` file. Lines that arrived before the briefcase existed get it too, the next time Pronis restarts.
-
-**New issues and pull requests on Forgejo.** The `forgejo-notify` background job is `background/forgejo_notify.py`; it is removed at the move to GitHub.
 
 **Looking up Activity lines from a terminal.** The session store is `~/.local/state/hai-surface/sessions.db`.
 

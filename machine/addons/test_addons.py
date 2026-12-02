@@ -19,6 +19,9 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     for var in ("HAI_ADDONS_CATALOGUE", "HAI_REPOS", "HAI_COMPANIONS_CATALOGUE", "XDG_CACHE_HOME"):
         monkeypatch.delenv(var, raising=False)
+    # A test reads the move to GitHub as not yet made unless it says otherwise, never the checkout's own flag.
+    (tmp_path / "remotes.toml").write_text("cutover = false\n")
+    monkeypatch.setenv("HAI_CUTOVER_FILE", str(tmp_path / "remotes.toml"))
     return tmp_path / "home"
 
 

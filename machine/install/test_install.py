@@ -104,6 +104,9 @@ exit 0""")
     # XDG_CONFIG_HOME symlinks this test's units into the owner's live systemd
     # instead of the fake box.
     env.pop("XDG_CONFIG_HOME", None)
+    # The move to GitHub reads as not yet made unless a test says otherwise (`cutover`), never the checkout's own flag.
+    (tmp_path / "remotes-before.toml").write_text("cutover = false\n", encoding="utf-8")
+    env["HAI_CUTOVER_FILE"] = str(tmp_path / "remotes-before.toml")
     return {"home": home, "env": env, "repos": tmp_path / "repos", "calls": calls,
             "dream_toml": dream_toml}
 
