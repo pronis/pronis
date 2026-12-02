@@ -1350,3 +1350,13 @@ def test_a_warning_reaches_the_card_and_the_cli_prints_it_for_enabled_addons_onl
     assert out.stdout.strip().endswith(": It can do a thing."), out
     with pytest.raises(addons.ManifestError, match="warning is a sentence"):
         addons.load_catalogue(write_rows(tmp_path, "warning = 3\n"))
+
+
+def test_every_catalogue_checkout_is_ignored_by_hai_os():
+    """A checkout named without `hai-` is not under `/hai-*/`: unignored, it dirties hai-os and fails its gate."""
+    root = SCRIPT.parents[2]
+    dirs = sorted({row["dir"] for row in addons.load_catalogue(REAL_CATALOGUE).values()})
+    assert dirs, "the catalogue lists no addon"
+    unignored = [d for d in dirs if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", f"{d}/"],
+                                                   check=False).returncode != 0]
+    assert not unignored, f"add to hai-os .gitignore: {unignored}"

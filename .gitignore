@@ -38,6 +38,8 @@ background/jobs.local.toml.lock
 /EvolveJarvis/
 # Every sidecar and every installed addon (hai-money, hai-prospects, ...).
 /hai-*/
+# Parts named without the prefix (CLAUDE.md, Git), one line each; test_addons.py checks every catalogue dir is here.
+/photos/
 
 # Local secrets — never committed (OpenRouter key lives here)
 local.env

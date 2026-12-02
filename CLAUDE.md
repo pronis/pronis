@@ -31,6 +31,7 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 
 ## Git
 
+- A new repo, addon, package, unit or command takes a plain name, never the `hai-` prefix (owner, 2026-12-02); the existing `hai-*` names change only with the rename (`docs/plans/2026-11-30-fosdem-and-going-public.md`, chunk 8).
 - Commit on `main` with a pathspec, even when a peer session's hunks ride along; split only when the mix would break HEAD. Never stash on this checkout.
 - `git_sync` pushes, pulls and restarts what changed once a day (`hai-git-sync.timer`, D.179), so a commit is still the publish: verify before committing, and restart the unit your change needs yourself.
 - `EvolveJarvis` works on branch `main` (its `evolve` until the move to GitHub) and commits code and tests only, never a real name other than the owner's (D.177).
