@@ -1348,7 +1348,7 @@ def backup(repo: Path) -> Path:
         raise GitError(f"{repo.name}: backup snapshot failed: {exc.stderr.strip()}") from exc
     finally:
         Path(env["GIT_INDEX_FILE"]).unlink(missing_ok=True)
-    snap = git(repo, "-c", "user.name=Pronis", "-c", "user.email=move@pronis.invalid",
+    snap = git(repo, "-c", f"user.name={companions.NAME}", "-c", "user.email=move@example.invalid",
                "commit-tree", tree, "-p", head, "-m", "uncommitted and untracked files before the move to GitHub")
     git(repo, "update-ref", f"{BACKUP_REFS}/head", head)
     git(repo, "update-ref", f"{BACKUP_REFS}/worktree", snap)
