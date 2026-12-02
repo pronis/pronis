@@ -53,7 +53,7 @@ Chunks 1–4 and 6 change code that ships to every box through Forgejo before th
 - **M5, switch (owner's go, given 2026-12-02).** Chunk 3 and `cutover = true` in one commit; rebuild and force-push every repo (ruleset off, then back on); archive the Forgejo repos; move this box with install.sh and check its units; the owner sends a collaborator, a friend and Collab1 the update line (text he approves).
 - **M6, 19:00.** Once a collaborator's box has moved: bundle Forgejo, stop `forgejo.service`, remove the `forgejo-backup` job, keep the newest dump and delete the other six.
 
-- **U, updates are offered, not applied (owner, 2026-12-02).** The daily pass stops pulling by itself: it fetches, and when a repository has new commits the cockpit offers the update the way it offers an app update, with a preview of what changes (the commits and the files, per repository), and installs it on a press. Pushing the box's own commits stays automatic. To plan after M6; until then a moved box syncs daily as before.
+- **U, updates are offered, not applied (owner, 2026-12-02).** The daily pass stops pulling by itself: it fetches, and when a repository has new commits the cockpit offers the update the way it offers an app update, with a preview of what changes (the commits and the files, per repository), and installs it on a press. Pushing the box's own commits stays automatic. The git-sync row in the Background panel gets a tick box, "Install updates by themselves", off by default, that brings back today's automatic pull. To plan after M6; until then a moved box syncs daily as before.
 
 How the owner learns a box has moved: its person says so (`git remote -v` shows GitHub), and a moved box's git_sync notice names each repo it moved.
 
