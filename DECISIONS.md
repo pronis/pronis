@@ -2915,3 +2915,17 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Rejected.** Renaming the units and every existing box's `hai` directories in the same step: it touches every box's services and config for little visible gain (owner, the same day: "fine with it for now"). A rename by hand on each box: the boxes other people run would never get it.
 
 **Who:** the owner, 2026-12-02; design by Claude.
+
+## D.181 — The local-model omp tab runs sandboxed by default, with the internet
+
+**Date:** 2026-12-02 · **Files:** `machine/policy/tab_sandbox.py`, `machine/policy/pane_state.js`, `machine/bench/sandbox.py` (`home`, `mount_at`, `new_session`), `machine/bench/bridge.py` (`loopback_ports`), `surface/terminals.toml` (`sandbox`), `surface/src/hai_surface/terminals/{table,tmux}.py`, `background/coder.py` (`--web`)
+
+**Decision.** The `omp-hai` cockpit tab, the one a person opens to code with the local model, runs inside the bench's bwrap sandbox by default. It keeps the paths it has outside: its folder is writable, the composition root, `~/.bun` and its omp profile are mounted, HOME is otherwise an empty tmpfs (so `~/.ssh`, `~/.config/hai` and the owner's other files are absent), the internet is open through pasta, and on loopback only hai-context and the gate answer. The tab's state dot reaches tmux through a relay file the launcher reads outside, since the tmux socket would let the agent type into every other tab. The environment passed in is a named list: a tab's environment also carries what the tmux server started with, and a first probe found `HAI_SURFACE_UPSTREAM_KEY` there. The coding lane gained `--web`, which opens the internet to its editing runs and tells the agent so; judges and the kinds step stay offline.
+
+**Why.** The owner, 2026-12-02: the point is that an ordinary person uses coder or omp and it runs on this system smoothly, with the sandbox on by default. On 2026-11-11 sandboxing every agent tab was rejected as "a change to how every launcher starts"; this does it for the one tab built for the local model, through one table key.
+
+**Rejected.** Binding the tmux socket in for the state dot (an escape into every tab); passing every `HAI_*` variable (leaked a key); sandboxing `claude`, `omp` and `omp-cloud` in the same change (the owner's own agents, not asked for). Off switch: `HAI_TAB_SANDBOX=0` in the tab's environment; without pasta the tab runs sandboxed with no internet and says so.
+
+**Verified.** A real omp in a throwaway tmux server inside the sandbox answered through hai-context on the Tiiny, wrote in its folder, found no `~/.ssh`, reached PyPI, set `@hai_state` working then done and `@hai_session`, and redrew on resize. Not yet seen: the cockpit's own tab after hai-surface reloads its table, and the hai-memory MCP server inside.
+
+**Who:** the owner, 2026-12-02; design by Claude.

@@ -101,7 +101,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine" / "ben
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ENGINEERING.parent))
 from compose import ComposeError, select  # noqa: E402
-from bridge import port_bridge  # noqa: E402
+from bridge import loopback_ports, port_bridge  # noqa: E402
 import vault_paths  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv, pasta_problem  # noqa: E402
 from dream_ports import PRIORITY_HEADER, RUNNER_JOB_ENV, ask_model, context_call  # noqa: E402
@@ -139,7 +139,6 @@ SANDBOX_ENV = ("HAI_TOKEN", "HAI_POLICY_URL")
 #: `baseUrl` points (since D.43 the cloud models too), and the gate at `HAI_POLICY_URL`.
 #: What `web` opens: bwrap cannot filter by host, so the whole internet (`sandbox.py`).
 WEB_EGRESS = ("*",)
-LOOPBACK_URL = re.compile(r"\bbaseUrl:\s*http://(?:127\.0\.0\.1|localhost):(\d+)")
 
 #: The profile whose only model provider is hai-context, so every token this
 #: lane spends is metered and logged (`hai-surface/omp-hai-models.yml`).
@@ -514,7 +513,7 @@ def _with_model(text: str, model: str, window: int, source: Path, extra: dict | 
 def bridged_ports(profile_root: Path) -> tuple[int, ...]:
     """The loopback ports a sandboxed run may reach: its model's and its gate's."""
     catalogue = profile_root / "profiles" / PROFILE / "agent" / "models.yml"
-    models = {int(port) for port in LOOPBACK_URL.findall(catalogue.read_text(encoding="utf-8"))}
+    models = loopback_ports(catalogue.read_text(encoding="utf-8"))
     if not models:
         raise CoderError(f"{catalogue} names no loopback baseUrl, and the sandbox reaches nothing else")
     gate = urllib.parse.urlsplit(os.environ.get("HAI_POLICY_URL", "http://127.0.0.1:8000"))
@@ -2006,7 +2005,7 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
 
 
 def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared: str, budget: str = "",
-                  mounts: Sequence[tuple[str, str]] = ()) -> str:
+                  mounts: Sequence[tuple[str, str]] = (), web: bool = False) -> str:
     """What an agent is told about where it runs and what it cannot do, so it never
     spends its budget finding a limit by failing (ENGINEERING.md). `mounts` are the
     `(sandbox path, what it holds)` of read-only folders bound beside the repo."""
@@ -2015,7 +2014,11 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
     if runner == "ctx":
         return f"You cannot run anything: you answer once, with whole files. {after}".strip()
     lines = [budget]
-    if runner == "omp":
+    if runner == "omp" and web:
+        lines.append("You run in a sandbox: the repository is the only thing you can change. The internet is"
+                     " open (git, curl, pip and uv work), and on loopback only hai-context and the lane's"
+                     " gate answer; nothing else on this machine is reachable.")
+    elif runner == "omp":
         lines.append("You run in a sandbox: the repository is the only thing you can change, and you have"
                      " no network, so nothing can be downloaded or installed (pip, uv, npm and curl all"
                      " fail). Do not try.")
@@ -2364,8 +2367,8 @@ def planner_context(limits: MonitorLimits | None, max_time_s: int) -> str:
         return (f"You read; you change nothing. You have {minutes} minutes, and a run stopped by"
                 " that limit has written no plan, so reply with the plan well before it.")
     return (f"You run in a read-only sandbox: you can read the repository but change nothing, and"
-            f" you have no network. You have at most {limits.step_budget} tool calls and {minutes}"
-            " minutes. When either runs out you are stopped, and what you read is turned into the"
+            f" none of your tools reaches the network. You have at most {limits.step_budget} tool calls"
+            f" and {minutes} minutes. When either runs out you are stopped, and what you read is turned into the"
             " plan by a call that cannot read any more, so read only what the plan needs, then"
             " reply with it.")
 
@@ -2689,11 +2692,13 @@ def orchestrate(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     plan: str | None = None,
+    web: bool = False,
 ) -> OrchestraResult:
     """Plan a goal, run it task by task on the tier each task needs, then clean up.
 
     `plan` is a planner's reply written earlier (the bench replays one on another
-    coder): it is parsed as a planner's would be, and no planner is asked.
+    coder): it is parsed as a planner's would be, and no planner is asked. `web` opens the
+    internet to the editing runs (tasks and clean-up); judges and the kinds step stay offline.
 
     Every accepted task is its own commit in `cwd`, so the run's history is the
     plan's; every rejected attempt is reset away before the next one starts."""
@@ -2708,11 +2713,14 @@ def orchestrate(
     prepared = prepare_repo(cwd)
 
     cost_lock = threading.Lock()
+    task_web = web
 
     def run(
-        tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False,
+        tier_name: str, prompt: str, *, read_only: bool = False, web: bool | None = None,
         limits: MonitorLimits | None = None, cwd: Path = cwd,
     ) -> StepResult:
+        if web is None:  # unset: the run's flag, for editing runs only
+            web = task_web and not read_only
         step = run_tier(
             catalogue.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
             max_time_s=max_time_s, read_only=read_only, web=web, runner=runner,
@@ -2828,11 +2836,11 @@ def orchestrate(
     chain = all(t.after == ([n - 1] if n > 1 else []) for n, t in enumerate(result.tasks, 1))
     if catalogue.concurrency > 1 and not chain:
         _run_fanned_out(result, goal=goal, cwd=cwd, session_dir=session_dir, catalogue=catalogue, check=check,
-                        run=run, tier_records=tier_records, prepared=prepared, max_time_s=max_time_s)
+                        run=run, tier_records=tier_records, prepared=prepared, max_time_s=max_time_s, web=web)
     else:
         for index, task in enumerate(result.tasks, 1):
             _run_task(task, index, result, goal=goal, cwd=cwd, catalogue=catalogue, check=check, run=run,
-                      tier_records=tier_records, prepared=prepared, max_time_s=max_time_s)
+                      tier_records=tier_records, prepared=prepared, max_time_s=max_time_s, web=web)
             if task.status == "blocked":
                 result.reason = f"task {index} ({task.title}) stopped: {task.attempts[-1].why[:200]}"
                 break
@@ -2847,7 +2855,7 @@ def orchestrate(
                             for n, t in enumerate(result.tasks, 1))
         cleanup = catalogue.tier(catalogue.cleanup)
         context = agent_context(cleanup.runner, catalogue.tests, check, prepared,
-                                budget=agent_budget(cleanup, catalogue.monitor, max_time_s))
+                                budget=agent_budget(cleanup, catalogue.monitor, max_time_s), web=web)
         step = run(catalogue.cleanup, CLEANUP_PROMPT.format(
             base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build")))
         checked = run_check(check, cwd)
@@ -2874,7 +2882,7 @@ def orchestrate(
 def _run_fanned_out(
     result: OrchestraResult, *, goal: str, cwd: Path, session_dir: Path, catalogue: Catalogue,
     check: Sequence[str] | None, run: Callable[..., StepResult], tier_records: dict, prepared: str,
-    max_time_s: int,
+    max_time_s: int, web: bool = False,
 ) -> None:
     """Run a plan whose tasks are not a chain (docs/coding-lane.md, "Fanning out").
 
@@ -2884,7 +2892,8 @@ def _run_fanned_out(
     conflicts is aborted and the task runs once more in `cwd` on the merged tree. A task
     that fails stays failed and its dependents are `skipped`; a `blocked` one stops the run."""
     tasks = result.tasks
-    common = dict(goal=goal, catalogue=catalogue, check=check, tier_records=tier_records, max_time_s=max_time_s)
+    common = dict(goal=goal, catalogue=catalogue, check=check, tier_records=tier_records, max_time_s=max_time_s,
+                  web=web)
     pending = set(range(1, len(tasks) + 1))
 
     def settle(n: int) -> None:
@@ -2994,6 +3003,7 @@ def _run_task(
     tier_records: dict | None = None,
     prepared: str = "",
     max_time_s: int = DEFAULT_MAX_TIME_S,
+    web: bool = False,
 ) -> None:
     check_text = shlex.join(check) if check else "(no check)"
     outline = "\n".join(
@@ -3014,7 +3024,8 @@ def _run_task(
             **{**check_lines(check),
                "check_stop": agent_context(catalogue.tier(tier_name).runner, catalogue.tests, check, prepared,
                                            budget=agent_budget(catalogue.tier(tier_name), catalogue.monitor,
-                                                               max_time_s))},
+                                                               max_time_s),
+                                           web=web)},
             rules=engineering("Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
             retry=f"\nAn earlier attempt at this task was rejected and undone, because: {retry}\n" if retry else "",
@@ -3165,6 +3176,7 @@ def run_goal(
     check: Sequence[str] | None = None,
     max_time_s: int = DEFAULT_MAX_TIME_S,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    web: bool = False,
 ) -> dict:
     """Orchestrate a goal on a branch of its own, never in the owner's checkout.
 
@@ -3185,7 +3197,7 @@ def run_goal(
     _record_goal(row)
     try:
         outcome = orchestrate(goal, cwd=wt.path, session_dir=run_dir / "sessions", catalogue=catalogue,
-                              check=check, max_time_s=max_time_s, runner=runner)
+                              check=check, max_time_s=max_time_s, runner=runner, web=web)
         ok = outcome.ok
     finally:
         _record_goal({**row, "status": "done" if ok else "failed", "seconds": round(time.monotonic() - started, 1)})
@@ -3270,6 +3282,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tiers", type=Path, default=TIERS, help="the tier catalogue to plan against")
     parser.add_argument("--planner", default="", help="the tier that plans this goal, instead of [roles] planner")
     parser.add_argument("--coder", default="", help="the one tier every task of this goal runs on; no ladder")
+    parser.add_argument("--web", action="store_true",
+                        help="give every task the internet (an omp agent through pasta); the planner and judges are unchanged")
     parser.add_argument("--tests", choices=TEST_MODES, default="",
                         help="who runs a task's tests: the agent before it stops (during), or only --check after"
                              " it (after); instead of [roles] tests")
@@ -3318,6 +3332,7 @@ def main(argv: list[str] | None = None) -> int:
                 catalogue=catalogue,
                 check=shlex.split(args.check) if args.check else None,
                 max_time_s=args.max_time,
+                web=args.web,
             )
         except (CoderError, OSError) as err:
             # On stdout as well: a caller reading the one JSON object gets the reason.

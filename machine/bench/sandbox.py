@@ -124,6 +124,9 @@ def bwrap_argv(
     rw_binds: Iterable[tuple[str | Path, str]] = (),
     repo_read_only: bool = False,
     bridge: tuple[Path, Sequence[int]] | None = None,
+    home: str = "/tmp",
+    mount_at: str = SANDBOX_ROOT,
+    new_session: bool = True,
 ) -> list[str]:
     """The argv that runs `cmd` over a writable `repo_copy` and nothing else.
 
@@ -140,6 +143,11 @@ def bwrap_argv(
     what the agent must write back out, such as the transcript the judge reads.
     Both go through `denied_root` exactly like the repo does, so "the agent
     needs it" can never be the reason `~/.ssh` gets mounted.
+
+    `home` and `mount_at` keep the host's paths for an interactive tab
+    (`machine/policy/tab_sandbox.py`): HOME is an empty tmpfs at that path and the
+    repo sits where it sits outside. `new_session=False` keeps the terminal's
+    resize signal; only safe where the kernel refuses TIOCSTI (`legacy_tiocsti` 0).
     """
     repo_copy = Path(repo_copy).expanduser().resolve()
     exposed = denied_root(repo_copy)
@@ -163,12 +171,14 @@ def bwrap_argv(
         cmd = [BRIDGE_PYTHON, "-I", SANDBOX_BRIDGE_CODE, SANDBOX_BRIDGE, *map(str, ports), "--", *cmd]
 
     argv = [*PASTA, "--"] if allowlist else []
-    argv += ["bwrap", "--die-with-parent", "--new-session"]
+    argv += ["bwrap", "--die-with-parent", *(["--new-session"] if new_session else [])]
     for ns in ("user", "ipc", "pid", "uts", "cgroup"):
         argv += [f"--unshare-{ns}"]
     if not allowlist:
         argv += ["--unshare-net"]
     argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    if home != "/tmp":
+        argv += ["--tmpfs", home]  # before the binds that land under it
     for path in RO_BIND:
         argv += ["--ro-bind", path, path]
     argv += ["--ro-bind", str(NAME_FILE), "/NAME"]
@@ -181,17 +191,18 @@ def bwrap_argv(
         argv += ["--ro-bind", str(PASTA_RESOLV), os.path.realpath("/etc/resolv.conf")]
     repo_bind = "--ro-bind" if repo_read_only else "--bind"
     path = "/usr/bin:/bin:/usr/sbin:/sbin"
-    if (repo_copy / ".venv" / "bin").is_dir():
+    if (repo_copy / ".venv" / "bin").is_dir() and mount_at != str(repo_copy):
         # uv's editable install and the venv's script shebangs name the copy's host path,
         # so the copy is mounted there too, and its venv comes first: the host's bare
         # interpreter has none of the repo's dependencies.
         argv += [repo_bind, str(repo_copy), str(repo_copy)]
-        path = f"{SANDBOX_ROOT}/.venv/bin:{path}"
-    argv += [repo_bind, str(repo_copy), SANDBOX_ROOT, "--chdir", SANDBOX_ROOT]
+    if (repo_copy / ".venv" / "bin").is_dir():
+        path = f"{mount_at}/.venv/bin:{path}"
+    argv += [repo_bind, str(repo_copy), mount_at, "--chdir", mount_at]
     argv += ["--clearenv", "--setenv", "PATH", path]
     # HOME on the tmpfs: the child gets a writable home that is discarded with
     # the sandbox, instead of a bind of the real one.
-    argv += ["--setenv", "HOME", "/tmp"]
+    argv += ["--setenv", "HOME", home]
     if MESA_EGL.exists():
         argv += ["--setenv", "__EGL_VENDOR_LIBRARY_FILENAMES", str(MESA_EGL)]
     if allowlist:

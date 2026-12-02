@@ -2216,7 +2216,7 @@ def test_the_planner_is_told_its_own_limits(tmp_path: Path, monkeypatch) -> None
     minutes = coder.DEFAULT_MAX_TIME_S // 60
     told = asked[0][1]
     assert f"at most {budget} tool calls and {minutes} minutes" in told
-    assert "no network" in told and "change nothing" in told
+    assert "reaches the network" in told and "change nothing" in told
     assert "turned into the plan" in told
     claude = coder.planner_context(None, 600)
     assert "10 minutes" in claude and "tool calls" not in claude and "no network" not in claude
@@ -2432,6 +2432,51 @@ def test_the_tests_flag_overrides_the_catalogue_for_one_goal(tmp_path: Path, cap
     code = coder.main(["--goal", "g", "--cwd", str(root), "--tests", "after"])
     assert code == 2
     assert "this run has none" in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_the_web_flag_reaches_every_task_run_and_no_read_only_step_but_the_planner(tmp_path: Path, monkeypatch) -> None:
+    seen: list[tuple[bool, bool]] = []
+    real = coder.run_tier
+
+    def spy(tier, prompt, **kw):
+        seen.append((kw.get("read_only", False), kw.get("web", False)))
+        return real(tier, prompt, **kw)
+
+    monkeypatch.setattr(coder, "run_tier", spy)
+    plan = {"tasks": [{"title": "one", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    def run(web: bool) -> list[tuple[bool, bool]]:
+        seen.clear()
+        (tmp_path / str(web)).mkdir()
+        root = repo(tmp_path / str(web))
+        coder.orchestrate("g", cwd=root, session_dir=tmp_path / f"s{web}", catalogue=catalogue(),
+                          runner=fake_claude(plan, act=act), web=web)
+        return list(seen)
+
+    off, on = run(False), run(True)
+    assert any(not ro for ro, _ in on) and not any(w for ro, w in off if not ro)
+    assert all(w for ro, w in on if not ro)
+    # The planner keeps the web it always had; the judges and the kinds step stay offline.
+    assert [(ro, w) for ro, w in on if ro] == [(ro, w) for ro, w in off if ro]
+    seen_goal: dict = {}
+    monkeypatch.setattr(coder, "run_goal", lambda *a, **kw: seen_goal.update(kw) or {"ok": True})
+    assert coder.main(["--goal", "g", "--cwd", str(tmp_path), "--web"]) == 0 and seen_goal["web"] is True
+    assert coder.main(["--goal", "g", "--cwd", str(tmp_path)]) == 0 and seen_goal["web"] is False
+
+
+def test_an_omp_agent_on_a_web_run_is_told_the_internet_is_open() -> None:
+    off = coder.agent_context("omp", "during", None, "")
+    on = coder.agent_context("omp", "during", None, "", web=True)
+    assert "no network" in off and "internet" not in off
+    assert "no network" not in on and "internet is open" in on
+    assert "git" in on and "curl" in on and "pip" in on and "loopback" in on
+    # A claude agent's own tools say what it can reach; the line stays an omp one.
+    assert coder.agent_context("claude", "during", None, "", web=True) == coder.agent_context(
+        "claude", "during", None, "")
 
 
 def test_the_planner_is_told_a_task_that_only_verifies_is_rejected(tmp_path: Path) -> None:

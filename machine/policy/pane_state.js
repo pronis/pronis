@@ -4,8 +4,25 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 
 const SCRIPT = new URL("./pane_state.sh", import.meta.url).pathname;
+
+/**
+ * Runs `pane_state.sh args` with `input` on stdin. Inside the tab sandbox
+ * (`tab_sandbox.py`) there is no tmux socket, since it would let the agent type
+ * into every other tab: the call goes as one JSON line to the relay file, and
+ * the launcher outside runs it after checking it.
+ */
+function run(args, env, input) {
+  if (env.HAI_PANE_RELAY) {
+    try { appendFileSync(env.HAI_PANE_RELAY, JSON.stringify({ args, input: input ?? "" }) + "\n"); } catch {}
+    return;
+  }
+  spawnSync("sh", [SCRIPT, ...args], {
+    env, input, stdio: [input === undefined ? "ignore" : "pipe", "ignore", "ignore"], timeout: 2_000,
+  });
+}
 
 /**
  * Synchronous on purpose: two marks in a row must land in order, and an
@@ -17,7 +34,7 @@ const SCRIPT = new URL("./pane_state.sh", import.meta.url).pathname;
  */
 export function markPane(state, env = process.env) {
   if (!env.TMUX_PANE) return;
-  spawnSync("sh", [SCRIPT, state], { env, stdio: "ignore", timeout: 2_000 });
+  run([state], env);
 }
 
 /**
@@ -28,9 +45,7 @@ export function markPane(state, env = process.env) {
  */
 export function markSession(id, env = process.env) {
   if (!env.TMUX_PANE || !id) return;
-  spawnSync("sh", [SCRIPT, "session"], {
-    env, input: JSON.stringify({ session_id: id }), stdio: ["pipe", "ignore", "ignore"], timeout: 2_000,
-  });
+  run(["session"], env, JSON.stringify({ session_id: id }));
 }
 
 /**
@@ -39,6 +54,7 @@ export function markSession(id, env = process.env) {
  */
 export function paneName(env = process.env) {
   if (!env.TMUX_PANE) return "";
+  if (env.HAI_PANE_RELAY) return env.HAI_PANE_NAME ?? "";
   const out = spawnSync("sh", [SCRIPT, "name"], { env, encoding: "utf8", timeout: 2_000 });
   return (out.stdout ?? "").trim();
 }

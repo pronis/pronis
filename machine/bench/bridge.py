@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -33,6 +34,13 @@ from pathlib import Path
 #: The child's environment, written by `sandbox.bwrap_argv` into the bridge's
 #: private directory because a `--setenv` value is readable in /proc by every user.
 ENV_FILE = "env"
+#: A model catalogue's (omp's `models.yml`) loopback `baseUrl`: the ports to bridge.
+LOOPBACK_URL = re.compile(r"\bbaseUrl:\s*['\"]?http://(?:127\.0\.0\.1|localhost):(\d+)")
+
+
+def loopback_ports(catalogue: str) -> set[int]:
+    """The loopback ports a model catalogue's providers answer on."""
+    return {int(port) for port in LOOPBACK_URL.findall(catalogue)}
 
 
 def _pump(src: socket.socket, dst: socket.socket) -> None:
