@@ -13,7 +13,9 @@ bwrap sandbox with the internet open (`web`) and hai-context bridged, on one tie
 harness is what differs. `omp` is bare omp through the lane (`AgentCandidate`: run monitor and
 tool-call gate included); the others are `cli_agent.CliAgentCandidate`. `<out>/<arm>/result.json`
 holds the seconds, the harness's last words and the files it left; `<out>/status.json` says which
-arm is running.
+arm is running. An arm the owner's own use of the model box cut short is void: its cell moves to
+`<arm>.void-<time>` and the run stops there (exit 75), since every arm after it would meet the
+same; the same command, rerun once the box is free, starts again at that arm.
 """
 
 from __future__ import annotations
@@ -32,6 +34,11 @@ from candidate import AgentCandidate, _coder  # noqa: E402
 from cli_agent import BINARIES, CliAgentCandidate  # noqa: E402
 
 ARMS = ("omp", *BINARIES)
+#: hai-context's answer when the owner's own request cuts a background one on the model box
+#: (`boxes.py`, `owner_first`): what the arm met was the owner, not the model.
+OWNER_CUT = "the owner needs the box now"
+#: The run stopped at a void arm; rerunning the same `--out` retries it.
+EXIT_VOID = 75
 
 #: What every arm is told about where it runs, after the task. Facts about this sandbox, checked
 #: on the box; the lane's own `agent_context` is not used because it says there is no network.
@@ -111,10 +118,14 @@ def main(argv: list[str] | None = None) -> int:
             last, error = result.stdout[-3000:], ""
         except Exception as err:  # noqa: BLE001 - one arm's crash must not lose the arms after it
             last, error = "", f"{type(err).__name__}: {err}"
-        write_json(cell / "result.json", {
-            "arm": arm, "tier": args.tier, "seconds": round(time.monotonic() - started),
-            "error": error, "last": last, "files": files_left(repo),
-        })
+        row = {"arm": arm, "tier": args.tier, "seconds": round(time.monotonic() - started),
+               "error": error, "last": last, "files": files_left(repo)}
+        if OWNER_CUT in last:
+            write_json(cell / "result.json", {**row, "void": "the owner took the box"})
+            cell.rename(cell.with_name(f"{arm}.void-{int(time.time())}"))
+            write_json(args.out / "status.json", {"running": None, "void": arm, "at": time.time()})
+            return EXIT_VOID
+        write_json(cell / "result.json", row)
     write_json(args.out / "status.json", {"running": None, "done": time.time()})
     return 0
 
