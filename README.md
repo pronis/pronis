@@ -133,7 +133,9 @@ You start from a working system and change any part of it. The Blueprint lives i
 
 ## A cockpit you shape
 
-You see Pronis through a **cockpit**: a page of panels in a window on your desktop or in your browser, like the one at the top of this page. Every panel has a `?` button that opens a page saying what the panel shows and what is happening behind it. You move, resize and choose the panels.
+You see Pronis through a **cockpit**: a page of panels in a window on your desktop or in your browser, like the one at the top of this page. Every panel has a `?` button that opens a page saying what the panel shows and what is happening behind it. You shape it yourself. Say you are writing a thesis. In edit mode you add a page called Thesis, put the Research panel on the left and Talk beside it, and write the week's goal in a text box across the top. Resting the pointer on a free cell shows a **+** that lists the panels you can add; resting on a name shows that panel in place before you pick it, here the Vault with the notes you changed last.
+
+<p align="center"><img src="docs/img/cockpit-shaping.png" alt="Edit mode on a page called Thesis: the week's goal across the top, the Research panel with a page on sampling bias, Talk with an outline of chapter 3, and the add-panel list open on the free columns, resting on Vault, which shows the recently changed thesis notes in place" width="900"></p>
 
 The **Marketplace** adds what you need. Each addon is a card with a switch: turning it on clones and installs what it needs, links its services and adds its panels, jobs and tools. A card says what the addon does, what it brings along and how stable it is; desktop control carries its warning on the card for as long as it is on. The Companions tab installs the apps Pronis works with (Obsidian, Tailscale, Syncthing and others). Not every addon in the catalogue is open source: Messages, Bank statements and the senses' desktop sources are kept separately.
 
