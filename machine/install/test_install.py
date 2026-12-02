@@ -1244,32 +1244,46 @@ def test_a_dry_run_never_moves(box: dict) -> None:
     assert "--move" not in (log.read_text() if log.exists() else "")
 
 
-def _private_checkout_on_forgejo(box: dict) -> None:
-    """hai-texting is private on GitHub; GitHub itself is pointed at a path that answers nothing, so no test reaches it."""
+def _private_checkout_on_forgejo(box: dict) -> Path:
+    """hai-texting is private on GitHub; GitHub itself is an empty local folder, so no test reaches it.
+
+    Returns that folder: a bare texting.git created in it is what a GitHub login makes readable."""
     texting = box["repos"] / "hai-texting"
     subprocess.run(["git", "init", "--quiet", str(texting)], check=True)
     subprocess.run(["git", "-C", str(texting), "remote", "add", "forgejo", "file:///nowhere"], check=True)
-    box["env"].update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="url.file:///nowhere/.insteadOf",
+    github = box["repos"] / "github"
+    github.mkdir()
+    flag = box["repos"].parent / "remotes-cutover.toml"  # a box only moves once the cutover is on
+    flag.write_text("cutover = true\n", encoding="utf-8")
+    box["env"]["HAI_CUTOVER_FILE"] = str(flag)
+    box["env"].update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.file://{github}/.insteadOf",
                       GIT_CONFIG_VALUE_0="https://github.com/pronis/")
+    return github
 
 
-def test_a_private_checkout_without_a_github_login_is_named_before_the_move(box: dict) -> None:
+def test_without_a_github_login_for_a_private_checkout_nothing_moves(box: dict) -> None:
     log = _box_on_forgejo(box, 0)
     _private_checkout_on_forgejo(box)
     stub(Path(box["env"]["PATH"].split(":")[0]), "gh", f'echo "gh $*" >> {log}\nexit 0')
-    result = install(box, "--help")
-    assert result.returncode == 0, result.stderr
-    assert "gh " not in log.read_text()  # no terminal to log in on: never started
+    result = install(box, "--help")  # run by an agent: no terminal to log in on
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert not log.exists() or "gh " not in log.read_text()  # never started without a terminal
     assert "hai-texting is private on GitHub and git has no GitHub login yet" in result.stdout
-    assert "gh auth login, then gh auth setup-git" in result.stdout  # no terminal: the steps are printed
-    assert log.read_text().count("--move") == 1  # the public checkouts still move
+    assert "gh auth login, then gh auth setup-git" in result.stdout
+    assert "nothing was moved" in result.stderr
+    assert "runs without that part" not in result.stdout  # it does not run on: it stops
+    # A half-moved box (public checkouts on GitHub, private ones left on a Forgejo about to stop)
+    # is what an agent-run install made on a friend's box, 2026-12-02.
+    assert not log.exists() or "--move" not in log.read_text()
 
 
 def test_on_a_terminal_the_installer_asks_for_the_github_login_before_the_move(box: dict) -> None:
     log = _box_on_forgejo(box, 0)
-    _private_checkout_on_forgejo(box)
+    github = _private_checkout_on_forgejo(box)
     bin_dir = Path(box["env"]["PATH"].split(":")[0])
-    stub(bin_dir, "gh", f'echo "gh $*" >> {log}\n[ "$2" = status ] && exit 1\nexit 0')
+    # The login makes the private copy readable, as gh auth setup-git does on a real box.
+    stub(bin_dir, "gh", f'echo "gh $*" >> {log}\n[ "$2" = status ] && exit 1\n'
+                        f'[ "$2" = setup-git ] && git init --quiet --bare {github}/texting.git\nexit 0')
     parent, child = pty.openpty()
     proc = subprocess.Popen(["sh", str(INSTALL), "--help"], env=box["env"], stdin=child,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -1282,3 +1296,21 @@ def test_on_a_terminal_the_installer_asks_for_the_github_login_before_the_move(b
                          "gh auth login --hostname github.com --git-protocol https",
                          "gh auth setup-git --hostname github.com"]
     assert calls[3].endswith("--move --root " + str(box["repos"]))
+
+
+def test_on_a_terminal_a_login_that_still_cannot_read_a_private_copy_moves_nothing(box: dict) -> None:
+    log = _box_on_forgejo(box, 0)
+    _private_checkout_on_forgejo(box)
+    bin_dir = Path(box["env"]["PATH"].split(":")[0])
+    # Logged in, but as an account the pronis organisation has not let in: still unreadable.
+    stub(bin_dir, "gh", f'echo "gh $*" >> {log}\n[ "$2" = status ] && exit 1\nexit 0')
+    parent, child = pty.openpty()
+    proc = subprocess.Popen(["sh", str(INSTALL), "--help"], env=box["env"], stdin=child,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    os.close(child)
+    out = proc.stdout.read()
+    assert proc.wait(timeout=180) == 1, out
+    os.close(parent)
+    assert "gh auth login --hostname github.com --git-protocol https" in log.read_text()
+    assert "--move" not in log.read_text()
+    assert "nothing was moved" in out
