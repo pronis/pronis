@@ -393,6 +393,6 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 
 **The repository run.** The decision is D.83. The sandbox is `machine/bench/sandbox.py`.
 
-**Measured.** The decisions are D.39 (which models can execute) and D.127 (the Tiiny's rest after each request). The Tiiny bench ran in `machine/bench`. Every run, its tasks and why cells fail: [What a local model can code](research/2026-11-local-coding-bench.md) (plan: `docs/plans/2026-11-16-local-coding-night.md`).
+**Measured.** The decisions are D.39 (which models can execute) and D.127 (the Tiiny's rest after each request). The Tiiny bench ran in `machine/bench`. Every run, its tasks and why cells fail: [What a local model can code](research/2026-11-local-coding-bench.md) (plan: `docs/plans/2026-11-16-local-coding-night.md`). A goal in an empty repository, run through the lane five times and more: [A program from nothing on a local model](research/2026-12-02-pbr-greenfield-harnesses.md).
 
 **Not covered yet.** The seam for recording interactive skills is a `PostToolUse` hook on the `Skill` tool.
