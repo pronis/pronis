@@ -2396,7 +2396,10 @@ def agents_environment(web: bool) -> str:
         said += (" This run has the internet: the local-model agents install tools and libraries from"
                  " conda-forge with the `micromamba` command on their PATH"
                  " (`micromamba create -y -p <folder> -c conda-forge <packages>`, programs then in"
-                 " `<folder>/bin`; `shaderc` gives glslc, `glslang` glslangValidator), and Python"
+                 " `<folder>/bin`; `shaderc` gives glslc, `glslang` glslangValidator, and"
+                 " `vulkan-validation-layers` the Vulkan validation layer, which names the wrong call where a"
+                 " Vulkan program only segfaults: run it with `VK_LAYER_PATH=<folder>/share/vulkan/explicit_layer.d"
+                 " LD_LIBRARY_PATH=<folder>/lib VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`), and Python"
                  " packages with pip or uv. A project that needs such a folder to build says so in its README.")
     else:
         said += " This run has no internet: the agents cannot download or install anything."

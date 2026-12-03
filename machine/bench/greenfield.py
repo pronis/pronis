@@ -48,8 +48,10 @@ everything else, your home folder included, is thrown away when you stop. The in
 curl, wget, pip). There is no sudo and the system's package manager is not usable, but conda-forge
 packages install without them through the `micromamba` command, already on your PATH (it downloads
 itself on first use): `micromamba create -y -p <folder> -c conda-forge <packages>`, and their programs
-are then in `<folder>/bin` (`shaderc` gives `glslc`, `glslang` gives `glslangValidator`, and `glm glfw`
-the libraries); put that folder inside the repository, git-ignored, so the project builds again
+are then in `<folder>/bin` (`shaderc` gives `glslc`, `glslang` gives `glslangValidator`, `glm glfw`
+the libraries, and `vulkan-validation-layers` the Vulkan validation layer, which names the wrong call
+where a Vulkan program only segfaults: run it with
+`VK_LAYER_PATH=<folder>/share/vulkan/explicit_layer.d LD_LIBRARY_PATH=<folder>/lib VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`); put that folder inside the repository, git-ignored, so the project builds again
 later. A 404 or a password prompt from GitHub means the address is wrong (an owner, repository or tag
 you misremember), not that GitHub refuses you: look the real one up with
 `curl -s https://api.github.com/repos/<owner>/<repo>/tags`. Installed: g++ 15, clang, cmake 4, ninja, git, python3, the Vulkan headers and loader

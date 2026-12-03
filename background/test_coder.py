@@ -2272,6 +2272,8 @@ def test_the_planner_is_told_where_its_agents_run_and_how_long_a_task_gets(tmp_p
     web = coder.planner_context(None, 600, web=True)
     assert "sudo" in web and "micromamba create -y -p" in web and "conda-forge" in web
     assert "No agent has a display" in web
+    # The fourth PBR lane agent spent its second hour on a bare segfault the validation layer names.
+    assert "vulkan-validation-layers" in web and "VK_LAYER_PATH=<folder>/share/vulkan/explicit_layer.d" in web
     offline = coder.planner_context(None, 600)
     assert "sudo" in offline and "micromamba" not in offline and "cannot download" in offline
     _, _, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
