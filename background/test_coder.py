@@ -896,7 +896,7 @@ def test_a_tiers_own_time_limit_replaces_the_runs(tmp_path: Path, monkeypatch) -
     # A planner or judge only reads: it keeps the run's limit.
     coder.run_tier(catalogue.tier("q"), "p", cwd=tmp_path, session_dir=tmp_path, max_time_s=900, read_only=True)
     assert seen == [1800, 900, 900]
-    assert coder.load_catalogue().tier("any-local").max_time_s == 1800
+    assert coder.load_catalogue().tier("any-local").max_time_s == 14400
     path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "ctx"\nmodel = "m"\nuse_for = "x"\nmax_time_s = -5\n')
     with pytest.raises(coder.CoderError, match="max_time_s"):
         coder.load_catalogue(path)

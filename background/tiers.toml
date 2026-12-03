@@ -122,8 +122,10 @@ use_for = "the same as local, on whichever local model is loaded, the inference 
 # Tiiny wrote wrong four times running (2026-11-13); omp itself switches Qwen3.8 to replace.
 edit = "replace"
 # A whole task took the Tiiny's Qwen past 900 s, most of it waiting as background behind
-# the owner's own calls (2026-11-13: done, 27 passed, as the limit ran out).
-max_time_s = 1800
+# the owner's own calls (2026-11-13: done, 27 passed, as the limit ran out). A backstop, not
+# a budget: at 30 minutes a "build me this" task on the Tiiny was stopped mid-file three times
+# running and its work dropped (2026-12-03); the run monitor's step budget stops a stuck agent.
+max_time_s = 14400
 
 # The Tiiny's chat model and only it, at its own window: `any-local` must declare the laptop
 # model's 32768 because that one answers the same name when the box is off, and omp compacts
