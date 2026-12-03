@@ -1323,6 +1323,32 @@ def test_a_rejected_attempt_is_undone_and_the_task_climbs(tmp_path: Path) -> Non
     assert len(retry_prompt_seen) == 2
 
 
+def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: Path) -> None:
+    # The sixth PBR lane run lost four hours of a building program to the reset (2026-12-03).
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write part1.txt and ok.txt"}]}
+    seen: list[bool] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen.append((cwd / "part1.txt").exists())
+        if not seen[-1]:
+            (cwd / "part1.txt").write_text("half\n")
+            raise subprocess.TimeoutExpired("claude", 1)
+        (cwd / "ok.txt").write_text(model)
+        return "finished"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    task = result.tasks[0]
+    assert seen == [False, True], "the retry did not find the stopped attempt's work"
+    assert task.status == "done" and len(task.attempts) == 2
+    assert set(coder.git(root, "show", "--name-only", "--format=", task.commit).split()) == {"part1.txt", "ok.txt"}
+    retry = [p for p in runner.prompts if "write part1.txt" in p and "You are reviewing" not in p][-1]
+    assert "its work is still in the repository" in retry and "undone" not in retry
+
+
 def test_an_undone_attempt_is_kept_as_a_commit_off_the_branch(tmp_path: Path) -> None:
     # The bench graded rejected work as the untouched start state; it must be able to grade the work.
     root = repo(tmp_path)

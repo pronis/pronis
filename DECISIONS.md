@@ -2940,6 +2940,6 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Rejected.** Raising `[monitor] step_budget` for every tier: cloud tiers are billed per call. Removing the backstop: a wedged run would hold the box indefinitely.
 
-**Verified.** The sixth lane run went past 150 calls and ran to its backstop at 220; `test_a_tiers_own_step_budget_replaces_the_monitors` covers the override. Open with the owner: a stopped attempt is still reset, so the retry starts from an empty repository (the 2026-09-15 `orchestrate` choice).
+**Verified.** The sixth lane run went past 150 calls and ran to its backstop at 220; `test_a_tiers_own_step_budget_replaces_the_monitors` covers the override. The owner then chose, the same evening, that an attempt stopped by its limit is continued by the retry rather than reset ("the retry should probably keep going in this case"); `test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone` covers it. A judged rejection and a stuck loop are still reset.
 
 **Who:** the owner, 2026-12-03; design by Claude.

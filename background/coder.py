@@ -1939,6 +1939,13 @@ def _keep(repo: Path, head: str) -> str:
     return git(repo, "commit-tree", tree, "-p", head, "-m", "rejected attempt").strip()
 
 
+def _ran_out(step: StepResult, limit_s: int) -> bool:
+    """Stopped by its time limit or its call budget, rather than finished or stuck in a loop.
+    omp ends at its own `--max-time` with a clean exit, so its time shows only in the clock."""
+    return (step.exit_code == 124 or (step.trigger or {}).get("kind") == "step_budget"
+            or step.seconds >= limit_s * 0.98)
+
+
 def _undo(repo: Path, head: str) -> None:
     """Throw an attempt away. Safe only because `orchestrate` refuses a tree that was
     not clean when it started: everything past `head` is the lane's own."""
@@ -3084,7 +3091,7 @@ def _run_task(
                                            web=web)},
             rules=engineering("Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
-            retry=f"\nAn earlier attempt at this task was rejected and undone, because: {retry}\n" if retry else "",
+            retry=retry,
             goal=goal,
         )
         step = run(tier_name, prompt)
@@ -3141,8 +3148,9 @@ def _run_task(
     climb = tier_selection.attempts_after_skips(
         catalogue.attempts(task.tier), task.tier, task.klass, tier_records or {}, catalogue.selection)
     refused: list[str] = []
-    for tier_name in climb:
-        head, step, checked, verdict, why = attempt(tier_name, skill_block, why)
+    retry = ""
+    for n, tier_name in enumerate(climb, 1):
+        head, step, checked, verdict, why = attempt(tier_name, skill_block, retry)
         if step.not_cleared:
             # No model on this route may take code: nothing was tried, so no attempt, no ledger row.
             _undo(cwd, head)
@@ -3163,7 +3171,14 @@ def _run_task(
             task.commit = commit(cwd, f"task {index}: {task.title} [{tier_name}]")
             task.status, task.handover = "done", step.handover
             return
+        if n < len(climb) and _ran_out(step, catalogue.tier(tier_name).max_time_s or max_time_s):
+            # The owner, 2026-12-03: a limit is a checkpoint, and the retry keeps going from the
+            # work; the sixth PBR lane run lost four hours of a building program to the reset.
+            retry = ("\nAn earlier attempt at this task was stopped by its limit, not judged wrong;"
+                     f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}\n")
+            continue
         _undo(cwd, head)
+        retry = f"\nAn earlier attempt at this task was rejected and undone, because: {why}\n"
     task.status = "failed"
     if refused and not task.attempts:
         # Else a failed task with no attempt says nothing to the person reviewing the run.
