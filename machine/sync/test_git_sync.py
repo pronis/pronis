@@ -1853,6 +1853,24 @@ def test_the_move_needs_no_forgejo(cut):
     assert run(root, "rev-parse", "HEAD") == cut.gh_head()
 
 
+def test_an_origin_that_is_only_a_second_name_for_forgejo_does_not_stop_the_move(cut):
+    root = cut(sidecar=True)
+    side = root / "hai-surface"
+    run(side, "remote", "add", "origin", run(side, "remote", "get-url", "forgejo"))
+    reports = git_sync.move_all(root)
+    assert [r.split(":")[0] for r in reports] == ["hai-os", "hai-surface"]
+    assert run(side, "remote") == "origin"
+    assert run(side, "rev-parse", "HEAD") == cut.gh_head("surface")
+
+
+def test_an_origin_elsewhere_is_left_alone(cut, tmp_path):
+    root = cut(sidecar=True)
+    side = root / "hai-surface"
+    run(side, "remote", "add", "origin", str(tmp_path / "someone-else.git"))
+    assert git_sync.move_to_github(side, root, due=True) is None
+    assert sorted(run(side, "remote").split()) == ["forgejo", "origin"]
+
+
 def test_hai_os_moves_first_and_the_sidecar_then_syncs_with_github(cut):
     root = cut(sidecar=True)
     reports = git_sync.move_all(root)

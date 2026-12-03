@@ -1391,10 +1391,17 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
     from Forgejo, which may already be gone. A checkout at an addon pin (detached) only
     changes remote: `addons.py` moves it to the pin. Returns (moved, report)."""
     names = git(repo, "remote").split()
-    if OLD_REMOTE not in names or NEW_REMOTE in names:
+    if OLD_REMOTE not in names:
         return None
     if not (github_ready(root) if due is None else due):
         return None
+    # An `origin` naming the same server as `forgejo` (a clone made before the rename) is
+    # not a move already done: it goes, so the move does not skip this checkout.
+    if NEW_REMOTE in names:
+        if git(repo, "remote", "get-url", NEW_REMOTE) != git(repo, "remote", "get-url", OLD_REMOTE):
+            return None
+        if not dry_run:
+            git(repo, "remote", "remove", NEW_REMOTE)
     if reason := busy(repo):
         return False, f"{repo.name}: {reason}, the move to GitHub waits"
     name, url = repo.name, github_url(repo)
