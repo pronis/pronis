@@ -2009,7 +2009,13 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
         # D.127: hai-context paces a model box, one request at a time and a rest as long as it took.
         said += (" Your model may run on a shared model box, which rests after each request as long as the"
                  " request took, so as little as half that time is spent answering you.")
-    if limits is not None:
+    if limits is not None and tier.runner == "omp":
+        # run_monitor.OmpEvents: a command that ran to an exit code is not a failed tool call.
+        said += (f" You are also stopped after {limits.step_budget} tool calls, or after"
+                 f" {limits.consecutive_failures} tool calls in a row that fail as tools (an edit that does not"
+                 " apply, a refused call; a command that runs and exits nonzero does not count), so read"
+                 " what a failure says before trying again.")
+    elif limits is not None:
         said += (f" You are also stopped after {limits.step_budget} tool calls, or after"
                  f" {limits.consecutive_failures} failed commands in a row (a failing test run counts), so read"
                  " what a failure says before running anything again.")

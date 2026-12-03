@@ -139,7 +139,10 @@ class OmpEvents:
         if message.get("role") == "toolResult":
             call_id = str(message.get("toolCallId"))
             name, args = self._calls.get(call_id, (str(message.get("toolName")), {}))
-            return [(name, args or {"call": call_id}, not message.get("isError"))]
+            # A command that ran to an exit code worked as a tool: a crashing program under a
+            # debugger, a grep with no match, a red build are what the agent is working through.
+            ran = isinstance((message.get("details") or {}).get("exitCode"), int)
+            return [(name, args or {"call": call_id}, ran or not message.get("isError"))]
         return []
 
 

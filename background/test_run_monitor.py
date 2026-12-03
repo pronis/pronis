@@ -254,6 +254,25 @@ def test_an_omp_that_fails_three_times_in_a_row_is_stopped_at_the_third(tmp_path
     assert proc.poll() is not None
 
 
+def test_an_omp_command_that_ran_and_exited_nonzero_is_not_a_tool_failure() -> None:
+    # The fourth PBR lane agent was stopped 94 minutes in while debugging its own segfaulting
+    # program: gdb, strace and the program itself exited nonzero five times running, and the
+    # attempt's built program was reset away (2026-12-03). A command's exit code is what it
+    # learned; a failure is the tool itself failing, like an edit that did not apply.
+    events, monitor = run_monitor.OmpEvents(), RunMonitor(MonitorLimits(consecutive_failures=3))
+    fired = []
+    for n, code in zip("abcde", (139, 1, 2, 139, 127)):
+        ran = omp_result(n, "bash", error=True)
+        ran["message"]["details"] = {"exitCode": code, "wallTimeMs": 12.0}
+        for row in (omp_start(n, "bash", command=n), ran):
+            fired += [monitor.observe(tool, args, ok=ok) for tool, args, ok in events.feed(row)]
+    assert len(fired) == 5 and fired == [None] * 5
+    for n in "fgh":
+        for row in (omp_start(n, "edit", path=n), omp_result(n, "edit", error=True)):
+            fired += [monitor.observe(tool, args, ok=ok) for tool, args, ok in events.feed(row)]
+    assert fired[-1] == Trigger("consecutive_failures", "3 on edit")
+
+
 def test_an_omp_call_whose_arguments_the_log_lacks_is_never_a_repeat(tmp_path: Path, monkeypatch) -> None:
     """The September omp wrote no `args` on the start row. Two calls of one tool with
     unknown arguments are not known to be identical, so they must not be stopped as such."""

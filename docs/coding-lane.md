@@ -170,7 +170,7 @@ Each editing agent is also told its budget:
 
 - its minutes;
 - on a model box (the Tiiny, `any-local`), that the box rests after each request as long as the request took, so as little as half that time is spent answering it;
-- the run monitor's limits: the tool-call budget and the number of failed commands in a row (a failing test run counts) that stop it.
+- the run monitor's limits: the tool-call budget and the number of failed calls in a row that stop it (for an omp agent, a command that ran and exited nonzero is not a failed call; for claude, a failing test run counts).
 
 Every omp run, the lane's and the omp-hai Talk tab's alike, gets a short addendum appended to its system prompt. It applies only when omp's Model line names a local model, and it states what was measured on the Tiiny:
 
@@ -192,7 +192,7 @@ A small model sometimes ends a turn by announcing what it will do next ("I will 
 
 While an `omp` or `claude` agent works, the lane counts what it does. It never judges whether the work is good; it only counts tool calls, and stops the agent when a count trips. There are three counts, and each is a setting in the `[monitor]` table of `tiers.toml`:
 
-- `consecutive_failures` (default 5): that many tool calls failing in a row.
+- `consecutive_failures` (default 5): that many tool calls failing in a row. For omp, a shell command that ran to an exit code is not a failure, whatever the code: the fourth PBR lane run's agent (2026-12-03) was stopped 94 minutes in while running its own crashing program under gdb and strace, and the program it had built was reset away. An edit that does not apply, or a call the gate refuses, still counts. claude's log carries no exit code, so there every failing command counts.
 - `step_budget` (default 150): the tool call past this many in total. One good omp run has made 317, so the default is meant to catch a loop, not a long task.
 - `repeated_call` (default on): the same tool with the same arguments twice in a row.
 
