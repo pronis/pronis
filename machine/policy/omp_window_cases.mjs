@@ -19,6 +19,7 @@ const server = Bun.serve({
     if (name === "unauthorized") return Response.json({ window: 131072 }, { status: 401 });
     if (name === "garbage") return new Response("not json");
     if (name === "bad_window") return Response.json({ window: "big" });
+    if (name === "configured") return Response.json({ window: 16384, source: "configured" });
     return Response.json({ window: name === "same" ? 32768 : 131072 });
   },
 });

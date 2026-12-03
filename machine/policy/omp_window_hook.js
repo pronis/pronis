@@ -22,7 +22,9 @@ async function windowFor(model) {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!res.ok) return null;
-    const { window } = await res.json();
+    const { window, source } = await res.json();
+    // "configured" is hai-context's one fallback number, not the model's: the catalogue knows better.
+    if (source === "configured") return null;
     return Number.isInteger(window) && window > 0 ? window : null;
   } catch {
     return null;

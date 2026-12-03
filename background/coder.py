@@ -412,6 +412,9 @@ def argv_for(
         "--no-lsp",
         f"--tools={tools}",
         f"--hook={hook}",
+        # Sets the active model's window to what hai-context measures: the catalogue's start value
+        # is the smallest model that answers the name, and omp compacts by it.
+        f"--hook={Path(hook).parent / 'omp_window_hook.js'}",
         "--profile",
         PROFILE,
         "--model",

@@ -66,6 +66,13 @@ def test_an_unreadable_window_changes_nothing_and_never_throws(case: str) -> Non
     assert out["calls"] == [] and out["threw"] is False
 
 
+def test_a_window_hai_context_only_has_configured_changes_nothing() -> None:
+    # hai-context falls back to its one configured number for a model it cannot measure (a
+    # cloud model, a box that is off), which would shrink a cloud model's 262k to 32k.
+    out = run("configured")
+    assert out["calls"] == [] and len(out["hits"]) == 1
+
+
 def test_no_token_sends_no_request() -> None:
     assert run("no_token")["hits"] == []
 

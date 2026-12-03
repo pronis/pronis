@@ -211,6 +211,15 @@ def test_the_sandboxed_level_still_carries_the_gate(tmp_path: Path) -> None:
     ]
 
 
+def test_every_omp_level_follows_the_window_hai_context_measures(tmp_path: Path) -> None:
+    # The catalogue's any-local says 32768 for the laptop's model; on the Tiiny's 131072 a lane
+    # agent compacted at 8 and 16 minutes into its first task, and the summary invented files.
+    assert f"--hook={coder.SANDBOX_POLICY}/omp_window_hook.js" in sandboxed(tmp_path)
+    argv = coder.argv_for("t", tmp_path, 60, tmp_path, binary="omp")
+    assert f"--hook={coder.HOOK.parent / 'omp_window_hook.js'}" in argv
+    assert (coder.HOOK.parent / "omp_window_hook.js").is_file()
+
+
 def _bind(argv: list[str], target: str) -> list[str]:
     i = argv.index(target)
     return argv[i - 2 : i + 1]
