@@ -1451,8 +1451,15 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
         try:
             if merges:
                 raise GitError("a merge among them")
-            # A commit whose change GitHub already has comes out empty and is dropped.
-            git(repo, "-c", "core.hooksPath=/dev/null", "cherry-pick", "--empty=drop", *carry)
+            # A commit whose change GitHub already has comes out empty and is dropped; one at a
+            # time with --skip, as `--empty=drop` needs git 2.45 and Ubuntu 24.04 ships 2.43.
+            for commit in carry:
+                try:
+                    git(repo, "-c", "core.hooksPath=/dev/null", "cherry-pick", commit)
+                except GitError:
+                    if git(repo, "status", "--porcelain", "--untracked-files=no"):
+                        raise
+                    git(repo, "cherry-pick", "--skip")
             report += f"; carried over {len(carry)} local commit(s) that never reached Forgejo"
         except GitError:
             git(repo, "cherry-pick", "--abort", check=False)
