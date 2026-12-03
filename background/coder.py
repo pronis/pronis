@@ -948,6 +948,9 @@ class Tier:
     #: This tier's own time limit for one editing run, in seconds; 0 leaves the run's. A box model
     #: answers slower than a cloud one, and a scheduled run waits behind the owner's calls.
     max_time_s: int = 0
+    #: This tier's own tool-call budget for one editing run (`[monitor] step_budget`); 0 leaves the
+    #: monitor's. A box model makes about one call a minute, so 150 calls end a run long before its time.
+    step_budget: int = 0
     #: omp's context window for this tier's model, which the run's catalogue then lists
     #: (`sandbox_profile`); 0 keeps the template's entry. A box's model is larger than the
     #: laptop's, whose 32768 `any-local` must assume (the Tiiny's Qwen3.6: 131072).
@@ -1134,6 +1137,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
                 "off" if raw.get("runner") == "omp" and is_local_model(str(raw.get("model", ""))) else ""),
             edit=str(raw.get("edit", "")),
             max_time_s=int(raw.get("max_time_s", 0)),
+            step_budget=int(raw.get("step_budget", 0)),
             window=int(raw.get("window", 0)),
             omp_model=dict(raw.get("omp_model") or {}),
             bench_only=raw.get("bench_only", False) is True,
@@ -1150,6 +1154,8 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
             raise CoderError(f"tier {name!r} sets edit = {tier.edit!r}; only an omp tier has one, out of {OMP_EDIT_MODES}")
         if tier.max_time_s < 0:
             raise CoderError(f"tier {name!r} sets max_time_s = {tier.max_time_s}; it is seconds, or 0 for the run's own")
+        if tier.step_budget < 0:
+            raise CoderError(f"tier {name!r} sets step_budget = {tier.step_budget}; it is tool calls, or 0 for the monitor's")
         if tier.window and (tier.runner != "omp" or tier.window < 0):
             raise CoderError(f"tier {name!r} sets window = {tier.window}; only an omp tier has one, in tokens")
         if tier.omp_model and not tier.window:
@@ -1825,6 +1831,7 @@ def run_tier(
     if not read_only:
         # A planner or judge reads and keeps the run's limit; only an editing run is the slow one.
         max_time_s = tier.max_time_s or max_time_s
+        monitor = tier_limits(tier, monitor)
     if tier.runner == "ctx":
         return record_run(
             run_ctx(
@@ -1997,12 +2004,20 @@ def prepare_repo(cwd: Path, *, uv: str | None = None) -> str:
             f" them cannot run; do not try to install them yourself. uv said: {why}")
 
 
+def tier_limits(tier: Tier, limits: MonitorLimits | None) -> MonitorLimits | None:
+    """The monitor's limits for an editing run on `tier`, with the tier's own step budget."""
+    if limits is None or not tier.step_budget:
+        return limits
+    return dataclasses.replace(limits, step_budget=tier.step_budget)
+
+
 def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> str:
     """The run's limits as the agent is told them: its time, the model box's rest, and what
     the run monitor stops (`limits`, None for a run nothing counts). Empty for a ctx run,
     which answers in one call."""
     if tier.runner == "ctx":
         return ""
+    limits = tier_limits(tier, limits)
     said = f"You have {(tier.max_time_s or max_time_s) // 60} minutes in all; when they run out you are stopped."
     model_id = tier.model.partition("/")[2]
     if model_id.startswith(BOX_PREFIX) or model_id in ("any-local", "any-shared"):

@@ -126,6 +126,10 @@ edit = "replace"
 # a budget: at 30 minutes a "build me this" task on the Tiiny was stopped mid-file three times
 # running and its work dropped (2026-12-03); the run monitor's step budget stops a stuck agent.
 max_time_s = 14400
+# At about one tool call a minute, the monitor's 150 would stop an agent 2.5 hours into those
+# 4: the fifth PBR lane run's first agent was at 121 calls after 140 minutes, still building
+# (2026-12-03). The repeated-call and failure counts still stop a stuck one.
+step_budget = 400
 
 # The Tiiny's chat model and only it, at its own window: `any-local` must declare the laptop
 # model's 32768 because that one answers the same name when the box is off, and omp compacts

@@ -902,6 +902,31 @@ def test_a_tiers_own_time_limit_replaces_the_runs(tmp_path: Path, monkeypatch) -
         coder.load_catalogue(path)
 
 
+def test_a_tiers_own_step_budget_replaces_the_monitors(tmp_path: Path, monkeypatch) -> None:
+    """The Tiiny's Qwen makes about one tool call a minute: at the monitor's 150 calls, an agent
+    still building its program would be stopped and reset 2.5 hours into its 4-hour backstop
+    (the fifth PBR lane run, 2026-12-03)."""
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/m"\nuse_for = "x"\nstep_budget = 400\n'
+                    '[tiers.r]\nrunner = "omp"\nmodel = "hai/m"\nuse_for = "x"\n')
+    catalogue = coder.load_catalogue(path)
+    seen = []
+    monkeypatch.setattr(coder, "run_step", lambda prompt, **kw: seen.append(kw["monitor"].limits.step_budget) or coder.StepResult(
+        instruction=prompt, ok=True, session_id="", session_path=None, text="", exit_code=0))
+    monkeypatch.setattr(coder, "record_run", lambda step, tier, path=None: step)
+    limits = coder.MonitorLimits(step_budget=150)
+    for name in ("q", "r"):
+        coder.run_tier(catalogue.tier(name), "p", cwd=tmp_path, session_dir=tmp_path, monitor=limits)
+    # A planner or judge only reads: it keeps the limits it was handed.
+    coder.run_tier(catalogue.tier("q"), "p", cwd=tmp_path, session_dir=tmp_path, monitor=limits, read_only=True)
+    assert seen == [400, 150, 150]
+    assert "400 tool calls" in coder.agent_budget(catalogue.tier("q"), limits, 900)
+    assert coder.load_catalogue().tier("any-local").step_budget == 400
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/m"\nuse_for = "x"\nstep_budget = -1\n')
+    with pytest.raises(coder.CoderError, match="step_budget"):
+        coder.load_catalogue(path)
+
+
 @pytest.mark.parametrize("runner", ["claude", "ctx"])
 def test_a_thinking_level_on_a_runner_that_cannot_send_it_fails_at_load(tmp_path: Path, runner: str) -> None:
     path = tmp_path / "tiers.toml"
