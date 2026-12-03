@@ -306,6 +306,12 @@ def test_a_run_with_the_internet_gets_the_tabs_documentation_server(tmp_path: Pa
     root = coder.sandbox_profile(tmp_path / "home", web=True)
     servers = json.loads((root / "profiles" / coder.PROFILE / "agent" / "mcp.json").read_text())["mcpServers"]
     assert servers["context7"]["url"] == "https://mcp.context7.com/mcp"
+    # As a bash command in a list, a local model never ran it in ~6 hours of runs (2026-12-02); as
+    # top-level tools it sees them in its tools array. omp's issue reporter, which posts to omp's
+    # own server, stays off rather than becoming a tool beside them.
+    config = (root / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
+    assert "tools:\n  commands: false\n" in config
+    assert "dev:\n  autoqa: false\n" in config
 
 
 def test_every_omp_run_is_told_the_local_models_measured_limits(tmp_path: Path) -> None:

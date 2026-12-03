@@ -488,7 +488,10 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
         f"features:\n  unexpectedStopDetection: true\nmodelRoles:\n  smol: {model}\n"
         + (f"async:\n  enabled: false\ntask:\n  agentModelOverrides:\n    scout: {helper}\n  disabledAgents:\n"
            + "".join(f"    - {name}\n" for name in OMP_OTHER_AGENTS) if helper else "")
-        + (f"edit:\n  mode: {edit}\n" if edit else ""),
+        + (f"edit:\n  mode: {edit}\n" if edit else "")
+        # MCP tools as top-level tools, not bash commands listed in the prompt, which a local
+        # model never ran (2026-12-02); omp's issue reporter would then be one too, posting to omp's server.
+        + ("tools:\n  commands: false\ndev:\n  autoqa: false\n" if web else ""),
         encoding="utf-8",
     )
     (agent / "APPEND_SYSTEM.md").write_text(
