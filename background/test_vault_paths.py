@@ -51,3 +51,11 @@ def test_a_broken_obsidian_registry_denies_nothing_extra(tmp_path, monkeypatch):
     reg.write_text("{not json")
     monkeypatch.setenv("HAI_OBSIDIAN_JSON", str(reg))
     assert vault_paths.denied() == [vault_paths.private()]
+
+
+def test_a_flatpak_obsidian_vault_is_denied_too(box, monkeypatch):
+    monkeypatch.delenv("HAI_OBSIDIAN_JSON", raising=False)
+    reg = box / ".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json"
+    reg.parent.mkdir(parents=True)
+    reg.write_text(json.dumps({"vaults": {"a1": {"path": str(box / "private"), "ts": 1}}}))
+    assert box / "private" in vault_paths.denied()

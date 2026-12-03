@@ -11,8 +11,8 @@ in this order:
 
 `denied()` is what an unattended agent must never read: those, plus every `[vaults]` entry and
 the `denied = [...]` list of the same file (vaults that are never offered to a tool), plus every
-vault Obsidian has registered on this box (`~/.config/obsidian/obsidian.json`, `HAI_OBSIDIAN_JSON`
-overrides it), so a box whose config names no vault still denies its own. Read on
+vault Obsidian has registered on this box (`OBSIDIAN_JSON`: native, Flatpak or Snap;
+`HAI_OBSIDIAN_JSON` overrides them), so a box whose config names no vault still denies its own. Read on
 every call, so a guard sees the setting as it is now.
 
 hai-surface and `propose-change.py` cannot import this and carry a copy of `private()`.
@@ -36,13 +36,23 @@ def _file() -> dict:
         return {}
 
 
+#: Where Obsidian keeps its vault list: the native install, then the Flatpak and the Snap.
+OBSIDIAN_JSON = (
+    "~/.config/obsidian/obsidian.json",
+    "~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json",
+    "~/snap/obsidian/current/.config/obsidian/obsidian.json",
+)
+
+
 def _obsidian() -> list[str]:
-    path = Path(os.environ.get("HAI_OBSIDIAN_JSON") or "~/.config/obsidian/obsidian.json").expanduser()
-    try:
-        vaults = json.loads(path.read_text(encoding="utf-8")).get("vaults") or {}
-    except (FileNotFoundError, json.JSONDecodeError, AttributeError):
-        return []
-    return [v["path"] for v in vaults.values() if isinstance(v, dict) and isinstance(v.get("path"), str)]
+    found = []
+    for name in [os.environ["HAI_OBSIDIAN_JSON"]] if os.environ.get("HAI_OBSIDIAN_JSON") else OBSIDIAN_JSON:
+        try:
+            vaults = json.loads(Path(name).expanduser().read_text(encoding="utf-8")).get("vaults") or {}
+        except (FileNotFoundError, json.JSONDecodeError, AttributeError):
+            continue
+        found += [v["path"] for v in vaults.values() if isinstance(v, dict) and isinstance(v.get("path"), str)]
+    return found
 
 
 def private() -> Path:
