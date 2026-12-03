@@ -1818,6 +1818,18 @@ def test_a_commit_that_never_reached_forgejo_is_carried_over(cut):
     assert "mine" not in run(cut.forgejo(), "log", "--format=%s", "main")  # Forgejo is never pushed to
 
 
+def test_a_commit_github_already_has_is_dropped_and_the_next_one_still_carried(cut):
+    root = cut()
+    commit(root, "new\n", "same as github")  # file.txt as the GitHub history has it
+    (root / "mine.txt").write_text("mine\n")
+    run(root, "add", "mine.txt")
+    run(root, "commit", "--quiet", "-m", "mine")
+    (report,) = git_sync.move_all(root)
+    assert "carried over 2 local commit" in report and git_sync.notice_reason(report) is None
+    assert run(root, "log", "--format=%s", "-1") == "mine"
+    assert run(root, "rev-parse", "HEAD~1") == cut.gh_head()
+
+
 def test_a_commit_that_cannot_be_carried_cleanly_stays_on_its_own_branch(cut):
     root = cut()
     commit(root, "mine\n", "mine")  # edits file.txt, which the GitHub history changed too
@@ -1851,6 +1863,24 @@ def test_the_move_needs_no_forgejo(cut):
     (report,) = git_sync.move_all(root)
     assert "moved to GitHub" in report
     assert run(root, "rev-parse", "HEAD") == cut.gh_head()
+
+
+def test_an_origin_that_is_only_a_second_name_for_forgejo_does_not_stop_the_move(cut):
+    root = cut(sidecar=True)
+    side = root / "hai-surface"
+    run(side, "remote", "add", "origin", run(side, "remote", "get-url", "forgejo"))
+    reports = git_sync.move_all(root)
+    assert [r.split(":")[0] for r in reports] == ["hai-os", "hai-surface"]
+    assert run(side, "remote") == "origin"
+    assert run(side, "rev-parse", "HEAD") == cut.gh_head("surface")
+
+
+def test_an_origin_elsewhere_is_left_alone(cut, tmp_path):
+    root = cut(sidecar=True)
+    side = root / "hai-surface"
+    run(side, "remote", "add", "origin", str(tmp_path / "someone-else.git"))
+    assert git_sync.move_to_github(side, root, due=True) is None
+    assert sorted(run(side, "remote").split()) == ["forgejo", "origin"]
 
 
 def test_hai_os_moves_first_and_the_sidecar_then_syncs_with_github(cut):

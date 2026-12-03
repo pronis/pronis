@@ -1391,10 +1391,17 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
     from Forgejo, which may already be gone. A checkout at an addon pin (detached) only
     changes remote: `addons.py` moves it to the pin. Returns (moved, report)."""
     names = git(repo, "remote").split()
-    if OLD_REMOTE not in names or NEW_REMOTE in names:
+    if OLD_REMOTE not in names:
         return None
     if not (github_ready(root) if due is None else due):
         return None
+    # An `origin` naming the same server as `forgejo` (a clone made before the rename) is
+    # not a move already done: it goes, so the move does not skip this checkout.
+    if NEW_REMOTE in names:
+        if git(repo, "remote", "get-url", NEW_REMOTE) != git(repo, "remote", "get-url", OLD_REMOTE):
+            return None
+        if not dry_run:
+            git(repo, "remote", "remove", NEW_REMOTE)
     if reason := busy(repo):
         return False, f"{repo.name}: {reason}, the move to GitHub waits"
     name, url = repo.name, github_url(repo)
@@ -1444,8 +1451,15 @@ def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | No
         try:
             if merges:
                 raise GitError("a merge among them")
-            # A commit whose change GitHub already has comes out empty and is dropped.
-            git(repo, "-c", "core.hooksPath=/dev/null", "cherry-pick", "--empty=drop", *carry)
+            # A commit whose change GitHub already has comes out empty and is dropped; one at a
+            # time with --skip, as `--empty=drop` needs git 2.45 and Ubuntu 24.04 ships 2.43.
+            for commit in carry:
+                try:
+                    git(repo, "-c", "core.hooksPath=/dev/null", "cherry-pick", commit)
+                except GitError:
+                    if git(repo, "status", "--porcelain", "--untracked-files=no"):
+                        raise
+                    git(repo, "cherry-pick", "--skip")
             report += f"; carried over {len(carry)} local commit(s) that never reached Forgejo"
         except GitError:
             git(repo, "cherry-pick", "--abort", check=False)

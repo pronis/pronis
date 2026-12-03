@@ -523,6 +523,9 @@ done
 # Optional (1.7 GB): kept current where it exists or Voice is ticked, never downloaded unasked.
 if [ -d "$REPOS/hai-voice/.venv-live" ] || grep -qw voice "$HOME/.config/hai/companions" 2>/dev/null; then
   run "cd $REPOS/hai-voice && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
+  # Talk runs these engines with HF_HUB_OFFLINE=1 (hai-surface voice.py), so their
+  # weights are fetched here or never; already cached, this is a load and nothing more.
+  run "cd $REPOS/hai-voice && .venv-live/bin/python -c 'from hai_voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>&1 || echo '   WARNING: the voice models did not download; Talk cannot hear or speak until the next install run fetches them'"
 else
   note "voice not installed (optional, 1.7 GB): tick Voice on the cockpit's setup card, or: machine/install/companions.py add voice && machine/install/companions.sh"
 fi

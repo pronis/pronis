@@ -209,6 +209,9 @@ def test_voice_engines_sync_only_when_ticked_or_already_there(tmp_path: Path) ->
     live = [l for l in ticked.stdout.splitlines() if "UV_PROJECT_ENVIRONMENT=.venv-live" in l]
     assert len(live) == 1 and "--group live --group stt" in live[0], live
     assert "voice not installed" not in ticked.stdout
+    fetch = [l for l in ticked.stdout.splitlines() if "whisper.load(); sherpa_onnx.load(); kokoro.load()" in l]
+    assert len(fetch) == 1, "Talk runs offline: install must fetch the voice weights"
+    assert "whisper.load()" not in fresh.stdout
 
 
 def _dry_run_with(tmp_path: Path, sessions: Path) -> subprocess.CompletedProcess:
