@@ -2929,3 +2929,17 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 **Verified.** A real omp in a throwaway tmux server inside the sandbox answered through hai-context on the Tiiny, wrote in its folder, found no `~/.ssh`, reached PyPI, set `@hai_state` working then done and `@hai_session`, and redrew on resize. Not yet seen: the cockpit's own tab after hai-surface reloads its table, and the hai-memory MCP server inside.
 
 **Who:** the owner, 2026-12-02; design by Claude.
+
+## D.182 — The local coding tier runs to the finish: a 4-hour backstop and its own tool-call budget
+
+**Date:** 2026-12-03 · **Files:** `background/tiers.toml` (`[tiers.any-local]` `max_time_s`, `step_budget`), `background/coder.py` (`Tier.step_budget`, `tier_limits`)
+
+**Decision.** In the coding lane, `any-local` (the model box's Qwen) has a 4-hour backstop per task instead of 30 minutes, and a budget of 400 tool calls instead of the run monitor's 150. A tier can now carry its own `step_budget`; the other tiers keep the monitor's. The monitor's repeated-call and failure-in-a-row counts still stop an agent that is stuck.
+
+**Why.** The owner, 2026-12-03: "you don't need to give it a 30 min deadline lol also you can raise that cap that's the whole point no?" The box's model makes about one tool call a minute, so 30 minutes stopped every greenfield attempt while it was still writing, and 150 calls would have stopped a progressing agent about 2.5 hours into its 4. Measured in `docs/research/2026-12-02-pbr-greenfield-harnesses.md`.
+
+**Rejected.** Raising `[monitor] step_budget` for every tier: cloud tiers are billed per call. Removing the backstop: a wedged run would hold the box indefinitely.
+
+**Verified.** The sixth lane run went past 150 calls and ran to its backstop at 220; `test_a_tiers_own_step_budget_replaces_the_monitors` covers the override. Open with the owner: a stopped attempt is still reset, so the retry starts from an empty repository (the 2026-09-15 `orchestrate` choice).
+
+**Who:** the owner, 2026-12-03; design by Claude.
