@@ -437,14 +437,14 @@ This is independent of Forgejo and worth doing regardless. Syncthing is currentl
 
 On both machines, in the web interface at `http://127.0.0.1:8384`:
 
-| Setting | On omarchy | On box1 |
-| --- | --- | --- |
-| Listen address | `tcp://100.64.0.2:22000` | `tcp://100.64.0.1:22000` |
+| Setting                | On omarchy               | On box1                  |
+| ---------------------- | ------------------------ | ------------------------ |
+| Listen address         | `tcp://100.64.0.2:22000` | `tcp://100.64.0.1:22000` |
 | Other device's address | `tcp://100.64.0.1:22000` | `tcp://100.64.0.2:22000` |
-| Global discovery | off | off |
-| Local discovery | off | off |
-| Relaying | off | off |
-| NAT traversal | off | off |
+| Global discovery       | off                      | off                      |
+| Local discovery        | off                      | off                      |
+| Relaying               | off                      | off                      |
+| NAT traversal          | off                      | off                      |
 
 **Do this in two passes.** First set only the static device addresses on both machines and confirm the two still connect. Only then switch off discovery, relaying and NAT traversal. Changing everything at once, on one machine, while the other is offline, removes every fallback path the two have for finding each other, and the repair has to happen by hand on both.
 
