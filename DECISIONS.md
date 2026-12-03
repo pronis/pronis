@@ -2971,3 +2971,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** `pronis_<part>` packages (the plan's first version, built 2026-12-04): ties the code to the brand. Plain imports with `pronis-<part>` distribution names (Claude's first proposal): no sidecar depends on another by distribution name (they import each other through the path, and only `openjarvis` is a declared dependency, by path) and none is published, so a unique distribution name protects nothing; publishing to PyPI would need new names anyway, since `surface`, `context`, `voice`, `research`, `hands`, `senses` and `texting` are taken there. Plain command names: commands share one `PATH` with every other program, where `voice` or `context` would collide.
 
 **Verified.** No lock file in the composition lists a third-party distribution with one of these names, and no installed package in the engine, surface, context or texting environments uses one as a top-level module (checked 2026-12-05). The alias test and gate of seven R2 pull requests (see the pull requests); prospects' pull request is rebuilt on the plain name after its `prospects.py` moved to `prospect_shared.py`.
+
+## D.185 — Git sync only pulls code; the memoryfield alone is pushed
+
+**Date:** 2026-12-03 · **Files:** `machine/sync/git_sync.py` (`PUSHED`, `held_back`), `machine/sync/README.md`, `docs/talk.md`, `docs/tutorials/first-box.md`, `CLAUDE.md` ("Git")
+
+**Decision.** The sync never pushes a code repository. A checkout with commits of its own is left as it is and a notice says to push a fix or open a pull request; incoming commits wait until then. Once the server holds everything those commits changed, under whatever hashes, the branch moves onto the server's with `git reset --keep`. The memoryfield still goes both ways, so the pages agents write reach every box.
+
+**Why.** Every box runs `main`, so a push is a release to everyone, and a timer should not make one. A person decides when a commit leaves the box, for a `fix:` (D.183) as for a pull request.
+
+**Rejected.** Merging incoming commits into a checkout with unpushed ones: after a squash merge the box would carry its own copy of the change and a merge commit for good. Stopping the memoryfield's push as well: sharing pages between boxes is what that repository is for.
+
+**Verified.** `machine/sync/test_git_sync.py`: a code commit is never pushed, a checkout with its own commits takes no merge, and once the change is on the server the checkout moves onto it.

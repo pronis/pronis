@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep this box's checkouts level with the git server, both ways.
+"""Keep this box's checkouts level with the git server.
 
 Syncthing used to carry the `.git` directories between the two boxes, which is
 how a ref could arrive before its objects and how an index could be swapped out
@@ -11,18 +11,21 @@ What it will do, per repository, on the branch that is already checked out:
 * fetch from the box's remote (`origin`, see `remote_of`);
 * fast-forward the branch to the remote, unless an operation is in progress
   or an incoming commit touches a file with an uncommitted edit here;
-* when both sides committed, merge the remote in and push, but only when
-  `git merge-tree` shows the merge applies cleanly;
-* push commits that exist here and not there, never forced — unless the checkout
-  says `git config hai.push false`, for a repository this box may read but not
-  write (a branch its account is not allowed to push): it is then still
-  fetched and merged, and its own commits stay here without a notice;
+* code goes one way, from the server down: a box never pushes a code repository.
+  Its own commits reach `main` through a pull request, or a push its person makes
+  (a `fix:`); until then the checkout is left as it is and says so, and once the server has everything the
+  box committed, the branch moves onto the server's (`held_back`);
+* the memoryfield (`PUSHED`) still goes both ways, so the pages agents write reach
+  every box: when both sides committed, merge the remote in and push, but only when
+  `git merge-tree` shows the merge applies cleanly, and push commits that exist here
+  and not there, never forced — unless the checkout says `git config hai.push false`;
 * restart each running systemd unit whose code changed after it started
   (`restart_stale`, see machine/sync/README.md), even when the server is asleep.
 
 What it will never do, because an unattended process doing any of it is how
-work disappears: resolve a conflict, rebase, reset, checkout a different
-branch, stash, or force a push. A conflict — an incoming change to a file
+work disappears: resolve a conflict, rebase, reset (save `held_back`'s
+`--keep` onto a server that already holds every local change), checkout a
+different branch, stash, or force a push. A conflict — an incoming change to a file
 edited here, or a merge that would not apply cleanly — is the one case that
 needs a person: it is left untouched and notified at once. Every other skip is
 routine or clears by itself, and is heard about only if it keeps repeating
@@ -146,9 +149,38 @@ LOCK = "hai-git-sync.lock"
 RESTART_LOCK = "restart.lock"
 
 
+#: The only repositories a box pushes: the shared pages. Code leaves a box by hand (D.185).
+PUSHED = ("hai-memoryfield", "memoryfield")
+
+
 def pushes(repo: Path) -> bool:
     """False when the checkout opted out of publishing (`git config hai.push false`)."""
     return git(repo, "config", "--bool", "--get", "hai.push", check=False) != "false"
+
+
+def held_back(repo: Path, rname: str, branch: str, behind: str, ahead: str, dry_run: bool) -> str:
+    """A code checkout with commits of its own: never merged into, never pushed. Once the
+    server holds everything they changed (the pull request was merged, under other hashes),
+    the branch moves onto the server's with `reset --keep`, which refuses to touch an
+    uncommitted edit; until then it waits for that pull request."""
+    name, upstream = repo.name, f"{rname}/{branch}"
+    trial = subprocess.run(
+        ["git", "-C", str(repo), "merge-tree", "--write-tree", "--no-messages", branch, upstream],
+        capture_output=True, text=True, timeout=TIMEOUT, check=False,
+    )
+    tree = trial.stdout.split("\n", 1)[0].strip()
+    if trial.returncode != 0 or tree != git(repo, "rev-parse", f"{upstream}^{{tree}}"):
+        return (f"{name}: {ahead} local commit(s) not on {rname}: push a fix yourself, or open a pull request "
+                f"from a branch; {behind} incoming commit(s) wait until they are there")
+    if reason := busy(repo):
+        return f"{name}: {behind} behind but {reason}, skipped"
+    if dry_run:
+        return f"{name}: would move onto {upstream}, which holds the {ahead} local commit(s)"
+    try:
+        git(repo, "reset", "--keep", upstream)
+    except GitError as exc:
+        return f"{name}: {upstream} holds the local commits, but moving onto it stopped ({exc}) — needs a person, skipped"
+    return f"{name}: {ahead} local commit(s) are on {rname} now, moved onto it at {git(repo, 'rev-parse', '--short', 'HEAD')}"
 
 
 #: Substrings of a `sync()` report line that name a condition the owner must
@@ -170,6 +202,7 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
     ("waiting on local changes", "busy"),
     ("fetch failed", "fetch-failed"),
     ("push failed", "push-failed"),
+    ("open a pull request", "pull-request"),
     ("detached HEAD", "detached"),
     (": git clone failed", "addon-not-installed"),
     (": git checkout failed", "addon-not-installed"),
@@ -1309,6 +1342,9 @@ def _sync(repo: Path, dry_run: bool) -> str:
 
     behind = git(repo, "rev-list", "--count", f"{branch}..{rname}/{branch}")
     ahead = git(repo, "rev-list", "--count", f"{rname}/{branch}..{branch}")
+
+    if ahead != "0" and name not in PUSHED:
+        return held_back(repo, rname, branch, behind, ahead, dry_run)
 
     merged = ""
     if behind != "0":
