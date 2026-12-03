@@ -155,7 +155,9 @@ model = "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
 window = 131072
 use_for = "the tiiny tier, allowed to ask deepseek-v4.1-flash for a diagnosis"
 edit = "replace"
-max_time_s = 1800
+# any-local's limits (D.182), so a goal run here compares with one on any-local.
+max_time_s = 14400
+step_budget = 400
 bench_only = true
 helper = "hai/deepseek/deepseek-v4.1-flash"
 
