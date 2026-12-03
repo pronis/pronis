@@ -348,3 +348,29 @@ def test_stopping_a_run_kills_the_tool_processes_it_started(tmp_path: Path) -> N
         time.sleep(0.1)
     os.kill(pid, 9)
     pytest.fail(f"the grandchild {pid} outlived its stopped run")
+
+
+def test_stopping_a_run_kills_a_tool_that_ignores_sigterm_after_its_leader_exits(tmp_path: Path) -> None:
+    # A lane run with the internet is pasta leading the sandbox's bwrap: pasta exits on SIGTERM,
+    # bwrap ignores it, and the stopped agent kept calling a bridge that was gone for 7 minutes
+    # (PBR lane run 4, 2026-12-03).
+    pidfile = tmp_path / "stubborn.pid"
+    stubborn = (f"import os, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN);"
+                f" open({str(pidfile)!r}, 'w').write(str(os.getpid())); time.sleep(60)")
+    script = f"import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', {stubborn!r}])\ntime.sleep(60)\n"
+    proc = subprocess.Popen([sys.executable, "-c", script], start_new_session=True)
+    deadline = time.monotonic() + 5
+    while not pidfile.exists() or not pidfile.read_text():
+        assert time.monotonic() < deadline, "the stubborn child never started"
+        time.sleep(0.05)
+    run_monitor.stop(proc)
+    pid = int(pidfile.read_text())
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    os.kill(pid, 9)
+    pytest.fail(f"the child {pid} that ignores SIGTERM outlived its stopped run")

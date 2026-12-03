@@ -196,7 +196,7 @@ While an `omp` or `claude` agent works, the lane counts what it does. It never j
 - `step_budget` (default 150): the tool call past this many in total. One good omp run has made 317, so the default is meant to catch a loop, not a long task.
 - `repeated_call` (default on): the same tool with the same arguments twice in a row.
 
-The lane reads each runner's own log as it is written. When a count trips, the lane stops the process by its PID, first asking it to exit and killing it after five seconds. The step comes back not ok, with a `trigger` of `kind` and `detail`.
+The lane reads each runner's own log as it is written. When a count trips, the lane stops the process by its PID, first asking it to exit and then killing its whole process group after up to five seconds, even when the process itself has exited: with the internet the process is pasta, which exits when asked, while the sandbox's bwrap ignores the request, and the stopped agent ran on for seven minutes before this (2026-12-03). The step comes back not ok, with a `trigger` of `kind` and `detail`.
 
 A stopped attempt counts as a failed one. Its reason is the trigger, so the next attempt is told what went wrong, the task retries or climbs the ladder exactly as after a judge's fail, and its ledger row carries the `trigger` beside the reason. Executors are watched, and so is a planner on an `omp` tier, against its own `planner_step_budget` (default 30) in place of `step_budget`; the judge, and a planner on `claude`, are not. The `ctx` runner makes one completion and calls no tool, so it has nothing to count.
 

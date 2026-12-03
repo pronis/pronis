@@ -12,6 +12,7 @@ lane, so `coder.py` can import it."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -178,26 +179,36 @@ POLL_S = 0.1
 STOP_GRACE_S = 5.0
 
 
-def _signal(proc: subprocess.Popen, sig: int) -> None:
-    """Signal the run's process group, so the tools the agent started die with it. Only
-    a group the run leads: a child that shares ours would take this process down."""
+def _leads_group(proc: subprocess.Popen) -> bool:
+    """Only a group the run leads is signalled whole: a child that shares ours would
+    take this process down."""
     try:
-        if os.getpgid(proc.pid) == proc.pid:
-            os.killpg(proc.pid, sig)
-            return
+        return os.getpgid(proc.pid) == proc.pid
     except ProcessLookupError:
-        pass
+        return False
+
+
+def _signal(proc: subprocess.Popen, sig: int, group: bool) -> None:
+    """Signal the run's process group, so the tools the agent started die with it."""
+    if group:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, sig)
+        return
     proc.send_signal(sig)
 
 
 def stop(proc: subprocess.Popen) -> None:
-    """Stop a run: SIGTERM, then SIGKILL after a grace period, to its whole group."""
-    _signal(proc, signal.SIGTERM)
-    try:
+    """Stop a run: SIGTERM, then SIGKILL after a grace period, to its whole group.
+
+    The SIGKILL goes to the group even when the leader has exited: pasta, which leads a
+    run with the internet, exits on SIGTERM, while the sandbox's bwrap ignores it and
+    keeps the agent running."""
+    group = _leads_group(proc)
+    _signal(proc, signal.SIGTERM, group)
+    with contextlib.suppress(subprocess.TimeoutExpired):
         proc.wait(STOP_GRACE_S)
-    except subprocess.TimeoutExpired:
-        _signal(proc, signal.SIGKILL)
-        proc.wait()
+    _signal(proc, signal.SIGKILL, group)
+    proc.wait()
 
 
 def run_watched(
