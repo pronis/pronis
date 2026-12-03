@@ -2256,6 +2256,19 @@ def test_the_planner_is_told_its_own_limits(tmp_path: Path, monkeypatch) -> None
     assert "10 minutes" in claude and "tool calls" not in claude and "no network" not in claude
 
 
+def test_the_planner_is_told_where_its_agents_run_and_how_long_a_task_gets(tmp_path: Path, monkeypatch) -> None:
+    # Opus planned "install with sudo apt; if you lack sudo, stop and report blocked" for a local agent
+    # with no sudo but micromamba on its PATH, and a first task the Tiiny's Qwen could not write in
+    # its 30 minutes (PBR goal run, 2026-12-03).
+    web = coder.planner_context(None, 600, web=True)
+    assert "sudo" in web and "micromamba create -y -p" in web and "conda-forge" in web
+    assert "No agent has a display" in web
+    offline = coder.planner_context(None, 600)
+    assert "sudo" in offline and "micromamba" not in offline and "cannot download" in offline
+    _, _, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
+    assert re.search(r"An agent on it has \d+ minutes for a task", asked[0][1])
+
+
 def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_its_reading(
     tmp_path: Path, monkeypatch
 ) -> None:

@@ -2368,18 +2368,37 @@ Reply with the plan as one JSON object, and nothing after it:
 The goal:
 {goal}"""
 
-def planner_context(limits: MonitorLimits | None, max_time_s: int) -> str:
+def planner_context(limits: MonitorLimits | None, max_time_s: int, web: bool = False) -> str:
     """Where the planner runs and what stops it (ENGINEERING.md, "told its limits"):
-    `limits` is an omp planner's counted budget, None for one that is only timed."""
+    `limits` is an omp planner's counted budget, None for one that is only timed. Then where
+    the agents it writes for run, so it never plans a step their sandbox refuses."""
     minutes = max_time_s // 60
     if limits is None:
-        return (f"You read; you change nothing. You have {minutes} minutes, and a run stopped by"
-                " that limit has written no plan, so reply with the plan well before it.")
-    return (f"You run in a read-only sandbox: you can read the repository but change nothing, and"
-            f" none of your tools reaches the network. You have at most {limits.step_budget} tool calls"
-            f" and {minutes} minutes. When either runs out you are stopped, and what you read is turned into the"
-            " plan by a call that cannot read any more, so read only what the plan needs, then"
-            " reply with it.")
+        own = (f"You read; you change nothing. You have {minutes} minutes, and a run stopped by"
+               " that limit has written no plan, so reply with the plan well before it.")
+    else:
+        own = (f"You run in a read-only sandbox: you can read the repository but change nothing, and"
+               f" none of your tools reaches the network. You have at most {limits.step_budget} tool calls"
+               f" and {minutes} minutes. When either runs out you are stopped, and what you read is turned into the"
+               " plan by a call that cannot read any more, so read only what the plan needs, then"
+               " reply with it.")
+    return f"{own}\n\n{agents_environment(web)}"
+
+
+def agents_environment(web: bool) -> str:
+    """What the planner is told of the agents' sandbox (machine/bench/sandbox.py)."""
+    said = ("The agents that do the tasks run in a sandbox with no sudo and no system package manager"
+            " (apt, pacman), whatever `whoami` says there: never plan an install through them.")
+    if web:
+        said += (" This run has the internet: the local-model agents install tools and libraries from"
+                 " conda-forge with the `micromamba` command on their PATH"
+                 " (`micromamba create -y -p <folder> -c conda-forge <packages>`, programs then in"
+                 " `<folder>/bin`; `shaderc` gives glslc, `glslang` glslangValidator), and Python"
+                 " packages with pip or uv. A project that needs such a folder to build says so in its README.")
+    else:
+        said += " This run has no internet: the agents cannot download or install anything."
+    return said + (" No agent has a display or a GPU: a graphical program is checked through a mode that"
+                   " renders to an image file, on the box's CPU Vulkan or OpenGL driver if it has one.")
 
 
 PLAN_FROM_NOTES_PROMPT = """{prompt}
@@ -2745,7 +2764,8 @@ def orchestrate(
 
     tier_records = tier_selection.load_records(USAGE)
     tiers_text = "\n".join(
-        "\n".join([f"- {t.name}: {t.use_for}", *(f"    {line}" for line in tier_selection.record_lines(t.name, tier_records))])
+        "\n".join([f"- {t.name}: {t.use_for} An agent on it has {(t.max_time_s or max_time_s) // 60} minutes for a task.",
+                   *(f"    {line}" for line in tier_selection.record_lines(t.name, tier_records))])
         for t in catalogue.offered()
     )
     catalogue_skills = skill_catalogue()
@@ -2783,7 +2803,7 @@ def orchestrate(
             rejected = str(err)
     for _ in range(0 if plan is not None else 2):
         prompt = PLANNER_PROMPT.format(
-            context=planner_context(planner_limits, max_time_s),
+            context=planner_context(planner_limits, max_time_s, web),
             tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), skills=skills_block, goal=goal,
             rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),
         )
