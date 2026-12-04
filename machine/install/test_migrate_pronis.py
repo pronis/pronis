@@ -214,8 +214,12 @@ def test_nothing_relies_on_the_links_the_move_leaves(home):
     assert os.readlink(home / ".config/hai") == "pronis" and (home / ".config/pronis/tokens/gateway").is_file()
 
 
-def test_the_command_runs_against_the_home_it_is_given(home):
-    env = {**os.environ, "HOME": str(home)}
+def test_the_command_runs_against_the_home_it_is_given(home, tmp_path):
+    fake = tmp_path / "bin" / "systemctl"  # every unit inactive; the box's own systemctl is never asked
+    fake.parent.mkdir()
+    fake.write_text("#!/bin/sh\nexit 3\n")
+    fake.chmod(0o755)
+    env = {**os.environ, "HOME": str(home), "PATH": f"{fake.parent}:{os.environ['PATH']}"}
     out = subprocess.run([sys.executable, str(SCRIPT), "--dry-run"], env=env, capture_output=True, text=True, check=False)
     assert out.returncode == 0 and "would move to pronis" in out.stdout
     assert not (home / ".config/pronis").exists()
