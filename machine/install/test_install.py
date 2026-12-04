@@ -118,6 +118,8 @@ exit 0""")
     # XDG_CONFIG_HOME symlinks this test's units into the owner's live systemd
     # instead of the fake box.
     env.pop("XDG_CONFIG_HOME", None)
+    for name in ("HAI_VAULT", "HAI_VAULTS_FILE", "HAI_OBSIDIAN_JSON"):  # the vault step writes under HOME only
+        env.pop(name, None)
     # The move to GitHub reads as not yet made unless a test says otherwise (`cutover`), never the checkout's own flag.
     (tmp_path / "remotes-before.toml").write_text("cutover = false\n", encoding="utf-8")
     env["HAI_CUTOVER_FILE"] = str(tmp_path / "remotes-before.toml")
@@ -1314,3 +1316,18 @@ def test_on_a_terminal_a_login_that_still_cannot_read_a_private_copy_moves_nothi
     assert "gh auth login --hostname github.com --git-protocol https" in log.read_text()
     assert "--move" not in log.read_text()
     assert "nothing was moved" in out
+
+
+def test_the_install_names_the_one_obsidian_vault_holding_agents_md(box: dict) -> None:
+    make_checkouts(box)
+    notes = box["home"] / "Notes"
+    notes.mkdir()
+    (notes / "AGENTS.md").write_text("rules\n")
+    reg = box["home"] / ".config/obsidian/obsidian.json"
+    reg.parent.mkdir(parents=True)
+    reg.write_text(json.dumps({"vaults": {"a1": {"path": str(notes), "ts": 1}}}))
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (box["home"] / ".config/hai/vaults.toml").read_text() == f'private = "{notes}"\n'
+    assert f"vault: {notes}, the Obsidian vault holding an AGENTS.md" in result.stdout
+

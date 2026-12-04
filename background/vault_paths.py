@@ -28,10 +28,13 @@ from pathlib import Path
 DEFAULT = "~/Documents/vault"
 
 
+def _path() -> Path:
+    return Path(os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
+
+
 def _file() -> dict:
-    path = Path(os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        return tomllib.loads(_path().read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
 
@@ -64,3 +67,39 @@ def denied() -> list[Path]:
     cfg = _file()
     listed = [*(cfg.get("vaults") or {}).values(), *(cfg.get("denied") or []), *_obsidian()]
     return [private(), *(Path(p).expanduser() for p in listed if isinstance(p, str) and p.strip())]
+
+
+def detect() -> str:
+    """Name the private vault in vaults.toml on a box where nothing names it yet (install.sh).
+
+    The pick is the one vault Obsidian has registered that holds an `AGENTS.md`, the file the
+    doctor requires; with none or several it writes nothing and says how to name it by hand.
+    Returns the line to print, "" when there is nothing to say."""
+    if os.environ.get("HAI_VAULT") or _file().get("private"):
+        return ""
+    if (Path(DEFAULT).expanduser() / "AGENTS.md").is_file():
+        return ""
+    ready = list(dict.fromkeys(p for p in _obsidian() if (Path(p).expanduser() / "AGENTS.md").is_file()))
+    path = _path()
+    if len(ready) != 1:
+        found = f"several Obsidian vaults hold an AGENTS.md ({', '.join(ready)})" if ready else "no Obsidian vault with an AGENTS.md found"
+        return f"vault: {found}; name yours with private = \"<path>\" at the top of {path}"
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    # A top-level key must come before the file's first [table].
+    text = f"private = {json.dumps(ready[0])}\n" + old
+    tomllib.loads(text)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+    return f"vault: {ready[0]}, the Obsidian vault holding an AGENTS.md, written to {path} as the private vault"
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] != ["detect"]:
+        sys.exit("usage: vault_paths.py detect")
+    said = detect()
+    if said:
+        print(said)

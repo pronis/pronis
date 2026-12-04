@@ -59,3 +59,57 @@ def test_a_flatpak_obsidian_vault_is_denied_too(box, monkeypatch):
     reg.parent.mkdir(parents=True)
     reg.write_text(json.dumps({"vaults": {"a1": {"path": str(box / "private"), "ts": 1}}}))
     assert box / "private" in vault_paths.denied()
+
+
+def _registered(box, monkeypatch, *names, agents=()):
+    """Obsidian on this box knows the vaults `names`; those in `agents` hold an AGENTS.md."""
+    reg = box / "obsidian.json"
+    reg.write_text(json.dumps({"vaults": {f"id{i}": {"path": str(box / n), "ts": i} for i, n in enumerate(names)}}))
+    monkeypatch.setenv("HAI_OBSIDIAN_JSON", str(reg))
+    for n in names:
+        (box / n).mkdir()
+        if n in agents:
+            (box / n / "AGENTS.md").write_text("rules\n")
+
+
+def test_detect_names_the_one_registered_vault_holding_agents_md(box, monkeypatch):
+    _registered(box, monkeypatch, "Notes", "Work", agents=("Notes",))
+    said = vault_paths.detect()
+    assert vault_paths.private() == box / "Notes"
+    assert str(box / "Notes") in said and "vaults.toml" in said
+    assert vault_paths.detect() == ""  # a rerun finds it named and says nothing
+
+
+def test_detect_keeps_the_rest_of_an_existing_file(box, monkeypatch):
+    (box / "vaults.toml").write_text('denied = ["~/corp"]\n[vaults]\nteam = "~/team"\n')
+    _registered(box, monkeypatch, "Notes", agents=("Notes",))
+    vault_paths.detect()
+    assert vault_paths.private() == box / "Notes"
+    assert vault_paths.denied()[1:3] == [box / "team", box / "corp"]
+
+
+def test_detect_never_overrides_a_vault_already_named(box, monkeypatch):
+    (box / "vaults.toml").write_text('private = "~/mine"\n')
+    _registered(box, monkeypatch, "Notes", agents=("Notes",))
+    assert vault_paths.detect() == ""
+    assert vault_paths.private() == box / "mine"
+    monkeypatch.setenv("HAI_VAULT", str(box / "env"))
+    (box / "vaults.toml").unlink()
+    assert vault_paths.detect() == "" and not (box / "vaults.toml").exists()
+
+
+@pytest.mark.parametrize("agents", [(), ("Notes", "Work")])
+def test_detect_never_guesses_between_none_or_several(box, monkeypatch, agents):
+    _registered(box, monkeypatch, "Notes", "Work", agents=agents)
+    said = vault_paths.detect()
+    assert not (box / "vaults.toml").exists()
+    assert "private = " in said and "vaults.toml" in said  # it says how to name it by hand
+    for n in agents:
+        assert str(box / n) in said
+
+
+def test_detect_is_silent_when_the_default_vault_is_ready(box, monkeypatch):
+    (box / "Documents" / "vault").mkdir(parents=True)
+    (box / "Documents" / "vault" / "AGENTS.md").write_text("rules\n")
+    _registered(box, monkeypatch, "Notes")
+    assert vault_paths.detect() == "" and not (box / "vaults.toml").exists()

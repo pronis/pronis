@@ -430,6 +430,10 @@ fi
 if [ -f "$REPOS/hai-memoryfield/vault.py" ] || [ "$DRY" = 1 ]; then
   run "python3 $REPOS/hai-memoryfield/vault.py --local-pages ${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}/pages"
 fi
+# The person's own vault, named once in ~/.config/hai/vaults.toml when Obsidian knows exactly one
+# vault holding an AGENTS.md; unnamed, briefings and prospects land in ~/Documents/vault and the
+# doctor reads the vault as impaired. A vault already named is never changed.
+run "python3 $ROOT/background/vault_paths.py detect"
 
 # Whether the server accepts a push from this box is invisible until something
 # pushes, and the first push is the sync timer's, a day after everyone
