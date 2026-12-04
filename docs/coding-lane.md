@@ -10,6 +10,8 @@ A small model does good work when it is handed exactly what it needs and nothing
 
 ```
 goal
+ 0 look      a goal in an empty repository first searches for an open-source project
+             to start from; code checks the answer, and USE or FORK fetches that code.
  1 plan      a strong model reads the goal, the memoryfield and each skill's track
              record, and splits the goal into tasks. Each task names its tier, its
              skill (or none) and a short task class.
@@ -78,7 +80,7 @@ Other texts: "The gateway is not connected." when the page has no connection, an
 
 ## 1. Plan — built
 
-The runner sends the goal to the planner role (`[roles] planner` in `tiers.toml`, Claude opus today). The planner reads the repository and replies with a JSON plan of one to eight tasks, each with a title, a tier and a self-contained instruction. It is the one step allowed on the web: it runs with Read, Grep and Glob plus WebSearch and WebFetch, so it can check a library or an API before it writes the tasks. Naming the kinds of work and judging a diff get the three read tools only, and no step can edit or run a command.
+The runner sends the goal to the planner role (`[roles] planner` in `tiers.toml`, Claude opus today). The planner reads the repository and replies with a JSON plan of one to eight tasks, each with a title, a tier and a self-contained instruction. It is one of the two steps allowed on the web, with the look below: it runs with Read, Grep and Glob plus WebSearch and WebFetch, so it can check a library or an API before it writes the tasks. Naming the kinds of work and judging a diff get the three read tools only, and no step can edit or run a command.
 
 A planner on an `omp` tier (a local or open model) is split in two when it does not plan. Such a planner is stopped past `planner_step_budget` tool calls.
 
@@ -105,6 +107,20 @@ Each planned task carries these further fields:
 - `skill`: the name of the one skill the executor should follow, or `null`. A name that is not among those listed sends the plan back once, like an unknown tier.
 - `needs_skill`: `{"name": ..., "docs": [one to three URLs]}` when no listed skill fits and a short one written from the primary documentation would help.
 - `after`: the 1-based numbers of the tasks this one needs done first. A task with no `after` waits for the one before it, so a plan that never says it runs as a chain, exactly as before; `"after": []` means it needs none of the others. See "Fanning out" below.
+
+### Looking first
+
+A goal whose repository is empty would otherwise start from nothing every time: none of the seven PBR greenfield runs (`docs/research/2026-12-02-pbr-greenfield-harnesses.md`) produced an image, and each spent its first task writing a Vulkan setup that permissively licensed projects already contain. So before it plans, a run whose base holds nothing but a README, a licence and git's dotfiles (or nothing at all, the empty commit a run on a folder only `git init`ed starts from) first looks for a project to build on, as a person would. A repository with any other file never does.
+
+The look runs on the planner's tier when that is an `omp` tier (the model box's model today), read-only, with the internet and four tools: `read` (a file, or a URL), `glob`, `grep` and `web_search`. Its prompt carries the look-first skill (`background/skills/look-first/SKILL.md`, step 1 of the batman-new skill), how to reach GitHub's unauthenticated search API through `read`, GitHub's hourly limit, its own tool-call budget and minutes, and every check its answer will face. It answers with one JSON object: three candidates, each with its URL, licence, what of the goal it covers and what it lacks, a verdict (`USE`, `FORK` or `BUILD`), and for `USE` or `FORK` the chosen URL.
+
+Code then checks what it can. Every candidate's URL must answer (a GitHub repository through GitHub's API). For `USE` or `FORK` the chosen project must be one of the three and a GitHub repository, and its licence and size are read from GitHub's API, never from the model's answer: the licence must be one of `[look] licences` in `tiers.toml` (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, Zlib, ISC and Unlicense by default) and the repository no larger than `[look] max_size_mb` (100). A refused answer is sent back once with the reason; a second refusal, a crashed run or a run out of budget plans as `BUILD`, with the reason recorded.
+
+`USE` or `FORK` fetches the chosen project's default branch as it is now (`git fetch --depth 1`, so none of its history) and commits its files over the run's base as one commit on the run's own branch, "start from <url> at <commit>". Its own files win a clash, so its LICENSE stays. The planner is told the run starts from that code at that commit, what it covers and lacks, to read what the goal touches first, to keep the LICENSE and to plan only what the goal needs beyond it. A rejected plan is undone back to that commit, not to the empty start. A fetch that fails plans as `BUILD`. `BUILD` plans from nothing, and the planner is handed the three candidates as references.
+
+A run without `--web`, or whose planner is not an `omp` tier, skips the look; the planner is told no project was looked for, and why. Every look is recorded as `look` in `result.json` and as `look.json` beside the run's sessions, with the candidates, the verdict, the chosen project's licence, size and commit, and any reason it fell back to `BUILD`. The cockpit's run list does not show it yet.
+
+`background/scout.py` ("The repository run", below) is the older, heavier search: a model writes the queries, code filters GitHub's results, a model ranks them, and each candidate is installed and tested in a sandbox. The look step is the local model's own search with code checking its claims, run before every goal from nothing. The two could share one search once a look has been measured on real goals (suggested by Claude).
 
 ### Choosing the tier
 

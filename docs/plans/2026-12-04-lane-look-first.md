@@ -1,6 +1,6 @@
 # Plan: the coding lane looks for an existing project before it builds from nothing
 
-**Date:** 2026-12-04 · **Area:** the coding lane (`background/coder.py`, `docs/coding-lane.md`) · **Status:** approved by the owner on 2026-12-04 ("agreed on the 4 step stuff for the lane"), not built yet
+**Date:** 2026-12-04 · **Area:** the coding lane (`background/coder.py`, `docs/coding-lane.md`) · **Status:** approved by the owner on 2026-12-04 ("agreed on the 4 step stuff for the lane"); chunks 1 to 4 built in pull request #3 (D.184), the lane 8 rerun not yet
 
 ## Why
 
