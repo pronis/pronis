@@ -477,3 +477,16 @@ def test_a_start_that_fails_after_the_fetch_leaves_nothing_of_it(tmp_path: Path,
     look = coder.start_from(root, checked, base, timeout_s=60)
     assert look["verdict"] == "BUILD" and "disk full" in look["reason"]
     assert not (root / "src").exists() and not coder.git(root, "status", "--porcelain").strip()
+
+
+def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 10's look re-read a 404 once and the monitor's repeated-call stop ended it as BUILD,
+    # losing the PBR renderer it had found. A look only reads; its step budget bounds a stuck one.
+    seen: list = []
+    real = coder.RunMonitor
+    monkeypatch.setattr(coder, "RunMonitor", lambda limits: seen.append(limits) or real(limits))
+    look_lane(tmp_path, monkeypatch, looks=[answer()])
+    look, plan = seen[:2]  # the look, then the omp planner; the task's agents after them
+    assert plan.step_budget == coder.MonitorLimits().planner_step_budget
+    assert look.repeated_call is False and look.step_budget == plan.step_budget
+    assert plan.repeated_call is True

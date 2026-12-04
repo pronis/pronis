@@ -3212,7 +3212,9 @@ def orchestrate(
     if plan is None and is_empty_start(cwd, result.base):
         looker = look_tier(catalogue, planner)
         # The planner's tool-call budget: a look is a read of about the planner's length.
-        look_limits = dataclasses.replace(catalogue.monitor, step_budget=catalogue.monitor.planner_step_budget)
+        # It only reads, so a URL read twice (a 404 retried, lane run 10) costs a call, never the look.
+        look_limits = dataclasses.replace(catalogue.monitor, step_budget=catalogue.monitor.planner_step_budget,
+                                          repeated_call=False)
         result.look, looked = look_first(goal, run=run, tier=looker, rules=catalogue.look,
                                          limits=look_limits, max_time_s=max_time_s, web=web)
         result.planning.extend(looked)
