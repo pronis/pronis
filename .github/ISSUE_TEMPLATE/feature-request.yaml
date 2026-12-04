@@ -6,6 +6,21 @@ body:
     attributes:
       value: |
         One capability per request, so each can be built and closed on its own. Search the open issues and pull requests first: someone may already be on it. A new feature most often starts as an addon (CONTRIBUTING.md, "Addons and the blueprint").
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Pronis?
+      description: The parts are the documentation's hubs; pick the closest.
+      options:
+        - Messaging and mail
+        - Talk and models
+        - Memory and learning
+        - Agents and coding
+        - Your day
+        - The box (install, sync, hardware)
+        - Not sure
+    validations:
+      required: true
   - type: textarea
     id: feature
     attributes:

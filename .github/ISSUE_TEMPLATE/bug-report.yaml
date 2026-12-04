@@ -6,6 +6,21 @@ body:
     attributes:
       value: |
         One problem per issue: if you found several, a separate issue for each lets them be fixed and closed one at a time. Search the open issues first; if yours is there, add what you saw to it.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Pronis?
+      description: The parts are the documentation's hubs; pick the closest.
+      options:
+        - Messaging and mail
+        - Talk and models
+        - Memory and learning
+        - Agents and coding
+        - Your day
+        - The box (install, sync, hardware)
+        - Not sure
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:

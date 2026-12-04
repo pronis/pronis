@@ -1,0 +1,27 @@
+# A squash merge makes the pull request's title the commit on main, so the title must be a
+# Conventional Commit (CONTRIBUTING.md, "The title and the squash commit"). Plain shell, not a
+# marketplace action: the organisation allows only GitHub-owned actions.
+name: Pull request title
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions: {}
+jobs:
+  title:
+    name: Title is a conventional commit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|docs|refactor|perf|test|build|ci|chore|revert'
+          if ! printf '%s\n' "$TITLE" | grep -qE "^($types)(\([a-z0-9][a-z0-9._/,-]*\))?!?: [a-z0-9\`]"; then
+            echo "::error::The title must read 'type(scope): what is now true', starting in lowercase after the colon, with type one of: ${types//|/, }. See CONTRIBUTING.md, \"The title and the squash commit\"."
+            exit 1
+          fi
+          if [ "${#TITLE}" -gt 100 ]; then
+            echo "::error::The title has ${#TITLE} characters; keep it within 100."
+            exit 1
+          fi
+          case "$TITLE" in *.) echo "::error::The title ends with a full stop; drop it."; exit 1 ;; esac

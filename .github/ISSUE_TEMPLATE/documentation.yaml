@@ -1,0 +1,20 @@
+name: Documentation
+description: A page that is wrong, missing or did not answer your question
+labels: [documentation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One page or one question per issue. A wrong sentence you can correct yourself may go straight to `main` as a `fix(docs):` commit (CONTRIBUTING.md, "How a change lands").
+  - type: input
+    id: page
+    attributes:
+      label: Which page?
+      description: Its path in the repository (for example `docs/coding-lane.md`) or its title in the cockpit's library. Leave it empty if the page you needed does not exist.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing?
+      description: What you were trying to do, what the page said, and what was true on your box instead.
+    validations:
+      required: true

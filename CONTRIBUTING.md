@@ -75,8 +75,48 @@ Before you open a pull request or an issue:
 
 - **Look at what is already open.** Run `gh pr list` and `gh issue list --search "<a few words>"` (or look at the Pull requests and Issues tabs). If someone is already on it, comment there or link to it rather than opening a second one.
 - **One topic per pull request.** Two unrelated changes are two pull requests, so each can be reviewed, merged or reverted on its own.
-- **Title it as the commit it will become**, in the conventional form (`feat(lane): …`, `docs: …`, `refactor(sync): …`): it is the line `main` will show.
+- **Title it as the commit it will become** (below): it is the line `main` will show.
 - **Say why, what and how you checked it.** The description says what problem the change solves, what it changes, and how you verified it (the tests you ran, what you looked at on a running box), and names any `DECISIONS.md` entry it adds or overrules. The template GitHub opens with has these headings.
+
+### The title and the squash commit
+
+A squash merge turns the pull request into one commit: its title becomes the commit's first line, with GitHub adding the pull request's number, and its description becomes the commit's body. Write both for someone reading `git log` a year from now.
+
+The title follows [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): what is now true`, for example `feat(lane): a goal in an empty repository starts by looking for a project to build on`. A check on every pull request refuses any other shape. The type says what kind of change it is:
+
+| Type | The change |
+|---|---|
+| `feat` | Something new people can do or see |
+| `fix` | Something that behaved wrongly now behaves rightly; the only type that may go straight to `main` |
+| `docs` | Pages only, no code |
+| `refactor` | Code reorganised, with the same behaviour |
+| `perf` | The same behaviour, faster or lighter |
+| `test` | Tests only |
+| `build` | Install, packaging or dependencies |
+| `ci` | The GitHub workflows |
+| `chore` | Housekeeping that fits none of the above |
+| `revert` | Undoes an earlier commit, named in the body |
+
+- **The scope** is optional: the part the change is about, in lowercase, as people name it (`lane`, `install`, `sync`, `surface`, `bench`).
+- **The text after the colon** starts in lowercase, says what the change makes true rather than what you did, and has no full stop. The whole title stays within 100 characters.
+- **A `!` before the colon** (`feat(sync)!: …`) marks a change that breaks something people rely on, or needs a step on their box; the description then has a paragraph starting `BREAKING CHANGE:` that says what to do.
+
+The commit on `main` then reads:
+
+```text
+feat(lane): a goal in an empty repository starts by looking for a project to build on (#7)
+
+## Why
+…
+## What changes
+…
+## How it was verified
+…
+
+Co-authored-by: Name <email>
+```
+
+When the owner merges, the message box shows this commit before it is made. It is read once there: the title in this form, no leftover template comments, and a `Co-authored-by:` line for each other person whose commits it carries. A bug fix pushed straight to `main` takes the same title form, `fix` or `fix(<scope>)`.
 
 What goes where:
 
@@ -114,7 +154,7 @@ Feel free to add panels just for yourself. An addon is the way to do it: it can 
 
 ## Tell us what you hit
 
-Report any feedback: a bug, something confusing, a page that did not answer your question, a default that did not suit you. Open an issue on GitHub (`github.com/pronis/pronis/issues`), after a look at the open ones. Feedback from someone running a box that is not the owner's is exactly how the problems that only show on other machines get found.
+Report any feedback: a bug, something confusing, a page that did not answer your question, a default that did not suit you. Open an issue on GitHub (`github.com/pronis/pronis/issues`), after a look at the open ones. The new-issue page offers four kinds, each labelled for you: a bug report (`bug`), a feature request (`enhancement`), a page that is wrong or missing (`documentation`) and a question (`question`). Bug reports and feature requests also ask which part of Pronis they are about, using the same parts as the documentation's hubs. Feedback from someone running a box that is not the owner's is exactly how the problems that only show on other machines get found.
 
 ## Become a collaborator, own a part
 
