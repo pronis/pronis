@@ -116,7 +116,7 @@ def _repositories(root: Path) -> dict:
 
 
 def _names(root: Path) -> dict:
-    """Folder names (D.180) and the box's own folders' Pronis name (migrate_pronis): named here first, since nothing
+    """Folder names (D.180) and the box's own folders' pronis name (migrate_pronis): named here first, since nothing
     renames a folder unseen; Run setup renames them."""
     old_names = rename_folders.pending(root)
     folders = migrate_pronis.pending(Path.home())

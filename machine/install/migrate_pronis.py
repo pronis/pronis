@@ -1,4 +1,4 @@
-"""Move the box's four folders from the hai name to the Pronis name, leaving a link at each old name.
+"""Move the box's four folders from the hai name to the pronis name, leaving a link at each old name.
 
 `~/.config/hai`, `~/.local/state/hai`, `~/.local/share/hai` and `~/.cache/hai` become `.../pronis`, and the old
 path is a relative symlink (it names its sibling, so it survives a renamed home or a bind mount, which an

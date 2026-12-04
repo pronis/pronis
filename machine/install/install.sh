@@ -339,7 +339,7 @@ run "python3 $ROOT/machine/addons/addons.py clone"
 # Each checkout takes its GitHub name, a link left at the old one (D.180), in the run the setup card starts after
 # naming the folders; the daily sync never renames anything.
 run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
-# The box's own folders (~/.config/hai and the three beside it) take the Pronis name, a link left at the old one;
+# The box's own folders (~/.config/hai and the three beside it) take the pronis name, a link left at the old one;
 # the units that hold state stop for the move and start again. Here and nowhere else: the daily sync never runs
 # it, so nothing on a box changes name unless the person started this run (the setup card names it first).
 run "python3 $ROOT/machine/install/migrate_pronis.py"
